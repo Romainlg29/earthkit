@@ -169,7 +169,8 @@ export function cloudSettingsForWeather(state: WeatherState): WeatherCloudSettin
 /**
  * The share of the sky the weather's clouds cover, for `Atmosphere.sunOcclusion`: under it the sky, the haze and the
  * skylight take an overcast's diffuse light, and storms darken. Only for a scene with no cloud layer (or one that does not
- * set it): `@earthkit/clouds` is to drive `sunOcclusion` itself while installed, from the clouds over the camera.
+ * set it): `@earthkit/clouds` drives `sunOcclusion` itself while installed, from the clouds over the camera, unless
+ * given `overcast: false`.
  */
 export function sunOcclusionForWeather(state: WeatherState): number {
   return state.cloudCover
@@ -301,7 +302,7 @@ export class Weather {
 
   /**
    * Sets an `Atmosphere`'s `sunOcclusion` to the weather's cloud cover now and on every `setSettings`, so the sky, the haze
-   * and the skylight dim under an overcast. Only with no cloud layer that sets it (`@earthkit/clouds` is to). After swapping the atmosphere for a new haze,
+   * and the skylight dim under an overcast. Only with no cloud layer that sets it (`@earthkit/clouds` does, unless given `overcast: false`). After swapping the atmosphere for a new haze,
    * stop the old one and drive the new one.
    * Returns a function that stops; the atmosphere keeps the last value (set `sunOcclusion = 0` to clear it).
    */

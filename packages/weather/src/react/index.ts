@@ -17,7 +17,7 @@ import {
 
 export interface UseWeatherOptions extends WeatherWaterOptions {
   /**
-   * Whether `@earthkit/clouds` draws the clouds: it then sets (or is to set) the atmosphere's `sunOcclusion` itself, and `sunOcclusion`
+   * Whether `@earthkit/clouds` draws the clouds: it then sets the atmosphere's `sunOcclusion` itself, and `sunOcclusion`
    * here is undefined. False gives the weather's cloud cover, for a scene with no cloud layer. Default: true.
    */
   cloudLayer?: boolean
