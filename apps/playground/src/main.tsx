@@ -6,6 +6,7 @@ import { AtmosphereTest } from './AtmosphereTest'
 import { CityExample } from './examples/CityExample'
 import { CompareExample } from './examples/CompareExample'
 import { CloudsExample } from './examples/CloudsExample'
+import { WeatherExample } from './examples/WeatherExample'
 import { SeaExample } from './examples/SeaExample'
 import { DrawExample } from './examples/DrawExample'
 import { GeocoderExample } from './examples/GeocoderExample'
@@ -28,7 +29,7 @@ const test = params.get('test')
 
 const scenes = { precision: PrecisionTest, afterburner: AfterburnerDemo, atmosphere: AtmosphereTest, water: WaterTest }
 // `?example=<name>`: the gallery's focused examples (src/examples/), on live data or `?fixtures`.
-const examples = { city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, night: NightCityExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, sea: SeaExample, clouds: CloudsExample, showcase: ShowcaseExample }
+const examples = { city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, night: NightCityExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, sea: SeaExample, clouds: CloudsExample, weather: WeatherExample, showcase: ShowcaseExample }
 const Scene = examples[params.get('example') as keyof typeof examples] ?? scenes[test as keyof typeof scenes] ?? MapDemo
 
 // `?strict` renders under React's StrictMode, which runs every effect twice.
