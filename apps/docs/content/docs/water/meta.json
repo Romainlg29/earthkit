@@ -1,0 +1,15 @@
+{
+  "title": "Water",
+  "description": "@earthkit/water: a physically based sea",
+  "icon": "Waves",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

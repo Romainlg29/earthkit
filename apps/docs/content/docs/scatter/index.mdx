@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'Ground scattering.'
+---
+
+Ground scattering as a plugin: your geometry placed on each terrain tile in a worker, from a seeded hierarchy over the globe so the same places get the same objects on every visit. The objects are drawn instanced per tile and thinned with distance. It ships no models: trees, rocks or grass come from your app.
+
+## Installation
+
+```sh
+pnpm add @earthkit/scatter
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/scatter` | The core, for vanilla three.js and React alike. |
+| `@earthkit/scatter/react` | The React components and hooks. |
+
+## Next
+
+- [Scatter](./guides/scatter.md): the setup and the patterns, from the skill an agent reads.
+- [Forest](./examples/forest.mdx): a live example to copy.
+- [Reference](./reference/core.md): every export.

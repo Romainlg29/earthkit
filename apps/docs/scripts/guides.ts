@@ -45,6 +45,11 @@ const SECTIONS: Section[] = [
   { packageFolder: 'measure', section: 'measure', packageName: '@earthkit/measure', order: ['measure-distances-and-areas'] },
   { packageFolder: 'geocoder', section: 'geocoder', packageName: '@earthkit/geocoder', order: ['geocode-places'] },
   { packageFolder: 'compare', section: 'compare', packageName: '@earthkit/compare', order: ['compare-maps'] },
+  { packageFolder: 'terrain-style', section: 'terrain-style', packageName: '@earthkit/terrain-style', order: ['style-terrain'] },
+  { packageFolder: 'water', section: 'water', packageName: '@earthkit/water', order: ['water'] },
+  { packageFolder: 'clouds', section: 'clouds', packageName: '@earthkit/clouds', order: ['clouds'] },
+  { packageFolder: 'scatter', section: 'scatter', packageName: '@earthkit/scatter', order: ['scatter'] },
+  { packageFolder: 'weather', section: 'weather', packageName: '@earthkit/weather', order: ['weather'] },
 ]
 
 const root = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))

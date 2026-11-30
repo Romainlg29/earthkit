@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'Stylised terrain.'
+---
+
+Stylised terrain: MapLibre-style expressions over elevation, slope and aspect, compiled to TSL for the terrain's material. Use a preset (`alpine`, `atlas`, `desert`, `monochrome`, `slope-classes`) or write your own expression, with or without imagery under it.
+
+## Installation
+
+```sh
+pnpm add @earthkit/terrain-style
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/terrain-style` | The core, for vanilla three.js and React alike. |
+| `@earthkit/terrain-style/react` | The React components and hooks. |
+
+## Next
+
+- [Style terrain](./guides/style-terrain.md): the setup and the patterns, from the skill an agent reads.
+- [Stylised terrain](./examples/stylised-terrain.mdx): a live example to copy.
+- [Reference](./reference/core.md): every export.

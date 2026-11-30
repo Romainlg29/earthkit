@@ -17,6 +17,11 @@ const EXAMPLES = {
   'measure-distances': load(() => import('@/examples/measure-distances')),
   'search-places': load(() => import('@/examples/search-places')),
   'swipe-compare': load(() => import('@/examples/swipe-compare')),
+  'stylised-terrain': load(() => import('@/examples/stylised-terrain')),
+  sea: load(() => import('@/examples/sea')),
+  'cloud-layer': load(() => import('@/examples/cloud-layer')),
+  forest: load(() => import('@/examples/forest')),
+  'weather-presets': load(() => import('@/examples/weather-presets')),
 } satisfies Record<string, ComponentType>
 
 export type ExampleName = keyof typeof EXAMPLES

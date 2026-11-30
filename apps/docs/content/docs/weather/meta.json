@@ -1,0 +1,15 @@
+{
+  "title": "Weather",
+  "description": "@earthkit/weather: one setting for clouds, sea and haze",
+  "icon": "CloudSun",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

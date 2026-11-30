@@ -1,0 +1,15 @@
+{
+  "title": "Clouds",
+  "description": "@earthkit/clouds: a global cloud layer",
+  "icon": "Cloud",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'One setting for clouds, sea and haze.'
+---
+
+One weather setting (cloud cover, wind, haze, from presets) mapped onto the public settings of `@earthkit/clouds`, `@earthkit/water` and the atmosphere's aerosols. It installs nothing itself: spread what `useWeather` returns onto the components.
+
+## Installation
+
+```sh
+pnpm add @earthkit/weather @earthkit/clouds @earthkit/water
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/weather` | The core, for vanilla three.js and React alike. |
+| `@earthkit/weather/react` | The React components and hooks. |
+
+## Next
+
+- [Weather](./guides/weather.md): the setup and the patterns, from the skill an agent reads.
+- [Weather presets](./examples/weather-presets.mdx): a live example to copy.
+- [Reference](./reference/core.md): every export.

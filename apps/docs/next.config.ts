@@ -15,6 +15,10 @@ const PLUGINS = [
   { name: 'measure', react: 'ts' },
   { name: 'geocoder', react: 'ts' },
   { name: 'compare', react: 'ts' },
+  { name: 'terrain-style', react: 'ts' },
+  { name: 'water', react: 'tsx' },
+  { name: 'scatter', react: 'tsx' },
+  { name: 'weather', react: 'ts' },
 ]
 
 const config: NextConfig = {
