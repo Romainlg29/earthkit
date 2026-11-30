@@ -6,6 +6,7 @@ import { cascadeDepthWeightNode } from './depth.js'
 import { choppinessForWind, inverseStandardNormal, WAVE_BREAKING_SHARE, WAVE_CHOPPINESS, WAVE_FOAM_WIND_DRIFT_SHARE } from './foam.js'
 import type { SeaStateOptions } from './spectrum.js'
 import { createFoamTexture, FOAM_TEXTURE_CELLS } from './foamTexture.js'
+import { cascadeMipLevelNode, filteredSlopeVarianceNode } from './slopeFiltering.js'
 import { WaveComputeField } from './WaveComputeField.js'
 import { WaveField, type WaveFieldOptions } from './WaveField.js'
 
@@ -19,7 +20,8 @@ const POLAR_RADIUS_METERS = 6356752.314245
 const REANCHOR_DISTANCE_METERS = 20_000
 /**
  * Above this height the longest cascade has faded out everywhere (a pixel spans more than two of its 12.5 m texels even
- * straight down), so `update` skips the simulation, metres.
+ * straight down; on the GPU path, whose filtered waves reach farther, they fade out from 60 % of it), so `update` skips
+ * the simulation, metres.
  */
 export const WAVE_MAXIMUM_CAMERA_HEIGHT_METERS = 30_000
 /**
@@ -49,7 +51,11 @@ export interface WaveSurfaceNodes {
   plane: Node<'vec2'>
   /** The resolved waves' slope at the fragment, east and north, dimensionless. 0 where the waves fade out. */
   slope: Node<'vec2'>
-  /** The slope variance the drawn waves carry at the fragment: what roughness need not stand for any more. */
+  /**
+   * The slope variance the drawn waves carry at the fragment: what roughness need not stand for any more. On the GPU
+   * path, the cascades' variance less what their filtered slopes leave inside the pixel, so it falls below 0 on a patch
+   * rougher than their average: the roughness then stands for more than their whole.
+   */
   resolvedMeanSquareSlope: Node<'float'>
   /** The wave plane's east and north axes, in world space. */
   east: Node<'vec3'>
@@ -80,8 +86,10 @@ export interface WaveSurfaceOptions extends WaveFieldOptions {
  * The wave field laid on the globe: a flat plane tangent to the ellipsoid under the camera, on which the cascades tile.
  * A fragment's place on it comes from its camera-relative position (exact under the renderer's `highPrecision`) and
  * the camera's offset from the plane's anchor (64-bit, on the CPU), so the waves hold still to the millimetre anywhere on
- * Earth. Each cascade fades out where a pixel covers several of its texels: there its waves are too small to draw and the
- * roughness takes them back.
+ * Earth. On the GPU path each cascade is read at the mip level of the pixel's footprint, its slopes filtered with their
+ * variance (LEAN mapping, `slopeFiltering.ts`): what a pixel covers but cannot draw becomes roughness, texel by texel,
+ * and nothing shimmers. On the CPU path, whose texture has no mips, each cascade fades out where a pixel covers several
+ * of its texels instead, and the roughness takes back its average slope variance.
  */
 export class WaveSurface {
   /**
@@ -124,6 +132,16 @@ export class WaveSurface {
   protected readonly spume = uniform(0)
   /** 1 once the GPU computes the displacement's derivatives, so the foam follows the breaking crests. */
   protected readonly foamFromWaves = uniform(0)
+  /**
+   * 1 while the GPU's mipmapped textures are drawn: fragments read each cascade at the level of their footprint and take
+   * the variance inside the pixel from the moments. 0 on the CPU path: each cascade fades out instead (`cascadeFade`).
+   */
+  protected readonly slopeFiltering = uniform(0)
+  /**
+   * `weight`, faded out as the camera climbs from 60 % to 90 % of `WAVE_MAXIMUM_CAMERA_HEIGHT_METERS`: the largest waves
+   * (`computeFarWaves`, and filtered near) are gone before the simulation stops, so no frozen sea shows from high above.
+   */
+  protected readonly farWeight = uniform(1)
   /** Sample the slopes (and on the GPU the displacement's derivatives): their values swap to the GPU's textures. */
   protected readonly surfaceSampler: TextureNode
   protected readonly foldSampler: TextureNode
@@ -349,6 +367,8 @@ export class WaveSurface {
     this.cameraHeightMeters = height
     this.cameraLatitudeRadians = latitude
     this.cameraLongitudeRadians = Math.atan2(cameraEarth.y, cameraEarth.x)
+    const climb = Math.min(Math.max((this.cameraHeightAboveSeaMeters / WAVE_MAXIMUM_CAMERA_HEIGHT_METERS - 0.6) / 0.3, 0), 1)
+    this.farWeight.value = this.weight.value * (1 - climb * climb * (3 - 2 * climb))
     if (height > WAVE_MAXIMUM_CAMERA_HEIGHT_METERS) return false
     if (renderer !== undefined && isWebGPUBackend(renderer)) {
       const starting = this.computeField === null
@@ -383,6 +403,7 @@ export class WaveSurface {
     this.surfaceSampler.value = compute.surfaceTexture
     this.foldSampler.value = compute.foldTexture
     this.foamSampler.value = compute.foamTexture
+    this.slopeFiltering.value = 1
     compute.breakingScore.value = this.whitecapScore.value
     compute.choppiness.value = this.choppiness.value
     compute.foamDriftMetersPerSecond.copy(this.foamDriftMetersPerSecond)
@@ -395,6 +416,7 @@ export class WaveSurface {
     this.surfaceSampler.value = this.field.texture
     this.foldSampler.value = this.emptyFold
     this.foamSampler.value = this.emptyFold
+    this.slopeFiltering.value = 0
     this.foamFromWaves.value = 0
     this.computeField?.dispose()
     this.computeField = null
@@ -456,8 +478,9 @@ export class WaveSurface {
   }
 
   /**
-   * The waves at a point of the plane (metres east and north of the anchor), in a fragment shader: each cascade fades
-   * where the fragment's footprint on the plane covers several of its texels. Only where the waves show (on, and near
+   * The waves at a point of the plane (metres east and north of the anchor), in a fragment shader: each cascade read at
+   * the mip level of the fragment's footprint on the plane, the slope variance inside the pixel given back to the
+   * roughness (on the CPU path, faded out where the footprint covers several of its texels). Only where the waves show (on, and near
    * enough for the largest cascade) and `where` holds does it sample anything: elsewhere the fragment skips the work,
    * with no slope and the whitecap share as foam. With `depthMeters`, the water's depth there, each cascade's slopes
    * scale by its `depthWeights`, at most 1: the long waves flatten over the shallows as the mesh's do, and the swell's
@@ -468,18 +491,29 @@ export class WaveSurface {
     // may not run for its neighbours.
     const footprint = max(fwidth(plane.x), fwidth(plane.y)) as unknown as Node<'float'>
     const gradients: PlaneGradients = { x: dFdx(plane) as unknown as Node<'vec2'>, y: dFdy(plane) as unknown as Node<'vec2'> }
-    // Past twice the largest cascade's texel every cascade has faded out: nothing to sample.
+    // Past twice the largest cascade's texel every cascade has faded out, or on the GPU path all but the largest, read
+    // filtered on its own (`computeFarWaves`) until its waves are lost in the roughness too: nothing to sample beyond.
     const visible = this.weight.greaterThan(0).and(footprint.lessThan(this.texelSizes[0]!.mul(2)))
     const condition = where === undefined ? visible : visible.and(where)
+    const farVisible = this.farWeight
+      .greaterThan(0)
+      .and(this.slopeFiltering.greaterThan(0.5))
+      .and(footprint.lessThan(this.texelSizes[0]!.mul(2 ** WAVE_FILTERED_FADE_LEVELS[1])))
+    const farCondition = where === undefined ? farVisible : farVisible.and(where)
     // Slope east and north, the slope variance drawn and the foam, then the bubbles; without waves, the whitecap share
     // spread evenly as foam, and no bubbles.
     const sampled = Fn(() => {
       const result = vec4(0, 0, 0, this.whitecapCoverage).toVar()
       const bubbles = float(0).toVar()
+      // The footprint the mip levels follow, as the hardware takes it (the longer of the pixel's two steps on the
+      // plane): declared before the branch, so every pixel of a quad takes it.
+      const mipFootprint = max(gradients.x.length(), gradients.y.length()).toVar() as unknown as Node<'float'>
       If(condition, () => {
-        const waves = this.computeWaves(plane, footprint, gradients, depthMeters)
+        const waves = this.computeWaves(plane, footprint, mipFootprint, gradients, depthMeters)
         result.assign(waves.packed)
         bubbles.assign(waves.bubbles)
+      }).ElseIf(farCondition, () => {
+        result.assign(this.computeFarWaves(plane, footprint, mipFootprint, depthMeters))
       })
       return WaveSamplesStruct(result, bubbles)
     })() as unknown as { toVar(): { get(member: 'packed'): Node<'vec4'>; get(member: 'bubbles'): Node<'float'> } }
@@ -515,36 +549,43 @@ export class WaveSurface {
 
   /**
    * The waves at a point of the plane, packed (slope east and north, the slope variance drawn, the foam), and the bubbles
-   * under the surface, inside a branch: textures read at an explicit level, or by the gradients taken before it.
+   * under the surface, inside a branch: textures read at an explicit level (each cascade's from `mipFootprint`, metres),
+   * or by the gradients taken before it.
    */
-  protected computeWaves(plane: Node<'vec2'>, footprint: Node<'float'>, gradients: PlaneGradients, depthMeters?: Node<'float'>): { packed: Node<'vec4'>; bubbles: Node<'float'> } {
+  protected computeWaves(plane: Node<'vec2'>, footprint: Node<'float'>, mipFootprint: Node<'float'>, gradients: PlaneGradients, depthMeters?: Node<'float'>): { packed: Node<'vec4'>; bubbles: Node<'float'> } {
     const depthWeights = depthMeters === undefined ? undefined : this.depthWeights(depthMeters).map(weight => min(weight, 1) as unknown as Node<'float'>)
+    // With the textures filtered, every cascade stays to the edge of this branch (the largest cascade's fade), its
+    // variance moving to the roughness texel by texel; the largest carries on past it (`computeFarWaves`).
+    const edgeFade = this.cascadeFade(0, footprint).toVar() as unknown as Node<'float'>
     let slope: Node = vec2(0)
     // ∂Dx/∂x, ∂Dy/∂y and ∂Dx/∂y of the displacement, summed over the cascades.
     let stretch: Node = vec2(0)
     let shear: Node = float(0)
-    // The foam the cascades' crests left, and the bubbles they drove under, weighted by the slope variance each draws here.
+    // The foam the cascades' crests left, and the bubbles they drove under, weighted by the slope variance each brings
+    // here (`present`), drawn or filtered.
     let left: Node = float(0)
     let bubbles: Node = float(0)
+    let present: Node = float(0)
     let resolved: Node = float(0)
     let total: Node = float(0)
     this.field.cascades.forEach((cascade, index) => {
-      const fade = this.cascadeFade(index, footprint)
+      // The foam's fade, and the slopes': the same but for the largest cascade's, which filtered goes on past this branch.
+      const fade = mix(this.cascadeFade(index, footprint), edgeFade, this.slopeFiltering).toVar() as unknown as Node<'float'>
+      // Filtered, the largest cascade's slopes carry on into `computeFarWaves` at `farWeight`: the same here, so no seam.
+      const slopeFade = index === 0 ? (mix(fade, this.farWeight, this.slopeFiltering) as unknown as Node<'float'>) : fade
       // The depth scales the cascade's waves, so their slopes and the displacement's derivatives; the variance it takes
       // away is gone from the sea, not left to the roughness, so the variance drawn keeps the fade alone.
-      const shaped = this.weighted(fade, depthWeights?.[index])
-      const uv = plane.div(cascade.lengthMeters)
-      const surface = this.surfaceSampler.sample(uv).depth(int(index)).level(float(0))
+      const depthWeight = depthWeights?.[index]
+      const shaped = this.weighted(slopeFade, depthWeight)
+      const { surface, foamAndShear, drawnMeanSquareSlope } = this.sampleFilteredCascade(index, plane, mipFootprint, slopeFade, depthWeight)
       slope = (slope as Node<'vec2'>).add(surface.xy.mul(shaped))
       stretch = (stretch as Node<'vec2'>).add(surface.zw.mul(shaped))
-      // The foam and the shear ∂Dx/∂y share a texture: two reads a cascade, not three.
-      const foamAndShear = this.foamSampler.sample(uv).depth(int(index)).level(float(0))
       shear = (shear as Node<'float'>).add(foamAndShear.y.mul(shaped))
-      // The slopes are scaled by the fade, so the variance drawn by its square.
-      const drawn = this.meanSquareSlopes[index]!.mul(fade.mul(fade))
-      resolved = (resolved as Node<'float'>).add(drawn)
-      left = (left as Node<'float'>).add(foamAndShear.x.mul(drawn))
-      bubbles = (bubbles as Node<'float'>).add(foamAndShear.z.mul(drawn))
+      resolved = (resolved as Node<'float'>).add(drawnMeanSquareSlope)
+      const brought = this.meanSquareSlopes[index]!.mul(fade.mul(fade))
+      present = (present as Node<'float'>).add(brought)
+      left = (left as Node<'float'>).add(foamAndShear.x.mul(brought))
+      bubbles = (bubbles as Node<'float'>).add(foamAndShear.z.mul(brought))
       total = (total as Node<'float'>).add(this.meanSquareSlopes[index]!)
     })
     const stretched = stretch as Node<'vec2'>
@@ -555,7 +596,7 @@ export class WaveSurface {
       .mul(float(1).sub(stretched.y.mul(lambda)))
       .sub(sheared.mul(sheared).mul(lambda.mul(lambda)))
     // The Jacobian's spread here (first order): λ σ, σ² the slope variance drawn. Foam below 1 + λ z σ, softly.
-    const spread = sqrt(resolved as Node<'float'>).mul(lambda)
+    const spread = sqrt(max(resolved as Node<'float'>, 0)).mul(lambda)
     const threshold = float(1).add(spread.mul(this.whitecapScore))
     const edge = spread.mul(0.25).add(1e-4)
     const breaking = float(1).sub(smoothstep(threshold.sub(edge), threshold.add(edge), jacobian))
@@ -571,23 +612,63 @@ export class WaveSurface {
       detailMeanSquareSlope.assign(ripples.meanSquareSlope)
     })
     // Crests breaking now, and the foam left where they broke, fading.
-    const lingering = (left as Node<'float'>).div(max(resolved as Node<'float'>, 1e-8))
+    const lingering = (left as Node<'float'>).div(max(present as Node<'float'>, 1e-8))
     // The foam left behind is blown into streaks along the wind; fresh breakers stay whole.
     const density = max(max(breaking, spume), lingering.mul(this.foamStreaks(plane, footprint, gradients)))
     // Where the waves fade out, their foam gives way to the whitecap share spread evenly.
-    const drawnShare = (resolved as Node<'float'>).div(max(total as Node<'float'>, 1e-8)).mul(this.foamFromWaves)
+    const drawnShare = (present as Node<'float'>).div(max(total as Node<'float'>, 1e-8)).mul(this.foamFromWaves)
     const patterned = float(density as Node<'float'>).toVar()
     If(this.detailWeight.greaterThan(0.5), () => {
       patterned.assign(this.foamPattern(plane, footprint, density as Node<'float'>, gradients))
     })
     const foam = mix(this.whitecapCoverage, patterned, drawnShare)
     // The bubbles only where the waves are drawn: a close-up glow, faded out with them.
-    const bubbleCloud = (bubbles as Node<'float'>).div(max(resolved as Node<'float'>, 1e-8)).mul(drawnShare)
+    const bubbleCloud = (bubbles as Node<'float'>).div(max(present as Node<'float'>, 1e-8)).mul(drawnShare)
     const totalSlope = (slope as Node<'vec2'>).add(detailSlope)
     return {
       packed: vec4(totalSlope, (resolved as Node<'float'>).add(detailMeanSquareSlope), foam) as unknown as Node<'vec4'>,
       bubbles: bubbleCloud as unknown as Node<'float'>,
     }
+  }
+
+  /**
+   * A cascade read at the mip level of `mipFootprint` (metres; level 0 on the CPU path, whose texture has no mips), inside
+   * a branch: its surface and foam texels, and the slope variance its slopes draw there, `fade` and `depthWeight` applied
+   * as to its slopes: its whole less what the filtered slopes leave inside the pixel (`filteredSlopeVarianceNode`),
+   * which the roughness takes. The foam texture's moments are 0 on the CPU path: the variance drawn is then the faded whole.
+   */
+  protected sampleFilteredCascade(
+    index: number,
+    plane: Node<'vec2'>,
+    mipFootprint: Node<'float'>,
+    fade: Node<'float'>,
+    depthWeight: Node<'float'> | undefined,
+  ): { surface: Node<'vec4'>; foamAndShear: Node<'vec4'>; drawnMeanSquareSlope: Node<'float'> } {
+    const uv = plane.div(this.field.cascades[index]!.lengthMeters)
+    const level = cascadeMipLevelNode(mipFootprint, this.texelSizes[index]!).mul(this.slopeFiltering).toVar() as unknown as Node<'float'>
+    const surface = this.surfaceSampler.sample(uv).depth(int(index)).level(level) as unknown as Node<'vec4'>
+    // The foam, the shear ∂Dx/∂y and the slopes' mean square share a texture: two reads a cascade, not three.
+    const foamAndShear = this.foamSampler.sample(uv).depth(int(index)).level(level) as unknown as Node<'vec4'>
+    const hidden = filteredSlopeVarianceNode(foamAndShear.w as unknown as Node<'float'>, surface.xy as unknown as Node<'vec2'>, level)
+    const hiddenShaped = depthWeight === undefined ? hidden : hidden.mul(depthWeight.mul(depthWeight))
+    const drawn = this.meanSquareSlopes[index]!.sub(hiddenShaped).mul(fade.mul(fade))
+    return { surface, foamAndShear, drawnMeanSquareSlope: drawn as unknown as Node<'float'> }
+  }
+
+  /**
+   * The waves past the near branch of `sampleWaves`, on the GPU path, packed as `computeWaves` packs them: the largest
+   * cascade alone, filtered, as the others have long given all their slopes to the roughness, fading out between levels
+   * `WAVE_FILTERED_FADE_LEVELS` of its mip chain by `footprint` (as `sampleWaves` stops by it), where it nearly has
+   * too. Two reads; the foam is the whitecap share spread evenly, as beyond the waves.
+   */
+  protected computeFarWaves(plane: Node<'vec2'>, footprint: Node<'float'>, mipFootprint: Node<'float'>, depthMeters?: Node<'float'>): Node<'vec4'> {
+    const texelMeters = this.texelSizes[0]!
+    const fade = float(1)
+      .sub(smoothstep(texelMeters.mul(2 ** WAVE_FILTERED_FADE_LEVELS[0]), texelMeters.mul(2 ** WAVE_FILTERED_FADE_LEVELS[1]), footprint))
+      .mul(this.farWeight) as unknown as Node<'float'>
+    const depthWeight = depthMeters === undefined ? undefined : (min(cascadeDepthWeightNode(this.cascadeDepthSpectra[0] as unknown as Node<'vec4'>, depthMeters), 1) as unknown as Node<'float'>)
+    const { surface, drawnMeanSquareSlope } = this.sampleFilteredCascade(0, plane, mipFootprint, fade, depthWeight)
+    return vec4(surface.xy.mul(this.weighted(fade, depthWeight)), drawnMeanSquareSlope, this.whitecapCoverage) as unknown as Node<'vec4'>
   }
 
   /**
@@ -766,10 +847,12 @@ export class WaveSurface {
     return depthWeight === undefined ? fade : (fade.mul(depthWeight) as unknown as Node<'float'>)
   }
 
-  /** 1 while a cascade's texels are well sampled at `footprint` metres, falling to 0 before it spans two of them. */
+  /**
+   * 1 while a cascade's texels are well sampled at `footprint` metres, falling to 0 before it spans two of them: for
+   * what reads level 0 alone (the vertices, the CPU path), where a cascade sampled sparser than that shimmers.
+   */
   protected cascadeFade(index: number, footprint: Node<'float'>): Node<'float'> {
     const texelMeters = this.texelSizes[index]!
-    // Without mipmaps, a cascade sampled sparser than that shimmers.
     return float(1).sub(smoothstep(texelMeters.mul(0.75), texelMeters.mul(2), footprint)).mul(this.weight) as unknown as Node<'float'>
   }
 
@@ -788,6 +871,13 @@ export class WaveSurface {
 export const WAVE_DETAIL_SCALES = [3.7, 6.3] as const
 /** The detail layers' turns from the wind, radians: their own directions, as capillary ripples have. */
 const WAVE_DETAIL_ANGLES_RADIANS = [0.9, 2.3] as const
+
+/**
+ * Between which levels of its mip chain the largest cascade, filtered, fades out on the GPU path (`computeFarWaves`):
+ * 5 to 7, a pixel spanning 100 to 400 m at 256 texels a side, where the slope variance it leaves inside a pixel is
+ * nearly all of it and the roughness alone draws the same sea.
+ */
+export const WAVE_FILTERED_FADE_LEVELS = [5, 7] as const
 
 /** What `WaveSurface.sampleWaves` reads in its branch: the packed waves and the bubbles. */
 const WaveSamplesStruct = /*#__PURE__*/ struct({ packed: 'vec4', bubbles: 'float' }, 'WaveSamples')

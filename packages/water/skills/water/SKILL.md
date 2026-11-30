@@ -20,6 +20,7 @@ sources:
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveSurface.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/depth.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveComputeField.ts'
+  - 'Romainlg29/react-three-earth:packages/water/src/waves/slopeFiltering.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/foam.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveMesh.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/caustics.ts'
@@ -137,12 +138,18 @@ and `open-ocean` carry one; `swell: null` removes it.
 ```
 
 Four tiles of 800 m, 110 m, 15 m and 2.1 m are
-simulated by FFT (256 texels a side on the GPU at quality high, whose tiles then repeat far less; a quarter of that on the CPU) and tilt the surface's normal; each fades out where a pixel covers several of its texels, and the
-roughness takes back the slopes it carried, so the sea is sharp near the camera and the glint stays right at a distance. The
+simulated by FFT (256 texels a side on the GPU at quality high, whose tiles then repeat far less; a quarter of that on the CPU) and tilt the surface's normal. Under
+WebGPU each tile is mipmapped with its slopes' mean square (LEAN mapping): a pixel reads every tile at the level of its
+footprint, so the short waves are filtered instead of shimmering, and the slope variance they hide inside the pixel
+becomes roughness texel by texel (rougher on a steep patch, glossier on a calm one). The longest tile carries on,
+filtered, to where a pixel spans 100 to 400 m (`WAVE_FILTERED_FADE_LEVELS`), so the swell breaks up the glint far off
+instead of the waves ending in a uniform gloss. On the CPU path (WebGL2, no mips) each tile fades out where a pixel
+covers several of its texels, and the roughness takes back its average slopes. Either way the sea is sharp near the
+camera and the glint stays right at a distance. The
 ripples finer than the smallest tile (the rest of Cox & Munk's slopes) are drawn as detail within a few metres of the
 camera (`WAVE_DETAIL_SCALES`), and on the GPU's wave mesh the sun's glint off them glitters: cells about a pixel wide
 flash in turn along the glint, instead of one smooth, milky highlight.
-Under WebGPU the simulation runs in compute shaders (two dispatches a frame, each FFT direction one pass in workgroup memory, the spectrum advanced in the first and the textures written by the second) and also draws foam on the
+Under WebGPU the simulation runs in compute shaders (two dispatches a frame, each FFT direction one pass in workgroup memory, the spectrum advanced in the first and the textures written by the second, then one small dispatch per mip level) and also draws foam on the
 crests that break (where the choppy waves' Jacobian folds). The foam lasts: crests breaking now
 (`WAVE_BREAKING_SHARE` of the whitecap share) leave patches that fade over `WAVE_FOAM_LIFETIME_SECONDS` (4 s) into a web
 of bubbles, then wisps, together covering about the whitecap share (`whitecapCoverage`). The foam left behind drifts
