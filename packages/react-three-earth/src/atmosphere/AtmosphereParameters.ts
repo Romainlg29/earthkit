@@ -1,6 +1,6 @@
 import { Vector2, Vector3 } from 'three'
 
-import { AEROSOL_PHASE_ASYMMETRY, getAirExtinction, getHazeForVisibility, getVisibilityMeters, type AirExtinction, type HazeOptions } from './air.js'
+import { AEROSOL_PHASE_ASYMMETRY, AEROSOL_TYPES, getAirExtinction, getCornetteShanksAsymmetry, getHazeForVisibility, getVisibilityMeters, type AerosolType, type AirExtinction, type HazeOptions } from './air.js'
 
 /** Rec. 709 relative luminance of linear RGB. */
 const LUMINANCE_COEFFICIENTS = /*#__PURE__*/ new Vector3(0.2126, 0.7152, 0.0722)
@@ -38,7 +38,8 @@ export type RayleighDensityProfile = 'standardAtmosphere' | 'exponential'
  *
  * Density profiles: the International Standard Atmosphere (or an exponential) for air molecules (Rayleigh),
  * exponential for aerosols (Mie), and a tent centred on `ozoneCenterAltitudeMeters` for ozone, which
- * absorbs and does not scatter. `AtmosphereParameters.fromVisibility` sets the haze from a visibility.
+ * absorbs and does not scatter. `AtmosphereParameters.fromVisibility` sets the haze from a visibility,
+ * `AtmosphereParameters.fromAerosol` from a measured kind of haze (urban, maritime, desert...).
  *
  * Create with `new AtmosphereParameters()` and assign fields, or `AtmosphereParameters.create({ ... })`.
  * Parameters are compiled into the shaders: change them before handing them to an `Atmosphere`.
@@ -71,6 +72,31 @@ export class AtmosphereParameters {
     parameters.mieExtinctionPerMeter = haze.mieExtinctionPerMeter
     parameters.mieScatteringPerMeter = haze.mieScatteringPerMeter
     return parameters
+  }
+
+  /**
+   * Earth's atmosphere with a measured kind of haze (see `AEROSOL_TYPES`): its single scattering albedo, phase
+   * asymmetry (converted to the Cornette-Shanks parameter), Ångström exponent and scale height, at its typical visibility or the one given. Urban haze absorbs
+   * and greys the horizon, maritime haze is bright and nearly white, desert dust is yellowish.
+   *
+   * @param visibilityMeters Visibility at the ground. Default: the type's `typicalVisibilityMeters`.
+   * @param overrides Other fields, as for `fromVisibility`; they win over the type's asymmetry and scale height.
+   */
+  static fromAerosol<Instance extends AtmosphereParameters>(
+    this: new () => Instance,
+    type: AerosolType,
+    visibilityMeters?: number,
+    overrides: AtmosphereParametersOverrides = {},
+  ): Instance {
+    if (!Object.hasOwn(AEROSOL_TYPES, type)) {
+      throw new TypeError(`AtmosphereParameters.fromAerosol: unknown aerosol type '${String(type)}'; use one of ${Object.keys(AEROSOL_TYPES).join(', ')}.`)
+    }
+    const aerosol = AEROSOL_TYPES[type]
+    return (this as unknown as typeof AtmosphereParameters).fromVisibility(
+      visibilityMeters ?? aerosol.typicalVisibilityMeters,
+      { miePhaseAsymmetry: getCornetteShanksAsymmetry(aerosol.meanScatteringCosine), mieScaleHeightMeters: aerosol.scaleHeightMeters, ...overrides },
+      { angstromExponent: aerosol.angstromExponent, singleScatteringAlbedo: aerosol.singleScatteringAlbedo },
+    ) as Instance
   }
 
   /** Takes no arguments: use `AtmosphereParameters.create(overrides)` (or assign fields after construction). */

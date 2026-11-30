@@ -8,7 +8,7 @@ import { BoxGeometry, CylinderGeometry, Group, Mesh } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
 import { elevationAttribution, elevationTilesUrl, rasterBasemapStyle, useFixtures } from './data'
-import { ExampleShell } from './ExampleShell'
+import { ExampleShell, trackTimestamp } from './ExampleShell'
 
 /** `?quality=minimal`, `low` or `high` forces the sea's quality level; by default the device decides. */
 const requestedQuality = (() => {
@@ -179,6 +179,7 @@ export function SeaExample() {
             </button>
           </div>
           <QualityPicker water={water} />
+          {trackTimestamp ? <GpuTimes water={water} /> : null}
           <SeaState preset={preset} windSpeedMetersPerSecond={wind ?? undefined} windDirectionDegrees={windDirection} />
         </>
       }
@@ -231,6 +232,24 @@ function QualityPicker({ water }: { water: WaterImpl | null }) {
       ))}
     </div>
   )
+}
+
+/**
+ * `?timings`: the sea's GPU time per pass, read every half second (null until the device's timestamps come back; none
+ * on devices without timestamp queries).
+ */
+function GpuTimes({ water }: { water: WaterImpl | null }) {
+  const [text, setText] = useState('GPU times: waiting')
+  useEffect(() => {
+    if (water === null) return
+    const format = (milliseconds: number | null) => (milliseconds === null ? 'n/a' : `${milliseconds.toFixed(2)} ms`)
+    const timer = setInterval(() => {
+      const { waveFieldMilliseconds, depthCacheMilliseconds, probesMilliseconds } = water.gpuTimes
+      setText(`GPU: waves ${format(waveFieldMilliseconds)}, depth cache ${format(depthCacheMilliseconds)}, probes ${format(probesMilliseconds)}`)
+    }, 500)
+    return () => clearInterval(timer)
+  }, [water])
+  return <p className="example-status">{text}</p>
 }
 
 /**

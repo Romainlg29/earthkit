@@ -1,5 +1,5 @@
 import type { Terrain } from '@earthkit/globe'
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, Vector2, Vector3, type Object3D } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Frustum, Matrix4, Mesh, Vector2, Vector3, type Camera, type GeometryGroup, type Object3D } from 'three'
 import { abs, ceil, clamp, cos, exp, exp2, float, floor, fract, frontFacing, log2, max, min, mix, positionGeometry, select, sin, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshPhysicalNodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu'
 
@@ -83,6 +83,26 @@ export interface WaveMeshGroundSource {
   earth: Object3D
   /** The seafloor's depth from elevation tiles (`Water.bathymetry`), or null for none. */
   bathymetry?: WaveBathymetry | null
+  /**
+   * The camera the mesh is drawn for: only its blocks that can be in this camera's view are drawn. Without it, the
+   * whole mesh is drawn.
+   */
+  camera?: Camera
+}
+
+/**
+ * A block of the mesh's index buffer (`createRings` stores them in `geometry.userData.blocks`): `count` indices from
+ * `start`, the triangles of one ring's cells from `minimumX` to `maximumX` and `minimumY` to `maximumY`, in that ring's
+ * cell coordinates (its vertices' positions).
+ */
+export interface WaveMeshBlock {
+  level: number
+  start: number
+  count: number
+  minimumX: number
+  maximumX: number
+  minimumY: number
+  maximumY: number
 }
 
 /** Seawater's index of refraction for visible light. */
@@ -138,10 +158,17 @@ export interface WaveMeshOptions {
  * pull towards the crests); the fragments shade from the slopes, sampled per pixel. The outer ring flattens to the plane,
  * where the terrain's sea takes over (`coverage`), with the Earth's curvature applied, so the two meet seamlessly.
  *
+ * Only the blocks of each ring (a 4 × 4 grid, `WaveMeshBlock`) that can be in the view of the camera passed to `update`
+ * are drawn, as geometry groups of its one material: any other camera drawing the mesh (a reflection, a shadow) sees only
+ * what that camera sees.
+ *
  * Needs the GPU path (`WaveSurface.compute`): without it, nothing displaces and the mesh is hidden.
  */
 export class WaveMesh {
-  readonly mesh: Mesh<BufferGeometry, MeshPhysicalNodeMaterial>
+  /** One material in an array, so the mesh draws only the groups `update` leaves (the blocks in view). */
+  readonly mesh: Mesh<BufferGeometry, MeshPhysicalNodeMaterial[]>
+  /** The mesh's material. */
+  readonly material: MeshPhysicalNodeMaterial
   /** Cells from the centre to the edge of each ring (`setResolution` changes it). */
   get resolution(): number {
     return this.resolutionValue
@@ -185,6 +212,12 @@ export class WaveMesh {
   readonly ground: WaveDepthCache
   protected readonly surface: WaveSurface
   protected laidAnchorVersion = -1
+  /** The camera's height over the water under it, metres, as of the last `update`. */
+  protected cameraHeightAboveSurfaceMeters = Infinity
+  /** The terrain's exaggeration at the last `update`: the levels it draws water at scale with it. */
+  protected terrainExaggeration = 1
+  /** The groups `cull` hands the geometry, reused every frame. */
+  protected readonly groupPool: GeometryGroup[] = []
 
   constructor(surface: WaveSurface, shade: (waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView) => WaveMeshShading, { resolution = WAVE_MESH_RESOLUTION, levels = WAVE_MESH_LEVELS }: WaveMeshOptions = {}) {
     checkResolution(resolution)
@@ -199,29 +232,33 @@ export class WaveMesh {
     const material = new MeshPhysicalNodeMaterial({ metalness: 0, ior: WATER_INDEX_OF_REFRACTION })
     material.name = 'WaveMesh'
     this.buildNodes(material, shade)
-    this.mesh = new Mesh(createRings(resolution, levels), material)
+    this.material = material
+    this.mesh = new Mesh(createRings(resolution, levels), [material])
     this.mesh.name = 'WaveMesh'
-    // The vertices move on the GPU: the bounds on the CPU do not hold them.
+    // The vertices move on the GPU: the bounds on the CPU do not hold them. `update` culls its blocks instead.
     this.mesh.frustumCulled = false
     this.mesh.matrixAutoUpdate = false
     this.mesh.visible = false
   }
 
   /**
-   * Lays the mesh under the camera and shows it while it can: on the GPU path, below
-   * `WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS` over the water (or the ground) under the camera, and when `visible` (waves
-   * on, the globe rather than the flat map). With `source`, it draws the ground under it again when it moved.
-   */
-  /**
    * Whether the last `update` found the camera close enough for the mesh, waves on: it then shows on the GPU path. On
    * WebGL2 (no mesh) it says when the close sea is in view, what `adaptiveQuality` judges.
    */
   cameraNearSurface = false
 
+  /**
+   * Lays the mesh under the camera and shows it while it can: on the GPU path, below
+   * `WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS` over the water (or the ground) under the camera, and when `visible` (waves
+   * on, the globe rather than the flat map). With `source`, it draws the ground under it again when it moved, and with
+   * its `camera` draws only the blocks that can be in that camera's view (hidden when none can).
+   */
   update(visible: boolean, source?: WaveMeshGroundSource): void {
     const { surface } = this
     const height = this.cameraHeightAboveSurface(source?.terrain ?? null)
+    this.cameraHeightAboveSurfaceMeters = height
     this.cameraNearSurface = visible && height < WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS
+    this.terrainExaggeration = source?.terrain?.exaggeration ?? 1
     const shown = this.cameraNearSurface && surface.compute !== null
     this.mesh.visible = shown
     this.active.value = shown ? 1 : 0
@@ -230,6 +267,14 @@ export class WaveMesh {
     // Finer near the sea (the innermost ring reaches about half the height), a power of two so the rings keep their places.
     this.cellSize.value = 2 ** Math.min(0, Math.max(Math.log2(WAVE_MESH_MINIMUM_CELL_METERS), Math.floor(Math.log2(height / (2 * this.resolution)))))
     lookAhead(surface.cameraPlane.value, surface.cameraForward, height, this.centre.value)
+    if (this.laidAnchorVersion !== surface.anchorVersion) {
+      this.mesh.matrix.copy(surface.planeFrame)
+      this.mesh.matrixWorldNeedsUpdate = true
+      this.curvature.value = 1 / (2 * surface.curvatureRadiusMeters)
+      this.laidAnchorVersion = surface.anchorVersion
+    }
+    if (source?.camera === undefined) this.drawAll()
+    else this.mesh.visible = this.cull(source.camera)
     if (source !== undefined) {
       // Over the outer ring, which snaps to twice its cells.
       const outer = this.cellSize.value * 2 ** (this.levels - 1)
@@ -237,12 +282,90 @@ export class WaveMesh {
       scratchCentre.set(Math.floor(centre.x / (2 * outer)) * 2 * outer, Math.floor(centre.y / (2 * outer)) * 2 * outer)
       this.ground.update(source.renderer, source.terrain, source.earth, scratchCentre, this.resolution * outer, source.bathymetry ?? null)
     }
-    if (this.laidAnchorVersion !== surface.anchorVersion) {
-      this.mesh.matrix.copy(surface.planeFrame)
-      this.mesh.matrixWorldNeedsUpdate = true
-      this.curvature.value = 1 / (2 * surface.curvatureRadiusMeters)
-      this.laidAnchorVersion = surface.anchorVersion
+  }
+
+  /** Draws every block: one group over the whole index buffer. */
+  protected drawAll(): void {
+    const index = this.mesh.geometry.getIndex()
+    this.setGroups(0)
+    if (index !== null) this.setGroup(0, 0, index.count)
+  }
+
+  /**
+   * Leaves the geometry a group for each run of blocks that can be in `camera`'s view (adjacent blocks merged, as they lie
+   * one after the other in the index buffer); false when none can. Each block's bounds hold what the vertex shader can make
+   * of it: its cells as its ring snaps them, widened by the waves' and the surf's pull and a cell or two for the GPU's
+   * rounding (morphing moves vertices only within the block), from below the water's lowest level to above its highest.
+   */
+  protected cull(camera: Camera): boolean {
+    const { surface } = this
+    scratchViewProjection.multiplyMatrices(camera.projectionMatrix, scratchMatrix.copy(camera.matrixWorld).invert())
+    scratchFrustum.setFromProjectionMatrix(scratchViewProjection, camera.coordinateSystem, (camera as { reversedDepth?: boolean }).reversedDepth ?? false)
+    // The plane's frame in the world: the mesh lies on the earth, its matrix the plane's frame in ECEF.
+    scratchMatrix.copy(this.mesh.matrix)
+    if (this.mesh.parent !== null) scratchMatrix.premultiply(this.mesh.parent.matrixWorld)
+    const waveHeight = this.significantWaveHeightMeters.value
+    const surfHeight = this.surfHeightMeters.value
+    const horizontalMargin = CULL_WAVE_HEIGHTS * waveHeight * Math.max(surface.choppiness.value, 1) + CULL_WAVE_HEIGHTS * surfHeight
+    const verticalMargin = CULL_WAVE_HEIGHTS * (waveHeight + surfHeight)
+    // The water under the camera, over sea level, and the lowest water on land (the Dead Sea) as the terrain draws it.
+    const underCamera = surface.cameraHeightAboveSeaMeters - this.cameraHeightAboveSurfaceMeters
+    const lowestLevel = Math.min(0, Number.isFinite(underCamera) ? underCamera : 0, LOWEST_WATER_LEVEL_METERS * this.terrainExaggeration)
+    // Water seen from above lies below the camera (higher, the terrain would hide its underside), the more so the farther
+    // as it bends away, so the camera's height bounds every level that can show.
+    const highestLevel = Math.max(0, Number.isFinite(underCamera) ? underCamera : 0, surface.cameraPlaneHeight.value)
+    const cameraPlane = surface.cameraPlane.value
+    const curvature = this.curvature.value
+    const centre = this.centre.value
+    let groups = 0
+    let runStart = 0
+    let runEnd = -1
+    const blocks = this.blocks()
+    for (let index = 0; index < blocks.length; index++) {
+      const block = blocks[index]!
+      const cell = this.cellSize.value * 2 ** block.level
+      const margin = horizontalMargin + CULL_ROUNDING_CELLS * cell
+      const centreX = Math.floor(centre.x / (2 * cell)) * 2 * cell
+      const centreY = Math.floor(centre.y / (2 * cell)) * 2 * cell
+      const minimumX = centreX + block.minimumX * cell - margin
+      const maximumX = centreX + block.maximumX * cell + margin
+      const minimumY = centreY + block.minimumY * cell - margin
+      const maximumY = centreY + block.maximumY * cell + margin
+      // Sea level bends away from the plane with the Earth: by the nearest and the farthest point from its anchor.
+      const nearestSquared = squaredDistanceToRange(0, minimumX, maximumX) + squaredDistanceToRange(0, minimumY, maximumY)
+      const farthestSquared = Math.max(minimumX * minimumX, maximumX * maximumX) + Math.max(minimumY * minimumY, maximumY * maximumY)
+      const minimumZ = -farthestSquared * curvature + lowestLevel - CULL_LEVEL_MARGIN_METERS - verticalMargin
+      const maximumZ = highestLevel + CULL_LEVEL_MARGIN_METERS + verticalMargin
+      if (!boxInFrustum(minimumX, maximumX, minimumY, maximumY, minimumZ, maximumZ, scratchMatrix, scratchFrustum)) continue
+      if (block.start === runEnd) {
+        runEnd += block.count
+        continue
+      }
+      if (runEnd >= 0) this.setGroup(groups++, runStart, runEnd - runStart)
+      runStart = block.start
+      runEnd = block.start + block.count
     }
+    if (runEnd >= 0) this.setGroup(groups++, runStart, runEnd - runStart)
+    this.setGroups(groups)
+    return groups > 0
+  }
+
+  /** The blocks of the rings, from their geometry (`createRings`). */
+  protected blocks(): readonly WaveMeshBlock[] {
+    return (this.mesh.geometry.userData.blocks as WaveMeshBlock[] | undefined) ?? []
+  }
+
+  /** Sets the geometry's group `index` from the pool (the geometry keeps `setGroups` of them). */
+  protected setGroup(index: number, start: number, count: number): void {
+    const group = (this.groupPool[index] ??= { start: 0, count: 0, materialIndex: 0 })
+    group.start = start
+    group.count = count
+    this.mesh.geometry.groups[index] = group
+  }
+
+  /** Keeps the geometry's first `count` groups. */
+  protected setGroups(count: number): void {
+    this.mesh.geometry.groups.length = count
   }
 
   /**
@@ -516,7 +639,7 @@ export class WaveMesh {
   dispose(): void {
     this.ground.dispose()
     this.mesh.geometry.dispose()
-    this.mesh.material.dispose()
+    this.material.dispose()
   }
 }
 
@@ -555,40 +678,96 @@ function checkResolution(resolution: number): void {
 /**
  * The rings: the innermost a full grid of `2 resolution` cells a side, each other ring the same grid at twice the cell
  * size with its middle left out, overlapping the ring inside by one cell (the rings snap independently, up to one cell
- * apart). Positions hold the vertex's cell coordinates in its ring (x, y) and the ring (z).
+ * apart). Positions hold the vertex's cell coordinates in its ring (x, y) and the ring (z). The triangles run block by
+ * block, a ring's grid split into `WAVE_MESH_BLOCKS_PER_SIDE` blocks a side, listed in `geometry.userData.blocks`
+ * (`WaveMeshBlock`, empty blocks left out), so a camera can draw only the blocks in its view; one group draws them all.
  */
 export function createRings(resolution: number, levels: number): BufferGeometry {
   const side = 2 * resolution + 1
   const hole = resolution / 2 - 1
+  const blockCells = (2 * resolution) / WAVE_MESH_BLOCKS_PER_SIDE
   const positions: number[] = []
   const indices: number[] = []
+  const blocks: WaveMeshBlock[] = []
   for (let level = 0; level < levels; level++) {
     const first = positions.length / 3
     for (let row = 0; row < side; row++) {
       for (let column = 0; column < side; column++) positions.push(column - resolution, row - resolution, level)
     }
-    for (let row = 0; row < side - 1; row++) {
-      for (let column = 0; column < side - 1; column++) {
-        const x = column - resolution
-        const y = row - resolution
-        // Cells wholly inside the hole belong to the ring inside.
-        if (level > 0 && x >= -hole && x + 1 <= hole && y >= -hole && y + 1 <= hole) continue
-        const a = first + row * side + column
-        const b = a + 1
-        const c = a + side
-        const d = c + 1
-        // Every cell split along the same diagonal (lower left to upper right): a morphed block of four cells then takes
-        // exactly the shape of the coarser ring's cell, so nothing pops when cells pass from one ring to the next.
-        indices.push(a, b, d, a, d, c)
+    for (let blockRow = 0; blockRow < WAVE_MESH_BLOCKS_PER_SIDE; blockRow++) {
+      for (let blockColumn = 0; blockColumn < WAVE_MESH_BLOCKS_PER_SIDE; blockColumn++) {
+        const start = indices.length
+        for (let row = blockRow * blockCells; row < (blockRow + 1) * blockCells; row++) {
+          for (let column = blockColumn * blockCells; column < (blockColumn + 1) * blockCells; column++) {
+            const x = column - resolution
+            const y = row - resolution
+            // Cells wholly inside the hole belong to the ring inside.
+            if (level > 0 && x >= -hole && x + 1 <= hole && y >= -hole && y + 1 <= hole) continue
+            const a = first + row * side + column
+            const b = a + 1
+            const c = a + side
+            const d = c + 1
+            // Every cell split along the same diagonal (lower left to upper right): a morphed block of four cells then takes
+            // exactly the shape of the coarser ring's cell, so nothing pops when cells pass from one ring to the next.
+            indices.push(a, b, d, a, d, c)
+          }
+        }
+        if (indices.length === start) continue
+        const minimumX = blockColumn * blockCells - resolution
+        const minimumY = blockRow * blockCells - resolution
+        blocks.push({ level, start, count: indices.length - start, minimumX, maximumX: minimumX + blockCells, minimumY, maximumY: minimumY + blockCells })
       }
     }
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
   geometry.setIndex(new BufferAttribute(positions.length / 3 > 65535 ? new Uint32Array(indices) : new Uint16Array(indices), 1))
+  geometry.addGroup(0, indices.length, 0)
+  geometry.userData.blocks = blocks
   return geometry
 }
 
+/** The squared distance from `value` to the range from `minimum` to `maximum` (0 inside it). */
+function squaredDistanceToRange(value: number, minimum: number, maximum: number): number {
+  const outside = value < minimum ? minimum - value : value > maximum ? value - maximum : 0
+  return outside * outside
+}
+
+/**
+ * Whether a box of the plane, its corners carried into the world by `matrix`, can meet `frustum`: false only when all
+ * eight corners lie outside one of its planes.
+ */
+function boxInFrustum(minimumX: number, maximumX: number, minimumY: number, maximumY: number, minimumZ: number, maximumZ: number, matrix: Matrix4, frustum: Frustum): boolean {
+  for (let corner = 0; corner < 8; corner++) {
+    scratchCorners[corner]!.set(corner & 1 ? maximumX : minimumX, corner & 2 ? maximumY : minimumY, corner & 4 ? maximumZ : minimumZ).applyMatrix4(matrix)
+  }
+  for (let index = 0; index < 6; index++) {
+    const plane = frustum.planes[index]!
+    let outside = 0
+    for (let corner = 0; corner < 8; corner++) if (plane.distanceToPoint(scratchCorners[corner]!) < 0) outside++
+    if (outside === 8) return false
+  }
+  return true
+}
+
+/** Blocks a side of each ring's grid: `update` draws only those that can be in the camera's view. */
+export const WAVE_MESH_BLOCKS_PER_SIDE = 4
+/**
+ * How far the waves and the surf can move a vertex, in significant wave heights (and surf heights): the highest crests
+ * reach about 1.25 of it, sideways by the choppiness as much, the surf's about one.
+ */
+const CULL_WAVE_HEIGHTS = 2
+/** Cells a block's bounds widen by, for the GPU snapping its ring in single precision a step apart from the CPU. */
+const CULL_ROUNDING_CELLS = 2
+/** The lowest water level on land, metres above sea level: the Dead Sea's, and falling. */
+const LOWEST_WATER_LEVEL_METERS = -440
+/** Metres a block's bounds reach past the lowest and the highest level, for the geoid and the terrain's rounding. */
+const CULL_LEVEL_MARGIN_METERS = 20
+
 const scratchCentre = new Vector2()
+const scratchMatrix = new Matrix4()
+const scratchViewProjection = new Matrix4()
+const scratchFrustum = new Frustum()
+const scratchCorners = Array.from({ length: 8 }, () => new Vector3())
 /** The depth taken where neither the terrain nor a shore gives one, metres: deep enough that no wave feels the bottom. */
 const UNKNOWN_SHALLOW_METERS = 10_000

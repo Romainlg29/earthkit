@@ -116,3 +116,64 @@ export function getHazeForVisibility(visibilityMeters: number, parameters: Atmos
   const mieExtinctionPerMeter = new Vector3(atWavelength(wavelengths.x), atWavelength(wavelengths.y), atWavelength(wavelengths.z))
   return { mieExtinctionPerMeter, mieScatteringPerMeter: mieExtinctionPerMeter.clone().multiplyScalar(singleScatteringAlbedo) }
 }
+
+/** A measured kind of haze, for `AtmosphereParameters.fromAerosol`. */
+export type AerosolType = 'continentalClean' | 'continentalAverage' | 'urban' | 'maritimeClean' | 'desert'
+
+/** The optics and typical amount of a kind of haze. */
+export interface AerosolProperties {
+  /** Share of the light the haze scatters rather than absorbs, at 550 nm. */
+  singleScatteringAlbedo: number
+  /**
+   * Mean cosine of the scattering angle (the asymmetry parameter as climatologies tabulate it), at 550 nm.
+   * `fromAerosol` converts it to the Cornette-Shanks parameter with `getCornetteShanksAsymmetry`.
+   */
+  meanScatteringCosine: number
+  /** Ångström exponent: how much more it dims blue than red. Small for large particles (sea salt, dust). */
+  angstromExponent: number
+  /** A typical visibility at the ground on a day with this haze. */
+  typicalVisibilityMeters: number
+  /** Altitude over which the haze thins by a factor e, for the model's single exponential profile. */
+  scaleHeightMeters: number
+}
+
+/**
+ * Kinds of haze after the OPAC aerosol climatology (Hess, Koepke and Schult 1998, 80% relative humidity): the
+ * single scattering albedo and mean scattering cosine at 550 nm as tabulated there, and the Ångström exponent as
+ * the mean of OPAC's two bands (350 to 500 nm and 500 to 800 nm), which the model's 440 to 680 nm channels span.
+ * The typical visibilities and the scale heights are tuned values, not OPAC's: OPAC layers its profiles (a mixing
+ * layer, then a free troposphere), which the model's single exponential cannot follow.
+ *
+ * Soot makes urban haze absorb (grey-brown, darker skies near the horizon); sea salt makes maritime haze bright,
+ * forward scattering and nearly grey (whitish horizons); mineral dust makes desert haze grey-yellow.
+ */
+export const AEROSOL_TYPES: Readonly<Record<AerosolType, Readonly<AerosolProperties>>> = {
+  continentalClean: { singleScatteringAlbedo: 0.97, meanScatteringCosine: 0.71, angstromExponent: 1.26, typicalVisibilityMeters: 80_000, scaleHeightMeters: 2000 },
+  continentalAverage: { singleScatteringAlbedo: 0.925, meanScatteringCosine: 0.7, angstromExponent: 1.27, typicalVisibilityMeters: 35_000, scaleHeightMeters: 1500 },
+  urban: { singleScatteringAlbedo: 0.82, meanScatteringCosine: 0.69, angstromExponent: 1.29, typicalVisibilityMeters: 12_000, scaleHeightMeters: 1200 },
+  maritimeClean: { singleScatteringAlbedo: 0.997, meanScatteringCosine: 0.77, angstromExponent: 0.1, typicalVisibilityMeters: 35_000, scaleHeightMeters: 1000 },
+  desert: { singleScatteringAlbedo: 0.89, meanScatteringCosine: 0.73, angstromExponent: 0.19, typicalVisibilityMeters: 20_000, scaleHeightMeters: 2000 },
+}
+
+/** Mean scattering cosine of the Cornette-Shanks phase function with parameter g: 3g(4 + g²) / (5(2 + g²)). */
+export function getCornetteShanksMeanCosine(asymmetry: number): number {
+  const squared = asymmetry * asymmetry
+  return (3 * asymmetry * (4 + squared)) / (5 * (2 + squared))
+}
+
+/**
+ * The Cornette-Shanks parameter g (`miePhaseAsymmetry`) whose phase function has the given mean scattering cosine.
+ * Cornette-Shanks scatters more forwards than Henyey-Greenstein with the same g, so a measured asymmetry of 0.71
+ * needs g of about 0.65. Mean cosines outside [0, 1) are clamped.
+ */
+export function getCornetteShanksAsymmetry(meanScatteringCosine: number): number {
+  const target = Math.min(Math.max(meanScatteringCosine, 0), 0.999)
+  let asymmetry = target
+  // Newton's method on a smooth increasing function: four steps reach double precision from g = mean cosine.
+  for (let step = 0; step < 6; step += 1) {
+    const squared = asymmetry * asymmetry
+    const derivative = (3 / 5) * ((4 + 3 * squared) * (2 + squared) - 2 * squared * (4 + squared)) / ((2 + squared) * (2 + squared))
+    asymmetry -= (getCornetteShanksMeanCosine(asymmetry) - target) / derivative
+  }
+  return asymmetry
+}

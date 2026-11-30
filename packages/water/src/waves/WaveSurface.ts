@@ -501,11 +501,13 @@ export class WaveSurface {
       const surface = this.surfaceSampler.sample(uv).depth(int(index)).level(float(0))
       slope = (slope as Node<'vec2'>).add(surface.xy.mul(fade))
       stretch = (stretch as Node<'vec2'>).add(surface.zw.mul(fade))
-      shear = (shear as Node<'float'>).add(this.foldSampler.sample(uv).depth(int(index)).level(float(0)).x.mul(fade))
+      // The foam and the shear ∂Dx/∂y share a texture: two reads a cascade, not three.
+      const foamAndShear = this.foamSampler.sample(uv).depth(int(index)).level(float(0))
+      shear = (shear as Node<'float'>).add(foamAndShear.y.mul(fade))
       // The slopes are scaled by the fade, so the variance drawn by its square.
       const drawn = this.meanSquareSlopes[index]!.mul(fade.mul(fade))
       resolved = (resolved as Node<'float'>).add(drawn)
-      left = (left as Node<'float'>).add(this.foamSampler.sample(uv).depth(int(index)).level(float(0)).x.mul(drawn))
+      left = (left as Node<'float'>).add(foamAndShear.x.mul(drawn))
       total = (total as Node<'float'>).add(this.meanSquareSlopes[index]!)
     })
     const stretched = stretch as Node<'vec2'>
@@ -602,6 +604,14 @@ export class WaveSurface {
       slope = (slope as Node<'vec2'>).add(surface.xy.mul(fade))
     })
     return slope as Node<'vec2'>
+  }
+
+  /**
+   * The plane's origin in ECEF metres (at sea level under its anchor), into `target`. Null before the plane is first
+   * laid. With `planeDirectionToEarth`, it places a point of the plane in ECEF: origin + east·x + north·y + up·z.
+   */
+  planeOrigin(target: Vector3): Vector3 | null {
+    return this.anchorEarthCenteredMeters === null ? null : target.setFromMatrixPosition(this.planeFrame)
   }
 
   /**

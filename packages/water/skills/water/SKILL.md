@@ -106,6 +106,9 @@ Settings override the preset: `<Water preset="calm" windSpeedMetersPerSecond={3}
   glitter and the light under the waves. The sky and the sun's light on the sea are the atmosphere's, so a storm also
   wants a dim one: `<Atmosphere exposure={4}>` (live), or haze, `AtmosphereParameters.fromVisibility(12_000)` (read once
   when it mounts; under about 10 km the haze washes the sea out).
+- Sun shadows (`earth.sunShadows`, such as `@earthkit/clouds`'s) dim the wave mesh's glow through the crests, its
+  glitter and the light under the waves per pixel, as they dim the sun's own light on the sea: no glint inside a
+  cloud's shadow. With a cloud layer installed, leave `cloudCover` at 0, or it dims the sun a second time everywhere.
 
 The wind shapes a storm beyond the whitecap share: from 8 m/s the waves steepen (choppiness from 1 to 1.3 by 20 m/s,
 `choppinessForWind`), the foam left behind is blown into streaks along the wind (longer with it,
@@ -195,7 +198,9 @@ view rather than under and behind it; each ring still snaps to its own cells, so
 shrinks with the camera's height, down to 1.6 cm at the water (`WAVE_MESH_MINIMUM_CELL_METERS`), where the short chop
 becomes geometry; the mesh reaches about 380 m then, and about 6 km from 25 m up. Vertices take the waves' height and the
 choppy waves' pull towards the crests; the fragments shade per pixel, with the foam. The outer ring flattens and the
-terrain's sea takes over, seamlessly, Earth's curvature included. It costs one draw of about 146 000 triangles.
+terrain's sea takes over, seamlessly, Earth's curvature included. It has about 146 000 triangles and draws
+only the blocks of each ring (4 × 4 a ring) that can be in the camera's view: another camera drawing the
+mesh (`waveMesh.mesh`, a reflection or a shadow pass) sees only what the main camera sees.
 
 - `waveMesh: false` keeps the normals-only sea. The mesh hides above 1.5 km, on the flat map and on WebGL2 (no GPU
   displacement there).
@@ -261,6 +266,18 @@ import { Water } from '@earthkit/water/react'
 export function PhoneSea() {
   return <Water preset="open-ocean" quality="low" />
 }
+```
+
+To see what the sea costs on the GPU, create the renderer with `trackTimestamp: true` and read `water.gpuTimes`
+(`WaterGpuTimes`): the waves' simulation, the depth cache's shore pass and the probes, in milliseconds, as last
+measured (read back every `WATER_GPU_TIME_RESOLVE_FRAMES` frames, 30). They stay null on a device without timestamp
+queries (often phones) and on WebGL2's CPU simulation; the depth cache keeps its last time between its redraws.
+
+```tsx
+import { Canvas } from '@react-three/fiber'
+
+export const canvasWithGpuTimes = <Canvas renderer={{ trackTimestamp: true }} />
+// later, every second or so: console.log(water.gpuTimes)
 ```
 
 ### Seed and wave time

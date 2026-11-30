@@ -39,6 +39,7 @@ function App() {
   `chlorophyllMilligramsPerCubicMeter`, `salinityPartsPerThousand`,
   `depthFromElevation`, `seafloorFromShore`, `seafloorSlope`, `seafloorColor`, `imageryOpacity`, `flatMapColor`, and `color` / `roughness` for a stylised sea. Changing them
   updates uniforms only.
+- `water.gpuTimes`: the simulation's, depth cache's and probes' GPU time, with a renderer created with `trackTimestamp: true`.
 - Optional `bathymetry`: the seafloor's depth on the wave mesh from elevation tiles of its own (a `RasterDemSource`'s
   options, such as GEBCO or Terrarium), loaded only near the camera. Changing it rebuilds its tiles.
 - Vanilla: `earth.addPlugin(new Water({ preset: 'calm' }))`, `water.setSettings(...)`.

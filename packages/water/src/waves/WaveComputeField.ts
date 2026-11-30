@@ -25,8 +25,10 @@ export class WaveComputeField {
    */
   readonly foldTexture: StorageArrayTexture
   /**
-   * Per cascade: the foam the cascade's breaking crests left, 0 to 1, in x. Crests add to it as they fold, and it fades
-   * over `WAVE_FOAM_LIFETIME_SECONDS` where they have passed, so the foam trails behind the waves that broke.
+   * Per cascade: the foam the cascade's breaking crests left, 0 to 1, in x; and ∂Dx/∂y again in y, so a fragment reads
+   * what it needs of a cascade from two textures (this and `surfaceTexture`), the vertices theirs from `foldTexture`.
+   * Crests add to the foam as they fold, and it fades over `WAVE_FOAM_LIFETIME_SECONDS` where they have passed, so it
+   * trails behind the waves that broke.
    */
   readonly foamTexture: StorageArrayTexture
   /** Φ⁻¹ of the share of each cascade's surface breaking at any moment: how far below its mean the Jacobian falls there. */
@@ -169,7 +171,7 @@ export class WaveComputeField {
       const breaking = float(1).sub(smoothstep(threshold.sub(edge), threshold.add(edge), jacobian))
       const foam = max(this.foam.element(index).mul(this.foamKept), breaking)
       this.foam.element(index).assign(foam)
-      storageTexture(this.foamTexture, texel, vec4(foam, 0, 0, 1)).depth(cascade).toStack()
+      storageTexture(this.foamTexture, texel, vec4(foam, folded.x, 0, 1)).depth(cascade).toStack()
     })().compute(count)
 
     this.kernels = [advance, ...transforms, resolve]
@@ -194,6 +196,11 @@ export class WaveComputeField {
     this.lastTimeSeconds = timeSeconds
     // One compute pass, one submit: each dispatch sees what the previous one wrote.
     void renderer.compute(this.kernels)
+  }
+
+  /** The compute nodes of one simulation step, as dispatched together: for GPU timings. */
+  get computeNodes(): readonly ComputeNode[] {
+    return this.kernels
   }
 
   dispose(): void {
