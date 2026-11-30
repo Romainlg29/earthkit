@@ -10,7 +10,8 @@ export const SURF_MINIMUM_PERIOD_SECONDS = 4
 export const SURF_MAXIMUM_PERIOD_SECONDS = 16
 /**
  * The seafloor's slope away from the shore where the terrain gives no depth (1 in 33, a sandy beach's): the depth the
- * surf shoals and breaks over is then the distance to the shore times it.
+ * surf shoals and breaks over, and the seafloor shown through shallow water, are then the distance to the shore times
+ * it. The default of `Water`'s `seafloorSlope`.
  */
 export const SURF_BEACH_SLOPE = 0.03
 /** The shallowest depth the surf's sums take, metres: the swash's, where the formulas run to infinity. */
@@ -67,11 +68,11 @@ export function shoalingCoefficientNode(kh: Node<'float'>): Node<'float'> {
   return float(1).div(sqrt(tanh(clamped).mul(float(1).add(twice.div(sinh))))) as unknown as Node<'float'>
 }
 
-/** `surfPhase` on the GPU, with the slope `SURF_BEACH_SLOPE`. */
-export function surfPhaseNode(deep: Node<'float'>, distanceMeters: Node<'float'>): Node<'float'> {
-  const u = max(deep.mul(distanceMeters).mul(SURF_BEACH_SLOPE), 0)
+/** `surfPhase` on the GPU, over a seafloor sloping at `slope` (default `SURF_BEACH_SLOPE`). */
+export function surfPhaseNode(deep: Node<'float'>, distanceMeters: Node<'float'>, slope: Node<'float'> | number = SURF_BEACH_SLOPE): Node<'float'> {
+  const u = max(deep.mul(distanceMeters).mul(slope), 0)
   const root = sqrt(u)
   const shallows = root.mul(2).div(pow(float(1).add(pow(root.mul(1.55).max(1e-6), 1.75)), 1 / 1.75))
-  return u.add(shallows).div(SURF_BEACH_SLOPE) as unknown as Node<'float'>
+  return u.add(shallows).div(slope) as unknown as Node<'float'>
 }
 
