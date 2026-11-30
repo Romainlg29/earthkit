@@ -45,7 +45,8 @@ instead.
   `components/live.tsx` and shown with `<Example name="…" />` (a Preview and a Code tab). They import the libraries'
   source through webpack aliases in `next.config.ts`. `pnpm --filter docs dev` serves it; CI builds it. The Guides pages are
   written from the packages' skills by `scripts/guides.ts` before each build (not committed): a new skill appears there
-  once it is added to that script's `SECTIONS`.
+  once it is added to that script's `SECTIONS`. The Reference pages are written the same way by `scripts/reference.ts`
+  from each package's entry points with the TypeScript compiler: doc comments on exports are what the site shows.
 - `docs/spike/SPIKE.md`: what was built and measured so far. Read it before architectural changes.
 
 ## Rules
