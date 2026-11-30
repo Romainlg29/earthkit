@@ -43,7 +43,7 @@ import type { Node, NodeBuilder, TextureNode, UniformNode } from 'three/webgpu'
 import type { CloudCoverageMap } from './CloudCoverageMap.js'
 import { cloudNoiseTextures, generateCloudNoise } from './noise.js'
 import { cloudFrameOffset, CloudTemporalNode } from './temporal.js'
-import { CLOUD_ASYMMETRY, cloudNearFade, COVERAGE_NOISE_SPREAD, WGS84_EQUATORIAL_RADIUS_METERS, WGS84_POLAR_RADIUS_METERS } from './shell.js'
+import { CLOUD_ASYMMETRY, cloudNearFade, COVERAGE_NOISE_SPREAD, weatherCoverageMean, WGS84_EQUATORIAL_RADIUS_METERS, WGS84_POLAR_RADIUS_METERS } from './shell.js'
 
 export interface CloudSettings {
   /** The clouds' height above the ellipsoid, metres: 1000 to 2000 for low cumulus, 6000 and more for high cloud. Default: 3000. */
@@ -346,6 +346,8 @@ export class Clouds implements EarthPlugin {
   /** The clouds' visibility in the last frame drawn, 0 to 1: frames are only asked for while they show. */
   protected lastVisibility = 1
   protected readonly coverage = uniform(DEFAULTS.coverage)
+  /** The procedural weather's mean local coverage that covers `coverage` of the sky (`weatherCoverageMean`). */
+  protected readonly weatherCoverage = uniform(weatherCoverageMean(DEFAULTS.coverage))
   protected readonly maximumOpticalDepth = uniform(CLOUD_MAXIMUM_OPTICAL_DEPTH)
   protected readonly weatherSizeKilometers = uniform(DEFAULTS.weatherSizeMeters / 1000)
   protected readonly cloudSizeKilometers = uniform(DEFAULTS.cloudSizeMeters / 1000)
@@ -413,6 +415,7 @@ export class Clouds implements EarthPlugin {
     setInverseRadii(this.inverseTopRadii.value, baseKilometers + thicknessKilometers, 1)
     this.thicknessKilometers.value = thicknessKilometers
     this.coverage.value = state.coverage
+    this.weatherCoverage.value = weatherCoverageMean(state.coverage)
     this.maximumOpticalDepth.value = CLOUD_MAXIMUM_OPTICAL_DEPTH * state.densityScale
     this.volumeExtinction.value = this.maximumOpticalDepth.value / Math.max(thicknessKilometers, VOLUME_SMALLEST_THICKNESS_KILOMETERS)
     this.followVolumeRange()
@@ -1200,7 +1203,7 @@ export class Clouds implements EarthPlugin {
       localCoverage.assign(saturate(mapped.add(this.coverage.sub(0.5).mul(2))))
     }).Else(() => {
       const weather = this.fractalNoise(drifted.div(this.weatherSizeKilometers).add(this.seedOffset), this.weatherSizeKilometers, footprintKilometers, weatherOctaves, 0, 0, 0.5)
-      localCoverage.assign(saturate(this.coverage.add(weather.value.sub(0.5).mul(WEATHER_CONTRAST))))
+      localCoverage.assign(saturate(this.weatherCoverage.add(weather.value.sub(0.5).mul(WEATHER_CONTRAST))))
     })
     return localCoverage as unknown as Node<'float'>
   }
