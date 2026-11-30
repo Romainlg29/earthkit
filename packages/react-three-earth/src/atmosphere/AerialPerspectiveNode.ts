@@ -235,7 +235,8 @@ export class AerialPerspectiveNode extends Node {
     const edgeWidth = fwidth(distanceFromCenter)
     const mask = float(1).sub(smoothstep(float(threshold).sub(edgeWidth), edgeWidth.add(threshold), distanceFromCenter))
     // μ, the cosine of the angle at the sun's surface: 1 at the centre, 0 at the edge (1 - cos θ grows as θ²).
-    const mu = sqrt(max(float(1).sub(distanceFromCenter.div(threshold)), 0))
+    // Measured against the outer edge of the soft blend, so that the blend's outer half still carries light.
+    const mu = sqrt(max(float(1).sub(distanceFromCenter.div(edgeWidth.add(threshold))), 0))
     const exponents = limbDarkeningExponents(this.context.parameters.wavelengthsNanometers)
     const limb = vec3(pow(mu, exponents.x), pow(mu, exponents.y), pow(mu, exponents.z)).mul(exponents.add(2).mul(0.5))
     return limb.mul(mask)

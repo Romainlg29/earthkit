@@ -3,13 +3,14 @@ import type { Node } from 'three/webgpu'
 
 /** Scale height of the air's density, in kilometres: refraction falls with the pressure above the observer. */
 const REFRACTION_SCALE_HEIGHT_KILOMETERS = 8.4
-/** Bennett's formula diverges below about -2°: apparent elevations are clamped to this, in degrees. */
+/** Bennett's formula grows fast below the horizon (and diverges at -4.4°): apparent elevations are clamped to this, in degrees. */
 const LOWEST_APPARENT_ELEVATION_DEGREES = -1
 
 /**
  * How far the air lifts a body seen at an apparent elevation, in radians: Bennett's formula (1982), 0.57° at the
  * horizon, 0.1° at 10°, nothing at the zenith, for 1010 hPa and 10 °C at sea level, scaled by the air's density at the
- * observer's altitude.
+ * observer's altitude. An approximation for observers near the ground: from high up, rays grazing the limb are bent
+ * more than this, and from orbit they get none here.
  */
 export function getRefractionRadians(apparentElevationRadians: number, altitudeKilometers = 0): number {
   const degrees = Math.max((apparentElevationRadians * 180) / Math.PI, LOWEST_APPARENT_ELEVATION_DEGREES)
