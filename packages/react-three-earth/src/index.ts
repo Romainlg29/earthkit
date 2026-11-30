@@ -258,7 +258,7 @@ export {
 } from './core/events.js'
 export { isOccludedByEllipsoid, type ProjectedPosition, type ScreenPosition } from './core/projection.js'
 export * from './core/zoom.js'
-export { MapStyleOverlay, type MapStyleOverlayOptions } from './vector/MapStyleOverlay.js'
+export { MAXIMUM_SOURCE_QUERY_TILES, MapStyleOverlay, type MapStyleOverlayOptions } from './vector/MapStyleOverlay.js'
 export { createVectorTileWorker } from './vector/MapStyleBackend.js'
 export {
   MapStyle,
@@ -270,6 +270,7 @@ export {
 } from './vector/MapStyle.js'
 export { StyleLayer, type StyleLayerOptions } from './vector/StyleLayer.js'
 export { GeoJsonSource, type GeoJsonSourceOptions } from './vector/GeoJsonSource.js'
+export { createFeatureFilter, type FeatureFilterTest, type FilterableFeature } from './core/featureFilter.js'
 export type { GeoJsonFeatureId, GeoJsonFeatureUpdate, GeoJsonSourceDiff } from './vector/worker/geoJsonData.js'
 export { featureKey, type FeatureIdentifier } from './vector/worker/featureState.js'
 export type { StyleDocument, StyleDocumentLayer } from './vector/worker/styleDocument.js'

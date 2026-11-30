@@ -7,7 +7,7 @@ import { XYZImageryOverlay } from '../tiles/imagery/XYZImageryOverlay.js'
 import { GeoreferencedImageOverlay, validateCorners, type GeoreferencedCorners } from '../tiles/imagery/GeoreferencedImageOverlay.js'
 import type { GeographicBounds } from './camera.js'
 import { MapStyle, type MapStyleEventMap, type ProtocolLoader, type TransformRequest } from '../vector/MapStyle.js'
-import { MapStyleOverlay, type SourceFeatureQueryOptions } from '../vector/MapStyleOverlay.js'
+import { MapStyleOverlay, sourceQueryTiles, type SourceFeatureQueryOptions } from '../vector/MapStyleOverlay.js'
 import type { StyleLayer } from '../vector/StyleLayer.js'
 import type { GeoJsonSource } from '../vector/GeoJsonSource.js'
 import type { GeoJsonSourceDiff } from '../vector/worker/geoJsonData.js'
@@ -635,6 +635,8 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
   protected readonly images = new Map<string, StyleImage>()
   /** Missing image ids reported to `onStyleImageMissing`, once across overlays until added. */
   protected readonly reportedMissingImages = new Set<string>()
+  /** `querySourceFeatures` calls with bounds waiting for an `Imagery` layer to use this source. */
+  protected readonly overlayWaiters: Array<(overlay: MapStyleOverlay) => void> = []
 
   constructor(options: MapStyleSourceOptions) {
     super(options.attribution)
@@ -664,6 +666,7 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
     })
     this.pruneDisposedOverlays()
     this.overlays.add(overlay)
+    for (const resolve of this.overlayWaiters.splice(0)) resolve(overlay)
     return overlay
   }
 
@@ -737,11 +740,27 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
    * Every feature of one of the style's sources in the tiles drawn now, whether a layer draws it or not:
    * MapLibre's `querySourceFeatures`. A feature crossing tiles is listed once per tile, clipped to each. Resolves to
    * no features before the style has loaded. For what is drawn under the pointer, use `earth.queryRenderedFeatures`.
+   *
+   * With `bounds`, reads the source's tiles there at one `zoom` instead, fetching those not loaded: any place, drawn or
+   * not, and a source no style layer draws. It waits for the style to load and for an `Imagery` layer to use this
+   * source (whose worker reads the tiles).
    * @example const lakes = await source.querySourceFeatures('base', { sourceLayer: 'water', filter: ['>', ['get', 'area'], 1e6] })
+   * @example
+   * const forests = await source.querySourceFeatures('base', {
+   *   sourceLayer: 'landuse',
+   *   filter: ['==', ['get', 'class'], 'forest'],
+   *   bounds: { westDegrees: 6.8, southDegrees: 45.8, eastDegrees: 7.0, northDegrees: 46 },
+   *   zoom: 12,
+   * })
    */
   async querySourceFeatures(sourceId: string, options?: SourceFeatureQueryOptions): Promise<SourceFeature[]> {
     this.pruneDisposedOverlays()
-    const overlay = [...this.overlays].find(candidate => candidate.summary !== null) ?? [...this.overlays][0]
+    let overlay = [...this.overlays].find(candidate => candidate.summary !== null) ?? [...this.overlays][0]
+    if (overlay === undefined && options?.bounds !== undefined) {
+      sourceQueryTiles(options.bounds, options.zoom) // throws on a wrong query now rather than once drawn
+      // The tiles are read by a layer's worker: wait for an `Imagery` layer to use this source.
+      overlay = await new Promise<MapStyleOverlay>(resolve => this.overlayWaiters.push(resolve))
+    }
     return overlay === undefined ? [] : overlay.querySourceFeatures(sourceId, options)
   }
 

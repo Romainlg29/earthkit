@@ -115,7 +115,21 @@ export interface SourceFeatureQueryOptions {
   sourceLayer?: string
   /** A MapLibre filter expression the features must pass. Default: none. */
   filter?: unknown
+  /**
+   * Reads the source's tiles over these bounds instead of the tiles drawn now, fetching those not loaded yet, so a
+   * place off screen, or a source no style layer draws, can be read too. Waits for the style to load. Default: the
+   * tiles drawn now.
+   */
+  bounds?: GeographicBounds
+  /**
+   * With `bounds`, the tile zoom to read at, clamped to the source's zoom range; deeper is finer and more tiles. A query
+   * reaching more than `MAXIMUM_SOURCE_QUERY_TILES` tiles throws. Default: the source's maximum zoom.
+   */
+  zoom?: number
 }
+
+/** The most tiles a `querySourceFeatures` with `bounds` reads: pass a lower `zoom` or smaller bounds beyond it. */
+export const MAXIMUM_SOURCE_QUERY_TILES = 64
 
 /** One vector tile a region draws. */
 interface RegionTile {
@@ -215,6 +229,8 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
   /** Settles when the backend is ready (or failed): image changes queue behind it, in order. */
   protected imageQueue: Promise<unknown>
   protected resolveBackendReady: () => void = () => {}
+  /** Settles once the style has loaded and the backend started (or failed to). */
+  protected readonly backendReady: Promise<void>
   /**
    * Bucket keys that used each image id, recorded when buckets load and kept after they leave the cache, so
    * an image change still finds regions whose buckets were evicted. Pruned to tiles of held regions.
@@ -313,7 +329,8 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     this.onStyleImageMissing = onStyleImageMissing
     this.options = { baseUrl, requestHeaders, localFontFamily, maximumZoom, createWorker, retainedTileBytes, spritePixelRatio }
     this.images = new Map(images)
-    this.imageQueue = new Promise<void>(resolve => (this.resolveBackendReady = resolve))
+    this.backendReady = new Promise<void>(resolve => (this.resolveBackendReady = resolve))
+    this.imageQueue = this.backendReady
     this.mapStyle = style instanceof MapStyle ? style : new MapStyle({ style, requestHeaders, ...(baseUrl !== undefined ? { baseUrl } : {}) })
     this.textMaterial = createTextMaterial(this.atlas)
     this.shapeMaterials = {
@@ -878,6 +895,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
    * not. A feature crossing tiles is listed once per tile, its geometry clipped to each.
    */
   async querySourceFeatures(sourceId: string, options: SourceFeatureQueryOptions = {}): Promise<SourceFeature[]> {
+    if (options.bounds !== undefined) return this.querySourceFeaturesInBounds(sourceId, options.bounds, options)
     const backend = this.backend
     if (this.disposed || backend === null || this.summary === null) return []
     if (this.mapStyle.getSource(sourceId) === undefined) throw new Error(`MapStyleSource.querySourceFeatures: the style has no source "${sourceId}"; pass one of ${JSON.stringify(Object.keys(this.mapStyle.getStyle()?.sources ?? {}))}.`)
@@ -893,6 +911,19 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     }
     if (tiles.size === 0) return []
     return backend.querySourceFeatures({ sourceId, sourceLayer: options.sourceLayer ?? null, filter: options.filter ?? null, tiles: [...tiles.values()] })
+  }
+
+  /** `querySourceFeatures` over bounds: the source's tiles there at one zoom, loaded or not. */
+  protected async querySourceFeaturesInBounds(sourceId: string, bounds: GeographicBounds, options: SourceFeatureQueryOptions): Promise<SourceFeature[]> {
+    const tilesAt = sourceQueryTiles(bounds, options.zoom)
+    await this.backendReady
+    const backend = this.backend
+    if (this.disposed || backend === null || this.summary === null) return []
+    if (this.mapStyle.getSource(sourceId) === undefined) throw new Error(`MapStyleSource.querySourceFeatures: the style has no source "${sourceId}"; pass one of ${JSON.stringify(Object.keys(this.mapStyle.getStyle()?.sources ?? {}))}.`)
+    const source = this.summary.sources.find(candidate => candidate.id === sourceId)
+    if (source === undefined || (source.type ?? 'vector') !== 'vector') return [] // raster tiles hold no features
+    const tiles = tilesAt(source.minimumZoom, source.maximumZoom)
+    return tiles.length === 0 ? [] : backend.querySourceFeatures({ sourceId, sourceLayer: options.sourceLayer ?? null, filter: options.filter ?? null, tiles })
   }
 
   // 3DTilesRenderer tells which regions the visible terrain tiles show; a region stays locked (and loaded) while its
@@ -1528,4 +1559,42 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
     signal.addEventListener('abort', onAbort, { once: true })
     promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
   })
+}
+
+/**
+ * The tiles over bounds at a zoom (default: the source's maximum), clamped to the source's range once it is known:
+ * checks the arguments now, so a wrong query throws before waiting for the style.
+ */
+export function sourceQueryTiles(bounds: GeographicBounds, zoom: number | undefined): (minimumZoom: number, maximumZoom: number) => Array<{ x: number; y: number; z: number }> {
+  for (const [name, value] of Object.entries(bounds)) {
+    if (!Number.isFinite(value)) throw new Error(`MapStyleSource.querySourceFeatures: \`bounds.${name}\` is ${String(value)}; pass finite degrees.`)
+  }
+  if (bounds.southDegrees > bounds.northDegrees) {
+    throw new Error(`MapStyleSource.querySourceFeatures: \`bounds.southDegrees\` (${bounds.southDegrees}) is north of \`northDegrees\` (${bounds.northDegrees}); swap them.`)
+  }
+  if (zoom !== undefined && !(Number.isInteger(zoom) && zoom >= 0)) throw new Error(`MapStyleSource.querySourceFeatures: \`zoom\` must be a whole number from 0, got ${String(zoom)}.`)
+  const rectangles = boundsToMercatorRectangles(bounds)
+  return (minimumZoom, maximumZoom) => {
+    const z = Math.min(maximumZoom, Math.max(minimumZoom, zoom ?? maximumZoom))
+    const scale = 2 ** z
+    const tiles = new Map<string, { x: number; y: number; z: number }>()
+    for (const { minimumX, minimumY, maximumX, maximumY } of rectangles) {
+      // Tile rows count from the north; Mercator y grows to it.
+      const firstX = Math.max(0, Math.floor(minimumX * scale))
+      const lastX = Math.min(scale - 1, Math.ceil(maximumX * scale) - 1)
+      const firstY = Math.max(0, Math.floor((1 - maximumY) * scale))
+      const lastY = Math.min(scale - 1, Math.ceil((1 - minimumY) * scale) - 1)
+      for (let x = firstX; x <= lastX; x++) {
+        for (let y = firstY; y <= lastY; y++) {
+          tiles.set(`${x}/${y}`, { x, y, z })
+          if (tiles.size > MAXIMUM_SOURCE_QUERY_TILES) {
+            throw new Error(
+              `MapStyleSource.querySourceFeatures: these bounds cover more than ${MAXIMUM_SOURCE_QUERY_TILES} tiles at zoom ${z}; pass a lower \`zoom\` or smaller bounds.`,
+            )
+          }
+        }
+      }
+    }
+    return [...tiles.values()]
+  }
 }
