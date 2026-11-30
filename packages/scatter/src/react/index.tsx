@@ -3,7 +3,6 @@ import { createContext, use, useImperativeHandle, useLayoutEffect, useMemo, useR
 
 import { Scatter as ScatterImpl, type ScatterOptions } from '../Scatter.js'
 import { ScatterDensityMap, validateScatterDensityMapOptions, type ScatterDensityMapOptions } from '../ScatterDensityMap.js'
-import { ScatterFeatureMap, validateScatterFeatureMapOptions, type ScatterFeatureMapOptions } from '../ScatterFeatureMap.js'
 
 const ScatterContext = createContext<ScatterImpl | null>(null)
 
@@ -11,7 +10,7 @@ export interface ScatterProps extends ScatterOptions {
   /** The `Scatter` plugin, for `scatter.inspect()` or `setSettings` outside React. */
   ref?: Ref<ScatterImpl>
   /**
-   * A `<ScatterDensitySource>` or `<ScatterFeatureSource>`, to place objects from the app's data instead of the procedural patches. Pass this or the
+   * A `<ScatterDensitySource>`, to place objects from the app's data instead of the procedural patches. Pass this or the
    * `densityMap` prop (one `ScatterDensityMap` shared by several scatters, which fetches each image once), not both.
    */
   children?: ReactNode
@@ -91,47 +90,5 @@ export function ScatterDensitySource(props: ScatterDensitySourceProps) {
       densityMap.dispose()
     }
   }, [scatter, options])
-  return null
-}
-
-export type ScatterFeatureSourceProps = ScatterFeatureMapOptions
-
-/**
- * Places the enclosing `<Scatter>`'s objects inside map features picked by a MapLibre filter expression: the polygons of
- * the app's GeoJSON (`data`), or of a map style's source (`source`: vector tiles, PMTiles, GeoJSON), such as those tagged
- * `landuse=forest`. Their `weight` multiplies the scatter's `density` in place of the procedural patches; slope and
- * elevation still apply. A new map is made when the options change (`data` and `source` by identity, so keep them stable
- * with `useMemo`; a `weight` function too).
- *
- * ```tsx
- * <Scatter name="trees" geometry={treeGeometry} preset="forest">
- *   <ScatterFeatureSource source={{ mapStyleSource, sourceId: 'openmaptiles', sourceLayer: 'landcover' }} filter={['==', ['get', 'class'], 'wood']} />
- * </Scatter>
- * ```
- */
-export function ScatterFeatureSource({ data, source, filter, weight, outsideWeight }: ScatterFeatureSourceProps) {
-  const scatter = use(ScatterContext)
-  if (scatter === null) throw new Error('<ScatterFeatureSource> must sit inside <Scatter>.')
-  const options = { data, source, filter, weight, outsideWeight }
-  // Checked here, so a mistake fails the render with the fix rather than an effect.
-  validateScatterFeatureMapOptions(options)
-  const filterKey = JSON.stringify(filter ?? null)
-  const { mapStyleSource, sourceId, sourceLayer, maximumZoom } = source ?? {}
-  useLayoutEffect(() => {
-    const featureMap = new ScatterFeatureMap({
-      ...(data !== undefined ? { data } : {}),
-      ...(mapStyleSource !== undefined ? { source: { mapStyleSource, sourceId: sourceId!, ...(sourceLayer !== undefined ? { sourceLayer } : {}), ...(maximumZoom !== undefined ? { maximumZoom } : {}) } } : {}),
-      ...(filter !== undefined ? { filter } : {}),
-      ...(weight !== undefined ? { weight } : {}),
-      ...(outsideWeight !== undefined ? { outsideWeight } : {}),
-    })
-    scatter.setDensityMap(featureMap)
-    return () => {
-      if (scatter.densityMap === featureMap) scatter.setDensityMap(null)
-      featureMap.dispose()
-    }
-    // The filter by value, the rest by identity.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scatter, data, mapStyleSource, sourceId, sourceLayer, maximumZoom, filterKey, weight, outsideWeight])
   return null
 }

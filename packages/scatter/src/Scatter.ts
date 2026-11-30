@@ -29,18 +29,7 @@ import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/we
 import { visibleCount } from './placement.js'
 import { placementRequestTransferables, runPlacement, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult } from './placementTask.js'
 import { SCATTER_PRESETS, type ScatterPresetName } from './presets.js'
-
-/**
- * Where objects may stand, as weights over a terrain tile's region: a `ScatterDensityMap` (raster data), a
- * `ScatterFeatureMap` (map features picked by a filter), or the app's own.
- */
-export interface ScatterDensitySampler {
-  /**
-   * The weights over a region (radians: west, south, east, north) on a `size` × `size` grid at cell centres, rows from
-   * the south and columns from the west, 0 to 1.
-   */
-  sample(region: readonly [number, number, number, number], size: number): Promise<Float32Array>
-}
+import type { ScatterDensityMap } from './ScatterDensityMap.js'
 
 /** What decides where objects stand and how they look. Every one can change at run time (`setSettings`). */
 export interface ScatterSettings {
@@ -109,12 +98,11 @@ export interface ScatterOptions extends Partial<ScatterSettings> {
    */
   createWorker?: (() => Worker) | null
   /**
-   * Where objects may stand, from the app's data (a `ScatterDensityMap`: an image over bounds, or raster tiles such as land
-   * cover; or a `ScatterFeatureMap`: map features picked by a MapLibre filter, such as forests): its weights
+   * Where objects may stand, from the app's data (an image over bounds, or raster tiles such as land cover): its weights
    * multiply `density` in place of the procedural patches (`patchCoverage` and `patchSizeMeters` then do nothing). Slope
    * and elevation still apply. The scatter does not dispose it. Default: none (procedural patches).
    */
-  densityMap?: ScatterDensitySampler | null
+  densityMap?: ScatterDensityMap | null
   /**
    * An object whose meshes the objects stand on instead of the terrain: your own model, a photogrammetry mesh, a
    * 3D Tiles renderer's group. Its visible meshes are walked each frame, and each places its own objects, on the
@@ -307,7 +295,7 @@ export class Scatter implements EarthPlugin {
   protected readonly tiles = new Map<object, TileScatter>()
   /** Requests out, by id: the tile they place. */
   protected readonly requests = new Map<number, TileScatter>()
-  protected densityMapValue: ScatterDensitySampler | null
+  protected densityMapValue: ScatterDensityMap | null
   /** Tiles reading the density map, before their request goes out. */
   protected sampling = 0
   protected readonly fullDensityDistance = uniform(0)
@@ -370,7 +358,7 @@ export class Scatter implements EarthPlugin {
   }
 
   /** The density map in effect, or null for the procedural patches. */
-  get densityMap(): ScatterDensitySampler | null {
+  get densityMap(): ScatterDensityMap | null {
     return this.densityMapValue
   }
 
@@ -388,7 +376,7 @@ export class Scatter implements EarthPlugin {
   }
 
   /** Places objects from a density map (or the procedural patches with null): every tile's objects are placed again. */
-  setDensityMap(densityMap: ScatterDensitySampler | null): void {
+  setDensityMap(densityMap: ScatterDensityMap | null): void {
     if (densityMap === this.densityMapValue) return
     this.densityMapValue = densityMap
     this.clearTiles()
@@ -550,7 +538,7 @@ export class Scatter implements EarthPlugin {
   }
 
   /** Reads the density map over a tile's region, for its placement in a later frame. */
-  protected readDensityMap(state: TileScatter, densityMap: ScatterDensitySampler): void {
+  protected readDensityMap(state: TileScatter, densityMap: ScatterDensityMap): void {
     const id = nextRequestId++
     state.samplingId = id
     this.sampling++

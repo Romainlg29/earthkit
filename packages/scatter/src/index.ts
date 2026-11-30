@@ -1,4 +1,4 @@
-export { createScatterWorker, resolveScatterSettings, Scatter, type ScatterDensitySampler, type ScatterInspection, type ScatterOptions, type ScatterSettings } from './Scatter.js'
+export { createScatterWorker, resolveScatterSettings, Scatter, type ScatterInspection, type ScatterOptions, type ScatterSettings } from './Scatter.js'
 export { SCATTER_PRESETS, type ScatterPresetName } from './presets.js'
 export {
   cellLevel,
@@ -31,15 +31,3 @@ export {
   type ScatterPixelLoader,
   type ScatterPixels,
 } from './ScatterDensityMap.js'
-export {
-  fillPolygon,
-  polygonsOf,
-  ScatterFeatureMap,
-  toFeatures,
-  validateScatterFeatureMapOptions,
-  type ScatterFeature,
-  type ScatterFeatureData,
-  type ScatterFeatureGeometry,
-  type ScatterFeatureMapOptions,
-  type ScatterFeatureSource,
-} from './ScatterFeatureMap.js'
