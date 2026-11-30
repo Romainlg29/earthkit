@@ -1,13 +1,22 @@
 # @earthkit/globe
 
+[![npm](https://img.shields.io/npm/v/@earthkit/globe/alpha?label=%40earthkit%2Fglobe&color=cb3837)](https://www.npmjs.com/package/@earthkit/globe)
+![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![CI](https://github.com/Romainlg29/earthkit/actions/workflows/ci.yml/badge.svg)](https://github.com/Romainlg29/earthkit/actions/workflows/ci.yml)
+[![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
+[![license: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/Romainlg29/earthkit/blob/master/LICENSE)
+
 A WebGPU map engine for three.js and React Three Fiber v10: a 3D globe with streaming terrain, raster
 imagery composed on the GPU, and a physically based atmosphere. Built to be extended, and built for
 coding agents: it ships its own agent skills, units are in every name, and `earth.inspect()` returns
 JSON.
 
-> **Status: early.** The 3D globe works (terrain, imagery, atmosphere, controls, centimetre precision).
-> The 2D map view, vector map styles and on-device numbers are in progress. See
-> [SPIKE.md](https://github.com/Romainlg29/earthkit/blob/master/docs/spike/SPIKE.md) for what was measured.
+> **Alpha.** `0.1.0-alpha.0` is the first public release. The 3D globe, the flat map, vector map styles and the
+> plugins are usable today, but APIs, defaults and behaviour may still change between `0.1.0-alpha.*` releases without a
+> deprecation period. Pin an exact version, read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading, and
+> [open an issue](https://github.com/Romainlg29/earthkit/issues) when something breaks or feels wrong. See [SPIKE.md](https://github.com/Romainlg29/earthkit/blob/master/docs/spike/SPIKE.md) for what was measured.
+
+**[Read the docs](https://romainlg29.github.io/earthkit/)**, with live examples, or [try the playground](https://romainlg29.github.io/earthkit/playground/) (needs a WebGPU browser; it also runs on phones).
 
 ![Mount Fuji with atmosphere](https://raw.githubusercontent.com/Romainlg29/earthkit/master/docs/spike/map-atmosphere-on.png)
 
@@ -23,6 +32,11 @@ JSON.
   and a solar ephemeris, with lookup textures generated on the device. No network requests.
 - **Centimetre precision anywhere on Earth**: the scene is ECEF metres and model-view matrices are computed
   in 64-bit on the CPU.
+- **Vector map styles**: MapLibre styles (vector tiles, XYZ, TileJSON, PMTiles, GeoJSON with clusters) draped on the
+  terrain, with labels that collide and fade, 3D buildings from `fill-extrusion` layers, heatmaps, hillshade and colour
+  relief, and `queryRenderedFeatures` with layer events.
+- **Globe and flat map**: a flat 2D Web Mercator map like MapLibre's, a transition between globe and map, and MapLibre's
+  camera API (`jumpTo`, `easeTo`, `flyTo`, `fitBounds`) with headless map controls.
 - **Markers and popups**: HTML pins and popups on the globe and the flat map, like MapLibre's, that sit on the terrain,
   hide behind the horizon and fade behind ridges.
 - **React and vanilla are equal**: every component has a three.js class of the same name.
@@ -31,7 +45,7 @@ JSON.
 ## Install
 
 ```sh
-pnpm add @earthkit/globe three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
+pnpm add -E @earthkit/globe@alpha three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
 ```
 
 three is pinned to r187 and React Three Fiber to v10. Vanilla three.js only needs `@earthkit/globe`
