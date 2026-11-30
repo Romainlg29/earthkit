@@ -4,28 +4,61 @@ Every pull request that changes what a published package does adds a changeset: 
 packages, the bump (patch, minor, major) and write one line for the changelog. Docs-only or playground-only changes
 need none.
 
-Releasing (see `.github/workflows/release.yml`):
+## Releasing
 
-1. On every push to `master`, the Release workflow opens or updates a "Version packages" pull request that applies
-   the pending changesets: new versions and changelogs.
+Only the maintainer publishes. The Release workflow (`.github/workflows/release.yml`) has two halves:
+
+1. On every push to `master`, it opens or updates a "Version packages" pull request that applies the pending
+   changesets: new versions and changelogs.
 2. Merge that pull request when you want to release.
-3. Run the Release workflow by hand (Actions → Release → Run workflow) on `master`. With no changeset left pending, it
-   builds and publishes every package whose version is not on npm yet, then tags it. It needs the `NPM_TOKEN`
-   repository secret (an npm automation token with publish rights on the `@earthkit` scope).
+3. Run the Release workflow by hand (Actions → Release → Run workflow) on `master`, then approve the run in the `npm`
+   environment. With no changeset left pending, it runs the checks and builds, then `scripts/publish.mjs` publishes
+   every package whose version is not on npm yet, through npm's trusted publishing (OIDC, with provenance): no npm
+   token is stored anywhere. Once they are on npm, it tags the commit `vX.Y.Z` and creates the GitHub release, marked as
+   a prerelease for an alpha.
+
+A failed run publishes nothing until its publish step, so it can be run again. `scripts/publish.mjs` skips versions
+already on npm, so a run that failed halfway through the packages finishes the rest when run again.
+
+### One-time setup
+
+Already done once; kept for a rebuild.
+
+- **npm org**: `earthkit` on npmjs.com, with your account as owner and two-factor authentication on.
+- **First version, by hand**: npm sets a trusted publisher only on a package that exists, so the very first version goes
+  up from your machine. On the merged "Version packages" commit of `master`:
+
+  ```sh
+  npm login
+  pnpm install && pnpm build
+  node scripts/publish.mjs --dry-run   # what would publish, and under which dist-tag
+  node scripts/publish.mjs
+  ```
+
+- **Trusted publishers**: on npmjs.com, in each package's settings, add a trusted publisher: GitHub Actions,
+  `Romainlg29/earthkit`, workflow `release.yml`, environment `npm`. Then set publishing access to **Require two-factor
+  authentication and disallow tokens**: trusted publishing still works, and nothing else can publish.
+- **The `npm` environment**: Settings → Environments → New environment `npm`, with **Required reviewers** set to
+  yourself and **Deployment branches and tags** limited to `master`.
+- **The GitHub release of the first version**: `gh release create v0.1.0-alpha.0 --target master --prerelease
+  --generate-notes --title "earthkit 0.1.0-alpha.0"`.
+
+## Versions and peer ranges
 
 The `@earthkit/*` packages are versioned in lockstep (`fixed` in `config.json`), so the same version of every package
-works together. Plugins take `@earthkit/globe` as a peer dependency with a `>=0.1.0-alpha.0 <1.0.0` range (and `workspace:*` as a dev
-dependency for the build); move that range to `^1.0.0` at 1.0. The range names a prerelease on purpose: a plain `0.x`
-does not match `0.1.0-alpha.0` in semver, so changesets would treat the peer as out of range and bump every plugin to
-a major (`1.0.0-alpha.0`). A prerelease only matches a range whose bound names the same version, so raise the
-lower bound (for example to `>=0.2.0-alpha.0 <1.0.0`) in the same pull request that starts the next minor's alphas. A plugin package added later (for example
-`@earthkit/terrain-style`) joins the group by its name alone.
+works together, and `scripts/publish.mjs` refuses packages at different versions. Plugins take `@earthkit/globe` as a
+peer dependency with a `>=0.1.0-alpha.0 <1.0.0` range (and `workspace:*` as a dev dependency for the build); move that
+range to `^1.0.0` at 1.0. The range names a prerelease on purpose: a plain `0.x` does not match `0.1.0-alpha.0` in
+semver, so changesets would treat the peer as out of range and bump every plugin to a major (`1.0.0-alpha.0`). A
+prerelease only matches a range whose bound names the same version, so raise the lower bound (for example to
+`>=0.2.0-alpha.0 <1.0.0`) in the same pull request that starts the next minor's alphas. A plugin package added later
+joins the group by its name alone, and needs its own trusted publisher once its first version is out.
 
 ## Prereleases (alpha)
 
 The repository is in changesets' pre mode with the `alpha` tag (`.changeset/pre.json`). While it is, the "Version
 packages" pull request produces `0.1.0-alpha.0`, then `-alpha.1` and so on, and publishing puts them on npm under the
-`alpha` dist-tag (`npm i @earthkit/globe@alpha`). npm also points `latest` at a package's very first version, so
-until a stable release, a plain `npm i @earthkit/globe` installs the first alpha too. Changesets stay in the folder until pre
+`alpha` dist-tag (`npm i @earthkit/globe@alpha`). npm also points `latest` at a package's very first version, so until a
+stable release, a plain `npm i @earthkit/globe` installs the first alpha too. Changesets stay in the folder until pre
 mode ends; `pre.json` records which ones were already released. To leave it for a stable release, run
 `pnpm changeset pre exit` in a pull request; the next "Version packages" pull request then produces `0.1.0`.
