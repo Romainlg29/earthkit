@@ -22,6 +22,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { rasterBasemapStyle } from './data'
 import { DrawGizmoToolbar, EDIT_HELP, GIZMO_HELP } from './DrawGizmoToolbar'
+import { ActionButton, ActionButtons, ControlStatus, SegmentedControl } from './controls'
 import { ExampleShell } from './ExampleShell'
 
 const CENTER: [number, number] = [6.6, 46.45]
@@ -86,49 +87,39 @@ function ShapesToolbar({ draw, setSolidHeight }: { draw: Draw; setSolidHeight: (
   }
   return (
     <>
-      <div className="example-buttons" role="toolbar" aria-label="Shape tools">
-        {TOOLS.map(tool => (
-          <button key={tool.mode} type="button" aria-pressed={state.mode === tool.mode} onClick={() => draw.setMode(tool.mode)}>
-            {tool.label}
-          </button>
-        ))}
-      </div>
-      <div className="example-buttons" role="group" aria-label="Solid height">
-        {HEIGHTS.map(option => (
-          <button key={option.meters} type="button" aria-pressed={height === option.meters} onClick={() => pick(option.meters)}>
-            {option.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl label="Tool" value={state.mode as (typeof TOOLS)[number]['mode']} options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))} onValueChange={mode => draw.setMode(mode)} />
+      <SegmentedControl label="Solid height" value={String(height)} options={HEIGHTS.map(option => ({ value: String(option.meters), label: option.label }))} onValueChange={meters => pick(Number(meters))} />
       {state.mode === 'select' && <DrawGizmoToolbar draw={draw} />}
-      <div className="example-buttons">
-        <button type="button" disabled={!state.canFinish} onClick={() => draw.finish()}>
+      <ActionButtons>
+        <ActionButton disabled={!state.canFinish} onClick={() => draw.finish()}>
           Finish
-        </button>
-        <button type="button" disabled={!state.drawing} onClick={() => draw.cancel()}>
+        </ActionButton>
+        <ActionButton disabled={!state.drawing} onClick={() => draw.cancel()}>
           Cancel
-        </button>
-        <button type="button" disabled={state.selectedIds.length === 0} onClick={() => draw.deleteSelected()}>
+        </ActionButton>
+        <ActionButton disabled={state.selectedIds.length === 0} onClick={() => draw.deleteSelected()}>
           Delete
-        </button>
-        <button type="button" disabled={!state.canUndo} onClick={() => draw.undo()}>
+        </ActionButton>
+        <ActionButton disabled={!state.canUndo} onClick={() => draw.undo()}>
           Undo
-        </button>
-        <button type="button" disabled={state.features.features.length === 0} onClick={() => draw.clear()}>
+        </ActionButton>
+        <ActionButton disabled={state.features.features.length === 0} onClick={() => draw.clear()}>
           Clear
-        </button>
+        </ActionButton>
+      </ActionButtons>
+      <div data-testid="shapes-status">
+        <ControlStatus>
+          {state.drawing
+            ? 'Tap again to set the size.'
+            : state.mode === 'select'
+              ? state.selectedIds.length === 0
+                ? 'Tap a shape to select it.'
+                : state.editingVertices
+                  ? EDIT_HELP
+                  : `${GIZMO_HELP} Drag the shape itself to move it. Tap it again, or double tap a solid's face, to edit it.`
+              : `${state.features.features.length} shapes.`}
+        </ControlStatus>
       </div>
-      <p className="example-status" data-testid="shapes-status">
-        {state.drawing
-          ? 'Tap again to set the size.'
-          : state.mode === 'select'
-            ? state.selectedIds.length === 0
-              ? 'Tap a shape to select it.'
-              : state.editingVertices
-                ? EDIT_HELP
-                : `${GIZMO_HELP} Drag the shape itself to move it. Tap it again, or double tap a solid's face, to edit it.`
-            : `${state.features.features.length} shapes.`}
-      </p>
     </>
   )
 }

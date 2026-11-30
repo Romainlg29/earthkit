@@ -1,6 +1,6 @@
 # @earthkit/scatter
 
-Ground scattering for [`@earthkit/globe`](https://github.com/Romainlg29/react-three-earth), as a plugin: many copies of
+Ground scattering for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), as a plugin: many copies of
 your object (trees, rocks, anything) standing on the terrain.
 
 - No data needed: objects go where procedural patches, the ground's slope and its elevation allow, from a preset of rules

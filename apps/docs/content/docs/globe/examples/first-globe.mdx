@@ -1,0 +1,13 @@
+---
+title: First globe
+description: 'Terrain, satellite imagery, the atmosphere and fly-to buttons: the smallest complete app.'
+---
+
+<Example name="first-globe" />
+
+Re:Earth's quantized-mesh terrain under EOX's Sentinel-2 cloudless mosaic, both free and keyless, with the
+atmosphere and the camera controls. The buttons call `flyTo` on the camera from `useEarthCamera`, which zooms out
+and back in along the way like MapLibre's.
+
+`<Controls>` renders its children as HTML over the canvas from inside `<Earth>`, so buttons there can use the
+Earth's hooks. It ships no CSS: the `example-panel` class is the page's own.

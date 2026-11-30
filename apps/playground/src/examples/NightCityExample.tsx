@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 
 import { sdfGlow } from '../styleLayers/sdfGlow'
 import { neonLabels } from '../symbolEffects/neonLabels'
+import { SegmentedControl, SelectControl } from './controls'
 import { vectorSchema } from './data'
 import { ExampleShell } from './ExampleShell'
 import { FIXTURE_PEAK, flyToPlace, placesFor, type Place } from './places'
@@ -108,20 +109,25 @@ export function NightCityExample() {
       atmosphere={false}
       panel={
         <>
-          <div className="example-buttons">
-            {CITIES.map(place => (
-              <button key={place.name} type="button" aria-pressed={place === city} onClick={() => (setCity(place), flyToPlace(earth, place))}>
-                {place.name}
-              </button>
-            ))}
-          </div>
-          <div className="example-buttons">
-            {(Object.keys(GLOW_COLORS) as GlowColor[]).map(name => (
-              <button key={name} type="button" aria-pressed={name === glow} onClick={() => setGlow(name)}>
-                {name[0]!.toUpperCase() + name.slice(1)} glow
-              </button>
-            ))}
-          </div>
+          <SelectControl
+            label="City"
+            value={city.name}
+            options={CITIES.map(place => ({ value: place.name, label: place.name }))}
+            onValueChange={name => {
+              const place = CITIES.find(candidate => candidate.name === name)!
+              setCity(place)
+              flyToPlace(earth, place)
+            }}
+          />
+          <SegmentedControl
+            label="Glow"
+            value={glow}
+            options={(Object.keys(GLOW_COLORS) as GlowColor[]).map(name => {
+              const capitalized = name[0]!.toUpperCase() + name.slice(1)
+              return { value: name, label: capitalized, name: `${capitalized} glow` }
+            })}
+            onValueChange={setGlow}
+          />
         </>
       }
     >

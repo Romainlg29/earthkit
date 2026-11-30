@@ -10,10 +10,10 @@ metadata:
   library: '@earthkit/globe'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Earth.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Terrain.ts'
-  - 'Romainlg29/react-three-earth:apps/playground/tests/run.mjs'
-  - 'Romainlg29/react-three-earth:docs/spike/SPIKE.md'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
+  - 'Romainlg29/earthkit:apps/playground/tests/run.mjs'
+  - 'Romainlg29/earthkit:docs/spike/SPIKE.md'
 requires:
   - getting-started
 ---

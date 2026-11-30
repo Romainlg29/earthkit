@@ -4,6 +4,7 @@ import { useElevationProfile, useMeasureState } from '@earthkit/measure/react'
 import { useMemo, useState } from 'react'
 
 import { rasterBasemapStyle } from './data'
+import { ActionButton, ActionButtons, ControlStatus, SegmentedControl, SwitchControl } from './controls'
 import { ExampleShell } from './ExampleShell'
 
 const TOOLS = [
@@ -51,7 +52,7 @@ function formatHeight(heightMeters: number, unitSystem: UnitSystem): string {
 /** The profile as an SVG line: distance across, height up. */
 function ProfileChart({ profile, unitSystem }: { profile: ElevationProfile; unitSystem: UnitSystem }) {
   const { samples, lengthMeters, minimumHeightMeters, maximumHeightMeters } = profile
-  if (minimumHeightMeters === null || maximumHeightMeters === null || lengthMeters === 0) return <p className="example-status">Terrain along the line is still loading.</p>
+  if (minimumHeightMeters === null || maximumHeightMeters === null || lengthMeters === 0) return <ControlStatus>Terrain along the line is still loading.</ControlStatus>
   const width = 300
   const height = 80
   const span = Math.max(maximumHeightMeters - minimumHeightMeters, 1)
@@ -83,37 +84,31 @@ export function MeasurePanel({ measure, unitSystem, setUnitSystem }: { measure: 
   const profile = useElevationProfile(measure, profileTarget?.id ?? null, { sampleCount: 128 })
   return (
     <>
-      <div className="example-buttons" role="toolbar" aria-label="Measuring tools">
-        {TOOLS.map(tool => (
-          <button key={tool.mode} type="button" aria-pressed={state.mode === tool.mode} onClick={() => measure.setMode(tool.mode)}>
-            {tool.label}
-          </button>
-        ))}
-      </div>
-      <div className="example-buttons">
-        <button type="button" disabled={!state.canFinish} onClick={() => measure.finish()}>
+      <SegmentedControl label="Tool" value={state.mode as (typeof TOOLS)[number]['mode']} options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))} onValueChange={mode => measure.setMode(mode)} />
+      <SwitchControl label="Imperial" checked={unitSystem === 'imperial'} onCheckedChange={imperial => setUnitSystem(imperial ? 'imperial' : 'metric')} />
+      <ActionButtons>
+        <ActionButton disabled={!state.canFinish} onClick={() => measure.finish()}>
           Finish
-        </button>
-        <button type="button" disabled={!state.canUndo} onClick={() => measure.undo()}>
+        </ActionButton>
+        <ActionButton disabled={!state.canUndo} onClick={() => measure.undo()}>
           Undo
-        </button>
-        <button type="button" disabled={state.selectedIds.length === 0} onClick={() => measure.deleteSelected()}>
+        </ActionButton>
+        <ActionButton disabled={state.selectedIds.length === 0} onClick={() => measure.deleteSelected()}>
           Delete
-        </button>
-        <button type="button" disabled={state.measurements.length === 0} onClick={() => measure.clear()}>
+        </ActionButton>
+        <ActionButton disabled={state.measurements.length === 0} onClick={() => measure.clear()}>
           Clear
-        </button>
-        <button type="button" aria-pressed={unitSystem === 'imperial'} onClick={() => setUnitSystem(unitSystem === 'metric' ? 'imperial' : 'metric')}>
-          Imperial
-        </button>
+        </ActionButton>
+      </ActionButtons>
+      <div data-testid="measure-status">
+        <ControlStatus>
+          {state.live !== null
+            ? `${describe(state.live, unitSystem)}. Tap the last vertex to finish.`
+            : state.mode === 'distance' || state.mode === 'area'
+              ? 'Tap the map to place the first vertex.'
+              : `${state.measurements.length} measurements.`}
+        </ControlStatus>
       </div>
-      <p className="example-status" data-testid="measure-status">
-        {state.live !== null
-          ? `${describe(state.live, unitSystem)}. Tap the last vertex to finish.`
-          : state.mode === 'distance' || state.mode === 'area'
-            ? 'Tap the map to place the first vertex.'
-            : `${state.measurements.length} measurements.`}
-      </p>
       {profileTarget !== undefined && profile !== null ? <ProfileChart profile={profile} unitSystem={unitSystem} /> : null}
     </>
   )

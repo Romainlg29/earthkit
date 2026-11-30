@@ -5,6 +5,7 @@ import type { FeatureCollection } from 'geojson'
 import { useMemo } from 'react'
 
 import { rasterBasemapStyle, useFixtures } from './data'
+import { ControlStatus } from './controls'
 import { ExampleShell } from './ExampleShell'
 import { peaks } from './peaks'
 
@@ -63,15 +64,17 @@ function ReverseStatus({ geocoder }: { geocoder: Geocoder }) {
   const reverse = useGeocoderState(geocoder, state => state.reverse)
   const best = reverse.results[0]
   return (
-    <p className="example-status" data-testid="geocoder-reverse">
-      {reverse.status === 'idle'
-        ? 'Click the map to see what is there.'
-        : reverse.status === 'loading'
-          ? 'Looking up…'
-          : best === undefined
-            ? 'Nothing named here.'
-            : `Here: ${best.name}${best.description === '' ? '' : `, ${best.description}`}`}
-    </p>
+    <div data-testid="geocoder-reverse">
+      <ControlStatus>
+        {reverse.status === 'idle'
+          ? 'Click the map to see what is there.'
+          : reverse.status === 'loading'
+            ? 'Looking up…'
+            : best === undefined
+              ? 'Nothing named here.'
+              : `Here: ${best.name}${best.description === '' ? '' : `, ${best.description}`}`}
+      </ControlStatus>
+    </div>
   )
 }
 

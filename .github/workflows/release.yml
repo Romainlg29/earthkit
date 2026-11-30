@@ -20,7 +20,7 @@ permissions:
 jobs:
   release:
     name: Version or publish
-    if: github.repository == 'Romainlg29/react-three-earth' && github.ref == 'refs/heads/master'
+    if: github.repository == 'Romainlg29/earthkit' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
