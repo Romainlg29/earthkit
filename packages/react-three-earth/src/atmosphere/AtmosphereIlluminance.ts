@@ -33,7 +33,8 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
 /**
  * Sunlight and skylight at any ECEF point, on the CPU: for placing lights, lighting effects drawn with
  * their own shaders (an @aeronautic plume's smoke), or exposure. The shader counterpart is
- * `AtmosphereContext.getSunAndSkyIlluminance`; both give the same values.
+ * `AtmosphereContext.getSunAndSkyIlluminance`; both give the same sunlight and skylight, but only the shader adds the
+ * moonlight at night (its `moon`, and the moonlit sky in `sky`).
  *
  * Units are the atmosphere's scaled luminance (see `AtmosphereParameters.getLuminanceScale`): divide by the
  * scale for lux. Colours are the three wavelengths, read as linear RGB.

@@ -21,6 +21,12 @@ const MOONLIGHT_DARK_ADAPTATION_GAIN = 4e3
 /** The sun's elevation below which the eye is fully adapted to the dark (from 0° at the horizon). */
 const FULL_DARK_ADAPTATION_SUN_ELEVATION_RADIANS = (12 * Math.PI) / 180
 
+/**
+ * Below this share of sunlight (`NightSky.moonlight`) the moonlight is left out, and its lookups skipped: by day, and in
+ * the light of dusk until the sun is about 6° below the horizon. It fades in over the next ×4 so that it never pops on.
+ */
+export const MOONLIGHT_MINIMUM_SHARE = 1e-4
+
 /** Grid cells along each face of the cube the procedural stars are scattered over. */
 const STAR_GRID_CELLS = 256
 /** The angle a cell spans (a face spans 90°). */
@@ -149,7 +155,9 @@ export class NightSky {
 
   /** Moonlight as a share of sunlight, as drawn now: what `moonlight` takes before the next render. */
   get drawnMoonlightShare(): number {
-    return this.moonlightShare * this.moonlightAdaptation * Math.max(this.moonlightIntensity.value, 0)
+    const share = this.moonlightShare * this.moonlightAdaptation * Math.max(this.moonlightIntensity.value, 0)
+    const fade = Math.min(Math.max((share - MOONLIGHT_MINIMUM_SHARE) / (3 * MOONLIGHT_MINIMUM_SHARE), 0), 1)
+    return share * fade * fade * (3 - 2 * fade)
   }
 
   /**

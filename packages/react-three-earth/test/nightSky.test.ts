@@ -39,28 +39,29 @@ describe('NightSky', () => {
     expect(getMoonlightShare(0, 363_300) / full).toBeCloseTo((384_400 / 363_300) ** 2, 6)
   })
 
-  it('draws the moonlight at its physical share by day, and brighter as the sun sinks, as the eye adapts', () => {
+  it('leaves the moonlight out by day, and draws it brighter as the sun sinks, as the eye adapts', () => {
     const fullMoon = new Date('2024-01-25T17:54:00Z')
     const nightSky = new NightSky()
-    const sunDirection = nightSky.moonPosition.value.clone()
     nightSky.update(fullMoon)
     // The sun opposite the Moon: full.
-    sunDirection.copy(nightSky.moonDirection.value).negate()
+    const sunDirection = nightSky.moonDirection.value.clone().negate()
     nightSky.update(fullMoon, sunDirection)
-    const physical = nightSky.drawnMoonlightShare
-    expect(physical).toBeGreaterThan(2e-6)
+    const physical = getMoonlightShare(0, nightSky.moonPosition.value.length())
 
     const observer = new Vector3(6_378_137, 0, 0)
     nightSky.updateAdaptation(observer, new Vector3(1, 0, 0))
-    expect(nightSky.drawnMoonlightShare).toBeCloseTo(physical, 12)
+    expect(nightSky.drawnMoonlightShare).toBe(0)
     const elevation = (degrees: number) => new Vector3(Math.sin((degrees * Math.PI) / 180), Math.cos((degrees * Math.PI) / 180), 0)
-    nightSky.updateAdaptation(observer, elevation(-6))
+    // Off at the start of dusk, until it would draw at a ten-thousandth of sunlight.
+    nightSky.updateAdaptation(observer, elevation(-3))
+    expect(nightSky.drawnMoonlightShare).toBe(0)
+    nightSky.updateAdaptation(observer, elevation(-9))
     const dusk = nightSky.drawnMoonlightShare
     nightSky.updateAdaptation(observer, elevation(-30))
     const night = nightSky.drawnMoonlightShare
-    expect(dusk).toBeGreaterThan(physical * 10)
+    expect(dusk).toBeGreaterThan(1e-4)
     expect(night).toBeGreaterThan(dusk)
-    expect(night).toBeCloseTo(physical * 4e3, 8)
+    expect(night / physical).toBeCloseTo(4e3, 0)
 
     nightSky.moonlightIntensity.value = 0
     expect(nightSky.drawnMoonlightShare).toBe(0)

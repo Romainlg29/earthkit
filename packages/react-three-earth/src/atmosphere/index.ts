@@ -51,7 +51,6 @@ export { GenerationPacer } from './GenerationPacer.js'
 export {
   AtmosphereContext,
   FALLBACK_SKY_SHARE,
-  MOONLIGHT_MINIMUM_SHARE,
   correctPositionForEllipsoid,
   getEllipsoidToAtmosphereRotation,
   type AtmosphereCameraNodes,
@@ -60,7 +59,7 @@ export {
 } from './AtmosphereContext.js'
 export { AtmosphereLight, AtmosphereLightNode } from './AtmosphereLight.js'
 export { AerialPerspectiveNode } from './AerialPerspectiveNode.js'
-export { getMoonlightShare, NightSky, type NightSkyOptions } from './NightSky.js'
+export { getMoonlightShare, MOONLIGHT_MINIMUM_SHARE, NightSky, type NightSkyOptions } from './NightSky.js'
 export {
   getGreenwichMeanSiderealTime,
   getJulianDate,

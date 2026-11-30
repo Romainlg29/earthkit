@@ -303,7 +303,8 @@ export class Atmosphere {
 
   /**
    * Sunlight and skylight at an ECEF point, in a shader (`AtmosphereContext.getSunAndSkyIlluminance`): the
-   * same values as `getSunAndSkyIlluminance`, at every fragment.
+   * same values as `getSunAndSkyIlluminance`, at every fragment, plus the moonlight at night (`moon`, and the moonlit
+   * sky in `sky`), which the CPU version leaves out.
    *
    * @param positionKilometers ECEF position in kilometres.
    * @param normal World normal of the lit surface. Default: facing up.

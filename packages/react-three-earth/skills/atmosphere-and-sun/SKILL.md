@@ -115,7 +115,8 @@ export function DarkNights() {
 Vanilla: `new Atmosphere({ stars: { starIntensity, starMap }, moonlightIntensity })`, then `atmosphere.starIntensity`
 and `atmosphere.moonlightIntensity` at run time. `Atmosphere.update(camera, date)` adapts the moonlight to the sun's
 elevation at that camera, so pass the rendered camera. In shaders, `getSunAndSkyIlluminanceNode` returns `moon`
-(moonlight on a surface facing `NightSky.moonDirection`) beside `sun`, with the moonlit sky inside `sky`.
+(moonlight on a surface facing `NightSky.moonDirection`) beside `sun`, with the moonlit sky inside `sky`; the CPU
+`getSunAndSkyIlluminance` leaves the moonlight out.
 The Moon's position, lit fraction and light are on the CPU too: `getMoonPositionECEF(date)` (kilometres),
 `getMoonIlluminatedFraction(date)` and `getMoonlightShare(phaseAngleRadians, distanceKilometers)`.
 
