@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { AEROSOL_SINGLE_SCATTERING_ALBEDO, ANGSTROM_EXPONENT, getRayleighDensity, KOSCHMIEDER_CONSTANT } from '../src/atmosphere/air.js'
+import { AEROSOL_SINGLE_SCATTERING_ALBEDO, AEROSOL_TYPES, getCornetteShanksAsymmetry, getCornetteShanksMeanCosine, ANGSTROM_EXPONENT, getRayleighDensity, KOSCHMIEDER_CONSTANT } from '../src/atmosphere/air.js'
 import { AtmosphereIlluminance } from '../src/atmosphere/AtmosphereIlluminance.js'
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
 import { getStandardAir, SEA_LEVEL_PRESSURE_PASCALS } from '../src/atmosphere/standardAtmosphere.js'
@@ -147,5 +147,47 @@ describe('AtmosphereIlluminance', () => {
     const radius = (parameters.bottomRadiusMeters + parameters.topRadiusMeters) / 2
     const sample = (illuminance as unknown as { sampleIrradiance(r: number, mu: number, t: Vector3): Vector3 }).sampleIrradiance(radius, 0.3, new Vector3())
     expect(sample.x).toBeCloseTo((height - 1) / 2, 5)
+  })
+})
+
+describe('AtmosphereParameters.fromAerosol', () => {
+  it('uses the type’s optics, scale height and typical visibility', () => {
+    const parameters = AtmosphereParameters.fromAerosol('urban')
+    const urban = AEROSOL_TYPES.urban
+    expect(parameters.getVisibilityMeters()).toBeCloseTo(urban.typicalVisibilityMeters, 6)
+    expect(parameters.mieScatteringPerMeter.y / parameters.mieExtinctionPerMeter.y).toBeCloseTo(urban.singleScatteringAlbedo, 12)
+    expect(getCornetteShanksMeanCosine(parameters.miePhaseAsymmetry)).toBeCloseTo(urban.meanScatteringCosine, 12)
+    expect(parameters.mieScaleHeightMeters).toBe(urban.scaleHeightMeters)
+    expect(Math.log(parameters.mieExtinctionPerMeter.z / parameters.mieExtinctionPerMeter.x) / Math.log(680 / 440)).toBeCloseTo(urban.angstromExponent, 10)
+  })
+
+  it('makes maritime haze nearly grey and urban haze bluer-dimming and absorbing', () => {
+    const maritime = AtmosphereParameters.fromAerosol('maritimeClean', 20_000)
+    const urban = AtmosphereParameters.fromAerosol('urban', 20_000)
+    expect(maritime.mieExtinctionPerMeter.z / maritime.mieExtinctionPerMeter.x).toBeLessThan(1.06)
+    expect(urban.mieExtinctionPerMeter.z / urban.mieExtinctionPerMeter.x).toBeGreaterThan(1.7)
+    expect(urban.mieScatteringPerMeter.y).toBeLessThan(maritime.mieScatteringPerMeter.y)
+    expect(maritime.getVisibilityMeters()).toBeCloseTo(20_000, 6)
+  })
+
+  it('lets overrides win and keeps the subclass', () => {
+    class Hazy extends AtmosphereParameters {}
+    const parameters = Hazy.fromAerosol('desert', undefined, { mieScaleHeightMeters: 3000, scatteringOrders: 2 })
+    expect(parameters).toBeInstanceOf(Hazy)
+    expect(parameters.mieScaleHeightMeters).toBe(3000)
+    expect(getCornetteShanksMeanCosine(parameters.miePhaseAsymmetry)).toBeCloseTo(AEROSOL_TYPES.desert.meanScatteringCosine, 12)
+    expect(parameters.scatteringOrders).toBe(2)
+  })
+
+  it('names the valid types when given an unknown one', () => {
+    expect(() => AtmosphereParameters.fromAerosol('volcanic' as never)).toThrow(/use one of continentalClean/)
+    expect(() => AtmosphereParameters.fromAerosol('constructor' as never)).toThrow(/unknown aerosol type/)
+  })
+
+  it('converts a mean scattering cosine to the Cornette-Shanks parameter and back', () => {
+    expect(getCornetteShanksAsymmetry(0.71)).toBeCloseTo(0.6479, 3)
+    for (const meanCosine of [0, 0.3, 0.7, 0.77, 0.95]) {
+      expect(getCornetteShanksMeanCosine(getCornetteShanksAsymmetry(meanCosine))).toBeCloseTo(meanCosine, 12)
+    }
   })
 })
