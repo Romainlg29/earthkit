@@ -2494,6 +2494,53 @@ async function scatterLayer(name, query) {
 }
 
 /**
+ * The scatter plugin placing its woods from the app's data (`?example=scatter&density`): a checkerboard forest mask
+ * decoded from a PNG in the browser, read per terrain tile. Each conifer placed is located on the mask: they stand on
+ * its woods squares, hardly on the others, and none outside it.
+ */
+async function scatterDensity() {
+  const { page, errors } = await open('/?fixtures&example=scatter&density&webgl&atmosphere=0&date=2026-06-21T10:00:00Z')
+  await page.waitForFunction(() => {
+    const terrain = window.earth?.inspect().terrain
+    const scatters = Object.values(window.scatters ?? {})
+    const ready = scatters.length === 3 && scatters[0].densityMap !== null && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0 && scatters.every(scatter => scatter.inspect().tilesPending === 0)
+    const key = ready ? JSON.stringify([terrain.tilesLoaded, ...scatters.map(scatter => scatter.inspect().instances)]) : null
+    window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
+    return window.scatterSettled.polls >= 5
+  }, null, { timeout: 480_000, polling: 500 })
+  const located = await page.evaluate(() => {
+    const { west, south, east, north, squares } = window.scatterMask
+    const a = 6_378_137, f = 1 / 298.257223563, b = a * (1 - f), e2 = f * (2 - f), ep2 = e2 / (1 - e2)
+    const counts = { woods: 0, open: 0, outside: 0 }
+    const matrix = new window.earth.matrixWorld.constructor()
+    window.earth.updateWorldMatrix(true, false)
+    const toEarth = window.earth.matrixWorld.clone().invert()
+    window.earth.traverse(object => {
+      if (object.name !== 'conifers tile' || !object.isInstancedMesh) return
+      object.updateWorldMatrix(true, false)
+      const array = object.instanceMatrix.array
+      for (let index = 0; index < array.length / 16; index++) {
+        matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toEarth)
+        const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
+        // ECEF (the earth's frame) to geodetic degrees, by Bowring's formula.
+        const p = Math.hypot(x, y), theta = Math.atan2(z * a, p * b)
+        const longitude = (Math.atan2(y, x) * 180) / Math.PI
+        const latitude = (Math.atan2(z + ep2 * b * Math.sin(theta) ** 3, p - e2 * a * Math.cos(theta) ** 3) * 180) / Math.PI
+        if (longitude < west || longitude >= east || latitude < south || latitude >= north) { counts.outside++; continue }
+        const column = Math.floor(((longitude - west) / (east - west)) * squares)
+        const row = Math.floor(((latitude - south) / (north - south)) * squares)
+        if ((column + row) % 2 === 0) counts.woods++
+        else counts.open++
+      }
+    })
+    return counts
+  })
+  const conifers = await page.evaluate(() => window.scatters.conifers.inspect())
+  results.push({ check: 'scatter, density map', located, conifers, errors })
+  await page.close()
+}
+
+/**
  * The clouds plugin (`?example=clouds`, @earthkit/clouds) with no input, lit by the atmosphere (WebGPU) or unlit
  * (WebGL2), measured as the pixels they change against the same view without them: from orbit, that share grows with
  * `coverage` (none at 0); under the clouds, their bases change the sky; on the flat map they are gone.
@@ -3286,6 +3333,7 @@ const CHECKS = [
   ['clouds/webgl2', () => cloudLayer('webgl2', '&webgl&atmosphere=0')],
   ['scatter/webgpu', () => scatterLayer('webgpu', '')],
   ['scatter/webgl2', () => scatterLayer('webgl2', '&webgl&atmosphere=0')],
+  ['scatter/density', () => scatterDensity()],
   ['clouds/ultra', () => cloudVolume()],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],
   ['exaggeration/quantized-mesh', () => terrainExaggeration('quantized-mesh', '&exaggeration=2')],

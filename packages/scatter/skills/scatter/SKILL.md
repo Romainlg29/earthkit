@@ -3,6 +3,7 @@ name: scatter
 description: >
   Use when an earthkit globe needs many copies of an object standing on the terrain: forests and woods, trees,
   rocks and boulders, bushes, huts or any instanced geometry placed by rules (slope, elevation, patches) with no data,
+  or from the app's data (a forest mask or land cover, as one image over bounds or raster tiles, ScatterDensitySource),
   the same objects at every zoom and every load (seed), thinned with distance to keep a steady frame rate, culled with
   the terrain tiles, following the terrain's exaggeration, lit by the atmosphere. The package ships no objects: the
   app passes its geometry and material.
@@ -17,6 +18,7 @@ sources:
   - 'Romainlg29/react-three-earth:packages/scatter/src/placement.ts'
   - 'Romainlg29/react-three-earth:packages/scatter/src/placementTask.ts'
   - 'Romainlg29/react-three-earth:packages/scatter/src/presets.ts'
+  - 'Romainlg29/react-three-earth:packages/scatter/src/ScatterDensityMap.ts'
   - 'Romainlg29/react-three-earth:packages/scatter/src/react/index.tsx'
 requires:
   - '@earthkit/globe#getting-started'
@@ -130,6 +132,65 @@ tiles only while the geometry's attributes plus the instance buffers stay within
 does not read. Without one, a matte
 `MeshStandardNodeMaterial` reads the geometry's vertex colours when it has a `color` attribute.
 
+### Placing from the app's data
+
+Procedural patches need no data. To place objects where the app's data says (a forest mask, land cover classes), put a
+`<ScatterDensitySource>` inside the `<Scatter>`: its weights, 0 to 1, multiply `density` in place of the patches
+(`patchCoverage` and `patchSizeMeters` then do nothing). Slope, elevation and the thinning with distance still apply.
+Each terrain tile reads it once, on a 128 × 128 grid over its region, before it is placed.
+
+```tsx
+import { Scatter, ScatterDensitySource } from '@earthkit/scatter/react'
+import { ConeGeometry } from 'three'
+
+const tree = new ConeGeometry(2, 8, 6).translate(0, 4, 0)
+
+export function Woods() {
+  return (
+    <>
+      {/* One image in plate carrée over bounds (degrees), white where trees stand. */}
+      <Scatter name="trees" geometry={tree} preset="forest">
+        <ScatterDensitySource url="/forest-mask.png" bounds={{ west: 5.9, south: 45.8, east: 10.5, north: 47.8 }} />
+      </Scatter>
+      {/* Raster tiles (XYZ, Web Mercator) weighed by class colour, such as a land cover map. */}
+      <Scatter name="conifers" geometry={tree} preset="forest" density={1} seed={5}>
+        <ScatterDensitySource
+          tiles={{ url: 'https://example.com/landcover/{z}/{x}/{y}.png', zoom: 13, minimumZoom: 9 }}
+          colors={{ '#006400': 1, '#4c7300': 0.6 }}
+        />
+      </Scatter>
+    </>
+  )
+}
+```
+
+- Weigh by a `channel` (`'luminance'` by default, or `'red'`, `'green'`, `'blue'`, `'alpha'`) mapped from `lowValue`
+  (none) to `highValue` (full), or by class `colors` (hex keys, weights 0 to 1, matched within `colorTolerance`, every
+  other colour 0). Colour channels read a semi-transparent pixel as over black.
+- Tiles are read at `zoom` near the camera; a far terrain tile that would cover more than 16 of them reads a coarser
+  level, down to `minimumZoom` (default 4 levels below `zoom`; the server must serve those levels). `{-y}` counts rows
+  from the south (TMS).
+- Where the map has no data (outside `bounds`, past ±85° on tiles, or an image that failed) the weight is
+  `outsideWeight` (default 0); a failed load warns once and is tried again after 30 s.
+- `bounds` stay within ±180° of longitude: split an image across the antimeridian into two scatters.
+- Each `<ScatterDensitySource>` makes its own map. For several scatters on the same data, create one
+  `ScatterDensityMap` (once, `useMemo`) and pass it as their `densityMap` prop, so each image is fetched once.
+- Use PNG or WebP for classes (JPEG blurs colours), and serve images from another origin with CORS headers.
+
+Vanilla: `new ScatterDensityMap(options)` passed as `densityMap` or to `scatter.setDensityMap(map)` (null goes back to the
+patches). Both place every tile again. The scatter does not dispose the map: call `map.dispose()` once no scatter uses
+it (a disposed map throws when read).
+
+```ts
+import { Scatter, ScatterDensityMap } from '@earthkit/scatter'
+import { ConeGeometry } from 'three'
+
+const mask = new ScatterDensityMap({ url: '/forest-mask.png', bounds: { west: 5.9, south: 45.8, east: 10.5, north: 47.8 } })
+const trees = new Scatter({ geometry: new ConeGeometry(2, 8, 6).translate(0, 4, 0), densityMap: mask })
+trees.setDensityMap(null)
+mask.dispose()
+```
+
 ### Bundlers and workers
 
 The worker starts with `new Worker(new URL(…, import.meta.url))`, which Vite, webpack 5 and Rollup follow. Otherwise pass
@@ -145,11 +206,16 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
 - A classic material (`MeshStandardMaterial`): rejected, use the node material of the same name from `three/webgpu`.
 - Two scatters with the same name: the second is refused by the earth. Name each.
 - Expecting objects on the flat map: they are hidden there (the terrain is laid flat in its shader, the objects are not yet).
+- Expecting `patchCoverage` to thin woods placed from a density map: the map replaces the patches; lower `density`, or
+  the map's weights (`highValue`, `colors`).
+- A `colors` map read from a JPEG, or a tile server without CORS: nothing matches or nothing loads (a warning names the
+  URL), and the scatter places nothing there.
 - A tiny `spacingMeters` over a huge `maximumDistanceMeters`: tiles cap at `maximumInstancesPerTile` (16384) and thin, so
   raise `fullDensityDistanceMeters` rather than shrinking the spacing to fill the distance.
 
 ## Completion
 
 - `scatter.inspect().instances` is above 0 once tiles near the camera loaded, and `tilesPending` returns to 0.
+- With a density source, objects stand only where the map weighs them; `scatter.densityMap` is set.
 - `inspect().placement` is `'worker'` (otherwise check the console warning and `createWorker`).
 - `earth.inspect().plugins[name]` shows the same, and no warning about the plugin's per-frame time.

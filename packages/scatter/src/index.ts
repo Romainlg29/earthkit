@@ -15,4 +15,19 @@ export {
   visibleCount,
   type ScatterCandidate,
 } from './placement.js'
-export { runPlacement, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult, type PlacementSettings } from './placementTask.js'
+export { runPlacement, sampleGrid, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult, type PlacementSettings } from './placementTask.js'
+export {
+  fetchPixels,
+  mercatorFromGeographic,
+  parseColor,
+  SCATTER_DENSITY_TILES_PER_REGION,
+  ScatterDensityMap,
+  validateScatterDensityMapOptions,
+  zoomForRegion,
+  type ScatterDensityBounds,
+  type ScatterDensityChannel,
+  type ScatterDensityMapOptions,
+  type ScatterDensityTiles,
+  type ScatterPixelLoader,
+  type ScatterPixels,
+} from './ScatterDensityMap.js'

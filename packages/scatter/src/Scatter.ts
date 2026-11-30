@@ -28,6 +28,7 @@ import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/we
 import { visibleCount } from './placement.js'
 import { placementRequestTransferables, runPlacement, type PlacementRequest, type PlacementResponse, type PlacementResult } from './placementTask.js'
 import { SCATTER_PRESETS, type ScatterPresetName } from './presets.js'
+import type { ScatterDensityMap } from './ScatterDensityMap.js'
 
 /** What decides where objects stand and how they look. Every one can change at run time (`setSettings`). */
 export interface ScatterSettings {
@@ -95,6 +96,12 @@ export interface ScatterOptions extends Partial<ScatterSettings> {
    * frame).
    */
   createWorker?: (() => Worker) | null
+  /**
+   * Where objects may stand, from the app's data (an image over bounds, or raster tiles such as land cover): its weights
+   * multiply `density` in place of the procedural patches (`patchCoverage` and `patchSizeMeters` then do nothing). Slope
+   * and elevation still apply. The scatter does not dispose it. Default: none (procedural patches).
+   */
+  densityMap?: ScatterDensityMap | null
 }
 
 /** `scatter.inspect()`, in `earth.inspect().plugins[name]`. */
@@ -120,6 +127,10 @@ interface TileScatter {
   readonly region: readonly number[]
   /** The request placing its objects, while one is out. */
   requestId: number | null
+  /** The density map's weights over its region, once read (with a map); dropped once placed. */
+  densityGrid: Float32Array | null
+  /** The reading of the density map out for it, while one is. */
+  samplingId: number | null
   /** Set once placed: one instance per object, sorted by rank from high to low. */
   mesh: InstancedMesh | null
   /** Per object: its height as a vector, which exaggeration scales. */
@@ -150,6 +161,10 @@ const INSTANCE_ATTRIBUTE = 'scatterInstance'
 const MAXIMUM_HIDDEN_TILES = 64
 /** Tiles each scatter has out in the worker at once: enough to keep it busy, few enough that the nearest go first. */
 const REQUESTS_IN_FLIGHT = 2
+/** Tiles each scatter may have reading its density map at once (fetching tiles), besides those in the worker. */
+const SAMPLES_IN_FLIGHT = 4
+/** The density map's grid over a terrain tile, per side: about 20 m cells on the nearest tiles. */
+const DENSITY_GRID_SIZE = 128
 
 let defaultNameCount = 0
 /** Request ids, unique across scatters, which share workers. */
@@ -264,6 +279,9 @@ export class Scatter implements EarthPlugin {
   protected readonly tiles = new Map<TerrainTile, TileScatter>()
   /** Requests out, by id: the tile they place. */
   protected readonly requests = new Map<number, TileScatter>()
+  protected densityMapValue: ScatterDensityMap | null
+  /** Tiles reading the density map, before their request goes out. */
+  protected sampling = 0
   protected readonly fullDensityDistance = uniform(0)
   protected readonly maximumDistance = uniform(0)
   protected readonly thinningCompensation = uniform(0)
@@ -273,7 +291,7 @@ export class Scatter implements EarthPlugin {
   protected statistics: ScatterInspection = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, placement: 'worker' }
   protected readonly onDisposeModel = ({ tile }: { tile: TerrainTile }): void => this.disposeTile(tile)
 
-  constructor({ name, preset = 'forest', geometry, material, maximumInstancesPerTile = 16_384, createWorker = createScatterWorker, ...settings }: ScatterOptions) {
+  constructor({ name, preset = 'forest', geometry, material, maximumInstancesPerTile = 16_384, createWorker = createScatterWorker, densityMap = null, ...settings }: ScatterOptions) {
     if ((geometry as Partial<BufferGeometry> | undefined)?.isBufferGeometry !== true) {
       throw new Error('Scatter: geometry is required: pass the object to scatter, a BufferGeometry standing on y = 0 with +y up, in metres (the package ships none).')
     }
@@ -290,6 +308,7 @@ export class Scatter implements EarthPlugin {
     this.material = createFadingMaterial(material as NodeMaterial | undefined, geometry.hasAttribute('color'), this.fullDensityDistance, this.maximumDistance, this.thinningCompensation)
     this.maximumInstancesPerTile = Math.floor(maximumInstancesPerTile)
     this.createWorker = createWorker
+    this.densityMapValue = densityMap
     this.settingsValue = resolveScatterSettings(preset, settings)
     this.applyDistances()
     this.group.name = this.name
@@ -310,6 +329,19 @@ export class Scatter implements EarthPlugin {
     this.settingsValue = next
     this.applyDistances()
     if (replace) this.clearTiles()
+    this.earth?.requestFrame()
+  }
+
+  /** The density map in effect, or null for the procedural patches. */
+  get densityMap(): ScatterDensityMap | null {
+    return this.densityMapValue
+  }
+
+  /** Places objects from a density map (or the procedural patches with null): every tile's objects are placed again. */
+  setDensityMap(densityMap: ScatterDensityMap | null): void {
+    if (densityMap === this.densityMapValue) return
+    this.densityMapValue = densityMap
+    this.clearTiles()
     this.earth?.requestFrame()
   }
 
@@ -373,14 +405,14 @@ export class Scatter implements EarthPlugin {
       const distanceMeters = distanceToMesh(terrainMesh, cameraPosition, region[5] ?? 0, exaggeration)
       if (distanceMeters > maximumDistanceMeters) continue
       if (state === undefined) {
-        state = { tile, terrainMesh, region, requestId: null, mesh: null, lifts: null, ranks: null, exaggeration, distanceMeters, seenFrame: frame }
+        state = { tile, terrainMesh, region, requestId: null, densityGrid: null, samplingId: null, mesh: null, lifts: null, ranks: null, exaggeration, distanceMeters, seenFrame: frame }
         this.tiles.set(tile, state)
       }
       state.seenFrame = frame
       state.distanceMeters = distanceMeters
       if (state.mesh === null) {
         this.statistics.tilesPending++
-        if (state.requestId === null) waiting.push(state)
+        if (state.requestId === null && state.samplingId === null) waiting.push(state)
         continue
       }
       if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
@@ -408,9 +440,14 @@ export class Scatter implements EarthPlugin {
     if (waiting.length > 0) {
       // The nearest first; the main thread places one tile a frame, the worker keeps a few out.
       waiting.sort((first, second) => first.distanceMeters - second.distanceMeters)
+      const densityMap = this.densityMapValue
+      // With a density map, tiles read it first (a few at once, fetching its tiles), then wait their turn to be placed.
+      const unread = densityMap === null ? [] : waiting.filter(state => state.densityGrid === null)
+      for (const state of unread.slice(0, Math.max(0, SAMPLES_IN_FLIGHT - this.sampling))) this.readDensityMap(state, densityMap!)
+      const ready = densityMap === null ? waiting : waiting.filter(state => state.densityGrid !== null)
       // Counted from what the worker still has, answered or dropped here, so stale requests hold their slot until done.
       const slots = this.usesWorker() ? REQUESTS_IN_FLIGHT - (this.worker?.outstanding(this) ?? 0) : 1
-      for (const state of waiting.slice(0, Math.max(0, slots))) this.requestPlacement(state, exaggeration)
+      for (const state of ready.slice(0, Math.max(0, slots))) this.requestPlacement(state, exaggeration)
     }
     return this.statistics.tilesPending > 0
   }
@@ -419,9 +456,45 @@ export class Scatter implements EarthPlugin {
     return this.createWorker !== null && !this.workerFailed
   }
 
+  /** Reads the density map over a tile's region, for its placement in a later frame. */
+  protected readDensityMap(state: TileScatter, densityMap: ScatterDensityMap): void {
+    const id = nextRequestId++
+    state.samplingId = id
+    this.sampling++
+    const [west = 0, south = 0, east = 0, north = 0] = state.region
+    // A tile disposed, or placed again under new settings or another map, while the map read it, is left alone.
+    const current = (): boolean => state.samplingId === id && this.tiles.get(state.tile) === state && this.densityMapValue === densityMap
+    densityMap.sample([west, south, east, north], DENSITY_GRID_SIZE).then(
+      grid => {
+        this.sampling--
+        if (!current()) return
+        state.samplingId = null
+        state.densityGrid = grid
+        this.earth?.requestFrame()
+      },
+      (error: unknown) => {
+        this.sampling--
+        if (!current()) return
+        state.samplingId = null
+        console.warn(`Scatter "${this.name}": the density map failed (${error instanceof Error ? error.message : String(error)}); the tile is left empty.`)
+        this.receive(emptyResult(this.terrain?.exaggeration ?? 1), state)
+        this.earth?.requestFrame()
+      },
+    )
+  }
+
   /** Sends a tile to the worker (started on first use), or places it now on the main thread. */
   protected requestPlacement(state: TileScatter, exaggeration: number): void {
-    const request = this.createRequest(state, exaggeration)
+    // A copy of the grid, which the request transfers: the tile is asked again if the worker fails.
+    this.sendRequest(state, this.createRequest(state, exaggeration, state.densityGrid?.slice() ?? null), exaggeration)
+  }
+
+  /** Whether a request is still the one a held tile waits for. */
+  protected isCurrent(state: TileScatter, id: number): boolean {
+    return state.requestId === id && this.tiles.get(state.tile) === state
+  }
+
+  protected sendRequest(state: TileScatter, request: PlacementRequest | null, exaggeration: number): void {
     if (request === null) {
       // A mesh without positions or triangles holds nothing: an empty mesh keeps it from being asked again.
       this.receive(emptyResult(exaggeration), state)
@@ -467,7 +540,7 @@ export class Scatter implements EarthPlugin {
     const state = this.requests.get(response.id)
     this.requests.delete(response.id)
     // A tile disposed, or placed again under new settings, since it was asked.
-    if (state === undefined || state.requestId !== response.id || this.tiles.get(state.tile) !== state) return
+    if (state === undefined || !this.isCurrent(state, response.id)) return
     state.requestId = null
     if ('error' in response) {
       console.warn(`Scatter "${this.name}": placing a tile failed (${response.error}); it is left empty.`)
@@ -476,8 +549,8 @@ export class Scatter implements EarthPlugin {
     this.earth?.requestFrame()
   }
 
-  /** The request for a tile: copies of its mesh's attributes, its matrix, region and the settings. */
-  protected createRequest(state: TileScatter, exaggeration: number): PlacementRequest | null {
+  /** The request for a tile: copies of its mesh's attributes, its matrix, region, the settings and the density map's grid. */
+  protected createRequest(state: TileScatter, exaggeration: number, densityGrid: Float32Array | null): PlacementRequest | null {
     const { terrainMesh, region } = state
     const geometry = terrainMesh.geometry
     const positions = copyAttribute(geometry.getAttribute('position'))
@@ -494,6 +567,8 @@ export class Scatter implements EarthPlugin {
       normals: copyAttribute(geometry.getAttribute('normal')),
       surfaces: copyAttribute(geometry.getAttribute(TERRAIN_SURFACE_ATTRIBUTE)),
       lifts: copyAttribute(geometry.getAttribute(HEIGHT_OFFSET_ATTRIBUTE)),
+      densityGrid,
+      densitySize: densityGrid === null ? 0 : Math.round(Math.sqrt(densityGrid.length)),
       settings: { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, scale, alignToSurface, seed },
       exaggeration,
       maximumInstances: this.maximumInstancesPerTile,
@@ -503,6 +578,7 @@ export class Scatter implements EarthPlugin {
   /** Makes a placed tile's instanced mesh, from the worker's arrays. */
   protected receive(result: PlacementResult, state: TileScatter): void {
     const count = result.ranks.length
+    state.densityGrid = null
     state.ranks = result.ranks
     state.lifts = result.lifts
     state.exaggeration = result.exaggeration
