@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useState, type ComponentProps, type ReactNo
 
 import { MapControls } from '../controls/MapControls'
 import { cameraFromParams, forceWebGL, terrainAttribution, terrainUrl, withAtmosphere } from './data'
-import { ExampleSidebar, useMediaQuery } from './ExampleSidebar'
+import { ExampleSidebar, sidebarMemory, useMediaQuery } from './ExampleSidebar'
 import { cameraLongitude, dateAtLocalSolarHours, parseTimeOfDay, TimeOfDay } from './TimeOfDay'
 import './examples.css'
 
@@ -97,6 +97,14 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).longitudeDegrees)
+  const [collapsed, setCollapsedState] = useState(() => sidebarMemory.collapsed ?? matchMedia('(max-width: 600px)').matches)
+  const setCollapsed = (value: boolean) => {
+    sidebarMemory.collapsed = value
+    setCollapsedState(value)
+  }
+  useEffect(() => {
+    if (showCard) document.title = `${title} · earthkit playground`
+  }, [title, showCard])
   // A bar of its own at the bottom of the map, or a row in the sidebar where the window is too narrow for both.
   const timeBarInMap = useMediaQuery('(min-width: 700px)')
   const timeOfDay = (variant: 'bar' | 'row') => (dateOverride === undefined ? <TimeOfDay date={sunDate} onChange={setSunDate} longitudeDegrees={longitudeDegrees} variant={variant} /> : null)
@@ -124,8 +132,9 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
         </Earth>
       </Canvas>
       {overlay}
-      {showCard ? <ExampleSidebar title={title} description={description} panel={panel} footer={timeBarInMap ? null : timeOfDay('row')} /> : null}
-      {showCard && timeBarInMap ? timeOfDay('bar') : null}
+      {showCard ? <ExampleSidebar title={title} description={description} panel={panel} footer={timeBarInMap ? null : timeOfDay('row')} collapsed={collapsed} onCollapsedChange={setCollapsed} /> : null}
+      {/* "Hide details" clears the map of both */}
+      {showCard && timeBarInMap && !collapsed ? timeOfDay('bar') : null}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, ListIcon, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
@@ -20,6 +20,12 @@ export function useMediaQuery(query: string): boolean {
   return matches
 }
 
+/**
+ * What the sidebar keeps across in-place switches (each example mounts a sidebar of its own): whether it was collapsed,
+ * the filter, where the list was scrolled, and whether the link just followed should take the focus back.
+ */
+export const sidebarMemory = { collapsed: null as boolean | null, filter: '', scrollTop: 0, refocus: false }
+
 export interface ExampleSidebarProps {
   title: string
   description: ReactNode
@@ -27,6 +33,9 @@ export interface ExampleSidebarProps {
   panel?: ReactNode
   /** Rows under the controls (the time of day, on a phone). */
   footer?: ReactNode
+  /** Shows only the header ("Show details" opens it again). */
+  collapsed: boolean
+  onCollapsedChange: (collapsed: boolean) => void
 }
 
 /**
@@ -34,11 +43,27 @@ export interface ExampleSidebarProps {
  * place. On a wide window it runs the height of the screen; on a narrower one it is a card in the corner whose list
  * button swaps the controls for the list. Either collapses to its header (the "Hide details" button).
  */
-export function ExampleSidebar({ title, description, panel, footer }: ExampleSidebarProps) {
+export function ExampleSidebar({ title, description, panel, footer, collapsed, onCollapsedChange }: ExampleSidebarProps) {
   const wide = useMediaQuery(WIDE_QUERY)
-  const [collapsed, setCollapsed] = useState(() => matchMedia('(max-width: 600px)').matches)
   const [listOpen, setListOpen] = useState(false)
-  const [filter, setFilter] = useState('')
+  const [filter, setFilterState] = useState(sidebarMemory.filter)
+  const setFilter = (value: string) => {
+    sidebarMemory.filter = value
+    setFilterState(value)
+  }
+  const nav = useRef<HTMLElement>(null)
+  // After an in-place switch: the list where it was, and the focus on the link just followed.
+  useLayoutEffect(() => {
+    const list = nav.current
+    if (list === null) return
+    list.scrollTop = sidebarMemory.scrollTop
+    const active = list.querySelector<HTMLElement>('a[aria-current="page"]')
+    if (sidebarMemory.refocus && active !== null) {
+      active.focus({ preventScroll: true })
+      active.scrollIntoView({ block: 'nearest' })
+    }
+    sidebarMemory.refocus = false
+  }, [])
   const showList = wide || listOpen
   const toggle = (
     <Button
@@ -47,7 +72,7 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
       className="example-toggle text-muted-foreground"
       aria-expanded={!collapsed}
       aria-label={collapsed ? 'Show details' : 'Hide details'}
-      onClick={() => setCollapsed(value => !value)}
+      onClick={() => onCollapsedChange(!collapsed)}
     >
       {wide ? (collapsed ? <PanelLeftOpen /> : <PanelLeftClose />) : collapsed ? <ChevronDown /> : <ChevronUp />}
     </Button>
@@ -58,7 +83,7 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
       className={cn(
         'example-card absolute z-10 flex flex-col overflow-hidden rounded-xl border bg-panel text-[13px] leading-normal text-foreground shadow-2xl shadow-black/50 backdrop-blur-xl',
         'top-[max(12px,env(safe-area-inset-top))] left-[max(12px,env(safe-area-inset-left))]',
-        wide && !collapsed ? 'bottom-3 w-[340px]' : 'max-h-[calc(100%-92px)] w-[min(340px,calc(100vw-84px))]',
+        wide && !collapsed ? 'bottom-[max(12px,env(safe-area-inset-bottom))] w-[340px]' : 'max-h-[calc(100%-92px)] w-[min(340px,calc(100vw-84px))]',
       )}
       aria-label={title}
       data-collapsed={collapsed}
@@ -66,6 +91,8 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
     >
       {wide && !collapsed ? (
         <header className="flex items-center gap-2.5 px-4 pt-3.5 pb-2">
+          {/* The open example's name, for screen readers: its list item shows it */}
+          <h1 className="sr-only">{title}</h1>
           <span className="size-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff,#8a8a8a_55%,#2a2a2a)] ring-1 ring-white/10" aria-hidden="true" />
           <span className="text-sm font-semibold tracking-tight">
             earthkit <span className="font-medium text-muted-foreground">Playground</span>
@@ -86,7 +113,7 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
             aria-label={listOpen ? 'Close the list of examples' : 'All examples'}
             aria-expanded={listOpen}
             onClick={() => {
-              setCollapsed(false)
+              onCollapsedChange(false)
               setListOpen(value => !value)
             }}
           >
@@ -100,8 +127,8 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
       {collapsed ? null : showList ? (
         <>
           <ExampleFilter value={filter} onChange={setFilter} autoFocus={listOpen && !wide} />
-          <nav aria-label="Examples" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin]">
-            <ExampleList filter={filter} onOpen={() => setListOpen(false)} detail={wide ? <ExampleDetail title={title} description={description} panel={panel} footer={footer} /> : null} />
+          <nav ref={nav} onScroll={event => (sidebarMemory.scrollTop = event.currentTarget.scrollTop)} aria-label="Examples" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin]">
+            <ExampleList filter={filter} onOpen={() => setListOpen(false)} detail={wide ? <ExampleDetail description={description} panel={panel} footer={footer} /> : null} />
           </nav>
         </>
       ) : (
@@ -178,6 +205,7 @@ function ExampleLink({ entry, active, onOpen }: { entry: CatalogEntry; active: b
       onClick={event => {
         if (entry.example === undefined || navigation === null || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
         event.preventDefault()
+        sidebarMemory.refocus = true
         navigation.open(entry.example, href)
         onOpen()
       }}
@@ -193,11 +221,9 @@ function ExampleLink({ entry, active, onOpen }: { entry: CatalogEntry; active: b
   )
 }
 
-function ExampleDetail({ title, description, panel, footer }: { title?: string; description: ReactNode; panel?: ReactNode; footer?: ReactNode }) {
+function ExampleDetail({ description, panel, footer }: { description: ReactNode; panel?: ReactNode; footer?: ReactNode }) {
   return (
     <div className="example-detail px-3 pb-3">
-      {/* The open example's name, for screen readers: the list item above shows it */}
-      {title === undefined ? null : <h1 className="sr-only">{title}</h1>}
       {description === '' ? null : <p className="text-[12.5px] leading-relaxed text-muted-foreground">{description}</p>}
       {panel}
       {footer}

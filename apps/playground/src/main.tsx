@@ -36,7 +36,7 @@ const scenes = { precision: PrecisionTest, afterburner: AfterburnerDemo, atmosph
 // `?example=<name>`: the gallery's focused examples (src/examples/), on live data or `?fixtures`.
 const examples = { camera: CameraExample, city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, night: NightCityExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, sea: SeaExample, clouds: CloudsExample, scatter: ScatterExample, weather: WeatherExample, showcase: ShowcaseExample }
 type ExampleName = keyof typeof examples
-const isExample = (name: string | null): name is ExampleName => name !== null && name !== 'embedded' && name in examples
+const isExample = (name: string | null): name is ExampleName => name !== null && name !== 'embedded' && Object.hasOwn(examples, name)
 
 /**
  * The gallery as one page: the sidebar opens another example in place (a new address, the back button returns), and

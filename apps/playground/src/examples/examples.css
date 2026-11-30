@@ -71,7 +71,7 @@
   }
 }
 
-.example-card :is(button, summary, input):focus-visible {
+.example-card :is(button, summary, input:not([type='search'])):focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px oklch(0.556 0 0 / 0.5);
 }
@@ -580,4 +580,14 @@
   margin: 8px 0 0;
   font-size: 13px;
   opacity: 0.85;
+}
+
+/* The wide sidebar runs the height of the window: the scale and the time bar move right of it. */
+body:has(.example-card[data-layout='wide'][data-collapsed='false']) .map-corner-bottom-left {
+  padding-left: calc(364px + env(safe-area-inset-left, 0px));
+}
+
+body:has(.example-card[data-layout='wide'][data-collapsed='false']) .example-time-bar {
+  left: calc(50% + 176px);
+  width: min(440px, calc(100vw - 600px));
 }

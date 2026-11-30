@@ -65,7 +65,7 @@ export function TimeOfDay({ date, onChange, longitudeDegrees, variant = 'bar' }:
       className={cn(
         'example-time flex items-center gap-3',
         variant === 'bar'
-          ? 'absolute bottom-[calc(30px+env(safe-area-inset-bottom))] left-1/2 z-10 h-11 w-[min(440px,calc(100vw-260px))] -translate-x-1/2 rounded-xl border bg-panel pr-1.5 pl-3.5 shadow-2xl shadow-black/50 backdrop-blur-xl'
+          ? 'example-time-bar absolute bottom-[calc(30px+env(safe-area-inset-bottom))] left-1/2 z-10 h-11 w-[min(440px,calc(100vw-260px))] -translate-x-1/2 rounded-xl border bg-panel pr-1.5 pl-3.5 shadow-2xl shadow-black/50 backdrop-blur-xl'
           : 'mt-3 border-t pt-3',
       )}
     >
@@ -77,7 +77,7 @@ export function TimeOfDay({ date, onChange, longitudeDegrees, variant = 'bar' }:
         step={0.25}
         value={[(Math.round(hours * 4) / 4) % HOURS_PER_DAY]}
         thumbLabel="Time of day"
-        aria-valuetext={`${text} local solar time`}
+        thumbValueText={`${text} local solar time`}
         onValueChange={([value]) => onChange(dateAtLocalSolarHours(value ?? 0, longitudeDegrees, date))}
       />
       <output className="min-w-[3.2em] font-mono text-xs font-medium tabular-nums">{text}</output>

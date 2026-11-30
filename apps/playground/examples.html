@@ -5,8 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="data:," />
     <title>earthkit examples</title>
-    <!-- The gallery is one page now, its sidebar listing every example: this address opens it on the showcase. -->
-    <script>location.replace('./?example=showcase' + (location.search ? '&' + location.search.slice(1) : '') + location.hash)</script>
+    <!-- The gallery is one page now, its sidebar listing every example: this address opens it (on the showcase). -->
+    <script>
+      const query = new URLSearchParams(location.search)
+      if (!query.has('example')) query.set('example', 'showcase')
+      location.replace(`./?${query.toString().replace(/=(?=&|$)/g, '')}${location.hash}`)
+    </script>
     <meta http-equiv="refresh" content="0; url=./?example=showcase" />
   </head>
   <body>

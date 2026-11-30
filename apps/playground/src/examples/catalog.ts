@@ -72,8 +72,8 @@ export const catalog: CatalogGroup[] = [
   },
 ]
 
-/** The query parameters kept across examples: the data source and the renderer. */
-const KEPT_PARAMETERS = ['fixtures', 'webgl', 'webgpu', 'timings']
+/** The query parameters kept across examples: the ones read once at load (the data source, the renderer, the sun). */
+const KEPT_PARAMETERS = ['fixtures', 'webgl', 'webgpu', 'timings', 'atmosphere', 'strict', 'date', 'time', 'shafts']
 
 /** The address of an entry, keeping the data source and renderer parameters of the current one. */
 export function entryHref(entry: CatalogEntry): string {
