@@ -1,0 +1,226 @@
+---
+name: weather
+description: >
+  Use when an earthkit globe needs one weather setting instead of tuning the clouds, the haze and the sea one by one:
+  clear, fair, hazy, overcast or stormy weather from a preset, a weather picker or slider in the app's UI, cloud cover,
+  wind speed and direction shared by the clouds and the waves, foam and whitecaps that follow the wind, visibility and
+  the kind of haze (urban smog, sea spray, desert dust), a storm with low dark clouds, spray-laden air and breaking
+  seas, or weather driven from the app's own data (a forecast, a weather API).
+metadata:
+  purpose: 'Documents @earthkit/weather: the Weather class, the useWeather hook, the presets and how one weather maps onto @earthkit/clouds, @earthkit/water and AtmosphereParameters.fromAerosol.'
+  type: framework
+  framework: 'react'
+  library: '@earthkit/weather'
+  library_version: '0.0.0'
+sources:
+  - 'Romainlg29/react-three-earth:packages/weather/src/Weather.ts'
+  - 'Romainlg29/react-three-earth:packages/weather/src/react/index.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/air.ts'
+requires:
+  - '@earthkit/globe#atmosphere-and-sun'
+  - '@earthkit/clouds#clouds'
+  - '@earthkit/water#water'
+---
+
+# Weather
+
+Read `@earthkit/globe#atmosphere-and-sun`, `@earthkit/clouds#clouds` and `@earthkit/water#water` first.
+`@earthkit/weather` holds one weather (a cloud cover, a wind and a haze, from a preset) and turns it into the settings of
+each part, so that they agree: the clouds' coverage, density, heights and drift, the sea's wind (its waves, gloss,
+whitecaps and foam), and the atmosphere's haze (`AtmosphereParameters.fromAerosol`). It installs nothing and draws
+nothing: it is a thin layer over the other packages' public settings, and works with any of them missing.
+
+## Setup
+
+```sh
+pnpm add @earthkit/weather @earthkit/clouds @earthkit/water @earthkit/globe three@0.187.0
+```
+
+```tsx
+import { Clouds } from '@earthkit/clouds/react'
+import { Atmosphere, Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Water } from '@earthkit/water/react'
+import type { WeatherPreset } from '@earthkit/weather'
+import { useWeather } from '@earthkit/weather/react'
+
+function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
+  const weather = useWeather({ preset })
+  return (
+    <Earth>
+      <Terrain>
+        <QuantizedMeshSource url={url} />
+      </Terrain>
+      <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} />
+      <Clouds {...weather.clouds} />
+      <Water preset="open-ocean" {...weather.water} />
+    </Earth>
+  )
+}
+```
+
+`useWeather` comes from `@earthkit/weather/react`; the core (`Weather`, the presets, the mapping functions) from
+`@earthkit/weather`.
+
+Spread the parts after the component's own props when the weather should win, before them when a prop should win
+(`<Water {...weather.water} windDirectionDegrees={180} />`).
+
+## Core Patterns
+
+### Settings
+
+`useWeather(settings, options)`, `new Weather(settings)` and `resolveWeatherState(settings)` take the same settings. Those
+left out take the preset's.
+
+| Setting | Range | Drives |
+| --- | --- | --- |
+| `preset` | `'clear'`, `'fair'` (default), `'hazy'`, `'overcast'`, `'storm'` | the defaults below |
+| `cloudCover` | 0 to 1 | clouds' `coverage`, and their `densityScale` (`cloudDensityScaleForCover`: 0.7 + cover) |
+| `windSpeedMetersPerSecond` | 0 to 60, 10 m up | sea's `windSpeedMetersPerSecond` (waves, gloss, whitecaps, foam); clouds' drift |
+| `windDirectionDegrees` | from, clockwise from north | sea's `windDirectionDegrees`; clouds drift with its eastward part |
+| `visibilityMeters` | 1000 to 300 000 | the atmosphere's haze (read when it mounts) |
+| `aerosol` | an `AerosolType` | the haze's colour and absorption (read when it mounts) |
+| `cloudAltitudeMeters` | 100 to 20 000 | clouds' `altitudeMeters` |
+| `cloudThicknessMeters` | 0 to 10 000 | clouds' `thicknessMeters` |
+| `cloudDensityScale` | 0 and more | clouds' `densityScale`, instead of the cover's |
+
+The presets (`WEATHER_PRESETS`):
+
+| Preset | Cover | Wind | Visibility, haze | Clouds |
+| --- | --- | --- | --- | --- |
+| `clear` | 0.05 | 3 m/s | 80 km, `continentalClean` | a few, 2 km up, 0.8 km deep |
+| `fair` | 0.35 | 5 m/s | 40 km, `continentalAverage` | scattered cumulus, 1.5 km up, 1.5 km deep |
+| `hazy` | 0.1 | 2 m/s | 10 km, `continentalAverage` | few, 2.5 km up, 0.6 km deep |
+| `overcast` | 0.9 | 8 m/s | 20 km, `continentalAverage` | a low deck, 1 km up, 1 km deep |
+| `storm` | 0.95 | 20 m/s | 6 km, `maritimeClean` (spray-laden: the sea fades into it within a few km) | towering and dark, 0.8 km up, 6 km deep |
+
+The clouds ride the wind at their height, `CLOUD_WIND_FACTOR` (2) times the wind 10 m up. `@earthkit/clouds` drifts
+east or west only, so a north or south wind leaves them still while the waves run with it.
+
+### Live changes and the atmosphere
+
+Cloud cover, wind and the cloud heights change live: the clouds and the sea update uniforms only. The haze
+(`visibilityMeters`, `aerosol`) is compiled into the atmosphere: `atmosphereParameters` stays the same object until it
+changes, and `atmosphereKey` changes with it, so `<Atmosphere key={weather.atmosphereKey}>` remounts and generates its
+lookup textures again (the cache keeps the two most recent). Commit a visibility slider on release, not on every step:
+
+```tsx
+import type { WeatherSettings } from '@earthkit/weather'
+import { useWeather } from '@earthkit/weather/react'
+import { useState } from 'react'
+
+function useWeatherPanel() {
+  const [settings, setSettings] = useState<WeatherSettings>({ preset: 'fair' })
+  const [visibilityDraft, setVisibilityDraft] = useState(40_000)
+  const weather = useWeather(settings)
+  const visibilityInput = (
+    <input
+      type="range"
+      min={2000}
+      max={100_000}
+      value={visibilityDraft}
+      onChange={event => setVisibilityDraft(Number(event.target.value))}
+      onPointerUp={() => setSettings({ ...settings, visibilityMeters: visibilityDraft })}
+      onKeyUp={() => setSettings({ ...settings, visibilityMeters: visibilityDraft })}
+    />
+  )
+  return { weather, visibilityInput, setSettings }
+}
+```
+
+Other atmosphere fields go in `atmosphereOverrides` (`useWeather(settings, { atmosphereOverrides: { scatteringOrders: 2 } })`).
+
+### The sea's cloud cover and the cloud layer's shadows
+
+`@earthkit/water`'s `cloudCover` dims the sun on the sea everywhere; `@earthkit/clouds` with `shadows` (its default)
+already dims it under each cloud. So the weather's water part has `cloudCover: 0` by default. With no cloud layer, or
+clouds with `shadows={false}`, pass `{ cloudShadows: false }` to give the sea the weather's cover instead:
+
+```tsx no-check
+const weather = useWeather({ preset: 'storm' }, { cloudShadows: false })
+<Water {...weather.water} /> // cloudCover 0.95: a dim, overcast sea with no cloud layer drawn
+```
+
+### Vanilla three.js
+
+`Weather` drives the `Clouds` and `Water` plugins given to it, over their other settings (seed, shadows, water preset,
+swell), now and on every `setSettings`:
+
+```ts
+import { Clouds } from '@earthkit/clouds'
+import { Atmosphere, Earth } from '@earthkit/globe'
+import { Water } from '@earthkit/water'
+import { Weather } from '@earthkit/weather'
+import type { WebGPURenderer } from 'three/webgpu'
+
+declare const renderer: WebGPURenderer
+
+const weather = new Weather({ preset: 'overcast' })
+const earth = new Earth()
+let atmosphere = new Atmosphere({ parameters: weather.createAtmosphereParameters() })
+let uninstallAtmosphere = atmosphere.install(renderer)
+earth.setAtmosphere(atmosphere)
+const clouds = new Clouds()
+const water = new Water({ preset: 'open-ocean' })
+earth.addPlugin(clouds)
+earth.addPlugin(water)
+const stopClouds = weather.driveClouds(clouds)
+weather.driveWater(water)
+
+const before = weather.atmosphereKey
+weather.setSettings({ ...weather.settings, windSpeedMetersPerSecond: 14 }) // the clouds and the sea follow
+if (weather.atmosphereKey !== before) {
+  // The haze changed: swap in a new atmosphere with the new parameters.
+  earth.setAtmosphere(null)
+  uninstallAtmosphere()
+  atmosphere.dispose()
+  atmosphere = new Atmosphere({ parameters: weather.createAtmosphereParameters() })
+  uninstallAtmosphere = atmosphere.install(renderer)
+  earth.setAtmosphere(atmosphere)
+}
+stopClouds()
+```
+
+The pure functions do the same without holding anything: `resolveWeatherState`, `cloudSettingsForWeather`,
+`waterSettingsForWeather`, `atmosphereParametersForWeather` and `atmosphereKeyForWeather`.
+
+### Weather from the app's data
+
+Map a forecast onto the settings; the library makes no request. Cloud cover in oktas is `oktas / 8`; visibility and wind
+at 10 m are what weather APIs report. For cover that varies over the globe, give the clouds a coverage map
+(`<CloudCoverageSource>`). With a map, the clouds' `coverage` shifts the map's cover (0.5 shows it as it is), so put
+`coverage={0.5}` after the spread, or the weather's 0.9 of `overcast` clouds over nearly the whole map:
+
+```tsx no-check
+<Clouds {...weather.clouds} coverage={0.5}>
+  <CloudCoverageSource url={coverageUrl} />
+</Clouds>
+```
+
+## Common Mistakes
+
+### HIGH: Changing the haze on every slider step
+
+Each new `visibilityMeters` or `aerosol` remounts `<Atmosphere>` and generates its lookup textures again. Commit the
+value when the slider is released, or snap it to a few steps.
+
+### HIGH: `<Atmosphere>` without the key
+
+`<Atmosphere>` reads `parameters` once, at mount. Without `key={weather.atmosphereKey}` a new haze never shows.
+
+### MEDIUM: Dimming the sea twice
+
+Passing `cloudShadows: false` while a cloud layer casts shadows dims the sun on the sea everywhere and again under each
+cloud. Leave the default when `<Clouds>` is drawn with its shadows.
+
+### MEDIUM: Spreading the weather before a prop it should override
+
+`<Clouds {...weather.clouds} coverage={0.2} />` keeps 0.2 whatever the weather. Put the spread last when the weather
+should win.
+
+## Completion
+
+- The clouds, the sea and the haze follow one `useWeather` (or `Weather`), not separate values.
+- `<Atmosphere>` has `key={weather.atmosphereKey}` and `parameters={weather.atmosphereParameters}`.
+- The haze changes on commit, not on every slider step; cover and wind can change live.
+- `cloudShadows` matches whether a cloud layer shades the sea.
