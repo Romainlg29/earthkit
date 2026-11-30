@@ -115,7 +115,8 @@
 .example-card input[type='range']::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--muted);
+  /* Filled to the value where the control sets --fill (SliderControl) */
+  background: linear-gradient(to right, var(--primary) var(--fill, 0%), var(--muted) var(--fill, 0%));
 }
 
 .example-card input[type='range']::-moz-range-track {
