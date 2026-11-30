@@ -202,6 +202,7 @@ html {
 .hero {
   position: relative;
   display: flex;
+  /* The whole screen under the top bar: the landing does not scroll unless the screen is too short for its content */
   min-height: calc(100svh - 3.5rem);
   overflow: hidden;
   background:
@@ -213,6 +214,12 @@ html {
 .hero-globe {
   position: absolute;
   inset: 0;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+
+.hero-globe[data-ready='true'] {
+  opacity: 1;
 }
 
 /* The time lapse fades out and back in when it starts over */
@@ -325,4 +332,16 @@ html {
   bottom: 0.5rem;
   color: rgb(255 255 255 / 0.35);
   font-size: 10px;
+}
+
+/* The landing is one screen: no page scroll behind the hero */
+html:has(.hero) {
+  overflow: hidden;
+}
+
+/* Except on a screen too short for the title and the buttons (a phone held sideways): there the page scrolls to them */
+@media (max-height: 34rem) {
+  html:has(.hero) {
+    overflow: auto;
+  }
 }
