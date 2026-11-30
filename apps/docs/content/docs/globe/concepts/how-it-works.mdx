@@ -1,0 +1,90 @@
+---
+title: How it works
+description: 'The scene, the terrain, the imagery, the map styles, the atmosphere, the flat map and the plugins, and what each costs.'
+---
+
+earthkit is a three.js scene with the whole Earth in it. Each part below is a vanilla class (`Earth`, `Terrain`,
+`Imagery`, `Atmosphere`) that the React components wrap one to one. Read this before you tune performance or write a
+plugin.
+
+## One scene in metres, precise to the centimetre
+
+The scene's frame is Earth-centred, Earth-fixed (ECEF): metres from the centre of the WGS84 ellipsoid, with the axes
+fixed to the planet. Anything you add as a child of `<Earth>` lives in that frame. `toCartesian` and
+`createGeographicAnchor` turn a longitude, latitude and height into a position there.
+
+Positions a few thousand kilometres from the origin do not fit a 32-bit float to the centimetre. three's
+`renderer.highPrecision` computes the model-view matrices in 64 bits on the CPU, relative to the camera. `Earth` turns
+it on when it connects to a renderer. A test places two 2 mm cubes 1 cm apart at the summit of Mount Fuji and finds
+them 128 pixels apart on screen, with an error under a pixel. Without it they collapse into one.
+
+## Terrain: tiles within a memory budget
+
+`<Terrain>` streams quantized-mesh or raster elevation (Terrarium, Mapbox Terrain-RGB) tiles with
+[3DTilesRendererJS](https://github.com/NASA-AMMOS/3DTilesRendererJS). Tiles are picked by their screen-space error from
+the camera, and the least recently used ones are dropped to stay within a memory budget. `earth.inspect()` reports the
+tiles loaded, visible and downloading, and the memory used.
+
+## Imagery: composed on the GPU
+
+Each terrain tile gets its imagery as one texture. For every tile, the covering source tiles are drawn into a
+256 × 256 render target on the GPU, one quad each, by the `ImageryCompositor`. Images are decoded off the main thread
+with `createImageBitmap`. The compositions run within a time budget per frame (2 ms by default,
+`imageryCompositionBudgetMilliseconds`), nearest tiles first, so a burst of new tiles never stalls a frame. Several
+`<Imagery>` layers stack in order on the same texture.
+
+## Map styles: a worker and the same compositor
+
+`<MapStyleSource>` drapes a MapLibre style (version 8) on the terrain. A module worker fetches the vector tiles
+(XYZ, TileJSON or PMTiles), evaluates the style with MapLibre's own expression engine, tessellates the fills, lines
+and circles, and lays out the labels. It hands back typed arrays, transferred rather than copied. The main thread
+never rasterises a tile: it draws the worker's buffers straight into each terrain tile's texture, at that tile's
+resolution, through the same compositor and budget as raster imagery.
+
+Labels and icons face the viewer by default and collide across the whole screen. 3D buildings (`fill-extrusion`) are
+real meshes standing on the terrain.
+
+## Atmosphere: precomputed, budgeted, cached
+
+`<Atmosphere>` is Eric Bruneton's 2017 precomputed atmospheric scattering, ported to TSL. It needs a set of lookup
+textures, generated on the device from `AtmosphereParameters` in SI units. The generation runs in batches timed on the
+GPU, about 4 ms per frame (`generationBudgetMillisecondsPerFrame`), so it does not cause long frames. Until it finishes
+the scene renders with plain sunlight and no sky. The textures are then stored in IndexedDB, keyed by the parameters,
+so later visits load them instead of generating them. `AtmosphereParameters.create({ multipleScattering: 'approximated' })`
+generates about six times faster on a first visit.
+
+The sun's position comes from the date (`<Earth date>`) through a built-in solar ephemeris. Sunlight is attenuated
+for each fragment, and the sky's irradiance lights stock `MeshStandardNodeMaterial`, so your own meshes are lit like
+the terrain. Create the renderer with `reversedDepthBuffer: true`: without it, the haze shows bands at long range.
+
+## The flat map and the morph
+
+`<Earth view="2d">` lays the terrain on a Web Mercator plane tangent to the ellipsoid where the camera looks, scaled so
+the map and the globe match there. Each terrain vertex gets its flat position when the tile loads. The material
+blends the globe and flat positions in the vertex shader, so the morph between them is a single uniform and the
+imagery stays aligned.
+
+## Plugins and the render pipeline
+
+Everything outside the core is a plugin: `{ name, apiVersion, install(context) }`, added with `earth.addPlugin` or
+`<Earth plugins>`. The context records what a plugin registers (objects, frame callbacks, events, style layer types,
+terrain shadings, render passes, draped layers) and undoes it in reverse order when the plugin is removed.
+`earth.inspect().plugins` times each plugin's frame work.
+
+The output runs through `EarthRenderPipeline` in three stages:
+
+1. `scene` is the scene's colour and depth.
+2. `radiance` is linear HDR, after the sky and aerial perspective.
+3. `display` comes after tone mapping, with FXAA last.
+
+A plugin's render pass picks its stage. The clouds, for example, are a `radiance` pass. The pipeline is rebuilt only
+when passes or the atmosphere change, never per frame.
+
+## WebGPU first
+
+Every material is a node material written in TSL, so the same code runs on WebGPU and on three's WebGL 2 fallback.
+`prefersWebGLBackend()` says when the fallback is the better choice: today in Safari and every iOS browser, where it is much faster. The library makes no
+network request of its own: every URL, for tiles, styles and glyphs, comes from your app.
+
+See [Write a plugin](../guides/write-a-plugin.md) to extend it, and [Inspect and debug](../guides/inspect-and-debug.md)
+for what `earth.inspect()` reports.
