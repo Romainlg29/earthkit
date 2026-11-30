@@ -81,7 +81,7 @@ export function WeatherExample() {
           </div>
           <div className="example-buttons">
             {PRESETS.map(preset => (
-              <button key={preset} type="button" aria-pressed={settings.preset === preset && Object.keys(settings).length === 1} onClick={() => setSettings({ preset })}>
+              <button key={preset} type="button" aria-pressed={settings.preset === preset && Object.keys(settings).length === 1} onClick={() => (setVisibilityDraft(null), setSettings({ preset }))}>
                 {preset}
               </button>
             ))}
@@ -112,6 +112,8 @@ export function WeatherExample() {
               onChange={event => setVisibilityDraft(Number(event.target.value))}
               onPointerUp={commitVisibility}
               onKeyUp={commitVisibility}
+              onPointerCancel={commitVisibility}
+              onBlur={commitVisibility}
             />
             <output>{Math.round(visibility / 1000)} km</output>
           </label>
