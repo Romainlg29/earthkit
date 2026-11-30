@@ -81,6 +81,12 @@ describe('createAtmosphereCacheKey', () => {
     recoloured.groundAlbedo.x = 0.3
     expect(createAtmosphereCacheKey(recoloured, true)).not.toBe(key)
   })
+
+  it('keeps the keys of textures cached before multipleScattering existed, and tells the approximation apart', () => {
+    const key = createAtmosphereCacheKey(new AtmosphereParameters(), true)
+    expect(key).not.toContain('multipleScattering')
+    expect(createAtmosphereCacheKey(AtmosphereParameters.create({ multipleScattering: 'approximated' }), true)).not.toBe(key)
+  })
 })
 
 describe('isPlausible', () => {
@@ -113,7 +119,7 @@ describe('ATMOSPHERE_PRECOMPUTE_VERSION', () => {
   // Cached lookup textures are keyed by this version. When these files change, decide whether the
   // generated textures change: if they do, bump ATMOSPHERE_PRECOMPUTE_VERSION; either way, record the new
   // hash and version here.
-  const recorded = { version: 2, sourceHash: 'd847c36c' }
+  const recorded = { version: 2, sourceHash: '9513193d' }
 
   it('is reviewed whenever the code that generates the lookup textures changes', () => {
     const source = [modelSource, precomputeSource, texturesSource].map(text => text.replace(/\r\n/g, '\n')).join('\n')

@@ -109,8 +109,9 @@ function getScatteringCoefficient(model: AtmosphereModel, altitude: FloatNode): 
  * Technique", 2020, section 5.5): the light scattered more than once arriving at a point, per unit of scattering
  * coefficient and of sunlight, from all orders at once. The second order is gathered over 64 directions (single
  * scattering and the sunlit ground, each scattered isotropically), and the higher orders follow as a geometric series,
- * `L₂ / (1 − f)` with `f` the share of isotropic light the air around scatters back. Exact for isotropic phase functions
- * in a uniform medium; on Earth within a few percent of the iterated orders, at a small fraction of their cost.
+ * `L₂ / (1 − f)` with `f` the share of isotropic light the air around scatters back (the same for every order, and the
+ * ground reflecting the sun but not the sky: a close approximation). By day within about a percent of the iterated orders,
+ * at a small fraction of their cost.
  */
 export function computeMultipleScatteringTableTexel(model: AtmosphereModel, transmittance: Texture, fragmentCoordinate: Vec2Node): Vec3Node {
   const size = MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS

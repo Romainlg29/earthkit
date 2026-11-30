@@ -125,6 +125,8 @@ const PASS_COST = {
   singleScattering: 102,
   /** 64 directions × 21 steps, two transmittance lookups each (a table of 32 × 32 texels). */
   multipleScatteringTable: 2700,
+  /** The same, plus a filtered read of the multiple-scattering table (four loads without hardware filtering) each. */
+  singleScatteringWithTable: 200,
   /** 2 × 8 × 16 directions, a scattering lookup (two fetches) each, plus ground terms. */
   scatteringDensity: 600,
   /** 16 × 64 directions, one or two scattering lookups each. */
@@ -458,7 +460,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     })() as unknown as { toVar(name: string): { get(member: 'rayleigh' | 'mie'): Node<'vec3'> } }
     const single = singleCall.toVar('singleScattering')
     const singleScattering = mrt({ [singleRayleigh.name]: vec4(single.get('rayleigh'), 1), [singleMie.name]: vec4(single.get('mie'), 1) })
-    pass(singleTarget, createMaterial(singleScattering), PASS_COST.singleScattering)
+    pass(singleTarget, createMaterial(singleScattering), approximated ? PASS_COST.singleScatteringWithTable : PASS_COST.singleScattering)
     // The scattering texture packs them as (Rayleigh, Mie red): copied exactly, texel for texel.
     const combineSingle = Fn(() => vec4(texture3DLoad(singleRayleigh, texel3D, int(0)).rgb, texture3DLoad(singleMie, texel3D, int(0)).r))()
     pass(this.scatteringTarget, createMaterial(combineSingle), PASS_COST.copy)
