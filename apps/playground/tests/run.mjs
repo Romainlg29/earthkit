@@ -152,7 +152,7 @@ async function heightFog() {
  */
 async function lightShafts() {
   const shot = async (name, query) => {
-    const { page, errors } = await open(`/?fixtures&example=clouds&atmosphereBudget=Infinity&date=2026-06-21T22:20:00Z&camera=-75,-3,300,100,293,2&cloudQuality=high${query}`, { width: 480, height: 300 })
+    const { page, errors } = await open(`/?fixtures&example=clouds&atmosphereBudget=Infinity&date=2026-06-21T22:20:00Z&camera=-75,-3,300,100,293,2&cloudQuality=high&details=0${query}`, { width: 480, height: 300 })
     await page.waitForFunction(() => {
       const inspection = window.earth?.inspect()
       const terrain = inspection?.terrain
@@ -2109,7 +2109,7 @@ async function transforming(name, { touch = false, flat = false } = {}) {
   result.selected = await page.evaluate(() => window.draw.getState().selectedIds.includes('box'))
   result.gizmoShown = await page.evaluate(() => !window.draw.getState().editingVertices && window.draw.getMode().gizmoHandles().length > 0)
   // The panel folded to its title, so the gizmo's handles are never under it.
-  await page.getByRole('button', { name: 'Hide details' }).click()
+  await page.evaluate(() => window.setExampleDetailsHidden(true))
   // Closer, seen from the south-west so every arc shows on the globe (the flat map is seen from above).
   await page.evaluate(({ longitudeDegrees, latitudeDegrees }) => window.earth.camera.jumpTo({ longitudeDegrees, latitudeDegrees, distanceMeters: 14_000, headingDegrees: 35, pitchDegrees: -40 }), top)
   await page.waitForTimeout(500)
@@ -2221,7 +2221,7 @@ async function meshEditing(name, { touch = false } = {}) {
     window.draw.addEventListener('update', () => window.drawUpdates++)
     window.draw.setMode('select')
   })
-  await page.getByRole('button', { name: 'Hide details' }).click()
+  await page.evaluate(() => window.setExampleDetailsHidden(true))
   // Closer, seen from the south-west, then the middle of the box's top (its first face) where it is drawn.
   await page.evaluate(() => {
     const positions = window.draw.getFeature('box').geometry.coordinates.flat(2)
@@ -2259,9 +2259,9 @@ async function meshEditing(name, { touch = false } = {}) {
     await page.evaluate(() => window.draw.extrude())
   } else {
     // The toolbar's Extrude button, built on `state.canExtrude` and `draw.extrude()`.
-    await page.getByRole('button', { name: 'Show details' }).click()
+    await page.evaluate(() => window.setExampleDetailsHidden(false))
     await page.getByRole('button', { name: 'Extrude' }).click()
-    await page.getByRole('button', { name: 'Hide details' }).click()
+    await page.evaluate(() => window.setExampleDetailsHidden(true))
   }
   await page.waitForTimeout(500)
   const extruded = await measure()
@@ -2514,7 +2514,7 @@ async function scatterLayer(name, query) {
     `)
   }
   await settled()
-  await page.getByRole('button', { name: 'Hide details' }).click()
+  await page.evaluate(() => window.setExampleDetailsHidden(true))
   const near = await inspect()
   const settings = await page.evaluate(() => window.scatters.conifers.settings)
   await setInstalled(false)
@@ -2668,7 +2668,7 @@ async function cloudLayer(name, query) {
   }
   const orbit = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&cloudQuality=high${query}`)
   await ready(orbit.page)
-  await orbit.page.getByRole('button', { name: 'Hide details' }).click()
+  await orbit.page.evaluate(() => window.setExampleDetailsHidden(true))
   await setInstalled(orbit.page, false)
   await changedShare(orbit.page, 'orbit-none', { base: true })
   await setInstalled(orbit.page, true)
@@ -2724,7 +2724,7 @@ async function cloudLayer(name, query) {
   // Under the clouds, looking at the horizon: their bases change the sky over a clear one.
   const under = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&camera=-75,-3,0,400,250,8&cloudQuality=high${query}`)
   await ready(under.page)
-  await under.page.getByRole('button', { name: 'Hide details' }).click()
+  await under.page.evaluate(() => window.setExampleDetailsHidden(true))
   await setCoverage(under.page, 0)
   await changedShare(under.page, 'under-clear', { base: true })
   await setCoverage(under.page, 0.5)
@@ -2735,7 +2735,7 @@ async function cloudLayer(name, query) {
   // between them that a flat sheet leaves open.
   const above = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,40000,250,-8&cloudQuality=high${query}`)
   await ready(above.page)
-  await above.page.getByRole('button', { name: 'Hide details' }).click()
+  await above.page.evaluate(() => window.setExampleDetailsHidden(true))
   const setThickness = thicknessMeters => above.page.evaluate(thicknessMeters => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 0.5, thicknessMeters }), thicknessMeters)
   await setThickness(0)
   await changedShare(above.page, 'above-sheet', { base: true })
@@ -2750,7 +2750,7 @@ async function cloudLayer(name, query) {
   if (!query.includes('atmosphere=0')) {
     const ground = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,1500,0,-60&cloudQuality=high${query}`)
     await ready(ground.page)
-    await ground.page.getByRole('button', { name: 'Hide details' }).click()
+    await ground.page.evaluate(() => window.setExampleDetailsHidden(true))
     const setShadows = (shadows, coverage) => ground.page.evaluate(([shadows, coverage]) => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, shadows, coverage }), [shadows, coverage])
     const meanLuminance = async label => {
       await ground.page.waitForTimeout(1500)
@@ -2815,7 +2815,7 @@ async function cloudVolume() {
   const measure = async (camera, label, bands) => {
     const { page, errors } = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=${camera}&cloudQuality=ultra`)
     await ready(page)
-    await page.getByRole('button', { name: 'Hide details' }).click()
+    await page.evaluate(() => window.setExampleDetailsHidden(true))
     await setInstalled(page, false)
     await changedShare(page, `${label}-none`, { base: true })
     await setInstalled(page, true)

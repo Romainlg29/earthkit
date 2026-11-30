@@ -1,4 +1,4 @@
-import { PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
+import { BookOpen, Search } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { cn } from '../lib/utils'
@@ -17,11 +17,14 @@ export function useMediaQuery(query: string): boolean {
   return matches
 }
 
+/** The documentation site, linked from the sidebar's header. */
+const DOCS_URL = 'https://romainlg29.github.io/earthkit/'
+
 /**
- * What the sidebar keeps across in-place switches (each example mounts a sidebar of its own): whether it was collapsed,
- * the filter, where the list was scrolled, and whether the link just followed should take the focus back.
+ * What the sidebar keeps across in-place switches (each example mounts a sidebar of its own): the filter, where the
+ * list was scrolled, and whether the link just followed should take the focus back.
  */
-export const sidebarMemory = { collapsed: null as boolean | null, filter: '', scrollTop: null as number | null, refocus: false }
+export const sidebarMemory = { filter: '', scrollTop: null as number | null, refocus: false }
 
 export interface ExampleSidebarProps {
   title: string
@@ -30,16 +33,13 @@ export interface ExampleSidebarProps {
   panel?: ReactNode
   /** Rows under the controls (the time of day, on a phone). */
   footer?: ReactNode
-  /** Shows only the header ("Show details" opens it again). */
-  collapsed: boolean
-  onCollapsedChange: (collapsed: boolean) => void
 }
 
 /**
  * The gallery's one panel over the map, the height of the window: every example in groups, with the open one's
- * description and controls in place under its name. It collapses to a header with the example's name ("Hide details").
+ * description and controls in place under its name, and links to the documentation.
  */
-export function ExampleSidebar({ title, description, panel, footer, collapsed, onCollapsedChange }: ExampleSidebarProps) {
+export function ExampleSidebar({ title, description, panel, footer }: ExampleSidebarProps) {
   const [filter, setFilterState] = useState(sidebarMemory.filter)
   const setFilter = (value: string) => {
     sidebarMemory.filter = value
@@ -59,57 +59,38 @@ export function ExampleSidebar({ title, description, panel, footer, collapsed, o
       active.scrollIntoView({ block: 'nearest' })
     }
     sidebarMemory.refocus = false
-  }, [collapsed])
-  const toggle = (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      className="example-toggle text-muted-foreground"
-      aria-expanded={!collapsed}
-      aria-label={collapsed ? 'Show details' : 'Hide details'}
-      onClick={() => onCollapsedChange(!collapsed)}
-    >
-      {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-    </Button>
-  )
-
+  }, [])
   return (
     <section
       className={cn(
-        'example-card absolute z-10 flex flex-col overflow-hidden rounded-xl border bg-panel text-[13px] leading-normal text-foreground shadow-2xl shadow-black/50 backdrop-blur-xl',
-        'top-[max(12px,env(safe-area-inset-top))] left-[max(12px,env(safe-area-inset-left))] w-[min(340px,calc(100vw-84px))]',
-        collapsed ? null : 'bottom-[max(12px,env(safe-area-inset-bottom))]',
+        'example-card absolute z-10 flex flex-col overflow-hidden rounded-xl border bg-[oklch(0.17_0_0)] text-[13px] leading-normal text-foreground shadow-2xl shadow-black/50 [contain:layout_paint]',
+        'top-[max(12px,env(safe-area-inset-top))] bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] w-[min(340px,calc(100vw-84px))]',
       )}
       aria-label={title}
-      data-collapsed={collapsed}
     >
-      {collapsed ? (
-        <header className="flex items-center gap-2 py-2 pr-2 pl-3.5">
-          <h1 className="min-w-0 flex-1 text-[14px] leading-snug font-semibold tracking-tight">{title}</h1>
-          {toggle}
-        </header>
-      ) : (
-        <>
-          <header className="flex items-center gap-2.5 px-4 pt-3.5 pb-2">
-            {/* The open example's name, for screen readers: its list item shows it */}
-            <h1 className="sr-only">{title}</h1>
-            <span className="size-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff,#8a8a8a_55%,#2a2a2a)] ring-1 ring-white/10" aria-hidden="true" />
-            <span className="text-sm font-semibold tracking-tight">
-              earthkit <span className="font-medium text-muted-foreground">Playground</span>
-            </span>
-            <Button variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground" asChild>
-              <a href="https://github.com/Romainlg29/earthkit" aria-label="Source on GitHub">
-                <GitHubMark />
-              </a>
-            </Button>
-            {toggle}
-          </header>
-          <ExampleFilter value={filter} onChange={setFilter} />
-          <nav ref={nav} onScroll={event => (sidebarMemory.scrollTop = event.currentTarget.scrollTop)} aria-label="Examples" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin]">
-            <ExampleList filter={filter} detail={<ExampleDetail description={description} panel={panel} footer={footer} />} />
-          </nav>
-        </>
-      )}
+      <header className="flex items-center gap-2.5 px-4 pt-3.5 pb-2">
+        {/* The open example's name, for screen readers: its list item shows it */}
+        <h1 className="sr-only">{title}</h1>
+        <span className="size-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff,#8a8a8a_55%,#2a2a2a)] ring-1 ring-white/10" aria-hidden="true" />
+        <span className="text-sm font-semibold tracking-tight">
+          earthkit <span className="font-medium text-muted-foreground">Playground</span>
+        </span>
+        <Button variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground" asChild>
+          <a href="https://github.com/Romainlg29/earthkit" aria-label="Source on GitHub">
+            <GitHubMark />
+          </a>
+        </Button>
+        <Button variant="outline" size="sm" className="h-7 gap-1.5 px-2.5 text-[12.5px]" asChild>
+          <a href={DOCS_URL}>
+            <BookOpen aria-hidden="true" />
+            Docs
+          </a>
+        </Button>
+      </header>
+      <ExampleFilter value={filter} onChange={setFilter} />
+      <nav ref={nav} onScroll={event => (sidebarMemory.scrollTop = event.currentTarget.scrollTop)} aria-label="Examples" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin]">
+        <ExampleList filter={filter} detail={<ExampleDetail description={description} panel={panel} footer={footer} />} />
+      </nav>
     </section>
   )
 }

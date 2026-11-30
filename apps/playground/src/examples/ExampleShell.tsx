@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useState, type ComponentProps, type ReactNo
 
 import { MapControls } from '../controls/MapControls'
 import { cameraFromParams, forceWebGL, terrainAttribution, terrainUrl, withAtmosphere } from './data'
-import { ExampleSidebar, sidebarMemory, useMediaQuery } from './ExampleSidebar'
+import { ExampleSidebar, useMediaQuery } from './ExampleSidebar'
 import { cameraLongitude, dateAtLocalSolarHours, parseTimeOfDay, TimeOfDay } from './TimeOfDay'
 import './examples.css'
 
@@ -26,6 +26,15 @@ const requestedTimeOfDay = parseTimeOfDay(searchParams.get('time'))
 export const trackTimestamp = searchParams.has('timings')
 /** `?shafts`: the sun shadows (clouds) shadow the haze too, for light shafts. */
 const lightShafts = searchParams.has('shafts')
+/** `?details=0`: no sidebar or time bar, for the browser checks that read the map's pixels. */
+const hideDetails = searchParams.get('details') === '0'
+
+declare global {
+  interface Window {
+    /** Hides or shows the sidebar and the time bar, for the browser checks. */
+    setExampleDetailsHidden?: (hidden: boolean) => void
+  }
+}
 
 function initialDate(view: CameraView): Date {
   const startView = cameraFromParams(view)
@@ -97,11 +106,11 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).longitudeDegrees)
-  const [collapsed, setCollapsedState] = useState(() => sidebarMemory.collapsed ?? matchMedia('(max-width: 600px)').matches)
-  const setCollapsed = (value: boolean) => {
-    sidebarMemory.collapsed = value
-    setCollapsedState(value)
-  }
+  // The browser checks clear the map of the sidebar and the time bar (`?details=0`, or `setExampleDetailsHidden`).
+  const [detailsHidden, setDetailsHidden] = useState(hideDetails)
+  useEffect(() => {
+    window.setExampleDetailsHidden = setDetailsHidden
+  }, [])
   useEffect(() => {
     if (showCard) document.title = `${title} · earthkit playground`
   }, [title, showCard])
@@ -132,9 +141,8 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
         </Earth>
       </Canvas>
       {overlay}
-      {showCard ? <ExampleSidebar title={title} description={description} panel={panel} footer={timeBarInMap ? null : timeOfDay('row')} collapsed={collapsed} onCollapsedChange={setCollapsed} /> : null}
-      {/* "Hide details" clears the map of both */}
-      {showCard && timeBarInMap && !collapsed ? timeOfDay('bar') : null}
+      {showCard && !detailsHidden ? <ExampleSidebar title={title} description={description} panel={panel} footer={timeBarInMap ? null : timeOfDay('row')} /> : null}
+      {showCard && !detailsHidden && timeBarInMap ? timeOfDay('bar') : null}
     </div>
   )
 }
