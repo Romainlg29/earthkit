@@ -81,11 +81,16 @@ interface Entry {
 const KIND_ORDER: Entry['kind'][] = ['Component', 'Hook', 'Class', 'Function', 'Constant', 'Interface', 'Type']
 
 function documentationOf(symbol: ts.Symbol): string {
-  const text = ts.displayPartsToString(symbol.getDocumentationComment(checker)).trim()
-  const deprecated = symbol.getJsDocTags(checker).find((tag) => tag.name === 'deprecated')
-  if (!deprecated) return text
-  const reason = ts.displayPartsToString(deprecated.text).trim()
-  return `**Deprecated.** ${reason}\n\n${text}`.trim()
+  const tags = symbol.getJsDocTags(checker)
+  const parts = [ts.displayPartsToString(symbol.getDocumentationComment(checker)).trim()]
+  const deprecated = tags.find((tag) => tag.name === 'deprecated')
+  if (deprecated) parts.unshift(`**Deprecated.** ${ts.displayPartsToString(deprecated.text).trim()}`)
+  for (const tag of tags.filter((tag) => tag.name === 'example')) {
+    const example = ts.displayPartsToString(tag.text).trim()
+    if (!example) continue
+    parts.push(example.startsWith('```') ? example : ['```tsx', example, '```'].join('\n'))
+  }
+  return parts.filter(Boolean).join('\n\n')
 }
 
 /** The source text of a declaration without its leading doc comment. */
@@ -104,7 +109,8 @@ function isPublicMember(member: ts.ClassElement): boolean {
 
 function classSignature(declaration: ts.ClassDeclaration, name: string): string {
   const heritage = declaration.heritageClauses?.map((clause) => clause.getText()).join(' ')
-  const lines = [`class ${name}${declaration.typeParameters ? `<${declaration.typeParameters.map((parameter) => parameter.getText()).join(', ')}>` : ''}${heritage ? ` ${heritage}` : ''} {`]
+  const isAbstract = ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Abstract
+  const lines = [`${isAbstract ? 'abstract ' : ''}class ${name}${declaration.typeParameters ? `<${declaration.typeParameters.map((parameter) => parameter.getText()).join(', ')}>` : ''}${heritage ? ` ${heritage}` : ''} {`]
   for (const member of declaration.members) {
     if (!isPublicMember(member) || ts.isClassStaticBlockDeclaration(member) || ts.isSemicolonClassElement(member)) continue
     const modifiers = (ts.canHaveModifiers(member) ? ts.getModifiers(member) ?? [] : [])
@@ -115,6 +121,13 @@ function classSignature(declaration: ts.ClassDeclaration, name: string): string 
     if (ts.isConstructorDeclaration(member)) {
       const signature = checker.getSignatureFromDeclaration(member)
       lines.push(`  constructor${signature ? parametersOf(signature, member) : '()'}`)
+      for (const parameter of member.parameters) {
+        const flags = ts.getCombinedModifierFlags(parameter)
+        const isProperty = ts.isParameterPropertyDeclaration(parameter, member)
+        if (!isProperty || flags & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) continue
+        const type = parameter.type?.getText() ?? checker.typeToString(checker.getTypeAtLocation(parameter), parameter, typeFormat)
+        lines.push(`  ${flags & ts.ModifierFlags.Readonly ? 'readonly ' : ''}${parameter.name.getText()}: ${type}`)
+      }
     } else if (ts.isMethodDeclaration(member)) {
       const signature = checker.getSignatureFromDeclaration(member)
       lines.push(`  ${prefix}${memberName}${signature ? methodText(signature, member) : '(): void'}`)
@@ -136,7 +149,7 @@ function classSignature(declaration: ts.ClassDeclaration, name: string): string 
 /** `<T>(a: A, b?: B): R`, with a destructured parameter named `destructuredName` rather than spelled out. */
 function methodText(signature: ts.Signature, declaration: ts.Node, destructuredName = 'options', withReturnType = true): string {
   const typeParameters = signature.typeParameters?.length
-    ? `<${signature.typeParameters.map((parameter) => checker.typeToString(parameter)).join(', ')}>`
+    ? `<${signature.typeParameters.map((parameter) => parameter.symbol.declarations?.[0]?.getText() ?? checker.typeToString(parameter)).join(', ')}>`
     : ''
   const parameters = signature.parameters.map((parameter) => {
     const parameterDeclaration = parameter.valueDeclaration as ts.ParameterDeclaration | undefined
@@ -178,6 +191,11 @@ function slugOf(group: string): string {
   return group.toLowerCase().replace(/[^a-z]+/g, '-')
 }
 
+/** `memo(...)` and `forwardRef(...)` hold components. */
+function isWrappedComponent(node: ts.Expression): boolean {
+  return ts.isCallExpression(node) && /(^|\.)(memo|forwardRef)$/.test(node.expression.getText())
+}
+
 function groupOf(fileName: string, root: string): string {
   const relative = fileName.slice(root.length).replace(/^\/?src\//, '')
   const folder = relative.split('/')[0]
@@ -217,7 +235,12 @@ function describe(exported: ts.Symbol, entryFile: string, section: Section): Ent
     kind = 'Type'
     signature = declarationText(declaration)
   } else if (ts.isFunctionDeclaration(declaration) || ts.isVariableDeclaration(declaration)) {
-    const callable = checker.getTypeOfSymbolAtLocation(symbol, declaration).getCallSignatures().length > 0
+    // a variable is documented as a function only when it holds one: createContext() is callable but is a value
+    const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined
+    const holdsFunction =
+      ts.isFunctionDeclaration(declaration) ||
+      (initializer !== undefined && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer) || isWrappedComponent(initializer)))
+    const callable = holdsFunction && checker.getTypeOfSymbolAtLocation(symbol, declaration).getCallSignatures().length > 0
     if (!callable) {
       kind = 'Constant'
       const declared = ts.isVariableDeclaration(declaration) && declaration.type ? declaration.type.getText() : undefined
@@ -237,7 +260,14 @@ function describe(exported: ts.Symbol, entryFile: string, section: Section): Ent
 
 /** Keeps headings in the doc comments below the entry's own level. */
 function demoteHeadings(text: string): string {
-  return text.replace(/^(#{1,3}) /gm, '#### ')
+  let inFence = false
+  return text
+    .split('\n')
+    .map((line) => {
+      if (/^\s*```/.test(line)) inFence = !inFence
+      return inFence ? line : line.replace(/^#{1,3} /, '#### ')
+    })
+    .join('\n')
 }
 
 function entryLines(item: Entry, headingLevel: string): string[] {
