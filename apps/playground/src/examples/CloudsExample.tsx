@@ -4,6 +4,7 @@ import { CloudCoverageMap, type CloudQuality, type Clouds as CloudsImpl } from '
 import { CloudCoverageSource, Clouds } from '@earthkit/clouds/react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { SegmentedControl, SelectControl, SliderControl, SwitchControl } from './controls'
 import { rasterBasemapStyle } from './data'
 import { ExampleShell } from './ExampleShell'
 import { flyToPlace, type Place } from './places'
@@ -88,54 +89,32 @@ export function CloudsExample() {
       onEarth={setEarth}
       panel={
         <>
-          <div className="example-buttons">
-            {VIEWS.map(place => (
-              <button key={place.name} type="button" aria-pressed={place === view} onClick={() => (setView(place), flyToPlace(earth, place))}>
-                {place.name}
-              </button>
-            ))}
-          </div>
-          <div className="example-buttons">
-            <button type="button" aria-pressed={!mapped} onClick={() => setMapped(false)}>
-              Procedural
-            </button>
-            <button type="button" aria-pressed={mapped} onClick={() => setMapped(true)}>
-              Coverage map
-            </button>
-          </div>
-          <div className="example-buttons">
-            <button type="button" aria-pressed={shadows} onClick={() => setShadows(!shadows)}>
-              Shadows on the ground
-            </button>
-            <button type="button" aria-pressed={quality === 'ultra'} onClick={() => setQuality(quality === 'ultra' ? 'auto' : 'ultra')}>
-              Volumetric (ultra)
-            </button>
-          </div>
-          <label className="example-field">
-            Coverage
-            <input type="range" min={0} max={1} step={0.05} value={coverage} onChange={event => setCoverage(Number(event.target.value))} />
-            <output>{Math.round(coverage * 100)} %</output>
-          </label>
-          <label className="example-field">
-            Altitude
-            <input type="range" min={500} max={12_000} step={100} value={altitudeMeters} onChange={event => setAltitudeMeters(Number(event.target.value))} />
-            <output>{(altitudeMeters / 1000).toFixed(1)} km</output>
-          </label>
-          <label className="example-field">
-            Thickness
-            <input type="range" min={0} max={5000} step={100} value={thicknessMeters} onChange={event => setThicknessMeters(Number(event.target.value))} />
-            <output>{(thicknessMeters / 1000).toFixed(1)} km</output>
-          </label>
-          <label className="example-field">
-            Density
-            <input type="range" min={0.1} max={3} step={0.1} value={densityScale} onChange={event => setDensityScale(Number(event.target.value))} />
-            <output>{densityScale.toFixed(1)}×</output>
-          </label>
-          <label className="example-field">
-            Wind
-            <input type="range" min={-60} max={60} step={5} value={windMetersPerSecond} onChange={event => setWindMetersPerSecond(Number(event.target.value))} />
-            <output>{windMetersPerSecond} m/s</output>
-          </label>
+          <SelectControl
+            label="View"
+            value={view.name}
+            options={VIEWS.map(place => ({ value: place.name, label: place.name }))}
+            onValueChange={name => {
+              const place = VIEWS.find(candidate => candidate.name === name)!
+              setView(place)
+              flyToPlace(earth, place)
+            }}
+          />
+          <SegmentedControl
+            label="Coverage from"
+            value={mapped ? 'map' : 'procedural'}
+            options={[
+              { value: 'procedural', label: 'Procedural' },
+              { value: 'map', label: 'Coverage map' },
+            ]}
+            onValueChange={value => setMapped(value === 'map')}
+          />
+          <SwitchControl label="Shadows on the ground" checked={shadows} onCheckedChange={setShadows} />
+          <SwitchControl label="Volumetric (ultra)" checked={quality === 'ultra'} onCheckedChange={checked => setQuality(checked ? 'ultra' : 'auto')} />
+          <SliderControl label="Coverage" value={coverage} min={0} max={1} step={0.05} onValueChange={setCoverage} format={value => `${Math.round(value * 100)} %`} />
+          <SliderControl label="Altitude" value={altitudeMeters} min={500} max={12_000} step={100} onValueChange={setAltitudeMeters} format={value => `${(value / 1000).toFixed(1)} km`} />
+          <SliderControl label="Thickness" value={thicknessMeters} min={0} max={5000} step={100} onValueChange={setThicknessMeters} format={value => `${(value / 1000).toFixed(1)} km`} />
+          <SliderControl label="Density" value={densityScale} min={0.1} max={3} step={0.1} onValueChange={setDensityScale} format={value => `${value.toFixed(1)}×`} />
+          <SliderControl label="Wind" value={windMetersPerSecond} min={-60} max={60} step={5} onValueChange={setWindMetersPerSecond} format={value => `${value} m/s`} />
         </>
       }
     >

@@ -41,13 +41,13 @@ export function ControlGroup({ label, children, className, labelFor }: { label?:
 }
 
 /** One value from a list, in shadcn's select. The trigger is named after `label` for screen readers and tests. */
-export function SelectControl<Value extends string>({ label, value, options, onValueChange, disabled }: { label: string; value: Value; options: readonly Option<Value>[]; onValueChange: (value: Value) => void; disabled?: boolean }) {
+export function SelectControl<Value extends string>({ label, value, options, onValueChange, disabled, placeholder }: { label: string; value: Value | ''; options: readonly Option<Value>[]; onValueChange: (value: Value) => void; disabled?: boolean; placeholder?: string }) {
   const id = useId()
   return (
     <ControlGroup label={label} labelFor={id}>
       <Select value={value} onValueChange={next => onValueChange(next as Value)} disabled={disabled}>
         <SelectTrigger id={id} size="sm" aria-label={label}>
-          <SelectValue />
+          <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
           {options.map(option => (
@@ -68,7 +68,13 @@ export function SelectControl<Value extends string>({ label, value, options, onV
 export function SegmentedControl<Value extends string>({ label, value, options, onValueChange }: { label?: string; value: Value; options: readonly Option<Value>[]; onValueChange: (value: Value) => void }) {
   return (
     <ControlGroup label={label}>
-      <div role="group" aria-label={label} className="flex rounded-lg bg-background/60 p-0.5 ring-1 ring-border">
+      {/* More than four options wrap into two rows (at most four a row), a tool palette */}
+      <div
+        role="group"
+        aria-label={label}
+        className={cn('rounded-lg bg-background/60 p-0.5 ring-1 ring-border', options.length > 4 ? 'grid gap-0.5' : 'flex')}
+        style={options.length > 4 ? { gridTemplateColumns: `repeat(${Math.min(4, Math.ceil(options.length / 2))}, minmax(0, 1fr))` } : undefined}
+      >
         {options.map(option => (
           <button
             key={option.value}

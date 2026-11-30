@@ -2,6 +2,7 @@ import type { GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe'
 import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
 import { useEffect, useRef, useState, type ChangeEvent, type Ref } from 'react'
 
+import { ActionButton, ActionButtons, ControlStatus } from '../controls'
 import { readGeoJsonFiles, type LoadedGeoJsonFile } from './geojsonFiles'
 
 const HOVER = ['boolean', ['feature-state', 'hover'], false]
@@ -156,16 +157,12 @@ export function GeoJsonFilesPanel({ files, errors, onAdd, onSample, onToggle, on
   }
   return (
     <>
-      <p className="example-status">Drop .geojson or .json files anywhere on the map, or open them here.</p>
-      <div className="example-buttons">
-        <button type="button" onClick={() => input.current?.click()}>
-          Open files…
-        </button>
-        <button type="button" onClick={onSample}>
-          Add a sample
-        </button>
+      <ControlStatus>Drop .geojson or .json files anywhere on the map, or open them here.</ControlStatus>
+      <ActionButtons>
+        <ActionButton onClick={() => input.current?.click()}>Open files…</ActionButton>
+        <ActionButton onClick={onSample}>Add a sample</ActionButton>
         <input ref={input} type="file" accept=".geojson,.json,application/geo+json,application/json" multiple hidden onChange={pick} data-testid="showcase-file-input" />
-      </div>
+      </ActionButtons>
       {errors.length > 0 ? (
         <ul className="showcase-errors" role="alert">
           {errors.map((error, index) => (

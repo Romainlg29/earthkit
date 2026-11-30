@@ -2,6 +2,7 @@ import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
+import { SelectControl } from './controls'
 import { vectorSchema } from './data'
 import { ExampleShell } from './ExampleShell'
 import { FIXTURE_PEAK, flyToPlace, placesFor, type Place } from './places'
@@ -69,13 +70,16 @@ export function CityExample() {
       onEarth={setEarth}
       panel={
         CITIES.length > 1 ? (
-          <div className="example-buttons">
-            {CITIES.map(place => (
-              <button key={place.name} type="button" aria-pressed={place === city} onClick={() => (setCity(place), flyToPlace(earth, place))}>
-                {place.name}
-              </button>
-            ))}
-          </div>
+          <SelectControl
+            label="City"
+            value={city.name}
+            options={CITIES.map(place => ({ value: place.name, label: place.name }))}
+            onValueChange={name => {
+              const place = CITIES.find(candidate => candidate.name === name)!
+              setCity(place)
+              flyToPlace(earth, place)
+            }}
+          />
         ) : null
       }
     >

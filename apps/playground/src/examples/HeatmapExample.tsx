@@ -1,6 +1,7 @@
 import { GeoJsonSource, Imagery, MapStyleSource, StyleLayer } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
+import { SegmentedControl } from './controls'
 import { rasterBasemapStyle } from './data'
 import { ExampleShell } from './ExampleShell'
 import { cities } from './cities'
@@ -24,13 +25,15 @@ export function HeatmapExample() {
       description="Nearly 90 of the largest urban areas, weighted by population. The heat stays smooth across tile edges and turns into circles as you zoom in."
       camera={{ longitudeDegrees: 80, latitudeDegrees: 25, heightMeters: 0, distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 }}
       panel={
-        <div className="example-buttons">
-          {(Object.keys(RAMPS) as Array<keyof typeof RAMPS>).map(name => (
-            <button key={name} type="button" aria-pressed={name === ramp} onClick={() => setRamp(name)}>
-              {name === 'ember' ? 'Ember ramp' : 'Ice ramp'}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Ramp"
+          value={ramp}
+          options={[
+            { value: 'ember', label: 'Ember', name: 'Ember ramp' },
+            { value: 'ice', label: 'Ice', name: 'Ice ramp' },
+          ]}
+          onValueChange={setRamp}
+        />
       }
     >
       <Imagery>

@@ -50,8 +50,10 @@ export function ExampleSidebar({ title, description, panel, footer, collapsed, o
   useLayoutEffect(() => {
     const list = nav.current
     if (list === null) return
-    list.scrollTop = sidebarMemory.scrollTop
     const active = list.querySelector<HTMLElement>('a[aria-current="page"]')
+    // The first time, the open example at the top of the list (its controls below it); after that, where it was.
+    if (sidebarMemory.scrollTop === 0 && active !== null) list.scrollTop = Math.max(0, active.offsetTop - list.offsetTop - 8)
+    else list.scrollTop = sidebarMemory.scrollTop
     if (sidebarMemory.refocus && active !== null) {
       active.focus({ preventScroll: true })
       active.scrollIntoView({ block: 'nearest' })
