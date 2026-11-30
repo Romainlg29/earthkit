@@ -159,8 +159,9 @@ const expectations = {
     ['towards the horizon from above, thick clouds change over 3 % of the band below it against a flat sheet', r.thick > 0.03],
     ...(name === 'webgpu'
       ? [
-          ['overcast clouds shade the ground from the sun (mean luminance under 75 % of the unshaded ground)', r.shadow?.overcast < r.shadow?.sunlit * 0.75],
-          ['clear skies cast no shadow (mean luminance within 2 levels of the unshaded ground)', Math.abs(r.shadow?.clear - r.shadow?.sunlit) < 2],
+          // Under the overcast's diffuse light (a quarter of the light above the deck) the shade is lighter than under a blue sky.
+          ['overcast clouds shade the ground from the sun (mean luminance under 85 % of the same ground without shadows)', r.shadow?.overcast < r.shadow?.sunlit * 0.85],
+          ['clear skies cast no shadow (mean luminance within 2 levels of the ground without shadows)', Math.abs(r.shadow?.clear - r.shadow?.clearSunlit) < 2],
         ]
       : []),
   ]])),

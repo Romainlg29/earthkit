@@ -168,6 +168,15 @@ A shadow costs about the noise reads of a cloud pixel per lit pixel, with the sa
 `<Atmosphere lightShafts>` lets the shadows fall on the haze too: shafts of light between the clouds at sunset, dimmer
 haze under an overcast, for twelve more shadow reads per pixel (see the globe's `atmosphere-and-sun` skill).
 
+### A grey sky under an overcast
+
+While installed, the clouds set the atmosphere's `sunOcclusion` from their cover over the camera (the coverage map's
+there once loaded, else `coverage`, less what thin clouds let through: `cloudSunOcclusion`) and `overcastTopMeters` to
+their top. Under them the sky, the haze and the skylight on the ground turn an overcast's flat grey; above their top
+the sky is clear; from space it fades out. Uninstalling puts both back as they were. Do not set them yourself while
+the clouds are installed: they are set again every frame. To set them yourself (or from `@earthkit/weather`), pass
+`overcast={false}`, which puts back the values from before.
+
 ### Quality on phones, and volumetric clouds
 
 `quality` is read once: `'high'` (more octaves of noise, clouds down to about 600 m, up to 12 steps through the
