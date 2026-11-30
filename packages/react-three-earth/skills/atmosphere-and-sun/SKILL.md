@@ -16,6 +16,7 @@ sources:
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/EarthRenderPipeline.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/RenderPipeline.tsx'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/air.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/ephemeris.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/NightSky.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts'
@@ -161,6 +162,16 @@ export function HazyAtmosphere() {
   return <Atmosphere parameters={parameters} />
 }
 ```
+
+For realistic haze without picking coefficients, start from a measured aerosol type:
+`AtmosphereParameters.fromAerosol('urban')` (also `'continentalClean'`, `'continentalAverage'`, `'maritimeClean'`,
+`'desert'`) sets the haze's absorption, phase asymmetry, colour and scale height, at the type's typical visibility; pass
+a visibility in metres to change the amount (`fromAerosol('maritimeClean', 20_000)`) and overrides third. Urban haze
+absorbs (greyer, darker horizon), maritime haze is bright and nearly white, desert dust yellowish.
+`AtmosphereParameters.fromVisibility(visibilityMeters)` sets only the amount, with continental optics. The types'
+values are in `AEROSOL_TYPES`; their asymmetry is a measured mean scattering cosine, which
+`getCornetteShanksAsymmetry` converts to the model's `miePhaseAsymmetry` (the Cornette-Shanks parameter; 0.71 measured is
+about 0.65).
 
 Fields are SI and documented in `AtmosphereParameters` (`rayleighScatteringPerMeter`,
 `ozoneAbsorptionPerMeter`, `groundAlbedo`, `bottomRadiusMeters`, `scatteringOrders`,
