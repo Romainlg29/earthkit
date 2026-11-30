@@ -27,6 +27,7 @@ export {
   type TerrainShadingInputs,
   type TerrainShadingOutputs,
 } from './plugins/terrainShadings.js'
+export { SkyLayerRegistry, type SkyLayerDefinition, type SkyLayerInputs } from './plugins/skyLayers.js'
 export { SunShadowRegistry, type SunShadowDefinition, type SunShadowInputs } from './plugins/sunShadows.js'
 export type * from './plugins/pluginWorker.js'
 export {
@@ -221,6 +222,13 @@ export {
 } from './core/camera.js'
 export { EarthCamera, type MapView, type MapViewChange } from './core/EarthCamera.js'
 export { type CameraLimits } from './core/cameraLimits.js'
+export { geographicBoundsOf, type BoundsInput } from './core/geographicBounds.js'
+export {
+  DEFAULT_ORBIT_DEGREES_PER_SECOND,
+  type CameraTarget,
+  type FollowOptions,
+  type OrbitOptions,
+} from './core/cameraTracking.js'
 export {
   createFlightPath,
   cubicBezier,
