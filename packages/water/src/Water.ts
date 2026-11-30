@@ -302,6 +302,7 @@ export class Water implements EarthPlugin {
   /** The seafloor from elevation tiles (`bathymetry`), or null. */
   protected bathymetry: WaveBathymetry | null = null
   protected bathymetryKey = ''
+  protected bathymetryCreateWorker: WaterBathymetry['createWorker']
   protected addObject: ((object: Object3D) => () => void) | null = null
   protected removeBathymetryObject: (() => void) | null = null
 
@@ -498,14 +499,16 @@ export class Water implements EarthPlugin {
 
   /** Builds the bathymetry's terrain for these options, if they changed (throws, stating the fix, on bad ones). */
   protected setBathymetry(options: WaterBathymetry | null): void {
+    // A worker factory has no JSON: compared by reference.
     const key = options === null ? '' : JSON.stringify(options)
-    if (key === this.bathymetryKey) return
+    if (key === this.bathymetryKey && options?.createWorker === this.bathymetryCreateWorker) return
     const bathymetry = options === null ? null : new WaveBathymetry(options)
     this.removeBathymetryObject?.()
     this.removeBathymetryObject = null
     this.bathymetry?.dispose()
     this.bathymetry = bathymetry
     this.bathymetryKey = key
+    this.bathymetryCreateWorker = options?.createWorker
     if (bathymetry !== null && this.addObject !== null) this.removeBathymetryObject = this.addObject(bathymetry.object)
   }
 
@@ -526,8 +529,8 @@ export class Water implements EarthPlugin {
       this.glitterTime.value = this.waveSurface.timeSeconds % GLITTER_PERIOD_SECONDS
       // The mesh only on the globe: on the way to the flat map the terrain bends away from its plane.
       const meshWanted = animating && this.stateValue.waveMesh && this.meshAllowed && morph === 0
-      // The bathymetry's tiles load only while the mesh, which alone reads them, may show.
-      if (meshWanted && this.waveMesh.cameraNearSurface && renderer !== undefined) this.bathymetry?.update(camera, renderer)
+      // The bathymetry's tiles load only while the mesh, which alone reads them, may show (never on WebGL2).
+      if (meshWanted && this.waveMesh.cameraNearSurface && this.waveSurface.compute !== null && renderer !== undefined) this.bathymetry?.update(camera, renderer)
       this.waveMesh.update(meshWanted, { renderer, terrain: earth.terrain, earth, bathymetry: this.bathymetry })
       for (const probe of this.probes) probe.update(renderer)
       for (const buoyancy of this.buoyancies) buoyancy.update(deltaSeconds)

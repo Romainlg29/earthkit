@@ -142,6 +142,9 @@ describe('Water', () => {
     // The same options keep it; others replace it; null removes it.
     water.setSettings({ ...water.settings, windSpeedMetersPerSecond: 9 })
     expect(internals.bathymetry).toBe(first)
+    // A new worker factory alone replaces it too (functions have no JSON).
+    water.setSettings({ ...water.settings, bathymetry: { url: 'https://bathymetry.test/{z}/{x}/{y}.png', encoding: 'terrarium', createWorker: () => ({ terminate() {} }) as Worker } })
+    expect(internals.bathymetry).not.toBe(first)
     water.setSettings({ ...water.settings, bathymetry: { url: 'https://other.test/{z}/{x}/{y}.png', createWorker: null } })
     expect(internals.bathymetry).not.toBe(first)
     expect(first.object.parent).toBeNull()

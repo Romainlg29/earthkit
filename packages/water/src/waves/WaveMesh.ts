@@ -344,8 +344,9 @@ export class WaveMesh {
     const bathymetry = this.ground.sampleSeafloor(plane)
     const bathymetryDepth = max(ground.surfaceMeters.sub(bend).sub(bathymetry.elevationMeters), 0)
     const bathymetryKnown = bathymetry.known.mul(smoothstep(0.05, 0.5, bathymetryDepth))
-    const measuredMeters = select(bathymetryKnown.greaterThan(1e-3), bathymetryDepth, ground.depthMeters) as unknown as Node<'float'>
+    // The bathymetry's depth wins as it becomes known, blended in so its tiles streaming in leave no step.
     const depthKnown = max(elevationKnown, bathymetryKnown)
+    const measuredMeters = mix(ground.depthMeters, bathymetryDepth, bathymetryKnown.div(max(depthKnown, 1e-4))) as unknown as Node<'float'>
     const sloping = float(UNKNOWN_SHALLOW_METERS).add(max(shore.distanceMeters, 0).mul(this.seafloorSlope).sub(UNKNOWN_SHALLOW_METERS).mul(shore.known))
     const shallowMeters = sloping.add(measuredMeters.sub(sloping).mul(depthKnown)) as unknown as Node<'float'>
     // The seafloor shown through the water: the bathymetry's or the terrain's where they hold the depth, else the shore's
