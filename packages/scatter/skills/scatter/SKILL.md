@@ -3,7 +3,9 @@ name: scatter
 description: >
   Use when an earthkit globe needs many copies of an object standing on the terrain: forests and woods, trees,
   rocks and boulders, bushes, huts or any instanced geometry placed by rules (slope, elevation, patches) with no data,
-  or from the app's data (a forest mask or land cover, as one image over bounds or raster tiles, ScatterDensitySource),
+  or from the app's data (a forest mask or land cover, as one image over bounds or raster tiles, ScatterDensitySource;
+  or inside map features picked by a MapLibre filter, such as polygons tagged landuse=forest in vector tiles, PMTiles or
+  GeoJSON, ScatterFeatureSource),
   on the terrain or on the app's own meshes (a model, photogrammetry, a 3D Tiles group: the surface option),
   the same objects at every zoom and every load (seed), thinned with distance to keep a steady frame rate, culled with
   the terrain tiles, following the terrain's exaggeration, lit by the atmosphere. The package ships no objects: the
@@ -20,6 +22,7 @@ sources:
   - 'Romainlg29/earthkit:packages/scatter/src/placementTask.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/presets.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/ScatterDensityMap.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/ScatterFeatureMap.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/react/index.tsx'
 requires:
   - '@earthkit/globe#getting-started'
@@ -192,6 +195,58 @@ trees.setDensityMap(null)
 mask.dispose()
 ```
 
+### Inside tagged map features
+
+To scatter inside features of a map (trees in the polygons tagged `landuse=forest`, rocks in `natural=scree`), pick them
+with a MapLibre filter expression: from a source of a map style (vector tiles, PMTiles, GeoJSON) or from the app's own
+GeoJSON. Their `weight` multiplies `density` in place of the patches, as a density map does.
+
+```tsx
+import type { MapStyleSource as MapStyleSourceImpl } from '@earthkit/globe'
+import { Imagery, MapStyleSource } from '@earthkit/globe/react'
+import { Scatter, ScatterFeatureSource } from '@earthkit/scatter/react'
+import { useMemo, useState } from 'react'
+import { ConeGeometry, DodecahedronGeometry } from 'three'
+
+const tree = new ConeGeometry(2, 8, 6).translate(0, 4, 0)
+const rock = new DodecahedronGeometry(1.5)
+const forestFilter = ['==', ['get', 'class'], 'wood']
+const lakes = { type: 'FeatureCollection' as const, features: [] }
+
+export function TreesInForests({ styleUrl }: { styleUrl: string }) {
+  const [mapStyleSource, setMapStyleSource] = useState<MapStyleSourceImpl | null>(null)
+  const source = useMemo(() => (mapStyleSource === null ? undefined : { mapStyleSource, sourceId: 'openmaptiles', sourceLayer: 'landcover' }), [mapStyleSource])
+  return (
+    <>
+      <Imagery>
+        <MapStyleSource ref={setMapStyleSource} url={styleUrl} />
+      </Imagery>
+      <Scatter name="trees" geometry={tree} preset="forest">
+        {source !== undefined ? <ScatterFeatureSource source={source} filter={forestFilter} /> : null}
+      </Scatter>
+      {/* The app's GeoJSON, weight 0 inside and 1 outside: everywhere but the lakes. */}
+      <Scatter name="rocks" geometry={rock} preset="boulders">
+        <ScatterFeatureSource data={lakes} weight={0} outsideWeight={1} />
+      </Scatter>
+    </>
+  )
+}
+```
+
+- `source` reads the style source's tiles over each terrain tile near the camera through the map's vector tile worker
+  (`querySourceFeatures` with `bounds`), at `maximumZoom` (default 14, clamped to the source's range) or coarser for
+  wide tiles far away. The `MapStyleSource` must be used by an `<Imagery>`, and a style layer must read the source (for
+  a source added only for the scatter, one with `layout: { visibility: 'none' }`).
+- `data` is GeoJSON (a FeatureCollection, a Feature or a geometry) filtered once (with `createFeatureFilter` from
+  `@earthkit/globe`). Keep it stable (`useMemo`): a new object makes a new map.
+- Only polygons hold objects (Polygon, MultiPolygon, holes left out); points and lines are ignored.
+- `weight` is 0 to 1, or a function of the feature (`feature => (feature.properties?.class === 'wood' ? 1 : 0.4)`);
+  where features overlap the highest weighs; cells covered by none take `outsideWeight` (default 0).
+- The filter is a MapLibre expression, legacy syntax too (`['in', 'class', 'wood', 'forest']`).
+
+Vanilla: `new ScatterFeatureMap({ source | data, filter, weight, outsideWeight })` passed as `densityMap` or to
+`scatter.setDensityMap(map)`; any object with `sample(region, size)` works there too (`ScatterDensitySampler`).
+
 ### Scattering on your own meshes
 
 Objects stand on the terrain by default. Pass `surface`, any `Object3D`, to place them on its visible meshes instead:
@@ -251,6 +306,8 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
 - Expecting objects on the flat map: they are hidden there (the terrain is laid flat in its shader, the objects are not yet).
 - A `surface` that holds the whole scene: every mesh in it is scattered on, markers and models alike (terrain tiles
   are left out). Pass the group of the meshes you mean, and a second scatter without `surface` for the terrain.
+- A `<ScatterFeatureSource source>` on a source no style layer reads, or a `MapStyleSource` in no `<Imagery>`: nothing is
+  placed (a warning says to add a layer; the query waits for the imagery layer). Add a hidden layer reading the source.
 - Expecting `patchCoverage` to thin woods placed from a density map: the map replaces the patches; lower `density`, or
   the map's weights (`highValue`, `colors`).
 - A `colors` map read from a JPEG, or a tile server without CORS: nothing matches or nothing loads (a warning names the
@@ -262,5 +319,6 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
 
 - `scatter.inspect().instances` is above 0 once tiles near the camera loaded, and `tilesPending` returns to 0.
 - With a density source, objects stand only where the map weighs them; `scatter.densityMap` is set.
+- With a feature source, objects stand only inside the picked polygons; no warning `ScatterFeatureMap: could not read`.
 - `inspect().placement` is `'worker'` (otherwise check the console warning and `createWorker`).
 - `earth.inspect().plugins[name]` shows the same, and no warning about the plugin's per-frame time.

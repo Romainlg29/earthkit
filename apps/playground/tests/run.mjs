@@ -2589,6 +2589,64 @@ async function scatterDensity() {
 }
 
 /**
+ * The scatter plugin placing its woods inside tagged map features (`?example=scatter&features`): land use polygons of a
+ * GeoJSON source of the style, read per terrain tile through the vector tile worker (`querySourceFeatures` with bounds)
+ * and picked by a MapLibre filter (`landuse == forest`). Each conifer placed is located against the polygons: inside the
+ * forests (a square with a clearing, a MultiPolygon of two strips), hardly in the clearing or on the farmland.
+ */
+async function scatterFeatures() {
+  const { page, errors } = await open('/?fixtures&example=scatter&features&webgl&atmosphere=0&date=2026-06-21T10:00:00Z')
+  await page.waitForFunction(() => {
+    const terrain = window.earth?.inspect().terrain
+    const scatters = Object.values(window.scatters ?? {})
+    const ready = scatters.length === 3 && scatters[0].densityMap !== null && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0 && scatters.every(scatter => scatter.inspect().tilesPending === 0) && scatters[0].inspect().instances > 0
+    const key = ready ? JSON.stringify([terrain.tilesLoaded, ...scatters.map(scatter => scatter.inspect().instances)]) : null
+    window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
+    return window.scatterSettled.polls >= 5
+  }, null, { timeout: 480_000, polling: 500 })
+  const located = await page.evaluate(() => {
+    const a = 6_378_137, f = 1 / 298.257223563, b = a * (1 - f), e2 = f * (2 - f), ep2 = e2 / (1 - e2)
+    // Even-odd over a polygon's rings.
+    const inside = (rings, longitude, latitude) => {
+      let odd = false
+      for (const ring of rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i], [xj, yj] = ring[j]
+        if (yi > latitude !== yj > latitude && longitude < ((xj - xi) * (latitude - yi)) / (yj - yi) + xi) odd = !odd
+      }
+      return odd
+    }
+    const polygons = landuse => window.scatterLanduse.features.filter(feature => feature.properties.landuse === landuse).flatMap(feature => (feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates))
+    const forests = polygons('forest')
+    const farmland = polygons('farmland')
+    const clearing = [[forests[0][1]]]
+    const counts = { forest: 0, clearing: 0, farmland: 0, elsewhere: 0 }
+    const matrix = new window.earth.matrixWorld.constructor()
+    window.earth.updateWorldMatrix(true, false)
+    const toEarth = window.earth.matrixWorld.clone().invert()
+    window.earth.traverse(object => {
+      if (object.name !== 'conifers tile' || !object.isInstancedMesh) return
+      object.updateWorldMatrix(true, false)
+      const array = object.instanceMatrix.array
+      for (let index = 0; index < array.length / 16; index++) {
+        matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toEarth)
+        const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
+        const p = Math.hypot(x, y), theta = Math.atan2(z * a, p * b)
+        const longitude = (Math.atan2(y, x) * 180) / Math.PI
+        const latitude = (Math.atan2(z + ep2 * b * Math.sin(theta) ** 3, p - e2 * a * Math.cos(theta) ** 3) * 180) / Math.PI
+        if (forests.some(rings => inside(rings, longitude, latitude))) counts.forest++
+        else if (clearing.some(rings => inside(rings, longitude, latitude))) counts.clearing++
+        else if (farmland.some(rings => inside(rings, longitude, latitude))) counts.farmland++
+        else counts.elsewhere++
+      }
+    })
+    return counts
+  })
+  const conifers = await page.evaluate(() => window.scatters.conifers.inspect())
+  results.push({ check: 'scatter, map features', located, conifers, errors })
+  await page.close()
+}
+
+/**
  * The scatter plugin on the app's own model instead of the terrain (`?example=scatter&surface`): stepped terraces
  * anchored at the first place. Each conifer placed is located in the model's frame: on a terrace top (30, 60 or 90 m),
  * none on a wall or under a higher terrace.
@@ -3432,6 +3490,7 @@ const CHECKS = [
   ['scatter/webgpu', () => scatterLayer('webgpu', '')],
   ['scatter/webgl2', () => scatterLayer('webgl2', '&webgl&atmosphere=0')],
   ['scatter/density', () => scatterDensity()],
+  ['scatter/features', () => scatterFeatures()],
   ['scatter/surface', () => scatterSurface()],
   ['clouds/ultra', () => cloudVolume()],
   ['clouds/light-shafts', () => lightShafts()],
