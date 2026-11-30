@@ -15,7 +15,7 @@ export default function WeatherPresets() {
   const weather = useWeather({ preset })
   return (
     <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 1.5]}>
-      <Earth initialView={{ longitudeDegrees: -4.62, latitudeDegrees: 48.36, zoom: 11.5, headingDegrees: 250, pitchDegrees: -10 }}>
+      <Earth initialView={{ longitudeDegrees: -4.75, latitudeDegrees: 48.33, zoom: 13, headingDegrees: 250, pitchDegrees: -35 }}>
         <Terrain>
           <RasterDemSource
             url="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"

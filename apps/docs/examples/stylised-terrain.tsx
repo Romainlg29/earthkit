@@ -10,7 +10,7 @@ const PRESETS: TerrainStylePreset[] = ['alpine', 'atlas', 'desert', 'monochrome'
 /** The Bernese Alps coloured from the heights alone, with no imagery: elevation, slope and aspect drive the colour. */
 export default function StylisedTerrain() {
   const [preset, setPreset] = useState<TerrainStylePreset>('alpine')
-  // The same options give the same factory, so the terrain keeps its tiles; a new preset compiles a new material
+  // The same options keep the same factory; a new preset makes a new material and reloads the terrain's tiles
   const createMaterial = useTerrainStyle({ color: preset })
   return (
     <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
