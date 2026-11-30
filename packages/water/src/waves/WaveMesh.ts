@@ -3,6 +3,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Frustum, Matrix4, Mesh, Ve
 import { abs, ceil, clamp, cos, exp, exp2, float, floor, fract, frontFacing, log2, max, min, mix, positionGeometry, select, sin, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshPhysicalNodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu'
 
+import { breakingFactorNode, WAVE_BREAKING_DEPTH_RATIO, WAVE_UNKNOWN_DEPTH_METERS } from './depth.js'
 import type { WaveBathymetry } from './WaveBathymetry.js'
 import { WaveDepthCache, type WaveGround, type WaveShore } from './WaveDepthCache.js'
 import { deepWavenumber, SURF_BEACH_SLOPE, shallowWavenumberNode, shoalingCoefficientNode, surfPhaseNode } from './surf.js'
@@ -108,8 +109,7 @@ export interface WaveMeshBlock {
 /** Seawater's index of refraction for visible light. */
 export const WATER_INDEX_OF_REFRACTION = 1.34
 
-/** Waves break where they stand taller than this share of the water's depth (McCowan): the mesh calms them there. */
-export const WAVE_BREAKING_DEPTH_RATIO = 0.78
+export { WAVE_BREAKING_DEPTH_RATIO } from './depth.js'
 
 /**
  * The surf at a point of the plane, from the vertex to its fragments: the way to the shore, the phase from it (without
@@ -438,11 +438,11 @@ export class WaveMesh {
     const spacing = cell.mul(morph.add(1)) as unknown as Node<'float'>
     const fade = select(level.greaterThan(levels - 1.5), float(1).sub(smoothstep(resolution.mul(0.5), resolution.mul(0.85), cells)), float(1)).mul(this.active)
     const surf = this.surfAt(plane, ground, spacing, fade as unknown as Node<'float'>)
-    const displacement = this.surface.sampleDisplacement(plane, spacing).mul(amplitude).add(surf.displacement)
+    const displacement = this.surface.sampleDisplacement(plane, spacing, ground.depthWeights).mul(amplitude).add(surf.displacement)
     const displacementHeight = displacement.z
     return {
       displacement: displacement as unknown as Node<'vec3'>,
-      slope: this.surface.sampleSlope(plane, spacing).mul(amplitude).add(this.surfSlope(surf.towardsShore, surf.phase, surf.amplitudeMeters, surf.wavenumber, surf.lean)) as unknown as Node<'vec2'>,
+      slope: this.surface.sampleSlope(plane, spacing, ground.depthWeights).mul(amplitude).add(this.surfSlope(surf.towardsShore, surf.phase, surf.amplitudeMeters, surf.wavenumber, surf.lean)) as unknown as Node<'vec2'>,
       // The water's level over the plane, put back over the ellipsoid's curve: over sea level at the point.
       heightAboveSeaMeters: ground.surfaceMeters.add(plane.dot(plane).mul(this.curvature)).mul(this.active).add(displacementHeight) as unknown as Node<'float'>,
       water: ground.water,
@@ -451,10 +451,12 @@ export class WaveMesh {
 
   /**
    * The ground at a point of the plane: the water's level over the plane (sea level, the Earth's curvature applied, where
-   * the cache knows nothing), whether it is water, its depth, and how much the waves keep there: calmed where they would
-   * break in the shallows (when the depth is known) and flat over the last metres of the shore.
+   * the cache knows nothing), whether it is water, its depth, and how much the waves keep there: each cascade shaped by
+   * the depth (`depthWeights`: the long waves feel the bottom first, `WaveSurface.depthWeights`), then all calmed where
+   * the sea they make would break in the shallows (when the depth is known), and flat over the last metres of the shore.
+   * `waveDepthMeters` is the depth they take (`WAVE_UNKNOWN_DEPTH_METERS` where it is not known).
    */
-  protected groundAt(plane: Node<'vec2'>): WaveGround & { calm: Node<'float'>; shore: WaveShore; shallowMeters: Node<'float'>; seafloor: WaveSeafloor } {
+  protected groundAt(plane: Node<'vec2'>): WaveGround & { calm: Node<'float'>; depthWeights: Node<'float'>[]; waveDepthMeters: Node<'float'>; shore: WaveShore; shallowMeters: Node<'float'>; seafloor: WaveSeafloor } {
     const bend = plane.dot(plane).mul(this.curvature).negate() as unknown as Node<'float'>
     const ground = this.ground.sample(plane, bend)
     const shore = this.ground.sampleShore(plane)
@@ -480,13 +482,17 @@ export class WaveMesh {
       elevationWeight: elevationKnown as unknown as Node<'float'>,
       shoreWeight: max(bathymetryKnown, shore.known.mul(this.seafloorFromShore)) as unknown as Node<'float'>,
     }
-    // The wind's waves break where they stand taller than `WAVE_BREAKING_DEPTH_RATIO` of the depth: calmed there, where
-    // the terrain gives the depth only. The beach's slope stands for it for the surf alone: the shore map it comes from
-    // is redrawn as the camera moves, and the open sea must not change with it.
-    const breakingDepth = float(UNKNOWN_SHALLOW_METERS).add(measuredMeters.sub(UNKNOWN_SHALLOW_METERS).mul(depthKnown))
-    const shallows = breakingDepth.mul(WAVE_BREAKING_DEPTH_RATIO).div(max(this.significantWaveHeightMeters, 0.05)).clamp(0, 1)
+    // The depth shapes each cascade (the TMA spectrum for the wind's sea, shoaling for the swell), where the terrain or
+    // the bathymetry gives it only. The beach's slope stands for it for the surf alone: the shore map it comes from is
+    // redrawn as the camera moves, and the open sea must not change with it.
+    const waveDepth = float(UNKNOWN_SHALLOW_METERS).add(measuredMeters.sub(UNKNOWN_SHALLOW_METERS).mul(depthKnown)) as unknown as Node<'float'>
+    const depthWeights = this.surface.depthWeights(waveDepth)
+    // Then the waves break where the sea they make stands taller than `WAVE_BREAKING_DEPTH_RATIO` of the depth: calmed
+    // there, on its height after the depth shaped it, so the two never damp it twice.
+    const shapedHeight = this.significantWaveHeightMeters.mul(this.surface.depthShapedHeightRatio(depthWeights)) as unknown as Node<'float'>
+    const shallows = breakingFactorNode(waveDepth, shapedHeight)
     const atShore = smoothstep(0.5, 1, ground.water)
-    return { ...ground, shore, shallowMeters, seafloor, calm: shallows.mul(atShore) as unknown as Node<'float'> }
+    return { ...ground, shore, shallowMeters, seafloor, depthWeights, waveDepthMeters: waveDepth, calm: shallows.mul(atShore) as unknown as Node<'float'> }
   }
 
   /**
@@ -587,7 +593,7 @@ export class WaveMesh {
     const ground = this.groundAt(plane as unknown as Node<'vec2'>)
     const spacing = cell.mul(morph.add(1)) as unknown as Node<'float'>
     const surf = this.surfAt(plane as unknown as Node<'vec2'>, ground, spacing, amplitude as unknown as Node<'float'>)
-    const displacement = surface.sampleDisplacement(plane as unknown as Node<'vec2'>, spacing).mul(amplitude.mul(ground.calm)).add(surf.displacement)
+    const displacement = surface.sampleDisplacement(plane as unknown as Node<'vec2'>, spacing, ground.depthWeights).mul(amplitude.mul(ground.calm)).add(surf.displacement)
     // On the water's own level: sea level with the Earth's curvature, or what the terrain draws (a lake, a geoid).
     const moved = plane.add(displacement.xy)
     material.positionNode = vec3(moved, displacement.z.add(ground.surfaceMeters))
@@ -609,7 +615,9 @@ export class WaveMesh {
     const fragmentShore = this.ground.sampleShore(fragmentPlane)
     const surfPhase = surfPhaseNode(this.surfDeepWavenumber as unknown as Node<'float'>, max(fragmentShore.distanceMeters, 0) as unknown as Node<'float'>, this.seafloorSlope as unknown as Node<'float'>)
     const surfTowards = fragmentShore.towardsShore
-    const sea = surface.sampleWaves(fragmentPlane)
+    // The depth the waves take, so the fragments' slopes flatten with the vertices over the shallows.
+    const waveDepthMeters = varying(ground.waveDepthMeters, 'waveShapingDepth') as unknown as Node<'float'>
+    const sea = surface.sampleWaves(fragmentPlane, undefined, waveDepthMeters)
     const waves: WaveSurfaceNodes = {
       ...sea,
       slope: sea.slope.add(this.surfSlope(surfTowards, surfPhase, surfShape.x as unknown as Node<'float'>, max(surfShape.y, 1e-4) as unknown as Node<'float'>, surfShape.z as unknown as Node<'float'>)) as unknown as Node<'vec2'>,
@@ -770,4 +778,4 @@ const scratchViewProjection = new Matrix4()
 const scratchFrustum = new Frustum()
 const scratchCorners = Array.from({ length: 8 }, () => new Vector3())
 /** The depth taken where neither the terrain nor a shore gives one, metres: deep enough that no wave feels the bottom. */
-const UNKNOWN_SHALLOW_METERS = 10_000
+const UNKNOWN_SHALLOW_METERS = WAVE_UNKNOWN_DEPTH_METERS
