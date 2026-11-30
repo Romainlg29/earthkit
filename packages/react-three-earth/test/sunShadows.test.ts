@@ -97,4 +97,15 @@ describe('Earth.sunShadows', () => {
     earth.update(camera, renderer)
     expect(contextNode.version).toBe(2)
   })
+
+  it('rebuilds the renderer shaders once when an atmosphere with light shafts is set, which read the shadows', () => {
+    const earth = new Earth()
+    earth.setAtmosphere(Object.assign(fakeAtmosphere(), { lightShafts: true }))
+    const contextNode = { version: 0, set needsUpdate(value: boolean) { if (value) this.version++ } }
+    const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600), contextNode } as unknown as WebGPURenderer
+    const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
+    earth.update(camera, renderer)
+    earth.update(camera, renderer)
+    expect(contextNode.version).toBe(1)
+  })
 })

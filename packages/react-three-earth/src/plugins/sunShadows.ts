@@ -1,12 +1,18 @@
 import type { Node } from 'three/webgpu'
 
-/** Where a sun shadow is read: per fragment of every material the atmosphere's sunlight shades. */
+/**
+ * Where a sun shadow is read: per fragment of every material the atmosphere's sunlight shades, and, with the atmosphere's
+ * `lightShafts`, at points in the air along each pixel's ray (above, below or inside whatever casts the shadow).
+ */
 export interface SunShadowInputs {
   /** The fragment's ECEF position, kilometres. */
   positionKilometers: Node<'vec3'>
   /** Towards the light, unit, in ECEF axes. */
   lightDirection: Node<'vec3'>
-  /** The fragment's size on the screen at its distance, kilometres: skip detail finer than it (a shadow's noise octaves). */
+  /**
+   * The fragment's size on the screen at its distance, or the spacing of the light shafts' samples, kilometres: skip
+   * detail finer than it (a shadow's noise octaves).
+   */
   pixelSizeKilometers: Node<'float'>
 }
 
