@@ -326,6 +326,12 @@ export class Water implements EarthPlugin {
   protected readonly crestColor = uniform(new Color())
   /** Towards the sun, in the wave plane's frame (x east, y north, z up). */
   protected readonly sunInPlane = uniform(new Vector3(0, 0, 1))
+  /** The wave plane's frame in ECEF, kilometres for its origin (at sea level), for the sun shadows (`earth.sunShadows`) on the mesh. */
+  protected readonly planeOriginKilometers = uniform(new Vector3())
+  protected readonly planeEast = uniform(new Vector3(1, 0, 0))
+  protected readonly planeNorth = uniform(new Vector3(0, 1, 0))
+  /** Towards the sun, unit, in ECEF axes. */
+  protected readonly sunDirection = uniform(new Vector3(0, 0, 1))
   /** The waves' clock for the glitter's flashes, seconds, wrapped every `GLITTER_PERIOD_SECONDS`. */
   protected readonly glitterTime = uniform(0)
   /** The sunlight reaching the sea under the camera, through the atmosphere, in the scene's units; 0 without one. */
@@ -529,13 +535,14 @@ export class Water implements EarthPlugin {
       this.adaptQuality(deltaSeconds, renderer, this.waveMesh.mesh.visible || (this.wavesAnimated && this.waveSurface.compute === null && this.waveMesh.cameraNearSurface))
       this.followSun(earth)
       const animating = this.stateValue.waves && morph < 1 && this.waveSurface.update(deltaSeconds, camera, earth, renderer)
+      this.followPlane()
       this.wavesAnimated = animating
       this.glitterTime.value = this.waveSurface.timeSeconds % GLITTER_PERIOD_SECONDS
       // The mesh only on the globe: on the way to the flat map the terrain bends away from its plane.
       const meshWanted = animating && this.stateValue.waveMesh && this.meshAllowed && morph === 0
       // The bathymetry's tiles load only while the mesh, which alone reads them, may show (never on WebGL2).
       if (meshWanted && this.waveMesh.cameraNearSurface && this.waveSurface.compute !== null && renderer !== undefined) this.bathymetry?.update(camera, renderer)
-      this.waveMesh.update(meshWanted, { renderer, terrain: earth.terrain, earth, bathymetry: this.bathymetry })
+      this.waveMesh.update(meshWanted, { renderer, terrain: earth.terrain, earth, bathymetry: this.bathymetry, camera })
       for (const probe of this.probes) probe.update(renderer)
       for (const buoyancy of this.buoyancies) buoyancy.update(deltaSeconds)
       if (renderer !== undefined) this.measureGpuTimes(renderer)
@@ -628,6 +635,15 @@ export class Water implements EarthPlugin {
     this.bathymetry = null
   }
 
+  /** Places the wave plane in ECEF for the sun shadows, after the surface laid (or moved) it this frame. */
+  protected followPlane(): void {
+    const surface = this.waveSurface
+    if (surface.planeOrigin(this.planeOriginKilometers.value) === null) return
+    this.planeOriginKilometers.value.multiplyScalar(1 / 1000)
+    surface.planeDirectionToEarth(this.planeEast.value.set(1, 0, 0))
+    surface.planeDirectionToEarth(this.planeNorth.value.set(0, 1, 0))
+  }
+
   /** Points the light scattered through the crests at the atmosphere's sun, with its light where the camera is. */
   protected followSun(earth: Earth): void {
     const { atmosphere } = earth
@@ -637,6 +653,7 @@ export class Water implements EarthPlugin {
       return
     }
     surface.directionToPlane(atmosphere.sunDirectionECEF, this.sunInPlane.value)
+    this.sunDirection.value.copy(atmosphere.sunDirectionECEF)
     const position = earthCenteredFromGeographic((surface.cameraLongitudeRadians * 180) / Math.PI, (surface.cameraLatitudeRadians * 180) / Math.PI, surface.seaLevelMeters, scratchPosition)
     const { sun } = atmosphere.getSunAndSkyIlluminance(position, scratchIlluminance)
     this.sunIlluminance.value.copy(sun).multiplyScalar(atmosphere.opacity * this.sunThroughClouds)
@@ -710,25 +727,43 @@ export class Water implements EarthPlugin {
     return (this.crestColor as unknown as Node<'vec3'>).mul(this.sunIlluminance as unknown as Node<'vec3'>).mul(daylight.mul(UNDERSIDE_BRIGHTNESS)) as unknown as Node<'vec3'>
   }
 
-  /** The light the mesh sends out: scattered through the crests, and with `detail`, the sun's glitter. */
-  protected emissiveLight(waves: WaveSurfaceNodes, view: WaveMeshView): Node<'vec3'> {
+  /**
+   * The share of the sun that reaches a point of the mesh past what stands in its way (`earth.sunShadows`: clouds), as
+   * the material's own sunlight gets: 1 without a shadow. Read when the shader is built, which the earth redoes when a
+   * shadow is registered or removed. Its footprint comes from derivatives, so it is read outside any branch.
+   */
+  protected sunShadow(plane: Node<'vec2'>): Node<'float'> {
+    const pixelSizeKilometers = max(fwidth(plane.x), fwidth(plane.y)).div(1000).toConst() as unknown as Node<'float'>
+    return Fn(() => {
+      const shadows = this.earth?.sunShadows
+      if (shadows === undefined || shadows.size === 0) return float(1)
+      const positionKilometers = (this.planeOriginKilometers as unknown as Node<'vec3'>)
+        .add((this.planeEast as unknown as Node<'vec3'>).mul(plane.x.div(1000)))
+        .add((this.planeNorth as unknown as Node<'vec3'>).mul(plane.y.div(1000))) as unknown as Node<'vec3'>
+      return shadows.transmittance({ positionKilometers, lightDirection: this.sunDirection as unknown as Node<'vec3'>, pixelSizeKilometers }) ?? float(1)
+    })() as unknown as Node<'float'>
+  }
+
+  /** The light the mesh sends out: scattered through the crests, and with `detail`, the sun's glitter; dimmed in a sun shadow. */
+  protected emissiveLight(waves: WaveSurfaceNodes, view: WaveMeshView, shadow: Node<'float'>): Node<'vec3'> {
     const scattered = this.scatteredSunlight(view, waves.foam)
     return Fn(() => {
       const light = vec3(scattered).toVar()
       If(this.waveSurface.detailWeight.greaterThan(0.5), () => {
         light.addAssign(this.sunGlitter(waves, view, waves.foam))
       })
-      return light
+      return light.mul(shadow)
     })() as unknown as Node<'vec3'>
   }
 
   /** The sea on the wave mesh: the water's colour, seafloor and the wind's roughness, as on the terrain, and the light scattered through its crests. */
   protected meshShading(waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView): WaveMeshShading {
+    const shadow = this.sunShadow(waves.plane)
     return {
-      emissive: this.emissiveLight(waves, view),
+      emissive: this.emissiveLight(waves, view, shadow),
       color: mix(this.surfZoneBody(this.waterBody(ground.depthMeters, ground.seafloorWeight), ground.surfZone), vec3(FOAM_ALBEDO), waves.foam) as unknown as Node<'vec3'>,
       roughness: this.waterRoughness(waves.resolvedMeanSquareSlope, waves.foam),
-      underside: this.undersideLight(),
+      underside: this.undersideLight().mul(shadow) as unknown as Node<'vec3'>,
     }
   }
 
