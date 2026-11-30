@@ -438,6 +438,12 @@ export class Clouds implements EarthPlugin {
     this.earth?.requestFrame()
   }
 
+  /** Draws the frames the clouds rebuilt from the frames before need to settle on a change the camera did not make. */
+  protected requestSettledFrames(): void {
+    this.settleFrames = SETTLE_FRAMES
+    this.earth?.requestFrame()
+  }
+
   /** Loads `map` and shows it, unless another map (or none) was set meanwhile. */
   protected loadCoverageMap(map: CloudCoverageMap, context: PluginContext): void {
     const loading = map.load().then(
@@ -447,7 +453,7 @@ export class Clouds implements EarthPlugin {
         this.mapWeight.value = 1
         // The map drifts with the wind from now on, not by however far the wind has turned since the install.
         this.mapLoadAngleRadians = this.windAngleRadians
-        this.earth?.requestFrame()
+        this.requestSettledFrames()
       },
       (error: unknown) => {
         if (this.coverageMapValue !== map) return
@@ -470,7 +476,7 @@ export class Clouds implements EarthPlugin {
         generateCloudNoise().then(() => {
           this.volumeNoiseReady = true
           this.followVolumeRange()
-          this.earth?.requestFrame()
+          this.requestSettledFrames()
         }, (error: unknown) => {
           console.warn(`Clouds: the volumetric noise could not be generated, so the clouds draw as at the high quality; reinstall them to try again. ${error instanceof Error ? error.message : String(error)}`)
         }),
@@ -489,7 +495,11 @@ export class Clouds implements EarthPlugin {
       this.morphVisibility = 1 - morph
       this.shadowVisibility.value = this.morphVisibility
       const atmosphere = earth.atmosphere
-      if (atmosphere !== null) this.sunDirection.value.copy(scratchSun.copy(atmosphere.sunDirectionECEF).normalize())
+      if (atmosphere !== null) {
+        scratchSun.copy(atmosphere.sunDirectionECEF).normalize()
+        if (!scratchSun.equals(this.sunDirection.value)) this.settleFrames = SETTLE_FRAMES
+        this.sunDirection.value.copy(scratchSun)
+      }
       const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
       const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
       if (this.settleFrames > 0) this.settleFrames--
@@ -705,11 +715,19 @@ export class Clouds implements EarthPlugin {
     if (temporal) {
       const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType })
       disposeOnRebuild(lowResolution as unknown as { dispose(): void })
-      // Reprojected at the layer's mid-height shell, where most of the clouds' light comes from.
+      // Reprojected at the layer's mid-height shell, where most of the clouds' light comes from. The volume's clouds are
+      // nearer: a little past where the ray enters the layer (inside it, a little ahead of the camera), within its range.
       const reprojectionDistance = (direction: Node<'vec3'>): Node<'float'> => {
         const sheet = shellCrossing(scaledCamera, scaledOffset, direction.mul(this.inverseRadii))
-        const distanceKilometers = select(scaledOffset.greaterThan(0), sheet.near, sheet.far)
-        return select(sheet.hits.and(distanceKilometers.greaterThan(0)), max(distanceKilometers, 1), float(1e5)) as unknown as Node<'float'>
+        const sheetKilometers = select(scaledOffset.greaterThan(0), sheet.near, sheet.far)
+        const distanceKilometers = select(sheet.hits.and(sheetKilometers.greaterThan(0)), max(sheetKilometers, 1), float(1e5)).toVar()
+        if (volumetric) {
+          const slab = this.slabSegment(view, direction)
+          If(this.volumeRangeKilometers.greaterThan(0).and(slab.hits).and(slab.enter.lessThan(this.volumeRangeKilometers)), () => {
+            distanceKilometers.assign(min(distanceKilometers, max(slab.enter, 0).add(VOLUME_REPROJECTION_DEPTH_KILOMETERS)))
+          })
+        }
+        return distanceKilometers as unknown as Node<'float'>
       }
       const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, reprojectionDistance)
       disposeOnRebuild(rebuilt)
@@ -1232,6 +1250,11 @@ interface CloudVolume {
 const VOLUME_SMALLEST_THICKNESS_KILOMETERS = 0.1
 /** The volume's first steps against its mean step: the steps lengthen from there to 2 - this at the far end. */
 const VOLUME_NEAR_STEP_SHARE = 0.3
+/**
+ * How far past where a ray enters the layer the volume's clouds are taken to be, for reprojecting them into the frame
+ * before, kilometres: about where the march through them becomes opaque.
+ */
+const VOLUME_REPROJECTION_DEPTH_KILOMETERS = 1.5
 /** The march ends once this little of the light from behind gets through. */
 const VOLUME_OPAQUE_TRANSMITTANCE = 0.01
 /** Octaves of the clouds' noise that shape the volume's columns (20 to 5 km with the default size); the 3D noise does the rest. */

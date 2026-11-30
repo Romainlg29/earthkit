@@ -88,6 +88,7 @@ export class CloudTemporalNode extends Node {
     return Fn(() => {
       const coordinates = screenUV.toConst()
       const low = this.lowResolution
+      // Its size is read from the node itself, which also makes this shader draw it: a sampled copy does not.
       const texel = vec2(1).div(vec2(low.size(int(0)) as Node<'ivec2'>)).toConst()
       // This frame's rays were offset within their low-resolution pixel: read it where its ray met this pixel's.
       const aligned = coordinates.sub(this.frameOffset.mul(texel)).toConst()
