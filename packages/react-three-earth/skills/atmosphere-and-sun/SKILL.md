@@ -197,11 +197,14 @@ export function ValleyFog() {
 ```
 
 `heightFog` is exponential height fog lit by the atmosphere: white by day, orange at sunset, dark blue under the Moon,
-glowing towards the sun. It is denser below `altitudeMeters`, so it fills deeper valleys and leaves the ridges clear.
+glowing towards the sun. It is denser below `altitudeMeters` (up to 20 times, `FOG_MAXIMUM_DEPTH_SCALE_HEIGHTS`), so it
+fills deeper valleys and leaves the ridges clear. `altitudeMeters` is above the ellipsoid, not sea level: for fog on the
+sea, add the local geoid offset (up to about ±100 m) that your terrain's heights leave out.
 Under 1000 m of visibility is fog, a few kilometres mist; a scale height of 50 to 200 m keeps it in the valleys, a
 kilometre or more makes a hazy layer. Off by default; its props change at run time without recompiling. Vanilla:
 `new Atmosphere({ heightFog: {...} })` and `atmosphere.heightFog.set({ visibilityMeters: 500 })` (`set` resets the
-fields it is not given; `set({})` turns it off). It covers the depth-writing scene and the sky, like the haze.
+fields it is not given; `set({})` turns it off). It covers the depth-writing scene and the sky, like the haze. Off, it
+costs one branch per pixel; on, about two lookups and a short loop per pixel, `aerialPerspectiveVolume` or not.
 `atmosphere.context.heightFog.getFog(context, cameraNodes, direction, distanceKilometers)` gives its transmittance and
 light for an effect of your own.
 

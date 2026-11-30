@@ -42,8 +42,8 @@ function limbDarkeningExponents(wavelengthsNanometers: Vector3): Node<'vec3'> {
 
 /** What `nearestNeighbourKilometers` returns when no pixel beside has geometry. */
 const NO_NEIGHBOUR_KILOMETERS = 1e9
-/** How far the height fog reaches over the sky: far enough for any ray to climb out of it. */
-const BACKGROUND_FOG_DISTANCE_KILOMETERS = 1000
+/** The sky's distance for the height fog: past any fog, which `HeightFog.getFog` cuts to its own shell and the ground. */
+const BACKGROUND_FOG_DISTANCE_KILOMETERS = 1e5
 
 /**
  * Post-processing node that puts the scene inside the atmosphere: geometry is dimmed by the transmittance
@@ -161,7 +161,8 @@ export class AerialPerspectiveNode extends Node {
         const neighbourKilometers = this.nearestNeighbourKilometers(viewDirection, near, far, logarithmicDepth)
         If(coverage.greaterThan(0).and(neighbourKilometers.lessThan(NO_NEIGHBOUR_KILOMETERS)), () => {
           const between = this.context.getAerialPerspective(cameraNodes, worldDirection, neighbourKilometers)
-          front.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance.mul(coverage)))
+          const foggedFront = this.fogged(colorNode.rgb, cameraNodes, worldDirection, neighbourKilometers, coverage)
+          front.assign(foggedFront.mul(between.transmittance).add(between.radiance.mul(coverage)))
         })
         luminance.assign(front.add(behind.mul(float(1).sub(coverage))))
       }).Else(() => {
@@ -190,13 +191,23 @@ export class AerialPerspectiveNode extends Node {
     })()
   }
 
-  /** A light seen through the height fog over a distance; the light unchanged while the fog is off. */
-  protected fogged(light: Node<'vec3'>, cameraNodes: AtmosphereCameraNodes, worldDirection: Node<'vec3'>, distanceKilometers: Node<'float'>): Node<'vec3'> {
+  /**
+   * A light seen through the height fog over a distance; the light unchanged while the fog is off.
+   *
+   * @param coverage For premultiplied light (edge pixels): the share of the pixel it covers, which scales the fog's light.
+   */
+  protected fogged(
+    light: Node<'vec3'>,
+    cameraNodes: AtmosphereCameraNodes,
+    worldDirection: Node<'vec3'>,
+    distanceKilometers: Node<'float'>,
+    coverage: Node<'float'> = float(1),
+  ): Node<'vec3'> {
     const heightFog = this.context.heightFog
     const result = vec3(light).toVar()
     If(heightFog.extinctionPerKilometer.greaterThan(0), () => {
       const fog = heightFog.getFog(this.context, cameraNodes, worldDirection, distanceKilometers)
-      result.assign(result.mul(fog.transmittance).add(fog.radiance))
+      result.assign(result.mul(fog.transmittance).add(fog.radiance.mul(coverage)))
     })
     return result
   }

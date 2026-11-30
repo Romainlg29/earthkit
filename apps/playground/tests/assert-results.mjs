@@ -35,6 +35,10 @@ const expectations = {
     ['sky and haze render (over 50 % blue pixels)', r.blueSkyShare > 0.5],
     ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],
   ],
+  'map with fixtures, height fog': r => [
+    ['fog fills the lowlands (over 50 % of the lower third bright and grey)', r.fogShare > 0.5],
+    ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],
+  ],
   // The flat map: the atmosphere fades out, so imagery shows unlit with or without it.
   'map with fixtures, 2d, atmosphere off': r => [
     ['view settled on the map', r.view?.mode === '2d' && r.view?.morph === 1],

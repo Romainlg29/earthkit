@@ -29,4 +29,11 @@ describe('HeightFog', () => {
     fog.visibilityMeters = -1
     expect(fog.enabled).toBe(false)
   })
+
+  it('falls back to the defaults for values that are not finite', () => {
+    const fog = new HeightFog({ visibilityMeters: Number.NaN, altitudeMeters: Number.NaN, scaleHeightMeters: Number.POSITIVE_INFINITY })
+    expect(fog.enabled).toBe(false)
+    expect(fog.altitudeMeters).toBe(0)
+    expect(fog.scaleHeightMeters).toBeCloseTo(100, 9)
+  })
 })

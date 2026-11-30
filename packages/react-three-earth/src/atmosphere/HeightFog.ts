@@ -1,4 +1,4 @@
-import { abs, exp, float, max, min, mix, select, smoothstep, uniform } from 'three/tsl'
+import { abs, exp, float, max, min, select, uniform } from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 
 import { KOSCHMIEDER_CONSTANT } from './air.js'
@@ -11,12 +11,16 @@ export interface HeightFogOptions {
    * mist. Infinity (the default) turns the fog off.
    */
   visibilityMeters?: number
-  /** Altitude above the ellipsoid where the fog has that visibility: a valley floor, a lake, the sea. Default: 0. */
+  /**
+   * Altitude above the ellipsoid where the fog has that visibility: a valley floor, a lake, the sea. Terrain heights from
+   * most sources are above sea level, which lies up to about 100 m off the ellipsoid (the geoid): add the local offset
+   * (+50 m in much of Europe, −30 m off India's tip) for fog that sits on the water. Default: 0.
+   */
   altitudeMeters?: number
   /**
    * Altitude over which the fog thins by a factor e: about 50 to 200 m for valley or radiation fog, which pools below
-   * the ridges, a kilometre or more for a hazy layer. It is denser below `altitudeMeters`, so it fills deeper valleys.
-   * Default: 100.
+   * the ridges, a kilometre or more for a hazy layer. It is denser below `altitudeMeters`, up to 20 times
+   * (`FOG_MAXIMUM_DEPTH_SCALE_HEIGHTS`), so it fills deeper valleys. Default: 100.
    */
   scaleHeightMeters?: number
 }
@@ -24,11 +28,17 @@ export interface HeightFogOptions {
 /** Share of the fog's light in the direction a ray travels, for the Henyey-Greenstein phase function. */
 export const FOG_PHASE_ASYMMETRY = 0.75
 
-/** The deepest a ray reads below the fog's altitude, in scale heights (keeps the density finite under it). */
-const MAXIMUM_DEPTH_SCALE_HEIGHTS = 20
+/**
+ * Below the fog's altitude the density goes on rising for this many scale heights, then stays (e³, 20 times the density at
+ * the altitude): deeper valleys fill, without a wall of fog in every lower one.
+ */
+export const FOG_MAXIMUM_DEPTH_SCALE_HEIGHTS = 3
 
-/** The fog's light is worked out this far along a ray at most, in kilometres (half of it: the middle of the fog seen). */
-const FOG_LIGHTING_RANGE_KILOMETERS = 50
+/** The fog ends this many scale heights above its altitude (a density of e⁻⁸, 0.03 %). */
+const FOG_TOP_SCALE_HEIGHTS = 8
+
+/** Segments a ray through the fog is integrated over (each one exact for an altitude linear along it). */
+const FOG_SEGMENTS = 8
 
 /**
  * Exponential height fog: water droplets whose density falls with altitude, lit by the atmosphere's sunlight, skylight
@@ -36,7 +46,9 @@ const FOG_LIGHTING_RANGE_KILOMETERS = 50
  * lighting it from the sky model rather than with a flat colour). The droplets scatter without absorbing, the same at
  * every wavelength, so the fog is white in daylight, orange at sunset and dark blue at night, and glows towards the sun.
  *
- * Its settings are uniforms: change them at any time, nothing is recompiled. Off (visibility Infinity) by default.
+ * Its settings are uniforms: change them at any time, nothing is recompiled. Off (visibility Infinity) by default, when it
+ * costs one branch per pixel. On, it adds a few dozen operations and two lookups per pixel, also when the haze comes from
+ * the aerial-perspective volume.
  */
 export class HeightFog {
   /** Extinction at `altitudeKilometers`, per kilometre: 0 turns the fog off. */
@@ -68,7 +80,7 @@ export class HeightFog {
   }
 
   set altitudeMeters(value: number) {
-    this.altitudeKilometers.value = value / 1000
+    this.altitudeKilometers.value = Number.isFinite(value) ? value / 1000 : 0
   }
 
   get scaleHeightMeters(): number {
@@ -77,7 +89,7 @@ export class HeightFog {
 
   set scaleHeightMeters(value: number) {
     // A zero scale height would be a wall of fog with no thickness: keep a metre at least.
-    this.scaleHeightKilometers.value = Math.max(value, 1) / 1000
+    this.scaleHeightKilometers.value = Number.isFinite(value) ? Math.max(value, 1) / 1000 : 0.1
   }
 
   /** Sets every field, the missing ones to their defaults (`set({})` turns the fog off). */
@@ -92,13 +104,14 @@ export class HeightFog {
    * towards the camera (scaled luminance, the same units as `AtmosphereContext.getAerialPerspective`). Apply it to the
    * point's light before the air's aerial perspective: `colour * transmittance + radiance`.
    *
-   * The optical depth is exact for an altitude that changes linearly along the ray (the ray's two ends are mapped to
-   * the ellipsoid, so the Earth's curvature is followed between them, though not by rays that dip and rise again). The
-   * light is the atmosphere's at the middle of the fog seen, and ignores the fog's shadow on itself.
+   * The ray is cut to the shell the fog fills (up to `FOG_TOP_SCALE_HEIGHTS` above its altitude) and to the ground
+   * (the ellipsoid), then integrated over `FOG_SEGMENTS` segments along the curved Earth, so a ray that skims the fog
+   * and climbs out of it again (the horizon over a sea of fog) gets its share. The light is the atmosphere's at the
+   * fog the camera sees most of, and ignores the fog's shadow on itself.
    *
    * @param camera From `createCameraNodes` (for the camera the effect is drawn with).
    * @param worldDirection Unit direction from the camera to the point, world (ECEF) axes.
-   * @param distanceKilometers Distance from the camera to the point.
+   * @param distanceKilometers Distance from the camera to the point (a large one for the sky).
    */
   getFog(
     context: AtmosphereContext,
@@ -106,32 +119,67 @@ export class HeightFog {
     worldDirection: Node<'vec3'>,
     distanceKilometers: Node<'float'>,
   ): { transmittance: Node<'float'>; radiance: Node<'vec3'> } {
-    const { positionKilometers, atmospherePosition } = camera
+    const { positionKilometers, atmospherePosition, directionRotation } = camera
     const bottomRadius = context.model.bottomRadiusKilometers
-    const distance = distanceKilometers.toConst()
-    const up = context.ellipsoidNormal(positionKilometers).toConst()
-    const cameraAltitude = atmospherePosition.length().sub(bottomRadius).toConst()
-    // Near the camera its altitude plus the climb along the ray (exact in float32); far away the point's own altitude,
-    // which follows the Earth's curvature.
-    const nearAltitude = cameraAltitude.add(worldDirection.dot(up).mul(distance))
-    const farAltitude = context.toAtmosphereFrame(positionKilometers.add(worldDirection.mul(distance))).length().sub(bottomRadius)
-    const endAltitude = mix(nearAltitude, farAltitude, smoothstep(10, 20, distance))
+    // In the model's frame, where the altitude above the ellipsoid is the distance from the centre minus its radius.
+    const radius = atmospherePosition.length().toConst()
+    const cameraAltitude = radius.sub(bottomRadius).toConst()
+    const direction = directionRotation.mul(worldDirection).toConst()
+    const radiusTimesCosine = atmospherePosition.dot(direction).toConst()
+    // Altitude a distance along the ray, written so that float32 keeps its precision near the camera.
+    const altitudeAt = (distance: Node<'float'>): Node<'float'> => {
+      const squaredRadiusChange = radiusTimesCosine.mul(2).add(distance).mul(distance)
+      const radiusThere = radius.mul(radius).add(squaredRadiusChange).max(0).sqrt()
+      return cameraAltitude.add(squaredRadiusChange.div(radiusThere.add(radius)))
+    }
+    // Where the ray meets the sphere at an altitude: the discriminant, and the near and far distances.
+    const meetAltitude = (altitude: Node<'float'>) => {
+      const discriminant = radiusTimesCosine.mul(radiusTimesCosine).sub(cameraAltitude.sub(altitude).mul(radius.add(altitude).add(bottomRadius))).toConst()
+      const root = discriminant.max(0).sqrt()
+      return { discriminant, near: radiusTimesCosine.negate().sub(root).toConst(), far: radiusTimesCosine.negate().add(root).toConst() }
+    }
 
-    // Heights above the fog's altitude in scale heights, and the mean of exp(-height) along the ray.
     const scaleHeight = this.scaleHeightKilometers
-    const start = cameraAltitude.sub(this.altitudeKilometers).div(scaleHeight).max(-MAXIMUM_DEPTH_SCALE_HEIGHTS).toConst()
-    const end = endAltitude.sub(this.altitudeKilometers).div(scaleHeight).max(-MAXIMUM_DEPTH_SCALE_HEIGHTS).toConst()
-    const startDensity = exp(start.negate()).toConst()
-    const endDensity = exp(end.negate()).toConst()
-    const climb = end.sub(start).toConst()
-    const meanDensity = select(abs(climb).lessThan(1e-3), startDensity.add(endDensity).mul(0.5), startDensity.sub(endDensity).div(climb))
-    const opticalDepth = this.extinctionPerKilometer.mul(distance).mul(meanDensity)
-    const transmittance = exp(opticalDepth.negate()).toConst()
+    const top = meetAltitude(this.altitudeKilometers.add(scaleHeight.mul(FOG_TOP_SCALE_HEIGHTS)))
+    const ground = meetAltitude(float(0))
+    const groundDistance = select(ground.discriminant.greaterThan(0).and(ground.near.greaterThan(0)), ground.near, float(1e9))
+    const start = max(top.near, 0).toConst()
+    const end = min(min(distanceKilometers, top.far), groundDistance)
+    const length = select(top.discriminant.greaterThan(0), max(end.sub(start), 0), float(0)).toConst()
 
-    // The light at the middle of the fog seen: the sun and the Moon through the phase function, and the sky and the
-    // ground (which reflects the sky, the sun and the Moon) from all around, spread evenly.
-    const lightingDistance = min(distance, FOG_LIGHTING_RANGE_KILOMETERS).mul(0.5)
-    const light = context.getSunAndSkyIlluminance(positionKilometers.add(worldDirection.mul(lightingDistance)))
+    // Heights above the fog's altitude in scale heights; per segment, the mean of exp(-height), exact when the altitude
+    // is linear along it. The light is taken where the camera sees most of the fog: the segments weighted by the share of
+    // their light that reaches it.
+    const heightAt = (distance: Node<'float'>) =>
+      altitudeAt(distance).sub(this.altitudeKilometers).div(scaleHeight).max(-FOG_MAXIMUM_DEPTH_SCALE_HEIGHTS).toConst()
+    let previousDistance: Node<'float'> = start
+    let previousHeight = heightAt(start)
+    let opticalDepth: Node<'float'> = float(0)
+    let seenDistance: Node<'float'> = float(0)
+    for (let segment = 1; segment <= FOG_SEGMENTS; segment += 1) {
+      const distance = start.add(length.mul(segment / FOG_SEGMENTS)).toConst()
+      const height = heightAt(distance)
+      const startDensity = exp(previousHeight.negate())
+      const endDensity = exp(height.negate())
+      const climb = height.sub(previousHeight)
+      const meanDensity = select(abs(climb).lessThan(1e-3), startDensity.add(endDensity).mul(0.5), startDensity.sub(endDensity).div(climb))
+      const segmentDepth = this.extinctionPerKilometer.mul(length.div(FOG_SEGMENTS)).mul(meanDensity)
+      const nextDepth = opticalDepth.add(segmentDepth).toConst()
+      const seen = exp(opticalDepth.negate()).sub(exp(nextDepth.negate()))
+      seenDistance = seenDistance.add(seen.mul(previousDistance.add(distance).mul(0.5)))
+      opticalDepth = nextDepth
+      previousDistance = distance
+      previousHeight = height
+    }
+    const transmittance = exp(opticalDepth.negate()).toConst()
+    const opacity = float(1).sub(transmittance).toConst()
+    const lightingDistance = select(opacity.greaterThan(1e-6), seenDistance.div(opacity), start)
+
+    // The sun and the Moon through the phase function; the sky and the ground (which reflects the sky, the sun and the
+    // Moon) from all around, spread evenly.
+    const lightingPoint = positionKilometers.add(worldDirection.mul(lightingDistance)).toConst()
+    const light = context.getSunAndSkyIlluminance(lightingPoint)
+    const up = context.ellipsoidNormal(lightingPoint).toConst()
     const moonDirection = context.nightSky.moonDirection
     const groundLight = light.sky
       .add(light.sun.mul(max(up.dot(context.sunDirection), 0)))
@@ -139,7 +187,7 @@ export class HeightFog {
       .mul(context.model.groundAlbedo)
     const ambient = light.sky.add(groundLight).div(2 * Math.PI)
     const direct = light.sun.mul(henyeyGreenstein(worldDirection.dot(context.sunDirection))).add(light.moon.mul(henyeyGreenstein(worldDirection.dot(moonDirection))))
-    return { transmittance, radiance: direct.add(ambient).mul(float(1).sub(transmittance)) }
+    return { transmittance, radiance: direct.add(ambient).mul(opacity) }
   }
 }
 
