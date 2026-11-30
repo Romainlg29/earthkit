@@ -131,8 +131,9 @@ export interface WaterSettings {
    */
   waveMesh?: boolean
   /**
-   * The surf's height in open water off the coast, metres: near the shore (on the wave mesh), a train of waves runs
-   * straight at the land, shortens and steepens over the shallows and breaks with foam. 0 turns it off. Default:
+   * The surf's height in open water off the coast, metres: near the shore (on the wave mesh), a train of waves comes in
+   * from `surfDirectionDegrees`, refracts over the shallows (its crests bend to follow the coast, wrap round headlands,
+   * fan into bays), shortens and steepens and breaks with foam. 0 turns it off. Default:
    * `SURF_HEIGHT_SHARE` of the wind sea's significant wave height, combined with the swell's height.
    */
   surfHeightMeters?: number
@@ -141,6 +142,12 @@ export interface WaterSettings {
    * share, else the wind sea's peak period, from 4 to 16 s.
    */
   surfPeriodSeconds?: number
+  /**
+   * The direction the surf comes from offshore, degrees clockwise from north (270: from the west), as the swell's: its
+   * crests refract from there, and land facing away from it lies in its shadow. Default: the swell's direction where it
+   * stands taller than the wind's share (as for the period), else the wind's.
+   */
+  surfDirectionDegrees?: number
 }
 
 export interface WaterOptions extends WaterSettings {
@@ -287,6 +294,8 @@ export interface WaterState {
   /** The surf's height off the coast, metres (0 without waves), and its period, seconds. */
   readonly surfHeightMeters: number
   readonly surfPeriodSeconds: number
+  /** The direction the surf comes from, degrees clockwise from north. */
+  readonly surfDirectionDegrees: number
 }
 
 const DEFAULT_FLAT_MAP_COLOR = '#a0c8f0'
@@ -401,7 +410,7 @@ export class Water implements EarthPlugin {
 
   protected readonly probes = new Set<WaveProbe>()
   protected readonly buoyancies = new Set<WaveBuoyancy>()
-  protected readonly gpuTimesValue: WaterGpuTimes = { waveFieldMilliseconds: null, depthCacheMilliseconds: null, probesMilliseconds: null }
+  protected readonly gpuTimesValue: WaterGpuTimes = { waveFieldMilliseconds: null, depthCacheMilliseconds: null, surfRefractionMilliseconds: null, probesMilliseconds: null }
   protected framesSinceGpuTimes = 0
   protected gpuTimesPending = false
 
@@ -541,7 +550,7 @@ export class Water implements EarthPlugin {
     this.waveMesh.seafloorFromShore.value = state.seafloorFromShore ? 1 : 0
     this.waveMesh.seafloorSlope.value = state.seafloorSlope
     this.waveMesh.significantWaveHeightMeters.value = state.significantWaveHeightMeters
-    this.waveMesh.setSurf(state.surfHeightMeters, state.surfPeriodSeconds)
+    this.waveMesh.setSurf(state.surfHeightMeters, state.surfPeriodSeconds, state.surfDirectionDegrees)
     this.waveSurface.seaLevelMeters = settings.seaLevelMeters ?? 0
     this.waveSurface.setSeed(state.waveSeed)
     this.sunThroughClouds = 1 - state.cloudCover
@@ -619,6 +628,7 @@ export class Water implements EarthPlugin {
         const field = this.waveSurface.compute
         if (field !== null) times.waveFieldMilliseconds = computeGroupMilliseconds(renderer, field.computeNodes) ?? times.waveFieldMilliseconds
         times.depthCacheMilliseconds = computeGroupMilliseconds(renderer, this.waveMesh.ground.computeNodes) ?? times.depthCacheMilliseconds
+        times.surfRefractionMilliseconds = computeGroupMilliseconds(renderer, this.waveMesh.refraction.computeNodes) ?? times.surfRefractionMilliseconds
         let probes: number | null = null
         for (const probe of this.probes) {
           const milliseconds = computeGroupMilliseconds(renderer, probe.computeNode)
@@ -1049,6 +1059,9 @@ export function resolveState(settings: WaterSettings): WaterState {
   if (settings.surfHeightMeters !== undefined && !inRange(settings.surfHeightMeters, 0, 30)) {
     throw new Error(`Water: surfHeightMeters must be between 0 (no surf) and 30, got ${settings.surfHeightMeters}.`)
   }
+  if (settings.surfDirectionDegrees !== undefined && !Number.isFinite(settings.surfDirectionDegrees)) {
+    throw new Error(`Water: surfDirectionDegrees must be a finite number (270: from the west), got ${settings.surfDirectionDegrees}.`)
+  }
   if (settings.surfPeriodSeconds !== undefined && !inRange(settings.surfPeriodSeconds, 2, 30)) {
     throw new Error(`Water: surfPeriodSeconds must be between 2 and 30, got ${settings.surfPeriodSeconds}.`)
   }
@@ -1071,7 +1084,8 @@ export function resolveState(settings: WaterSettings): WaterState {
   // The surf comes from the wind's sea and the swell together, at the period of whichever is taller off the coast.
   const windSurfHeight = significantWaveHeight(windSea) * SURF_HEIGHT_SHARE
   const swellHeight = swell?.heightMeters ?? 0
-  const peakPeriod = swell !== null && swellHeight >= windSurfHeight ? swell.periodSeconds : peakPeriodSeconds(windSpeedMetersPerSecond, fetchKilometers * 1000)
+  const swellLeads = swell !== null && swellHeight >= windSurfHeight
+  const peakPeriod = swellLeads ? swell.periodSeconds : peakPeriodSeconds(windSpeedMetersPerSecond, fetchKilometers * 1000)
   return {
     preset: presetName,
     windSpeedMetersPerSecond,
@@ -1100,6 +1114,7 @@ export function resolveState(settings: WaterSettings): WaterState {
     waveMesh: settings.waveMesh ?? true,
     surfHeightMeters: waves ? (settings.surfHeightMeters ?? Math.hypot(windSurfHeight, swellHeight)) : 0,
     surfPeriodSeconds: settings.surfPeriodSeconds ?? Math.min(Math.max(peakPeriod, SURF_MINIMUM_PERIOD_SECONDS), SURF_MAXIMUM_PERIOD_SECONDS),
+    surfDirectionDegrees: settings.surfDirectionDegrees ?? (swellLeads ? swell.directionDegrees : windDirectionDegrees),
   }
 }
 

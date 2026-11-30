@@ -152,6 +152,12 @@ export class WaveDepthCache {
   protected laidAtMilliseconds = -Infinity
   protected laidBathymetryVersion = -1
   protected laidBathymetry: WaveBathymetry | null = null
+  protected versionValue = 0
+
+  /** Counts the redraws (whole or strips): what reads the cache whole (the surf's refraction) reads it again when it changes. */
+  get version(): number {
+    return this.versionValue
+  }
 
   constructor(surface: WaveSurface, cellsAcross: number) {
     this.surface = surface
@@ -482,7 +488,10 @@ export class WaveDepthCache {
       }
     }
     this.target.viewport.set(0, 0, texels, texels)
-    if (drawn) void renderer.compute(this.kernels)
+    if (drawn) {
+      void renderer.compute(this.kernels)
+      this.versionValue++
+    }
     this.valid.value = drawn ? 1 : 0
     this.bathymetryValid.value = drawn && bathymetryDrawn ? 1 : 0
   }
