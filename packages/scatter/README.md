@@ -5,7 +5,7 @@
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
 > **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
-> Pin an exact version and read the changelog before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
+> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
 Ground scattering for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), as a plugin: many copies of
@@ -21,7 +21,7 @@ your object (trees, rocks, anything) standing on the terrain.
 - Lit by the atmosphere, follows the terrain's exaggeration.
 
 ```sh
-pnpm add @earthkit/scatter@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/scatter@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check

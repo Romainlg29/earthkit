@@ -5,7 +5,7 @@
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
 > **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
-> Pin an exact version and read the changelog before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
+> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
 One weather setting for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): a cloud cover, a wind and a
@@ -19,7 +19,7 @@ agree:
 It installs nothing and draws nothing: a thin layer over the other packages' public settings.
 
 ```sh
-pnpm add @earthkit/weather@alpha @earthkit/clouds@alpha @earthkit/water@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/weather@alpha @earthkit/clouds@alpha @earthkit/water@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check
@@ -44,4 +44,4 @@ Vanilla three.js: `const weather = new Weather({ preset: 'overcast' })`, `new At
 weather.createAtmosphereParameters() })`, then `weather.driveClouds(clouds)` and `weather.driveWater(water)`; later
 `weather.setSettings(...)` updates both.
 
-Agents: read the shipped skill, [skills/weather/SKILL.md](skills/weather/SKILL.md).
+Agents: read the shipped skill, [skills/weather/SKILL.md](https://github.com/Romainlg29/earthkit/blob/master/packages/weather/skills/weather/SKILL.md).

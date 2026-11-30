@@ -57,7 +57,7 @@ NODE_PATH="$(npm root -g)" xvfb-run -a node apps/playground/tests/run.mjs && nod
 ```
 
 They need a headed Chromium (on Linux without a display, `xvfb-run`). `run.mjs labels` runs one area, `run.mjs
-labels/webgl2` one check. With a GPU, set `BROWSER_CHECKS_GPU=1` to run them about four times faster. Do not use
+labels/top-down` one check. With a GPU, set `BROWSER_CHECKS_GPU=1` to run them about four times faster. Do not use
 `--all` for a fix round; AGENTS.md explains when it is needed.
 
 ## Pull requests

@@ -13,7 +13,7 @@ JSON.
 
 > **Alpha.** `0.1.0-alpha.0` is the first public release. The 3D globe, the flat map, vector map styles and the
 > plugins are usable today, but APIs, defaults and behaviour may still change between `0.1.0-alpha.*` releases without a
-> deprecation period. Pin an exact version, read the changelog before upgrading, and
+> deprecation period. Pin an exact version, read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading, and
 > [open an issue](https://github.com/Romainlg29/earthkit/issues) when something breaks or feels wrong. See [SPIKE.md](https://github.com/Romainlg29/earthkit/blob/master/docs/spike/SPIKE.md) for what was measured.
 
 **[Read the docs](https://romainlg29.github.io/earthkit/)**, with live examples, or [try the playground](https://romainlg29.github.io/earthkit/playground/) (needs a WebGPU browser; it also runs on phones).
@@ -45,7 +45,7 @@ JSON.
 ## Install
 
 ```sh
-pnpm add @earthkit/globe@alpha three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
+pnpm add -E @earthkit/globe@alpha three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
 ```
 
 three is pinned to r187 and React Three Fiber to v10. Vanilla three.js only needs `@earthkit/globe`

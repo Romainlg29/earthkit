@@ -5,7 +5,7 @@
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
 > **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
-> Pin an exact version and read the changelog before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
+> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
 > [Report an issue](https://github.com/Romainlg29/earthkit/issues)
 
 Headless drawing and editing for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): points, line
@@ -13,7 +13,7 @@ strings, polygons and shapes on the globe and the flat map, as GeoJSON. It is a 
 public API, and it ships no UI: your app draws the toolbar.
 
 ```sh
-pnpm add @earthkit/draw@alpha @earthkit/globe@alpha three@0.187.0
+pnpm add -E @earthkit/draw@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check
