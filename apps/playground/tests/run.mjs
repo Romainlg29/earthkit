@@ -156,9 +156,10 @@ async function lightShafts() {
     await page.waitForFunction(() => {
       const inspection = window.earth?.inspect()
       const terrain = inspection?.terrain
-      // Overcast and still: the haze is shaded wherever the camera looks, whatever the clouds' pattern.
-      if (window.clouds && (window.clouds.state.windMetersPerSecond || window.clouds.state.coverage < 1)) {
-        window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 1 })
+      // Overcast and still: the haze is shaded wherever the camera looks, whatever the clouds' pattern. The clouds leave the
+      // atmosphere's overcast alone (`overcast: false`), which would grey the haze already and leave the shafts nothing.
+      if (window.clouds && (window.clouds.state.windMetersPerSecond || window.clouds.state.coverage < 1 || window.clouds.state.overcast)) {
+        window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 1, overcast: false })
       }
       return window.clouds && inspection?.atmosphere?.ready && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
     }, null, { timeout: 480_000, polling: 500 })
@@ -2761,13 +2762,17 @@ async function cloudLayer(name, query) {
         return +(sum / count).toFixed(1)
       `)
     }
+    // Each against the same clouds without shadows: the overcast's grey sky (the atmosphere's `sunOcclusion`, which the
+    // clouds set from their cover) lights the ground either way.
     await setShadows(false, 1)
     const sunlit = await meanLuminance('ground-sunlit')
     await setShadows(true, 1)
     const overcast = await meanLuminance('ground-overcast')
+    await setShadows(false, 0)
+    const clearSunlit = await meanLuminance('ground-clear-sunlit')
     await setShadows(true, 0)
     const clear = await meanLuminance('ground-clear')
-    shadow = { sunlit, overcast, clear }
+    shadow = { sunlit, overcast, clearSunlit, clear }
     errors.push(...ground.errors)
     await ground.page.close()
   }
@@ -2800,7 +2805,9 @@ async function cloudVolume() {
       for (let y = ${top}; y < ${bottom}; y += 2) for (let x = 0; x < 800; x += 2) {
         const i = (y * width + x) * 4
         count++
-        if (Math.abs(luminance(px, i) - luminance(window.cloudsBase, i)) > 20) changed++
+        // By colour, not luminance alone: white clouds over pale, hazy ground differ mostly in hue.
+        const difference = Math.max(Math.abs(px[i] - window.cloudsBase[i]), Math.abs(px[i + 1] - window.cloudsBase[i + 1]), Math.abs(px[i + 2] - window.cloudsBase[i + 2]))
+        if (difference > 20) changed++
       }
       return +(changed / count).toFixed(3)
     `)

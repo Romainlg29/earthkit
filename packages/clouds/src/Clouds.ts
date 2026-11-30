@@ -79,6 +79,12 @@ export interface CloudSettings {
    * once. Default: true.
    */
   shadows?: boolean
+  /**
+   * Whether the clouds set the atmosphere's overcast (`sunOcclusion` and `overcastTopMeters`) from their cover over the
+   * camera, for a grey sky under them. Turn it off to set those yourself (or let `@earthkit/weather` set them); turning
+   * it off puts back the values from before. Default: true.
+   */
+  overcast?: boolean
 }
 
 export interface CloudOptions extends CloudSettings {
@@ -148,6 +154,7 @@ export interface CloudState {
   readonly cloudSizeMeters: number
   readonly seed: number
   readonly shadows: boolean
+  readonly overcast: boolean
 }
 
 /** The optical depth of the thickest cloud at `densityScale` 1: a cumulus a kilometre or two thick. */
@@ -203,6 +210,7 @@ const DEFAULTS: CloudState = {
   cloudSizeMeters: 20_000,
   seed: 1,
   shadows: true,
+  overcast: true,
 }
 
 /** `'low'` on a touch screen (a coarse pointer, as phones and tablets have), `'high'` otherwise or without a window. */
@@ -240,6 +248,7 @@ function checkCloudState(state: CloudState): CloudState {
     throw new Error(`Clouds: weatherSizeMeters must be at least cloudSizeMeters (weather systems are hundreds of kilometres), got ${String(weatherSizeMeters)}.`)
   }
   if (typeof state.shadows !== 'boolean') throw new Error(`Clouds: shadows must be true or false, got ${String(state.shadows)}.`)
+  if (typeof state.overcast !== 'boolean') throw new Error(`Clouds: overcast must be true or false, got ${String(state.overcast)}.`)
   if (!Number.isInteger(seed) || seed < 0 || seed > MAXIMUM_SEED) throw new Error(`Clouds: seed must be an integer from 0 to ${MAXIMUM_SEED}, got ${String(seed)}.`)
   return state
 }
@@ -560,7 +569,7 @@ export class Clouds implements EarthPlugin {
       }
       camera.updateMatrixWorld()
       this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
-      this.followOvercast(atmosphere)
+      this.followOvercast(this.stateValue.overcast ? atmosphere : null)
       const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
       const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
       this.drawingSettleFrame = settling

@@ -174,8 +174,8 @@ While installed, the clouds set the atmosphere's `sunOcclusion` from their cover
 there once loaded, else `coverage`, less what thin clouds let through: `cloudSunOcclusion`) and `overcastTopMeters` to
 their top. Under them the sky, the haze and the skylight on the ground turn an overcast's flat grey; above their top
 the sky is clear; from space it fades out. Uninstalling puts both back as they were. Do not set them yourself while
-the clouds are installed: they are set again every frame. `@earthkit/weather`'s `sunOcclusion` is for scenes without
-a cloud layer.
+the clouds are installed: they are set again every frame. To set them yourself (or from `@earthkit/weather`), pass
+`overcast={false}`, which puts back the values from before.
 
 ### Quality on phones, and volumetric clouds
 
