@@ -610,9 +610,9 @@ export class Clouds implements EarthPlugin {
       this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
       this.followOvercast(this.stateValue.overcast ? atmosphere : null)
       const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
-      // Not while the first view or tiles load: parsing and composing them slows frames the clouds do not cost.
-      const loading = !earth.loaded || earth.terrain?.loading === true
-      if (this.adaptiveQuality && showing && this.askedForFrame && !loading) this.measureFrame(deltaSeconds)
+      // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles
+      // loading later, as the camera moves, are counted: they may never stop while it does.)
+      if (this.adaptiveQuality && showing && this.askedForFrame && earth.loaded) this.measureFrame(deltaSeconds)
       const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
       this.drawingSettleFrame = settling
       if (this.settleFrames > 0) this.settleFrames--
@@ -636,7 +636,7 @@ export class Clouds implements EarthPlugin {
    * `CLOUD_VOLUME_RANGE_METERS` of the layer's top); after `CLOUD_FRAME_SAMPLES` of them, drops to high for good if they
    * were too slow (`framesTooSlow`), or stops measuring. Only frames the clouds asked for (wind, settling) count, as the
    * time since an earlier frame drawn on demand says nothing, and so do no pauses longer than
-   * `MEASURED_FRAME_LONGEST_SECONDS` (a hidden tab), nor frames while the earth loads. A display or power saver capping
+   * `MEASURED_FRAME_LONGEST_SECONDS` (a hidden tab), nor frames before the first view has loaded. A display or power saver capping
    * frames at 30 per second counts as slow: ultra could not hold 60 there either way.
    */
   protected measureFrame(deltaSeconds: number): void {
