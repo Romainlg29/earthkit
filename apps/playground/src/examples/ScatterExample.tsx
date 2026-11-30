@@ -1,8 +1,10 @@
-import type { Earth as EarthImpl } from '@earthkit/globe'
+import type { Earth as EarthImpl, GeographicAnchor } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { ScatterDensityMap, type Scatter as ScatterImpl } from '@earthkit/scatter'
 import { Scatter } from '@earthkit/scatter/react'
 import { useEffect, useMemo, useState } from 'react'
+import { BoxGeometry, Mesh } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
 import { rasterBasemapStyle } from './data'
@@ -14,6 +16,7 @@ declare global {
   interface Window {
     scatters?: Record<string, ScatterImpl>
     scatterMask?: typeof MASK
+    scatterModel?: GeographicAnchor | null
   }
 }
 
@@ -48,6 +51,26 @@ const MASK = (() => {
   return { west: longitudeDegrees - half, south: latitudeDegrees - half, east: longitudeDegrees + half, north: latitudeDegrees + half, squares }
 })()
 
+/**
+ * The app's own model, for "On a model": three stepped terraces 600, 400 and 200 m wide, tops at 30, 60 and 90 m above
+ * the first place (x east, y north, z up), in one geometry. Its tops are flat; its walls hold nothing.
+ */
+const MODEL_TERRACES = [
+  { widthMeters: 600, bottomMeters: -100, topMeters: 30 },
+  { widthMeters: 400, bottomMeters: 30, topMeters: 60 },
+  { widthMeters: 200, bottomMeters: 60, topMeters: 90 },
+]
+
+function createModel(earth: EarthImpl): GeographicAnchor {
+  const { longitudeDegrees, latitudeDegrees, heightMeters } = VIEWS[0]!.view
+  const anchor = earth.createGeographicAnchor({ longitudeDegrees, latitudeDegrees, heightMeters })
+  const terraces = MODEL_TERRACES.map(({ widthMeters, bottomMeters, topMeters }) =>
+    new BoxGeometry(widthMeters, widthMeters, topMeters - bottomMeters).translate(0, 0, (topMeters + bottomMeters) / 2),
+  )
+  anchor.add(new Mesh(mergeGeometries(terraces), new MeshStandardNodeMaterial({ color: '#b9b2a6', roughness: 0.95 })))
+  return anchor
+}
+
 function createMaskUrl(): string {
   const pixelsPerSquare = 8
   const canvas = Object.assign(document.createElement('canvas'), { width: MASK.squares * pixelsPerSquare, height: MASK.squares * pixelsPerSquare })
@@ -68,7 +91,8 @@ function createMaskUrl(): string {
  * `?example=scatter`: `@earthkit/scatter` with the app's own objects and no data: conifer and broadleaf woods in patches
  * and boulders on steep ground, placed on the terrain by slope, elevation and procedural patches (the `forest`,
  * `woodland` and `boulders` rules), the same at every zoom, thinned with distance. "Woods from a map" (or `&density`)
- * places the trees from a forest mask instead of the patches.
+ * places the trees from a forest mask instead of the patches; "On a model" (or `&surface`) on the app's own model, stepped
+ * terraces anchored at the first place, instead of the terrain.
  */
 export function ScatterExample() {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
@@ -82,10 +106,28 @@ export function ScatterExample() {
   const [patchCoverage, setPatchCoverage] = useState(0.5)
   const [maximumDistanceMeters, setMaximumDistanceMeters] = useState(6000)
   const [fromMap, setFromMap] = useState(() => new URLSearchParams(location.search).has('density'))
+  const [onModel, setOnModel] = useState(() => new URLSearchParams(location.search).has('surface'))
+  const [model, setModel] = useState<GeographicAnchor | null>(null)
   const style = useMemo(() => rasterBasemapStyle(), [])
   // One map shared by both kinds of trees, so the image is decoded once (a <ScatterDensitySource> inside each would read it
   // twice). Left to the garbage collector: it holds no fetch once the image is read.
   const densityMap = useMemo(() => (fromMap ? new ScatterDensityMap({ url: createMaskUrl(), bounds: MASK }) : null), [fromMap])
+
+  useEffect(() => {
+    if (earth === null || !onModel) return
+    const anchor = createModel(earth)
+    earth.add(anchor)
+    setModel(anchor)
+    return () => {
+      setModel(null)
+      earth.remove(anchor)
+      anchor.dispose()
+    }
+  }, [earth, onModel])
+
+  useEffect(() => {
+    window.scatterModel = model
+  }, [model])
 
   useEffect(() => {
     // The browser checks read and drive them.
@@ -118,6 +160,9 @@ export function ScatterExample() {
             <button type="button" aria-pressed={fromMap} onClick={() => setFromMap(!fromMap)}>
               Woods from a map
             </button>
+            <button type="button" aria-pressed={onModel} onClick={() => setOnModel(!onModel)}>
+              On a model
+            </button>
           </div>
           <label className="example-field">
             Density
@@ -142,8 +187,8 @@ export function ScatterExample() {
       </Imagery>
       {showTrees ? (
         <>
-          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} preset="forest" density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} densityMap={densityMap} />
-          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={MATERIAL} preset="woodland" density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} densityMap={densityMap} />
+          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} preset="forest" density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} densityMap={densityMap} surface={model} />
+          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={MATERIAL} preset="woodland" density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} densityMap={densityMap} surface={model} />
         </>
       ) : null}
       {showRocks ? <Scatter ref={setRocks} name="rocks" geometry={OBJECTS.rock} material={MATERIAL} preset="boulders" /> : null}
