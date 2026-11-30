@@ -166,6 +166,20 @@ export function cloudSettingsForWeather(state: WeatherState): WeatherCloudSettin
   }
 }
 
+/**
+ * The share of the sky the weather's clouds cover, for `Atmosphere.sunOcclusion`: under it the sky, the haze and the
+ * skylight take an overcast's diffuse light, and storms darken. Only for a scene with no cloud layer (or one that does not
+ * set it): `@earthkit/clouds` is to drive `sunOcclusion` itself while installed, from the clouds over the camera.
+ */
+export function sunOcclusionForWeather(state: WeatherState): number {
+  return state.cloudCover
+}
+
+/** An atmosphere whose sun occlusion the weather sets, as `Atmosphere` is. */
+export interface WeatherAtmosphereTarget {
+  sunOcclusion: number
+}
+
 /** The sea's settings for a weather: its wind (waves, gloss, whitecaps and foam), and its cloud cover unless clouds shade it. */
 export function waterSettingsForWeather(state: WeatherState, { cloudShadows = true }: WeatherWaterOptions = {}): WeatherWaterSettings {
   return {
@@ -210,6 +224,7 @@ export class Weather {
   protected stateValue: WeatherState
   protected readonly clouds = new Set<WeatherTarget<Partial<WeatherCloudSettings>>>()
   protected readonly waters = new Map<WeatherTarget<Partial<WeatherWaterSettings>>, WeatherWaterOptions>()
+  protected readonly atmospheres = new Set<WeatherAtmosphereTarget>()
 
   constructor(settings: WeatherSettings = {}) {
     this.stateValue = resolveWeatherState(settings)
@@ -248,8 +263,8 @@ export class Weather {
 
   /**
    * Replaces the settings: those left out take the preset's. To change one, spread the current ones:
-   * `weather.setSettings({ ...weather.settings, cloudCover: 0.8 })`. Applies the new weather to the clouds and seas it
-   * drives. Throws, stating the fix, on a value out of range (nothing changes then). The haze reaches the atmosphere only
+   * `weather.setSettings({ ...weather.settings, cloudCover: 0.8 })`. Applies the new weather to the clouds, seas and
+   * atmospheres it drives. Throws, stating the fix, on a value out of range (nothing changes then). The haze reaches the atmosphere only
    * through new parameters: compare `atmosphereKey` before and after.
    */
   setSettings(settings: WeatherSettings): void {
@@ -257,6 +272,7 @@ export class Weather {
     this.settingsValue = { ...settings }
     for (const clouds of this.clouds) this.applyToClouds(clouds)
     for (const [water, options] of this.waters) this.applyToWater(water, options)
+    for (const atmosphere of this.atmospheres) atmosphere.sunOcclusion = sunOcclusionForWeather(this.stateValue)
   }
 
   /**
@@ -280,6 +296,20 @@ export class Weather {
     this.applyToWater(water, options)
     return () => {
       this.waters.delete(water)
+    }
+  }
+
+  /**
+   * Sets an `Atmosphere`'s `sunOcclusion` to the weather's cloud cover now and on every `setSettings`, so the sky, the haze
+   * and the skylight dim under an overcast. Only with no cloud layer that sets it (`@earthkit/clouds` is to). After swapping the atmosphere for a new haze,
+   * stop the old one and drive the new one.
+   * Returns a function that stops; the atmosphere keeps the last value (set `sunOcclusion = 0` to clear it).
+   */
+  driveAtmosphere(atmosphere: WeatherAtmosphereTarget): () => void {
+    this.atmospheres.add(atmosphere)
+    atmosphere.sunOcclusion = sunOcclusionForWeather(this.stateValue)
+    return () => {
+      this.atmospheres.delete(atmosphere)
     }
   }
 

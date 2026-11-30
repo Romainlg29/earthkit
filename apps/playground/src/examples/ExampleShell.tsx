@@ -69,6 +69,8 @@ export interface ExampleShellProps {
   atmosphereParameters?: AtmosphereParameters
   /** Remounts `<Atmosphere>` when it changes, so new `atmosphereParameters` take effect. */
   atmosphereKey?: string
+  /** `<Atmosphere sunOcclusion>`: the overcast's share of the sky, for a scene with no cloud layer. */
+  atmosphereSunOcclusion?: number
   /** Props for `<EarthControls>`. */
   controls?: ComponentProps<typeof EarthControls>
   /** Receives the vanilla `Earth` once mounted: the panel's buttons drive `earth.camera`. */
@@ -90,7 +92,7 @@ export interface ExampleShellProps {
  * and a card with the example's title, what it shows, its own controls and a link back to the gallery. The card
  * collapses to its title on narrow screens so the map stays usable on a phone.
  */
-export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereKey, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false }: ExampleShellProps) {
+export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereKey, atmosphereSunOcclusion, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false }: ExampleShellProps) {
   const [collapsed, setCollapsed] = useState(() => matchMedia('(max-width: 600px)').matches)
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
@@ -113,7 +115,7 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
           <InitialView view={camera} onEarth={handleEarth} />
           <Terrain exaggeration={exaggeration} createMaterial={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>
           {children}
-          {atmosphere ? <Atmosphere key={atmosphereKey} exposure={atmosphereExposure} parameters={atmosphereParameters} lightShafts={lightShafts} /> : <PlainLights />}
+          {atmosphere ? <Atmosphere key={atmosphereKey} exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} lightShafts={lightShafts} /> : <PlainLights />}
           <EarthControls {...controls} />
           <MapControls viewSwitch={viewSwitch} />
         </Earth>
