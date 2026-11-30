@@ -198,7 +198,9 @@ view rather than under and behind it; each ring still snaps to its own cells, so
 shrinks with the camera's height, down to 1.6 cm at the water (`WAVE_MESH_MINIMUM_CELL_METERS`), where the short chop
 becomes geometry; the mesh reaches about 380 m then, and about 6 km from 25 m up. Vertices take the waves' height and the
 choppy waves' pull towards the crests; the fragments shade per pixel, with the foam. The outer ring flattens and the
-terrain's sea takes over, seamlessly, Earth's curvature included. It costs one draw of about 146 000 triangles.
+terrain's sea takes over, seamlessly, Earth's curvature included. It has about 146 000 triangles and draws
+only the blocks of each ring (4 × 4 a ring) that can be in the camera's view: another camera drawing the
+mesh (`waveMesh.mesh`, a reflection or a shadow pass) sees only what the main camera sees.
 
 - `waveMesh: false` keeps the normals-only sea. The mesh hides above 1.5 km, on the flat map and on WebGL2 (no GPU
   displacement there).
