@@ -230,6 +230,8 @@ export function detectCloudQuality(): CloudQuality {
 export const CLOUD_SLOWEST_FRAME_SECONDS = 1 / 50
 /** How many frames near the clouds `quality: 'auto'` measures before deciding whether ultra is too slow. */
 export const CLOUD_FRAME_SAMPLES = 90
+/** Longer gaps between frames, seconds, are pauses (a hidden tab), not frame times. */
+const MEASURED_FRAME_LONGEST_SECONDS = 2
 
 /**
  * Whether `samples` frame times (seconds) say the volumetric clouds are too slow: their median is over
@@ -344,6 +346,8 @@ export class Clouds implements EarthPlugin {
   protected readonly adaptiveQuality: boolean
   /** Frame times measured near the clouds, seconds, while `adaptiveQuality` decides. */
   protected frameSamples: number[] = []
+  /** Whether the clouds asked for the frame being drawn (wind, settling): only then is its time a real frame's. */
+  protected askedForFrame = false
   protected earth: Earth | null = null
   protected context: PluginContext | null = null
   protected coverageMapValue: CloudCoverageMap | null = null
@@ -606,11 +610,12 @@ export class Clouds implements EarthPlugin {
       this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
       this.followOvercast(this.stateValue.overcast ? atmosphere : null)
       const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
-      if (this.adaptiveQuality && showing) this.measureFrame(deltaSeconds)
+      if (this.adaptiveQuality && showing && this.askedForFrame) this.measureFrame(deltaSeconds)
       const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
       this.drawingSettleFrame = settling
       if (this.settleFrames > 0) this.settleFrames--
-      return showing && (windMetersPerSecond !== 0 || settling)
+      this.askedForFrame = showing && (windMetersPerSecond !== 0 || settling)
+      return this.askedForFrame
     })
     context.onDispose(() => {
       this.followOvercast(null)
@@ -626,13 +631,15 @@ export class Clouds implements EarthPlugin {
   /**
    * With `quality: 'auto'` at ultra, measures frames drawn with the volume within reach (the camera within
    * `CLOUD_VOLUME_RANGE_METERS` of the layer's top); after `CLOUD_FRAME_SAMPLES` of them, drops to high for good if they
-   * were too slow (`framesTooSlow`), or stops measuring. Gaps (a paused tab, frames drawn on demand) are left out.
+   * were too slow (`framesTooSlow`), or stops measuring. Only frames the clouds asked for (wind, settling) count, as the
+   * time since an earlier frame drawn on demand says nothing, and so do no pauses longer than
+   * `MEASURED_FRAME_LONGEST_SECONDS` (a hidden tab).
    */
   protected measureFrame(deltaSeconds: number): void {
     if (this.qualityValue !== 'ultra' || this.volumeRangeKilometers.value === 0) return
     const { altitudeMeters, thicknessMeters } = this.stateValue
     if (heightAboveEllipsoid(this.cameraPositionMeters) - altitudeMeters - thicknessMeters > CLOUD_VOLUME_RANGE_METERS) return
-    if (!(deltaSeconds > 0 && deltaSeconds < 0.1)) return
+    if (!(deltaSeconds > 0 && deltaSeconds < MEASURED_FRAME_LONGEST_SECONDS)) return
     this.frameSamples.push(deltaSeconds)
     if (this.frameSamples.length < CLOUD_FRAME_SAMPLES) return
     const slow = framesTooSlow(this.frameSamples)

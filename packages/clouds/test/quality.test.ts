@@ -60,7 +60,7 @@ describe('quality: auto', () => {
     internals.cameraPositionMeters.set(6_378_137 + 400_000, 0, 0)
     internals.measureFrame(1 / 30)
     internals.cameraPositionMeters.set(6_378_137 + 1000, 0, 0)
-    internals.measureFrame(0.5)
+    internals.measureFrame(3)
     expect(internals.frameSamples).toEqual([])
     expect((new Clouds({ quality: 'ultra' }) as unknown as AdaptiveClouds).adaptiveQuality).toBe(false)
   })
