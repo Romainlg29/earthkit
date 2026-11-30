@@ -1079,7 +1079,9 @@ export class Clouds implements EarthPlugin {
             const noisePoint = drifted.add(this.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
             const lumps = lumpsAt(noisePoint, height, column).toConst()
             If(lumps.greaterThan(0), () => {
-              const detail = texture3D(textures.detail, noisePoint.div(VOLUME_DETAIL_TILE_KILOMETERS).add(vec3(0, this.evolution, 0))).r
+              const noise = texture3D(textures.detail, noisePoint.div(VOLUME_DETAIL_TILE_KILOMETERS).add(vec3(0, this.evolution, 0))).r
+              // Wisps at the base, billows above (Schneider 2015): the detail noise eats the base as it is, the top inverted.
+              const detail = mix(noise, float(1).sub(noise), saturate(height.div(column).mul(VOLUME_BILLOW_RISE)))
               // Detail finer than the pixel or the step would only shimmer: it fades out.
               const erosion = detail.mul(VOLUME_DETAIL_EROSION).mul(saturate(float(VOLUME_DETAIL_TILE_KILOMETERS * 0.15).div(footprintKilometers).sub(1))).toConst()
               const density = saturate(lumps.sub(erosion).div(float(1).sub(erosion)))
@@ -1113,7 +1115,11 @@ export class Clouds implements EarthPlugin {
                 const moonDepth = min(aboveKilometers.div(moonCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).mul(meanExtinction)
                 // The sky lights the tops more than the bases, and less deep inside the cloud.
                 const skyShare = mix(float(VOLUME_BASE_SKY_SHARE), float(1), saturate(height.div(column))).mul(exp(aboveKilometers.mul(meanExtinction).mul(-VOLUME_SKY_DEPTH_SCALE)))
-                const inScattered = sun.mul(scattered(sunDepth, sunPhases)).add(sky.mul(skyShare.mul(1 / Math.PI))).toVar()
+                // Beer-powder (Schneider 2015): a cloud's thin edges have had little light scattered into them yet, so its
+                // creases and rims turned from the sun read darker; seen towards the sun, the forward lobe hides it.
+                const powder = float(1).sub(exp(extinction.mul(-2 * VOLUME_POWDER_KILOMETERS)))
+                const sunPowder = mix(float(1), powder, saturate(sunScatteringCosine.mul(-0.5).add(0.5)))
+                const inScattered = sun.mul(scattered(sunDepth, sunPhases).mul(sunPowder)).add(sky.mul(skyShare.mul(1 / Math.PI))).toVar()
                 If(moonLit, () => {
                   inScattered.addAssign(moon.mul(scattered(moonDepth, moonPhases)))
                 })
@@ -1415,6 +1421,10 @@ const VOLUME_DETAIL_TILE_KILOMETERS = 2
 const VOLUME_DENSITY_CONTRAST = 2.5
 /** How far the detail noise eats into the clouds' edges, 0 to 1. */
 const VOLUME_DETAIL_EROSION = 0.35
+/** The detail noise turns from wisps at a column's base to billows by one over this share of its height. */
+const VOLUME_BILLOW_RISE = 3
+/** The depth into a cloud, kilometres, over which Beer-powder darkens its thin edges. */
+const VOLUME_POWDER_KILOMETERS = 0.1
 /** Shares of the thickness over which a cloud's base fades in, and of its column's height over which its top rounds off. */
 const VOLUME_BASE_SOFTNESS = 0.08
 const VOLUME_TOP_SOFTNESS = 0.35
