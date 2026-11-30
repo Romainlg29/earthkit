@@ -542,7 +542,7 @@ export class Water implements EarthPlugin {
       const meshWanted = animating && this.stateValue.waveMesh && this.meshAllowed && morph === 0
       // The bathymetry's tiles load only while the mesh, which alone reads them, may show (never on WebGL2).
       if (meshWanted && this.waveMesh.cameraNearSurface && this.waveSurface.compute !== null && renderer !== undefined) this.bathymetry?.update(camera, renderer)
-      this.waveMesh.update(meshWanted, { renderer, terrain: earth.terrain, earth, bathymetry: this.bathymetry })
+      this.waveMesh.update(meshWanted, { renderer, terrain: earth.terrain, earth, bathymetry: this.bathymetry, camera })
       for (const probe of this.probes) probe.update(renderer)
       for (const buoyancy of this.buoyancies) buoyancy.update(deltaSeconds)
       if (renderer !== undefined) this.measureGpuTimes(renderer)

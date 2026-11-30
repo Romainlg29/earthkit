@@ -1,6 +1,6 @@
 import { Color, DoubleSide, Group, PerspectiveCamera, Vector2, Vector3 } from 'three'
 import { vec3 } from 'three/tsl'
-import type { MeshPhysicalNodeMaterial, WebGPURenderer } from 'three/webgpu'
+import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Water } from '../src/Water.js'
@@ -15,6 +15,7 @@ import {
   WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS,
   WAVE_MESH_MINIMUM_CELL_METERS,
   WaveMesh,
+  type WaveMeshBlock,
 } from '../src/waves/WaveMesh.js'
 import { WaveProbe } from '../src/waves/WaveProbe.js'
 import { earthCenteredFromGeographic, geodeticLatitudeAndHeight, WaveSurface } from '../src/waves/WaveSurface.js'
@@ -50,6 +51,37 @@ describe('createRings', () => {
     expect(geometry.getIndex()!.count).toBe(6 * (fullCells + (levels - 1) * ringCells))
     // Ring 1's hole edge (in its cells, twice ring 0's) lies one of its cells inside ring 0's edge.
     expect(2 * hole).toBe(resolution - 2)
+  })
+
+  it('lists its triangles block by block, each exactly once, inside its block and ring', () => {
+    const resolution = 8
+    const geometry = createRings(resolution, 3)
+    const blocks = geometry.userData.blocks as WaveMeshBlock[]
+    const index = geometry.getIndex()!
+    const position = geometry.getAttribute('position')
+    // Ring 0 is whole; the outer rings keep their middle blocks' one-cell border, so no block is empty.
+    expect(blocks.length).toBe(3 * 16)
+    let next = 0
+    for (const block of blocks) {
+      expect(block.start).toBe(next)
+      next += block.count
+      expect(block.maximumX - block.minimumX).toBe(resolution / 2)
+      for (let item = block.start; item < block.start + block.count; item++) {
+        const vertex = index.getX(item)
+        expect(position.getX(vertex)).toBeGreaterThanOrEqual(block.minimumX)
+        expect(position.getX(vertex)).toBeLessThanOrEqual(block.maximumX)
+        expect(position.getY(vertex)).toBeGreaterThanOrEqual(block.minimumY)
+        expect(position.getY(vertex)).toBeLessThanOrEqual(block.maximumY)
+        expect(position.getZ(vertex)).toBe(block.level)
+      }
+    }
+    expect(next).toBe(index.count)
+    // Every cell once: no triangle repeats.
+    const triangles = new Set<string>()
+    for (let item = 0; item < index.count; item += 3) triangles.add(`${index.getX(item)},${index.getX(item + 1)},${index.getX(item + 2)}`)
+    expect(triangles.size).toBe(index.count / 3)
+    // Without a camera, one group draws it all.
+    expect(geometry.groups).toEqual([{ start: 0, count: index.count, materialIndex: 0 }])
   })
 
   it('switches to 32-bit indices past 65535 vertices', () => {
@@ -93,6 +125,70 @@ describe('WaveMesh', () => {
   })
 })
 
+describe('wave mesh culling', () => {
+  /** A mesh laid 30 m over the sea at longitude 0, latitude 0, updated for a camera looking towards `east`, `north` and `up`. */
+  function culledFor(east: number, north: number, up: number) {
+    const renderer = webgpu()
+    const surface = new WaveSurface()
+    surface.setSeaState(openOcean)
+    const earth = new Group()
+    earth.updateMatrixWorld()
+    const camera = new PerspectiveCamera(50, 1, 0.1, 100_000)
+    // In ECEF there, up is +x, east +y and north +z.
+    camera.position.set(6378137 + 30, 0, 0)
+    camera.up.set(1, 0, 0)
+    camera.lookAt(camera.position.x + up, east, north)
+    camera.updateMatrixWorld()
+    surface.update(0.016, camera, earth, renderer)
+    const mesh = new WaveMesh(surface, shade)
+    earth.add(mesh.mesh)
+    mesh.update(true, { renderer, terrain: null, earth, camera })
+    const geometry = mesh.mesh.geometry
+    const blocks = geometry.userData.blocks as WaveMeshBlock[]
+    const drawn = (block: WaveMeshBlock) => geometry.groups.some(group => block.start >= group.start && block.start < group.start + group.count)
+    return { mesh, geometry, blocks, drawn }
+  }
+
+  /** How far north of the plane's anchor a block reaches, metres, as its ring snaps. */
+  function northEdge(mesh: WaveMesh, block: WaveMeshBlock): number {
+    const cell = (mesh as unknown as { cellSize: { value: number } }).cellSize.value * 2 ** block.level
+    return Math.floor(mesh.centre.value.y / (2 * cell)) * 2 * cell + block.maximumY * cell
+  }
+
+  it('skips the blocks behind the camera and keeps those it looks at', () => {
+    const north = culledFor(0, 1000, 0)
+    expect(north.mesh.mesh.visible).toBe(true)
+    // The finest ring lies ahead, in view.
+    for (const block of north.blocks.filter(block => block.level === 0)) expect(north.drawn(block)).toBe(true)
+    // Well behind the camera (south of it), nothing.
+    const behind = north.blocks.filter(block => northEdge(north.mesh, block) < -1000)
+    expect(behind.length).toBeGreaterThan(0)
+    for (const block of behind) expect(north.drawn(block)).toBe(false)
+    const drawnCount = north.geometry.groups.reduce((sum, group) => sum + group.count, 0)
+    expect(drawnCount).toBeLessThan(north.geometry.getIndex()!.count)
+    expect(drawnCount).toBeGreaterThan(0)
+    // Looking south instead: those blocks come into view.
+    const south = culledFor(0, -1000, 0)
+    expect(behind.some(block => south.drawn(block))).toBe(true)
+  })
+
+  it('merges adjacent blocks in view into one group', () => {
+    const { geometry, blocks, drawn } = culledFor(1000, 0, -1000)
+    const groups = geometry.groups
+    expect(groups.length).toBeGreaterThan(0)
+    expect(groups.length).toBeLessThan(blocks.filter(drawn).length)
+    for (let index = 1; index < groups.length; index++) {
+      // Runs never touch: adjacent ones were merged.
+      expect(groups[index]!.start).toBeGreaterThan(groups[index - 1]!.start + groups[index - 1]!.count)
+    }
+    // Each group is a whole run of blocks.
+    for (const group of groups) {
+      const covered = blocks.filter(block => block.start >= group.start && block.start < group.start + group.count)
+      expect(covered.reduce((sum, block) => sum + block.count, 0)).toBe(group.count)
+    }
+  })
+})
+
 describe('lookAhead', () => {
   it('centres the rings ahead along the view, never past a few camera heights, and under a camera looking down', () => {
     const camera = new Vector2(100, -50)
@@ -112,17 +208,17 @@ describe('lookAhead', () => {
 describe('wave mesh material', () => {
   it('reflects as water does, and glows with the light its shading scatters', () => {
     const plain = new WaveMesh(laidSurface(30), shade)
-    expect((plain.mesh.material as MeshPhysicalNodeMaterial).ior).toBe(WATER_INDEX_OF_REFRACTION)
-    expect((plain.mesh.material as MeshPhysicalNodeMaterial).metalness).toBe(0)
+    expect(plain.material.ior).toBe(WATER_INDEX_OF_REFRACTION)
+    expect(plain.material.metalness).toBe(0)
     // Both sides: a crest over the camera shows its underside rather than a hole.
-    expect((plain.mesh.material as MeshPhysicalNodeMaterial).side).toBe(DoubleSide)
+    expect(plain.material.side).toBe(DoubleSide)
     const glow = vec3(0, 0.1, 0.2)
     let seen: Parameters<ConstructorParameters<typeof WaveMesh>[1]>[2] | undefined
     const glowing = new WaveMesh(laidSurface(30), (_waves, _ground, view) => {
       seen = view
       return { ...shade(), emissive: glow }
     })
-    expect((glowing.mesh.material as MeshPhysicalNodeMaterial).emissiveNode).not.toBeNull()
+    expect(glowing.material.emissiveNode).not.toBeNull()
     expect(seen?.significantWaveHeightMeters).toBe(glowing.significantWaveHeightMeters)
   })
 })
