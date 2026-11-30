@@ -114,6 +114,12 @@ html {
   cursor: default;
 }
 
+/* A measurement's figure, in a marker: the marker's own box lets taps through too, or it swallows the one that
+   finishes a line under it */
+[data-earthkit-marker]:has(> .example-tag) {
+  pointer-events: none;
+}
+
 /* A measurement's figure, in a marker */
 .example-tag {
   pointer-events: none;

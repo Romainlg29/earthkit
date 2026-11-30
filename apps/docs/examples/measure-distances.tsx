@@ -49,7 +49,7 @@ function Toolbar({ measure }: { measure: Measure }) {
 /** Geodesic distances and areas over the Grand Canyon. */
 export default function MeasureDistances() {
   // Once: a new Measure every render would reinstall the plugin and lose the measurements
-  const measure = useMemo(() => new Measure({ mode: 'distance' }), [])
+  const measure = useMemo(() => new Measure({ mode: 'distance', keyboard: true }), [])
   const plugins = useMemo(() => [measure], [measure])
   return (
     <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
