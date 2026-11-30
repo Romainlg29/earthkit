@@ -18,7 +18,9 @@
     "paths": {
       "@/*": ["./*"],
       "@earthkit/globe": ["../../packages/react-three-earth/src/index.ts"],
-      "@earthkit/globe/react": ["../../packages/react-three-earth/src/react/index.tsx"]
+      "@earthkit/globe/react": ["../../packages/react-three-earth/src/react/index.tsx"],
+      "@earthkit/clouds": ["../../packages/clouds/src/index.ts"],
+      "@earthkit/clouds/react": ["../../packages/clouds/src/react/index.tsx"]
     },
     "plugins": [{ "name": "next" }]
   },

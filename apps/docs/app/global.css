@@ -110,7 +110,11 @@ html {
 .hero-globe {
   position: absolute;
   inset: 0;
-  pointer-events: none;
+}
+
+/* The time lapse fades out and back in when it starts over */
+.hero-globe canvas {
+  transition: opacity 1.5s ease;
 }
 
 /* Hands the night over to the page below, so the hero has no bottom edge */
@@ -132,7 +136,23 @@ html {
   max-width: 48rem;
   margin: auto auto 18svh;
   padding: 0 1rem;
+  isolation: isolate;
   text-align: center;
+  /* The globe behind takes the drags, except on the buttons */
+  pointer-events: none;
+}
+
+/* A soft shade behind the words, so they read once the day lights the clouds behind them */
+.hero-content::before {
+  content: '';
+  position: absolute;
+  inset: -30% -25%;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.7), rgb(0 0 0 / 0.35) 60%, transparent);
+}
+
+.hero-actions a {
+  pointer-events: auto;
 }
 
 .hero-eyebrow {
@@ -140,6 +160,11 @@ html {
   font: 500 0.75rem var(--font-mono);
   letter-spacing: 0.24em;
   text-transform: uppercase;
+}
+
+.hero-title,
+.hero-text {
+  text-shadow: 0 1px 24px rgb(0 0 0 / 0.5);
 }
 
 .hero-title {

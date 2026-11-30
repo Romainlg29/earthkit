@@ -11,7 +11,7 @@ const HeroGlobe = dynamic(() => import('./hero-globe'), { ssr: false })
 /** The landing's first screen: the title over the Earth's limb at dawn. */
 export const Hero = () => (
   <section className="hero">
-    <div className="hero-globe" aria-hidden>
+    <div className="hero-globe">
       <HeroGlobe />
     </div>
     <div className="hero-fade" aria-hidden />

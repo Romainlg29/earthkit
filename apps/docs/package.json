@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@earthkit/clouds": "workspace:*",
     "@earthkit/globe": "workspace:*",
     "@react-three/fiber": "10.0.0-alpha.6",
     "@react-three/tsl": "10.0.0-alpha.6",

@@ -28,6 +28,8 @@ const config: NextConfig = {
       ...webpackConfig.resolve.alias,
       '@earthkit/globe/react$': library('react-three-earth/src/react/index.tsx'),
       '@earthkit/globe$': library('react-three-earth/src/index.ts'),
+      '@earthkit/clouds/react$': library('clouds/src/react/index.tsx'),
+      '@earthkit/clouds$': library('clouds/src/index.ts'),
     }
     return webpackConfig
   },

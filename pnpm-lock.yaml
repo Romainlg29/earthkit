@@ -14,6 +14,9 @@ importers:
 
   apps/docs:
     dependencies:
+      '@earthkit/clouds':
+        specifier: workspace:*
+        version: link:../../packages/clouds
       '@earthkit/globe':
         specifier: workspace:*
         version: link:../../packages/react-three-earth
