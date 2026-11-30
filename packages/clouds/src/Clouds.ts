@@ -1,4 +1,4 @@
-import { PLUGIN_API_VERSION, type Atmosphere, type Earth, type EarthPlugin, type PluginContext, type RenderPassInputs, type SunShadowInputs } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type Atmosphere, type Earth, type EarthPlugin, type PluginContext, type RenderPassInputs, type SkyLayerInputs, type SunShadowInputs } from '@earthkit/globe'
 import { DataTexture, HalfFloatType, LinearFilter, MathUtils, Matrix4, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
 import {
   abs,
@@ -553,6 +553,7 @@ export class Clouds implements EarthPlugin {
       )
     }
     this.followShadowSetting(context)
+    context.registerSkyLayer({ name: this.name, radiance: inputs => this.reflectionRadiance(inputs) })
     context.onUpdate(({ deltaSeconds, morph, camera }) => {
       const { windMetersPerSecond, cloudSizeMeters } = this.stateValue
       const seconds = deltaSeconds > 0 && deltaSeconds < 1 ? deltaSeconds : 0
@@ -1133,6 +1134,56 @@ export class Clouds implements EarthPlugin {
   }
 
   /**
+   * The clouds along a ray from any point, as the sky layer that materials reflecting the sky read
+   * (`earth.skyLayers.radiance`, a sea's reflection): their light premultiplied by their coverage (rgb) and the share of
+   * the sky behind them they let through (a), to compose as `sky * a + rgb`. The flat layer's shading at one point of the
+   * mid-height shell (its base from beneath, its top from above), with the drawn clouds' coverage, wind and light, hazed
+   * as seen from the camera being rendered (so call it from a material of the scene): a few noise reads, cheap enough
+   * per pixel. Rays into the ground see none. Detail is kept to about 1/250 of the
+   * distance, as a reflection blurs it anyway.
+   */
+  reflectionRadiance({ positionKilometers, direction }: SkyLayerInputs): Node<'vec4'> {
+    const atmosphere = this.earth?.atmosphere ?? null
+    const alongRay = atmosphere?.createAerialPerspectiveAlongRay() ?? null
+    return Fn(() => {
+      const result = vec4(0, 0, 0, 1).toVar()
+      If(this.coverage.greaterThan(0).and(this.shadowVisibility.greaterThan(0)), () => {
+        // In float32, the point's height against the shell comes out within a metre near the ground.
+        const scaledOrigin = positionKilometers.mul(this.inverseRadii).toConst()
+        const scaledOffset = dot(scaledOrigin, scaledOrigin).sub(1).toConst()
+        const sheet = shellCrossing(scaledOrigin, scaledOffset, direction.mul(this.inverseRadii))
+        const outside = scaledOffset.greaterThan(0)
+        const distanceKilometers = select(outside, sheet.near, sheet.far).toConst()
+        // From beneath the shell every ray meets it, those through the ground too: the ground hides those.
+        const scaledGroundOrigin = positionKilometers.mul(GROUND_INVERSE_RADII).toConst()
+        const ground = shellCrossing(scaledGroundOrigin, dot(scaledGroundOrigin, scaledGroundOrigin).sub(1), direction.mul(GROUND_INVERSE_RADII))
+        const groundUp = positionKilometers.mul(GROUND_INVERSE_RADII).mul(GROUND_INVERSE_RADII).normalize()
+        const throughGround = ground.hits.and(ground.near.greaterThan(0)).or(dot(direction, groundUp).lessThan(0).and(ground.far.greaterThan(0)).and(ground.near.lessThanEqual(0)))
+        If(sheet.hits.and(distanceKilometers.greaterThan(0)).and(throughGround.not()), () => {
+          const point = positionKilometers.add(direction.mul(distanceKilometers)).toConst()
+          const up = point.mul(this.inverseSquaredRadii).normalize().toConst()
+          const incidence = max(abs(dot(direction, up)), 0.02).toConst()
+          const footprintKilometers = max(distanceKilometers.mul(REFLECTION_DETAIL_SHARE), 0.05).div(incidence)
+          const density = this.density(point, footprintKilometers).toConst()
+          If(density.greaterThan(0), () => {
+            const opticalDepth = density.mul(this.maximumOpticalDepth).toConst()
+            const viewOpticalDepth = opticalDepth.div(incidence).toConst()
+            const alpha = cloudOpacity(viewOpticalDepth).mul(this.shadowVisibility).toConst()
+            const fromAbove = select(outside, saturate(density.mul(DOME_TOP_LIGHT_GAIN)), float(0))
+            const light = vec3(this.light(atmosphere, point, up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, this.shadowVisibility)).toVar()
+            if (alongRay !== null) {
+              const air = alongRay(distanceKilometers.mul(1000), direction)
+              light.assign(light.mul(air.transmittance).add(air.radiance.mul(alpha)))
+            }
+            result.assign(vec4(light, float(1).sub(alpha)))
+          })
+        })
+      })
+      return result
+    })() as unknown as Node<'vec4'>
+  }
+
+  /**
    * The share of the direct light that reaches a lit fragment through the clouds (the sun shadow): the clouds where the
    * ray towards the light leaves the shell, with the opacity they are drawn with, through their optical depth along the
    * slant. Fragments above the shell (a high mountain) are in the clear, and the shadows fade with the clouds on the way to the
@@ -1319,6 +1370,10 @@ const SETTLE_FRAMES = 32
 
 /** How much of a cloud's dome is lit as its top, by its density there: over 1 / this, all of it. */
 const DOME_TOP_LIGHT_GAIN = 1.5
+/** The finest detail `reflectionRadiance` keeps, as a share of the distance to the clouds. */
+const REFLECTION_DETAIL_SHARE = 0.004
+/** One over the WGS84 ellipsoid's radii, per kilometre: the ground `reflectionRadiance` lets no ray through. */
+const GROUND_INVERSE_RADII = vec3(1000 / WGS84_EQUATORIAL_RADIUS_METERS, 1000 / WGS84_EQUATORIAL_RADIUS_METERS, 1000 / WGS84_POLAR_RADIUS_METERS)
 /**
  * The share of a light from `cosine` (against the vertical) that a cloud's top catches: its flat share, plus what its
  * lumps facing the light catch at a low angle (`LUMP_LIGHT_SHARE`).

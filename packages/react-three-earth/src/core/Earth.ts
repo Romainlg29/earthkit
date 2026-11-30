@@ -24,6 +24,7 @@ import type { EarthPlugin } from '../plugins/plugin.js'
 import { PluginManager, type PluginInspection } from '../plugins/PluginManager.js'
 import { StyleLayerTypeRegistry } from '../plugins/styleLayerTypes.js'
 import { SymbolEffectRegistry } from '../plugins/symbolEffects.js'
+import { SkyLayerRegistry } from '../plugins/skyLayers.js'
 import { SunShadowRegistry } from '../plugins/sunShadows.js'
 import { TerrainShadingRegistry } from '../plugins/terrainShadings.js'
 import { DrapedLayerRegistry, type DrapedLayerInspection } from '../plugins/drapedLayers.js'
@@ -143,6 +144,8 @@ export interface EarthInspection {
   terrainShadings: string[]
   /** Sun shadows (`earth.sunShadows`) by name. */
   sunShadows: string[]
+  /** Sky layers (`earth.skyLayers`) by name. */
+  skyLayers: string[]
 }
 
 function inspectImagery(terrain: Terrain) {
@@ -185,6 +188,8 @@ export class Earth extends Group<EarthEventMap> {
   readonly terrainShadings = new TerrainShadingRegistry()
   /** What plugins put between the sun and the ground (`context.registerSunShadow`: clouds), dimming the atmosphere's sunlight. */
   readonly sunShadows = new SunShadowRegistry()
+  /** What plugins put in the sky (`context.registerSkyLayer`: clouds), for materials that reflect it (a sea). */
+  readonly skyLayers = new SkyLayerRegistry()
   /** Screen effects plugins registered (`context.registerRenderPass`), built into the output by `EarthRenderPipeline`. */
   readonly renderPasses = new RenderPassRegistry()
   /** Layers plugins drape above every imagery layer (`context.registerDrapedLayer`), drawn by the terrain. */
@@ -201,6 +206,8 @@ export class Earth extends Group<EarthEventMap> {
   readonly interactions: PointerInteractions = new PointerInteractions(this.camera)
   /** Whether `sunShadows` changed since the renderer's shaders were last marked for a rebuild. */
   protected litShadersStale = false
+  /** Whether `skyLayers` changed since the renderer's shaders were last marked for a rebuild. */
+  protected skyLayerShadersStale = false
   /** Layer ids `queryRenderedFeatures` warned about, so each is reported once. */
   protected readonly unknownQueryLayers = new Set<string>()
   /** Anchors made by `createGeographicAnchor`, placed for the morph every frame. */
@@ -245,6 +252,11 @@ export class Earth extends Group<EarthEventMap> {
     this.viewChosen = view !== undefined
     if (view === '2d') this.view.setMode('2d', { durationSeconds: 0 })
     this.sunShadows.subscribe(() => this.invalidateLitShaders())
+    this.skyLayers.subscribe(() => {
+      // Materials read `skyLayers` when their shader is built, with or without an atmosphere.
+      this.skyLayerShadersStale = true
+      this.requestFrame()
+    })
   }
 
   /**
@@ -617,6 +629,10 @@ export class Earth extends Group<EarthEventMap> {
       this.litShadersStale = false
       if (this.atmosphere !== null) renderer.contextNode.needsUpdate = true
     }
+    if (this.skyLayerShadersStale) {
+      this.skyLayerShadersStale = false
+      renderer.contextNode.needsUpdate = true
+    }
     this.camera.setCamera(camera)
     this.camera.setViewportSize(this.viewportSize.x, this.viewportSize.y)
     this.lastCamera = camera
@@ -867,6 +883,7 @@ export class Earth extends Group<EarthEventMap> {
       drapedLayers: this.drapedLayers.inspect(),
       terrainShadings: this.terrainShadings.ordered().map(definition => definition.name),
       sunShadows: this.sunShadows.ordered().map(definition => definition.name),
+      skyLayers: this.skyLayers.ordered().map(definition => definition.name),
     }
   }
 

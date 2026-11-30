@@ -22,6 +22,7 @@ sources:
   - 'Romainlg29/react-three-earth:packages/clouds/src/react/index.tsx'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/renderPasses.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/sunShadows.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/skyLayers.ts'
 requires:
   - '@earthkit/globe#getting-started'
   - '@earthkit/globe#atmosphere-and-sun'
@@ -162,6 +163,15 @@ export function NoShadows() {
   return <Clouds coverage={0.6} shadows={false} />
 }
 ```
+
+### Reflections in the sea
+
+The clouds also register a sky layer (`context.registerSkyLayer`), so materials that reflect the sky can show them:
+`earth.skyLayers.radiance({ positionKilometers, direction })` gives the clouds along a ray as a vec4 node (their light
+premultiplied by their coverage, and the share of the sky behind them they let through), or null without clouds, to
+compose as `sky * a + rgb`. `clouds.reflectionRadiance(inputs)` is the same lookup. It is the flat layer's shading at
+one point (a few noise reads, cheap per pixel) with the drawn clouds' coverage, wind and light, hazed as seen from the
+camera being rendered, so call it from a material of the scene. Rays into the ground see none.
 
 A shadow costs about the noise reads of a cloud pixel per lit pixel, with the same octaves skipped from far away. Turning
 `shadows` on or off rebuilds the lit shaders once. Without an atmosphere there are no shadows (nothing is sunlit).

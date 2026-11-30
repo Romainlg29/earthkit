@@ -20,6 +20,7 @@ function install(clouds: Clouds, atmosphere: FakeAtmosphere): { update: () => vo
     earth: { requestFrame: () => {}, atmosphere },
     apiVersion: 1,
     registerSunShadow: () => () => {},
+    registerSkyLayer: () => () => {},
     trackLoading: () => {},
     registerRenderPass: () => () => {},
     onUpdate: (callback: (frame: { deltaSeconds: number; morph: number; camera: PerspectiveCamera }) => boolean) =>
