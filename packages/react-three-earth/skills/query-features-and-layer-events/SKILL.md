@@ -5,7 +5,8 @@ description: >
   under the pointer or in an area on an earthkit globe or flat map: queryRenderedFeatures,
   querySourceFeatures, clicking a feature, layer-scoped click / pointermove / pointerenter / pointerleave
   events (MapLibre's map.on(type, layerId) with mouseenter / mouseleave), a pointer cursor over layers, or
-  highlighting the hovered feature with feature-state.
+  highlighting the hovered feature with feature-state; reading a source's features over any bounds, or filtering
+  the app's own GeoJSON with a MapLibre filter expression (createFeatureFilter).
 metadata:
   purpose: 'Documents earth.queryRenderedFeatures, MapStyleSource.querySourceFeatures, earth.layerEvents (addEventListener, addCursor, addHoverState), useEarthEvent with layers, useLayerCursor and useHoverFeatureState, and how hits follow what is drawn.'
   type: framework
@@ -16,6 +17,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/LayerEvents.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/featureQuery.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/featureFilter.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/featureIndex.ts'
@@ -119,6 +121,43 @@ export async function loadedBuildings(source: MapStyleSource) {
 
 It reads the tiles drawn now, drawn by a layer or not. A feature crossing tiles comes once per tile, clipped to
 each (as in MapLibre): dedupe by `id`. A wrong source id throws and lists the style's sources.
+
+### Features of any place: `bounds`
+
+```ts
+import type { MapStyleSource } from '@earthkit/globe'
+
+export function forestsAround(source: MapStyleSource) {
+  return source.querySourceFeatures('openmaptiles', {
+    sourceLayer: 'landcover',
+    filter: ['==', ['get', 'class'], 'wood'],
+    bounds: { westDegrees: 6.8, southDegrees: 45.8, eastDegrees: 7, northDegrees: 46 },
+    zoom: 12,
+  })
+}
+```
+
+With `bounds` it reads the source's tiles there at one `zoom` (default: the source's maximum, clamped to its range),
+fetching those not loaded: any place, on screen or not. A style layer must read the source, or its tiles are never
+loaded and the query throws: for a source added only to be queried (GeoJSON, PMTiles), add a layer with
+`layout: { visibility: 'none' }`. It waits for the style to load and for an `Imagery` layer to use the `MapStyleSource`.
+More than `MAXIMUM_SOURCE_QUERY_TILES` (64) tiles throws: lower `zoom` for wide bounds. A tile that fails to load is
+left out.
+
+### Filtering the app's own GeoJSON the same way
+
+```ts
+import { createFeatureFilter } from '@earthkit/globe'
+import type { FeatureCollection } from 'geojson'
+
+export function forests(collection: FeatureCollection) {
+  const isForest = createFeatureFilter(['==', ['get', 'landuse'], 'forest'])
+  return collection.features.filter(feature => isForest(feature))
+}
+```
+
+`createFeatureFilter` compiles any MapLibre filter expression (legacy syntax too) into a test for a GeoJSON feature;
+`['geometry-type']` reads the geometry's type as the map does (a MultiPolygon is a `'Polygon'`) and `['zoom']` the zoom passed as the second argument (default 0).
 
 ### Layer events
 
