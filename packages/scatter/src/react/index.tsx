@@ -1,11 +1,19 @@
 import { usePlugin } from '@earthkit/globe/react'
-import { useImperativeHandle, useLayoutEffect, useMemo, type Ref } from 'react'
+import { createContext, use, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
 
 import { Scatter as ScatterImpl, type ScatterOptions } from '../Scatter.js'
+import { ScatterDensityMap, validateScatterDensityMapOptions, type ScatterDensityMapOptions } from '../ScatterDensityMap.js'
+
+const ScatterContext = createContext<ScatterImpl | null>(null)
 
 export interface ScatterProps extends ScatterOptions {
   /** The `Scatter` plugin, for `scatter.inspect()` or `setSettings` outside React. */
   ref?: Ref<ScatterImpl>
+  /**
+   * A `<ScatterDensitySource>`, to place objects from the app's data instead of the procedural patches. Pass this or the
+   * `densityMap` prop (one `ScatterDensityMap` shared by several scatters, which fetches each image once), not both.
+   */
+  children?: ReactNode
 }
 
 /**
@@ -24,10 +32,10 @@ export interface ScatterProps extends ScatterOptions {
  * </Earth>
  * ```
  */
-export function Scatter({ ref, name, preset, geometry, material, maximumInstancesPerTile, createWorker, ...settings }: ScatterProps) {
+export function Scatter({ ref, children, name, preset, geometry, material, maximumInstancesPerTile, createWorker, densityMap, ...settings }: ScatterProps) {
   const scatter = useMemo(
     () => new ScatterImpl({ name, preset, geometry, material, maximumInstancesPerTile, createWorker, ...settings }),
-    // Settings apply below without a new plugin.
+    // Settings and the density map apply below without a new plugin.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [name, preset, geometry, material, maximumInstancesPerTile, createWorker],
   )
@@ -37,6 +45,46 @@ export function Scatter({ ref, name, preset, geometry, material, maximumInstance
     scatter.setSettings(settings)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scatter, key])
+  // The prop's map, set while it is passed; left alone without it, for a <ScatterDensitySource> child.
+  const propMap = useRef<typeof densityMap>(undefined)
+  useLayoutEffect(() => {
+    if (densityMap !== undefined) scatter.setDensityMap(densityMap)
+    else if (propMap.current != null && scatter.densityMap === propMap.current) scatter.setDensityMap(null)
+    propMap.current = densityMap
+  }, [scatter, densityMap])
   useImperativeHandle(ref, () => scatter, [scatter])
+  return <ScatterContext value={scatter}>{children}</ScatterContext>
+}
+
+export type ScatterDensitySourceProps = ScatterDensityMapOptions
+
+/**
+ * Places the enclosing `<Scatter>`'s objects from the app's data: one image over `bounds`, or raster `tiles` (land cover,
+ * a forest mask), weighed by a channel or by class `colors`. Its weights multiply the scatter's `density` in place of the
+ * procedural patches; slope and elevation still apply. A new map is made when the options change. Each source makes its
+ * own map: for several scatters on the same data, share one `ScatterDensityMap` through their `densityMap` prop.
+ *
+ * ```tsx
+ * <Scatter name="trees" geometry={treeGeometry} preset="forest">
+ *   <ScatterDensitySource tiles={{ url: 'https://example.com/landcover/{z}/{x}/{y}.png', zoom: 13 }} colors={{ '#006400': 1 }} />
+ * </Scatter>
+ * ```
+ */
+export function ScatterDensitySource(props: ScatterDensitySourceProps) {
+  const scatter = use(ScatterContext)
+  if (scatter === null) throw new Error('<ScatterDensitySource> must sit inside <Scatter>.')
+  const key = JSON.stringify(props)
+  // Checked here, so a mistake fails the render with the fix rather than an effect.
+  validateScatterDensityMapOptions(props)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const options = useMemo(() => props, [key])
+  useLayoutEffect(() => {
+    const densityMap = new ScatterDensityMap(options)
+    scatter.setDensityMap(densityMap)
+    return () => {
+      if (scatter.densityMap === densityMap) scatter.setDensityMap(null)
+      densityMap.dispose()
+    }
+  }, [scatter, options])
   return null
 }
