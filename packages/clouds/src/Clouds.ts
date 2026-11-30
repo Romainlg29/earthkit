@@ -703,7 +703,6 @@ export class Clouds implements EarthPlugin {
       const stepKilometers = leave.sub(enter).div(steps).toConst()
       const hitDistance = float(-1).toVar()
       const hitDensity = float(0).toVar()
-      const fromAbove = float(0).toVar()
       const previousGap = float(0).toVar()
       const previousDistance = float(0).toVar()
       const previousDensity = float(0).toVar()
@@ -719,9 +718,12 @@ export class Clouds implements EarthPlugin {
         // Height above the base: the point's distance from the centre less the base's radius in its direction.
         const radius = point.length()
         const heightKilometers = radius.sub(radius.div(point.mul(this.inverseBaseRadii).length())).toConst()
-        // Detail finer than a step would only alias between neighbouring pixels: it is left out (the clouds' edges widen
-        // instead), so long steps towards the horizon draw smooth, softer clouds.
-        const density = this.density(point, max(distanceKilometers.mul(pixelPerKilometer), stepKilometers.div(SMALLEST_OCTAVE_PIXELS))).toConst()
+        // The search reads only the clouds' coarse octaves (the fine ones, a fifth of their amplitude, are read once at the
+        // hit), under the weather read at the step. Detail finer than a step would only alias between neighbouring pixels: it
+        // is left out (the clouds' edges widen instead), so long steps towards the horizon draw smooth, softer clouds.
+        const footprintKilometers = max(distanceKilometers.mul(pixelPerKilometer), stepKilometers.div(SMALLEST_OCTAVE_PIXELS))
+        const drifted = this.driftedPoint(point)
+        const density = this.cloudField(drifted, this.localCoverage(point, drifted, footprintKilometers), footprintKilometers, MARCH_SEARCH_OCTAVES).toConst()
         // How far above the cloud's top the step is: inside it when not positive.
         const gap = heightKilometers.sub(density.mul(this.thicknessKilometers)).toConst()
         // At the ultra quality, in the fade band, only the pixels where the far layer has taken over from the volume see it.
@@ -737,9 +739,6 @@ export class Clouds implements EarthPlugin {
             hitDistance.assign(previousDistance.add(stepKilometers.mul(share)))
             hitDensity.assign(mix(previousDensity, density, share))
           })
-          // On the cloud's dome, which rises with the density: lit as a top near its summit, greyer down its flanks;
-          // from below the layer, a base.
-          fromAbove.assign(select(belowBase, float(0), saturate(hitDensity.mul(DOME_TOP_LIGHT_GAIN))))
           Break()
         })
         previousGap.assign(gap)
@@ -749,13 +748,42 @@ export class Clouds implements EarthPlugin {
       If(hitDistance.greaterThanEqual(0), () => {
         const point = cameraKilometers.add(direction.mul(hitDistance)).toConst()
         const up = point.mul(this.inverseSquaredRadii).normalize()
+        // The cloud's density with all its octaves, once: as the sheet draws it, so the two meet without a seam.
+        const density = max(this.density(point, max(hitDistance.mul(pixelPerKilometer), stepKilometers.div(SMALLEST_OCTAVE_PIXELS))), hitDensity.mul(MARCH_SEARCH_DENSITY_FLOOR)).toConst()
         hit.distanceKilometers.assign(hitDistance)
         hit.point.assign(point)
-        hit.opticalDepth.assign(hitDensity.mul(this.maximumOpticalDepth))
+        hit.opticalDepth.assign(density.mul(this.maximumOpticalDepth))
         hit.viewOpticalDepth.assign(hit.opticalDepth.div(max(abs(dot(direction, up)), 0.02)))
-        hit.fromAbove.assign(fromAbove)
+        hit.fromAbove.assign(select(belowBase, float(0), saturate(density.mul(DOME_TOP_LIGHT_GAIN))))
       })
     })
+  }
+
+  /**
+   * The weather's coverage along a pixel's ray from `start` to `end` (kilometres, `end` past `start`), read at both ends
+   * and halfway and mixed between: its finest octave is about 60 km, so it changes little over a ray through the layer,
+   * and reading it at every step would cost five octaves of noise each.
+   */
+  protected weatherAlongRay(
+    cameraKilometers: Node<'vec3'>,
+    direction: Node<'vec3'>,
+    start: Node<'float'>,
+    end: Node<'float'>,
+    pixelPerKilometer: Node<'float'>,
+  ): (distanceKilometers: Node<'float'>) => Node<'float'> {
+    const coverageAt = (distanceKilometers: Node<'float'>): Node<'float'> => {
+      const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
+      return this.localCoverage(point, this.driftedPoint(point), distanceKilometers.mul(pixelPerKilometer)).toConst() as unknown as Node<'float'>
+    }
+    const first = coverageAt(start)
+    const middle = coverageAt(start.add(end).mul(0.5))
+    const last = coverageAt(end)
+    const inverseLength = float(1).div(max(end.sub(start), 1e-6)).toConst()
+    return distanceKilometers => {
+      // 0 to 2 along the ray: the first half mixes the first two reads, the second half the last two.
+      const along = saturate(distanceKilometers.sub(start).mul(inverseLength)).mul(2).toConst()
+      return select(along.lessThan(1), mix(first, middle, along), mix(middle, last, along.sub(1))) as unknown as Node<'float'>
+    }
   }
 
   /**
@@ -812,15 +840,8 @@ export class Clouds implements EarthPlugin {
     const end = min(leave, this.volumeRangeKilometers).toConst()
     If(end.greaterThan(start), () => {
       const textures = cloudNoiseTextures()
-      // The weather at both ends of the ray and halfway, mixed between: it changes little over the volume's few tens of kilometres.
-      const coverageAt = (distanceKilometers: Node<'float'>): Node<'float'> => {
-        const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
-        return this.localCoverage(point, this.driftedPoint(point), distanceKilometers.mul(pixelPerKilometer))
-      }
+      const coverageAlong = this.weatherAlongRay(cameraKilometers, direction, start, end, pixelPerKilometer)
       const halfway = start.add(end).mul(0.5).toConst()
-      const coverageEnter = coverageAt(start).toConst()
-      const coverageMiddle = coverageAt(halfway).toConst()
-      const coverageEnd = coverageAt(end).toConst()
       // The light at the ray's middle, at mid-height: the same over the volume.
       const middle = cameraKilometers.add(direction.mul(halfway)).toConst()
       const up = middle.mul(this.inverseSquaredRadii).normalize().toConst()
@@ -876,7 +897,6 @@ export class Clouds implements EarthPlugin {
       const radiance = vec3(0).toVar()
       const weightedDistance = float(0).toVar()
       const weights = float(0).toVar()
-      const inverseLength = float(1).div(end.sub(start)).toConst()
       Loop(maximumSteps, ({ i }) => {
         If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE), () => {
           Break()
@@ -890,8 +910,7 @@ export class Clouds implements EarthPlugin {
         If(height.greaterThan(0).and(height.lessThan(1)), () => {
           const drifted = this.driftedPoint(point)
           const footprintKilometers = max(distance.mul(pixelPerKilometer), step.div(SMALLEST_OCTAVE_PIXELS)).toConst()
-          const along = saturate(distance.sub(start).mul(inverseLength)).mul(2).toConst()
-          const coverage = select(along.lessThan(1), mix(coverageEnter, coverageMiddle, along), mix(coverageMiddle, coverageEnd, along.sub(1)))
+          const coverage = coverageAlong(distance)
           // The cloud's column here: it rises to this share of the thickness, as the layer's clouds do.
           const column = this.cloudField(drifted, coverage, footprintKilometers, VOLUME_CLOUD_OCTAVES).toConst()
           If(column.greaterThan(height), () => {
@@ -1033,7 +1052,7 @@ export class Clouds implements EarthPlugin {
    * thresholded by it: cores thicker than edges.
    */
   protected cloudField(drifted: Node<'vec3'>, localCoverage: Node<'float'>, footprintKilometers: Node<'float'>, octaves: number): Node<'float'> {
-    const cloud = this.fractalNoise(drifted.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, footprintKilometers, octaves, 100, 1, CLOUD_PERSISTENCE)
+    const cloud = this.fractalNoise(drifted.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, footprintKilometers, octaves, 100, 1, CLOUD_PERSISTENCE, CLOUD_QUALITY_LEVELS[this.qualityValue].cloudOctaves)
     // `coverageThreshold`, per pixel. Where the clouds' octaves are too fine to draw, the noise is its mean, 0.5, and
     // the threshold alone would cut the weather's coverage into hard blobs: the edge widens instead, so far clouds
     // thin out over the weather's partly cloudy areas.
@@ -1057,14 +1076,16 @@ export class Clouds implements EarthPlugin {
     offset: number,
     evolution: number,
     persistence: number,
+    normalizingOctaves = octaves,
   ): { value: Node<'float'>; shown: Node<'float'> } {
     const sum = float(0).toVar()
     const shown = float(0).toVar()
+    // Normalised over `normalizingOctaves`: fewer octaves read are the full noise without its finest detail.
     let amplitudes = 0
+    for (let octave = 0; octave < normalizingOctaves; octave++) amplitudes += persistence ** octave
     for (let octave = 0; octave < octaves; octave++) {
       const frequency = 2 ** octave
       const amplitude = persistence ** octave
-      amplitudes += amplitude
       const wavelengthKilometers = sizeKilometers.div(frequency)
       const weight = saturate(wavelengthKilometers.div(footprintKilometers.mul(SMALLEST_OCTAVE_PIXELS)).sub(1)).toConst()
       If(weight.greaterThan(0), () => {
@@ -1211,6 +1232,17 @@ function henyeyGreenstein(cosine: Node<'float'>, asymmetry: number): Node<'float
 function dualLobePhase(cosine: Node<'float'>, asymmetryScale: number): Node<'float'> {
   return mix(henyeyGreenstein(cosine, BACKWARD_LOBE_ASYMMETRY * asymmetryScale), henyeyGreenstein(cosine, FORWARD_LOBE_ASYMMETRY * asymmetryScale), FORWARD_LOBE_SHARE) as unknown as Node<'float'>
 }
+
+/**
+ * Octaves of the clouds' noise the steps through the thickness search with (20 to 5 km with the default size): the
+ * cloud's outline at a slant. The fine octaves are read once, where the search ends.
+ */
+const MARCH_SEARCH_OCTAVES = 3
+/**
+ * The density drawn where the search ends is at least this share of the coarse density found there: the fine octaves
+ * may thin a cloud's edge, not open a hole the search has already closed (the clouds behind are not searched).
+ */
+const MARCH_SEARCH_DENSITY_FLOOR = 0.5
 
 /** Below this density the steps through the thickness see clear air: no cloud rises from it. */
 const MARCH_SMALLEST_DENSITY = 0.01

@@ -9,7 +9,8 @@ the terrain is water, over the imagery and any terrain style:
 - the gloss comes from the wind (Cox & Munk), so under `<Atmosphere>` the sea mirrors the sky and the sun's glint widens
   as the wind rises, and whitecaps pale a gale;
 - near the camera, waves from a JONSWAP spectrum (wind speed, direction and fetch) with Donelan-Banner spreading and an optional swell, simulated by FFT in compute shaders
-  under WebGPU (on the CPU under WebGL2), with foam on the crests that break;
+  under WebGPU (on the CPU under WebGL2), with foam on the crests that break, drifting downwind and spreading as it
+  fades, over a turquoise glow of bubbles under the surface;
 - under WebGPU, a displaced sea mesh around the camera (finest at its feet), seeded (`waveSeed`), and wave probes that
   read its height and normal back, to float a boat (`water.createProbe()`, `useWaveProbe`);
 - on the flat map, the sea takes a map colour.
