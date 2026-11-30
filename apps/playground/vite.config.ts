@@ -11,6 +11,7 @@ const geocoderLibrary = (path: string) => fileURLToPath(new URL(`../../packages/
 const measureLibrary = (path: string) => fileURLToPath(new URL(`../../packages/measure/src/${path}`, import.meta.url))
 const compareLibrary = (path: string) => fileURLToPath(new URL(`../../packages/compare/src/${path}`, import.meta.url))
 const terrainStyleLibrary = (path: string) => fileURLToPath(new URL(`../../packages/terrain-style/src/${path}`, import.meta.url))
+const cloudsLibrary = (path: string) => fileURLToPath(new URL(`../../packages/clouds/src/${path}`, import.meta.url))
 const waterLibrary = (path: string) => fileURLToPath(new URL(`../../packages/water/src/${path}`, import.meta.url))
 
 export default defineConfig({
@@ -35,6 +36,8 @@ export default defineConfig({
       { find: /^@earthkit\/compare$/, replacement: compareLibrary('index.ts') },
       { find: /^@earthkit\/terrain-style\/react$/, replacement: terrainStyleLibrary('react/index.ts') },
       { find: /^@earthkit\/terrain-style$/, replacement: terrainStyleLibrary('index.ts') },
+      { find: /^@earthkit\/clouds\/react$/, replacement: cloudsLibrary('react/index.tsx') },
+      { find: /^@earthkit\/clouds$/, replacement: cloudsLibrary('index.ts') },
       { find: /^@earthkit\/water\/react$/, replacement: waterLibrary('react/index.tsx') },
       { find: /^@earthkit\/water$/, replacement: waterLibrary('index.ts') },
     ],

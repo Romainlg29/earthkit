@@ -2402,6 +2402,71 @@ async function skyReflection(name, query) {
 }
 
 /**
+ * The clouds plugin (`?example=clouds`, @earthkit/clouds) under the atmosphere, with no input: from orbit, the share of
+ * white pixels on the globe grows with `coverage` (none at 0); under the clouds, their bases break up the sky; on the
+ * flat map they are gone.
+ */
+async function cloudLayer(name, query) {
+  const ready = page => page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    return window.clouds && inspection?.atmosphere?.ready && inspection.terrain?.tilesLoaded > 4 && inspection.idle
+  }, null, { timeout: 300_000, polling: 500 })
+  const setCoverage = (page, coverage) => page.evaluate(coverage => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage }), coverage)
+  // White, nearly grey pixels on the globe, right of the card.
+  const whiteShare = async (page, label) => {
+    await page.waitForTimeout(1500)
+    const png = await page.screenshot()
+    writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)
+    return analyse(page, png, `
+      let white = 0, count = 0
+      for (let y = 140; y < 460; y += 2) for (let x = 380; x < 620; x += 2) {
+        const i = (y * width + x) * 4
+        const [r, g, b] = [px[i], px[i + 1], px[i + 2]]
+        count++
+        if (Math.min(r, g, b) > 185 && Math.max(r, g, b) - Math.min(r, g, b) < 30) white++
+      }
+      return +(white / count).toFixed(3)
+    `)
+  }
+  const orbit = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z${query}`)
+  await ready(orbit.page)
+  await orbit.page.getByRole('button', { name: 'Hide details' }).click()
+  const shares = {}
+  for (const coverage of [0, 0.25, 0.5, 0.8]) {
+    await setCoverage(orbit.page, coverage)
+    shares[coverage] = await whiteShare(orbit.page, `orbit-${coverage}`)
+  }
+  await orbit.page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
+  await orbit.page.waitForTimeout(500)
+  await ready(orbit.page)
+  const flat = await whiteShare(orbit.page, 'flat-0.8')
+  const state = await orbit.page.evaluate(() => window.clouds.inspect())
+  await orbit.page.close()
+
+  // Under the clouds, looking at the horizon: the sky's luminance varies across the cloud bases, not in a clear sky.
+  const under = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&camera=-75,-3,0,400,250,8${query}`)
+  await ready(under.page)
+  await under.page.getByRole('button', { name: 'Hide details' }).click()
+  const skyVariation = async label => {
+    await under.page.waitForTimeout(1500)
+    const png = await under.page.screenshot()
+    writeFileSync(new URL(`clouds-${name}-under-${label}.png`, OUT), png)
+    return analyse(under.page, png, `
+      const values = []
+      for (let y = 10; y < 160; y += 2) for (let x = 0; x < width; x += 4) { const i = (y * width + x) * 4; values.push(0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) }
+      const mean = values.reduce((sum, value) => sum + value, 0) / values.length
+      return +Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length).toFixed(1)
+    `)
+  }
+  await setCoverage(under.page, 0.5)
+  const cloudySky = await skyVariation('cloudy')
+  await setCoverage(under.page, 0)
+  const clearSky = await skyVariation('clear')
+  await under.page.close()
+  results.push({ check: `clouds, ${name}`, shares, flat, cloudySky, clearSky, state, errors: [...orbit.errors, ...under.errors] })
+}
+
+/**
  * A style's root properties (`?terrain=style`): with an empty `<Terrain>`, the earth builds terrain from the style's
  * `terrain` (DEM fixture, exaggeration 1.5) and the camera starts at its `center`, `zoom`, `bearing` and `pitch`.
  */
@@ -2994,6 +3059,8 @@ const CHECKS = [
   ['water/2d', () => waterMask('2d', '&view=2d')],
   ['water/sky-reflection', () => skyReflection('webgpu', '')],
   ['water/sky-reflection-webgl2', () => skyReflection('webgl2', '&webgl')],
+  ['clouds/webgpu', () => cloudLayer('webgpu', '')],
+  ['clouds/webgl2', () => cloudLayer('webgl2', '&webgl')],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],
   ['exaggeration/quantized-mesh', () => terrainExaggeration('quantized-mesh', '&exaggeration=2')],
   ['exaggeration/2d', () => terrainExaggeration('2d', '&terrain=dem&exaggeration=2&view=2d')],
