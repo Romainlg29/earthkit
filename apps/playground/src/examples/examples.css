@@ -16,7 +16,7 @@
   max-height: calc(100% - 92px);
   overflow: hidden auto;
   box-sizing: border-box;
-  padding: 12px 14px 14px;
+  padding: 10px 12px 12px;
   border: 1px solid var(--playground-border);
   border-radius: var(--playground-radius);
   background: var(--playground-panel);
@@ -27,10 +27,6 @@
   box-shadow: var(--playground-shadow);
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.18) transparent;
-}
-
-.example-card[data-collapsed='true'] {
-  padding-bottom: 12px;
 }
 
 .example-card header {
@@ -79,9 +75,7 @@
 }
 
 .example-body {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--playground-border);
+  margin-top: 8px;
 }
 
 .example-body p {
@@ -108,7 +102,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 /* Tall enough to tap. */
@@ -168,7 +162,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 12px;
+  margin-top: 10px;
   color: var(--playground-text-muted);
 }
 
@@ -275,8 +269,8 @@
 /* The time-of-day slider every example shares, under the example's own panel. */
 .example-time {
   flex-wrap: wrap;
-  margin-top: 14px;
-  padding-top: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
   border-top: 1px solid var(--playground-border);
 }
 
