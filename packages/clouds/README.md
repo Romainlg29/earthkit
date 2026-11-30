@@ -9,6 +9,7 @@ whole globe that needs no data:
   underneath when thick, with a silver lining against the sun, and hazed by the air between them and the camera;
 - optionally, real cloud cover from the app's data: `<CloudCoverageSource url={...} />` (one global image) or
   `tiles={{ url, zoom }}` (Web Mercator or geographic tiles stitched once);
+- under `<Atmosphere>`, shadows on the ground, the sea and lit models, offset by the sun's slant (`shadows`, default on);
 - seen from orbit, from above them or from the ground under them; they fade out near the layer and on the flat map.
 
 ```sh
@@ -33,7 +34,7 @@ function App() {
 ```
 
 - Settings: `coverage`, `altitudeMeters`, `densityScale`, `windMetersPerSecond`, `weatherSizeMeters`, `cloudSizeMeters`,
-  `seed`. Changing them updates uniforms only.
+  `seed`. Changing them updates uniforms only. `shadows={false}` turns the shadows off (rebuilds the lit shaders once).
 - Coverage map: `<Clouds><CloudCoverageSource url="https://example.com/cover.png" /></Clouds>`, or
   `clouds.setCoverageMap(new CloudCoverageMap({ tiles: { url, zoom: 2 } }))`.
 - `quality`: `'high'`, `'low'` (phones) or `'auto'`.
@@ -41,7 +42,7 @@ function App() {
 
 ## Agent skill
 
-`clouds` (in `skills/`): settings, coverage maps, quality, the flat map, common mistakes.
+`clouds` (in `skills/`): settings, coverage maps, shadows, quality, the flat map, common mistakes.
 
 ## License
 

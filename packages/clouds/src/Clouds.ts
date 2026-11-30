@@ -1,4 +1,4 @@
-import { PLUGIN_API_VERSION, type Atmosphere, type Earth, type EarthPlugin, type PluginContext, type RenderPassInputs } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type Atmosphere, type Earth, type EarthPlugin, type PluginContext, type RenderPassInputs, type SunShadowInputs } from '@earthkit/globe'
 import { DataTexture, LinearFilter, Matrix4, Vector3, type Camera, type PerspectiveCamera } from 'three'
 import {
   abs,
@@ -55,6 +55,12 @@ export interface CloudSettings {
   cloudSizeMeters?: number
   /** Seeds the coverage noise (an integer from 0 to `MAXIMUM_SEED`): the same seed draws the same clouds. Default: 1. */
   seed?: number
+  /**
+   * Whether the clouds shade the ground, the sea and models from the sun (`registerSunShadow`): about as many noise reads
+   * per lit pixel as the clouds take per sky pixel. Needs an atmosphere. Turning it on or off rebuilds the lit shaders
+   * once. Default: true.
+   */
+  shadows?: boolean
 }
 
 export interface CloudOptions extends CloudSettings {
@@ -95,6 +101,7 @@ export interface CloudState {
   readonly weatherSizeMeters: number
   readonly cloudSizeMeters: number
   readonly seed: number
+  readonly shadows: boolean
 }
 
 /** The optical depth of the thickest cloud at `densityScale` 1: a cumulus a kilometre or two thick. */
@@ -138,6 +145,7 @@ const DEFAULTS: CloudState = {
   weatherSizeMeters: 1_000_000,
   cloudSizeMeters: 20_000,
   seed: 1,
+  shadows: true,
 }
 
 /** `'low'` on a touch screen (a coarse pointer, as phones and tablets have), `'high'` otherwise or without a window. */
@@ -148,11 +156,16 @@ export function detectCloudQuality(): CloudQuality {
 
 /** Fills in the defaults and checks the settings, throwing an error that states the fix. */
 export function resolveCloudState(settings: CloudSettings): CloudState {
-  const state = { ...DEFAULTS }
+  const state: Record<keyof CloudState, unknown> = { ...DEFAULTS }
   for (const key of Object.keys(DEFAULTS) as (keyof CloudState)[]) {
     const value = settings[key]
     if (value !== undefined) state[key] = value
   }
+  return checkCloudState(state as unknown as CloudState)
+}
+
+/** Checks resolved settings, throwing an error that states the fix. */
+function checkCloudState(state: CloudState): CloudState {
   const { altitudeMeters, coverage, densityScale, windMetersPerSecond, weatherSizeMeters, cloudSizeMeters, seed } = state
   if (!Number.isFinite(altitudeMeters) || altitudeMeters < 100 || altitudeMeters > 20_000) {
     throw new Error(`Clouds: altitudeMeters must be between 100 and 20000 (clouds form in the troposphere), got ${String(altitudeMeters)}.`)
@@ -166,6 +179,7 @@ export function resolveCloudState(settings: CloudSettings): CloudState {
   if (!Number.isFinite(weatherSizeMeters) || weatherSizeMeters < cloudSizeMeters) {
     throw new Error(`Clouds: weatherSizeMeters must be at least cloudSizeMeters (weather systems are hundreds of kilometres), got ${String(weatherSizeMeters)}.`)
   }
+  if (typeof state.shadows !== 'boolean') throw new Error(`Clouds: shadows must be true or false, got ${String(state.shadows)}.`)
   if (!Number.isInteger(seed) || seed < 0 || seed > MAXIMUM_SEED) throw new Error(`Clouds: seed must be an integer from 0 to ${MAXIMUM_SEED}, got ${String(seed)}.`)
   return state
 }
@@ -218,6 +232,8 @@ export class Clouds implements EarthPlugin {
   protected context: PluginContext | null = null
   protected coverageMapValue: CloudCoverageMap | null = null
   protected coverageMapFailed = false
+  /** Removes the sun shadow registered while `shadows` is on and the clouds are installed. */
+  protected removeShadow: (() => void) | null = null
   /** The wind's angle when the map loaded: the map drifts by the angle since. */
   protected mapLoadAngleRadians = 0
   protected readonly mapWindCosine = uniform(1)
@@ -231,6 +247,8 @@ export class Clouds implements EarthPlugin {
   protected readonly inverseSquaredRadii = uniform(new Vector3(1, 1, 1))
   /** 1 on the globe, 0 on the flat map. */
   protected morphVisibility = 1
+  /** The clouds' fade on the way to the flat map, for their shadows (the light stays on until the map is flat). */
+  protected readonly shadowVisibility = uniform(1)
   /** The clouds' visibility in the last frame drawn, 0 to 1: frames are only asked for while they show. */
   protected lastVisibility = 1
   protected readonly coverage = uniform(DEFAULTS.coverage)
@@ -290,7 +308,18 @@ export class Clouds implements EarthPlugin {
     // Far apart in the noise for neighbouring seeds; small enough to keep float32 precision.
     const seed = state.seed
     this.seedOffset.value.set(fract(seed * 0.618034) * 97, fract(seed * 0.414214) * 89, fract(seed * 0.732051) * 83)
+    if (this.context !== null) this.followShadowSetting(this.context)
     this.earth?.requestFrame()
+  }
+
+  /** Registers the clouds' sun shadow, or removes it, as `shadows` says. */
+  protected followShadowSetting(context: PluginContext): void {
+    if (this.stateValue.shadows && this.removeShadow === null) {
+      this.removeShadow = context.registerSunShadow({ name: this.name, transmittance: inputs => this.sunTransmittance(inputs) })
+    } else if (!this.stateValue.shadows && this.removeShadow !== null) {
+      this.removeShadow()
+      this.removeShadow = null
+    }
   }
 
   /** The coverage map given with `setCoverageMap`, loaded or not; null for the procedural weather. */
@@ -341,6 +370,7 @@ export class Clouds implements EarthPlugin {
     this.context = context
     if (this.coverageMapValue !== null && this.mapWeight.value === 0 && !this.coverageMapFailed) this.loadCoverageMap(this.coverageMapValue, context)
     context.registerRenderPass({ name: this.name, stage: 'radiance', order: -100, build: inputs => this.build(inputs) })
+    this.followShadowSetting(context)
     context.onUpdate(({ deltaSeconds, morph }) => {
       const { windMetersPerSecond, cloudSizeMeters } = this.stateValue
       const seconds = deltaSeconds > 0 && deltaSeconds < 1 ? deltaSeconds : 0
@@ -351,13 +381,18 @@ export class Clouds implements EarthPlugin {
       this.mapWindSine.value = Math.sin(this.windAngleRadians - this.mapLoadAngleRadians)
       this.evolution.value = (this.evolution.value + (Math.abs(windMetersPerSecond) * seconds * EVOLUTION_RATE) / cloudSizeMeters) % EVOLUTION_PERIOD
       this.morphVisibility = 1 - morph
+      this.shadowVisibility.value = this.morphVisibility
       const atmosphere = earth.atmosphere
       if (atmosphere !== null) this.sunDirection.value.copy(scratchSun.copy(atmosphere.sunDirectionECEF).normalize())
       return windMetersPerSecond !== 0 && this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
     })
     context.onDispose(() => {
       if (this.earth === earth) this.earth = null
-      if (this.context === context) this.context = null
+      if (this.context === context) {
+        this.context = null
+        // The context removes the shadow itself.
+        this.removeShadow = null
+      }
     })
   }
 
@@ -455,6 +490,39 @@ export class Clouds implements EarthPlugin {
       })
       return result
     })()
+  }
+
+  /**
+   * The share of the direct light that reaches a lit fragment through the clouds (the sun shadow): the clouds where the
+   * ray towards the light leaves the shell, with the opacity they are drawn with, through their optical depth along the
+   * slant. Fragments above the shell (a high mountain) are in the clear, and the shadows fade with the clouds on the way to the
+   * flat map.
+   */
+  protected sunTransmittance({ positionKilometers, lightDirection, pixelSizeKilometers }: SunShadowInputs): Node<'float'> {
+    return Fn(() => {
+      const transmittance = float(1).toVar()
+      If(this.coverage.greaterThan(0).and(this.shadowVisibility.greaterThan(0)), () => {
+        // The ray against the shell scaled to a unit sphere, from beneath it: the far root. In float32, the fragment's
+        // height under the shell comes out within a metre.
+        const scaledOrigin = positionKilometers.mul(this.inverseRadii).toConst()
+        const scaledDirection = lightDirection.mul(this.inverseRadii).toConst()
+        const a = dot(scaledDirection, scaledDirection).toConst()
+        const b = dot(scaledOrigin, scaledDirection).toConst()
+        const scaledOffset = dot(scaledOrigin, scaledOrigin).sub(1).toConst()
+        If(scaledOffset.lessThan(0), () => {
+          const distanceKilometers = b.negate().add(sqrt(max(b.mul(b).sub(a.mul(scaledOffset)), 0))).div(a)
+          const point = positionKilometers.add(lightDirection.mul(distanceKilometers)).toConst()
+          const up = point.mul(this.inverseSquaredRadii).normalize()
+          const density = this.density(point, pixelSizeKilometers).toConst()
+          If(density.greaterThan(0), () => {
+            const slantOpticalDepth = density.mul(this.maximumOpticalDepth).div(max(dot(lightDirection, up), 0.05))
+            const transmitted = float(1).div(slantOpticalDepth.mul(0.75 * (1 - CLOUD_ASYMMETRY)).add(1))
+            transmittance.assign(mix(float(1), pow(transmitted, 3), this.shadowVisibility))
+          })
+        })
+      })
+      return transmittance
+    })() as unknown as Node<'float'>
   }
 
   /**
