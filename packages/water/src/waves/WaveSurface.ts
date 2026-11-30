@@ -138,8 +138,8 @@ export class WaveSurface {
    */
   protected readonly slopeFiltering = uniform(0)
   /**
-   * `weight`, faded out as the camera climbs to `WAVE_MAXIMUM_CAMERA_HEIGHT_METERS` (from 60 % of it): the far waves
-   * (`computeFarWaves`) are gone before the simulation stops, so no frozen sea shows from high above.
+   * `weight`, faded out as the camera climbs from 60 % to 90 % of `WAVE_MAXIMUM_CAMERA_HEIGHT_METERS`: the largest waves
+   * (`computeFarWaves`, and filtered near) are gone before the simulation stops, so no frozen sea shows from high above.
    */
   protected readonly farWeight = uniform(1)
   /** Sample the slopes (and on the GPU the displacement's derivatives): their values swap to the GPU's textures. */
@@ -495,7 +495,7 @@ export class WaveSurface {
     // filtered on its own (`computeFarWaves`) until its waves are lost in the roughness too: nothing to sample beyond.
     const visible = this.weight.greaterThan(0).and(footprint.lessThan(this.texelSizes[0]!.mul(2)))
     const condition = where === undefined ? visible : visible.and(where)
-    const farVisible = this.weight
+    const farVisible = this.farWeight
       .greaterThan(0)
       .and(this.slopeFiltering.greaterThan(0.5))
       .and(footprint.lessThan(this.texelSizes[0]!.mul(2 ** WAVE_FILTERED_FADE_LEVELS[1])))
@@ -571,7 +571,8 @@ export class WaveSurface {
     this.field.cascades.forEach((cascade, index) => {
       // The foam's fade, and the slopes': the same but for the largest cascade's, which filtered goes on past this branch.
       const fade = mix(this.cascadeFade(index, footprint), edgeFade, this.slopeFiltering).toVar() as unknown as Node<'float'>
-      const slopeFade = index === 0 ? (mix(fade, 1, this.slopeFiltering) as unknown as Node<'float'>) : fade
+      // Filtered, the largest cascade's slopes carry on into `computeFarWaves` at `farWeight`: the same here, so no seam.
+      const slopeFade = index === 0 ? (mix(fade, this.farWeight, this.slopeFiltering) as unknown as Node<'float'>) : fade
       // The depth scales the cascade's waves, so their slopes and the displacement's derivatives; the variance it takes
       // away is gone from the sea, not left to the roughness, so the variance drawn keeps the fade alone.
       const depthWeight = depthWeights?.[index]
