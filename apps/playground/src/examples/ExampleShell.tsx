@@ -95,6 +95,8 @@ export interface ExampleShellProps {
   date?: Date
   /** Show the globe / flat map button in the map controls. Default: false. */
   viewSwitch?: boolean
+  /** GPU timestamps for frame and pass times (read when the canvas mounts). Default: `?timings`. */
+  gpuTimings?: boolean
 }
 
 /**
@@ -102,7 +104,7 @@ export interface ExampleShellProps {
  * the sidebar listing every example with this one's description and controls, and the time-of-day bar. The sidebar
  * collapses to its title on narrow screens so the map stays usable on a phone.
  */
-export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereKey, atmosphereSunOcclusion, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false }: ExampleShellProps) {
+export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereKey, atmosphereSunOcclusion, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) {
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).longitudeDegrees)
@@ -130,7 +132,7 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
   }, [earth])
   return (
     <div className={className}>
-      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: gpuTimings }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth plugins={plugins} date={dateOverride ?? sunDate}>
           <InitialView view={camera} onEarth={handleEarth} />
           <Terrain exaggeration={exaggeration} createMaterial={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>

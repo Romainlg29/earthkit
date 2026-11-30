@@ -12,6 +12,8 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/PerformanceMonitor.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/PerformanceStats.tsx'
   - 'Romainlg29/earthkit:apps/playground/tests/run.mjs'
   - 'Romainlg29/earthkit:docs/spike/SPIKE.md'
 requires:
@@ -93,6 +95,45 @@ In React, get the Earth with `useEarth()`; for a HUD use `useEarthState` (see
 
 Measure frame time on the target device, not on a desktop or a CPU rasteriser. `imageryMainThreadMilliseconds`
 shows the library's own main-thread imagery cost per frame.
+
+### Show frame rate and frame times
+
+`<PerformanceStats />` inside `<Earth>` is a ready-made overlay. For a panel of the app's own, `usePerformanceSample()`
+returns a `PerformanceSample` (frame rate, frame intervals, CPU and GPU frame times, draw calls, triangles, GPU and
+JavaScript memory) as React state a few times a second, null until the first. `usePerformanceMonitor()` returns the
+underlying `PerformanceMonitor` without re-rendering, to read `monitor.sample()` yourself. GPU time is null unless
+the canvas renderer has `trackTimestamp: true` and the device has timestamp queries.
+
+```tsx
+import { Canvas } from '@react-three/fiber'
+import type { PerformanceSample } from '@earthkit/globe'
+import { Earth, usePerformanceSample } from '@earthkit/globe/react'
+import { useEffect, useState } from 'react'
+
+// Inside <Earth>: lifts the sample out to a panel outside the canvas.
+function FrameStatistics({ onSample }: { onSample: (sample: PerformanceSample | null) => void }) {
+  const sample = usePerformanceSample({ refreshesPerSecond: 2 })
+  useEffect(() => onSample(sample), [sample, onSample])
+  return null
+}
+
+export function App() {
+  const [sample, setSample] = useState<PerformanceSample | null>(null)
+  return (
+    <>
+      <Canvas renderer={{ trackTimestamp: true }}>
+        <Earth>
+          <FrameStatistics onSample={setSample} />
+        </Earth>
+      </Canvas>
+      <p>
+        {sample === null ? '…' : `${sample.framesPerSecond.toFixed(0)} fps, ${sample.drawCalls} draw calls`}
+        {sample?.gpuFrameMilliseconds == null ? '' : `, GPU ${sample.gpuFrameMilliseconds.toFixed(1)} ms`}
+      </p>
+    </>
+  )
+}
+```
 
 ### Check a map in an automated browser (Playwright)
 
