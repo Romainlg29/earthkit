@@ -7,7 +7,7 @@ the terrain is water, over the imagery and any terrain style:
   clear ocean is deep blue and productive coasts green-blue, with the seafloor through shallow water (refracted by the
   waves and lit by their caustics, close up);
 - the gloss comes from the wind (Cox & Munk), so under `<Atmosphere>` the sea mirrors the sky and the sun's glint widens
-  as the wind rises, and whitecaps pale a gale;
+  as the wind rises, and whitecaps pale a gale; with `@earthkit/clouds` the clouds mirror in it too;
 - near the camera, waves from a JONSWAP spectrum (wind speed, direction and fetch) with Donelan-Banner spreading and an optional swell, simulated by FFT in compute shaders
   under WebGPU (on the CPU under WebGL2), with foam on the crests that break, drifting downwind and spreading as it
   fades, over a turquoise glow of bubbles under the surface; where the depth is known, the long waves feel the bottom
