@@ -1,5 +1,5 @@
 import { PLUGIN_API_VERSION, type Atmosphere, type Earth, type EarthPlugin, type PluginContext, type RenderPassInputs } from '@earthkit/globe'
-import { DataTexture, Matrix4, Vector3, type Camera, type PerspectiveCamera } from 'three'
+import { DataTexture, LinearFilter, Matrix4, Vector3, type Camera, type PerspectiveCamera } from 'three'
 import {
   abs,
   asin,
@@ -186,6 +186,9 @@ export interface CloudViewNodes {
 
 /** Bound until a coverage map loads: one clear texel. */
 const PLACEHOLDER_TEXTURE = new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
+// Filtered as the maps are, so that swapping one in never changes the shader's cache key.
+PLACEHOLDER_TEXTURE.minFilter = LinearFilter
+PLACEHOLDER_TEXTURE.magFilter = LinearFilter
 PLACEHOLDER_TEXTURE.needsUpdate = true
 
 const scratchPosition = new Vector3()
@@ -215,6 +218,10 @@ export class Clouds implements EarthPlugin {
   protected context: PluginContext | null = null
   protected coverageMapValue: CloudCoverageMap | null = null
   protected coverageMapFailed = false
+  /** The wind's angle when the map loaded: the map drifts by the angle since. */
+  protected mapLoadAngleRadians = 0
+  protected readonly mapWindCosine = uniform(1)
+  protected readonly mapWindSine = uniform(0)
   /** 1 once the coverage map has loaded: it replaces the procedural weather. */
   protected readonly mapWeight = uniform(0)
   protected readonly coverageTexture = texture(PLACEHOLDER_TEXTURE)
@@ -315,6 +322,8 @@ export class Clouds implements EarthPlugin {
         if (this.coverageMapValue !== map) return
         this.coverageTexture.value = texture
         this.mapWeight.value = 1
+        // The map drifts with the wind from now on, not by however far the wind has turned since the install.
+        this.mapLoadAngleRadians = this.windAngleRadians
         this.earth?.requestFrame()
       },
       (error: unknown) => {
@@ -338,6 +347,8 @@ export class Clouds implements EarthPlugin {
       this.windAngleRadians = (this.windAngleRadians + (windMetersPerSecond * seconds) / WGS84_EQUATORIAL_RADIUS_METERS) % (2 * Math.PI)
       this.windCosine.value = Math.cos(this.windAngleRadians)
       this.windSine.value = Math.sin(this.windAngleRadians)
+      this.mapWindCosine.value = Math.cos(this.windAngleRadians - this.mapLoadAngleRadians)
+      this.mapWindSine.value = Math.sin(this.windAngleRadians - this.mapLoadAngleRadians)
       this.evolution.value = (this.evolution.value + (Math.abs(windMetersPerSecond) * seconds * EVOLUTION_RATE) / cloudSizeMeters) % EVOLUTION_PERIOD
       this.morphVisibility = 1 - morph
       const atmosphere = earth.atmosphere
@@ -462,9 +473,14 @@ export class Clouds implements EarthPlugin {
     const { weatherOctaves, cloudOctaves } = CLOUD_QUALITY_LEVELS[this.qualityValue]
     const localCoverage = float(0).toVar()
     If(this.mapWeight.greaterThan(0.5), () => {
-      // The map in plate carrée, at the drifted point's longitude and (geocentric, within 0.2° of geodetic) latitude.
-      const longitude = atan(drifted.y, drifted.x)
-      const latitude = asin(drifted.z.div(drifted.length()))
+      // The map in plate carrée, drifted by the wind since it loaded, at the point's longitude and (geocentric, within 0.2° of geodetic) latitude.
+      const mapPoint = vec3(
+        point.x.mul(this.mapWindCosine).add(point.y.mul(this.mapWindSine)),
+        point.y.mul(this.mapWindCosine).sub(point.x.mul(this.mapWindSine)),
+        point.z,
+      )
+      const longitude = atan(mapPoint.y, mapPoint.x)
+      const latitude = asin(mapPoint.z.div(mapPoint.length()))
       const mapped = this.coverageTexture.sample(vec2(longitude.div(2 * Math.PI).add(0.5), float(0.5).sub(latitude.div(Math.PI)))).r
       localCoverage.assign(saturate(mapped.add(this.coverage.sub(0.5).mul(2))))
     }).Else(() => {

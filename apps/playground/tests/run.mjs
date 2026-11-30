@@ -2464,6 +2464,21 @@ async function cloudLayer(name, query) {
     west: await changedShare(orbit.page, 'map-west', { left: 240, right: 380, top: 160, bottom: 440 }),
     east: await changedShare(orbit.page, 'map-east', { left: 420, right: 560, top: 160, bottom: 440 }),
   }
+  // Overcast north of the view's centre (25° N); south of it white at 8 % opacity, as an overlay's faint haze: clear.
+  await orbit.page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 360
+    canvas.height = 180
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, 360, 65)
+    context.fillStyle = 'rgba(255, 255, 255, 0.08)'
+    context.fillRect(0, 65, 360, 115)
+    window.clouds.setCoverageMap(new window.CloudCoverageMap({ url: canvas.toDataURL() }))
+  })
+  await orbit.page.waitForFunction(() => window.clouds.inspect().coverageMap === 'loaded', null, { timeout: 60_000 })
+  map.north = await changedShare(orbit.page, 'map-north', { left: 320, right: 480, top: 160, bottom: 280 })
+  map.south = await changedShare(orbit.page, 'map-south', { left: 320, right: 480, top: 330, bottom: 450 })
   await orbit.page.evaluate(() => window.clouds.setCoverageMap(null))
   await orbit.page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
   await orbit.page.waitForTimeout(500)

@@ -17,7 +17,7 @@ export interface CloudCoverageMapOptions {
   clearValue?: number
   /** The channel's value, 0 to 1, that means overcast: brighter is overcast too. Default: 1. */
   overcastValue?: number
-  /** Width of the stitched map in pixels for `tiles` (its height is half). Default: 2048. */
+  /** Width of the map's texture in pixels, even (its height is half): the image or tiles are scaled to it. Default: 2048. */
   widthPixels?: number
 }
 
@@ -57,7 +57,7 @@ export function validateCloudCoverageMapOptions(options: CloudCoverageMapOptions
   if (!(clearValue >= 0 && clearValue <= 1 && overcastValue >= 0 && overcastValue <= 1) || clearValue === overcastValue) {
     throw new Error(`CloudCoverageMap: \`clearValue\` and \`overcastValue\` must be different values from 0 to 1, got ${String(clearValue)} and ${String(overcastValue)}.`)
   }
-  if (!Number.isInteger(widthPixels) || widthPixels < 64 || widthPixels > 8192) throw new Error(`CloudCoverageMap: \`widthPixels\` must be an integer from 64 to 8192, got ${String(widthPixels)}.`)
+  if (!Number.isInteger(widthPixels) || widthPixels % 2 !== 0 || widthPixels < 64 || widthPixels > 8192) throw new Error(`CloudCoverageMap: \`widthPixels\` must be an even integer from 64 to 8192 (4096 is the safe limit on older phones), got ${String(widthPixels)}.`)
 }
 
 /** How many tiles a zoom level holds in a tiling projection. */
@@ -98,6 +98,8 @@ export class CloudCoverageMap {
   texture: Texture | null = null
   protected loading: Promise<Texture> | null = null
   protected disposed = false
+  /** Cancels the fetches still running when the map is disposed. */
+  protected readonly abort = new AbortController()
 
   constructor(options: CloudCoverageMapOptions) {
     validateCloudCoverageMapOptions(options)
@@ -120,23 +122,24 @@ export class CloudCoverageMap {
   /** Frees the texture. The map can not load again. */
   dispose(): void {
     this.disposed = true
+    this.abort.abort()
     this.texture?.dispose()
     this.texture = null
   }
 
   protected async build(): Promise<Texture> {
     const { url, tiles, widthPixels = 2048 } = this.options
-    const canvas = createCanvas(url === undefined ? widthPixels : 0, url === undefined ? widthPixels / 2 : 0)
+    // `widthPixels` wide whatever the source: a 21600 × 10800 global image would pass the GPU's texture size limit.
+    const canvas = createCanvas(widthPixels, widthPixels / 2)
     if (url !== undefined) {
-      const image = await fetchImage(url)
-      canvas.width = image.width
-      canvas.height = image.height
-      context2D(canvas).drawImage(image, 0, 0)
+      const image = await fetchImage(url, this.abort.signal)
+      context2D(canvas).drawImage(image, 0, 0, canvas.width, canvas.height)
       image.close()
     } else {
       await this.stitch(canvas, tiles!)
     }
     this.toCoverage(canvas)
+    if (url === undefined && (tiles!.projection ?? 'EPSG:3857') === 'EPSG:3857') clearBeyondMercator(canvas)
     const texture = new CanvasTexture(canvas as HTMLCanvasElement)
     texture.colorSpace = NoColorSpace
     texture.wrapS = RepeatWrapping
@@ -156,13 +159,24 @@ export class CloudCoverageMap {
     const columns = projection === 'EPSG:3857' ? 2 ** tiles.zoom : 2 ** (tiles.zoom + 1)
     const rows = 2 ** tiles.zoom
     const requests: Promise<{ x: number; y: number; image: ImageBitmap }>[] = []
-    for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) requests.push(fetchImage(tileUrl(tiles.url, tiles.zoom, x, y, rows)).then(image => ({ x, y, image })))
-    const loaded = await Promise.all(requests)
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < columns; x++) requests.push(fetchImage(tileUrl(tiles.url, tiles.zoom, x, y, rows), this.abort.signal).then(image => ({ x, y, image })))
+    }
+    const settled = await Promise.allSettled(requests)
+    const loaded = settled.flatMap(result => (result.status === 'fulfilled' ? [result.value] : []))
+    const failed = settled.find(result => result.status === 'rejected')
+    if (failed !== undefined) {
+      for (const { image } of loaded) image.close()
+      throw failed.reason
+    }
     const { width, height } = canvas
     const context = context2D(canvas)
     if (projection === 'EPSG:4326') {
       for (const { x, y, image } of loaded) {
-        context.drawImage(image, (x * width) / columns, (y * height) / rows, width / columns, height / rows)
+        // Whole-pixel edges, so neighbouring tiles neither overlap nor leave a gap.
+        const left = Math.round((x * width) / columns)
+        const top = Math.round((y * height) / rows)
+        context.drawImage(image, left, top, Math.round(((x + 1) * width) / columns) - left, Math.round(((y + 1) * height) / rows) - top)
         image.close()
       }
       return
@@ -172,7 +186,9 @@ export class CloudCoverageMap {
     const mosaic = createCanvas(width, mosaicHeight)
     const mosaicContext = context2D(mosaic)
     for (const { x, y, image } of loaded) {
-      mosaicContext.drawImage(image, (x * width) / columns, (y * mosaicHeight) / rows, width / columns, mosaicHeight / rows)
+      const left = Math.round((x * width) / columns)
+      const top = Math.round((y * mosaicHeight) / rows)
+      mosaicContext.drawImage(image, left, top, Math.round(((x + 1) * width) / columns) - left, Math.round(((y + 1) * mosaicHeight) / rows) - top)
       image.close()
     }
     for (let row = 0; row < height; row++) {
@@ -189,11 +205,13 @@ export class CloudCoverageMap {
     const context = context2D(canvas)
     const image = context.getImageData(0, 0, canvas.width, canvas.height)
     const data = image.data
+    // Colour channels are read as composited over black: white cloud on a transparent overlay counts by its opacity.
+    const weights = CHANNEL_WEIGHTS[channel]
     for (let i = 0; i < data.length; i += 4) {
-      const [red, green, blue, alpha] = [data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!]
-      const value =
-        channel === 'luminance' ? 0.2126 * red + 0.7152 * green + 0.0722 * blue : channel === 'red' ? red : channel === 'green' ? green : channel === 'blue' ? blue : alpha
-      const coverage = Math.round(coverageFromValue(value / 255, clearValue, overcastValue) * 255)
+      const alpha = data[i + 3]! / 255
+      const colour = (weights[0] * data[i]! + weights[1] * data[i + 1]! + weights[2] * data[i + 2]!) * alpha
+      const value = channel === 'alpha' ? alpha : colour / 255
+      const coverage = Math.round(coverageFromValue(value, clearValue, overcastValue) * 255)
       data[i] = coverage
       data[i + 1] = coverage
       data[i + 2] = coverage
@@ -203,7 +221,26 @@ export class CloudCoverageMap {
   }
 }
 
+/** Red, green and blue weights of each colour channel (luminance: Rec. 709). */
+const CHANNEL_WEIGHTS: Readonly<Record<CloudCoverageChannel, readonly [number, number, number]>> = {
+  luminance: [0.2126, 0.7152, 0.0722],
+  red: [1, 0, 0],
+  green: [0, 1, 0],
+  blue: [0, 0, 1],
+  alpha: [0, 0, 0],
+}
+
 type Canvas2D = HTMLCanvasElement | OffscreenCanvas
+
+/** Clears the rows beyond Web Mercator's ±85.05°, which no tile covers, whatever the channel's mapping. */
+function clearBeyondMercator(canvas: Canvas2D): void {
+  const context = context2D(canvas)
+  context.fillStyle = '#000'
+  for (let row = 0; row < canvas.height; row++) {
+    const latitude = 90 - ((row + 0.5) / canvas.height) * 180
+    if (Math.abs(latitude) > MERCATOR_LATITUDE_LIMIT_DEGREES) context.fillRect(0, row, canvas.width, 1)
+  }
+}
 
 function context2D(canvas: Canvas2D): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D {
   const context = canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
@@ -219,10 +256,13 @@ function createCanvas(width: number, height: number): Canvas2D {
   return canvas
 }
 
-async function fetchImage(url: string): Promise<ImageBitmap> {
-  const response = await fetch(url).catch((error: unknown) => {
+async function fetchImage(url: string, signal: AbortSignal): Promise<ImageBitmap> {
+  const response = await fetch(url, { signal }).catch((error: unknown) => {
     throw new Error(`CloudCoverageMap: could not fetch ${url} (${String(error)}); check the URL and that the server sends CORS headers.`)
   })
   if (!response.ok) throw new Error(`CloudCoverageMap: ${url} answered ${response.status}; check the URL.`)
-  return createImageBitmap(await response.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+  const blob = await response.blob()
+  return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }).catch(() => {
+    throw new Error(`CloudCoverageMap: ${url} is not an image the browser can decode (${blob.type || 'no type'}); point it at a PNG, JPEG or WebP.`)
+  })
 }
