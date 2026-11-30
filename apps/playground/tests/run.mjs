@@ -2406,6 +2406,64 @@ async function skyReflection(name, query) {
  * (WebGL2), measured as the pixels they change against the same view without them: from orbit, that share grows with
  * `coverage` (none at 0); under the clouds, their bases change the sky; on the flat map they are gone.
  */
+/**
+ * The scatter plugin (`?example=scatter`, @earthkit/scatter) with no input: conifer and broadleaf woods placed in the
+ * worker on the fixture hills, drawn on the ground (pixels change where they stand), thinned from farther away, the
+ * same objects after a remount (seeded), and hidden on the flat map.
+ */
+async function scatterLayer(name, query) {
+  const { page, errors } = await open(`/?fixtures&example=scatter&date=2026-06-21T10:00:00Z${query}`)
+  const settled = () => page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    const terrain = inspection?.terrain
+    const scatters = Object.values(window.scatters ?? {})
+    return scatters.length === 3 && (inspection?.atmosphere?.ready ?? true) && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0 && scatters.every(scatter => scatter.inspect().tilesPending === 0)
+  }, null, { timeout: 480_000, polling: 500 })
+  const inspect = () => page.evaluate(() => Object.fromEntries(Object.entries(window.scatters).map(([key, scatter]) => [key, scatter.inspect()])))
+  const setInstalled = installed => page.evaluate(installed => Object.values(window.scatters).forEach(scatter => (installed ? window.earth.addPlugin(scatter) : window.earth.removePlugin(scatter))), installed)
+  // The share of ground pixels (the lower half) whose luminance moved over 12 levels from the base screenshot.
+  const changedShare = async (label, base = false) => {
+    await page.waitForTimeout(1500)
+    const png = await page.screenshot()
+    writeFileSync(new URL(`scatter-${name}-${label}.png`, OUT), png)
+    return analyse(page, png, `
+      const luminance = (p, i) => 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]
+      if (${base}) { window.scatterBase = px; return 0 }
+      let changed = 0, count = 0
+      for (let y = Math.floor(height / 2); y < height; y += 2) for (let x = 0; x < width; x += 2) {
+        const i = (y * width + x) * 4
+        count++
+        if (Math.abs(luminance(px, i) - luminance(window.scatterBase, i)) > 12) changed++
+      }
+      return +(changed / count).toFixed(3)
+    `)
+  }
+  await settled()
+  await page.getByRole('button', { name: 'Hide details' }).click()
+  const near = await inspect()
+  const settings = await page.evaluate(() => window.scatters.conifers.settings)
+  await setInstalled(false)
+  await changedShare('none', true)
+  await setInstalled(true)
+  // Placed again from scratch: wait for the same objects drawn (or give up after a while and record what was).
+  await page.waitForFunction(count => window.scatters.conifers.inspect().instancesDrawn === count, near.conifers.instancesDrawn, { timeout: 240_000, polling: 500 }).catch(() => {})
+  await settled()
+  const drawn = await changedShare('near')
+  const remounted = await inspect()
+
+  // From 8 km away, looking down at the same point: fewer objects drawn.
+  await page.evaluate(() => window.earth.camera.jumpTo({ distanceMeters: 8000, pitchDegrees: -45 }))
+  await settled()
+  await page.waitForTimeout(500)
+  const far = await inspect()
+
+  await page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
+  await page.waitForTimeout(1000)
+  const flat = await inspect()
+  results.push({ check: `scatter, ${name}`, near, settings, drawn, remounted, far, flat, errors })
+  await page.close()
+}
+
 async function cloudLayer(name, query) {
   // No wind, so nothing moves between the screenshots that are compared. Not waiting for idle: tiles near the horizon
   // under the clouds can keep streaming for minutes on a CPU rasteriser.
@@ -3191,6 +3249,8 @@ const CHECKS = [
   ['clouds/webgpu', () => cloudLayer('webgpu', '')],
   // WebGL2 without the atmosphere, whose lookup textures can take over ten minutes on a CPU rasteriser: the unlit path.
   ['clouds/webgl2', () => cloudLayer('webgl2', '&webgl&atmosphere=0')],
+  ['scatter/webgpu', () => scatterLayer('webgpu', '')],
+  ['scatter/webgl2', () => scatterLayer('webgl2', '&webgl&atmosphere=0')],
   ['clouds/ultra', () => cloudVolume()],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],
   ['exaggeration/quantized-mesh', () => terrainExaggeration('quantized-mesh', '&exaggeration=2')],

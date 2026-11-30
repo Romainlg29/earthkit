@@ -31,6 +31,9 @@ instead.
 - `packages/clouds`: `@earthkit/clouds`, a global cloud layer as a plugin on the public API (a `radiance` render pass that
   meets a shell over the ellipsoid per pixel): procedural coverage from fractal noise by default, lit and hazed by the
   atmosphere. Ships its skill in `packages/clouds/skills/`.
+- `packages/scatter`: `@earthkit/scatter`, ground scattering as a plugin on the public API: the app's geometry placed per
+  terrain tile in a worker (`src/placementTask.ts`) from a seeded block hierarchy over the globe (`src/placement.ts`),
+  drawn instanced per tile and thinned with distance. Ships no objects. Ships its skill in `packages/scatter/skills/`.
 - `apps/playground`: Vite app on the library source. `?fixtures` serves synthetic tiles, `?test=precision`
   is the centimetre test, `?atmosphere=0` turns the atmosphere off, `?markers` adds markers and popups, `?strict`
   renders under React's StrictMode, `?example=<name>` opens a gallery example (`src/examples/`, live data or `?fixtures`). `tests/run.mjs` drives it in Chromium.

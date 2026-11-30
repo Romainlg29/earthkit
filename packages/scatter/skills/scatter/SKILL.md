@@ -1,0 +1,149 @@
+---
+name: scatter
+description: >
+  Use when an earthkit globe needs many copies of an object standing on the terrain: forests and woods, trees,
+  rocks and boulders, bushes, huts or any instanced geometry placed by rules (slope, elevation, patches) with no data,
+  the same objects at every zoom and every load (seed), thinned with distance to keep a steady frame rate, culled with
+  the terrain tiles, following the terrain's exaggeration, lit by the atmosphere. The package ships no objects: the
+  app passes its geometry and material.
+metadata:
+  purpose: 'Documents @earthkit/scatter: the Scatter plugin and <Scatter> component, its settings and placement presets, how it places objects (a seeded block hierarchy over the globe, in a worker) and how it thins and draws them.'
+  type: framework
+  framework: 'react'
+  library: '@earthkit/scatter'
+  library_version: '0.0.0'
+sources:
+  - 'Romainlg29/react-three-earth:packages/scatter/src/Scatter.ts'
+  - 'Romainlg29/react-three-earth:packages/scatter/src/placement.ts'
+  - 'Romainlg29/react-three-earth:packages/scatter/src/placementTask.ts'
+  - 'Romainlg29/react-three-earth:packages/scatter/src/presets.ts'
+  - 'Romainlg29/react-three-earth:packages/scatter/src/react/index.tsx'
+requires:
+  - '@earthkit/globe#getting-started'
+---
+
+# Scatter
+
+Read `@earthkit/globe#getting-started` first. `@earthkit/scatter` scatters your object (a `BufferGeometry`, standing on
+y = 0 with +y up, in metres) over the terrain, as a plugin. It ships no objects: the geometry, and the material if you
+want one, are always the app's. Where they stand needs no data: procedural patches, the ground's slope and elevation
+decide it, from a preset of rules (`forest`, `woodland`, `boulders`) that any setting overrides.
+
+How it works, in short:
+
+- **Placement.** The globe is cut into cells of `spacingMeters`; each can hold one object at a random point. Cells are
+  grouped into blocks of 2 × 2, 4 × 4… that each choose one cell, so a cell has a level (the biggest block that chose it).
+  Everything is hashed from the cell and `seed`: a place keeps the same objects at every zoom, on every load.
+- **Per terrain tile, in a worker.** Each terrain tile within `maximumDistanceMeters` places its objects in the
+  package's worker (copies of the tile mesh's attributes go over; matrices come back). A coarse tile walks only coarse
+  blocks, so its cost stays under `maximumInstancesPerTile`.
+- **Drawing.** One instanced draw per tile, culled with the tile. Out to `fullDensityDistanceMeters` every object shows;
+  beyond, four times fewer per doubling of the distance (constant density on screen), each fading out at its own
+  distance and growing by `thinningCompensation` so woods still read as woods.
+
+## Setup
+
+```sh
+pnpm add @earthkit/scatter @earthkit/globe three@0.187.0
+```
+
+```tsx
+import { Atmosphere, Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Scatter } from '@earthkit/scatter/react'
+import { ConeGeometry } from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+
+// Made once, outside render: a new geometry or material makes a new plugin.
+const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0)
+const treeMaterial = new MeshStandardNodeMaterial({ color: '#2d5a32', roughness: 0.9 })
+
+export function App() {
+  return (
+    <Earth>
+      <Terrain>
+        <QuantizedMeshSource url="https://example.com/terrain/" />
+      </Terrain>
+      <Atmosphere />
+      <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} preset="forest" />
+    </Earth>
+  )
+}
+```
+
+Vanilla:
+
+```ts
+import type { Earth } from '@earthkit/globe'
+import { Scatter } from '@earthkit/scatter'
+import { ConeGeometry } from 'three'
+
+declare const earth: Earth
+const trees = new Scatter({ geometry: new ConeGeometry(2, 8, 6).translate(0, 4, 0), preset: 'forest', density: 0.9 })
+earth.addPlugin(trees)
+trees.setSettings({ density: 0.5 }) // placement rules place the tiles again; distances apply at once
+console.log(trees.inspect()) // tiles, tilesDrawn, tilesPending, instances, instancesDrawn, placement
+```
+
+## Core Patterns
+
+### Settings
+
+| Setting | Meaning | `forest` |
+| --- | --- | --- |
+| `spacingMeters` | grid cell size: at most one object per cell | 7 |
+| `density` | share of cells inside patches that hold an object (0 to 1) | 0.75 |
+| `patchCoverage` | about the share of ground in patches (1 everywhere) | 0.5 |
+| `patchSizeMeters` | about how wide patches are | 700 |
+| `slopeDegrees` | [minimum, maximum] slope, soft edge of ±2.5° | [0, 35] |
+| `elevationMeters` | [minimum, maximum] above the ellipsoid; a minimum over 0 keeps out of the sea | [1, 2200] |
+| `scale` | random scale range per object | [0.7, 1.3] |
+| `alignToSurface` | 0 upright (trees), 1 tilted with the ground (rocks) | 0 |
+| `seed` | changes every random choice | 1 |
+| `fullDensityDistanceMeters` | every object shows within it | 400 |
+| `maximumDistanceMeters` | nothing beyond it | 6000 |
+| `thinningCompensation` | growth of thinned objects with distance (0 none, 1 keeps ground cover) | 0.5 |
+
+Presets: `forest` (above), `woodland` (sparser, lower, more open), `boulders` (steep ground only, tilted, seen up close).
+Settings left out of `setSettings` go back to the preset's. Changing `spacingMeters`, `density`, the patches, slope,
+elevation, scale, alignment or seed places every tile again; the three distances are uniforms.
+
+### Several kinds of objects
+
+One `Scatter` per geometry, each with its own `name` (plugin names are unique on an earth) and, to keep them from
+standing in the same places, its own `seed`:
+
+```tsx no-check
+<Scatter name="spruce" geometry={spruce} material={leaves} preset="forest" seed={1} />
+<Scatter name="birch" geometry={birch} material={leaves} preset="woodland" seed={7} />
+<Scatter name="rocks" geometry={rock} material={stone} preset="boulders" />
+```
+
+### Materials
+
+Pass a node material (`MeshStandardNodeMaterial` from `three/webgpu`): it is cloned, lit by the atmosphere like the
+terrain. Its `positionNode` (wind sway) is kept: the scatter applies its fade after it. Without one, a matte
+`MeshStandardNodeMaterial` reads the geometry's vertex colours when it has a `color` attribute.
+
+### Bundlers and workers
+
+The worker starts with `new Worker(new URL(…, import.meta.url))`, which Vite, webpack 5 and Rollup follow. Otherwise pass
+`createWorker` (a factory for your bundler's worker), or `createWorker: null` to place on the main thread, a tile per
+frame. If the worker fails to load, the scatter warns once and falls back to the main thread (`inspect().placement`).
+
+## Common Mistakes
+
+- Leaving out `geometry`: it is required (`Scatter: geometry is required`), the package has no built-in objects.
+- A geometry centred on its middle: objects sink half into the ground. Translate it so its base sits on y = 0.
+- New geometries or materials on each render (`<Scatter geometry={new ConeGeometry()} />`): each makes a new plugin
+  that places everything again. Create them once.
+- A classic material (`MeshStandardMaterial`): rejected, use the node material of the same name from `three/webgpu`.
+- Two scatters with the same name: the second is refused by the earth. Name each.
+- Expecting objects on the flat map: they are hidden there (the terrain is laid flat in its shader, the objects are not yet).
+- A tiny `spacingMeters` over a huge `maximumDistanceMeters`: tiles cap at `maximumInstancesPerTile` (16384) and thin, so
+  raise `fullDensityDistanceMeters` rather than shrinking the spacing to fill the distance.
+
+## Completion
+
+- `scatter.inspect().instances` is above 0 once tiles near the camera loaded, and `tilesPending` returns to 0.
+- `inspect().placement` is `'worker'` (otherwise check the console warning and `createWorker`).
+- `earth.inspect().plugins[name]` shows the same, and no warning about the plugin's per-frame time.
