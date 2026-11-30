@@ -86,7 +86,7 @@ export function Weather() {
   keeps frames coming while the clouds show, on hosts that render on demand.
 - `weatherSizeMeters` (default 1 000 000) and `cloudSizeMeters` (default 20 000): the coarsest scales of the two noises.
   Smaller `cloudSizeMeters` makes smaller, more scattered clouds.
-- `seed`: an integer; the same seed draws the same clouds. Default 1.
+- `seed`: an integer from 0 to `MAXIMUM_SEED` (2³¹ - 1); the same seed draws the same clouds. Default 1.
 
 Changing the settings updates uniforms only. Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
 `setSettings` replaces all settings, so spread the current ones. Out-of-range values throw an error stating the fix and

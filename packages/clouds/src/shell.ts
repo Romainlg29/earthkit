@@ -77,3 +77,14 @@ export function cloudNearFade(metersFromShell: number): number {
 export const CLOUD_FADE_START_METERS = 300
 /** Farther than this from the shell, metres, the clouds show in full. */
 export const CLOUD_FADE_END_METERS = 1500
+
+/**
+ * Where the coverage noise is read for a point of the shell after the wind has turned the clouds `angleRadians` about
+ * the polar axis (eastward when positive): the point turned back by that angle. The shader does the same in
+ * `Clouds.density`, so that a cloud drawn at longitude λ shows at λ + angle after the turn.
+ */
+export function noisePointForWind(point: Vector3, angleRadians: number, target: Vector3): Vector3 {
+  const cosine = Math.cos(angleRadians)
+  const sine = Math.sin(angleRadians)
+  return target.set(point.x * cosine + point.y * sine, point.y * cosine - point.x * sine, point.z)
+}

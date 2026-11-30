@@ -136,12 +136,11 @@ const expectations = {
     ['below the camera, the smooth sea shows the blue sky overhead (blue minus red 15 over the matte sea; measured 70 against 40)', r.glossy?.belowBlueness > r.matte?.belowBlueness + 15],
   ]])),
   ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`clouds, ${name}`, r => [
-    ['procedural by default: the clouds draw with no input (the default settings)', r.state?.seed === 1 && r.state?.cloudSizeMeters === 20000],
-    ['no clouds at coverage 0 (under 2 % white on the globe)', r.shares?.[0] < 0.02],
-    ['the white share on the globe grows with the coverage (0.25 < 0.5 < 0.8, by 5 points each)', r.shares?.[0.25] + 0.05 < r.shares?.[0.5] && r.shares?.[0.5] + 0.05 < r.shares?.[0.8]],
-    ['half cover draws about half the globe white (25 to 75 %)', r.shares?.[0.5] > 0.25 && r.shares?.[0.5] < 0.75],
-    ['no clouds on the flat map (under 2 % white)', r.flat < 0.02],
-    ['under the clouds, their bases break up the sky (luminance spread 3 levels over a clear sky)', r.cloudySky > r.clearSky + 3],
+    ['no clouds at coverage 0 (under 1 % of pixels changed by the plugin)', r.shares?.[0] < 0.01],
+    ['the clouds cover more of the globe as the coverage grows (0.25 < 0.5 < 0.8, by 2 points of the screen each; measured 5.6, 9.1, 11.9 lit and 10.3, 15.7, 19.3 unlit)', r.shares?.[0.25] + 0.02 < r.shares?.[0.5] && r.shares?.[0.5] + 0.02 < r.shares?.[0.8]],
+    ['half cover changes 8 to 30 % of the screen from orbit (the globe fills about 40 %)', r.shares?.[0.5] > 0.08 && r.shares?.[0.5] < 0.3],
+    ['no clouds on the flat map at coverage 0.8 (view settled, under 1 % of pixels changed)', r.flatView?.mode === '2d' && r.flatView?.morph === 1 && r.flat < 0.01],
+    ['under the clouds, their bases change over 10 % of the sky band', r.sky > 0.1],
   ]])),
   'raster-dem terrain, north pole': r => [['no hole at the pole (no black at the centre)', r.centreBlackShare === 0]],
   'raster-dem terrain, 2d': r => [

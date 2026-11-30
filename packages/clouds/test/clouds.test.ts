@@ -9,6 +9,8 @@ import {
   CLOUD_FADE_START_METERS,
   coverageThreshold,
   intersectCloudShell,
+  MAXIMUM_SEED,
+  noisePointForWind,
   resolveCloudState,
   WGS84_EQUATORIAL_RADIUS_METERS,
   WGS84_POLAR_RADIUS_METERS,
@@ -68,6 +70,16 @@ describe('cloud optics', () => {
   })
 })
 
+describe('wind', () => {
+  it('carries the clouds east: the noise seen at a longitude after the turn is the one from west of it before', () => {
+    const angle = 0.1
+    const east = new Vector3(Math.cos(angle), Math.sin(angle), 0)
+    const read = noisePointForWind(east, angle, new Vector3())
+    expect(read.x).toBeCloseTo(1, 12)
+    expect(read.y).toBeCloseTo(0, 12)
+  })
+})
+
 describe('settings', () => {
   it('fills in the defaults with no input', () => {
     const state = resolveCloudState({})
@@ -79,7 +91,8 @@ describe('settings', () => {
     expect(() => resolveCloudState({ coverage: 1.5 })).toThrow(/coverage must be between 0 \(clear\) and 1 \(overcast\)/)
     expect(() => resolveCloudState({ altitudeMeters: 50_000 })).toThrow(/altitudeMeters must be between 100 and 20000/)
     expect(() => resolveCloudState({ densityScale: -1 })).toThrow(/densityScale must be 0 or more/)
-    expect(() => resolveCloudState({ seed: 1.5 })).toThrow(/seed must be an integer/)
+    expect(() => resolveCloudState({ seed: 1.5 })).toThrow(/seed must be an integer from 0/)
+    expect(() => resolveCloudState({ seed: MAXIMUM_SEED + 1 })).toThrow(/seed must be an integer from 0/)
     expect(() => resolveCloudState({ cloudSizeMeters: 100 })).toThrow(/cloudSizeMeters must be at least 500/)
     expect(() => resolveCloudState({ weatherSizeMeters: 10_000, cloudSizeMeters: 20_000 })).toThrow(/weatherSizeMeters must be at least cloudSizeMeters/)
     expect(() => new Clouds({ name: '' })).toThrow(/non-empty `name`/)

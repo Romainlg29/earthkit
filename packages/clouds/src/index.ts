@@ -3,6 +3,8 @@ export {
   CLOUD_QUALITY_LEVELS,
   Clouds,
   detectCloudQuality,
+  MAXIMUM_SEED,
+  type CloudViewNodes,
   resolveCloudState,
   type CloudOptions,
   type CloudQuality,
@@ -19,6 +21,7 @@ export {
   COVERAGE_NOISE_SPREAD,
   coverageThreshold,
   intersectCloudShell,
+  noisePointForWind,
   WGS84_EQUATORIAL_RADIUS_METERS,
   WGS84_POLAR_RADIUS_METERS,
 } from './shell.js'

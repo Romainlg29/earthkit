@@ -25,7 +25,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import type { Node, NodeBuilder } from 'three/webgpu'
+import type { Node, NodeBuilder, UniformNode } from 'three/webgpu'
 
 import { CLOUD_ASYMMETRY, cloudNearFade, COVERAGE_NOISE_SPREAD, WGS84_EQUATORIAL_RADIUS_METERS, WGS84_POLAR_RADIUS_METERS } from './shell.js'
 
@@ -48,7 +48,7 @@ export interface CloudSettings {
   weatherSizeMeters?: number
   /** The size of the largest single clouds or cloud cells, metres: the coarsest scale of the noise that shapes them. Default: 20 000. */
   cloudSizeMeters?: number
-  /** Seeds the coverage noise (an integer): the same seed draws the same clouds. Default: 1. */
+  /** Seeds the coverage noise (an integer from 0 to `MAXIMUM_SEED`): the same seed draws the same clouds. Default: 1. */
   seed?: number
 }
 
@@ -100,7 +100,7 @@ const CLOUD_ALBEDO = 0.95
 const FORWARD_ASYMMETRY = 0.6
 /** How fast the clouds reshape: about once in the time the wind takes to cross four of the largest. */
 const EVOLUTION_RATE = 0.25
-/** The evolution wraps after this many noise cells, keeping float32 precision (a jump once a day or so at 20 m/s). */
+/** The evolution wraps after this many noise cells, keeping float32 precision (a jump every few days at 20 m/s). */
 const EVOLUTION_PERIOD = 256
 /** How far the weather noise spreads the coverage either way around its mean. */
 const WEATHER_CONTRAST = 1.6
@@ -161,8 +161,22 @@ export function resolveCloudState(settings: CloudSettings): CloudState {
   if (!Number.isFinite(weatherSizeMeters) || weatherSizeMeters < cloudSizeMeters) {
     throw new Error(`Clouds: weatherSizeMeters must be at least cloudSizeMeters (weather systems are hundreds of kilometres), got ${String(weatherSizeMeters)}.`)
   }
-  if (!Number.isInteger(seed)) throw new Error(`Clouds: seed must be an integer, got ${String(seed)}.`)
+  if (!Number.isInteger(seed) || seed < 0 || seed > MAXIMUM_SEED) throw new Error(`Clouds: seed must be an integer from 0 to ${MAXIMUM_SEED}, got ${String(seed)}.`)
   return state
+}
+
+/** The largest seed: beyond it the noise offsets lose precision and seeds start drawing the same clouds. */
+export const MAXIMUM_SEED = 2 ** 31 - 1
+
+/** The uniforms that follow one pipeline's camera (`Clouds.createViewNodes`). */
+export interface CloudViewNodes {
+  /** The camera's ECEF position, kilometres. */
+  cameraKilometers: UniformNode<'vec3', Vector3>
+  /** The camera's position divided by the shell's radii, and `|that|² - 1` (above the shell when positive). */
+  scaledCamera: UniformNode<'vec3', Vector3>
+  scaledOffset: UniformNode<'float', number>
+  /** 0 to 1: the flat map and the camera's nearness to the shell fade the clouds. */
+  visibility: UniformNode<'float', number>
 }
 
 const scratchPosition = new Vector3()
@@ -190,17 +204,13 @@ export class Clouds implements EarthPlugin {
   protected readonly qualityValue: CloudQuality
   protected earth: Earth | null = null
 
-  /** The camera's ECEF position, kilometres. */
-  protected readonly cameraKilometers = uniform(new Vector3())
-  /** The camera's position divided by the shell's radii, and `|that|² - 1` (above the shell when positive), in double precision. */
-  protected readonly scaledCamera = uniform(new Vector3())
-  protected readonly scaledOffset = uniform(0)
   /** One over the shell's radii, and over their squares, per kilometre. */
   protected readonly inverseRadii = uniform(new Vector3(1, 1, 1))
   protected readonly inverseSquaredRadii = uniform(new Vector3(1, 1, 1))
-  /** 0 to 1: the flat map and the camera's nearness to the shell fade the clouds. */
-  protected readonly visibility = uniform(1)
+  /** 1 on the globe, 0 on the flat map. */
   protected morphVisibility = 1
+  /** The clouds' visibility in the last frame drawn, 0 to 1: frames are only asked for while they show. */
+  protected lastVisibility = 1
   protected readonly coverage = uniform(DEFAULTS.coverage)
   protected readonly maximumOpticalDepth = uniform(CLOUD_MAXIMUM_OPTICAL_DEPTH)
   protected readonly weatherSizeKilometers = uniform(DEFAULTS.weatherSizeMeters / 1000)
@@ -275,7 +285,7 @@ export class Clouds implements EarthPlugin {
       this.morphVisibility = 1 - morph
       const atmosphere = earth.atmosphere
       if (atmosphere !== null) this.sunDirection.value.copy(scratchSun.copy(atmosphere.sunDirectionECEF).normalize())
-      return windMetersPerSecond !== 0 && this.morphVisibility > 0 && this.stateValue.coverage > 0
+      return windMetersPerSecond !== 0 && this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
     })
     context.onDispose(() => {
       if (this.earth === earth) this.earth = null
@@ -286,16 +296,33 @@ export class Clouds implements EarthPlugin {
     return { ...this.stateValue, quality: this.qualityValue }
   }
 
-  /** Follows the camera the pipeline renders with: the shell's quadratic in double precision, and the fade near the shell. */
-  protected followCamera(camera: Camera): void {
-    camera.updateMatrixWorld()
-    const position = scratchPosition.setFromMatrixPosition(camera.matrixWorld)
-    this.cameraKilometers.value.copy(position).divideScalar(1000)
-    const inverse = this.inverseRadii.value
-    const scaled = this.scaledCamera.value.set((position.x / 1000) * inverse.x, (position.y / 1000) * inverse.y, (position.z / 1000) * inverse.z)
-    this.scaledOffset.value = scaled.lengthSq() - 1
-    const heightMeters = heightAboveEllipsoid(position)
-    this.visibility.value = this.morphVisibility * cloudNearFade(heightMeters - this.stateValue.altitudeMeters)
+  /**
+   * The uniforms that follow the camera a pipeline renders with, made per build so that each pipeline (or earth) keeps
+   * its own: the camera's position, the shell's quadratic in double precision, and the fade near the shell and on the
+   * flat map. Whichever of them a shader reads first updates them all (a few dozen flops).
+   */
+  protected createViewNodes(camera: Camera): CloudViewNodes {
+    const nodes: CloudViewNodes = {
+      cameraKilometers: uniform(new Vector3()),
+      scaledCamera: uniform(new Vector3()),
+      scaledOffset: uniform(0),
+      visibility: uniform(1),
+    }
+    const follow = (): void => {
+      camera.updateMatrixWorld()
+      const position = scratchPosition.setFromMatrixPosition(camera.matrixWorld)
+      nodes.cameraKilometers.value.copy(position).divideScalar(1000)
+      const inverse = this.inverseRadii.value
+      const scaled = nodes.scaledCamera.value.set((position.x / 1000) * inverse.x, (position.y / 1000) * inverse.y, (position.z / 1000) * inverse.z)
+      nodes.scaledOffset.value = scaled.lengthSq() - 1
+      nodes.visibility.value = this.morphVisibility * cloudNearFade(heightAboveEllipsoid(position) - this.stateValue.altitudeMeters)
+      this.lastVisibility = nodes.visibility.value
+    }
+    nodes.cameraKilometers.onRenderUpdate(follow)
+    nodes.scaledCamera.onRenderUpdate(follow)
+    nodes.scaledOffset.onRenderUpdate(follow)
+    nodes.visibility.onRenderUpdate(follow)
+    return nodes
   }
 
   /** The render pass: the clouds over the stage's colour (the scene with its sky and haze). */
@@ -304,12 +331,7 @@ export class Clouds implements EarthPlugin {
     if (perspective.isPerspectiveCamera !== true) throw new Error('Clouds: only perspective cameras are supported.')
     const projectionMatrixInverse = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.projectionMatrixInverse))
     const cameraWorldMatrix = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.matrixWorld))
-    // Whichever of them the shader reads first keeps all of them current (a few dozen flops).
-    const follow = () => this.followCamera(camera)
-    this.cameraKilometers.onRenderUpdate(follow)
-    this.scaledCamera.onRenderUpdate(follow)
-    this.scaledOffset.onRenderUpdate(follow)
-    this.visibility.onRenderUpdate(follow)
+    const { cameraKilometers, scaledCamera, scaledOffset, visibility } = this.createViewNodes(camera)
     const near = uniform(1).onRenderUpdate(() => perspective.near)
     const far = uniform(1).onRenderUpdate(() => perspective.far)
     // The projection's vertical scale: one over the tangent of half the field of view.
@@ -323,21 +345,21 @@ export class Clouds implements EarthPlugin {
       const direction = cameraWorldMatrix.mul(vec4(viewDirection, 0)).xyz.normalize().toConst()
       const result = vec4(color).toVar()
 
-      If(this.visibility.greaterThan(0).and(this.coverage.greaterThan(0)), () => {
+      If(visibility.greaterThan(0).and(this.coverage.greaterThan(0)), () => {
         // The ray against the shell, scaled to a unit sphere: |o' + t d'|² = 1.
         const scaledDirection = direction.mul(this.inverseRadii).toConst()
         const a = dot(scaledDirection, scaledDirection).toConst()
-        const b = dot(this.scaledCamera, scaledDirection).toConst()
-        const discriminant = b.mul(b).sub(a.mul(this.scaledOffset)).toConst()
+        const b = dot(scaledCamera, scaledDirection).toConst()
+        const discriminant = b.mul(b).sub(a.mul(scaledOffset)).toConst()
         If(discriminant.greaterThanEqual(0), () => {
-          const outside = this.scaledOffset.greaterThan(0)
+          const outside = scaledOffset.greaterThan(0)
           const root = sqrt(discriminant)
           // Above the shell its top (the near hit), under it its base (the far hit).
           const distanceKilometers = select(outside, b.negate().sub(root), b.negate().add(root)).div(a).toConst()
           const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
           const sceneKilometers = select(isBackgroundDepth(depth), float(1e9), viewZ.div(viewDirection.z).div(1000))
           If(distanceKilometers.greaterThan(0).and(distanceKilometers.lessThan(sceneKilometers)), () => {
-            const point = this.cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
+            const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
             const up = point.mul(this.inverseSquaredRadii).normalize().toConst()
             const incidence = max(abs(dot(direction, up)), 0.02).toConst()
             // A pixel's size on the shell, kilometres: wider at grazing angles.
@@ -349,8 +371,8 @@ export class Clouds implements EarthPlugin {
               // What the cloud hides of what is behind it: light through it diffusely (two-stream) counts as hidden only
               // in part, so thin cloud veils the ground instead of darkening it; thick cloud hides it all.
               const viewTransmitted = float(1).div(viewOpticalDepth.mul(0.75 * (1 - CLOUD_ASYMMETRY)).add(1))
-              const alpha = float(1).sub(pow(viewTransmitted, 3)).mul(this.visibility).toConst()
-              const light = this.light(atmosphere, point, up, direction, opticalDepth, viewOpticalDepth, alpha, outside)
+              const alpha = float(1).sub(pow(viewTransmitted, 3)).mul(visibility).toConst()
+              const light = this.light(atmosphere, point, up, direction, opticalDepth, viewOpticalDepth, alpha, outside, visibility)
               const hazed = vec3(light).toVar()
               if (alongRay !== null) {
                 const air = alongRay(distanceKilometers.mul(1000), direction)
@@ -373,8 +395,9 @@ export class Clouds implements EarthPlugin {
    */
   protected density(point: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
     const drifted = vec3(
-      point.x.mul(this.windCosine).sub(point.y.mul(this.windSine)),
-      point.x.mul(this.windSine).add(point.y.mul(this.windCosine)),
+      // `noisePointForWind`: the point turned back by the wind's angle, so the clouds move east.
+      point.x.mul(this.windCosine).add(point.y.mul(this.windSine)),
+      point.y.mul(this.windCosine).sub(point.x.mul(this.windSine)),
       point.z,
     ).toConst()
     const { weatherOctaves, cloudOctaves } = CLOUD_QUALITY_LEVELS[this.qualityValue]
@@ -438,6 +461,7 @@ export class Clouds implements EarthPlugin {
     viewOpticalDepth: Node<'float'>,
     alpha: Node<'float'>,
     outside: Node<'bool'>,
+    visibility: Node<'float'>,
   ): Node<'vec3'> {
     const transmitted = float(1).div(opticalDepth.mul(0.75 * (1 - CLOUD_ASYMMETRY)).add(1)).toConst()
     if (atmosphere === null) {
@@ -455,7 +479,7 @@ export class Clouds implements EarthPlugin {
     const scatteringCosine = dot(direction, this.sunDirection)
     const phase = float((1 - g * g) / (4 * Math.PI)).div(pow(float(1 + g * g).sub(scatteringCosine.mul(2 * g)), 1.5))
     const throughLayer = viewOpticalDepth.mul(exp(viewOpticalDepth.negate()))
-    const forward = sun.mul(phase.mul(throughLayer).mul(select(outside, float(0), smoothstep(0, 0.05, sunCosine))).mul(this.visibility))
+    const forward = sun.mul(phase.mul(throughLayer).mul(select(outside, float(0), smoothstep(0, 0.05, sunCosine))).mul(visibility))
     return diffuse.add(forward) as unknown as Node<'vec3'>
   }
 }
