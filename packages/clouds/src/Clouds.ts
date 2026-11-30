@@ -11,6 +11,7 @@ import {
   exp,
   float,
   Fn,
+  fract,
   getViewPosition,
   If,
   isBackgroundDepth,
@@ -23,12 +24,14 @@ import {
   perspectiveDepthToViewZ,
   pow,
   saturate,
+  screenCoordinate,
   screenSize,
   screenUV,
   select,
   smoothstep,
   sqrt,
   texture,
+  texture3D,
   uniform,
   vec2,
   vec3,
@@ -37,6 +40,7 @@ import {
 import type { Node, NodeBuilder, UniformNode } from 'three/webgpu'
 
 import type { CloudCoverageMap } from './CloudCoverageMap.js'
+import { cloudNoiseTextures, generateCloudNoise } from './noise.js'
 import { CLOUD_ASYMMETRY, cloudNearFade, COVERAGE_NOISE_SPREAD, WGS84_EQUATORIAL_RADIUS_METERS, WGS84_POLAR_RADIUS_METERS } from './shell.js'
 
 export interface CloudSettings {
@@ -44,8 +48,9 @@ export interface CloudSettings {
   altitudeMeters?: number
   /**
    * How far the densest clouds rise above their base at `altitudeMeters`, metres, 0 to 10 000: seen at a slant (towards the
-   * horizon, from a plane), thick clouds stand up from the layer and hide one another. 0 draws a flat sheet. Only at the
-   * `'high'` quality; `'low'` draws a sheet at mid-height. Default: 1500.
+   * horizon, from a plane), thick clouds stand up from the layer and hide one another, and at the `'ultra'` quality the
+   * camera flies through them. 0 draws a flat sheet. Not at the `'low'` quality, which draws a sheet at mid-height.
+   * Default: 1500.
    */
   thicknessMeters?: number
   /** The share of the sky under cloud, 0 (clear) to 1 (overcast). Default: 0.5. */
@@ -78,15 +83,16 @@ export interface CloudOptions extends CloudSettings {
   /** Unique on an earth, as every plugin's, and the render pass's name. Default: `'clouds'`. */
   name?: string
   /**
-   * How much the clouds cost, read once: `'high'` or `'low'` (fewer octaves of noise: coarser small clouds, for phones;
-   * see `CLOUD_QUALITY_LEVELS`), or `'auto'`: low on a touch screen (a coarse pointer), high
-   * otherwise. Default: `'auto'`.
+   * How much the clouds cost, read once: `'ultra'` (volumetric clouds within `CLOUD_VOLUME_RANGE_METERS` of the camera, to fly
+   * through: for desktops with a strong GPU), `'high'` or `'low'` (fewer octaves of noise: coarser small clouds, for
+   * phones; see `CLOUD_QUALITY_LEVELS`), or `'auto'`: low on a touch screen (a coarse pointer), high otherwise, never
+   * ultra. Default: `'auto'`.
    */
   quality?: CloudQuality | 'auto'
 }
 
-/** What the clouds cost: `'high'` on desktops, `'low'` on phones. */
-export type CloudQuality = 'high' | 'low'
+/** What the clouds cost: `'ultra'` for volumetric clouds near the camera (opt-in), `'high'` on desktops, `'low'` on phones. */
+export type CloudQuality = 'ultra' | 'high' | 'low'
 
 /** What a quality level draws. */
 export interface CloudQualityLevel {
@@ -99,14 +105,29 @@ export interface CloudQualityLevel {
    * the thickness spans under two pixels (from orbit, looking down) take one sample either way.
    */
   thicknessSteps: number
+  /**
+   * The most steps of the volumetric march through the clouds within `CLOUD_VOLUME_RANGE_METERS` of the camera, where they
+   * are a 3D density lit by the sun, the Moon and the sky; 0 draws them as above from any distance.
+   */
+  volumetricSteps: number
 }
 
 export const CLOUD_QUALITY_LEVELS: Readonly<Record<CloudQuality, Readonly<CloudQualityLevel>>> = {
+  // As high, and volumetric near the camera: the costliest by far, every pixel of cloud near the camera steps through it.
+  ultra: { weatherOctaves: 5, cloudOctaves: 6, thicknessSteps: 12, volumetricSteps: 96 },
   // Weather down to about 60 km, clouds down to about 600 m with the default sizes.
-  high: { weatherOctaves: 5, cloudOctaves: 6, thicknessSteps: 12 },
+  high: { weatherOctaves: 5, cloudOctaves: 6, thicknessSteps: 12, volumetricSteps: 0 },
   // Weather down to about 125 km, clouds down to about 2.5 km: a third fewer noise reads near the clouds.
-  low: { weatherOctaves: 4, cloudOctaves: 4, thicknessSteps: 0 },
+  low: { weatherOctaves: 4, cloudOctaves: 4, thicknessSteps: 0, volumetricSteps: 0 },
 }
+
+/**
+ * At the `'ultra'` quality, how far from the camera the clouds are volumetric, metres: over the last
+ * `CLOUD_VOLUME_FADE_SHARE` of it they cross-fade into the layer drawn as at `'high'`.
+ */
+export const CLOUD_VOLUME_RANGE_METERS = 50_000
+/** The share of `CLOUD_VOLUME_RANGE_METERS` over which the volume fades into the far layer. */
+export const CLOUD_VOLUME_FADE_SHARE = 0.3
 
 /** The settings with defaults filled in, as `clouds.state` reports them. */
 export interface CloudState {
@@ -309,10 +330,16 @@ export class Clouds implements EarthPlugin {
   /** Moves the finer octaves through the noise, so small clouds form and fade as they drift. */
   protected readonly evolution = uniform(0)
   protected readonly sunDirection = uniform(new Vector3(0, 0, 1))
+  /** At the `'ultra'` quality: true once the 3D noise is generated. */
+  protected volumeNoiseReady = false
+  /** How far from the camera the clouds are volumetric, kilometres: 0 until the noise is ready, and for a flat sheet. */
+  protected readonly volumeRangeKilometers = uniform(0)
+  /** The extinction of the densest cloud in the volume, per kilometre: its optical depth through the layer's thickness. */
+  protected readonly volumeExtinction = uniform(1)
 
   constructor({ name = 'clouds', quality = 'auto', ...settings }: CloudOptions = {}) {
     if (typeof name !== 'string' || name.length === 0) throw new Error('Clouds: give it a non-empty `name`, or leave it out for "clouds".')
-    if (quality !== 'auto' && !Object.hasOwn(CLOUD_QUALITY_LEVELS, quality)) throw new Error(`Clouds: quality must be 'auto', 'high' or 'low', got ${String(quality)}.`)
+    if (quality !== 'auto' && !Object.hasOwn(CLOUD_QUALITY_LEVELS, quality)) throw new Error(`Clouds: quality must be 'auto', 'ultra', 'high' or 'low', got ${String(quality)}.`)
     this.name = name
     this.qualityValue = quality === 'auto' ? detectCloudQuality() : quality
     this.setSettings(settings)
@@ -351,13 +378,21 @@ export class Clouds implements EarthPlugin {
     this.thicknessKilometers.value = thicknessKilometers
     this.coverage.value = state.coverage
     this.maximumOpticalDepth.value = CLOUD_MAXIMUM_OPTICAL_DEPTH * state.densityScale
+    this.volumeExtinction.value = this.maximumOpticalDepth.value / Math.max(thicknessKilometers, VOLUME_SMALLEST_THICKNESS_KILOMETERS)
+    this.followVolumeRange()
     this.weatherSizeKilometers.value = state.weatherSizeMeters / 1000
     this.cloudSizeKilometers.value = state.cloudSizeMeters / 1000
     // Far apart in the noise for neighbouring seeds; small enough to keep float32 precision.
     const seed = state.seed
-    this.seedOffset.value.set(fract(seed * 0.618034) * 97, fract(seed * 0.414214) * 89, fract(seed * 0.732051) * 83)
+    this.seedOffset.value.set(fractional(seed * 0.618034) * 97, fractional(seed * 0.414214) * 89, fractional(seed * 0.732051) * 83)
     if (this.context !== null) this.followShadowSetting(this.context)
     this.earth?.requestFrame()
+  }
+
+  /** Turns the volume on once its noise is ready, at the `'ultra'` quality, unless the layer is a flat sheet. */
+  protected followVolumeRange(): void {
+    const volumetric = this.volumeNoiseReady && this.stateValue.thicknessMeters / 1000 >= VOLUME_SMALLEST_THICKNESS_KILOMETERS
+    this.volumeRangeKilometers.value = volumetric ? CLOUD_VOLUME_RANGE_METERS / 1000 : 0
   }
 
   /** Registers the clouds' sun shadow, or removes it, as `shadows` says. */
@@ -418,6 +453,18 @@ export class Clouds implements EarthPlugin {
     this.context = context
     if (this.coverageMapValue !== null && this.mapWeight.value === 0 && !this.coverageMapFailed) this.loadCoverageMap(this.coverageMapValue, context)
     context.registerRenderPass({ name: this.name, stage: 'radiance', order: -100, build: inputs => this.build(inputs) })
+    if (CLOUD_QUALITY_LEVELS[this.qualityValue].volumetricSteps > 0 && !this.volumeNoiseReady) {
+      // Until the noise is ready (under a second), the clouds are drawn as at the high quality.
+      context.trackLoading(
+        generateCloudNoise().then(() => {
+          this.volumeNoiseReady = true
+          this.followVolumeRange()
+          this.earth?.requestFrame()
+        }, (error: unknown) => {
+          console.warn(`Clouds: the volumetric noise could not be generated, so the clouds draw as at the high quality; reinstall them to try again. ${error instanceof Error ? error.message : String(error)}`)
+        }),
+      )
+    }
     this.followShadowSetting(context)
     context.onUpdate(({ deltaSeconds, morph }) => {
       const { windMetersPerSecond, cloudSizeMeters } = this.stateValue
@@ -444,9 +491,14 @@ export class Clouds implements EarthPlugin {
     })
   }
 
-  inspect(): CloudState & { quality: CloudQuality; coverageMap: 'none' | 'loading' | 'loaded' | 'failed' } {
+  /**
+   * The settings, the quality, the coverage map's state, and the volume's: `'off'` below the ultra quality, `'generating'`
+   * while its noise is generated, `'flat'` for a layer too thin for one, `'on'`.
+   */
+  inspect(): CloudState & { quality: CloudQuality; coverageMap: 'none' | 'loading' | 'loaded' | 'failed'; volume: 'off' | 'generating' | 'flat' | 'on' } {
     const coverageMap = this.coverageMapValue === null ? 'none' : this.mapWeight.value > 0 ? 'loaded' : this.coverageMapFailed ? 'failed' : 'loading'
-    return { ...this.stateValue, quality: this.qualityValue, coverageMap }
+    const volume = CLOUD_QUALITY_LEVELS[this.qualityValue].volumetricSteps === 0 ? 'off' : !this.volumeNoiseReady ? 'generating' : this.volumeRangeKilometers.value > 0 ? 'on' : 'flat'
+    return { ...this.stateValue, quality: this.qualityValue, coverageMap, volume }
   }
 
   /**
@@ -479,11 +531,11 @@ export class Clouds implements EarthPlugin {
       nodes.scaledOffset.value = scale(nodes.scaledCamera.value, position, this.inverseRadii.value)
       nodes.scaledOffsetBase.value = scale(nodes.scaledCameraBase.value, position, this.inverseBaseRadii.value)
       nodes.scaledOffsetTop.value = scale(nodes.scaledCameraTop.value, position, this.inverseTopRadii.value)
-      // Fades within about a kilometre of the layer, above or below it, and inside it.
+      // Fades within about a kilometre of the layer, above or below it, and inside it; volumetric clouds stay, to fly through.
       const height = heightAboveEllipsoid(position)
       const { altitudeMeters, thicknessMeters } = this.stateValue
       const metersFromLayer = Math.max(altitudeMeters - height, height - altitudeMeters - thicknessMeters, 0)
-      nodes.visibility.value = this.morphVisibility * cloudNearFade(metersFromLayer)
+      nodes.visibility.value = this.morphVisibility * (this.volumeRangeKilometers.value > 0 ? 1 : cloudNearFade(metersFromLayer))
       this.lastVisibility = nodes.visibility.value
     }
     for (const node of Object.values(nodes)) (node as UniformNode<'float', number>).onRenderUpdate(follow)
@@ -503,7 +555,12 @@ export class Clouds implements EarthPlugin {
     // The projection's vertical scale: one over the tangent of half the field of view.
     const focal = uniform(1).onRenderUpdate(() => camera.projectionMatrix.elements[5])
     const alongRay = atmosphere?.createAerialPerspectiveAlongRay(camera) ?? null
-    const { thicknessSteps } = CLOUD_QUALITY_LEVELS[this.qualityValue]
+    const { thicknessSteps, volumetricSteps } = CLOUD_QUALITY_LEVELS[this.qualityValue]
+    // At the ultra quality, the clouds near the camera are a volume, and the layer is only drawn beyond, where the volume
+    // fades into it.
+    const volumetric = volumetricSteps > 0
+    const farStartKilometers = volumetric ? this.volumeRangeKilometers.mul(1 - CLOUD_VOLUME_FADE_SHARE) : float(0)
+    const farJitter = volumetric ? pixelJitter() : null
 
     return Fn((_: unknown, builder: NodeBuilder) => {
       const renderer = builder.renderer
@@ -540,7 +597,11 @@ export class Clouds implements EarthPlugin {
             const incidence = max(abs(dot(direction, up)), 0.02).toConst()
             // A pixel's size on the shell, kilometres: wider at grazing angles.
             const footprintKilometers = distanceKilometers.mul(pixelPerKilometer).div(incidence).toConst()
-            const inFront = distanceKilometers.lessThan(sceneKilometers)
+            // At the ultra quality, the far layer takes over from the volume pixel by pixel across the fade band, so a cloud it
+            // finds there never hides the clouds behind it from the pixels where the volume still counts.
+            const inFront = volumetric
+              ? distanceKilometers.lessThan(sceneKilometers).and(this.farWeight(distanceKilometers).greaterThan(farJitter!))
+              : distanceKilometers.lessThan(sceneKilometers)
             const sampleSheet = (): void => {
               const density = this.density(point, footprintKilometers).toConst()
               If(density.greaterThan(0), () => {
@@ -571,7 +632,7 @@ export class Clouds implements EarthPlugin {
           })
           // One march in the shader, for both cases: it is the costly part to compile.
           If(marchPixels.greaterThan(0), () => {
-            this.marchThickness(view, direction, sceneKilometers, pixelPerKilometer, marchPixels, thicknessSteps, hit)
+            this.marchThickness(view, direction, farStartKilometers, farJitter, sceneKilometers, pixelPerKilometer, marchPixels, thicknessSteps, hit)
           })
         }
         const alpha = float(0).toVar()
@@ -590,6 +651,25 @@ export class Clouds implements EarthPlugin {
           }
           result.assign(vec4(color.rgb.mul(float(1).sub(alpha)).add(hazed), color.a.add(alpha.mul(float(1).sub(color.a)))))
         })
+        if (volumetric) {
+          // The volume in front of the far layer: its light, and the share of what is behind it that it lets through.
+          const volume: CloudVolume = { radiance: vec3(0).toVar(), transmittance: float(1).toVar(), distanceKilometers: float(0).toVar() }
+          If(this.volumeRangeKilometers.greaterThan(0), () => {
+            const slab = this.slabSegment(view, direction)
+            If(slab.hits, () => {
+              this.marchVolume(view, direction, slab.enter, min(slab.leave, sceneKilometers), pixelPerKilometer, atmosphere, volumetricSteps, volume)
+            })
+          })
+          If(volume.transmittance.lessThan(1), () => {
+            const volumeAlpha = float(1).sub(volume.transmittance).mul(visibility).toConst()
+            const hazed = volume.radiance.mul(visibility).toVar()
+            if (alongRay !== null) {
+              const air = alongRay(volume.distanceKilometers.mul(1000), direction)
+              hazed.assign(hazed.mul(air.transmittance).add(air.radiance.mul(volumeAlpha)))
+            }
+            result.assign(vec4(result.rgb.mul(float(1).sub(volumeAlpha)).add(hazed), result.a.add(volumeAlpha.mul(float(1).sub(result.a)))))
+          })
+        }
       })
       return result
     })()
@@ -605,22 +685,20 @@ export class Clouds implements EarthPlugin {
   protected marchThickness(
     view: CloudViewNodes,
     direction: Node<'vec3'>,
+    startKilometers: Node<'float'>,
+    farJitter: Node<'float'> | null,
     sceneKilometers: Node<'float'>,
     pixelPerKilometer: Node<'float'>,
     thicknessPixels: Node<'float'>,
     maximumSteps: number,
     hit: CloudHit,
   ): void {
-    const { cameraKilometers, scaledCameraBase, scaledOffsetBase, scaledCameraTop, scaledOffsetTop } = view
-    const base = shellCrossing(scaledCameraBase, scaledOffsetBase, direction.mul(this.inverseBaseRadii))
-    const top = shellCrossing(scaledCameraTop, scaledOffsetTop, direction.mul(this.inverseTopRadii))
-    const aboveTop = scaledOffsetTop.greaterThan(0)
-    const belowBase = scaledOffsetBase.lessThan(0)
-    // Looking down onto the base from above it, the ray leaves the layer there; otherwise through the top.
-    const meetsBase = base.hits.and(base.near.greaterThan(0)).and(belowBase.not())
-    const enter = select(aboveTop, top.near, select(belowBase, base.far, float(0))).toConst()
-    const leave = min(select(meetsBase, base.near, top.far), sceneKilometers).toConst()
-    If(top.hits.and(leave.greaterThan(enter)).and(leave.greaterThan(0)), () => {
+    const { cameraKilometers } = view
+    const belowBase = view.scaledOffsetBase.lessThan(0)
+    const slab = this.slabSegment(view, direction)
+    const enter = max(slab.enter, startKilometers).toConst()
+    const leave = min(slab.leave, sceneKilometers).toConst()
+    If(slab.hits.and(leave.greaterThan(enter)).and(leave.greaterThan(0)), () => {
       const steps = clamp(ceil(thicknessPixels.div(3)), 3, maximumSteps).toConst()
       const stepKilometers = leave.sub(enter).div(steps).toConst()
       const hitDistance = float(-1).toVar()
@@ -646,7 +724,9 @@ export class Clouds implements EarthPlugin {
         const density = this.density(point, max(distanceKilometers.mul(pixelPerKilometer), stepKilometers.div(SMALLEST_OCTAVE_PIXELS))).toConst()
         // How far above the cloud's top the step is: inside it when not positive.
         const gap = heightKilometers.sub(density.mul(this.thicknessKilometers)).toConst()
-        If(gap.lessThanEqual(0).and(density.greaterThan(MARCH_SMALLEST_DENSITY)), () => {
+        // At the ultra quality, in the fade band, only the pixels where the far layer has taken over from the volume see it.
+        const counts = farJitter === null ? density.greaterThan(MARCH_SMALLEST_DENSITY) : density.greaterThan(MARCH_SMALLEST_DENSITY).and(this.farWeight(distanceKilometers).greaterThan(farJitter))
+        If(gap.lessThanEqual(0).and(counts), () => {
           If(i.equal(0).or(previousGap.lessThanEqual(0)), () => {
             // Already inside a cloud where the ray enters the layer (its base, seen from below), or after a step in air
             // too thin to count: this step is the hit.
@@ -675,6 +755,200 @@ export class Clouds implements EarthPlugin {
         hit.viewOpticalDepth.assign(hit.opticalDepth.div(max(abs(dot(direction, up)), 0.02)))
         hit.fromAbove.assign(fromAbove)
       })
+    })
+  }
+
+  /**
+   * Where a pixel's ray runs through the layer, from its base to its top, kilometres from the camera: `enter` (0 inside
+   * it) and `leave` (where it leaves through the top, or through the base looking down onto it), when it `hits` the top
+   * at all. The scene is not counted.
+   */
+  protected slabSegment(view: CloudViewNodes, direction: Node<'vec3'>): { hits: Node<'bool'>; enter: Node<'float'>; leave: Node<'float'> } {
+    const { scaledCameraBase, scaledOffsetBase, scaledCameraTop, scaledOffsetTop } = view
+    const base = shellCrossing(scaledCameraBase, scaledOffsetBase, direction.mul(this.inverseBaseRadii))
+    const top = shellCrossing(scaledCameraTop, scaledOffsetTop, direction.mul(this.inverseTopRadii))
+    const aboveTop = scaledOffsetTop.greaterThan(0)
+    const belowBase = scaledOffsetBase.lessThan(0)
+    // Looking down onto the base from above it, the ray leaves the layer there; otherwise through the top.
+    const meetsBase = base.hits.and(base.near.greaterThan(0)).and(belowBase.not())
+    return {
+      hits: top.hits,
+      enter: select(aboveTop, top.near, select(belowBase, base.far, float(0))).toConst() as unknown as Node<'float'>,
+      leave: select(meetsBase, base.near, top.far).toConst() as unknown as Node<'float'>,
+    }
+  }
+
+  /**
+   * At the `'ultra'` quality, how much the far layer counts at `distanceKilometers` from the camera: 0 within the volume,
+   * rising to 1 over its last `CLOUD_VOLUME_FADE_SHARE`; the volume counts the rest.
+   */
+  protected farWeight(distanceKilometers: Node<'float'>): Node<'float'> {
+    const range = this.volumeRangeKilometers
+    const share = saturate(distanceKilometers.sub(range.mul(1 - CLOUD_VOLUME_FADE_SHARE)).div(range.mul(CLOUD_VOLUME_FADE_SHARE).add(1e-3)))
+    return share.mul(share).mul(float(3).sub(share.mul(2))) as unknown as Node<'float'>
+  }
+
+  /**
+   * The volumetric clouds along a pixel's ray from `enter` to `leave` (kilometres, within the volume's range), at the
+   * `'ultra'` quality: steps that lengthen with the distance, each reading the clouds' density in 3D, the layer's own
+   * clouds (the same weather and the same coarse noise, so the volume and the far layer draw the same clouds) as columns
+   * rising from the base, rounded and carved by the 3D noise. Each step is lit by the sun and the Moon through the cloud
+   * above it, with the light scattered many times approximated in octaves, and by the sky; it writes the light gathered,
+   * the share let through and its mean distance to `volume`.
+   */
+  protected marchVolume(
+    view: CloudViewNodes,
+    direction: Node<'vec3'>,
+    enter: Node<'float'>,
+    leave: Node<'float'>,
+    pixelPerKilometer: Node<'float'>,
+    atmosphere: Atmosphere | null,
+    maximumSteps: number,
+    volume: CloudVolume,
+  ): void {
+    const { cameraKilometers } = view
+    // A ray going away from the layer still meets its shells behind the camera: only ahead counts.
+    const start = max(enter, 0).toConst()
+    const end = min(leave, this.volumeRangeKilometers).toConst()
+    If(end.greaterThan(start), () => {
+      const textures = cloudNoiseTextures()
+      // The weather at both ends of the ray and halfway, mixed between: it changes little over the volume's few tens of kilometres.
+      const coverageAt = (distanceKilometers: Node<'float'>): Node<'float'> => {
+        const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
+        return this.localCoverage(point, this.driftedPoint(point), distanceKilometers.mul(pixelPerKilometer))
+      }
+      const halfway = start.add(end).mul(0.5).toConst()
+      const coverageEnter = coverageAt(start).toConst()
+      const coverageMiddle = coverageAt(halfway).toConst()
+      const coverageEnd = coverageAt(end).toConst()
+      // The light at the ray's middle, at mid-height: the same over the volume.
+      const middle = cameraKilometers.add(direction.mul(halfway)).toConst()
+      const up = middle.mul(this.inverseSquaredRadii).normalize().toConst()
+      let sun: Node<'vec3'>, sky: Node<'vec3'>, moon: Node<'vec3'>, sunDirection: Node<'vec3'>, moonDirection: Node<'vec3'>
+      if (atmosphere !== null) {
+        ;({ sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(middle, up))
+        sunDirection = this.sunDirection
+        moonDirection = atmosphere.context.nightSky.moonDirection
+      } else {
+        // Without an atmosphere, white light from overhead, as on a map.
+        sun = vec3(UNLIT_VOLUME_SUN)
+        sky = vec3(UNLIT_VOLUME_SKY)
+        moon = vec3(0)
+        sunDirection = up
+        moonDirection = up
+      }
+      // Whether the sun and the Moon light the clouds at all (the same over the screen, so the branches cost nothing).
+      const sunLit = dot(sun, vec3(1)).greaterThan(0).toConst()
+      const moonLit = dot(moon, vec3(1)).greaterThan(0).toConst()
+      const sunCosine = max(dot(up, sunDirection), VOLUME_LOWEST_LIGHT_COSINE).toConst()
+      const moonCosine = max(dot(up, moonDirection), VOLUME_LOWEST_LIGHT_COSINE).toConst()
+      const sunScatteringCosine = dot(direction, sunDirection).toConst()
+      const moonScatteringCosine = dot(direction, moonDirection).toConst()
+      // Each octave of the light scattered many times: a weaker share, through a thinner cloud, less forward.
+      const sunPhases = MULTIPLE_SCATTERING_OCTAVES.map(({ asymmetryScale }) => dualLobePhase(sunScatteringCosine, asymmetryScale).toConst())
+      const moonPhases = MULTIPLE_SCATTERING_OCTAVES.map(({ asymmetryScale }) => dualLobePhase(moonScatteringCosine, asymmetryScale).toConst())
+      const scattered = (opticalDepth: Node<'float'>, phases: Node<'float'>[]): Node<'float'> => {
+        let sum: Node<'float'> = float(0)
+        MULTIPLE_SCATTERING_OCTAVES.forEach(({ share, depthScale }, index) => {
+          sum = sum.add(exp(opticalDepth.mul(-depthScale)).mul(phases[index]!.mul(share))) as unknown as Node<'float'>
+        })
+        return sum
+      }
+
+      // The steps spread over the ray, shorter near the camera: at a share u of them, the distance is
+      // start + length (a u + (1 - a) u²). Each pixel offsets them by its own share of a step, so their banding becomes a
+      // fine, even grain.
+      const length = end.sub(start).toConst()
+      const jitter = pixelJitter()
+      const nearShare = VOLUME_NEAR_STEP_SHARE
+      // The light's direction in the drifted noise, and how fast a path towards it climbs through the layer, per kilometre.
+      const sunDrifted = this.driftedPoint(sunDirection).toConst()
+      const sunRise = dot(up, sunDirection).div(this.thicknessKilometers).toConst()
+      // The lumps' density at a point of the noise, at a height in the layer under a column: a flat base and a rounded top,
+      // the shape noise showing through as much of the cloud as that profile covers (lumps everywhere inside, only the
+      // noise's peaks towards its edges).
+      const lumpsAt = (noisePoint: Node<'vec3'>, height: Node<'float'>, column: Node<'float'>): Node<'float'> => {
+        const profile = saturate(height.div(VOLUME_BASE_SOFTNESS)).mul(saturate(column.sub(height).div(column.mul(VOLUME_TOP_SOFTNESS).add(0.02))))
+        const shape = texture3D(textures.shape, noisePoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(vec3(0, 0, this.evolution.mul(0.5)))).r
+        return saturate(shape.add(profile).sub(1).mul(VOLUME_DENSITY_CONTRAST)) as unknown as Node<'float'>
+      }
+      const transmittance = float(1).toVar()
+      const radiance = vec3(0).toVar()
+      const weightedDistance = float(0).toVar()
+      const weights = float(0).toVar()
+      const inverseLength = float(1).div(end.sub(start)).toConst()
+      Loop(maximumSteps, ({ i }) => {
+        If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE), () => {
+          Break()
+        })
+        const share = float(i).add(jitter).div(maximumSteps).toConst()
+        const distance = start.add(length.mul(share.mul(nearShare).add(share.mul(share).mul(1 - nearShare)))).toConst()
+        const step = length.mul(share.mul(2 * (1 - nearShare)).add(nearShare)).div(maximumSteps).toConst()
+        const point = cameraKilometers.add(direction.mul(distance)).toConst()
+        const radius = point.length()
+        const height = radius.sub(radius.div(point.mul(this.inverseBaseRadii).length())).div(this.thicknessKilometers).toConst()
+        If(height.greaterThan(0).and(height.lessThan(1)), () => {
+          const drifted = this.driftedPoint(point)
+          const footprintKilometers = max(distance.mul(pixelPerKilometer), step.div(SMALLEST_OCTAVE_PIXELS)).toConst()
+          const along = saturate(distance.sub(start).mul(inverseLength)).mul(2).toConst()
+          const coverage = select(along.lessThan(1), mix(coverageEnter, coverageMiddle, along), mix(coverageMiddle, coverageEnd, along.sub(1)))
+          // The cloud's column here: it rises to this share of the thickness, as the layer's clouds do.
+          const column = this.cloudField(drifted, coverage, footprintKilometers, VOLUME_CLOUD_OCTAVES).toConst()
+          If(column.greaterThan(height), () => {
+            const noisePoint = drifted.add(this.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
+            const lumps = lumpsAt(noisePoint, height, column).toConst()
+            If(lumps.greaterThan(0), () => {
+              const detail = texture3D(textures.detail, noisePoint.div(VOLUME_DETAIL_TILE_KILOMETERS).add(vec3(0, this.evolution, 0))).r
+              // Detail finer than the pixel or the step would only shimmer: it fades out.
+              const erosion = detail.mul(VOLUME_DETAIL_EROSION).mul(saturate(float(VOLUME_DETAIL_TILE_KILOMETERS * 0.15).div(footprintKilometers).sub(1))).toConst()
+              const density = saturate(lumps.sub(erosion).div(float(1).sub(erosion)))
+              const extinction = density.mul(this.volumeExtinction).mul(float(1).sub(this.farWeight(distance))).toConst()
+              If(extinction.greaterThan(0), () => {
+                const stepTransmittance = exp(extinction.mul(step).negate()).toConst()
+                // Each step's share of the light, integrated over the step: exact for a constant density.
+                const absorbed = transmittance.mul(float(1).sub(stepTransmittance)).toConst()
+                // The cloud between the point and the sun: a few steps towards it through the lumps (in the same column: its
+                // coarse noise barely changes over them), then the rest of the column above, at the cloud's mean density.
+                // Skipped by night and for steps too faint to show; each step stops once the cloud in between is opaque.
+                const sunDepth = float(0).toVar()
+                let marched = 0
+                If(sunLit.and(absorbed.greaterThan(VOLUME_FAINTEST_STEP)), () => {
+                  for (let index = 0; index < LIGHT_STEPS; index++) {
+                    const near = VOLUME_LIGHT_MARCH_KILOMETERS * (index / LIGHT_STEPS) ** 2
+                    const far = VOLUME_LIGHT_MARCH_KILOMETERS * ((index + 1) / LIGHT_STEPS) ** 2
+                    const middleKilometers = (near + far) / 2
+                    const lightHeight = height.add(sunRise.mul(middleKilometers)).toConst()
+                    If(lightHeight.greaterThan(0).and(lightHeight.lessThan(column)).and(sunDepth.mul(this.volumeExtinction).lessThan(VOLUME_OPAQUE_LIGHT_DEPTH)), () => {
+                      sunDepth.addAssign(lumpsAt(noisePoint.add(sunDrifted.mul(middleKilometers)), lightHeight, column).mul(far - near))
+                    })
+                    marched = far
+                  }
+                })
+                sunDepth.mulAssign(this.volumeExtinction)
+                const aboveKilometers = column.sub(height).mul(this.thicknessKilometers)
+                const meanExtinction = this.volumeExtinction.mul(VOLUME_MEAN_DENSITY)
+                const rest = max(min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).sub(marched), 0)
+                sunDepth.addAssign(rest.mul(meanExtinction))
+                const moonDepth = min(aboveKilometers.div(moonCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).mul(meanExtinction)
+                // The sky lights the tops more than the bases, and less deep inside the cloud.
+                const skyShare = mix(float(VOLUME_BASE_SKY_SHARE), float(1), saturate(height.div(column))).mul(exp(aboveKilometers.mul(meanExtinction).mul(-VOLUME_SKY_DEPTH_SCALE)))
+                const inScattered = sun.mul(scattered(sunDepth, sunPhases)).add(sky.mul(skyShare.mul(1 / (2 * Math.PI)))).toVar()
+                If(moonLit, () => {
+                  inScattered.addAssign(moon.mul(scattered(moonDepth, moonPhases)))
+                })
+                inScattered.mulAssign(CLOUD_ALBEDO)
+                radiance.addAssign(inScattered.mul(absorbed))
+                weightedDistance.addAssign(distance.mul(absorbed))
+                weights.addAssign(absorbed)
+                transmittance.mulAssign(stepTransmittance)
+              })
+            })
+          })
+        })
+      })
+      volume.radiance.assign(radiance)
+      volume.transmittance.assign(transmittance)
+      volume.distanceKilometers.assign(weightedDistance.div(max(weights, 1e-6)))
     })
   }
 
@@ -718,13 +992,23 @@ export class Clouds implements EarthPlugin {
    * `SMALLEST_OCTAVE_PIXELS` pixels are left out, so it does not shimmer and from far away costs few noise reads.
    */
   protected density(point: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
-    const drifted = vec3(
-      // `noisePointForWind`: the point turned back by the wind's angle, so the clouds move east.
+    const drifted = this.driftedPoint(point)
+    const { cloudOctaves } = CLOUD_QUALITY_LEVELS[this.qualityValue]
+    return this.cloudField(drifted, this.localCoverage(point, drifted, footprintKilometers), footprintKilometers, cloudOctaves)
+  }
+
+  /** `noisePointForWind`: the point turned back by the wind's angle, so the clouds move east. */
+  protected driftedPoint(point: Node<'vec3'>): Node<'vec3'> {
+    return vec3(
       point.x.mul(this.windCosine).add(point.y.mul(this.windSine)),
       point.y.mul(this.windCosine).sub(point.x.mul(this.windSine)),
       point.z,
-    ).toConst()
-    const { weatherOctaves, cloudOctaves } = CLOUD_QUALITY_LEVELS[this.qualityValue]
+    ).toConst() as unknown as Node<'vec3'>
+  }
+
+  /** The share of the sky under cloud around a point, 0 to 1: from the coverage map once loaded, else from the weather noise. */
+  protected localCoverage(point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
+    const { weatherOctaves } = CLOUD_QUALITY_LEVELS[this.qualityValue]
     const localCoverage = float(0).toVar()
     If(this.mapWeight.greaterThan(0.5), () => {
       // The map in plate carrée, drifted by the wind since it loaded, at the point's longitude and (geocentric, within 0.2° of geodetic) latitude.
@@ -741,7 +1025,15 @@ export class Clouds implements EarthPlugin {
       const weather = this.fractalNoise(drifted.div(this.weatherSizeKilometers).add(this.seedOffset), this.weatherSizeKilometers, footprintKilometers, weatherOctaves, 0, 0, 0.5)
       localCoverage.assign(saturate(this.coverage.add(weather.value.sub(0.5).mul(WEATHER_CONTRAST))))
     })
-    const cloud = this.fractalNoise(drifted.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, footprintKilometers, cloudOctaves, 100, 1, CLOUD_PERSISTENCE)
+    return localCoverage as unknown as Node<'float'>
+  }
+
+  /**
+   * The clouds' density at a drifted point under `localCoverage`, 0 to 1, from `octaves` octaves of the clouds' noise
+   * thresholded by it: cores thicker than edges.
+   */
+  protected cloudField(drifted: Node<'vec3'>, localCoverage: Node<'float'>, footprintKilometers: Node<'float'>, octaves: number): Node<'float'> {
+    const cloud = this.fractalNoise(drifted.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, footprintKilometers, octaves, 100, 1, CLOUD_PERSISTENCE)
     // `coverageThreshold`, per pixel. Where the clouds' octaves are too fine to draw, the noise is its mean, 0.5, and
     // the threshold alone would cut the weather's coverage into hard blobs: the edge widens instead, so far clouds
     // thin out over the weather's partly cloudy areas.
@@ -840,6 +1132,86 @@ function lightOnTop(cosine: Node<'float'>): Node<'float'> {
   return max(cosine, 0).mul(1 - LUMP_LIGHT_SHARE).add(smoothstep(-0.05, 0.15, cosine).mul(LUMP_LIGHT_SHARE)) as unknown as Node<'float'>
 }
 
+/** What the volumetric march finds along a pixel's ray (`Clouds.marchVolume`): shader variables. */
+interface CloudVolume {
+  /** The light it scatters towards the camera, premultiplied. */
+  radiance: Node<'vec3'>
+  /** The share of what is behind it that it lets through. */
+  transmittance: Node<'float'>
+  /** The mean distance of its light, kilometres: where it is hazed from. */
+  distanceKilometers: Node<'float'>
+}
+
+/** Under this thickness the layer is a sheet, never a volume, kilometres. */
+const VOLUME_SMALLEST_THICKNESS_KILOMETERS = 0.1
+/** The volume's first steps against its mean step: the steps lengthen from there to 2 - this at the far end. */
+const VOLUME_NEAR_STEP_SHARE = 0.3
+/** The march ends once this little of the light from behind gets through. */
+const VOLUME_OPAQUE_TRANSMITTANCE = 0.01
+/** Octaves of the clouds' noise that shape the volume's columns (20 to 5 km with the default size); the 3D noise does the rest. */
+const VOLUME_CLOUD_OCTAVES = 3
+/** The tiles of the shape noise (lumps of about 2 km down to 500 m) and of the detail noise (500 m down to 125 m), kilometres. */
+const VOLUME_SHAPE_TILE_KILOMETERS = 8
+const VOLUME_DETAIL_TILE_KILOMETERS = 2
+/** How fast the density rises from the shape noise's threshold to the densest cloud. */
+const VOLUME_DENSITY_CONTRAST = 2.5
+/** How far the detail noise eats into the clouds' edges, 0 to 1. */
+const VOLUME_DETAIL_EROSION = 0.35
+/** Shares of the thickness over which a cloud's base fades in, and of its column's height over which its top rounds off. */
+const VOLUME_BASE_SOFTNESS = 0.08
+const VOLUME_TOP_SOFTNESS = 0.35
+/** The cloud's mean density through its column, against its densest: what light crosses on its way down. */
+const VOLUME_MEAN_DENSITY = 0.5
+/**
+ * The longest path the light takes through a cloud to a point in it, kilometres: at a low light, it comes in through the
+ * cloud's flank rather than down its column.
+ */
+const VOLUME_LONGEST_LIGHT_PATH_KILOMETERS = 1.5
+const VOLUME_LOWEST_LIGHT_COSINE = 0.05
+/** The steps towards the sun from each lit point in the volume, and how far they reach, kilometres. */
+const LIGHT_STEPS = 5
+const VOLUME_LIGHT_MARCH_KILOMETERS = 1.2
+/** The light march stops past this optical depth towards the sun (under 2 % gets through), and skips steps that add under this share of the light. */
+const VOLUME_OPAQUE_LIGHT_DEPTH = 4
+const VOLUME_FAINTEST_STEP = 1e-3
+/** The skylight a cloud's base gets against its top. */
+const VOLUME_BASE_SKY_SHARE = 0.35
+/** How much of the cloud's optical depth above a point dims the skylight there (it comes from all around, not only from above). */
+const VOLUME_SKY_DEPTH_SCALE = 0.25
+/** Without an atmosphere: the light on the volume, from overhead and from the sky. */
+const UNLIT_VOLUME_SUN = 4
+const UNLIT_VOLUME_SKY = 2
+/**
+ * Light scattered many times through a cloud (Wrenninge's octaves): each octave a share of the light, through a share
+ * of the optical depth, with a share of the phase function's asymmetry.
+ */
+const MULTIPLE_SCATTERING_OCTAVES: readonly { share: number; depthScale: number; asymmetryScale: number }[] = [
+  { share: 1, depthScale: 1, asymmetryScale: 1 },
+  { share: 0.7, depthScale: 0.5, asymmetryScale: 0.5 },
+  { share: 0.49, depthScale: 0.25, asymmetryScale: 0.25 },
+  { share: 0.34, depthScale: 0.125, asymmetryScale: 0.125 },
+]
+/** The two lobes of the droplets' phase function: forward (the silver lining) and back, and the forward one's share. */
+const FORWARD_LOBE_ASYMMETRY = 0.75
+const BACKWARD_LOBE_ASYMMETRY = -0.25
+const FORWARD_LOBE_SHARE = 0.7
+
+/** A share from 0 to 1 per pixel, evenly spread between neighbours (interleaved gradient noise). */
+function pixelJitter(): Node<'float'> {
+  return fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189)).toConst() as unknown as Node<'float'>
+}
+
+/** Henyey-Greenstein's phase function, per steradian. */
+function henyeyGreenstein(cosine: Node<'float'>, asymmetry: number): Node<'float'> {
+  const g = asymmetry
+  return float((1 - g * g) / (4 * Math.PI)).div(pow(max(float(1 + g * g).sub(cosine.mul(2 * g)), 1e-4), 1.5)) as unknown as Node<'float'>
+}
+
+/** The droplets' phase function as two Henyey-Greenstein lobes, their asymmetries scaled by `asymmetryScale`. */
+function dualLobePhase(cosine: Node<'float'>, asymmetryScale: number): Node<'float'> {
+  return mix(henyeyGreenstein(cosine, BACKWARD_LOBE_ASYMMETRY * asymmetryScale), henyeyGreenstein(cosine, FORWARD_LOBE_ASYMMETRY * asymmetryScale), FORWARD_LOBE_SHARE) as unknown as Node<'float'>
+}
+
 /** Below this density the steps through the thickness see clear air: no cloud rises from it. */
 const MARCH_SMALLEST_DENSITY = 0.01
 
@@ -868,7 +1240,7 @@ function shellCrossing(scaledCamera: Node<'vec3'>, scaledOffset: Node<'float'>, 
   }
 }
 
-function fract(value: number): number {
+function fractional(value: number): number {
   return value - Math.floor(value)
 }
 

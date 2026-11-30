@@ -98,7 +98,7 @@ describe('settings', () => {
     expect(() => resolveCloudState({ cloudSizeMeters: 100 })).toThrow(/cloudSizeMeters must be at least 500/)
     expect(() => resolveCloudState({ weatherSizeMeters: 10_000, cloudSizeMeters: 20_000 })).toThrow(/weatherSizeMeters must be at least cloudSizeMeters/)
     expect(() => new Clouds({ name: '' })).toThrow(/non-empty `name`/)
-    expect(() => new Clouds({ quality: 'ultra' as 'high' })).toThrow(/quality must be 'auto', 'high' or 'low'/)
+    expect(() => new Clouds({ quality: 'medium' as 'high' })).toThrow(/quality must be 'auto', 'ultra', 'high' or 'low'/)
     const clouds = new Clouds({ coverage: 0.3 })
     expect(() => clouds.setSettings({ coverage: 2 })).toThrow()
     expect(clouds.state.coverage).toBe(0.3)

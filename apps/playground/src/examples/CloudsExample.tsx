@@ -1,6 +1,6 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { CloudCoverageMap, type Clouds as CloudsImpl } from '@earthkit/clouds'
+import { CloudCoverageMap, type CloudQuality, type Clouds as CloudsImpl } from '@earthkit/clouds'
 import { CloudCoverageSource, Clouds } from '@earthkit/clouds/react'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -69,6 +69,8 @@ export function CloudsExample() {
   const [windMetersPerSecond, setWindMetersPerSecond] = useState(20)
   const [mapped, setMapped] = useState(false)
   const [shadows, setShadows] = useState(true)
+  // `?cloudQuality=ultra` opens the volumetric clouds; the quality is read once, so changing it remounts them.
+  const [quality, setQuality] = useState<CloudQuality | 'auto'>(() => (new URLSearchParams(location.search).get('cloudQuality') as CloudQuality | null) ?? 'auto')
   const style = useMemo(() => rasterBasemapStyle(), [])
   const coverageUrl = useMemo(() => (mapped ? paintClimateCoverage() : null), [mapped])
 
@@ -105,6 +107,9 @@ export function CloudsExample() {
             <button type="button" aria-pressed={shadows} onClick={() => setShadows(!shadows)}>
               Shadows on the ground
             </button>
+            <button type="button" aria-pressed={quality === 'ultra'} onClick={() => setQuality(quality === 'ultra' ? 'auto' : 'ultra')}>
+              Volumetric (ultra)
+            </button>
           </div>
           <label className="example-field">
             Coverage
@@ -137,7 +142,7 @@ export function CloudsExample() {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <Clouds ref={setClouds} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} thicknessMeters={thicknessMeters} windMetersPerSecond={windMetersPerSecond} shadows={shadows}>
+      <Clouds key={quality} ref={setClouds} quality={quality} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} thicknessMeters={thicknessMeters} windMetersPerSecond={windMetersPerSecond} shadows={shadows}>
         {coverageUrl === null ? null : <CloudCoverageSource url={coverageUrl} />}
       </Clouds>
     </ExampleShell>

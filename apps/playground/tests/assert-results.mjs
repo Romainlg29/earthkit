@@ -135,6 +135,11 @@ const expectations = {
     ['below the horizon, the smooth sea mirrors the brighter horizon sky (10 levels over the matte sea; measured 204 against 185)', r.glossy?.horizonLuminance > r.matte?.horizonLuminance + 10],
     ['below the camera, the smooth sea shows the blue sky overhead (blue minus red 15 over the matte sea; measured 70 against 40)', r.glossy?.belowBlueness > r.matte?.belowBlueness + 15],
   ]])),
+  'clouds, ultra': r => [
+    ['inside the layer, the volumetric clouds surround the camera (over 20 % of pixels changed by the plugin)', r.inside > 0.2],
+    ['from above, they change over 30 % of the ground below the horizon', r.below > 0.3],
+    ['and nothing in the sky above it (under 1 %: no clouds from behind the camera)', r.sky < 0.01],
+  ],
   ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`clouds, ${name}`, r => [
     ['no clouds at coverage 0 (under 1 % of pixels changed by the plugin)', r.shares?.[0] < 0.01],
     ['the clouds cover more of the globe as the coverage grows (0.25 < 0.5 < 0.8, by 2 points of the screen each; measured 5.6, 9.1, 11.9 lit and 10.3, 15.7, 19.3 unlit)', r.shares?.[0.25] + 0.02 < r.shares?.[0.5] && r.shares?.[0.5] + 0.02 < r.shares?.[0.8]],

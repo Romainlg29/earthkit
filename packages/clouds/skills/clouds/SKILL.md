@@ -4,7 +4,8 @@ description: >
   Use when an earthkit globe needs clouds or weather in the sky: a cloud layer over the whole globe with no data,
   partly cloudy to overcast (coverage), cloud height and thickness, clouds drifting with the wind, clouds lit by the
   atmosphere's sun at sunset and hazed with distance, seen from orbit, from a plane above them or from the ground
-  under them, the same clouds every load (seed), clouds on phones (quality), real cloud cover from a satellite image,
+  under them, flying through volumetric clouds (quality 'ultra'), the same clouds every load (seed), clouds on phones
+  (quality), real cloud cover from a satellite image,
   a weather map or raster tiles (CloudCoverageSource, CloudCoverageMap), cloud shadows on the ground, the sea and
   buildings (shadows).
 metadata:
@@ -16,6 +17,7 @@ metadata:
 sources:
   - 'Romainlg29/react-three-earth:packages/clouds/src/Clouds.ts'
   - 'Romainlg29/react-three-earth:packages/clouds/src/shell.ts'
+  - 'Romainlg29/react-three-earth:packages/clouds/src/noise.ts'
   - 'Romainlg29/react-three-earth:packages/clouds/src/CloudCoverageMap.ts'
   - 'Romainlg29/react-three-earth:packages/clouds/src/react/index.tsx'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/renderPasses.ts'
@@ -89,7 +91,8 @@ export function Weather() {
 - `altitudeMeters`: the layer's height, 100 to 20 000. Default 3000. Low cumulus sit at 1000 to 2000, high cloud at
   6000 and more.
 - `thicknessMeters`: how far the densest clouds rise above the base, 0 to 10 000. Default 1500. 0 draws a flat sheet.
-  Only at the `'high'` quality; `'low'` draws a sheet at mid-height.
+  Not at the `'low'` quality, which draws a sheet at mid-height. At `'ultra'`, at least 100 m makes the clouds near
+  the camera volumetric.
 - `densityScale`: the clouds' optical thickness. Under 1 thinner, paler clouds that let the ground through; over 1
   opaque clouds with grey bases. Default 1.
 - `windMetersPerSecond`: carries the clouds eastward (negative westward) and slowly reshapes them. Default 0. Non-zero
@@ -163,24 +166,33 @@ export function NoShadows() {
 A shadow costs about the noise reads of a cloud pixel per lit pixel, with the same octaves skipped from far away. Turning
 `shadows` on or off rebuilds the lit shaders once. Without an atmosphere there are no shadows (nothing is sunlit).
 
-### Quality on phones
+### Quality on phones, and volumetric clouds
 
 `quality` is read once: `'high'` (more octaves of noise, clouds down to about 600 m, up to 12 steps through the
 thickness at a slant), `'low'` (fewer octaves, clouds down to about 2.5 km, a sheet) or `'auto'` (default): low on a
 touch screen, high otherwise. See `CLOUD_QUALITY_LEVELS`. Octaves
 finer than a few pixels are skipped either way, so the layer costs least from far away.
 
+`'ultra'` is opt-in, for desktops with a strong GPU (`'auto'` never picks it): within `CLOUD_VOLUME_RANGE_METERS`
+(50 km) of the camera the clouds are a 3D volume, the layer's own clouds as columns rising from the base, rounded and
+carved into lumps by 3D noise, lit by the sun, the Moon and the sky with light scattered many times (bright tops, grey
+bases, a silver lining against the sun). Once the noise is ready, the camera can fly into them: they no longer fade near the layer. Farther
+away they cross-fade into the layer drawn as at `'high'`. The 3D noise is generated on the CPU when the plugin installs
+(under a second, in slices; the earth counts as loading meanwhile, and the clouds draw as at `'high'`). It costs
+several times `'high'` wherever clouds are near the camera, so offer it as a setting rather than a default.
+
 ```ts
 import { Clouds } from '@earthkit/clouds'
 
 const clouds = new Clouds({ quality: 'low' })
+const volumetric = new Clouds({ quality: 'ultra' })
 ```
 
 ### Close to the layer and the flat map
 
 A flat layer reads as a sheet up close, so the clouds fade out as the camera comes within about a kilometre of
-the layer (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below it, and are hidden inside it. They also fade out on the way to
-the flat map (`earth.setView('2d')`).
+the layer (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below it, and are hidden inside it (not at
+`'ultra'`, whose clouds are volumes to fly through). They also fade out on the way to the flat map (`earth.setView('2d')`).
 
 ## Common Mistakes
 
@@ -222,3 +234,4 @@ The name (`'clouds'`) is unique on an earth: a second `Clouds` throws. Give each
 - Under `<Atmosphere>` and partly cloudy skies, the ground shows darker patches near the clouds, offset away from the
   sun; with `shadows={false}` it does not.
 - With a `<CloudCoverageSource>`, `clouds.inspect().coverageMap` is `'loaded'` and the clouds follow the map.
+- At `quality: 'ultra'`, clouds near the camera are lumpy volumes, and the camera inside the layer sees them around it.
