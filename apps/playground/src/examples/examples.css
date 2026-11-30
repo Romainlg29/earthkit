@@ -347,12 +347,14 @@
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
 }
 
-/* The open sidebar runs the height of the window: the scale and the time bar move right of it. */
-body:has(.example-card) .map-corner-bottom-left {
-  padding-left: calc(364px + env(safe-area-inset-left, 0px));
-}
+/* Above phone widths the sidebar runs the height of the window: the scale and the time bar move right of it. */
+@media (min-width: 601px) {
+  body:has(.example-card) .map-corner-bottom-left {
+    padding-left: calc(364px + env(safe-area-inset-left, 0px));
+  }
 
-body:has(.example-card) .example-time-bar {
-  left: calc(352px + (100vw - 352px) / 2);
-  width: min(440px, calc(100vw - 352px - 72px));
+  body:has(.example-card) .example-time-bar {
+    left: calc(352px + (100vw - 352px) / 2);
+    width: min(440px, calc(100vw - 352px - 72px));
+  }
 }

@@ -65,6 +65,8 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
       className={cn(
         'example-card absolute z-10 flex flex-col overflow-hidden rounded-xl border bg-[oklch(0.17_0_0)] text-[13px] leading-normal text-foreground shadow-2xl shadow-black/50 [contain:layout_paint]',
         'top-[max(12px,env(safe-area-inset-top))] bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] w-[min(340px,calc(100vw-84px))]',
+        // On a phone, the top part of the screen only, so the map stays in view below it
+        'max-[600px]:bottom-auto max-[600px]:max-h-[45svh]',
       )}
       aria-label={title}
     >
@@ -72,7 +74,7 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
         {/* The open example's name, for screen readers: its list item shows it */}
         <h1 className="sr-only">{title}</h1>
         <span className="size-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff,#8a8a8a_55%,#2a2a2a)] ring-1 ring-white/10" aria-hidden="true" />
-        <span className="text-sm font-semibold tracking-tight">
+        <span className="truncate text-sm font-semibold tracking-tight whitespace-nowrap">
           earthkit <span className="font-medium text-muted-foreground">Playground</span>
         </span>
         <Button variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground" asChild>

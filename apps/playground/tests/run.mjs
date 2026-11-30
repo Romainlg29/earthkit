@@ -3456,6 +3456,7 @@ const CHECKS = [
   ['draw/mesh-editing-globe-touch', () => meshEditing('globe, touch', { touch: true })],
   ['measure/measuring-globe-mouse', () => measuring('globe, mouse')],
   ['measure/measuring-flat-touch', () => measuring('flat map, touch', { touch: true, flat: true })],
+  ['examples/earth', () => galleryExample('earth')],
   ['examples/city', () => galleryExample('city')],
   ['examples/labels', () => galleryExample('labels', '', async (page, idle) => {
     await page.getByRole('button', { name: 'Vertical Japanese and Chinese' }).click()

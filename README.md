@@ -9,7 +9,7 @@ JSON.
 > The 2D map view, vector map styles and on-device numbers are in progress. See
 > [SPIKE.md](docs/spike/SPIKE.md) for what was measured.
 
-**[Read the docs](https://romainlg29.github.io/earthkit/)**, with live examples, or [try the playground](https://romainlg29.github.io/earthkit/playground/) (needs a WebGPU browser; it also runs on phones) and its [examples gallery](https://romainlg29.github.io/earthkit/playground/examples.html).
+**[Read the docs](https://romainlg29.github.io/earthkit/)**, with live examples, or [try the playground](https://romainlg29.github.io/earthkit/playground/), every example in one page (needs a WebGPU browser; it also runs on phones).
 
 ![Mount Fuji with atmosphere](docs/spike/map-atmosphere-on.png)
 
