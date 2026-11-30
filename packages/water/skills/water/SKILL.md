@@ -263,6 +263,18 @@ export function PhoneSea() {
 }
 ```
 
+To see what the sea costs on the GPU, create the renderer with `trackTimestamp: true` and read `water.gpuTimes`
+(`WaterGpuTimes`): the waves' simulation, the depth cache's shore pass and the probes, in milliseconds, as last
+measured (read back every `WATER_GPU_TIME_RESOLVE_FRAMES` frames, 30). They stay null on a device without timestamp
+queries (often phones) and on WebGL2's CPU simulation; the depth cache keeps its last time between its redraws.
+
+```tsx
+import { Canvas } from '@react-three/fiber'
+
+export const canvasWithGpuTimes = <Canvas renderer={{ trackTimestamp: true }} />
+// later, every second or so: console.log(water.gpuTimes)
+```
+
 ### Seed and wave time
 
 `waveSeed` (an integer, default 1) seeds the waves' random phases. The same seed, sea state and wave time draw the same

@@ -164,6 +164,11 @@ export class WaveProbe {
   }
 
   /** Stops sampling and frees the GPU buffers. */
+  /** The probe's compute node: for GPU timings. */
+  get computeNode(): ComputeNode {
+    return this.kernel
+  }
+
   dispose(): void {
     if (this.disposed) return
     this.disposed = true

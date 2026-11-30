@@ -12,6 +12,7 @@ import { Color, Vector3, type ColorRepresentation, type Object3D } from 'three'
 import { cameraViewMatrix, ceil, dot, exp, exp2, float, floor, Fn, fwidth, hash, If, log2, max, min, mix, normalize, pow, saturate, smoothstep, sqrt, step, uniform, vec3, vec4 } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 
+import { computeGroupMilliseconds, tracksGpuTimestamps, WATER_GPU_TIME_RESOLVE_FRAMES, type WaterGpuTimes } from './gpuTimes.js'
 import { computeWaterOptics, surfaceMeanSquareSlope, surfaceRoughness, whitecapCoverage } from './optics.js'
 import { peakPeriodSeconds, significantWaveHeight, type SeaStateOptions, type SwellOptions } from './waves/spectrum.js'
 import { SURF_BEACH_SLOPE, SURF_HEIGHT_SHARE, SURF_MAXIMUM_PERIOD_SECONDS, SURF_MINIMUM_PERIOD_SECONDS } from './waves/surf.js'
@@ -355,6 +356,9 @@ export class Water implements EarthPlugin {
 
   protected readonly probes = new Set<WaveProbe>()
   protected readonly buoyancies = new Set<WaveBuoyancy>()
+  protected readonly gpuTimesValue: WaterGpuTimes = { waveFieldMilliseconds: null, depthCacheMilliseconds: null, probesMilliseconds: null }
+  protected framesSinceGpuTimes = 0
+  protected gpuTimesPending = false
 
   constructor({ name = 'water', quality = 'auto', adaptiveQuality = true, ...settings }: WaterOptions = {}) {
     if (typeof name !== 'string' || name.length === 0) throw new Error('Water: give it a non-empty `name`, or leave it out for "water".')
@@ -534,6 +538,7 @@ export class Water implements EarthPlugin {
       this.waveMesh.update(meshWanted, { renderer, terrain: earth.terrain, earth, bathymetry: this.bathymetry })
       for (const probe of this.probes) probe.update(renderer)
       for (const buoyancy of this.buoyancies) buoyancy.update(deltaSeconds)
+      if (renderer !== undefined) this.measureGpuTimes(renderer)
       return animating
     })
     context.onDispose(() => {
@@ -541,6 +546,40 @@ export class Water implements EarthPlugin {
       this.addObject = null
       this.removeBathymetryObject = null
     })
+  }
+
+  /**
+   * The sea's GPU time per pass, milliseconds, as last measured (read every `WATER_GPU_TIME_RESOLVE_FRAMES` frames). All
+   * null unless the renderer was created with `trackTimestamp: true` on a device with timestamp queries.
+   */
+  get gpuTimes(): Readonly<WaterGpuTimes> {
+    return this.gpuTimesValue
+  }
+
+  /** Reads the compute passes' GPU times back now and then, when the renderer records them. */
+  protected measureGpuTimes(renderer: WebGPURenderer): void {
+    // Asking three without timestamp tracking logs a warning, so only ask when it records them.
+    if (!tracksGpuTimestamps(renderer) || this.gpuTimesPending || ++this.framesSinceGpuTimes < WATER_GPU_TIME_RESOLVE_FRAMES) return
+    this.framesSinceGpuTimes = 0
+    this.gpuTimesPending = true
+    renderer
+      .resolveTimestampsAsync('compute')
+      .then(() => {
+        const times = this.gpuTimesValue
+        const field = this.waveSurface.compute
+        if (field !== null) times.waveFieldMilliseconds = computeGroupMilliseconds(renderer, field.computeNodes) ?? times.waveFieldMilliseconds
+        times.depthCacheMilliseconds = computeGroupMilliseconds(renderer, this.waveMesh.ground.computeNodes) ?? times.depthCacheMilliseconds
+        let probes: number | null = null
+        for (const probe of this.probes) {
+          const milliseconds = computeGroupMilliseconds(renderer, probe.computeNode)
+          if (milliseconds !== null) probes = (probes ?? 0) + milliseconds
+        }
+        times.probesMilliseconds = probes ?? times.probesMilliseconds
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.gpuTimesPending = false
+      })
   }
 
   /**
