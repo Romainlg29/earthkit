@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest'
 import {
   getGreenwichMeanSiderealTime,
   getJulianDate,
+  getMoonEclipticCoordinates,
+  getMoonIlluminatedFraction,
+  getMoonPositionECEF,
+  getMoonPositionECI,
   getSubsolarPoint,
   getSunDirectionECEF,
   getSunDirectionECI,
@@ -100,5 +104,33 @@ describe('getSubsolarPoint', () => {
     expect(elevationDegrees).toBeLessThan(6.5)
     expect(azimuthDegrees).toBeGreaterThan(237)
     expect(azimuthDegrees).toBeLessThan(243)
+  })
+})
+
+describe('the Moon', () => {
+  // Meeus, Astronomical Algorithms, examples 47.a and 48.a: 1992 April 12, 0h TD. Geocentric longitude 133.162655°,
+  // latitude -3.229126°, distance 368 409.7 km; illuminated fraction 0.6786.
+  const date = new Date('1992-04-12T00:00:00Z')
+
+  it('matches Meeus example 47.a within the low-precision formulas\' accuracy', () => {
+    const { eclipticLongitudeRadians, eclipticLatitudeRadians, distanceKilometers } = getMoonEclipticCoordinates(date)
+    expect(angleDifference(eclipticLongitudeRadians * DEGREES_PER_RADIAN, 133.162655)).toBeLessThan(0.3)
+    expect(Math.abs(eclipticLatitudeRadians * DEGREES_PER_RADIAN - -3.229126)).toBeLessThan(0.2)
+    expect(Math.abs(distanceKilometers - 368_409.7) / 368_409.7).toBeLessThan(0.005)
+  })
+
+  it('places the Moon at its distance in ECI and ECEF, the same length in both', () => {
+    const eci = getMoonPositionECI(date)
+    const ecef = getMoonPositionECEF(date)
+    expect(eci.length()).toBeCloseTo(getMoonEclipticCoordinates(date).distanceKilometers, 3)
+    expect(ecef.length()).toBeCloseTo(eci.length(), 3)
+    expect(ecef.z).toBeCloseTo(eci.z, 6)
+  })
+
+  it('matches Meeus example 48.a for the lit fraction, and is near 0 at a new moon and 1 at a full moon', () => {
+    expect(Math.abs(getMoonIlluminatedFraction(date) - 0.6786)).toBeLessThan(0.01)
+    // New moon 2024-01-11 11:57 UTC, full moon 2024-01-25 17:54 UTC.
+    expect(getMoonIlluminatedFraction(new Date('2024-01-11T11:57:00Z'))).toBeLessThan(0.01)
+    expect(getMoonIlluminatedFraction(new Date('2024-01-25T17:54:00Z'))).toBeGreaterThan(0.99)
   })
 })

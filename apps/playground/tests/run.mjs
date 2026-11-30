@@ -2402,6 +2402,137 @@ async function skyReflection(name, query) {
 }
 
 /**
+ * The clouds plugin (`?example=clouds`, @earthkit/clouds) with no input, lit by the atmosphere (WebGPU) or unlit
+ * (WebGL2), measured as the pixels they change against the same view without them: from orbit, that share grows with
+ * `coverage` (none at 0); under the clouds, their bases change the sky; on the flat map they are gone.
+ */
+async function cloudLayer(name, query) {
+  // No wind, so nothing moves between the screenshots that are compared. Not waiting for idle: tiles near the horizon
+  // under the clouds can keep streaming for minutes on a CPU rasteriser.
+  const ready = page => page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    const terrain = inspection?.terrain
+    if (window.clouds?.state.windMetersPerSecond) window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0 })
+    return window.clouds && (inspection?.atmosphere?.ready ?? true) && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
+  }, null, { timeout: 480_000, polling: 500 })
+  const setCoverage = (page, coverage) => page.evaluate(coverage => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage }), coverage)
+  const setInstalled = (page, installed) => page.evaluate(installed => (installed ? window.earth.addPlugin(window.clouds) : window.earth.removePlugin(window.clouds)), installed)
+  // The share of pixels in a box whose luminance moved over 20 levels from the base screenshot (`base: true` keeps
+  // this one as the base): what the clouds changed, whatever the ground and haze look like.
+  const changedShare = async (page, label, { base = false, top = 0, bottom = 600, left = 0, right = 800 } = {}) => {
+    await page.waitForTimeout(1500)
+    const png = await page.screenshot()
+    writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)
+    return analyse(page, png, `
+      const luminance = (p, i) => 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]
+      if (${base}) { window.cloudsBase = px; return 0 }
+      let changed = 0, count = 0
+      for (let y = ${top}; y < ${bottom}; y += 2) for (let x = ${left}; x < ${right}; x += 2) {
+        const i = (y * width + x) * 4
+        count++
+        if (Math.abs(luminance(px, i) - luminance(window.cloudsBase, i)) > 20) changed++
+      }
+      return +(changed / count).toFixed(3)
+    `)
+  }
+  const orbit = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z${query}`)
+  await ready(orbit.page)
+  await orbit.page.getByRole('button', { name: 'Hide details' }).click()
+  await setInstalled(orbit.page, false)
+  await changedShare(orbit.page, 'orbit-none', { base: true })
+  await setInstalled(orbit.page, true)
+  const shares = {}
+  for (const coverage of [0, 0.25, 0.5, 0.8]) {
+    await setCoverage(orbit.page, coverage)
+    shares[coverage] = await changedShare(orbit.page, `orbit-${coverage}`)
+  }
+  // A coverage map overcast west of the view's central meridian (-30°) and clear east of it: clouds on the left half.
+  await orbit.page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 360
+    canvas.height = 180
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#000'
+    context.fillRect(0, 0, 360, 180)
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, 150, 180)
+    window.clouds.setCoverageMap(new window.CloudCoverageMap({ url: canvas.toDataURL() }))
+  })
+  await orbit.page.waitForFunction(() => window.clouds.inspect().coverageMap === 'loaded', null, { timeout: 60_000 })
+  await setCoverage(orbit.page, 0.5)
+  const map = {
+    west: await changedShare(orbit.page, 'map-west', { left: 240, right: 380, top: 160, bottom: 440 }),
+    east: await changedShare(orbit.page, 'map-east', { left: 420, right: 560, top: 160, bottom: 440 }),
+  }
+  // Overcast north of the view's centre (25° N); south of it white at 8 % opacity, as an overlay's faint haze: clear.
+  await orbit.page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 360
+    canvas.height = 180
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, 360, 65)
+    context.fillStyle = 'rgba(255, 255, 255, 0.08)'
+    context.fillRect(0, 65, 360, 115)
+    window.clouds.setCoverageMap(new window.CloudCoverageMap({ url: canvas.toDataURL() }))
+  })
+  await orbit.page.waitForFunction(() => window.clouds.inspect().coverageMap === 'loaded', null, { timeout: 60_000 })
+  map.north = await changedShare(orbit.page, 'map-north', { left: 320, right: 480, top: 160, bottom: 280 })
+  map.south = await changedShare(orbit.page, 'map-south', { left: 320, right: 480, top: 330, bottom: 450 })
+  await orbit.page.evaluate(() => window.clouds.setCoverageMap(null))
+  await orbit.page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
+  await orbit.page.waitForTimeout(500)
+  await ready(orbit.page)
+  await setInstalled(orbit.page, false)
+  await changedShare(orbit.page, 'flat-none', { base: true })
+  await setInstalled(orbit.page, true)
+  const flat = await changedShare(orbit.page, 'flat-0.8')
+  const flatView = await orbit.page.evaluate(() => window.earth.inspect().view)
+  await orbit.page.close()
+
+  // Under the clouds, looking at the horizon: their bases change the sky over a clear one.
+  const under = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&camera=-75,-3,0,400,250,8${query}`)
+  await ready(under.page)
+  await under.page.getByRole('button', { name: 'Hide details' }).click()
+  await setCoverage(under.page, 0)
+  await changedShare(under.page, 'under-clear', { base: true })
+  await setCoverage(under.page, 0.5)
+  const sky = await changedShare(under.page, 'under-cloudy', { top: 0, bottom: 200 })
+  await under.page.close()
+
+  // Under the clouds looking down at the ground: overcast clouds shade it from the sun, clear ones change nothing. Only
+  // with an atmosphere, whose sunlight the shadows dim.
+  let shadow = null
+  const errors = [...orbit.errors, ...under.errors]
+  if (!query.includes('atmosphere=0')) {
+    const ground = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,1500,0,-60${query}`)
+    await ready(ground.page)
+    await ground.page.getByRole('button', { name: 'Hide details' }).click()
+    const setShadows = (shadows, coverage) => ground.page.evaluate(([shadows, coverage]) => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, shadows, coverage }), [shadows, coverage])
+    const meanLuminance = async label => {
+      await ground.page.waitForTimeout(1500)
+      const png = await ground.page.screenshot()
+      writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)
+      return analyse(ground.page, png, `
+        let sum = 0, count = 0
+        for (let y = 200; y < 600; y += 2) for (let x = 0; x < 800; x += 2) { const i = (y * width + x) * 4; sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; count++ }
+        return +(sum / count).toFixed(1)
+      `)
+    }
+    await setShadows(false, 1)
+    const sunlit = await meanLuminance('ground-sunlit')
+    await setShadows(true, 1)
+    const overcast = await meanLuminance('ground-overcast')
+    await setShadows(true, 0)
+    const clear = await meanLuminance('ground-clear')
+    shadow = { sunlit, overcast, clear }
+    errors.push(...ground.errors)
+    await ground.page.close()
+  }
+  results.push({ check: `clouds, ${name}`, shares, map, flat, flatView, sky, shadow, errors })
+}
+
+/**
  * A style's root properties (`?terrain=style`): with an empty `<Terrain>`, the earth builds terrain from the style's
  * `terrain` (DEM fixture, exaggeration 1.5) and the camera starts at its `center`, `zoom`, `bearing` and `pitch`.
  */
@@ -2994,6 +3125,9 @@ const CHECKS = [
   ['water/2d', () => waterMask('2d', '&view=2d')],
   ['water/sky-reflection', () => skyReflection('webgpu', '')],
   ['water/sky-reflection-webgl2', () => skyReflection('webgl2', '&webgl')],
+  ['clouds/webgpu', () => cloudLayer('webgpu', '')],
+  // WebGL2 without the atmosphere, whose lookup textures can take over ten minutes on a CPU rasteriser: the unlit path.
+  ['clouds/webgl2', () => cloudLayer('webgl2', '&webgl&atmosphere=0')],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],
   ['exaggeration/quantized-mesh', () => terrainExaggeration('quantized-mesh', '&exaggeration=2')],
   ['exaggeration/2d', () => terrainExaggeration('2d', '&terrain=dem&exaggeration=2&view=2d')],

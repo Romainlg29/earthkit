@@ -3,6 +3,7 @@
 // Usage: node tests/atmosphere-cost.mjs [--live] [--frames=20]
 //   --live      real tiles instead of `?fixtures` (needs network access to the tile hosts)
 //   --frames    frames timed per view and setting, 20 by default
+//   --query     more playground parameters for both pages, e.g. --query=antialiasing=none&dithering=0
 // The atmosphere's share includes FXAA and the dithering, which the pipeline runs only with an atmosphere.
 // On SwiftShader (the default without BROWSER_CHECKS_GPU=1) the numbers show proportions, not a device's frame
 // times: run it with BROWSER_CHECKS_GPU=1 on a machine with a GPU for those.
@@ -12,6 +13,7 @@ const { chromium } = createRequire(import.meta.url)('playwright')
 const BASE = process.env.PLAYGROUND_URL ?? 'http://localhost:5173'
 const gpu = process.env.BROWSER_CHECKS_GPU === '1'
 const live = process.argv.includes('--live')
+const extraQuery = process.argv.find(argument => argument.startsWith('--query='))?.slice('--query='.length) ?? ''
 const frames = Number(process.argv.find(argument => argument.startsWith('--frames='))?.split('=')[1] ?? 20)
 
 // `?camera=longitude,latitude,height,distance,heading,pitch`. The haze covers most pixels in the first two.
@@ -35,7 +37,7 @@ async function measure(camera, atmosphere) {
   const errors = []
   page.on('pageerror', error => errors.push(String(error)))
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
-  await page.goto(`${BASE}/?${live ? '' : 'fixtures&'}stats=0&timestamps&atmosphere=${atmosphere ? 1 : 0}&atmosphereBudget=Infinity&camera=${camera}`)
+  await page.goto(`${BASE}/?${live ? '' : 'fixtures&'}stats=0&timestamps&atmosphere=${atmosphere ? 1 : 0}&atmosphereBudget=Infinity&camera=${camera}${extraQuery ? `&${extraQuery}` : ''}`)
   await page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
     return inspection?.loaded === true && (inspection.atmosphere?.ready ?? true)

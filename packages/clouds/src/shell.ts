@@ -1,0 +1,90 @@
+import type { Vector3 } from 'three'
+
+/** WGS84's semi-major axis, metres: the cloud shell's equatorial radius is this plus its altitude. */
+export const WGS84_EQUATORIAL_RADIUS_METERS = 6_378_137
+/** WGS84's semi-minor axis, metres: the cloud shell's polar radius is this plus its altitude. */
+export const WGS84_POLAR_RADIUS_METERS = 6_356_752.314245
+
+/**
+ * Where a ray from the camera meets the cloud shell: the ellipsoid lifted by the clouds' altitude, as
+ * `{ distance, outside }` in the units of the inputs, or null when it misses.
+ *
+ * - Outside the shell (above the clouds), the near hit: the shell's top, seen from above.
+ * - Inside it (under the clouds), the far hit: the shell's base, seen from below.
+ *
+ * The shader solves the same quadratic on the GPU, in float32, with `scaledOffset` (`|o / r|² - 1`) given
+ * from here in double precision: it is the camera's height above the shell relative to its radius, and
+ * computing it in float32 from an ECEF position would round away metres.
+ *
+ * @param origin The camera's ECEF position.
+ * @param direction The ray's direction, unit.
+ * @param radii The shell's semi-axes (x, y, z), in the units of `origin`.
+ */
+export function intersectCloudShell(origin: Vector3, direction: Vector3, radii: Vector3): { distance: number; outside: boolean } | null {
+  const ox = origin.x / radii.x
+  const oy = origin.y / radii.y
+  const oz = origin.z / radii.z
+  const dx = direction.x / radii.x
+  const dy = direction.y / radii.y
+  const dz = direction.z / radii.z
+  const a = dx * dx + dy * dy + dz * dz
+  const b = ox * dx + oy * dy + oz * dz
+  const scaledOffset = ox * ox + oy * oy + oz * oz - 1
+  const discriminant = b * b - a * scaledOffset
+  if (discriminant < 0) return null
+  const root = Math.sqrt(discriminant)
+  const outside = scaledOffset > 0
+  const distance = outside ? (-b - root) / a : (-b + root) / a
+  if (!(distance > 0)) return null
+  return { distance, outside }
+}
+
+/**
+ * The coverage noise's threshold for a share of the sky under cloud: the fractal noise is about normally
+ * distributed around 0.5 with a spread of `COVERAGE_NOISE_SPREAD`, so the share of it above the threshold
+ * follows the coverage. 0 coverage puts the threshold above every value, 1 below every value.
+ */
+export function coverageThreshold(coverage: number): number {
+  return 0.5 + (0.5 - coverage) * 2 * COVERAGE_NOISE_SPREAD
+}
+
+/** About two standard deviations of the normalised fractal noise around its mean of 0.5. */
+export const COVERAGE_NOISE_SPREAD = 0.32
+
+/**
+ * The share of diffuse light a cloud layer of optical depth `opticalDepth` lets through, by the two-stream
+ * approximation for conservative scattering: `1 / (1 + 3/4 (1 - g) τ)`, with the asymmetry `g` of cloud
+ * droplets (about 0.85). The rest is reflected: a thick cloud is bright from above and grey from below.
+ */
+export function cloudDiffuseTransmittance(opticalDepth: number): number {
+  return 1 / (1 + 0.75 * (1 - CLOUD_ASYMMETRY) * opticalDepth)
+}
+
+/** Mean cosine of the scattering angle of cloud droplets (Mie scattering of visible light by 10 µm droplets). */
+export const CLOUD_ASYMMETRY = 0.85
+
+/**
+ * How much the camera's nearness to the shell fades it, 0 to 1: flat clouds read as a sheet within a
+ * kilometre or so, so they fade out from `CLOUD_FADE_END_METERS` above or below them to
+ * `CLOUD_FADE_START_METERS`.
+ */
+export function cloudNearFade(metersFromShell: number): number {
+  const t = Math.min(Math.max((Math.abs(metersFromShell) - CLOUD_FADE_START_METERS) / (CLOUD_FADE_END_METERS - CLOUD_FADE_START_METERS), 0), 1)
+  return t * t * (3 - 2 * t)
+}
+
+/** Within this distance of the shell, metres, the clouds are hidden. */
+export const CLOUD_FADE_START_METERS = 300
+/** Farther than this from the shell, metres, the clouds show in full. */
+export const CLOUD_FADE_END_METERS = 1500
+
+/**
+ * Where the coverage noise is read for a point of the shell after the wind has turned the clouds `angleRadians` about
+ * the polar axis (eastward when positive): the point turned back by that angle. The shader does the same in
+ * `Clouds.density`, so that a cloud drawn at longitude λ shows at λ + angle after the turn.
+ */
+export function noisePointForWind(point: Vector3, angleRadians: number, target: Vector3): Vector3 {
+  const cosine = Math.cos(angleRadians)
+  const sine = Math.sin(angleRadians)
+  return target.set(point.x * cosine + point.y * sine, point.y * cosine - point.x * sine, point.z)
+}

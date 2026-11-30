@@ -52,8 +52,8 @@ export function useAtmosphere(): AtmosphereImpl {
 
 /**
  * Sky, sunlight and aerial perspective. Takes over the canvas's render pipeline (unless `renderPipeline` is
- * false) and sets AgX tone mapping (restored on unmount). `parameters`, `cache` and
- * `generationBudgetMillisecondsPerFrame` are read once, at mount: the lookup textures are generated from the
+ * false) and sets AgX tone mapping (restored on unmount). `parameters`, `cache`,
+ * `generationBudgetMillisecondsPerFrame` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
  * parameters (or loaded from the cache). Create the canvas renderer with `reversedDepthBuffer: true` for clean
  * haze at long range.
  */
@@ -62,6 +62,8 @@ export function Atmosphere({
   parameters,
   cache,
   generationBudgetMillisecondsPerFrame,
+  stars,
+  moonlightIntensity = 1,
   antialiasing = 'fxaa',
   dithering = true,
   renderPipeline = true,
@@ -69,7 +71,15 @@ export function Atmosphere({
 }: AtmosphereProps) {
   const earth = useEarth()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
-  const [atmosphere] = useState(() => new AtmosphereImpl({ parameters, cache, generationBudgetMillisecondsPerFrame }))
+  const [atmosphere] = useState(() => new AtmosphereImpl({ parameters, cache, generationBudgetMillisecondsPerFrame, stars }))
+
+  const starIntensity = stars?.starIntensity ?? 1
+  useLayoutEffect(() => {
+    atmosphere.starIntensity = starIntensity
+  }, [atmosphere, starIntensity])
+  useLayoutEffect(() => {
+    atmosphere.moonlightIntensity = moonlightIntensity
+  }, [atmosphere, moonlightIntensity])
 
   const invalidate = useThree(state => state.invalidate)
   // Read through a ref, so a new invalidate function never reinstalls the atmosphere

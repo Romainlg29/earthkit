@@ -3,8 +3,8 @@ name: atmosphere-and-sun
 description: >
   Use when adding or tuning the sky, sunlight, haze, time of day or exposure of an earthkit globe:
   the Atmosphere component or class, the date that drives the sun, brightness and tone mapping, hazier or
-  clearer air, another planet's atmosphere, combining the atmosphere with your own post-processing, or
-  waiting for the atmosphere to be ready.
+  clearer air, another planet's atmosphere, combining the atmosphere with your own post-processing,
+  shading the sunlight from a plugin (registerSunShadow: clouds, smoke), or waiting for the atmosphere to be ready.
 metadata:
   purpose: 'Explains the physically based atmosphere (Bruneton 2017 precomputed scattering), its lifecycle, the sun ephemeris, exposure, parameters and render-pipeline ownership.'
   type: core
@@ -17,7 +17,10 @@ sources:
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/RenderPipeline.tsx'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/ephemeris.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/NightSky.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/sunShadows.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/TranslucentPass.ts'
   - 'Romainlg29/react-three-earth:docs/spike/SPIKE.md'
@@ -75,6 +78,49 @@ export function FastClock() {
   return null
 }
 ```
+
+### Stars and the Moon
+
+The sky behind the atmosphere holds the Moon and stars, placed for `date` with no setup. The Moon (low-precision
+ephemeris, about 0.3°, with its parallax seen from the camera) is lit by the sun with its phase (Lommel–Seeliger
+reflectance, so the full Moon has no dark limb) at its physical brightness: faint by day, clear at night. Stars are
+drawn as a dark-adapted eye sees them (far brighter than their physical light, which would not show at a daylight
+exposure) and fade out as the sky behind them brightens. They are procedural by default; pass a star map to draw a
+real sky instead: an equirectangular texture in right ascension and declination, loaded by the app, in the NASA SVS
+star map orientation (right ascension 0 at the centre, increasing to the left, north at the top).
+
+```tsx
+import { Atmosphere } from '@earthkit/globe/react'
+import type { Texture } from 'three'
+
+export function StarrySky({ starMap }: { starMap: Texture | undefined }) {
+  // The map is read once, at mount: mount the atmosphere after the texture has loaded, or remount it with a key.
+  // starIntensity: 1 by default, 0 hides the stars; changeable at any time.
+  return <Atmosphere key={starMap?.uuid ?? 'procedural'} stars={{ starIntensity: 1.5, starMap }} />
+}
+```
+
+At night the Moon also lights the scene: the sky turns a deep moonlit blue, the haze glows faintly and the ground is
+lit from the Moon's direction (with its glint on water), all scaled by its phase. Moonlight is drawn far brighter than
+its physical light (about 2.5 millionths of sunlight at full moon) once the sun is 12° below the horizon at the camera,
+as a dark-adapted eye sees it: the full moon lights the ground at about 1% of daylight. By day it is left out, and so
+are its lookups. `moonlightIntensity` scales it (0 turns it off); it can change at any time.
+
+```tsx
+import { Atmosphere } from '@earthkit/globe/react'
+
+export function DarkNights() {
+  return <Atmosphere moonlightIntensity={0.5} />
+}
+```
+
+Vanilla: `new Atmosphere({ stars: { starIntensity, starMap }, moonlightIntensity })`, then `atmosphere.starIntensity`
+and `atmosphere.moonlightIntensity` at run time. `Atmosphere.update(camera, date)` adapts the moonlight to the sun's
+elevation at that camera, so pass the rendered camera. In shaders, `getSunAndSkyIlluminanceNode` returns `moon`
+(moonlight on a surface facing `NightSky.moonDirection`) beside `sun`, with the moonlit sky inside `sky`; the CPU
+`getSunAndSkyIlluminance` leaves the moonlight out.
+The Moon's position, lit fraction and light are on the CPU too: `getMoonPositionECEF(date)` (kilometres),
+`getMoonIlluminatedFraction(date)` and `getMoonlightShare(phaseAngleRadians, distanceKilometers)`.
 
 ### Adjust brightness
 
@@ -162,6 +208,37 @@ To compose the atmosphere into a pipeline of your own (for example @aeronautic/c
 `createBackdropNode`; `new EarthRenderPipeline(earth, { atmosphere }).buildOutput({ color, depth, camera, scene })`
 gives the staged output with plugin passes included.
 
+### Shade the sunlight from a plugin
+
+The atmosphere lights the terrain, the sea and lit models with its own light (`atmosphere.light`): the sun through the
+air, plus the sky's diffuse light. A plugin dims the sun's direct part with `context.registerSunShadow`: the light
+multiplies it by every registered shadow's `transmittance`, per pixel, on every material it shades. `@earthkit/clouds`
+casts its cloud shadows this way (its `clouds` skill).
+
+```ts
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { Vector3 } from 'three'
+import { float, smoothstep, uniform } from 'three/tsl'
+import type { Node } from 'three/webgpu'
+
+// A smoke plume's shadow: 30 % of the sun within 20 km of a point (ECEF, kilometres), all of it beyond 40 km.
+const centreKilometers = uniform(new Vector3(4000, 0, 4900))
+export const smokeShadow: EarthPlugin = {
+  name: 'smoke-shadow',
+  apiVersion: PLUGIN_API_VERSION,
+  install(context) {
+    context.registerSunShadow({
+      name: 'smoke-shadow',
+      transmittance: ({ positionKilometers }) => smoothstep(20, 40, positionKilometers.distance(centreKilometers)).max(float(0.3)) as unknown as Node<'float'>,
+    })
+  },
+}
+```
+
+`transmittance` gets the fragment's ECEF position in kilometres, the light's direction and the fragment's size on the
+screen (`pixelSizeKilometers`, to skip detail finer than a pixel). It runs once per shader: animate through uniforms.
+Registering or removing a shadow rebuilds the renderer's shaders once. The sky's diffuse light is not dimmed.
+
 ## Common Mistakes
 
 ### HIGH: Two components setting the render pipeline
@@ -234,4 +311,4 @@ the layer; faces behind faces still blend. Other effects can haze themselves wit
 
 - Sky pixels are blue in daylight, terrain far away is hazed, and the console has no warnings.
 - `earth.inspect().atmosphere.ready` is true.
-- Not available yet: stars, moon, clouds, shadow length.
+- Not available yet: stars, moon, shadow length. Clouds come from `@earthkit/clouds` (its `clouds` skill).

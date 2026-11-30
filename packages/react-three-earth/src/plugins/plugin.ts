@@ -8,6 +8,7 @@ import type { DrapedLayerDefinition, DrapedLayerHandle } from './drapedLayers.js
 import type { RenderPassDefinition } from './renderPasses.js'
 import type { StyleLayerTypeDefinition } from './styleLayerTypes.js'
 import type { SymbolEffectDefinition } from './symbolEffects.js'
+import type { SunShadowDefinition } from './sunShadows.js'
 import type { TerrainShadingDefinition } from './terrainShadings.js'
 
 /**
@@ -105,6 +106,12 @@ export interface PluginContext {
    * terrain styles. Tiles already loaded rebuild their shaders, without reloading. Returns a function that removes it early.
    */
   registerTerrainShading(definition: TerrainShadingDefinition): () => void
+  /**
+   * Adds a sun shadow: the atmosphere's light dims its direct sunlight by the shadow's transmittance on every material
+   * it shades (clouds over the ground and the sea). Lit materials rebuild their shaders once. Returns a function that
+   * removes it early.
+   */
+  registerSunShadow(definition: SunShadowDefinition): () => void
   /**
    * Adds a screen effect to the earth's render pipeline (`EarthRenderPipeline`), in a stage: `scene` (before
    * the atmosphere), `radiance` (after it, linear HDR) or `display` (tone-mapped). The pipeline's output is

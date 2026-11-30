@@ -1,10 +1,11 @@
 import { Matrix3, Matrix4, Quaternion, Vector3, type Camera } from 'three'
-import { inverseSqrt, mix, select, smoothstep, uniform, vec3 } from 'three/tsl'
+import { Fn, If, inverseSqrt, mix, select, smoothstep, uniform, vec3 } from 'three/tsl'
 import type { Node, NodeFrame, Renderer, UniformNode } from 'three/webgpu'
 
 import { AtmosphereModel, LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 import type { AtmosphereParameters } from './AtmosphereParameters.js'
 import { AtmosphereTextures } from './AtmosphereTextures.js'
+import { MOONLIGHT_MINIMUM_SHARE, NightSky } from './NightSky.js'
 
 /**
  * Moves an Earth-centred position radially so that its distance from the centre minus
@@ -69,8 +70,10 @@ export interface AtmosphereCameraNodes {
 export interface SunAndSkyIlluminanceNodes {
   /** Sunlight on a surface facing the sun, after the air above the point. */
   sun: Node<'vec3'>
-  /** Skylight on a surface with the given normal (by default facing up), without the sun. */
+  /** Skylight on a surface with the given normal (by default facing up), without the sun or the Moon; moonlit sky included. */
   sky: Node<'vec3'>
+  /** Moonlight on a surface facing the Moon, after the air above the point (`NightSky.moonDirection`); 0 by day. */
+  moon: Node<'vec3'>
 }
 
 /** What the air between the camera and a point does to the light from it, as shader nodes. */
@@ -111,9 +114,13 @@ export class AtmosphereContext {
   /** 0 to 1: how much of the sky and haze the aerial perspective applies (faded out on the flat map). */
   readonly opacity: UniformNode<'float', number> = uniform(1)
 
-  constructor(parameters: AtmosphereParameters) {
+  /** The stars and the Moon behind the atmosphere. */
+  readonly nightSky: NightSky
+
+  constructor(parameters: AtmosphereParameters, { nightSky = new NightSky() }: { nightSky?: NightSky } = {}) {
     this.model = new AtmosphereModel(parameters)
     this.textures = new AtmosphereTextures(this.model)
+    this.nightSky = nightSky
   }
 
   get parameters(): AtmosphereParameters {
@@ -207,9 +214,18 @@ export class AtmosphereContext {
     const { sun, sky } = this.model.getSunAndSkyIrradiance(this.textures, position, normal ?? up, this.sunDirection, up)
     const unattenuated = this.model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.sunLuminanceFactor)
     const ready = this.texturesReady.greaterThan(0.5)
+    // The Moon lights like a faint sun from its own direction (the scattering is linear in the light): its share of the
+    // sun's light, through the same lookups.
+    // Moonlight on the surface (one transmittance lookup) and its sky (one irradiance lookup), each built only from the
+    // part of the result it reads.
+    const moonlit = (part: 'sun' | 'sky', factor: Node<'vec3'>): Node<'vec3'> =>
+      this.whenMoonlit(() => this.model.getSunAndSkyIrradiance(this.textures, position, normal ?? up, this.nightSky.moonDirection, up)[part].mul(factor))
+    const moon = moonlit('sun', this.sunLuminanceFactor)
+    const moonSky = moonlit('sky', this.skyLuminanceFactor)
     return {
       sun: select(ready, sun.mul(this.sunLuminanceFactor), unattenuated),
-      sky: select(ready, sky.mul(this.skyLuminanceFactor), unattenuated.mul(FALLBACK_SKY_SHARE)),
+      sky: select(ready, sky.mul(this.skyLuminanceFactor).add(moonSky), unattenuated.mul(FALLBACK_SKY_SHARE)),
+      moon,
     }
   }
 
@@ -234,9 +250,12 @@ export class AtmosphereContext {
     const point = mix(nearPoint, farPoint, smoothstep(10, 20, distance))
     const between = this.model.getSkyRadianceToPoint(this.textures, atmospherePosition, point, directionRotation.mul(this.sunDirection))
     const ready = this.texturesReady.greaterThan(0.5)
+    const moonlit = this.whenMoonlit(
+      () => this.model.getSkyRadianceToPoint(this.textures, atmospherePosition, point, directionRotation.mul(this.nightSky.moonDirection)).radiance,
+    )
     return {
       transmittance: select(ready, between.transmittance, vec3(1)),
-      radiance: select(ready, between.radiance.mul(this.skyLuminanceFactor), vec3(0)),
+      radiance: select(ready, between.radiance.add(moonlit).mul(this.skyLuminanceFactor), vec3(0)),
     }
   }
 
@@ -254,9 +273,43 @@ export class AtmosphereContext {
   getSkyRadiance(camera: AtmosphereCameraNodes, positionKilometers: Node<'vec3'>, worldDirection: Node<'vec3'>): Node<'vec3'> {
     const position = this.toAtmosphereFrame(positionKilometers)
     const { directionRotation } = camera
-    const sky = this.model.getSkyRadiance(this.textures, position, directionRotation.mul(worldDirection), directionRotation.mul(this.sunDirection))
+    const direction = directionRotation.mul(worldDirection).toConst()
+    const sky = this.model.getSkyRadiance(this.textures, position, direction, directionRotation.mul(this.sunDirection))
     const unattenuated = this.model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.sunLuminanceFactor)
-    return select(this.texturesReady.greaterThan(0.5), sky.radiance.mul(this.skyLuminanceFactor), unattenuated.mul(FALLBACK_SKY_SHARE / Math.PI))
+    const ready = this.texturesReady.greaterThan(0.5)
+    return select(ready, sky.radiance.add(this.getMoonlitSkyRadiance(position, direction, directionRotation)).mul(this.skyLuminanceFactor), unattenuated.mul(FALLBACK_SKY_SHARE / Math.PI))
+  }
+
+  /**
+   * The sky's light scattered from the Moon along a direction (radiance, in the model's units: multiply by
+   * `skyLuminanceFactor`), 0 while the moonlight is off (`moonlightOn`).
+   *
+   * @param position The point, in the model's frame (`toAtmosphereFrame`), in kilometres.
+   * @param direction The view direction, in the model's frame.
+   * @param directionRotation From `createCameraNodes`, to turn the Moon's direction into the model's frame.
+   */
+  getMoonlitSkyRadiance(position: Node<'vec3'>, direction: Node<'vec3'>, directionRotation: Node<'mat3'>): Node<'vec3'> {
+    return this.whenMoonlit(() => this.model.getSkyRadiance(this.textures, position, direction, directionRotation.mul(this.nightSky.moonDirection)).radiance)
+  }
+
+  /**
+   * The light a source of sunlight's strength would give (`light`, built only inside the branch), times the moonlight's
+   * share; 0 without the lookups while the moonlight is off or the textures are not ready. The branch sits in a function
+   * of its own, so that it has a stack even when called outside any shader function (an app's setup code).
+   */
+  protected whenMoonlit(light: () => Node<'vec3'>): Node<'vec3'> {
+    return Fn(() => {
+      const moonlit = vec3(0).toVar()
+      If(this.texturesReady.greaterThan(0.5).and(this.moonlightOn), () => {
+        moonlit.assign(light().mul(this.nightSky.moonlight))
+      })
+      return moonlit
+    })() as Node<'vec3'>
+  }
+
+  /** Whether the moonlight is bright enough to draw (`MOONLIGHT_MINIMUM_SHARE`): a uniform branch, the same for every pixel. */
+  get moonlightOn(): Node<'bool'> {
+    return this.nightSky.moonlight.greaterThan(MOONLIGHT_MINIMUM_SHARE)
   }
 
   /** Factor from sky radiance to scaled luminance. */

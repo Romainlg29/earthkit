@@ -207,6 +207,12 @@ The water package, `@earthkit/water`, ships its own skill:
 | --- | --- |
 | `water` | a sea that looks real or like a map: colour from the water's optics, gloss and whitecaps from the wind, shallow water, presets |
 
+The clouds package, `@earthkit/clouds`, ships its own skill:
+
+| Skill | Use when |
+| --- | --- |
+| `clouds` | clouds over the globe, procedural or from a coverage image or tiles: coverage, height, thickness, wind, lit by the atmosphere's sun and hazed |
+
 Without Intent, point your agent at `node_modules/@earthkit/globe/skills/<name>/SKILL.md`.
 
 ## Develop

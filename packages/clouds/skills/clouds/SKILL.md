@@ -1,0 +1,216 @@
+---
+name: clouds
+description: >
+  Use when an earthkit globe needs clouds or weather in the sky: a cloud layer over the whole globe with no data,
+  partly cloudy to overcast (coverage), cloud height and thickness, clouds drifting with the wind, clouds lit by the
+  atmosphere's sun at sunset and hazed with distance, seen from orbit, from a plane above them or from the ground
+  under them, the same clouds every load (seed), clouds on phones (quality), real cloud cover from a satellite image,
+  a weather map or raster tiles (CloudCoverageSource, CloudCoverageMap), cloud shadows on the ground, the sea and
+  buildings (shadows).
+metadata:
+  purpose: 'Documents @earthkit/clouds: the Clouds plugin and <Clouds> component, its settings and quality levels, how it draws (a shell in the radiance stage) and how it composes with the atmosphere and the flat map.'
+  type: framework
+  framework: 'react'
+  library: '@earthkit/clouds'
+  library_version: '0.0.0'
+sources:
+  - 'Romainlg29/react-three-earth:packages/clouds/src/Clouds.ts'
+  - 'Romainlg29/react-three-earth:packages/clouds/src/shell.ts'
+  - 'Romainlg29/react-three-earth:packages/clouds/src/CloudCoverageMap.ts'
+  - 'Romainlg29/react-three-earth:packages/clouds/src/react/index.tsx'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/renderPasses.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/sunShadows.ts'
+requires:
+  - '@earthkit/globe#getting-started'
+  - '@earthkit/globe#atmosphere-and-sun'
+---
+
+# Clouds
+
+Read `@earthkit/globe#getting-started` first. `@earthkit/clouds` draws a cloud layer over the whole globe, as a plugin.
+It needs no input: the clouds come from seeded fractal noise, a weather noise that makes some regions cloudy and
+others clear, and a cloud noise that shapes single clouds in them. A coverage map from the app (one image or tiles) can
+replace the weather noise with real cover.
+
+The layer is a thin shell at `altitudeMeters` above the ellipsoid, drawn as a render pass in the `radiance` stage: each
+pixel's ray meets it once (its top from above, its base from below), and terrain in front hides it. Under
+`<Atmosphere>` the clouds are lit by its sun and sky at their own height, so they redden at sunset and go dark at night,
+are white on top and grey underneath when thick, show a silver lining against the sun, and are hazed by the air between
+them and the camera. Without an atmosphere they are drawn white, as on a map.
+
+## Setup
+
+```tsx
+import { Atmosphere, Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Clouds } from '@earthkit/clouds/react'
+
+export function Globe({ url }: { url: string }) {
+  return (
+    <Earth>
+      <Terrain>
+        <QuantizedMeshSource url={url} />
+      </Terrain>
+      <Atmosphere />
+      <Clouds />
+    </Earth>
+  )
+}
+```
+
+`<Clouds>` installs a `Clouds` plugin while mounted and applies its props as they change. Vanilla:
+
+```ts
+import type { Earth } from '@earthkit/globe'
+import { Clouds } from '@earthkit/clouds'
+
+export function addClouds(earth: Earth): Clouds {
+  const clouds = new Clouds({ coverage: 0.6 })
+  earth.addPlugin(clouds) // earth.removePlugin(clouds) takes it off
+  return clouds
+}
+```
+
+## Core Patterns
+
+### Settings
+
+```tsx
+import { Clouds } from '@earthkit/clouds/react'
+
+export function Weather() {
+  return <Clouds coverage={0.7} altitudeMeters={2000} densityScale={1.5} windMetersPerSecond={15} seed={4} />
+}
+```
+
+- `coverage`: the share of the sky under cloud, 0 (clear) to 1 (overcast). Default 0.5.
+- `altitudeMeters`: the layer's height, 100 to 20 000. Default 3000. Low cumulus sit at 1000 to 2000, high cloud at
+  6000 and more.
+- `densityScale`: the clouds' thickness. Under 1 thinner, paler clouds that let the ground through; over 1 opaque
+  clouds with grey bases. Default 1.
+- `windMetersPerSecond`: carries the clouds eastward (negative westward) and slowly reshapes them. Default 0. Non-zero
+  keeps frames coming while the clouds show, on hosts that render on demand.
+- `weatherSizeMeters` (default 1 000 000) and `cloudSizeMeters` (default 20 000): the coarsest scales of the two noises.
+  Smaller `cloudSizeMeters` makes smaller, more scattered clouds.
+- `seed`: an integer from 0 to `MAXIMUM_SEED` (2³¹ - 1); the same seed draws the same clouds. Default 1.
+- `shadows`: whether the clouds shade the ground from the sun (see below). Default true.
+
+Changing the settings updates uniforms only. Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
+`setSettings` replaces all settings, so spread the current ones. Out-of-range values throw an error stating the fix and
+change nothing. `clouds.state` has the resolved settings, and `earth.inspect().plugins.clouds` the same plus the quality.
+
+### Real cloud cover from an image or tiles
+
+`<CloudCoverageSource>` inside `<Clouds>` (or `clouds.setCoverageMap(new CloudCoverageMap(...))`) replaces the
+procedural weather with the app's map: where it is cloudy and where clear. The clouds' own noise still shapes single
+clouds in it, and the wind drifts it. It loads once; until then, and if it fails (a console warning says why), the
+weather stays procedural. The library fetches only the URLs you give; images from another origin need CORS headers.
+
+```tsx
+import { CloudCoverageSource, Clouds } from '@earthkit/clouds/react'
+
+// One global image in plate carrée: longitude -180° to 180° left to right, 90° N at the top, twice as wide as high.
+export function MappedClouds({ url }: { url: string }) {
+  return (
+    <Clouds>
+      <CloudCoverageSource url={url} />
+    </Clouds>
+  )
+}
+
+// Tiles at one zoom level, stitched once into a global map (2048 × 1024 by default).
+export function TiledClouds({ template }: { template: string }) {
+  return (
+    <Clouds>
+      <CloudCoverageSource tiles={{ url: template, zoom: 2, projection: 'EPSG:4326' }} channel="luminance" clearValue={0.2} overcastValue={0.8} />
+    </Clouds>
+  )
+}
+```
+
+- `tiles.projection`: `'EPSG:3857'` (Web Mercator, the default; rows are resampled to latitude, beyond ±85° stays
+  clear) or `'EPSG:4326'` (geographic tiling, 2^(z+1) × 2^z tiles). At most `CLOUD_COVERAGE_MAXIMUM_TILES` (256) tiles:
+  zoom 4 in Web Mercator, 3 in geographic.
+- `channel` (`'luminance'` default, `'red'`, `'green'`, `'blue'`, `'alpha'`), `clearValue` and `overcastValue` (0 to 1)
+  turn pixels into cover: at or below `clearValue` clear, at or above `overcastValue` overcast. Swap them when dark
+  means cloud. A true-colour satellite picture works with `clearValue` above the brightness of the ground.
+- With a map, `coverage` shifts it: 0.5 (the default) shows it as it is, lower clears, higher clouds over.
+- `clouds.inspect().coverageMap` is `'none'`, `'loading'`, `'loaded'` or `'failed'`. Changing the source's props makes
+  a new map; removing it brings the procedural weather back.
+
+### Shadows on the ground and the sea
+
+Under `<Atmosphere>`, the clouds shade what its sun lights: terrain, the sea of `@earthkit/water`, buildings and your
+own lit models. The clouds register a sun shadow (`context.registerSunShadow`), and the atmosphere's light dims its
+direct sunlight by it per pixel. For each lit pixel the shadow reads the clouds where the ray towards the sun leaves the
+layer, with the opacity they are drawn with, so shadows fall offset from their clouds by the sun's slant and drift with
+them in the wind. The sky's diffuse light stays, so shaded ground is dimmer, not black. Ground above `altitudeMeters`
+(a high mountain) is in the clear. A coverage map shades the same way.
+
+```tsx
+import { Clouds } from '@earthkit/clouds/react'
+
+// Clouds that cast no shadow: cheaper, and as before the shadows existed.
+export function NoShadows() {
+  return <Clouds coverage={0.6} shadows={false} />
+}
+```
+
+A shadow costs about the noise reads of a cloud pixel per lit pixel, with the same octaves skipped from far away. Turning
+`shadows` on or off rebuilds the lit shaders once. Without an atmosphere there are no shadows (nothing is sunlit).
+
+### Quality on phones
+
+`quality` is read once: `'high'` (more octaves of noise, clouds down to about 600 m), `'low'` (fewer octaves, clouds
+down to about 2.5 km) or `'auto'` (default): low on a touch screen, high otherwise. See `CLOUD_QUALITY_LEVELS`. Octaves
+finer than a few pixels are skipped either way, so the layer costs least from far away.
+
+```ts
+import { Clouds } from '@earthkit/clouds'
+
+const clouds = new Clouds({ quality: 'low' })
+```
+
+### Close to the layer and the flat map
+
+A flat layer reads as a sheet up close, so the clouds fade out as the camera comes within about a kilometre of
+`altitudeMeters` (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below. They also fade out on the way to
+the flat map (`earth.setView('2d')`).
+
+## Common Mistakes
+
+### HIGH: A new `Clouds` every render
+
+```tsx
+import { Earth } from '@earthkit/globe/react'
+import { Clouds } from '@earthkit/clouds'
+
+// Wrong: a new plugin (and shader) on every render
+export function Wrong() {
+  return <Earth plugins={[new Clouds()]} />
+}
+```
+
+Use `<Clouds>` from `@earthkit/clouds/react`, or create the plugin once (`useState(() => new Clouds())`).
+
+### MEDIUM: Expecting lit clouds without the atmosphere
+
+The sun, the sky's light and the haze come from `<Atmosphere>`. Without it the clouds are flat white.
+
+### MEDIUM: A coverage map outside `<Clouds>`
+
+`<CloudCoverageSource>` throws outside `<Clouds>`. A map image with no CORS headers fails to load (console warning) and
+the weather stays procedural.
+
+### MEDIUM: Two cloud plugins
+
+The name (`'clouds'`) is unique on an earth: a second `Clouds` throws. Give each its own `name` (and a different
+`altitudeMeters`) to layer two.
+
+## Completion
+
+- White clouds cover about `coverage` of the globe from orbit, and none at coverage 0.
+- Under `<Atmosphere>`, cloud tops are white by day and red at sunset, bases grey from below, far clouds hazed.
+- On the flat map, no clouds.
+- Under `<Atmosphere>` and partly cloudy skies, the ground shows darker patches near the clouds, offset away from the
+  sun; with `shadows={false}` it does not.
+- With a `<CloudCoverageSource>`, `clouds.inspect().coverageMap` is `'loaded'` and the clouds follow the map.

@@ -24,6 +24,7 @@ import type { EarthPlugin } from '../plugins/plugin.js'
 import { PluginManager, type PluginInspection } from '../plugins/PluginManager.js'
 import { StyleLayerTypeRegistry } from '../plugins/styleLayerTypes.js'
 import { SymbolEffectRegistry } from '../plugins/symbolEffects.js'
+import { SunShadowRegistry } from '../plugins/sunShadows.js'
 import { TerrainShadingRegistry } from '../plugins/terrainShadings.js'
 import { DrapedLayerRegistry, type DrapedLayerInspection } from '../plugins/drapedLayers.js'
 import { RenderPassRegistry, type RenderPassInspection } from '../plugins/renderPasses.js'
@@ -140,6 +141,8 @@ export interface EarthInspection {
   drapedLayers: DrapedLayerInspection[]
   /** Terrain shadings (`earth.terrainShadings`) by name, in the order they run. */
   terrainShadings: string[]
+  /** Sun shadows (`earth.sunShadows`) by name. */
+  sunShadows: string[]
 }
 
 function inspectImagery(terrain: Terrain) {
@@ -180,6 +183,8 @@ export class Earth extends Group<EarthEventMap> {
   readonly symbolEffects = new SymbolEffectRegistry()
   /** Terrain shadings plugins registered (`context.registerTerrainShading`), run by the terrain's tile materials over the imagery. */
   readonly terrainShadings = new TerrainShadingRegistry()
+  /** What plugins put between the sun and the ground (`context.registerSunShadow`: clouds), dimming the atmosphere's sunlight. */
+  readonly sunShadows = new SunShadowRegistry()
   /** Screen effects plugins registered (`context.registerRenderPass`), built into the output by `EarthRenderPipeline`. */
   readonly renderPasses = new RenderPassRegistry()
   /** Layers plugins drape above every imagery layer (`context.registerDrapedLayer`), drawn by the terrain. */
@@ -194,6 +199,8 @@ export class Earth extends Group<EarthEventMap> {
    * canvas by `attachPointerEvents`. See `PointerInteractions`.
    */
   readonly interactions: PointerInteractions = new PointerInteractions(this.camera)
+  /** Whether `sunShadows` changed since the renderer's shaders were last marked for a rebuild. */
+  protected litShadersStale = false
   /** Layer ids `queryRenderedFeatures` warned about, so each is reported once. */
   protected readonly unknownQueryLayers = new Set<string>()
   /** Anchors made by `createGeographicAnchor`, placed for the morph every frame. */
@@ -237,6 +244,7 @@ export class Earth extends Group<EarthEventMap> {
     if (cameraLimits !== undefined) this.camera.setLimits(cameraLimits)
     this.viewChosen = view !== undefined
     if (view === '2d') this.view.setMode('2d', { durationSeconds: 0 })
+    this.sunShadows.subscribe(() => this.invalidateLitShaders())
   }
 
   /**
@@ -571,9 +579,25 @@ export class Earth extends Group<EarthEventMap> {
   }
 
   setAtmosphere(atmosphere: Atmosphere | null): void {
-    if (this.atmosphere !== null) this.remove(this.atmosphere.light)
+    if (this.atmosphere !== null) {
+      this.remove(this.atmosphere.light)
+      this.atmosphere.light.sunShadows = null
+    }
     this.atmosphere = atmosphere
-    if (atmosphere !== null) this.add(atmosphere.light)
+    if (atmosphere !== null) {
+      atmosphere.light.sunShadows = this.sunShadows
+      this.add(atmosphere.light)
+    }
+  }
+
+  /**
+   * Marks the renderer's shaders for a rebuild at the next update: the atmosphere's light reads `sunShadows` when a
+   * material's shader is built, so a shadow registered later must reach the shaders already built. three rebuilds a
+   * shader only when its cache key changes, and the light's own node is not part of it: the renderer's context node is.
+   */
+  protected invalidateLitShaders(): void {
+    this.litShadersStale = true
+    this.requestFrame()
   }
 
   /**
@@ -586,6 +610,11 @@ export class Earth extends Group<EarthEventMap> {
     const delta = deltaSeconds ?? (this.lastUpdateTimestamp === null ? 0 : (now - this.lastUpdateTimestamp) / 1000)
     this.lastUpdateTimestamp = now
     renderer.getSize(this.viewportSize)
+    if (this.litShadersStale) {
+      // Once per change of `sunShadows`: every shader of this renderer rebuilds (a register or removal, not per frame).
+      this.litShadersStale = false
+      if (this.atmosphere !== null) renderer.contextNode.needsUpdate = true
+    }
     this.camera.setCamera(camera)
     this.camera.setViewportSize(this.viewportSize.x, this.viewportSize.y)
     this.lastCamera = camera
@@ -835,6 +864,7 @@ export class Earth extends Group<EarthEventMap> {
       renderPasses: this.renderPasses.inspect(),
       drapedLayers: this.drapedLayers.inspect(),
       terrainShadings: this.terrainShadings.ordered().map(definition => definition.name),
+      sunShadows: this.sunShadows.ordered().map(definition => definition.name),
     }
   }
 

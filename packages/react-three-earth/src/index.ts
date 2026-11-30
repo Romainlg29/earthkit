@@ -27,6 +27,7 @@ export {
   type TerrainShadingInputs,
   type TerrainShadingOutputs,
 } from './plugins/terrainShadings.js'
+export { SunShadowRegistry, type SunShadowDefinition, type SunShadowInputs } from './plugins/sunShadows.js'
 export type * from './plugins/pluginWorker.js'
 export {
   RenderPassRegistry,

@@ -1,0 +1,287 @@
+import { Matrix3, RepeatWrapping, Vector3, type Texture } from 'three'
+import { abs, asin, atan, clamp, exp, float, floor, fract, log, max, min, mix, pow, select, sign, smoothstep, sqrt, tan, texture, uniform, vec2, vec3 } from 'three/tsl'
+import type { Node, UniformNode } from 'three/webgpu'
+
+import { getGreenwichMeanSiderealTime, getMoonPositionECEF, MOON_RADIUS_KILOMETERS } from './ephemeris.js'
+
+/**
+ * The Moon's albedo in the Lommel-Seeliger law (radiance = irradiance × albedo × cos i / (cos i + cos e)), set so that
+ * the full moon has the radiance of its geometric albedo, 0.12: a flat disk without limb darkening, as the real one.
+ */
+const MOON_LOMMEL_SEELIGER_ALBEDO = (2 * 0.12) / Math.PI
+
+/** The Moon's geometric albedo: the full moon's light is the sun's times this times (Moon radius / distance)². */
+const MOON_GEOMETRIC_ALBEDO = 0.12
+/**
+ * How much brighter moonlight is drawn than its physical light (about 2.5 millionths of sunlight at full moon) once the
+ * sun is well below the horizon, as an eye adapted to the dark sees it: the full moon then lights the ground at about 1%
+ * of daylight, dim and clear at a daylight exposure. By day the eye is adapted to the light and the gain is 1.
+ */
+const MOONLIGHT_DARK_ADAPTATION_GAIN = 4e3
+/** The sun's elevation below which the eye is fully adapted to the dark (from 0° at the horizon). */
+const FULL_DARK_ADAPTATION_SUN_ELEVATION_RADIANS = (12 * Math.PI) / 180
+
+/**
+ * Below this share of sunlight (`NightSky.moonlight`) the moonlight is left out, and its lookups skipped: by day, and in
+ * the light of dusk until the sun is about 6° below the horizon. It fades in over the next ×4 so that it never pops on.
+ */
+export const MOONLIGHT_MINIMUM_SHARE = 1e-4
+
+/** Grid cells along each face of the cube the procedural stars are scattered over. */
+const STAR_GRID_CELLS = 256
+/** The angle a cell spans (a face spans 90°). */
+const STAR_CELL_ANGLE_RADIANS = Math.PI / 2 / STAR_GRID_CELLS
+/** Share of the cells that hold a star: about 9 400 stars over the sky, the naked eye's count. */
+const STAR_DENSITY = 0.024
+/** Magnitude of the faintest star drawn, and of the brightest (the count grows by about ×4 per magnitude). */
+const FAINTEST_STAR_MAGNITUDE = 6.5
+const BRIGHTEST_STAR_MAGNITUDE = -1.5
+/** The sun's apparent magnitude: a star's light is the sun's times 10^(-0.4 (m - this)). */
+const SUN_MAGNITUDE = -26.74
+/**
+ * How much brighter the stars are drawn than their physical light, so that they show at a daylight exposure (about
+ * 10): the gain of an eye adapted to the dark, about four orders of magnitude.
+ */
+const STAR_DARK_ADAPTATION_GAIN = 4e4
+/** Width of a star's image, in pixels (standard deviation of a Gaussian). */
+const STAR_WIDTH_PIXELS = 0.6
+
+/** Sky luminance (scaled units) below which stars show fully, and above which they are gone. */
+const STARS_FULLY_VISIBLE_BELOW = 3e-4
+const STARS_HIDDEN_ABOVE = 6e-3
+
+export interface NightSkyOptions {
+  /**
+   * Brightness of the stars: 1 draws them as a dark-adapted eye sees them, 0 hides them. Default: 1. Changeable at run
+   * time through `NightSky.starIntensity`.
+   */
+  starIntensity?: number
+  /**
+   * An equirectangular map of the stars to draw instead of the procedural ones, in celestial coordinates as published
+   * star maps are (NASA's Deep Star Maps, for one): right ascension along the width with 0h at the centre, increasing
+   * to the left; declination along the height, +90° at the top. Linear colour, where 1 is a magnitude 0 star's light
+   * spread over one texel at the equator, at `starIntensity` 1. Read once, when the shaders are built: pass it loaded
+   * (with React, mount `<Atmosphere>` once it is). Its horizontal wrapping is set to repeat. Default: null (procedural
+   * stars).
+   */
+  starMap?: Texture | null
+  /**
+   * Brightness of the moonlight on the sky, the haze and the ground: 1 as a dark-adapted eye sees it, 0 turns it off (and
+   * skips its cost). Default: 1. Changeable at run time through `NightSky.moonlightIntensity`.
+   */
+  moonlightIntensity?: number
+}
+
+/**
+ * The Moon's light at the Earth as a share of the sun's (both at the top of the atmosphere), from its phase angle (between
+ * the sun and the observer, seen from the Moon) and its distance: the Lommel-Seeliger law integrated over the disk, so 1 at
+ * full moon and 0 at new moon. The real Moon is a little brighter near full (the opposition surge) and darker at quarters.
+ */
+export function getMoonlightShare(phaseAngleRadians: number, moonDistanceKilometers: number): number {
+  const half = Math.min(Math.max(phaseAngleRadians, 0), Math.PI) / 2
+  // 1 - sin(α/2) tan(α/2) ln(cot(α/4)): its limits are 1 at α = 0 and 0 at α = π.
+  const phase = half < 1e-6 ? 1 : half > Math.PI / 2 - 1e-6 ? 0 : 1 - Math.sin(half) * Math.tan(half) * Math.log(1 / Math.tan(half / 2))
+  return MOON_GEOMETRIC_ALBEDO * (MOON_RADIUS_KILOMETERS / moonDistanceKilometers) ** 2 * Math.max(phase, 0)
+}
+
+const toSunScratch = /*#__PURE__*/ new Vector3()
+const observerScratch = /*#__PURE__*/ new Vector3()
+
+/**
+ * Stars and the Moon behind the atmosphere. The Moon is placed by a low-precision ephemeris (about 0.3°), seen from the
+ * camera (so its parallax, up to 1°, is right), lit by the sun with its phase, at its physical brightness (Lommel-Seeliger
+ * reflection, so the full moon is a flat disk): about half the daytime sky's at full moon, so it shows faintly by day and clearly at night. Stars are drawn far brighter than
+ * their physical light, as a dark-adapted eye sees them, and fade out as the sky behind them brightens.
+ *
+ * Call `update` with the date (Atmosphere.update does).
+ */
+export class NightSky {
+  /** The Moon's position relative to the Earth's centre, ECEF, in kilometres. */
+  readonly moonPosition: UniformNode<'vec3', Vector3> = uniform(new Vector3(0, 384_400, 0))
+  /** Rotation from ECEF to the inertial frame of date, where the stars are fixed. */
+  readonly celestialRotation: UniformNode<'mat3', Matrix3> = uniform(new Matrix3())
+  readonly starIntensity: UniformNode<'float', number>
+  /** Unit vector from the Earth's centre towards the Moon, ECEF: the direction its light comes from. */
+  readonly moonDirection: UniformNode<'vec3', Vector3> = uniform(new Vector3(0, 1, 0))
+  /** The moonlight's brightness setting (see `NightSkyOptions.moonlightIntensity`). */
+  readonly moonlightIntensity: UniformNode<'float', number>
+  /**
+   * Moonlight as a share of sunlight, as drawn: its physical share (phase and distance) times the eye's dark adaptation
+   * and `moonlightIntensity`, refreshed before each render from `update` and `updateAdaptation`. Read-only.
+   */
+  readonly moonlight: UniformNode<'float', number> = uniform(0).onRenderUpdate(() => this.drawnMoonlightShare)
+  /** The physical share (see `getMoonlightShare`), as of the last `update`. */
+  protected moonlightShare = 0
+  /** The eye's gain for the moonlight, as of the last `updateAdaptation`. */
+  protected moonlightAdaptation = 1
+  readonly starMap: Texture | null
+  /** Radiance of the star map's 1, from its texel size: follows the image, so that a map loaded later is scaled right. */
+  protected readonly starMapScale: UniformNode<'float', number>
+
+  constructor({ starIntensity = 1, starMap = null, moonlightIntensity = 1 }: NightSkyOptions = {}) {
+    this.starIntensity = uniform(starIntensity)
+    this.moonlightIntensity = uniform(moonlightIntensity)
+    this.starMap = starMap
+    if (starMap !== null) {
+      starMap.wrapS = RepeatWrapping
+      starMap.needsUpdate = true
+    }
+    this.starMapScale = uniform(0).onRenderUpdate(() => {
+      const image = this.starMap?.image as { width?: number; height?: number } | null | undefined
+      if (!image?.width || !image.height) return 0
+      const texelSolidAngle = (2 * Math.PI * Math.PI) / (image.width * image.height)
+      return (Math.pow(10, 0.4 * SUN_MAGNITUDE) * STAR_DARK_ADAPTATION_GAIN) / texelSolidAngle
+    })
+  }
+
+  /**
+   * Places the Moon and turns the stars for a date, with the sun's direction (ECEF) for the Moon's phase. Cheap.
+   */
+  update(date: Date, sunDirection?: Vector3): void {
+    const moon = getMoonPositionECEF(date, this.moonPosition.value)
+    const distance = moon.length()
+    this.moonDirection.value.copy(moon).divideScalar(distance)
+    if (sunDirection !== undefined) {
+      // The phase angle, seen from the Moon: between the sun (as far as parallel rays) and the Earth's centre.
+      toSunScratch.copy(sunDirection)
+      this.moonlightShare = getMoonlightShare(Math.acos(Math.min(Math.max(-toSunScratch.dot(this.moonDirection.value), -1), 1)), distance)
+    }
+    const angle = getGreenwichMeanSiderealTime(date)
+    const cosine = Math.cos(angle)
+    const sine = Math.sin(angle)
+    // The inverse of rotateECIToECEF: a rotation by +GMST about the pole.
+    this.celestialRotation.value.set(cosine, -sine, 0, sine, cosine, 0, 0, 0, 1)
+  }
+
+  /** Moonlight as a share of sunlight, as drawn now: what `moonlight` takes before the next render. */
+  get drawnMoonlightShare(): number {
+    const share = this.moonlightShare * this.moonlightAdaptation * Math.max(this.moonlightIntensity.value, 0)
+    const fade = Math.min(Math.max((share - MOONLIGHT_MINIMUM_SHARE) / (3 * MOONLIGHT_MINIMUM_SHARE), 0), 1)
+    return share * fade * fade * (3 - 2 * fade)
+  }
+
+  /**
+   * Adapts the eye to the observer's light: the moonlight's gain rises from 1 with the sun at the horizon to its full dark
+   * adaptation with the sun 12° below. Cheap; Atmosphere.update calls it with the camera's position.
+   *
+   * @param observerPositionMeters ECEF position of the observer (the camera).
+   * @param sunDirection Unit vector towards the sun, ECEF.
+   */
+  updateAdaptation(observerPositionMeters: Vector3, sunDirection: Vector3): void {
+    const length = observerPositionMeters.length()
+    const up = length > 0 ? observerScratch.copy(observerPositionMeters).divideScalar(length) : observerScratch.set(0, 0, 1)
+    const sunElevationSine = up.dot(sunDirection)
+    const darkness = Math.min(Math.max(-sunElevationSine / Math.sin(FULL_DARK_ADAPTATION_SUN_ELEVATION_RADIANS), 0), 1)
+    const smooth = darkness * darkness * (3 - 2 * darkness)
+    this.moonlightAdaptation = MOONLIGHT_DARK_ADAPTATION_GAIN ** smooth
+  }
+
+  /**
+   * The Moon's radiance along a view ray (scaled luminance, before the atmosphere), 0 off its disk, and how much of the
+   * pixel its disk covers (it hides the sun and the stars behind it).
+   *
+   * @param cameraPositionKilometers The camera's ECEF position in kilometres.
+   * @param worldDirection Unit view direction, ECEF axes.
+   * @param sunDirection Unit vector towards the sun, ECEF.
+   * @param sunIrradiance The sun's irradiance above the atmosphere, in scaled luminance units.
+   * @param pixelAngleRadians The angle a pixel covers, for a one-pixel soft edge.
+   */
+  getMoonRadiance(
+    cameraPositionKilometers: Node<'vec3'>,
+    worldDirection: Node<'vec3'>,
+    sunDirection: Node<'vec3'>,
+    sunIrradiance: Node<'vec3'>,
+    pixelAngleRadians: Node<'float'>,
+  ): { radiance: Node<'vec3'>; coverage: Node<'float'> } {
+    const toMoon = this.moonPosition.sub(cameraPositionKilometers).toConst()
+    const distance = toMoon.length().toConst()
+    const moonDirection = toMoon.div(distance).toConst()
+    const angularRadius = asin(float(MOON_RADIUS_KILOMETERS).div(distance)).toConst()
+    // Angle from the disk's centre, from the cross product's length (precise at the tiny angles involved).
+    const offAxis = worldDirection.cross(moonDirection).length().toConst()
+    const along = worldDirection.dot(moonDirection).toConst()
+    const angle = atan(offAxis, along)
+    const coverage = float(1).sub(smoothstep(angularRadius.sub(pixelAngleRadians.mul(0.5)), angularRadius.add(pixelAngleRadians.mul(0.5)), angle)).toConst()
+    // Where the ray meets the Moon's sphere, in units of its radius: the surface normal there, lit by the sun.
+    const sine = clamp(offAxis.div(max(float(MOON_RADIUS_KILOMETERS).div(distance), 1e-9)), 0, 1)
+    const towardsCamera = moonDirection.negate()
+    const sideways = worldDirection.sub(moonDirection.mul(along)).toConst()
+    const sidewaysUnit = sideways.div(max(sideways.length(), 1e-12))
+    const normal = towardsCamera.mul(sqrt(float(1).sub(sine.mul(sine)))).add(sidewaysUnit.mul(sine))
+    const incidence = max(normal.dot(sunDirection), 0)
+    const emergence = max(normal.dot(towardsCamera), 1e-3)
+    const reflectance = incidence.div(incidence.add(emergence)).mul(MOON_LOMMEL_SEELIGER_ALBEDO)
+    return { radiance: sunIrradiance.mul(reflectance.mul(coverage)), coverage }
+  }
+
+  /**
+   * The stars' radiance along a view ray (scaled luminance, before the atmosphere), faded out against a bright sky.
+   *
+   * @param worldDirection Unit view direction, ECEF axes.
+   * @param sunIrradiance The sun's irradiance above the atmosphere, in scaled luminance units.
+   * @param skyLuminance The sky's luminance in front of the stars (scaled units).
+   * @param pixelAngleRadians The angle a pixel covers: stars are drawn about a pixel wide.
+   */
+  getStarRadiance(worldDirection: Node<'vec3'>, sunIrradiance: Node<'vec3'>, skyLuminance: Node<'float'>, pixelAngleRadians: Node<'float'>): Node<'vec3'> {
+    const celestial = this.celestialRotation.mul(worldDirection).toConst()
+    const visibility = float(1).sub(smoothstep(STARS_FULLY_VISIBLE_BELOW, STARS_HIDDEN_ABOVE, skyLuminance))
+    const stars = this.starMap === null ? this.proceduralStars(celestial, sunIrradiance, pixelAngleRadians) : this.mappedStars(celestial, sunIrradiance)
+    return stars.mul(visibility).mul(this.starIntensity)
+  }
+
+  /**
+   * One star at most per cell of an equi-angular cube's faces (cells of nearly equal solid angle, so the cube does not
+   * show in the stars' density), jittered inside the cell, with magnitudes spread as the real sky's.
+   */
+  protected proceduralStars(celestial: Node<'vec3'>, sunIrradiance: Node<'vec3'>, pixelAngleRadians: Node<'float'>): Node<'vec3'> {
+    const absolute = abs(celestial).toConst()
+    const onX = absolute.x.greaterThanEqual(absolute.y).and(absolute.x.greaterThanEqual(absolute.z)).toConst()
+    const onY = onX.not().and(absolute.y.greaterThanEqual(absolute.z)).toConst()
+    const major = select(onX, absolute.x, select(onY, absolute.y, absolute.z)).toConst()
+    const majorSign = sign(select(onX, celestial.x, select(onY, celestial.y, celestial.z))).toConst()
+    const faceCoordinates = select(onX, celestial.yz, select(onY, celestial.xz, celestial.xy)).div(major)
+    const face = select(onX, float(0), select(onY, float(2), float(4))).add(select(majorSign.greaterThan(0), float(0), float(1)))
+    // Equi-angular: equal steps of the angle across the face, not of its tangent.
+    const warped = atan(faceCoordinates.x, float(1)).mul(4 / Math.PI)
+    const warpedY = atan(faceCoordinates.y, float(1)).mul(4 / Math.PI)
+    const grid = vec2(warped, warpedY).mul(0.5).add(0.5).mul(STAR_GRID_CELLS).toConst()
+    const cell = floor(grid).toConst()
+    const seed = vec3(cell, face).toConst()
+    const exists = hash(seed, 0).lessThan(STAR_DENSITY)
+    // Kept in the cell's middle half, so that a star never straddles a cell edge.
+    const centre = cell.add(vec2(hash(seed, 1), hash(seed, 2)).mul(0.5).add(0.25))
+    const centreOnFace = tan(centre.div(STAR_GRID_CELLS).mul(2).sub(1).mul(Math.PI / 4)).toConst()
+    const star = select(
+      onX,
+      vec3(majorSign, centreOnFace.x, centreOnFace.y),
+      select(onY, vec3(centreOnFace.x, majorSign, centreOnFace.y), vec3(centreOnFace.x, centreOnFace.y, majorSign)),
+    ).normalize()
+    // The angle from the cross product's length: precise at the small angles involved.
+    const angle = celestial.cross(star).length()
+    // Magnitude from the cumulative count N(< m) ∝ 10^(0.6 m).
+    const starMagnitude = max(float(FAINTEST_STAR_MAGNITUDE).add(log(max(hash(seed, 3), 1e-6)).mul(1 / (0.6 * Math.LN10))), BRIGHTEST_STAR_MAGNITUDE)
+    const irradiance = pow(float(10), starMagnitude.sub(SUN_MAGNITUDE).mul(-0.4)).mul(STAR_DARK_ADAPTATION_GAIN)
+    // About a pixel wide, but never wider than an eighth of a cell, so that the cell's edge never clips the image.
+    const width = min(pixelAngleRadians.mul(STAR_WIDTH_PIXELS), STAR_CELL_ANGLE_RADIANS / 8).toConst()
+    const profile = exp(angle.mul(angle).div(width.mul(width).mul(-2))).div(width.mul(width).mul(2 * Math.PI))
+    // From blue-white to orange, the spread of the brighter stars' colours.
+    const tint = mix(vec3(0.75, 0.85, 1.15), vec3(1.15, 0.9, 0.65), hash(seed, 4))
+    return select(exists, sunIrradiance.mul(tint).mul(irradiance.mul(profile)), vec3(0))
+  }
+
+  protected mappedStars(celestial: Node<'vec3'>, sunIrradiance: Node<'vec3'>): Node<'vec3'> {
+    const rightAscension = atan(celestial.y, celestial.x)
+    const declination = asin(clamp(celestial.z, -1, 1))
+    // 0h at the centre, right ascension increasing to the left: the sky seen from inside, as published star maps are.
+    const coordinates = vec2(fract(float(0.5).sub(rightAscension.div(2 * Math.PI))), declination.div(Math.PI).add(0.5))
+    const value = texture(this.starMap!, coordinates).level(float(0)).rgb
+    return sunIrradiance.mul(value).mul(this.starMapScale)
+  }
+}
+
+/** A hash of a cell and a channel to [0, 1) (Dave Hoskins' hash without sine, 2014). */
+function hash(cell: Node<'vec3'>, channel: number): Node<'float'> {
+  const point = fract(cell.add(channel * 17.13).mul(vec3(0.1031, 0.103, 0.0973))).toConst()
+  const mixed = point.add(point.dot(point.yzx.add(33.33)))
+  return fract(mixed.x.add(mixed.y).mul(mixed.z))
+}
