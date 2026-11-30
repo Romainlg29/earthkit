@@ -65,7 +65,8 @@
     "@react-three/fiber": "10.0.0-alpha.6",
     "@types/react-dom": "^19.3.0",
     "@earthkit/clouds": "workspace:*",
-    "@earthkit/water": "workspace:*"
+    "@earthkit/water": "workspace:*",
+    "react-dom": "~19.3.1"
   },
   "peerDependencies": {
     "react": ">=19.0 <19.4",

@@ -206,7 +206,7 @@ export function atmosphereKeyForWeather(state: WeatherState): string {
  * ```
  */
 export class Weather {
-  protected settingsValue: WeatherSettings = {}
+  protected settingsValue: WeatherSettings
   protected stateValue: WeatherState
   protected readonly clouds = new Set<WeatherTarget<Partial<WeatherCloudSettings>>>()
   protected readonly waters = new Map<WeatherTarget<Partial<WeatherWaterSettings>>, WeatherWaterOptions>()

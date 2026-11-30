@@ -11,7 +11,7 @@ agree:
 It installs nothing and draws nothing: a thin layer over the other packages' public settings.
 
 ```sh
-pnpm add @earthkit/weather @earthkit/globe three@0.187.0
+pnpm add @earthkit/weather @earthkit/clouds @earthkit/water @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

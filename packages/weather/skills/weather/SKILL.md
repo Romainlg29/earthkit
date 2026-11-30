@@ -92,7 +92,7 @@ The presets (`WEATHER_PRESETS`):
 | `fair` | 0.35 | 5 m/s | 40 km, `continentalAverage` | scattered cumulus, 1.5 km up, 1.5 km deep |
 | `hazy` | 0.1 | 2 m/s | 10 km, `continentalAverage` | few, 2.5 km up, 0.6 km deep |
 | `overcast` | 0.9 | 8 m/s | 20 km, `continentalAverage` | a low deck, 1 km up, 1 km deep |
-| `storm` | 0.95 | 20 m/s | 6 km, `maritimeClean` | towering and dark, 0.8 km up, 6 km deep |
+| `storm` | 0.95 | 20 m/s | 6 km, `maritimeClean` (spray-laden: the sea fades into it within a few km) | towering and dark, 0.8 km up, 6 km deep |
 
 The clouds ride the wind at their height, `CLOUD_WIND_FACTOR` (2) times the wind 10 m up. `@earthkit/clouds` drifts
 east or west only, so a north or south wind leaves them still while the waves run with it.
@@ -121,6 +121,7 @@ function useWeatherPanel() {
       value={visibilityDraft}
       onChange={event => setVisibilityDraft(Number(event.target.value))}
       onPointerUp={() => setSettings({ ...settings, visibilityMeters: visibilityDraft })}
+      onKeyUp={() => setSettings({ ...settings, visibilityMeters: visibilityDraft })}
     />
   )
   return { weather, visibilityInput, setSettings }
@@ -150,10 +151,14 @@ import { Clouds } from '@earthkit/clouds'
 import { Atmosphere, Earth } from '@earthkit/globe'
 import { Water } from '@earthkit/water'
 import { Weather } from '@earthkit/weather'
+import type { WebGPURenderer } from 'three/webgpu'
+
+declare const renderer: WebGPURenderer
 
 const weather = new Weather({ preset: 'overcast' })
 const earth = new Earth()
-const atmosphere = new Atmosphere({ parameters: weather.createAtmosphereParameters() })
+let atmosphere = new Atmosphere({ parameters: weather.createAtmosphereParameters() })
+let uninstallAtmosphere = atmosphere.install(renderer)
 earth.setAtmosphere(atmosphere)
 const clouds = new Clouds()
 const water = new Water({ preset: 'open-ocean' })
@@ -165,7 +170,13 @@ weather.driveWater(water)
 const before = weather.atmosphereKey
 weather.setSettings({ ...weather.settings, windSpeedMetersPerSecond: 14 }) // the clouds and the sea follow
 if (weather.atmosphereKey !== before) {
-  // the haze changed: make a new Atmosphere with weather.createAtmosphereParameters()
+  // The haze changed: swap in a new atmosphere with the new parameters.
+  earth.setAtmosphere(null)
+  uninstallAtmosphere()
+  atmosphere.dispose()
+  atmosphere = new Atmosphere({ parameters: weather.createAtmosphereParameters() })
+  uninstallAtmosphere = atmosphere.install(renderer)
+  earth.setAtmosphere(atmosphere)
 }
 stopClouds()
 ```
@@ -177,7 +188,14 @@ The pure functions do the same without holding anything: `resolveWeatherState`, 
 
 Map a forecast onto the settings; the library makes no request. Cloud cover in oktas is `oktas / 8`; visibility and wind
 at 10 m are what weather APIs report. For cover that varies over the globe, give the clouds a coverage map
-(`<CloudCoverageSource>`): the weather's `cloudCover` then no longer sets the clouds' coverage, only their density.
+(`<CloudCoverageSource>`). With a map, the clouds' `coverage` shifts the map's cover (0.5 shows it as it is), so put
+`coverage={0.5}` after the spread, or the weather's 0.9 of `overcast` clouds over nearly the whole map:
+
+```tsx no-check
+<Clouds {...weather.clouds} coverage={0.5}>
+  <CloudCoverageSource url={coverageUrl} />
+</Clouds>
+```
 
 ## Common Mistakes
 
