@@ -1,0 +1,22 @@
+import { defineConfig } from 'tsdown'
+
+/** Points `createScatterWorker` at the bundled worker instead of its TypeScript source. */
+const workerUrl = {
+  name: 'earthkit-scatter:worker-url',
+  transform(code: string, id: string) {
+    if (id.endsWith('Scatter.ts')) return code.replace("new URL('./scatterWorker.ts', import.meta.url)", "new URL('./scatter-worker.js', import.meta.url)")
+    return null
+  },
+}
+
+export default defineConfig({
+  entry: { index: 'src/index.ts', react: 'src/react/index.tsx', 'scatter-worker': 'src/scatterWorker.ts' },
+  format: 'esm',
+  platform: 'browser',
+  dts: true,
+  clean: true,
+  external: [/^@earthkit\/globe(\/.*)?$/, /^three(\/.*)?$/, 'react'],
+  plugins: [workerUrl],
+  // Not minified, so the published code reads as it is
+  sourcemap: false,
+})
