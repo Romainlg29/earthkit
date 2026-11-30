@@ -52,6 +52,11 @@ export interface AtmosphereOptions {
    * Default: none.
    */
   heightFog?: HeightFogOptions
+  /**
+   * Light shafts: the sun shadows (clouds) shadow the haze, for every pass this atmosphere builds without saying
+   * otherwise (see `AerialPerspectiveOptions.lightShafts`). Read when the passes are built. Default: false.
+   */
+  lightShafts?: boolean
 }
 
 let sharedCache: AtmosphereTextureCache | null = null
@@ -69,6 +74,12 @@ export interface AerialPerspectiveOptions {
    * `aerialPerspectiveVolume` (false unless set).
    */
   volume?: boolean
+  /**
+   * Whether the sun shadows (`earth.sunShadows`: the clouds of @earthkit/clouds) shadow the haze too: light shafts under
+   * broken clouds, converging on the sun, and darker haze under an overcast. Twelve shadow reads per pixel, so off by
+   * default. Default: the atmosphere's `lightShafts` (false unless set).
+   */
+  lightShafts?: boolean
 }
 
 /**
@@ -118,11 +129,14 @@ export class Atmosphere {
 
   /** The default of `AerialPerspectiveOptions.volume` (see `AtmosphereOptions.aerialPerspectiveVolume`). */
   aerialPerspectiveVolume: boolean
+  /** The default of `AerialPerspectiveOptions.lightShafts` (see `AtmosphereOptions.lightShafts`). */
+  lightShafts: boolean
 
   protected generation: AbortController | null = null
 
-  constructor({ parameters = new AtmosphereParameters(), cache = true, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog }: AtmosphereOptions = {}) {
+  constructor({ parameters = new AtmosphereParameters(), cache = true, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog, lightShafts = false }: AtmosphereOptions = {}) {
     this.aerialPerspectiveVolume = aerialPerspectiveVolume
+    this.lightShafts = lightShafts
     this.context = new AtmosphereContext(parameters, { nightSky: new NightSky({ ...stars, moonlightIntensity }), heightFog: new HeightFog(heightFog) })
     if (generationBudgetMillisecondsPerFrame !== undefined && generationBudgetMillisecondsPerFrame > 0) {
       this.context.textures.budgetMillisecondsPerFrame = generationBudgetMillisecondsPerFrame
@@ -270,8 +284,13 @@ export class Atmosphere {
    * renderer's own camera is the full-screen quad's, which would point every sky ray the wrong way.
    */
   createAerialPerspective(colorNode: Node, depthNode: Node, camera: Camera, options: AerialPerspectiveOptions = {}): Node {
-    const { volume = this.aerialPerspectiveVolume, ...rest } = options
-    return new AerialPerspectiveNode(this.context, colorNode as Node<'vec4'>, depthNode as Node<'vec4'>, camera, { ...rest, volume })
+    const { volume = this.aerialPerspectiveVolume, lightShafts = this.lightShafts, ...rest } = options
+    return new AerialPerspectiveNode(this.context, colorNode as Node<'vec4'>, depthNode as Node<'vec4'>, camera, {
+      ...rest,
+      volume,
+      lightShafts,
+      sunShadows: () => this.light.sunShadows,
+    })
   }
 
   /**

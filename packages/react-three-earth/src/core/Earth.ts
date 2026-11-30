@@ -588,6 +588,8 @@ export class Earth extends Group<EarthEventMap> {
       atmosphere.light.sunShadows = this.sunShadows
       this.add(atmosphere.light)
     }
+    // An aerial perspective with light shafts reads the shadows from the light: rebuild one built before.
+    if (atmosphere?.lightShafts === true) this.invalidateLitShaders()
   }
 
   /**
