@@ -191,8 +191,15 @@ export class AerialPerspectiveNode extends Node {
         const nightSky = this.context.nightSky
         const moon = nightSky.getMoonRadiance(cameraNodes.positionKilometers, celestialDirection, this.context.sunDirection, sunIrradiance, pixelAngle)
         const stars = nightSky.getStarRadiance(celestialDirection, sunIrradiance, relativeLuminance(skyRadiance), pixelAngle)
+        // The airglow, the upper air's own faint light: a floor under the stars, brighter towards the horizon.
+        const airglow = nightSky.getAirglowRadiance(cameraPosition, viewDirectionModel, model.bottomRadiusKilometers, sunIrradiance)
         const besideMoon = float(1).sub(moon.coverage)
-        const behind = this.fogged(skyRadiance.add(sun.mul(besideMoon)).add(moon.radiance.add(stars.mul(besideMoon)).mul(sky.transmittance).mul(openSky)), cameraNodes, worldDirection, float(BACKGROUND_FOG_DISTANCE_KILOMETERS))
+        const behind = this.fogged(
+          skyRadiance.add(sun.mul(besideMoon)).add(moon.radiance.add(stars.add(airglow).mul(besideMoon)).mul(sky.transmittance).mul(openSky)),
+          cameraNodes,
+          worldDirection,
+          float(BACKGROUND_FOG_DISTANCE_KILOMETERS),
+        )
         // Geometry that writes no depth (transparent faces, screen labels) leaves premultiplied colour over the
         // cleared background (alpha 0), with its coverage in alpha: it goes over the sky, not under it. So do the
         // multisampled edges of opaque geometry, such as the planet's limb: hazed as far away as the nearest

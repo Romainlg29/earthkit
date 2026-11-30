@@ -46,6 +46,28 @@ const STAR_DARK_ADAPTATION_GAIN = 4e4
 /** Width of a star's image, in pixels (standard deviation of a Gaussian). */
 const STAR_WIDTH_PIXELS = 0.6
 
+/**
+ * The airglow's surface brightness at the zenith seen from the ground, V magnitudes per square arcsecond: the night sky's
+ * own light (oxygen at 557.7 nm, sodium, hydroxyl), the bulk of a moonless dark site's 21.9 to 22 (Leinert et al. 1998,
+ * Benn & Ellison 1998). It varies by about ±0.5 with the solar cycle and through the night.
+ */
+const AIRGLOW_ZENITH_MAGNITUDE_PER_SQUARE_ARCSECOND = 22.3
+/** Square arcseconds in a steradian. */
+const SQUARE_ARCSECONDS_PER_STERADIAN = (180 / Math.PI) ** 2 * 3600 ** 2
+/**
+ * The airglow's zenith radiance as a share of the sun's irradiance above the atmosphere (per steradian), drawn with the
+ * stars' dark-adapted gain so the two keep their real ratio.
+ */
+const AIRGLOW_ZENITH_SHARE = 10 ** (-0.4 * (AIRGLOW_ZENITH_MAGNITUDE_PER_SQUARE_ARCSECOND - SUN_MAGNITUDE)) * SQUARE_ARCSECONDS_PER_STERADIAN * STAR_DARK_ADAPTATION_GAIN
+/** The emitting layer, kilometres above the ground: centred at 95 km (the 557.7 nm green line), 10 km thick. */
+const AIRGLOW_ALTITUDE_KILOMETERS = 95
+const AIRGLOW_THICKNESS_KILOMETERS = 10
+/**
+ * The airglow's colour, linear sRGB of luminance 1: the 557.7 nm green line with sodium's yellow and hydroxyl's red, as
+ * long exposures show it (to the dark-adapted eye it is grey, but the stars here keep their colours too).
+ */
+const AIRGLOW_COLOR = [0.8 / 0.9358, 1 / 0.9358, 0.7 / 0.9358] as const
+
 /** Sky luminance (scaled units) below which stars show fully, and above which they are gone. */
 const STARS_FULLY_VISIBLE_BELOW = 3e-4
 const STARS_HIDDEN_ABOVE = 6e-3
@@ -66,6 +88,12 @@ export interface NightSkyOptions {
    */
   starMap?: Texture | null
   /**
+   * Brightness of the airglow, the faint light the upper air gives off at night: 1 (the default) as a dark-adapted eye sees
+   * it next to the stars, a dim floor that brightens towards the horizon and, from orbit, a thin band along the limb. 0
+   * turns it off. Changeable at run time through `NightSky.airglowIntensity`.
+   */
+  airglowIntensity?: number
+  /**
    * Brightness of the moonlight on the sky, the haze and the ground: 1 as a dark-adapted eye sees it, 0 turns it off (and
    * skips its cost). Default: 1. Changeable at run time through `NightSky.moonlightIntensity`.
    */
@@ -82,6 +110,32 @@ export function getMoonlightShare(phaseAngleRadians: number, moonDistanceKilomet
   // 1 - sin(α/2) tan(α/2) ln(cot(α/4)): its limits are 1 at α = 0 and 0 at α = π.
   const phase = half < 1e-6 ? 1 : half > Math.PI / 2 - 1e-6 ? 0 : 1 - Math.sin(half) * Math.tan(half) * Math.log(1 / Math.tan(half / 2))
   return MOON_GEOMETRIC_ALBEDO * (MOON_RADIUS_KILOMETERS / moonDistanceKilometers) ** 2 * Math.max(phase, 0)
+}
+
+/**
+ * The length of a ray inside the airglow's emitting shell, kilometres, on the CPU (`NightSky.getAirglowRadiance` takes
+ * the same in shaders): 10 km straight up from the ground, about 60 km towards the horizon, and up to about 700 km
+ * grazing the shell from orbit. The part behind the planet is left out.
+ *
+ * @param position The camera, kilometres from the planet's centre.
+ * @param direction Unit view direction.
+ * @param bottomRadiusKilometers The planet's radius.
+ */
+export function getAirglowPathKilometers(position: Vector3, direction: Vector3, bottomRadiusKilometers: number): number {
+  const along = position.dot(direction)
+  const squaredRadius = position.lengthSq()
+  const closest = squaredRadius - along * along
+  const meets = (radius: number): boolean => closest < radius * radius
+  const chord = (radius: number): number => Math.sqrt(Math.max(radius * radius - closest, 0))
+  const exit = (radius: number): number => (meets(radius) ? Math.max(-along + chord(radius), 0) : 0)
+  const entry = (radius: number): number => (meets(radius) ? Math.max(-along - chord(radius), 0) : 0)
+  const bottom = bottomRadiusKilometers
+  const end = meets(bottom) && along < 0 && squaredRadius > bottom * bottom ? entry(bottom) : 1e9
+  const inner = bottom + AIRGLOW_ALTITUDE_KILOMETERS - AIRGLOW_THICKNESS_KILOMETERS / 2
+  const outer = bottom + AIRGLOW_ALTITUDE_KILOMETERS + AIRGLOW_THICKNESS_KILOMETERS / 2
+  const inOuter = Math.max(Math.min(exit(outer), end) - entry(outer), 0)
+  const inInner = Math.max(Math.min(exit(inner), end) - Math.min(entry(inner), end), 0)
+  return Math.max(inOuter - inInner, 0)
 }
 
 const toSunScratch = /*#__PURE__*/ new Vector3()
@@ -101,6 +155,8 @@ export class NightSky {
   /** Rotation from ECEF to the inertial frame of date, where the stars are fixed. */
   readonly celestialRotation: UniformNode<'mat3', Matrix3> = uniform(new Matrix3())
   readonly starIntensity: UniformNode<'float', number>
+  /** The airglow's brightness setting (see `NightSkyOptions.airglowIntensity`). */
+  readonly airglowIntensity: UniformNode<'float', number>
   /** Unit vector from the Earth's centre towards the Moon, ECEF: the direction its light comes from. */
   readonly moonDirection: UniformNode<'vec3', Vector3> = uniform(new Vector3(0, 1, 0))
   /** The moonlight's brightness setting (see `NightSkyOptions.moonlightIntensity`). */
@@ -118,8 +174,9 @@ export class NightSky {
   /** Radiance of the star map's 1, from its texel size: follows the image, so that a map loaded later is scaled right. */
   protected readonly starMapScale: UniformNode<'float', number>
 
-  constructor({ starIntensity = 1, starMap = null, moonlightIntensity = 1 }: NightSkyOptions = {}) {
+  constructor({ starIntensity = 1, starMap = null, moonlightIntensity = 1, airglowIntensity = 1 }: NightSkyOptions = {}) {
     this.starIntensity = uniform(starIntensity)
+    this.airglowIntensity = uniform(airglowIntensity)
     this.moonlightIntensity = uniform(moonlightIntensity)
     this.starMap = starMap
     if (starMap !== null) {
@@ -227,6 +284,41 @@ export class NightSky {
     const visibility = float(1).sub(smoothstep(STARS_FULLY_VISIBLE_BELOW, STARS_HIDDEN_ABOVE, skyLuminance))
     const stars = this.starMap === null ? this.proceduralStars(celestial, sunIrradiance, pixelAngleRadians) : this.mappedStars(celestial, sunIrradiance)
     return stars.mul(visibility).mul(this.starIntensity)
+  }
+
+  /**
+   * The airglow's radiance along a view ray (scaled luminance, before the air below it dims it): its zenith brightness
+   * times the length of the ray inside the emitting shell over the shell's thickness, so it brightens towards the
+   * horizon (the van Rhijn effect, about ×6) and, seen from above the layer, glows as a thin band along the limb. The
+   * part of the shell behind the planet is left out.
+   *
+   * @param position The camera, in the model's frame (`toAtmosphereFrame`), in kilometres.
+   * @param direction Unit view direction, in the model's frame.
+   * @param bottomRadiusKilometers The planet's radius in the model.
+   * @param sunIrradiance The sun's irradiance above the atmosphere, in scaled luminance units.
+   */
+  getAirglowRadiance(position: Node<'vec3'>, direction: Node<'vec3'>, bottomRadiusKilometers: number, sunIrradiance: Node<'vec3'>): Node<'vec3'> {
+    const along = position.dot(direction).toConst()
+    const squaredRadius = position.dot(position).toConst()
+    // Distance along the ray, from the camera, to where it leaves (`exit`) or enters (`entry`) a sphere; the ray's
+    // closest approach to the centre decides whether it meets it at all.
+    const closest = squaredRadius.sub(along.mul(along)).toConst()
+    const chord = (radius: number): Node<'float'> => sqrt(max(float(radius * radius).sub(closest), 0))
+    const meets = (radius: number): Node<'bool'> => closest.lessThan(radius * radius)
+    const exit = (radius: number): Node<'float'> => select(meets(radius), max(along.negate().add(chord(radius)), 0), float(0))
+    const entry = (radius: number): Node<'float'> => select(meets(radius), max(along.negate().sub(chord(radius)), 0), float(0))
+    // Where the ray ends: on the ground if it meets the planet ahead, else never.
+    const bottom = bottomRadiusKilometers
+    const groundHit = meets(bottom).and(along.lessThan(0)).and(squaredRadius.greaterThan(bottom * bottom))
+    const end = select(groundHit, entry(bottom), float(1e9)).toConst()
+    const inner = bottom + AIRGLOW_ALTITUDE_KILOMETERS - AIRGLOW_THICKNESS_KILOMETERS / 2
+    const outer = bottom + AIRGLOW_ALTITUDE_KILOMETERS + AIRGLOW_THICKNESS_KILOMETERS / 2
+    // Inside the outer sphere and outside the inner one, up to the end: [entry, exit] of the outer, less the inner's.
+    const inOuter = max(min(exit(outer), end).sub(entry(outer)), 0)
+    const inInner = max(min(exit(inner), end).sub(min(entry(inner), end)), 0)
+    const path = max(inOuter.sub(inInner), 0)
+    const sunLuminance = sunIrradiance.dot(vec3(0.2126, 0.7152, 0.0722))
+    return vec3(...AIRGLOW_COLOR).mul(sunLuminance.mul(AIRGLOW_ZENITH_SHARE / AIRGLOW_THICKNESS_KILOMETERS).mul(path).mul(max(this.airglowIntensity, 0)))
   }
 
   /**
