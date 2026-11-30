@@ -10,7 +10,8 @@ the terrain is water, over the imagery and any terrain style:
   as the wind rises, and whitecaps pale a gale;
 - near the camera, waves from a JONSWAP spectrum (wind speed, direction and fetch) with Donelan-Banner spreading and an optional swell, simulated by FFT in compute shaders
   under WebGPU (on the CPU under WebGL2), with foam on the crests that break, drifting downwind and spreading as it
-  fades, over a turquoise glow of bubbles under the surface;
+  fades, over a turquoise glow of bubbles under the surface; where the depth is known, the long waves feel the bottom
+  over the shallows (the TMA spectrum, a swell shoaling) while the short chop runs on, and break at 0.78 of the depth;
 - under WebGPU, a displaced sea mesh around the camera (finest at its feet), seeded (`waveSeed`), and wave probes that
   read its height and normal back, to float a boat (`water.createProbe()`, `useWaveProbe`);
 - on the flat map, the sea takes a map colour.
