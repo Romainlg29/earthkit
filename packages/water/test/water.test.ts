@@ -1,5 +1,5 @@
 import { Earth } from '@earthkit/globe'
-import { Color } from 'three'
+import { Color, Group, Mesh } from 'three'
 import { bool, float, vec3, vec4 } from 'three/tsl'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -124,6 +124,34 @@ describe('Water', () => {
     expect(water.state.windSpeedMetersPerSecond).toBe(12)
     expect(earth.terrainShadings.get('water')).toBe(shading)
     expect(requestFrame).toHaveBeenCalled()
+  })
+
+  it('loads the bathymetry apart from the terrain, never drawn by the frame, and rebuilds it only when its options change', () => {
+    const earth = new Earth()
+    const water = new Water({ bathymetry: { url: 'https://bathymetry.test/{z}/{x}/{y}.png', encoding: 'terrarium', createWorker: null } })
+    const internals = water as unknown as { bathymetry: { object: Group; terrain: { tiles: { dispatchEvent(event: object): void }; exaggeration: number } } | null }
+    const first = internals.bathymetry!
+    expect(first.terrain.exaggeration).toBe(0)
+    earth.addPlugin(water)
+    expect(first.object.parent).not.toBeNull()
+    // Its tiles leave the frame's layer.
+    const tile = new Mesh()
+    first.terrain.tiles.dispatchEvent({ type: 'load-model', scene: tile, tile: {} })
+    expect(tile.layers.isEnabled(0)).toBe(false)
+    expect(water.state.bathymetryUrl).toBe('https://bathymetry.test/{z}/{x}/{y}.png')
+    // The same options keep it; others replace it; null removes it.
+    water.setSettings({ ...water.settings, windSpeedMetersPerSecond: 9 })
+    expect(internals.bathymetry).toBe(first)
+    water.setSettings({ ...water.settings, bathymetry: { url: 'https://other.test/{z}/{x}/{y}.png', createWorker: null } })
+    expect(internals.bathymetry).not.toBe(first)
+    expect(first.object.parent).toBeNull()
+    const second = internals.bathymetry!
+    water.setSettings({ ...water.settings, bathymetry: null })
+    expect(internals.bathymetry).toBeNull()
+    expect(second.object.parent).toBeNull()
+    expect(() => water.setSettings({ bathymetry: { url: 'https://bad.test/tiles.png' } })).toThrow(/needs \{z\}, \{x\} and \{y\}/)
+    expect(water.state.bathymetryUrl).toBeNull()
+    earth.removePlugin(water)
   })
 
   it('shows a fixed colour on the flat map too, unless told otherwise', () => {

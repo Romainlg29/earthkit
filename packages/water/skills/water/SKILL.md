@@ -23,6 +23,7 @@ sources:
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveMesh.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveProbe.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveDepthCache.ts'
+  - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveBathymetry.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/react/index.tsx'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/tiles/terrainWaterMask.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/terrainShadings.ts'
@@ -167,6 +168,22 @@ it runs on the CPU (64 texels a side at high, about 1.5 ms a frame on a desktop;
 
   ```tsx
   <Water preset="calm" seafloorSlope={0.05} seafloorColor="#d8c9a0" />
+  ```
+
+- `bathymetry`: the seafloor's real depth on the wave mesh, from elevation tiles of its own (GEBCO, EMODnet, Terrarium),
+  optional and off by default. It takes a `RasterDemSource`'s options (`url` or `tileJsonUrl`, `encoding`,
+  `maximumZoom`, `seaLevelMeters`, …, not `flattenBelowSeaLevel`): its tiles load only near the camera while the mesh
+  shows, draw nowhere (a 64 MB budget), and give the seafloor's colour, the surf and the waves' breaking their depth
+  where loaded. Where they are not loaded yet, the terrain's depth or the slope from the shore stands in. Use it when
+  the terrain's sea is flat (quantized mesh on the geoid, a DEM with `flattenBelowSeaLevel`) or coarser than the
+  bathymetry. Its depth is measured from the water's own level. Changing its options rebuilds its tiles; the other
+  settings stay uniforms. Not drawn on WebGL2 (no mesh there).
+
+  ```tsx
+  <Water
+    preset="calm"
+    bathymetry={{ url: 'https://tiles.example.com/bathymetry/{z}/{x}/{y}.png', encoding: 'terrarium', maximumZoom: 12 }}
+  />
   ```
 
 ### The sea mesh near the camera

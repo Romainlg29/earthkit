@@ -3,6 +3,7 @@ import { Color, FloatType, HalfFloatType, LinearFilter, Matrix4, OrthographicCam
 import { abs, clamp, float, Fn, If, instancedArray, instanceIndex, int, ivec2, max, min, select, smoothstep, storageTexture, texture, uint, uniform, vec2, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, NoBlending, StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
 
+import type { WaveBathymetry } from './WaveBathymetry.js'
 import type { WaveSurface } from './WaveSurface.js'
 
 /** Texels of the cache across one cell of the mesh's outer ring. */
@@ -32,6 +33,14 @@ export interface WaveGround {
   /** How far the seafloor lies below sea level, metres (0 on land; very deep where unknown); from the terrain's elevation. */
   depthMeters: Node<'float'>
   /** 1 where a tile was drawn into the cache, 0 where it knows nothing. */
+  known: Node<'float'>
+}
+
+/** The seafloor's depth from the bathymetry (`Water.bathymetry`) at a point of the wave plane. */
+export interface WaveSeafloorDepth {
+  /** The seafloor's height over the bathymetry's sea level, metres: negative below it. */
+  elevationMeters: Node<'float'>
+  /** 1 where a bathymetry tile was drawn, 0 where it knows nothing (no bathymetry, a tile not loaded, off the cache). */
   known: Node<'float'>
 }
 
@@ -72,6 +81,13 @@ export class WaveDepthCache {
    * pointing to the land), the signed distance to it (z, metres, negative on land).
    */
   readonly shore: StorageTexture
+  /**
+   * The bathymetry's tiles as drawn from above, which the mesh samples: the elevation over its sea level (x, 0 where
+   * nothing was drawn, so filtering blends it as weighted by `w`), 1 where a tile was drawn (w).
+   */
+  readonly bathymetryTarget: RenderTarget
+  /** 1 once the bathymetry was drawn for the current place, 0 without one. */
+  readonly bathymetryValid = uniform(0)
   readonly texels: number
   /** The cache's centre on the wave plane, metres east and north of the anchor. */
   readonly centre = uniform(new Vector2())
@@ -82,7 +98,10 @@ export class WaveDepthCache {
   protected readonly surface: WaveSurface
   protected readonly camera = new OrthographicCamera()
   protected readonly material = new MeshBasicNodeMaterial()
+  protected readonly bathymetryMaterial = new MeshBasicNodeMaterial()
   protected readonly seaLevel = uniform(0)
+  protected readonly bathymetrySeaLevel = uniform(0)
+  protected readonly seafloorSampler
   /** The terrain's exaggeration: the terrain draws its water's level scaled by it, so the mesh's level is too. */
   protected readonly exaggeration = uniform(1)
   protected readonly sampler
@@ -97,6 +116,8 @@ export class WaveDepthCache {
   protected laidTilesVersion = -1
   protected laidTerrain: Terrain | null = null
   protected laidAtMilliseconds = -Infinity
+  protected laidBathymetryVersion = -1
+  protected laidBathymetry: WaveBathymetry | null = null
 
   constructor(surface: WaveSurface, cellsAcross: number) {
     this.surface = surface
@@ -117,11 +138,18 @@ export class WaveDepthCache {
     this.shore.magFilter = LinearFilter
     this.shore.generateMipmaps = false
     this.shore.name = 'WaveDepthCacheShore'
+    // Half floats: depths to a few metres at most (bathymetry is rarely finer than 100 m), and filterable.
+    this.bathymetryTarget = new RenderTarget(size, size, { type: HalfFloatType, format: RGBAFormat, generateMipmaps: false, depthBuffer: true, minFilter: LinearFilter, magFilter: LinearFilter })
+    this.bathymetryTarget.texture.name = 'WaveDepthCacheBathymetry'
     this.camera.matrixAutoUpdate = false
     this.camera.matrixWorldAutoUpdate = false
     this.material.name = 'WaveDepthCache'
     this.material.blending = NoBlending
     this.material.outputNode = vec4(terrainWaterMask, terrainWaterLevelMeters.mul(this.exaggeration).sub(this.seaLevel), terrainElevationMeters.sub(this.seaLevel), 1)
+    this.bathymetryMaterial.name = 'WaveDepthCacheBathymetry'
+    this.bathymetryMaterial.blending = NoBlending
+    this.bathymetryMaterial.outputNode = vec4(terrainElevationMeters.sub(this.bathymetrySeaLevel), 0, 0, 1)
+    this.seafloorSampler = texture(this.bathymetryTarget.texture)
     this.sampler = texture(this.ground)
     this.shoreSampler = texture(this.shore)
     this.seeds = [instancedArray(size * size, 'uint'), instancedArray(size * size, 'uint')]
@@ -333,20 +361,24 @@ export class WaveDepthCache {
    * Draws the cache again if the mesh moved (`centre`, `halfSizeMeters`, given in plane metres) or the tiles changed.
    * `earth` is the object whose frame is ECEF.
    */
-  update(renderer: WebGPURenderer | undefined, terrain: Terrain | null, earth: Object3D, centre: Vector2, halfSizeMeters: number): void {
+  update(renderer: WebGPURenderer | undefined, terrain: Terrain | null, earth: Object3D, centre: Vector2, halfSizeMeters: number, bathymetry: WaveBathymetry | null = null): void {
     const { surface } = this
-    const key = `${centre.x},${centre.y},${halfSizeMeters},${surface.anchorVersion},${surface.seaLevelMeters}`
+    const key = `${centre.x},${centre.y},${halfSizeMeters},${surface.anchorVersion},${surface.seaLevelMeters},${bathymetry?.seaLevelMeters}`
     const now = performance.now()
-    const moved = key !== this.laidKey || terrain !== this.laidTerrain
-    const tilesChanged = terrain !== null && terrain.visibleTilesVersion !== this.laidTilesVersion && now - this.laidAtMilliseconds >= WAVE_DEPTH_CACHE_REFRESH_SECONDS * 1000
-    if (!moved && !tilesChanged) return
+    const moved = key !== this.laidKey || terrain !== this.laidTerrain || bathymetry !== this.laidBathymetry
+    const settled = now - this.laidAtMilliseconds >= WAVE_DEPTH_CACHE_REFRESH_SECONDS * 1000
+    const tilesChanged = terrain !== null && terrain.visibleTilesVersion !== this.laidTilesVersion && settled
+    const bathymetryChanged = bathymetry !== null && bathymetry.terrain.visibleTilesVersion !== this.laidBathymetryVersion && settled
+    if (!moved && !tilesChanged && !bathymetryChanged) return
     this.laidKey = key
     this.laidTerrain = terrain
+    this.laidBathymetry = bathymetry
     this.laidAtMilliseconds = now
     this.centre.value.copy(centre)
     this.halfSizeMeters.value = halfSizeMeters
     if (renderer === undefined || terrain === null) {
       this.valid.value = 0
+      this.bathymetryValid.value = 0
       return
     }
     this.laidTilesVersion = terrain.visibleTilesVersion
@@ -367,6 +399,36 @@ export class WaveDepthCache {
     const drawn = terrain.renderTiles(renderer, camera, this.target, this.material, CLEAR_COLOR, 0)
     if (drawn) void renderer.compute(this.kernels)
     this.valid.value = drawn ? 1 : 0
+    this.updateBathymetry(renderer, bathymetry)
+  }
+
+  /** Draws the bathymetry's tiles from the cache's camera, as laid by `update`, and reads their depths. */
+  protected updateBathymetry(renderer: WebGPURenderer, bathymetry: WaveBathymetry | null): void {
+    if (bathymetry === null) {
+      this.bathymetryValid.value = 0
+      return
+    }
+    this.laidBathymetryVersion = bathymetry.terrain.visibleTilesVersion
+    this.bathymetrySeaLevel.value = bathymetry.seaLevelMeters
+    // Cleared to nothing drawn, elevation 0: filtered, the elevation blends weighted by whether drawn.
+    const drawn = bathymetry.terrain.renderTiles(renderer, this.camera, this.bathymetryTarget, this.bathymetryMaterial, BATHYMETRY_CLEAR_COLOR, 0)
+    this.bathymetryValid.value = drawn ? 1 : 0
+  }
+
+  /**
+   * The bathymetry's seafloor at a point of the plane, in any shader stage: filtered, so its height and whether it is
+   * known blend across the edge of the tiles loaded.
+   */
+  sampleSeafloor(plane: Node<'vec2'>): WaveSeafloorDepth {
+    const uv = plane.sub(this.centre).div(this.halfSizeMeters.mul(2)).add(0.5)
+    // The target holds the north edge in its first row, where a texture's v is 0 (three flips WebGL's to match).
+    const texel = this.seafloorSampler.sample(vec2(uv.x, uv.y.oneMinus())).level(float(0))
+    const inside = uv.x.greaterThan(0).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1))
+    const known = texel.w.mul(this.bathymetryValid).mul(select(inside, float(1), float(0)))
+    return {
+      elevationMeters: texel.x.div(max(texel.w, 1e-4)) as unknown as Node<'float'>,
+      known: smoothstep(0.5, 1, known) as unknown as Node<'float'>,
+    }
   }
 
   /**
@@ -410,13 +472,16 @@ export class WaveDepthCache {
     for (const buffer of this.shoreBuffers) buffer.value.dispose()
     for (const levels of this.shoreLevels) levels.value.dispose()
     this.target.dispose()
+    this.bathymetryTarget.dispose()
     this.ground.dispose()
     this.shore.dispose()
     this.material.dispose()
+    this.bathymetryMaterial.dispose()
   }
 }
 
 const CLEAR_COLOR = new Color(1, 0, 0)
+const BATHYMETRY_CLEAR_COLOR = new Color(0, 0, 0)
 /** The steps, in texels, of the passes spreading the flat water's level: nearest first, out to 63 texels. */
 const WATER_LEVEL_STEPS = [1, 2, 4, 8, 16, 32]
 /** No flat water in reach. */

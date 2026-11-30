@@ -8,7 +8,7 @@ import {
   type PluginContext,
   type TerrainShadingDefinition,
 } from '@earthkit/globe'
-import { Color, Vector3, type ColorRepresentation } from 'three'
+import { Color, Vector3, type ColorRepresentation, type Object3D } from 'three'
 import { cameraViewMatrix, ceil, dot, exp, exp2, float, floor, Fn, fwidth, hash, If, log2, max, min, mix, normalize, pow, saturate, smoothstep, sqrt, step, uniform, vec3, vec4 } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 
@@ -16,6 +16,7 @@ import { computeWaterOptics, surfaceMeanSquareSlope, surfaceRoughness, whitecapC
 import { peakPeriodSeconds, significantWaveHeight, type SeaStateOptions, type SwellOptions } from './waves/spectrum.js'
 import { SURF_BEACH_SLOPE, SURF_HEIGHT_SHARE, SURF_MAXIMUM_PERIOD_SECONDS, SURF_MINIMUM_PERIOD_SECONDS } from './waves/surf.js'
 import { WATER_INDEX_OF_REFRACTION, WaveMesh, type WaveMeshGround, type WaveMeshShading, type WaveMeshView } from './waves/WaveMesh.js'
+import { WaveBathymetry, type WaterBathymetry } from './waves/WaveBathymetry.js'
 import { WaveBuoyancy, type WaveBuoyancyHull, type WaveBuoyancyOptions } from './waves/WaveBuoyancy.js'
 import { WaveProbe, type WaveProbeOptions } from './waves/WaveProbe.js'
 import { earthCenteredFromGeographic, WaveSurface, type WaveSurfaceNodes } from './waves/WaveSurface.js'
@@ -92,6 +93,15 @@ export interface WaterSettings {
    * shingle one. Default: `SURF_BEACH_SLOPE` (0.03).
    */
   seafloorSlope?: number
+  /**
+   * The seafloor's depth from elevation tiles, near the camera (on the wave mesh): a raster DEM source's options, as for
+   * `RasterDemSource` (`{ url, encoding: 'terrarium' }` for GEBCO or Terrarium tiles, heights in metres over
+   * `seaLevelMeters`). Its tiles load for the camera, apart from the terrain's (`WAVE_BATHYMETRY_MEMORY_BUDGET_BYTES` at
+   * most), and give the depth the waves calm over, the surf shoals over and the seafloor shows through, where they hold
+   * a depth; elsewhere `depthFromElevation` and `seafloorFromShore` stand in. Works over any terrain source, quantized
+   * mesh included. null for none. Default: null.
+   */
+  bathymetry?: WaterBathymetry | null
   /**
    * Seeds the waves' random phases (an integer): the same seed, sea state and wave time (`water.waveSurface.timeSeconds`)
    * draw the same sea on every device at the same quality, and the same long waves (over about 50 m, 100 m at low) at any
@@ -248,6 +258,8 @@ export interface WaterState {
   readonly depthFromElevation: boolean
   readonly seafloorFromShore: boolean
   readonly seafloorSlope: number
+  /** The bathymetry's tiles' URL (or TileJSON URL), or null for none. */
+  readonly bathymetryUrl: string | null
   readonly waveSeed: number
   readonly waveMesh: boolean
   /** The surf's height off the coast, metres (0 without waves), and its period, seconds. */
@@ -287,6 +299,11 @@ export class Water implements EarthPlugin {
   protected settingsValue: WaterSettings
   protected stateValue!: WaterState
   protected earth: Earth | null = null
+  /** The seafloor from elevation tiles (`bathymetry`), or null. */
+  protected bathymetry: WaveBathymetry | null = null
+  protected bathymetryKey = ''
+  protected addObject: ((object: Object3D) => () => void) | null = null
+  protected removeBathymetryObject: (() => void) | null = null
 
   protected readonly albedo = uniform(new Color())
   protected readonly roughness = uniform(0)
@@ -439,6 +456,7 @@ export class Water implements EarthPlugin {
    */
   setSettings(settings: WaterSettings): void {
     const state = resolveState(settings)
+    this.setBathymetry(settings.bathymetry ?? null)
     this.settingsValue = { ...settings }
     this.stateValue = state
 
@@ -478,9 +496,24 @@ export class Water implements EarthPlugin {
     this.earth?.requestFrame()
   }
 
+  /** Builds the bathymetry's terrain for these options, if they changed (throws, stating the fix, on bad ones). */
+  protected setBathymetry(options: WaterBathymetry | null): void {
+    const key = options === null ? '' : JSON.stringify(options)
+    if (key === this.bathymetryKey) return
+    const bathymetry = options === null ? null : new WaveBathymetry(options)
+    this.removeBathymetryObject?.()
+    this.removeBathymetryObject = null
+    this.bathymetry?.dispose()
+    this.bathymetry = bathymetry
+    this.bathymetryKey = key
+    if (bathymetry !== null && this.addObject !== null) this.removeBathymetryObject = this.addObject(bathymetry.object)
+  }
+
   install(context: PluginContext): void {
     const { earth } = context
     this.earth = earth
+    this.addObject = object => context.addObject(object)
+    if (this.bathymetry !== null) this.removeBathymetryObject = context.addObject(this.bathymetry.object)
     context.registerTerrainShading(this.createShading())
     context.addObject(this.waveMesh.mesh)
     // Animates only while waves can show: not on the flat map, not from high above (the frames stop there too).
@@ -492,13 +525,18 @@ export class Water implements EarthPlugin {
       this.wavesAnimated = animating
       this.glitterTime.value = this.waveSurface.timeSeconds % GLITTER_PERIOD_SECONDS
       // The mesh only on the globe: on the way to the flat map the terrain bends away from its plane.
-      this.waveMesh.update(animating && this.stateValue.waveMesh && this.meshAllowed && morph === 0, { renderer, terrain: earth.terrain, earth })
+      const meshWanted = animating && this.stateValue.waveMesh && this.meshAllowed && morph === 0
+      // The bathymetry's tiles load only while the mesh, which alone reads them, may show.
+      if (meshWanted && this.waveMesh.cameraNearSurface && renderer !== undefined) this.bathymetry?.update(camera, renderer)
+      this.waveMesh.update(meshWanted, { renderer, terrain: earth.terrain, earth, bathymetry: this.bathymetry })
       for (const probe of this.probes) probe.update(renderer)
       for (const buoyancy of this.buoyancies) buoyancy.update(deltaSeconds)
       return animating
     })
     context.onDispose(() => {
       if (this.earth === earth) this.earth = null
+      this.addObject = null
+      this.removeBathymetryObject = null
     })
   }
 
@@ -544,6 +582,8 @@ export class Water implements EarthPlugin {
     for (const probe of [...this.probes]) probe.dispose()
     this.waveSurface.dispose()
     this.waveMesh.dispose()
+    this.bathymetry?.dispose()
+    this.bathymetry = null
   }
 
   /** Points the light scattered through the crests at the atmosphere's sun, with its light where the camera is. */
@@ -846,6 +886,7 @@ export function resolveState(settings: WaterSettings): WaterState {
     depthFromElevation: settings.depthFromElevation ?? false,
     seafloorFromShore: settings.seafloorFromShore ?? true,
     seafloorSlope,
+    bathymetryUrl: settings.bathymetry?.url ?? settings.bathymetry?.tileJsonUrl ?? null,
     waveSeed,
     waveMesh: settings.waveMesh ?? true,
     surfHeightMeters: waves ? (settings.surfHeightMeters ?? Math.hypot(windSurfHeight, swellHeight)) : 0,
