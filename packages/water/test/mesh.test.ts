@@ -169,6 +169,16 @@ describe('WaveProbe', () => {
     expect(new WaveSurface().planePosition(point, new Vector2())).toBeNull()
   })
 
+  it('puts the plane\'s origin at sea level under the camera, not at the camera (for the sun shadows)', () => {
+    const surface = laidSurface(800)
+    const origin = surface.planeOrigin(new Vector3())!
+    expect(origin.x).toBeCloseTo(6378137, 3)
+    expect(Math.hypot(origin.y, origin.z)).toBeCloseTo(0, 6)
+    // East and north turned to ECEF: at the equator and the prime meridian, +y and +z.
+    expect(surface.planeDirectionToEarth(new Vector3(1, 0, 0)).toArray().map(value => Math.round(value))).toEqual([0, 1, 0])
+    expect(new WaveSurface().planeOrigin(new Vector3())).toBeNull()
+  })
+
   it('reads the GPU back into heights and normals at each point', async () => {
     const readings = new Float32Array(16)
     // Point 0: 1.5 m up, sloping up eastwards. Point 1: not written yet. Point 2: on land, 12 m up.

@@ -605,6 +605,14 @@ export class WaveSurface {
   }
 
   /**
+   * The plane's origin in ECEF metres (at sea level under its anchor), into `target`. Null before the plane is first
+   * laid. With `planeDirectionToEarth`, it places a point of the plane in ECEF: origin + east·x + north·y + up·z.
+   */
+  planeOrigin(target: Vector3): Vector3 | null {
+    return this.anchorEarthCenteredMeters === null ? null : target.setFromMatrixPosition(this.planeFrame)
+  }
+
+  /**
    * Where a point given in ECEF metres lies on the wave plane: metres east and north of its anchor, into `target`. Null
    * before the plane is first laid (the first `update` below `WAVE_MAXIMUM_CAMERA_HEIGHT_METERS`).
    */
