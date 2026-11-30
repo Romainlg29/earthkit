@@ -45,7 +45,7 @@
   }
 }
 
-.example-card :is(button, summary, input:not([type='search'])):focus-visible {
+.example-card :is(.showcase-files button, summary):focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px oklch(0.556 0 0 / 0.5);
 }
@@ -123,7 +123,6 @@
 }
 
 .example-status {
-  margin: 10px 0 0;
   color: var(--muted-foreground);
   font-size: 12.5px;
 }

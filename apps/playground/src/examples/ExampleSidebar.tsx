@@ -21,7 +21,7 @@ export function useMediaQuery(query: string): boolean {
  * What the sidebar keeps across in-place switches (each example mounts a sidebar of its own): whether it was collapsed,
  * the filter, where the list was scrolled, and whether the link just followed should take the focus back.
  */
-export const sidebarMemory = { collapsed: null as boolean | null, filter: '', scrollTop: 0, refocus: false }
+export const sidebarMemory = { collapsed: null as boolean | null, filter: '', scrollTop: null as number | null, refocus: false }
 
 export interface ExampleSidebarProps {
   title: string
@@ -52,7 +52,7 @@ export function ExampleSidebar({ title, description, panel, footer, collapsed, o
     if (list === null) return
     const active = list.querySelector<HTMLElement>('a[aria-current="page"]')
     // The first time, the open example at the top of the list (its controls below it); after that, where it was.
-    if (sidebarMemory.scrollTop === 0 && active !== null) list.scrollTop = Math.max(0, active.offsetTop - list.offsetTop - 8)
+    if (sidebarMemory.scrollTop === null) list.scrollTop = active === null ? 0 : Math.max(0, active.offsetTop - list.offsetTop - 8)
     else list.scrollTop = sidebarMemory.scrollTop
     if (sidebarMemory.refocus && active !== null) {
       active.focus({ preventScroll: true })

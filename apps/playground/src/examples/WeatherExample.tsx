@@ -83,6 +83,7 @@ export function WeatherExample() {
           />
           <SelectControl
             label="Weather"
+            placeholder="Custom"
             value={settings.preset !== undefined && Object.keys(settings).length === 1 ? settings.preset : ''}
             options={PRESETS.map(preset => ({ value: preset, label: preset }))}
             onValueChange={preset => {
