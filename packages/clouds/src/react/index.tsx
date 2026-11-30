@@ -1,16 +1,22 @@
 import { usePlugin } from '@earthkit/globe/react'
-import { useImperativeHandle, useLayoutEffect, useState, type Ref } from 'react'
+import { createContext, use, useImperativeHandle, useLayoutEffect, useState, type ReactNode, type Ref } from 'react'
 
+import { CloudCoverageMap, type CloudCoverageMapOptions } from '../CloudCoverageMap.js'
 import { Clouds as CloudsImpl, type CloudOptions } from '../Clouds.js'
+
+const CloudsContext = createContext<CloudsImpl | null>(null)
 
 export interface CloudsProps extends CloudOptions {
   /** The `Clouds` plugin, for `clouds.state` or `setSettings` outside React. */
   ref?: Ref<CloudsImpl>
+  /** A `<CloudCoverageSource>` for real cloud cover; without one the weather is procedural. */
+  children?: ReactNode
 }
 
 /**
  * A global cloud layer inside `<Earth>`: installs a `Clouds` plugin while mounted and applies its props as they change
- * (uniforms only, no rebuild). `name` and `quality` are read once. With no props it draws procedural clouds.
+ * (uniforms only, no rebuild). `name` and `quality` are read once. With no props it draws procedural clouds; a
+ * `<CloudCoverageSource>` child draws real cover instead.
  *
  * ```tsx
  * <Earth>
@@ -20,7 +26,7 @@ export interface CloudsProps extends CloudOptions {
  * </Earth>
  * ```
  */
-export function Clouds({ ref, name, quality, ...settings }: CloudsProps) {
+export function Clouds({ ref, name, quality, children, ...settings }: CloudsProps) {
   const [clouds] = useState(() => new CloudsImpl({ name, quality, ...settings }))
   usePlugin(clouds)
   const key = JSON.stringify(settings)
@@ -28,5 +34,33 @@ export function Clouds({ ref, name, quality, ...settings }: CloudsProps) {
     clouds.setSettings(settings)
   }, [clouds, key])
   useImperativeHandle(ref, () => clouds, [clouds])
+  return <CloudsContext value={clouds}>{children}</CloudsContext>
+}
+
+export type CloudCoverageSourceProps = CloudCoverageMapOptions
+
+/**
+ * Real cloud cover for the `<Clouds>` it sits in, from one global plate carrée image (`url`) or tiles at one zoom level
+ * (`tiles`): a `CloudCoverageMap`, loaded once and remade when its props change. Until it loads, and when it is removed,
+ * the weather is procedural.
+ *
+ * ```tsx
+ * <Clouds>
+ *   <CloudCoverageSource url="https://example.com/cloud-cover.png" />
+ * </Clouds>
+ * ```
+ */
+export function CloudCoverageSource(props: CloudCoverageSourceProps) {
+  const clouds = use(CloudsContext)
+  if (clouds === null) throw new Error('<CloudCoverageSource> must sit inside <Clouds>.')
+  const key = JSON.stringify(props)
+  useLayoutEffect(() => {
+    const map = new CloudCoverageMap(props)
+    clouds.setCoverageMap(map)
+    return () => {
+      if (clouds.coverageMap === map) clouds.setCoverageMap(null)
+      map.dispose()
+    }
+  }, [clouds, key])
   return null
 }

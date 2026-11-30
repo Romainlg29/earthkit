@@ -4,7 +4,8 @@ description: >
   Use when an earthkit globe needs clouds or weather in the sky: a cloud layer over the whole globe with no data,
   partly cloudy to overcast (coverage), cloud height and thickness, clouds drifting with the wind, clouds lit by the
   atmosphere's sun at sunset and hazed with distance, seen from orbit, from a plane above them or from the ground
-  under them, the same clouds every load (seed), clouds on phones (quality).
+  under them, the same clouds every load (seed), clouds on phones (quality), real cloud cover from a satellite image,
+  a weather map or raster tiles (CloudCoverageSource, CloudCoverageMap).
 metadata:
   purpose: 'Documents @earthkit/clouds: the Clouds plugin and <Clouds> component, its settings and quality levels, how it draws (a shell in the radiance stage) and how it composes with the atmosphere and the flat map.'
   type: framework
@@ -14,6 +15,7 @@ metadata:
 sources:
   - 'Romainlg29/react-three-earth:packages/clouds/src/Clouds.ts'
   - 'Romainlg29/react-three-earth:packages/clouds/src/shell.ts'
+  - 'Romainlg29/react-three-earth:packages/clouds/src/CloudCoverageMap.ts'
   - 'Romainlg29/react-three-earth:packages/clouds/src/react/index.tsx'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/renderPasses.ts'
 requires:
@@ -25,7 +27,8 @@ requires:
 
 Read `@earthkit/globe#getting-started` first. `@earthkit/clouds` draws a cloud layer over the whole globe, as a plugin.
 It needs no input: the clouds come from seeded fractal noise, a weather noise that makes some regions cloudy and
-others clear, and a cloud noise that shapes single clouds in them.
+others clear, and a cloud noise that shapes single clouds in them. A coverage map from the app (one image or tiles) can
+replace the weather noise with real cover.
 
 The layer is a thin shell at `altitudeMeters` above the ellipsoid, drawn as a render pass in the `radiance` stage: each
 pixel's ray meets it once (its top from above, its base from below), and terrain in front hides it. Under
@@ -92,6 +95,45 @@ Changing the settings updates uniforms only. Outside React: `clouds.setSettings(
 `setSettings` replaces all settings, so spread the current ones. Out-of-range values throw an error stating the fix and
 change nothing. `clouds.state` has the resolved settings, and `earth.inspect().plugins.clouds` the same plus the quality.
 
+### Real cloud cover from an image or tiles
+
+`<CloudCoverageSource>` inside `<Clouds>` (or `clouds.setCoverageMap(new CloudCoverageMap(...))`) replaces the
+procedural weather with the app's map: where it is cloudy and where clear. The clouds' own noise still shapes single
+clouds in it, and the wind drifts it. It loads once; until then, and if it fails (a console warning says why), the
+weather stays procedural. The library fetches only the URLs you give; images from another origin need CORS headers.
+
+```tsx
+import { CloudCoverageSource, Clouds } from '@earthkit/clouds/react'
+
+// One global image in plate carrée: longitude -180° to 180° left to right, 90° N at the top, twice as wide as high.
+export function MappedClouds({ url }: { url: string }) {
+  return (
+    <Clouds>
+      <CloudCoverageSource url={url} />
+    </Clouds>
+  )
+}
+
+// Tiles at one zoom level, stitched once into a global map (2048 × 1024 by default).
+export function TiledClouds({ template }: { template: string }) {
+  return (
+    <Clouds>
+      <CloudCoverageSource tiles={{ url: template, zoom: 2, projection: 'EPSG:4326' }} channel="luminance" clearValue={0.2} overcastValue={0.8} />
+    </Clouds>
+  )
+}
+```
+
+- `tiles.projection`: `'EPSG:3857'` (Web Mercator, the default; rows are resampled to latitude, beyond ±85° stays
+  clear) or `'EPSG:4326'` (geographic tiling, 2^(z+1) × 2^z tiles). At most `CLOUD_COVERAGE_MAXIMUM_TILES` (256) tiles:
+  zoom 4 in Web Mercator, 3 in geographic.
+- `channel` (`'luminance'` default, `'red'`, `'green'`, `'blue'`, `'alpha'`), `clearValue` and `overcastValue` (0 to 1)
+  turn pixels into cover: at or below `clearValue` clear, at or above `overcastValue` overcast. Swap them when dark
+  means cloud. A true-colour satellite picture works with `clearValue` above the brightness of the ground.
+- With a map, `coverage` shifts it: 0.5 (the default) shows it as it is, lower clears, higher clouds over.
+- `clouds.inspect().coverageMap` is `'none'`, `'loading'`, `'loaded'` or `'failed'`. Changing the source's props makes
+  a new map; removing it brings the procedural weather back.
+
 ### Quality on phones
 
 `quality` is read once: `'high'` (more octaves of noise, clouds down to about 600 m), `'low'` (fewer octaves, clouds
@@ -130,6 +172,11 @@ Use `<Clouds>` from `@earthkit/clouds/react`, or create the plugin once (`useSta
 
 The sun, the sky's light and the haze come from `<Atmosphere>`. Without it the clouds are flat white.
 
+### MEDIUM: A coverage map outside `<Clouds>`
+
+`<CloudCoverageSource>` throws outside `<Clouds>`. A map image with no CORS headers fails to load (console warning) and
+the weather stays procedural.
+
 ### MEDIUM: Two cloud plugins
 
 The name (`'clouds'`) is unique on an earth: a second `Clouds` throws. Give each its own `name` (and a different
@@ -140,3 +187,4 @@ The name (`'clouds'`) is unique on an earth: a second `Clouds` throws. Give each
 - White clouds cover about `coverage` of the globe from orbit, and none at coverage 0.
 - Under `<Atmosphere>`, cloud tops are white by day and red at sunset, bases grey from below, far clouds hazed.
 - On the flat map, no clouds.
+- With a `<CloudCoverageSource>`, `clouds.inspect().coverageMap` is `'loaded'` and the clouds follow the map.

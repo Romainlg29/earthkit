@@ -1,0 +1,108 @@
+import type { PluginContext } from '@earthkit/globe'
+import { Texture } from 'three'
+import { describe, expect, it, vi } from 'vitest'
+
+import { CloudCoverageMap, Clouds, coverageFromValue, mercatorRowFromLatitude, tileCount, tileUrl, validateCloudCoverageMapOptions } from '../src/index.js'
+
+describe('coverage map options', () => {
+  it('takes one image or tiles, and states the fix otherwise', () => {
+    expect(() => validateCloudCoverageMapOptions({ url: 'https://example.com/clouds.png' })).not.toThrow()
+    expect(() => validateCloudCoverageMapOptions({ tiles: { url: 'https://example.com/{z}/{x}/{y}.png', zoom: 2 } })).not.toThrow()
+    expect(() => validateCloudCoverageMapOptions({})).toThrow(/either `url`.*or `tiles`/)
+    expect(() => validateCloudCoverageMapOptions({ url: 'a', tiles: { url: '{z}/{x}/{y}', zoom: 1 } })).toThrow(/not both/)
+    expect(() => validateCloudCoverageMapOptions({ tiles: { url: 'https://example.com/{z}/{x}.png', zoom: 1 } })).toThrow(/\{z\}, \{x\} and \{y\}/)
+    expect(() => validateCloudCoverageMapOptions({ tiles: { url: '{z}/{x}/{y}', zoom: 5 } })).toThrow(/at most 256 tiles/)
+    expect(() => validateCloudCoverageMapOptions({ tiles: { url: '{z}/{x}/{y}', zoom: 4, projection: 'EPSG:4326' } })).toThrow(/at most 256 tiles/)
+    expect(() => validateCloudCoverageMapOptions({ url: 'a', channel: 'hue' as 'red' })).toThrow(/`channel` must be/)
+    expect(() => validateCloudCoverageMapOptions({ url: 'a', clearValue: 0.5, overcastValue: 0.5 })).toThrow(/different values from 0 to 1/)
+  })
+
+  it('counts and names tiles in both tilings', () => {
+    expect(tileCount(2, 'EPSG:3857')).toBe(16)
+    expect(tileCount(2, 'EPSG:4326')).toBe(32)
+    expect(tileUrl('https://t/{z}/{x}/{y}.png', 2, 3, 1, 4)).toBe('https://t/2/3/1.png')
+    expect(tileUrl('https://t/{z}/{x}/{-y}.png', 2, 3, 1, 4)).toBe('https://t/2/3/2.png')
+  })
+
+  it('reads Mercator rows at the right latitude', () => {
+    expect(mercatorRowFromLatitude(0)).toBeCloseTo(0.5, 12)
+    expect(mercatorRowFromLatitude(85.0511287798)).toBeCloseTo(0, 9)
+    expect(mercatorRowFromLatitude(-89)).toBeCloseTo(1, 9)
+    // 45° N sits a third of the way between the equator and the top, not halfway.
+    expect(mercatorRowFromLatitude(45)).toBeCloseTo(0.5 - Math.log(Math.tan((3 * Math.PI) / 8)) / (2 * Math.PI), 12)
+  })
+
+  it('maps channel values to cover between the clear and overcast values', () => {
+    expect(coverageFromValue(0.1, 0.2, 0.8)).toBe(0)
+    expect(coverageFromValue(0.5, 0.2, 0.8)).toBeCloseTo(0.5, 12)
+    expect(coverageFromValue(0.9, 0.2, 0.8)).toBe(1)
+    // Inverted: dark is cloud.
+    expect(coverageFromValue(0.2, 1, 0)).toBeCloseTo(0.8, 12)
+  })
+})
+
+class FakeMap extends CloudCoverageMap {
+  readonly made = new Texture()
+  protected override build(): Promise<Texture> {
+    return Promise.resolve(this.made)
+  }
+}
+
+function fakeContext(): PluginContext & { loading: Promise<unknown>[] } {
+  const loading: Promise<unknown>[] = []
+  return {
+    earth: { requestFrame: () => {}, atmosphere: null },
+    apiVersion: 1,
+    loading,
+    trackLoading: (promise: Promise<unknown>) => void loading.push(promise),
+    registerRenderPass: () => () => {},
+    onUpdate: () => {},
+    onDispose: () => {},
+  } as unknown as PluginContext & { loading: Promise<unknown>[] }
+}
+
+describe('Clouds.setCoverageMap', () => {
+  it('loads the map once installed, and drops it for the procedural weather with null', async () => {
+    const clouds = new Clouds()
+    const map = new FakeMap({ url: 'https://example.com/clouds.png' })
+    clouds.setCoverageMap(map)
+    expect(clouds.inspect().coverageMap).toBe('loading')
+    const context = fakeContext()
+    clouds.install(context)
+    expect(context.loading).toHaveLength(1)
+    await Promise.all(context.loading)
+    expect(clouds.inspect().coverageMap).toBe('loaded')
+    clouds.setCoverageMap(null)
+    expect(clouds.inspect().coverageMap).toBe('none')
+  })
+
+  it('keeps the procedural weather and warns when the map fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    class FailingMap extends CloudCoverageMap {
+      protected override build(): Promise<Texture> {
+        return Promise.reject(new Error('CloudCoverageMap: https://example.com/missing.png answered 404; check the URL.'))
+      }
+    }
+    const clouds = new Clouds()
+    const context = fakeContext()
+    clouds.install(context)
+    clouds.setCoverageMap(new FailingMap({ url: 'https://example.com/missing.png' }))
+    await Promise.all(context.loading)
+    expect(clouds.inspect().coverageMap).toBe('failed')
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/stays procedural.*404/))
+    warn.mockRestore()
+  })
+
+  it('ignores a map replaced before it loaded', async () => {
+    const clouds = new Clouds()
+    const context = fakeContext()
+    clouds.install(context)
+    const first = new FakeMap({ url: 'https://example.com/a.png' })
+    const second = new FakeMap({ url: 'https://example.com/b.png' })
+    clouds.setCoverageMap(first)
+    clouds.setCoverageMap(second)
+    await Promise.all(context.loading)
+    expect(clouds.coverageMap).toBe(second)
+    expect(clouds.inspect().coverageMap).toBe('loaded')
+  })
+})
