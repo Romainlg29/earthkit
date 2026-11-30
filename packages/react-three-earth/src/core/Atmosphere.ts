@@ -1,4 +1,4 @@
-import { Matrix4, type Camera, type Vector3 } from 'three'
+import { Matrix4, Vector3, type Camera } from 'three'
 import { cameraProjectionMatrixInverse, cameraWorldMatrix, float, getViewPosition, screenUV, uniform, vec4 } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 
@@ -33,10 +33,17 @@ export interface AtmosphereOptions {
    */
   generationBudgetMillisecondsPerFrame?: number
   /** The stars: their brightness, or a star map instead of the procedural ones (see `NightSkyOptions`). */
-  stars?: NightSkyOptions
+  stars?: Omit<NightSkyOptions, 'moonlightIntensity'>
+  /**
+   * Brightness of the moonlight on the sky, the haze and the ground: 1 (the default) as a dark-adapted eye sees it, 0
+   * turns it off. Changeable at run time (`moonlightIntensity`).
+   */
+  moonlightIntensity?: number
 }
 
 let sharedCache: AtmosphereTextureCache | null = null
+
+const cameraPositionScratch = /*#__PURE__*/ new Vector3()
 
 /** Options of `Atmosphere.createAerialPerspective`. */
 export interface AerialPerspectiveOptions {
@@ -91,8 +98,8 @@ export class Atmosphere {
 
   protected generation: AbortController | null = null
 
-  constructor({ parameters = new AtmosphereParameters(), cache = true, generationBudgetMillisecondsPerFrame, stars }: AtmosphereOptions = {}) {
-    this.context = new AtmosphereContext(parameters, { nightSky: new NightSky(stars) })
+  constructor({ parameters = new AtmosphereParameters(), cache = true, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity }: AtmosphereOptions = {}) {
+    this.context = new AtmosphereContext(parameters, { nightSky: new NightSky({ ...stars, moonlightIntensity }) })
     if (generationBudgetMillisecondsPerFrame !== undefined && generationBudgetMillisecondsPerFrame > 0) {
       this.context.textures.budgetMillisecondsPerFrame = generationBudgetMillisecondsPerFrame
     }
@@ -126,6 +133,15 @@ export class Atmosphere {
 
   set starIntensity(value: number) {
     this.context.nightSky.starIntensity.value = value
+  }
+
+  /** Brightness of the moonlight on the sky, the haze and the ground: 1 as a dark-adapted eye sees it, 0 turns it off. */
+  get moonlightIntensity(): number {
+    return this.context.nightSky.moonlightIntensity.value
+  }
+
+  set moonlightIntensity(value: number) {
+    this.context.nightSky.moonlightIntensity.value = value
   }
 
   /** Unit vector towards the sun in ECEF, as of the last `update`. Read-only. */
@@ -205,10 +221,16 @@ export class Atmosphere {
     console.warn('Atmosphere: create the renderer with `reversedDepthBuffer: true`, or the haze bands on distant terrain.')
   }
 
-  /** Points the sun and its light for this date. Cheap. The camera is not needed (kept for API stability). */
-  update(_camera: Camera, date: Date): void {
-    this.context.nightSky.update(date)
+  /**
+   * Points the sun and its light for this date, places the Moon and the stars, and adapts the moonlight's brightness to
+   * the sun's elevation at the camera (see `NightSky.updateAdaptation`). Cheap.
+   */
+  update(camera: Camera, date: Date): void {
     const sunDirection = getSunDirectionECEF(date, this.context.sunDirection.value)
+    const nightSky = this.context.nightSky
+    nightSky.update(date, sunDirection)
+    camera.updateMatrixWorld()
+    nightSky.updateAdaptation(cameraPositionScratch.setFromMatrixPosition(camera.matrixWorld), sunDirection)
     this.light.position.copy(sunDirection)
     this.light.updateMatrixWorld()
   }

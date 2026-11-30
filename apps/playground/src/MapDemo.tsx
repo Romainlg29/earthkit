@@ -128,6 +128,8 @@ const showStatistics = params.get('stats') !== '0'
 // `?antialiasing=none` and `?dithering=0` turn off the pipeline's FXAA and dithering (for measuring their cost).
 const atmosphereAntialiasing = params.get('antialiasing') === 'none' ? 'none' : 'fxaa'
 const atmosphereDithering = params.get('dithering') !== '0'
+// `?moonlight=<intensity>` scales the moonlight (0 turns it off).
+const moonlightIntensity = params.has('moonlight') ? Number(params.get('moonlight')) : 1
 // `?timestamps` records GPU timestamps without the overlay, for tests/atmosphere-cost.mjs.
 // `?markers` adds markers and popups (on the fixture terrain's highest hill with `?fixtures`).
 const showMarkers = params.has('markers')
@@ -406,7 +408,7 @@ export function MapDemo() {
             </Imagery>
           ) : null}
           {withAtmosphere ? (
-            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} />
+            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} />
           ) : (
             <PlainLights />
           )}

@@ -10,6 +10,17 @@ import { getGreenwichMeanSiderealTime, getMoonPositionECEF, MOON_RADIUS_KILOMETE
  */
 const MOON_LOMMEL_SEELIGER_ALBEDO = (2 * 0.12) / Math.PI
 
+/** The Moon's geometric albedo: the full moon's light is the sun's times this times (Moon radius / distance)². */
+const MOON_GEOMETRIC_ALBEDO = 0.12
+/**
+ * How much brighter moonlight is drawn than its physical light (about 2.5 millionths of sunlight at full moon) once the
+ * sun is well below the horizon, as an eye adapted to the dark sees it: the full moon then lights the ground at about 1%
+ * of daylight, dim and clear at a daylight exposure. By day the eye is adapted to the light and the gain is 1.
+ */
+const MOONLIGHT_DARK_ADAPTATION_GAIN = 4e3
+/** The sun's elevation below which the eye is fully adapted to the dark (from 0° at the horizon). */
+const FULL_DARK_ADAPTATION_SUN_ELEVATION_RADIANS = (12 * Math.PI) / 180
+
 /** Grid cells along each face of the cube the procedural stars are scattered over. */
 const STAR_GRID_CELLS = 256
 /** The angle a cell spans (a face spans 90°). */
@@ -48,7 +59,27 @@ export interface NightSkyOptions {
    * stars).
    */
   starMap?: Texture | null
+  /**
+   * Brightness of the moonlight on the sky, the haze and the ground: 1 as a dark-adapted eye sees it, 0 turns it off (and
+   * skips its cost). Default: 1. Changeable at run time through `NightSky.moonlightIntensity`.
+   */
+  moonlightIntensity?: number
 }
+
+/**
+ * The Moon's light at the Earth as a share of the sun's (both at the top of the atmosphere), from its phase angle (between
+ * the sun and the observer, seen from the Moon) and its distance: the Lommel-Seeliger law integrated over the disk, so 1 at
+ * full moon and 0 at new moon. The real Moon is a little brighter near full (the opposition surge) and darker at quarters.
+ */
+export function getMoonlightShare(phaseAngleRadians: number, moonDistanceKilometers: number): number {
+  const half = Math.min(Math.max(phaseAngleRadians, 0), Math.PI) / 2
+  // 1 - sin(α/2) tan(α/2) ln(cot(α/4)): its limits are 1 at α = 0 and 0 at α = π.
+  const phase = half < 1e-6 ? 1 : half > Math.PI / 2 - 1e-6 ? 0 : 1 - Math.sin(half) * Math.tan(half) * Math.log(1 / Math.tan(half / 2))
+  return MOON_GEOMETRIC_ALBEDO * (MOON_RADIUS_KILOMETERS / moonDistanceKilometers) ** 2 * Math.max(phase, 0)
+}
+
+const toSunScratch = /*#__PURE__*/ new Vector3()
+const observerScratch = /*#__PURE__*/ new Vector3()
 
 /**
  * Stars and the Moon behind the atmosphere. The Moon is placed by a low-precision ephemeris (about 0.3°), seen from the
@@ -64,12 +95,26 @@ export class NightSky {
   /** Rotation from ECEF to the inertial frame of date, where the stars are fixed. */
   readonly celestialRotation: UniformNode<'mat3', Matrix3> = uniform(new Matrix3())
   readonly starIntensity: UniformNode<'float', number>
+  /** Unit vector from the Earth's centre towards the Moon, ECEF: the direction its light comes from. */
+  readonly moonDirection: UniformNode<'vec3', Vector3> = uniform(new Vector3(0, 1, 0))
+  /** The moonlight's brightness setting (see `NightSkyOptions.moonlightIntensity`). */
+  readonly moonlightIntensity: UniformNode<'float', number>
+  /**
+   * Moonlight as a share of sunlight, as drawn: its physical share (phase and distance) times the eye's dark adaptation
+   * and `moonlightIntensity`, refreshed before each render from `update` and `updateAdaptation`. Read-only.
+   */
+  readonly moonlight: UniformNode<'float', number> = uniform(0).onRenderUpdate(() => this.drawnMoonlightShare)
+  /** The physical share (see `getMoonlightShare`), as of the last `update`. */
+  protected moonlightShare = 0
+  /** The eye's gain for the moonlight, as of the last `updateAdaptation`. */
+  protected moonlightAdaptation = 1
   readonly starMap: Texture | null
   /** Radiance of the star map's 1, from its texel size: follows the image, so that a map loaded later is scaled right. */
   protected readonly starMapScale: UniformNode<'float', number>
 
-  constructor({ starIntensity = 1, starMap = null }: NightSkyOptions = {}) {
+  constructor({ starIntensity = 1, starMap = null, moonlightIntensity = 1 }: NightSkyOptions = {}) {
     this.starIntensity = uniform(starIntensity)
+    this.moonlightIntensity = uniform(moonlightIntensity)
     this.starMap = starMap
     if (starMap !== null) {
       starMap.wrapS = RepeatWrapping
@@ -83,14 +128,44 @@ export class NightSky {
     })
   }
 
-  /** Places the Moon and turns the stars for a date. Cheap. */
-  update(date: Date): void {
-    getMoonPositionECEF(date, this.moonPosition.value)
+  /**
+   * Places the Moon and turns the stars for a date, with the sun's direction (ECEF) for the Moon's phase. Cheap.
+   */
+  update(date: Date, sunDirection?: Vector3): void {
+    const moon = getMoonPositionECEF(date, this.moonPosition.value)
+    const distance = moon.length()
+    this.moonDirection.value.copy(moon).divideScalar(distance)
+    if (sunDirection !== undefined) {
+      // The phase angle, seen from the Moon: between the sun (as far as parallel rays) and the Earth's centre.
+      toSunScratch.copy(sunDirection)
+      this.moonlightShare = getMoonlightShare(Math.acos(Math.min(Math.max(-toSunScratch.dot(this.moonDirection.value), -1), 1)), distance)
+    }
     const angle = getGreenwichMeanSiderealTime(date)
     const cosine = Math.cos(angle)
     const sine = Math.sin(angle)
     // The inverse of rotateECIToECEF: a rotation by +GMST about the pole.
     this.celestialRotation.value.set(cosine, -sine, 0, sine, cosine, 0, 0, 0, 1)
+  }
+
+  /** Moonlight as a share of sunlight, as drawn now: what `moonlight` takes before the next render. */
+  get drawnMoonlightShare(): number {
+    return this.moonlightShare * this.moonlightAdaptation * Math.max(this.moonlightIntensity.value, 0)
+  }
+
+  /**
+   * Adapts the eye to the observer's light: the moonlight's gain rises from 1 with the sun at the horizon to its full dark
+   * adaptation with the sun 12° below. Cheap; Atmosphere.update calls it with the camera's position.
+   *
+   * @param observerPositionMeters ECEF position of the observer (the camera).
+   * @param sunDirection Unit vector towards the sun, ECEF.
+   */
+  updateAdaptation(observerPositionMeters: Vector3, sunDirection: Vector3): void {
+    const length = observerPositionMeters.length()
+    const up = length > 0 ? observerScratch.copy(observerPositionMeters).divideScalar(length) : observerScratch.set(0, 0, 1)
+    const sunElevationSine = up.dot(sunDirection)
+    const darkness = Math.min(Math.max(-sunElevationSine / Math.sin(FULL_DARK_ADAPTATION_SUN_ELEVATION_RADIANS), 0), 1)
+    const smooth = darkness * darkness * (3 - 2 * darkness)
+    this.moonlightAdaptation = MOONLIGHT_DARK_ADAPTATION_GAIN ** smooth
   }
 
   /**
