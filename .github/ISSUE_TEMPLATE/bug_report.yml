@@ -1,0 +1,43 @@
+name: Bug report
+description: Something renders wrong, throws, or behaves differently from the docs.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. earthkit is in alpha, so bugs are expected and every report helps.
+  - type: input
+    id: packages
+    attributes:
+      label: Packages and versions
+      description: The `@earthkit/*` packages you use and their versions, plus three and React Three Fiber if you use them.
+      placeholder: "@earthkit/globe 0.1.0-alpha.0, @earthkit/water 0.1.0-alpha.0, three 0.187.0"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: A playground URL (`?example=…`), a small repository or a code snippet. Screenshots help for visual bugs.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser, OS and GPU
+      description: Say whether it runs on WebGPU or WebGL2 (`prefersWebGLBackend()`).
+      placeholder: Chrome 142 on Windows 11, RTX 3060, WebGPU
+    validations:
+      required: true
+  - type: textarea
+    id: inspect
+    attributes:
+      label: earth.inspect() and console output
+      description: Optional. Paste the JSON from `earth.inspect()` and any warnings or errors.
+      render: text

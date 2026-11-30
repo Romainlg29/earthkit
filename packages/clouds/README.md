@@ -1,5 +1,13 @@
 # @earthkit/clouds
 
+[![npm](https://img.shields.io/npm/v/@earthkit/clouds/alpha?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/clouds)
+![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
+
+> **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
+> Pin an exact version and read the changelog before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
+> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+
 Clouds for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), as a plugin. A cloud layer over the
 whole globe that needs no data:
 
@@ -13,7 +21,7 @@ whole globe that needs no data:
 - seen from orbit, from above them or from the ground under them; they fade out near the layer and on the flat map.
 
 ```sh
-pnpm add @earthkit/clouds @earthkit/globe three@0.187.0
+pnpm add @earthkit/clouds@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check

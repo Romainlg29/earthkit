@@ -1,12 +1,20 @@
 # @earthkit/compare
 
+[![npm](https://img.shields.io/npm/v/@earthkit/compare/alpha?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/compare)
+![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
+
+> **Alpha:** APIs, defaults and behaviour may change between `0.1.0-alpha.*` releases without a deprecation period.
+> Pin an exact version and read the changelog before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
+> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+
 Headless swipe comparison for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), like
 maplibre-gl-compare: `before` imagery layers or map styles on one side of a line across the canvas, `after` layers on
 the other, side by side or top and bottom. Both sides are one earth with one camera, drawn in one render; each layer is
 clipped per pixel, so dragging the line costs nothing. It ships no UI: your app draws the slider's handle.
 
 ```sh
-pnpm add @earthkit/compare @earthkit/globe three@0.187.0
+pnpm add @earthkit/compare@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check
