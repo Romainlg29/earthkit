@@ -582,12 +582,12 @@
   opacity: 0.85;
 }
 
-/* The wide sidebar runs the height of the window: the scale and the time bar move right of it. */
-body:has(.example-card[data-layout='wide'][data-collapsed='false']) .map-corner-bottom-left {
+/* The open sidebar runs the height of the window: the scale and the time bar move right of it. */
+body:has(.example-card[data-collapsed='false']) .map-corner-bottom-left {
   padding-left: calc(364px + env(safe-area-inset-left, 0px));
 }
 
-body:has(.example-card[data-layout='wide'][data-collapsed='false']) .example-time-bar {
-  left: calc(50% + 176px);
-  width: min(440px, calc(100vw - 600px));
+body:has(.example-card[data-collapsed='false']) .example-time-bar {
+  left: calc(352px + (100vw - 352px) / 2);
+  width: min(440px, calc(100vw - 352px - 72px));
 }

@@ -69,7 +69,7 @@ export function TimeOfDay({ date, onChange, longitudeDegrees, variant = 'bar' }:
           : 'mt-3 border-t pt-3',
       )}
     >
-      <Sun className="size-4 shrink-0 text-signal" aria-hidden="true" />
+      <Sun className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <Slider
         className="min-w-0 flex-1"
         min={0}

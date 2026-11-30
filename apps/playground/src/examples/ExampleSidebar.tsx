@@ -1,13 +1,10 @@
-import { ChevronDown, ChevronUp, ListIcon, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
 import { catalog, entryHref, type CatalogEntry } from './catalog'
 import { useExampleNavigation } from './navigation'
-
-/** Wide windows show the whole list beside the open example; narrower ones a card that switches to the list. */
-const WIDE_QUERY = '(min-width: 1100px)'
 
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => matchMedia(query).matches)
@@ -39,13 +36,10 @@ export interface ExampleSidebarProps {
 }
 
 /**
- * The gallery's one panel over the map: every example in groups, with the open one's description and controls in
- * place. On a wide window it runs the height of the screen; on a narrower one it is a card in the corner whose list
- * button swaps the controls for the list. Either collapses to its header (the "Hide details" button).
+ * The gallery's one panel over the map, the height of the window: every example in groups, with the open one's
+ * description and controls in place under its name. It collapses to a header with the example's name ("Hide details").
  */
 export function ExampleSidebar({ title, description, panel, footer, collapsed, onCollapsedChange }: ExampleSidebarProps) {
-  const wide = useMediaQuery(WIDE_QUERY)
-  const [listOpen, setListOpen] = useState(false)
   const [filter, setFilterState] = useState(sidebarMemory.filter)
   const setFilter = (value: string) => {
     sidebarMemory.filter = value
@@ -63,8 +57,7 @@ export function ExampleSidebar({ title, description, panel, footer, collapsed, o
       active.scrollIntoView({ block: 'nearest' })
     }
     sidebarMemory.refocus = false
-  }, [])
-  const showList = wide || listOpen
+  }, [collapsed])
   const toggle = (
     <Button
       variant="ghost"
@@ -74,7 +67,7 @@ export function ExampleSidebar({ title, description, panel, footer, collapsed, o
       aria-label={collapsed ? 'Show details' : 'Hide details'}
       onClick={() => onCollapsedChange(!collapsed)}
     >
-      {wide ? (collapsed ? <PanelLeftOpen /> : <PanelLeftClose />) : collapsed ? <ChevronDown /> : <ChevronUp />}
+      {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
     </Button>
   )
 
@@ -82,65 +75,44 @@ export function ExampleSidebar({ title, description, panel, footer, collapsed, o
     <section
       className={cn(
         'example-card absolute z-10 flex flex-col overflow-hidden rounded-xl border bg-panel text-[13px] leading-normal text-foreground shadow-2xl shadow-black/50 backdrop-blur-xl',
-        'top-[max(12px,env(safe-area-inset-top))] left-[max(12px,env(safe-area-inset-left))]',
-        wide && !collapsed ? 'bottom-[max(12px,env(safe-area-inset-bottom))] w-[340px]' : 'max-h-[calc(100%-92px)] w-[min(340px,calc(100vw-84px))]',
+        'top-[max(12px,env(safe-area-inset-top))] left-[max(12px,env(safe-area-inset-left))] w-[min(340px,calc(100vw-84px))]',
+        collapsed ? null : 'bottom-[max(12px,env(safe-area-inset-bottom))]',
       )}
       aria-label={title}
       data-collapsed={collapsed}
-      data-layout={wide ? 'wide' : 'compact'}
     >
-      {wide && !collapsed ? (
-        <header className="flex items-center gap-2.5 px-4 pt-3.5 pb-2">
-          {/* The open example's name, for screen readers: its list item shows it */}
-          <h1 className="sr-only">{title}</h1>
-          <span className="size-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff,#8a8a8a_55%,#2a2a2a)] ring-1 ring-white/10" aria-hidden="true" />
-          <span className="text-sm font-semibold tracking-tight">
-            earthkit <span className="font-medium text-muted-foreground">Playground</span>
-          </span>
-          <Button variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground" asChild>
-            <a href="https://github.com/Romainlg29/react-three-earth" aria-label="Source on GitHub">
-              <GitHubMark />
-            </a>
-          </Button>
-          {toggle}
-        </header>
-      ) : (
-        <header className="flex items-center gap-2 p-2">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground"
-            aria-label={listOpen ? 'Close the list of examples' : 'All examples'}
-            aria-expanded={listOpen}
-            onClick={() => {
-              onCollapsedChange(false)
-              setListOpen(value => !value)
-            }}
-          >
-            {listOpen ? <X /> : <ListIcon />}
-          </Button>
+      {collapsed ? (
+        <header className="flex items-center gap-2 py-2 pr-2 pl-3.5">
           <h1 className="min-w-0 flex-1 text-[14px] leading-snug font-semibold tracking-tight">{title}</h1>
           {toggle}
         </header>
-      )}
-
-      {collapsed ? null : showList ? (
+      ) : (
         <>
-          <ExampleFilter value={filter} onChange={setFilter} autoFocus={listOpen && !wide} />
+          <header className="flex items-center gap-2.5 px-4 pt-3.5 pb-2">
+            {/* The open example's name, for screen readers: its list item shows it */}
+            <h1 className="sr-only">{title}</h1>
+            <span className="size-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff,#8a8a8a_55%,#2a2a2a)] ring-1 ring-white/10" aria-hidden="true" />
+            <span className="text-sm font-semibold tracking-tight">
+              earthkit <span className="font-medium text-muted-foreground">Playground</span>
+            </span>
+            <Button variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground" asChild>
+              <a href="https://github.com/Romainlg29/react-three-earth" aria-label="Source on GitHub">
+                <GitHubMark />
+              </a>
+            </Button>
+            {toggle}
+          </header>
+          <ExampleFilter value={filter} onChange={setFilter} />
           <nav ref={nav} onScroll={event => (sidebarMemory.scrollTop = event.currentTarget.scrollTop)} aria-label="Examples" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin]">
-            <ExampleList filter={filter} onOpen={() => setListOpen(false)} detail={wide ? <ExampleDetail description={description} panel={panel} footer={footer} /> : null} />
+            <ExampleList filter={filter} detail={<ExampleDetail description={description} panel={panel} footer={footer} />} />
           </nav>
         </>
-      ) : (
-        <div className="example-body min-h-0 overflow-y-auto overscroll-contain px-3 pb-3 [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin]">
-          <ExampleDetail description={description} panel={panel} footer={footer} />
-        </div>
       )}
     </section>
   )
 }
 
-function ExampleFilter({ value, onChange, autoFocus }: { value: string; onChange: (value: string) => void; autoFocus: boolean }) {
+function ExampleFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const input = useRef<HTMLInputElement>(null)
   // `/` jumps to the filter, as on most documentation sites.
   useEffect(() => {
@@ -159,7 +131,6 @@ function ExampleFilter({ value, onChange, autoFocus }: { value: string; onChange
         ref={input}
         type="search"
         value={value}
-        autoFocus={autoFocus}
         onChange={event => onChange(event.target.value)}
         placeholder="Filter examples"
         aria-label="Filter examples"
@@ -170,7 +141,7 @@ function ExampleFilter({ value, onChange, autoFocus }: { value: string; onChange
   )
 }
 
-function ExampleList({ filter, detail, onOpen }: { filter: string; detail: ReactNode; onOpen: () => void }) {
+function ExampleList({ filter, detail }: { filter: string; detail: ReactNode }) {
   const navigation = useExampleNavigation()
   const query = filter.trim().toLowerCase()
   const groups = catalog
@@ -184,8 +155,8 @@ function ExampleList({ filter, detail, onOpen }: { filter: string; detail: React
         {group.entries.map(entry => {
           const active = entry.example !== undefined && entry.example === navigation?.current
           return (
-            <li key={entry.title} className={cn(active && detail !== null && 'my-1 rounded-lg bg-white/[0.04] ring-1 ring-border')}>
-              <ExampleLink entry={entry} active={active} onOpen={onOpen} />
+            <li key={entry.title} className={cn(active && 'my-1 rounded-lg bg-white/[0.05] ring-1 ring-border')}>
+              <ExampleLink entry={entry} active={active} />
               {active ? detail : null}
             </li>
           )
@@ -195,7 +166,7 @@ function ExampleList({ filter, detail, onOpen }: { filter: string; detail: React
   ))
 }
 
-function ExampleLink({ entry, active, onOpen }: { entry: CatalogEntry; active: boolean; onOpen: () => void }) {
+function ExampleLink({ entry, active }: { entry: CatalogEntry; active: boolean }) {
   const navigation = useExampleNavigation()
   const href = entryHref(entry)
   return (
@@ -207,14 +178,12 @@ function ExampleLink({ entry, active, onOpen }: { entry: CatalogEntry; active: b
         event.preventDefault()
         sidebarMemory.refocus = true
         navigation.open(entry.example, href)
-        onOpen()
       }}
       className={cn(
         'flex h-8 items-center gap-2.5 rounded-md px-2 text-muted-foreground no-underline outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
-        active && 'font-medium text-foreground hover:bg-transparent',
+        active && 'h-9 text-[14px] font-semibold tracking-tight text-foreground hover:bg-transparent',
       )}
     >
-      {active ? <span className="size-1.5 shrink-0 rounded-full bg-signal" aria-hidden="true" /> : null}
       <span className="truncate">{entry.title}</span>
       {entry.hint ? <span className="ml-auto font-mono text-[10.5px] text-muted-foreground/70">{entry.hint}</span> : null}
     </a>
