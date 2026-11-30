@@ -13,7 +13,7 @@ import { cameraViewMatrix, ceil, dot, exp, exp2, float, floor, Fn, fwidth, hash,
 import type { Node, WebGPURenderer } from 'three/webgpu'
 
 import { computeWaterOptics, surfaceMeanSquareSlope, surfaceRoughness, whitecapCoverage } from './optics.js'
-import { peakPeriodSeconds, significantWaveHeight, type SeaStateOptions } from './waves/spectrum.js'
+import { peakPeriodSeconds, significantWaveHeight, type SeaStateOptions, type SwellOptions } from './waves/spectrum.js'
 import { SURF_HEIGHT_SHARE, SURF_MAXIMUM_PERIOD_SECONDS, SURF_MINIMUM_PERIOD_SECONDS } from './waves/surf.js'
 import { WATER_INDEX_OF_REFRACTION, WaveMesh, type WaveMeshGround, type WaveMeshShading, type WaveMeshView } from './waves/WaveMesh.js'
 import { WaveBuoyancy, type WaveBuoyancyHull, type WaveBuoyancyOptions } from './waves/WaveBuoyancy.js'
@@ -36,6 +36,13 @@ export interface WaterSettings {
   windDirectionDegrees?: number
   /** How far the wind has blown over open water, km: a short fetch raises short, steep waves, a long one a swell-like sea. */
   fetchKilometers?: number
+  /**
+   * A swell from a distant storm, on top of the wind's sea: long, regular, long-crested waves that run whatever the local
+   * wind does, so a calm day still heaves. It feeds the surf too. `periodSeconds` from 4 to 20 (default 12),
+   * `directionDegrees` where it comes from, clockwise from north (default: the wind's). null for none. Default: the
+   * preset's (a low swell for `'calm'` and `'open-ocean'`, none for the others).
+   */
+  swell?: WaterSwell | null
   /**
    * Water temperature, °C: the surface tension and density in the waves' dispersion. Its effect is small at the drawn
    * scales (capillary ripples are shorter than the smallest cascade's waves). Default: the preset's.
@@ -88,10 +95,13 @@ export interface WaterSettings {
   /**
    * The surf's height in open water off the coast, metres: near the shore (on the wave mesh), a train of waves runs
    * straight at the land, shortens and steepens over the shallows and breaks with foam. 0 turns it off. Default:
-   * `SURF_HEIGHT_SHARE` of the wind sea's significant wave height.
+   * `SURF_HEIGHT_SHARE` of the wind sea's significant wave height, combined with the swell's height.
    */
   surfHeightMeters?: number
-  /** The surf's period, seconds: longer, longer waves. Default: the wind sea's peak period, from 4 to 16 s. */
+  /**
+   * The surf's period, seconds: longer, longer waves. Default: the swell's period where it stands taller than the wind's
+   * share, else the wind sea's peak period, from 4 to 16 s.
+   */
   surfPeriodSeconds?: number
 }
 
@@ -184,6 +194,19 @@ export function detectWaterQuality(): WaterQuality {
   return typeof query === 'function' && query('(pointer: coarse)').matches ? 'low' : 'high'
 }
 
+/** A swell, as `WaterSettings.swell` takes it. */
+export interface WaterSwell {
+  /** Its significant wave height, metres, from 0 to 15. */
+  heightMeters: number
+  /** Its peak period, seconds, from 4 to 20. Default: 12. */
+  periodSeconds?: number
+  /** The direction it comes from, degrees clockwise from north. Default: the wind's. */
+  directionDegrees?: number
+}
+
+/** The default period of a swell, seconds. */
+export const DEFAULT_SWELL_PERIOD_SECONDS = 12
+
 /** The settings resolved over the preset, as `water.inspect()` reports them. */
 export interface WaterState {
   readonly preset: WaterPreset
@@ -193,8 +216,10 @@ export interface WaterState {
   readonly waves: boolean
   readonly windDirectionDegrees: number
   readonly fetchKilometers: number
+  /** The swell, every field resolved, or null for none. */
+  readonly swell: SwellOptions | null
   readonly temperatureCelsius: number
-  /** Significant wave height of the sea state (the mean of the highest third of the waves), metres. */
+  /** Significant wave height of the sea state, the swell included (the mean of the highest third of the waves), metres. */
   readonly significantWaveHeightMeters: number
   /** The water's colour as a diffuse albedo in linear RGB: the fixed `color` or the optics'. */
   readonly albedo: readonly [number, number, number]
@@ -699,11 +724,26 @@ function seaStateOf(state: WaterState): SeaStateOptions {
     fetchKilometers: state.fetchKilometers,
     temperatureCelsius: state.temperatureCelsius,
     salinityPartsPerThousand: state.salinityPartsPerThousand,
+    swell: state.swell,
   }
 }
 
 function inRange(value: number, minimum: number, maximum: number): boolean {
   return Number.isFinite(value) && value >= minimum && value <= maximum
+}
+
+/** A swell setting with its defaults filled in, null for none (or no height). Throws, stating the fix, out of range. */
+function resolveSwell(swell: WaterSwell | null, windDirectionDegrees: number): SwellOptions | null {
+  if (swell === null) return null
+  const periodSeconds = swell.periodSeconds ?? DEFAULT_SWELL_PERIOD_SECONDS
+  const directionDegrees = swell.directionDegrees ?? windDirectionDegrees
+  if (!inRange(swell.heightMeters, 0, 15)) throw new Error(`Water: swell.heightMeters must be between 0 and 15 (null for no swell), got ${swell.heightMeters}.`)
+  // The longest cascade (800 m) samples long waves coarsely (its longest are 22.6 s, then about 19 s and 16 s): past
+  // 20 s a swell would hardly be drawn at its own period.
+  if (!inRange(periodSeconds, 4, 20)) throw new Error(`Water: swell.periodSeconds must be between 4 and 20, got ${periodSeconds}.`)
+  if (!Number.isFinite(directionDegrees)) throw new Error(`Water: swell.directionDegrees must be a finite number (270: from the west), got ${directionDegrees}.`)
+  if (swell.heightMeters === 0) return null
+  return { heightMeters: swell.heightMeters, periodSeconds, directionDegrees }
 }
 
 /** The settings resolved over their preset. Throws, stating the fix, on a value out of range. */
@@ -724,6 +764,7 @@ export function resolveState(settings: WaterSettings): WaterState {
   const fixedColor = settings.color === undefined ? preset.color : settings.color
   const waveSeed = settings.waveSeed ?? 1
   const cloudCover = settings.cloudCover ?? preset.cloudCover
+  const swellSetting = settings.swell === undefined ? preset.swell : settings.swell
 
   if (!inRange(windSpeedMetersPerSecond, 0, 60)) throw new Error(`Water: windSpeedMetersPerSecond must be between 0 and 60, got ${windSpeedMetersPerSecond}.`)
   if (!inRange(chlorophyllMilligramsPerCubicMeter, 0, 100)) {
@@ -737,6 +778,7 @@ export function resolveState(settings: WaterSettings): WaterState {
   if (!inRange(temperatureCelsius, -2, 40)) throw new Error(`Water: temperatureCelsius must be between -2 and 40 (liquid seawater), got ${temperatureCelsius}.`)
   if (!inRange(cloudCover, 0, 1)) throw new Error(`Water: cloudCover must be between 0 (clear) and 1 (overcast), got ${cloudCover}.`)
   if (!Number.isSafeInteger(waveSeed)) throw new Error(`Water: waveSeed must be an integer (the same seed draws the same sea), got ${waveSeed}.`)
+  const swell = resolveSwell(swellSetting, windDirectionDegrees)
   checkColor('color', fixedColor)
   checkColor('flatMapColor', settings.flatMapColor)
   checkColor('seafloorColor', settings.seafloorColor)
@@ -756,8 +798,12 @@ export function resolveState(settings: WaterSettings): WaterState {
   const whitecaps = fixedColor === null ? whitecapCoverage(windSpeedMetersPerSecond) : 0
   const windRoughness = surfaceRoughness(windSpeedMetersPerSecond)
   const waves = settings.waves ?? preset.waves
-  const significantWaveHeightMeters = significantWaveHeight({ windSpeedMetersPerSecond, windDirectionDegrees, fetchKilometers, temperatureCelsius, salinityPartsPerThousand })
-  const peakPeriod = peakPeriodSeconds(windSpeedMetersPerSecond, fetchKilometers * 1000)
+  const windSea = { windSpeedMetersPerSecond, windDirectionDegrees, fetchKilometers, temperatureCelsius, salinityPartsPerThousand }
+  const significantWaveHeightMeters = significantWaveHeight({ ...windSea, swell })
+  // The surf comes from the wind's sea and the swell together, at the period of whichever is taller off the coast.
+  const windSurfHeight = significantWaveHeight(windSea) * SURF_HEIGHT_SHARE
+  const swellHeight = swell?.heightMeters ?? 0
+  const peakPeriod = swell !== null && swellHeight >= windSurfHeight ? swell.periodSeconds : peakPeriodSeconds(windSpeedMetersPerSecond, fetchKilometers * 1000)
   return {
     preset: presetName,
     windSpeedMetersPerSecond,
@@ -766,6 +812,7 @@ export function resolveState(settings: WaterSettings): WaterState {
     waves,
     windDirectionDegrees,
     fetchKilometers,
+    swell,
     temperatureCelsius,
     significantWaveHeightMeters,
     albedo,
@@ -779,7 +826,7 @@ export function resolveState(settings: WaterSettings): WaterState {
     depthFromElevation: settings.depthFromElevation ?? false,
     waveSeed,
     waveMesh: settings.waveMesh ?? true,
-    surfHeightMeters: waves ? (settings.surfHeightMeters ?? significantWaveHeightMeters * SURF_HEIGHT_SHARE) : 0,
+    surfHeightMeters: waves ? (settings.surfHeightMeters ?? Math.hypot(windSurfHeight, swellHeight)) : 0,
     surfPeriodSeconds: settings.surfPeriodSeconds ?? Math.min(Math.max(peakPeriod, SURF_MINIMUM_PERIOD_SECONDS), SURF_MAXIMUM_PERIOD_SECONDS),
   }
 }

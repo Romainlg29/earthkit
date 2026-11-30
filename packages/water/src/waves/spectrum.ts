@@ -14,6 +14,18 @@ export interface SeaStateOptions {
   fetchKilometers: number
   temperatureCelsius: number
   salinityPartsPerThousand: number
+  /** A swell from a distant storm, on top of the wind's sea; none when left out. */
+  swell?: SwellOptions | null
+}
+
+/** A swell: long, regular, long-crested waves raised by a distant storm, running on whatever the local wind does. */
+export interface SwellOptions {
+  /** Its significant wave height, metres. */
+  heightMeters: number
+  /** Its peak period, seconds: 8 for a young swell, 12 to 16 for one that crossed an ocean. */
+  periodSeconds: number
+  /** The direction it comes from, degrees clockwise from north, as a wind's. */
+  directionDegrees: number
 }
 
 /** Seawater density, kg/m³: UNESCO's equation of state reduced to its leading terms (within 0.1 % from 0 to 30 °C). */
@@ -69,23 +81,85 @@ export function peakPeriodSeconds(windSpeedMetersPerSecond: number, fetchMeters:
 
 /** Spreading exponent of `directionalSpreading`: most energy within about 40° of downwind. */
 const SPREADING_EXPONENT = 8
-const SPREADING_NORMALISATION = (() => {
-  // ∫ cos^(2s)(θ/2) dθ over a turn, by the midpoint rule: the spreading then integrates to 1.
-  const steps = 4096
-  let sum = 0
-  for (let step = 0; step < steps; step++) {
-    const angle = -Math.PI + ((step + 0.5) / steps) * 2 * Math.PI
-    sum += Math.cos(angle / 2) ** (2 * SPREADING_EXPONENT)
+/** Spreading exponent of a swell: long-crested, most energy within about 15° of its direction. */
+export const SWELL_SPREADING_EXPONENT = 40
+const spreadingNormalisations = new Map<number, number>()
+
+/** `1 / ∫ cos^(2s)(θ/2) dθ` over a turn, by the midpoint rule, so the spreading integrates to 1. */
+function spreadingNormalisation(exponent: number): number {
+  let normalisation = spreadingNormalisations.get(exponent)
+  if (normalisation === undefined) {
+    const steps = 4096
+    let sum = 0
+    for (let step = 0; step < steps; step++) {
+      const angle = -Math.PI + ((step + 0.5) / steps) * 2 * Math.PI
+      sum += Math.cos(angle / 2) ** (2 * exponent)
+    }
+    normalisation = 1 / (sum * ((2 * Math.PI) / steps))
+    spreadingNormalisations.set(exponent, normalisation)
   }
-  return 1 / (sum * ((2 * Math.PI) / steps))
-})()
+  return normalisation
+}
 
 /**
- * How the energy spreads around the wind's direction (Longuet-Higgins et al. 1963, `cos^2s(Δθ/2)`), per radian,
- * integrating to 1 over a turn. `angleFromDownwind` in radians.
+ * How the energy spreads around a direction (Longuet-Higgins et al. 1963, `cos^2s(Δθ/2)`), per radian, integrating to 1
+ * over a turn. `angleFromDownwind` in radians; `exponent` is s (8 by default, a wind sea's average).
  */
-export function directionalSpreading(angleFromDownwind: number): number {
-  return SPREADING_NORMALISATION * Math.abs(Math.cos(angleFromDownwind / 2)) ** (2 * SPREADING_EXPONENT)
+export function directionalSpreading(angleFromDownwind: number, exponent = SPREADING_EXPONENT): number {
+  return spreadingNormalisation(exponent) * Math.abs(Math.cos(angleFromDownwind / 2)) ** (2 * exponent)
+}
+
+/**
+ * How a wind sea's energy spreads around the wind at one frequency (Donelan, Hamilton & Hui 1985, with Banner's 1990
+ * tail, as Horvath 2015 recommends for graphics): `β / (2 tanh(βπ)) sech²(βΔθ)`, per radian, integrating to 1 over a
+ * turn. Narrowest at the peak (most energy within some 25° of downwind) and wider for shorter waves, so the long waves
+ * run in long crests while the ripples cross them.
+ */
+export function donelanBannerSpreading(angleFromDownwind: number, frequency: number, peakFrequency: number): number {
+  const ratio = frequency / peakFrequency
+  let beta: number
+  if (ratio < 0.95) beta = 2.61 * Math.max(ratio, 0.56) ** 1.3
+  else if (ratio < 1.6) beta = 2.28 * ratio ** -1.3
+  else beta = 10 ** (-0.4 + 0.8393 * Math.exp(-0.567 * Math.log(ratio * ratio)))
+  // Wrapped to a half turn either way: sech² is not periodic.
+  const angle = Math.atan2(Math.sin(angleFromDownwind), Math.cos(angleFromDownwind))
+  const sech = 1 / Math.cosh(beta * angle)
+  return (beta / (2 * Math.tanh(beta * Math.PI))) * sech * sech
+}
+
+/** Peak enhancement of a swell's spectrum: far narrower than a growing sea's 3.3, as a swell is sorted by distance. */
+const SWELL_PEAK_ENHANCEMENT = 7
+
+/** The shape of a swell's frequency spectrum, unscaled: JONSWAP's at the swell's peak, sharpened. */
+function swellShape(frequency: number, peakFrequency: number): number {
+  if (frequency <= 0) return 0
+  const width = frequency <= peakFrequency ? 0.07 : 0.09
+  const peakEnhancement = SWELL_PEAK_ENHANCEMENT ** Math.exp(-((frequency - peakFrequency) ** 2) / (2 * width ** 2 * peakFrequency ** 2))
+  return frequency ** -5 * Math.exp(-1.25 * (peakFrequency / frequency) ** 4) * peakEnhancement
+}
+
+const swellShapeIntegrals = new Map<number, number>()
+
+/** `∫ swellShape dω`, by the midpoint rule from a fifth to five times the peak (where all but a trace of it lies). */
+function swellShapeIntegral(peakFrequency: number): number {
+  let integral = swellShapeIntegrals.get(peakFrequency)
+  if (integral === undefined) {
+    const steps = 2000
+    const from = peakFrequency * 0.2
+    const step = (peakFrequency * 5 - from) / steps
+    integral = 0
+    for (let index = 0; index < steps; index++) integral += swellShape(from + (index + 0.5) * step, peakFrequency) * step
+    if (swellShapeIntegrals.size > 64) swellShapeIntegrals.clear()
+    swellShapeIntegrals.set(peakFrequency, integral)
+  }
+  return integral
+}
+
+/** A swell's frequency spectrum, m²·s, scaled so its height variance is `(heightMeters / 4)²`. Zero for no swell. */
+export function swellFrequencySpectrum(frequency: number, swell: SwellOptions): number {
+  if (!(swell.heightMeters > 0) || !(swell.periodSeconds > 0)) return 0
+  const peakFrequency = (2 * Math.PI) / swell.periodSeconds
+  return ((swell.heightMeters / 4) ** 2 * swellShape(frequency, peakFrequency)) / swellShapeIntegral(peakFrequency)
 }
 
 export interface SeaStateConstants {
@@ -93,32 +167,64 @@ export interface SeaStateConstants {
   fetchMeters: number
   /** The direction the waves run to, radians counter-clockwise from east (the wavenumber plane's x axis). */
   downwindRadians: number
+  /** The wind sea's peak angular frequency, rad/s (0 in still air). */
+  peakFrequency: number
+  /** The direction the swell runs to, as `downwindRadians`. */
+  swellRadians: number
 }
 
 export function seaStateConstants(options: SeaStateOptions): SeaStateConstants {
   const density = seawaterDensity(options.temperatureCelsius, options.salinityPartsPerThousand)
   const tension = seawaterSurfaceTension(options.temperatureCelsius, options.salinityPartsPerThousand)
   // From the compass (clockwise from north, where the wind comes from) to the plane (counter-clockwise from east, where it goes).
-  const downwindCompassRadians = ((options.windDirectionDegrees + 180) * Math.PI) / 180
-  return { surfaceTensionOverDensity: tension / density, fetchMeters: options.fetchKilometers * 1000, downwindRadians: Math.PI / 2 - downwindCompassRadians }
+  const towards = (fromDegrees: number) => Math.PI / 2 - ((fromDegrees + 180) * Math.PI) / 180
+  const fetchMeters = options.fetchKilometers * 1000
+  const peakPeriod = peakPeriodSeconds(options.windSpeedMetersPerSecond, fetchMeters)
+  return {
+    surfaceTensionOverDensity: tension / density,
+    fetchMeters,
+    downwindRadians: towards(options.windDirectionDegrees),
+    peakFrequency: peakPeriod > 0 ? (2 * Math.PI) / peakPeriod : 0,
+    swellRadians: towards(options.swell?.directionDegrees ?? options.windDirectionDegrees),
+  }
 }
 
 /**
- * The wavenumber spectrum per unit area of the plane, m⁴: height variance per `dkx dky` at `(kx, ky)` (rad/m, x east,
- * y north). From the frequency spectrum through the dispersion relation, spread around the wind.
+ * The wind sea's wavenumber spectrum per unit area of the plane, m⁴: height variance per `dkx dky` at `(kx, ky)` (rad/m,
+ * x east, y north). From the frequency spectrum through the dispersion relation, spread around the wind
+ * (`donelanBannerSpreading`).
  */
-export function wavenumberSpectrum(kx: number, ky: number, options: SeaStateOptions, constants = seaStateConstants(options)): number {
+export function windWavenumberSpectrum(kx: number, ky: number, options: SeaStateOptions, constants = seaStateConstants(options)): number {
   const wavenumber = Math.hypot(kx, ky)
-  if (wavenumber === 0) return 0
+  if (wavenumber === 0 || constants.peakFrequency === 0) return 0
   const frequency = angularFrequency(wavenumber, constants.surfaceTensionOverDensity)
   const perFrequency = jonswapSpectrum(frequency, options.windSpeedMetersPerSecond, constants.fetchMeters)
   const perWavenumber = perFrequency * groupVelocity(wavenumber, constants.surfaceTensionOverDensity)
   const angle = Math.atan2(ky, kx) - constants.downwindRadians
   // Polar to Cartesian: dkx dky = k dk dθ.
-  return (perWavenumber * directionalSpreading(angle)) / wavenumber
+  return (perWavenumber * donelanBannerSpreading(angle, frequency, constants.peakFrequency)) / wavenumber
 }
 
-/** Significant wave height, m: four times the root of the height variance over the given wavenumbers. */
+/** The swell's wavenumber spectrum per unit area of the plane, m⁴, as `windWavenumberSpectrum`; 0 without a swell. */
+export function swellWavenumberSpectrum(kx: number, ky: number, options: SeaStateOptions, constants = seaStateConstants(options)): number {
+  const swell = options.swell
+  const wavenumber = Math.hypot(kx, ky)
+  if (swell === undefined || swell === null || wavenumber === 0) return 0
+  const frequency = angularFrequency(wavenumber, constants.surfaceTensionOverDensity)
+  const perWavenumber = swellFrequencySpectrum(frequency, swell) * groupVelocity(wavenumber, constants.surfaceTensionOverDensity)
+  const angle = Math.atan2(ky, kx) - constants.swellRadians
+  return (perWavenumber * directionalSpreading(angle, SWELL_SPREADING_EXPONENT)) / wavenumber
+}
+
+/** The whole sea's wavenumber spectrum per unit area of the plane, m⁴: the wind's sea and the swell. */
+export function wavenumberSpectrum(kx: number, ky: number, options: SeaStateOptions, constants = seaStateConstants(options)): number {
+  return windWavenumberSpectrum(kx, ky, options, constants) + swellWavenumberSpectrum(kx, ky, options, constants)
+}
+
+/**
+ * Significant wave height, m: four times the root of the height variance over the given wavenumbers, the wind's sea and
+ * the swell together.
+ */
 export function significantWaveHeight(options: SeaStateOptions, maximumWavenumber = 50): number {
   const constants = seaStateConstants(options)
   const steps = 4000
@@ -128,5 +234,6 @@ export function significantWaveHeight(options: SeaStateOptions, maximumWavenumbe
     const frequency = angularFrequency(wavenumber, constants.surfaceTensionOverDensity)
     variance += jonswapSpectrum(frequency, options.windSpeedMetersPerSecond, constants.fetchMeters) * groupVelocity(wavenumber, constants.surfaceTensionOverDensity) * (maximumWavenumber / steps)
   }
-  return 4 * Math.sqrt(variance)
+  const swellHeight = options.swell?.heightMeters ?? 0
+  return 4 * Math.sqrt(variance + (swellHeight / 4) ** 2)
 }
