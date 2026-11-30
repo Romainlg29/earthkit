@@ -185,6 +185,22 @@ describe('Scatter', () => {
     expect(harness.meshes().every(mesh => !mesh.visible) || !harness.meshes()[0]!.parent!.visible).toBe(true)
   })
 
+  it("lifts the objects with the terrain's exaggeration, by their height", () => {
+    const tile = createTile(300, 0)
+    const harness = createHarness([tile])
+    const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, spacingMeters: 40 })
+    scatter.install(harness.context)
+    const camera = tile.center.clone().add(up(0.1, 0.7).multiplyScalar(100))
+    harness.settle(camera)
+    const mesh = harness.meshes()[0]!
+    const before = new Vector3().fromArray(mesh.instanceMatrix.array as Float32Array, 12)
+    harness.terrain.exaggeration = 2
+    harness.run(camera)
+    const after = new Vector3().fromArray(mesh.instanceMatrix.array as Float32Array, 12)
+    // Exaggeration 2 draws the ground 300 m higher here: the object rises with it, along the up.
+    expect(after.clone().sub(before).dot(up(0.1, 0.7))).toBeCloseTo(300, 0)
+  })
+
   it('drops a tile when the terrain disposes it', () => {
     const tile = createTile(300, 0)
     const harness = createHarness([tile])
@@ -192,12 +208,14 @@ describe('Scatter', () => {
     scatter.install(harness.context)
     harness.settle(tile.center.clone().add(up(0.1, 0.7).multiplyScalar(100)))
     expect(scatter.inspect().tiles).toBe(1)
-    const tileGeometry = harness.meshes()[0]!.geometry
+    let disposed = false
+    geometry.addEventListener('dispose', () => (disposed = true))
+    harness.meshes()[0]!.geometry.addEventListener('dispose', () => (disposed = true))
     harness.listeners.get('dispose-model')!({ tile: tile.tile })
     expect(scatter.inspect().tiles).toBe(0)
     expect(harness.meshes()).toHaveLength(0)
-    // The object's own attributes, shared by every tile, survive the tile.
-    expect(tileGeometry.getAttribute('position')).toBeUndefined()
+    // No geometry holding the object's attributes, shared by every tile, is disposed (that frees their GPU buffers).
+    expect(disposed).toBe(false)
     expect(geometry.getAttribute('position')).toBeDefined()
   })
 })

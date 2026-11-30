@@ -35,8 +35,8 @@ How it works, in short:
   grouped into blocks of 2 × 2, 4 × 4… that each choose one cell, so a cell has a level (the biggest block that chose it).
   Everything is hashed from the cell and `seed`: a place keeps the same objects at every zoom, on every load.
 - **Per terrain tile, in a worker.** Each terrain tile within `maximumDistanceMeters` places its objects in the
-  package's worker (copies of the tile mesh's attributes go over; matrices come back). A coarse tile walks only coarse
-  blocks, so its cost stays under `maximumInstancesPerTile`.
+  package's worker, one worker shared by every scatter (copies of the tile mesh's attributes go over; matrices come back).
+  A coarse tile walks only coarse blocks, so its cost stays bounded: it keeps at most `maximumInstancesPerTile` objects.
 - **Drawing.** One instanced draw per tile, culled with the tile. Out to `fullDensityDistanceMeters` every object shows;
   beyond, four times fewer per doubling of the distance (constant density on screen), each fading out at its own
   distance and growing by `thinningCompensation` so woods still read as woods.
@@ -121,14 +121,20 @@ standing in the same places, its own `seed`:
 ### Materials
 
 Pass a node material (`MeshStandardNodeMaterial` from `three/webgpu`): it is cloned, lit by the atmosphere like the
-terrain. Its `positionNode` (wind sway) is kept: the scatter applies its fade after it. Without one, a matte
+terrain. Its `positionNode` is kept and the scatter applies its fade after it, but three runs it after instancing:
+`positionLocal` there is in the terrain tile's frame (axes along the globe, not the object). For wind sway, read the
+object's own vertex from `positionGeometry` (its height above the base is `positionGeometry.y`) and keep the offset small.
+
+Geometries with many attributes (position, normal, uv, uv1, tangent, color…) cost more: three shares one shader across
+tiles only while the geometry's attributes plus the instance buffers stay within 8. Drop the attributes your material
+does not read. Without one, a matte
 `MeshStandardNodeMaterial` reads the geometry's vertex colours when it has a `color` attribute.
 
 ### Bundlers and workers
 
 The worker starts with `new Worker(new URL(…, import.meta.url))`, which Vite, webpack 5 and Rollup follow. Otherwise pass
 `createWorker` (a factory for your bundler's worker), or `createWorker: null` to place on the main thread, a tile per
-frame. If the worker fails to load, the scatter warns once and falls back to the main thread (`inspect().placement`).
+frame. If the worker fails to load, each scatter warns once and falls back to the main thread (`inspect().placement`).
 
 ## Common Mistakes
 

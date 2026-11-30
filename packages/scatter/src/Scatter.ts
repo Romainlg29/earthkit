@@ -81,7 +81,9 @@ export interface ScatterOptions extends Partial<ScatterSettings> {
   preset?: ScatterPresetName
   /**
    * A node material (WebGPU first) to draw `geometry` with, lit by the atmosphere like the terrain when it is a
-   * `MeshStandardNodeMaterial`. It is cloned, so yours is left as it is; a `positionNode` of yours (wind sway) is kept.
+   * `MeshStandardNodeMaterial`. It is cloned, so yours is left as it is. A `positionNode` of yours is kept, but three
+   * runs it after instancing: `positionLocal` there is in the terrain tile's frame (axes along the globe's, not the
+   * object's). Read the object's own vertex from `positionGeometry` for wind sway, and offset only gently.
    * Default: a matte `MeshStandardNodeMaterial`, reading the geometry's vertex colours when it has a `color` attribute.
    */
   material?: Material
@@ -162,6 +164,10 @@ class SharedPlacementWorker {
   protected readonly users = new Set<Scatter>()
   /** The scatter waiting for each request out. */
   protected readonly requests = new Map<number, Scatter>()
+  /** Who posted each request, kept until the worker answers it even when the answer is no longer wanted. */
+  protected readonly owners = new Map<number, Scatter>()
+  /** Requests each scatter posted that the worker has not answered yet, wanted or not. */
+  protected readonly posted = new Map<Scatter, number>()
   protected readonly worker: Worker
 
   static acquire(createWorker: () => Worker, user: Scatter): SharedPlacementWorker {
@@ -177,6 +183,9 @@ class SharedPlacementWorker {
   protected constructor(protected readonly createWorker: () => Worker) {
     this.worker = createWorker()
     this.worker.onmessage = ({ data }: MessageEvent<PlacementResponse>) => {
+      const owner = this.owners.get(data.id)
+      this.owners.delete(data.id)
+      if (owner !== undefined) this.posted.set(owner, Math.max(0, (this.posted.get(owner) ?? 0) - 1))
       const user = this.requests.get(data.id)
       this.requests.delete(data.id)
       user?.respond(data)
@@ -191,11 +200,19 @@ class SharedPlacementWorker {
 
   post(request: PlacementRequest, user: Scatter): void {
     this.requests.set(request.id, user)
+    this.owners.set(request.id, user)
+    this.posted.set(user, (this.posted.get(user) ?? 0) + 1)
     this.worker.postMessage(request, placementRequestTransferables(request))
+  }
+
+  /** Requests `user` posted that the worker is still working through. */
+  outstanding(user: Scatter): number {
+    return this.posted.get(user) ?? 0
   }
 
   release(user: Scatter): void {
     this.users.delete(user)
+    this.posted.delete(user)
     for (const [id, waiting] of this.requests) if (waiting === user) this.requests.delete(id)
     if (this.users.size === 0) this.end()
   }
@@ -267,7 +284,7 @@ export class Scatter implements EarthPlugin {
     if (material !== undefined && (material as Partial<NodeMaterial>).isNodeMaterial !== true) {
       throw new Error('Scatter: material must be a node material (MeshStandardNodeMaterial from three/webgpu), not a classic one such as MeshStandardMaterial.')
     }
-    this.name = name ?? (defaultNameCount++ === 0 ? '@earthkit/scatter' : `@earthkit/scatter-${defaultNameCount}`)
+    this.name = name ?? (++defaultNameCount === 1 ? '@earthkit/scatter' : `@earthkit/scatter-${defaultNameCount}`)
     this.preset = preset
     this.geometry = geometry
     this.material = createFadingMaterial(material as NodeMaterial | undefined, geometry.hasAttribute('color'), this.fullDensityDistance, this.maximumDistance, this.thinningCompensation)
@@ -353,7 +370,7 @@ export class Scatter implements EarthPlugin {
       let state = this.tiles.get(tile)
       const terrainMesh = state?.terrainMesh ?? findMesh(scene)
       if (terrainMesh === null) continue
-      const distanceMeters = distanceToMesh(terrainMesh, cameraPosition)
+      const distanceMeters = distanceToMesh(terrainMesh, cameraPosition, region[5] ?? 0, exaggeration)
       if (distanceMeters > maximumDistanceMeters) continue
       if (state === undefined) {
         state = { tile, terrainMesh, region, requestId: null, mesh: null, lifts: null, ranks: null, exaggeration, distanceMeters, seenFrame: frame }
@@ -391,7 +408,8 @@ export class Scatter implements EarthPlugin {
     if (waiting.length > 0) {
       // The nearest first; the main thread places one tile a frame, the worker keeps a few out.
       waiting.sort((first, second) => first.distanceMeters - second.distanceMeters)
-      const slots = this.usesWorker() ? REQUESTS_IN_FLIGHT - this.requests.size : 1
+      // Counted from what the worker still has, answered or dropped here, so stale requests hold their slot until done.
+      const slots = this.usesWorker() ? REQUESTS_IN_FLIGHT - (this.worker?.outstanding(this) ?? 0) : 1
       for (const state of waiting.slice(0, Math.max(0, slots))) this.requestPlacement(state, exaggeration)
     }
     return this.statistics.tilesPending > 0
@@ -493,8 +511,9 @@ export class Scatter implements EarthPlugin {
     geometry.setIndex(this.geometry.index)
     for (const [name, value] of Object.entries(this.geometry.attributes)) geometry.setAttribute(name, value)
     geometry.setAttribute(INSTANCE_ATTRIBUTE, new InstancedBufferAttribute(count > 0 ? result.instances : new Float32Array(4), 4))
-    const mesh = new InstancedMesh(geometry, this.material, Math.max(1, count))
-    if (count > 0) mesh.instanceMatrix = new InstancedBufferAttribute(result.matrices, 16)
+    // Made empty, then given the worker's matrices (the constructor would fill a buffer of its own).
+    const mesh = new InstancedMesh(geometry, this.material, 0)
+    mesh.instanceMatrix = new InstancedBufferAttribute(count > 0 ? result.matrices : new Float32Array(16), 16)
     mesh.count = 0
     mesh.visible = false
     mesh.matrixAutoUpdate = false
@@ -539,11 +558,9 @@ export class Scatter implements EarthPlugin {
     const mesh = state.mesh
     if (mesh === null) return
     this.group.remove(mesh)
-    const geometry = mesh.geometry
-    // Disposing a geometry frees its attributes' GPU buffers: keep the object's, which the other tiles share.
-    for (const name of Object.keys(this.geometry.attributes)) geometry.deleteAttribute(name)
-    geometry.setIndex(null)
-    geometry.dispose()
+    // The wrapper geometry is not disposed: that would free the object's attributes, which the other tiles (and the app)
+    // share. Only the tile's own buffers are freed; the wrapper is garbage collected.
+    ;(mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE) as { dispose?: () => void }).dispose?.()
     mesh.dispose()
   }
 
@@ -624,8 +641,11 @@ function findMesh(scene: Object3D): Mesh | null {
 
 const worldSpheres = new WeakMap<Mesh, Sphere>()
 
-/** Distance from a point to a terrain mesh's bounding sphere, in metres; 0 inside it. */
-function distanceToMesh(mesh: Mesh, point: Vector3): number {
+/**
+ * Distance from a point to a terrain mesh's bounding sphere, in metres; 0 inside it. The sphere bounds the mesh as
+ * loaded; exaggeration lifts the ground by up to the tile's highest point (`maximumHeightMeters`) times its excess.
+ */
+function distanceToMesh(mesh: Mesh, point: Vector3, maximumHeightMeters: number, exaggeration: number): number {
   let sphere = worldSpheres.get(mesh)
   if (sphere === undefined) {
     const geometry = mesh.geometry
@@ -634,7 +654,8 @@ function distanceToMesh(mesh: Mesh, point: Vector3): number {
     sphere = geometry.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld)
     worldSpheres.set(mesh, sphere)
   }
-  return Math.max(0, sphere.center.distanceTo(point) - sphere.radius)
+  const lift = Math.abs(exaggeration - 1) * Math.max(0, maximumHeightMeters)
+  return Math.max(0, sphere.center.distanceTo(point) - sphere.radius - lift)
 }
 
 /** A copy of a vertex attribute's values as plain floats (unpacking normalised or interleaved ones), or null without it. */

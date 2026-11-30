@@ -2402,11 +2402,6 @@ async function skyReflection(name, query) {
 }
 
 /**
- * The clouds plugin (`?example=clouds`, @earthkit/clouds) with no input, lit by the atmosphere (WebGPU) or unlit
- * (WebGL2), measured as the pixels they change against the same view without them: from orbit, that share grows with
- * `coverage` (none at 0); under the clouds, their bases change the sky; on the flat map they are gone.
- */
-/**
  * The scatter plugin (`?example=scatter`, @earthkit/scatter) with no input: conifer and broadleaf woods placed in the
  * worker on the fixture hills, drawn on the ground (pixels change where they stand), thinned from farther away, the
  * same objects after a remount (seeded), and hidden on the flat map.
@@ -2417,7 +2412,11 @@ async function scatterLayer(name, query) {
     const inspection = window.earth?.inspect()
     const terrain = inspection?.terrain
     const scatters = Object.values(window.scatters ?? {})
-    return scatters.length === 3 && (inspection?.atmosphere?.ready ?? true) && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0 && scatters.every(scatter => scatter.inspect().tilesPending === 0)
+    const ready = scatters.length === 3 && (inspection?.atmosphere?.ready ?? true) && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0 && scatters.every(scatter => scatter.inspect().tilesPending === 0)
+    // Settled for five polls in a row with the same tiles and objects drawn: terrain loads in bursts on a CPU rasteriser.
+    const key = ready ? JSON.stringify([terrain.tilesLoaded, ...scatters.map(scatter => scatter.inspect().instancesDrawn)]) : null
+    window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
+    return window.scatterSettled.polls >= 5
   }, null, { timeout: 480_000, polling: 500 })
   const inspect = () => page.evaluate(() => Object.fromEntries(Object.entries(window.scatters).map(([key, scatter]) => [key, scatter.inspect()])))
   const setInstalled = installed => page.evaluate(installed => Object.values(window.scatters).forEach(scatter => (installed ? window.earth.addPlugin(scatter) : window.earth.removePlugin(scatter))), installed)
@@ -2453,17 +2452,24 @@ async function scatterLayer(name, query) {
 
   // From 8 km away, looking down at the same point: fewer objects drawn.
   await page.evaluate(() => window.earth.camera.jumpTo({ distanceMeters: 8000, pitchDegrees: -45 }))
+  await page.waitForFunction(count => window.scatters.conifers.inspect().instancesDrawn !== count, remounted.conifers.instancesDrawn, { timeout: 60_000, polling: 500 }).catch(() => {})
   await settled()
   await page.waitForTimeout(500)
   const far = await inspect()
 
   await page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
-  await page.waitForTimeout(1000)
+  // Once on the map and a frame drawn there (a slow CPU frame can take seconds); recorded as it is after a minute.
+  await page.waitForFunction(() => window.earth.inspect().view?.morph === 1 && window.scatters.conifers.inspect().instancesDrawn === 0, null, { timeout: 60_000, polling: 500 }).catch(() => {})
   const flat = await inspect()
   results.push({ check: `scatter, ${name}`, near, settings, drawn, remounted, far, flat, errors })
   await page.close()
 }
 
+/**
+ * The clouds plugin (`?example=clouds`, @earthkit/clouds) with no input, lit by the atmosphere (WebGPU) or unlit
+ * (WebGL2), measured as the pixels they change against the same view without them: from orbit, that share grows with
+ * `coverage` (none at 0); under the clouds, their bases change the sky; on the flat map they are gone.
+ */
 async function cloudLayer(name, query) {
   // No wind, so nothing moves between the screenshots that are compared. Not waiting for idle: tiles near the horizon
   // under the clouds can keep streaming for minutes on a CPU rasteriser.
