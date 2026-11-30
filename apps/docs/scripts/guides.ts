@@ -56,7 +56,8 @@ interface Skill {
 
 /** A skill's frontmatter fields this script needs, and its body. */
 function readSkill(path: string, name: string): Skill {
-  const text = readFileSync(path, 'utf8')
+  // Line endings normalised, for a Windows checkout with CRLF
+  const text = readFileSync(path, 'utf8').replace(/\r\n/g, '\n')
   const match = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/)
   if (!match) throw new Error(`${path} has no frontmatter`)
   const [, frontmatter, rest] = match as unknown as [string, string, string]
@@ -91,7 +92,7 @@ function toPage(skill: Skill, section: Section, links: Map<string, { title: stri
   const linkOutsideCode = (text: string) =>
     text.replace(/`((?:@earthkit\/[\w-]+#)?[a-z0-9]+(?:-[a-z0-9]+)+|getting-started)`/g, (whole, reference: string) => {
       const key = reference.includes('#') ? reference : `${section.packageName}#${reference}`
-      if (key === `${section.packageName}#getting-started`) return `[Quick start](../../start/quick-start.mdx)`
+      if (key === `${section.packageName}#getting-started`) return `[Quick start](../start/quick-start.mdx)`
       const target = links.get(key)
       if (!target) return whole
       const name = key.split('#')[1]
