@@ -130,6 +130,10 @@ const atmosphereAntialiasing = params.get('antialiasing') === 'none' ? 'none' : 
 const atmosphereDithering = params.get('dithering') !== '0'
 // `?moonlight=<intensity>` scales the moonlight (0 turns it off).
 const moonlightIntensity = params.has('moonlight') ? Number(params.get('moonlight')) : 1
+// `?volume` reads nearby haze from the aerial-perspective volume (to compare its cost with `?timestamps`).
+const aerialPerspectiveVolume = params.has('volume')
+// `?exposure=<value>` overrides the atmosphere's exposure (default 10): a low one shows the sun's disk unsaturated.
+const atmosphereExposure = params.has('exposure') ? Number(params.get('exposure')) : undefined
 // `?timestamps` records GPU timestamps without the overlay, for tests/atmosphere-cost.mjs.
 // `?markers` adds markers and popups (on the fixture terrain's highest hill with `?fixtures`).
 const showMarkers = params.has('markers')
@@ -408,7 +412,7 @@ export function MapDemo() {
             </Imagery>
           ) : null}
           {withAtmosphere ? (
-            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} />
+            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} />
           ) : (
             <PlainLights />
           )}

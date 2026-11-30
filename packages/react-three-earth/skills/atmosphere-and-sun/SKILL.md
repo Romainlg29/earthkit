@@ -21,6 +21,7 @@ sources:
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/sunShadows.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/refraction.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/TranslucentPass.ts'
   - 'Romainlg29/react-three-earth:docs/spike/SPIKE.md'
@@ -38,8 +39,14 @@ atmospheric scattering (2017). It provides three things:
   its reflected direction (a smooth sea turns blue overhead, pale towards the horizon, orange at sunset), fading to the
   even sky above. A draw whose roughness is 0.6 or more everywhere (the default terrain, roughness 1) skips that
   lookup; where glossy and matte pixels meet (a coast), the GPU pays for it on both,
-- a post-processing node that draws the sky and sun and hazes distant geometry (aerial perspective),
-- a solar ephemeris: the sun's direction is computed from `<Earth date>`.
+- a post-processing node that draws the sky and sun and hazes distant geometry (aerial perspective). With
+  `aerialPerspectiveVolume` (`<Atmosphere aerialPerspectiveVolume />`, read at mount; off by default), geometry within
+  256 km reads its haze from a 32 × 32 × 32 volume refilled once per frame (Hillaire 2020) instead of the full model per
+  pixel, within about 1/255 of the exact result: try it where the atmosphere pass is the bottleneck,
+- a solar ephemeris: the sun's direction is computed from `<Earth date>`. The disk is drawn with limb darkening (darker
+  and redder towards its edge), and the sun, the Moon and the stars are lifted by refraction near the horizon (about half
+  a degree there, flattening the setting sun): they show slightly before they rise and after they set by the ephemeris.
+  The sunlight on the ground follows the true sun.
 
 Lookup textures are generated on the GPU at startup, within a GPU-time budget per frame
 (`generationBudgetMillisecondsPerFrame`, default 4 ms), and cached in IndexedDB so later page loads with
@@ -160,6 +167,11 @@ Fields are SI and documented in `AtmosphereParameters` (`rayleighScatteringPerMe
 `textureSizesTexels`...). The constructor takes no arguments: use `AtmosphereParameters.create({...})`.
 `parameters` is read once at mount, because the lookup textures are generated from it. To change it,
 remount with a React `key`.
+
+For a faster first generation (the cache makes later loads fast anyway), sample fewer directions for the third and
+higher scattering orders: `AtmosphereParameters.create({ higherOrderScatteringDensityAngularSamples: 6 })` is about 13%
+faster with the sky's light 0.4% off on average; 4 is about 18% faster and 1.1% off. Left unset (the default) it samples as many
+directions as `scatteringDensityAngularSamples`, as before.
 
 ### Wait for the atmosphere
 

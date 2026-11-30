@@ -1,8 +1,11 @@
-import { Matrix4, Vector2, type Camera, type PerspectiveCamera } from 'three'
+import { Matrix4, Vector2, type Camera, type PerspectiveCamera, type Vector3 } from 'three'
 import {
   float,
   Fn,
   fwidth,
+  max,
+  pow,
+  sqrt,
   getViewPosition,
   If,
   isBackgroundDepth,
@@ -19,12 +22,23 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { Node, type NodeBuilder, type TextureNode } from 'three/webgpu'
+import { Node, NodeUpdateType, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
 import type { AtmosphereContext } from './AtmosphereContext.js'
+import { AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS } from './AerialPerspectiveVolume.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
+import { removeRefraction } from './refraction.js'
 
 const drawingBufferScratch = /*#__PURE__*/ new Vector2()
+
+/**
+ * The exponents α of the sun's limb darkening, I(μ) = μ^α, at the channels' wavelengths: Hestroffer and Magnan's fit
+ * (1998), α = -0.023 + 0.292 / λ in micrometres (0.41 at 680 nm, 0.51 at 550 nm, 0.64 at 440 nm).
+ */
+function limbDarkeningExponents(wavelengthsNanometers: Vector3): Node<'vec3'> {
+  const exponent = (nanometers: number) => -0.023 + 0.292 / (nanometers / 1000)
+  return vec3(exponent(wavelengthsNanometers.x), exponent(wavelengthsNanometers.y), exponent(wavelengthsNanometers.z))
+}
 
 /** What `nearestNeighbourKilometers` returns when no pixel beside has geometry. */
 const NO_NEIGHBOUR_KILOMETERS = 1e9
@@ -39,6 +53,9 @@ const NO_NEIGHBOUR_KILOMETERS = 1e9
  * and logarithmic depth buffers; use a reversed one, since a standard float depth buffer with a far plane
  * at 1e8 m resolves distances from orbit only in steps of hundreds of kilometres, and the haze bands.
  * Until the lookup textures are generated it passes the scene colour through.
+ *
+ * Geometry within `AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS` reads the haze from the camera's
+ * `AerialPerspectiveVolume`, which this node fills before it draws, when built with `volume: true`.
  */
 export class AerialPerspectiveNode extends Node {
   static get type(): string {
@@ -52,15 +69,22 @@ export class AerialPerspectiveNode extends Node {
   readonly camera: Camera
   /** Whether the sky shows the sun disk. Fixed: the shader is built with or without it. */
   readonly showSun: boolean
+  /** Whether nearby geometry reads the precomputed volume (`AerialPerspectiveVolume`). Fixed at build. */
+  readonly volume: boolean
+  /** Whether this node holds a reference on its camera's volume, released by `dispose`. */
+  protected retainsVolume = false
 
   constructor(
     context: AtmosphereContext,
     colorNode: Node<'vec4'>,
     depthNode: Node<'vec4'>,
     camera: Camera,
-    { showSun = true }: { showSun?: boolean } = {},
+    { showSun = true, volume = false }: { showSun?: boolean; volume?: boolean } = {},
   ) {
     super('vec4')
+    this.volume = volume
+    // Fills the volume before the pass draws.
+    if (volume) this.updateBeforeType = NodeUpdateType.FRAME
     this.context = context
     this.colorNode = colorNode
     this.depthNode = depthNode
@@ -87,6 +111,11 @@ export class AerialPerspectiveNode extends Node {
     this.context.prepare(renderer)
     const cameraNodes = this.context.createCameraNodes(camera)
     const skyLuminanceFactor = this.context.skyLuminanceFactor
+    const volume = this.volume ? this.context.getAerialPerspectiveVolume(camera) : null
+    if (volume !== null && !this.retainsVolume) {
+      this.context.retainAerialPerspectiveVolume(camera)
+      this.retainsVolume = true
+    }
     const { colorNode, depthNode } = this
 
     return Fn(() => {
@@ -94,7 +123,11 @@ export class AerialPerspectiveNode extends Node {
       // Any point along the pixel's ray gives its direction; mid-range depth is defined for all depth modes.
       const viewDirection = getViewPosition(uv(), float(0.5), projectionMatrixInverse).normalize().toConst()
       const worldDirection = cameraWorldMatrix.mul(vec4(viewDirection, 0)).xyz.normalize().toConst()
-      const sunDisk = this.showSun ? this.sunDiskMask(worldDirection) : float(0)
+      // What the sun, the Moon and the stars are seen through: the air lifts them near the horizon.
+      const up = this.context.ellipsoidNormal(cameraNodes.positionKilometers)
+      const altitudeKilometers = cameraNodes.atmospherePosition.length().sub(model.bottomRadiusKilometers)
+      const celestialDirection = removeRefraction(worldDirection, up, altitudeKilometers).toConst()
+      const sunDisk = this.showSun ? this.sunDisk(celestialDirection) : vec3(0)
 
       // The model's frame tilts the vertical by up to 0.19° (see correctPositionForEllipsoid): directions are
       // rotated to match at the camera, so the sky's horizon meets the terrain's and the sun sets on time.
@@ -112,8 +145,8 @@ export class AerialPerspectiveNode extends Node {
         // The Moon and the stars, seen through the air.
         const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
         const nightSky = this.context.nightSky
-        const moon = nightSky.getMoonRadiance(cameraNodes.positionKilometers, worldDirection, this.context.sunDirection, sunIrradiance, pixelAngle)
-        const stars = nightSky.getStarRadiance(worldDirection, sunIrradiance, relativeLuminance(skyRadiance), pixelAngle)
+        const moon = nightSky.getMoonRadiance(cameraNodes.positionKilometers, celestialDirection, this.context.sunDirection, sunIrradiance, pixelAngle)
+        const stars = nightSky.getStarRadiance(celestialDirection, sunIrradiance, relativeLuminance(skyRadiance), pixelAngle)
         const uncovered = float(1).sub(moon.coverage)
         const behind = skyRadiance.add(sun.mul(uncovered)).add(moon.radiance.add(stars.mul(uncovered)).mul(sky.transmittance))
         // Geometry that writes no depth (transparent faces, screen labels) leaves premultiplied colour over the
@@ -132,13 +165,41 @@ export class AerialPerspectiveNode extends Node {
       }).Else(() => {
         const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
         const distanceKilometers = viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS)
-        const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
-        luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
+        if (volume === null) {
+          const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
+          luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
+        } else {
+          // Within its range, the precomputed volume; beyond it, and whenever this frame did not fill it (a camera too
+          // high for terrain to be in range), the exact lookup.
+          If(distanceKilometers.lessThan(AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS).and(volume.filled.greaterThan(0.5)), () => {
+            const between = volume.sample(uv(), distanceKilometers)
+            luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
+          }).Else(() => {
+            const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
+            luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
+          })
+        }
       })
       // The sky covers every pixel the scene left empty, so the result is opaque. Keeping the scene's cleared
       // alpha (0) would show the page behind the canvas where the sky should be.
       return vec4(mix(colorNode.rgb, luminance, opacity), 1)
     })()
+  }
+
+  /** Releases the camera's volume (freed once no node reads it). */
+  override dispose(): void {
+    if (this.retainsVolume) {
+      this.retainsVolume = false
+      this.context.releaseAerialPerspectiveVolume(this.camera)
+    }
+    super.dispose()
+  }
+
+  override updateBefore(frame: NodeFrame): boolean | undefined {
+    const { renderer } = frame
+    if (renderer === null || this.context.texturesReady.value < 0.5 || this.context.opacity.value <= 0) return undefined
+    this.context.getAerialPerspectiveVolume(this.camera).update(renderer, frame.frameId)
+    return undefined
   }
 
   /**
@@ -160,12 +221,25 @@ export class AerialPerspectiveNode extends Node {
     return nearest
   }
 
-  /** 1 inside the sun disk, 0 outside, with a one-pixel soft edge. Uses derivatives: call in uniform control flow. */
-  protected sunDiskMask(worldDirection: Node<'vec3'>): Node<'float'> {
+  /**
+   * The sun's disk: 0 outside, inside its brightness relative to the disk's average, darker and redder towards the edge
+   * (limb darkening: I(μ) = μ^α, α from Hestroffer and Magnan 1998 at each channel's wavelength, scaled by (α + 2) / 2 so
+   * that the disk's light is unchanged), with a one-pixel soft edge. Uses derivatives: call in uniform control flow.
+   *
+   * @param celestialDirection The view ray's true direction (`removeRefraction`), world axes.
+   */
+  protected sunDisk(celestialDirection: Node<'vec3'>): Node<'vec3'> {
     const angularRadius = this.context.parameters.sunAngularRadiusRadians
     const threshold = 1 - Math.cos(angularRadius)
-    const distanceFromCenter = float(1).sub(worldDirection.dot(this.context.sunDirection)).toConst()
+    const distanceFromCenter = float(1).sub(celestialDirection.dot(this.context.sunDirection)).toConst()
     const edgeWidth = fwidth(distanceFromCenter)
-    return float(1).sub(smoothstep(float(threshold).sub(edgeWidth), edgeWidth.add(threshold), distanceFromCenter))
+    const mask = float(1).sub(smoothstep(float(threshold).sub(edgeWidth), edgeWidth.add(threshold), distanceFromCenter))
+    // μ, the cosine of the angle at the sun's surface: 1 at the centre, 0 at the edge (1 - cos θ grows as θ²).
+    // Measured against the outer edge of the soft blend, so that the blend's outer half still carries light.
+    const mu = sqrt(max(float(1).sub(distanceFromCenter.div(edgeWidth.add(threshold))), 0))
+    const exponents = limbDarkeningExponents(this.context.parameters.wavelengthsNanometers)
+    const limb = vec3(pow(mu, exponents.x), pow(mu, exponents.y), pow(mu, exponents.z)).mul(exponents.add(2).mul(0.5))
+    return limb.mul(mask)
   }
+
 }

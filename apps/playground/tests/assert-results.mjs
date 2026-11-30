@@ -135,6 +135,11 @@ const expectations = {
     ['below the horizon, the smooth sea mirrors the brighter horizon sky (10 levels over the matte sea; measured 204 against 185)', r.glossy?.horizonLuminance > r.matte?.horizonLuminance + 10],
     ['below the camera, the smooth sea shows the blue sky overhead (blue minus red 15 over the matte sea; measured 70 against 40)', r.glossy?.belowBlueness > r.matte?.belowBlueness + 15],
   ]])),
+  'clouds, ultra': r => [
+    ['inside the layer, the volumetric clouds surround the camera (over 20 % of pixels changed by the plugin)', r.inside > 0.2],
+    ['from above, they change over 30 % of the ground below the horizon', r.below > 0.3],
+    ['and nothing in the sky above it (under 1 %: no clouds from behind the camera)', r.sky < 0.01],
+  ],
   ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`clouds, ${name}`, r => [
     ['no clouds at coverage 0 (under 1 % of pixels changed by the plugin)', r.shares?.[0] < 0.01],
     ['the clouds cover more of the globe as the coverage grows (0.25 < 0.5 < 0.8, by 2 points of the screen each; measured 5.6, 9.1, 11.9 lit and 10.3, 15.7, 19.3 unlit)', r.shares?.[0.25] + 0.02 < r.shares?.[0.5] && r.shares?.[0.5] + 0.02 < r.shares?.[0.8]],
@@ -143,6 +148,7 @@ const expectations = {
     ['a coverage map overcast north of 25° N and a faint transparent haze south of it: clouds north (over 40 %), none south (under 2 %)', r.map?.north > 0.4 && r.map?.south < 0.02],
     ['no clouds on the flat map at coverage 0.8 (view settled, under 1 % of pixels changed)', r.flatView?.mode === '2d' && r.flatView?.morph === 1 && r.flat < 0.01],
     ['under the clouds, their bases change over 10 % of the sky band', r.sky > 0.1],
+    ['towards the horizon from above, thick clouds change over 3 % of the band below it against a flat sheet', r.thick > 0.03],
     ...(name === 'webgpu'
       ? [
           ['overcast clouds shade the ground from the sun (mean luminance under 75 % of the unshaded ground)', r.shadow?.overcast < r.shadow?.sunlit * 0.75],

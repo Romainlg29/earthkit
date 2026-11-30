@@ -1,6 +1,6 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { CloudCoverageMap, type Clouds as CloudsImpl } from '@earthkit/clouds'
+import { CloudCoverageMap, type CloudQuality, type Clouds as CloudsImpl } from '@earthkit/clouds'
 import { CloudCoverageSource, Clouds } from '@earthkit/clouds/react'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -65,9 +65,12 @@ export function CloudsExample() {
   const [coverage, setCoverage] = useState(0.5)
   const [altitudeMeters, setAltitudeMeters] = useState(3000)
   const [densityScale, setDensityScale] = useState(1)
+  const [thicknessMeters, setThicknessMeters] = useState(1500)
   const [windMetersPerSecond, setWindMetersPerSecond] = useState(20)
   const [mapped, setMapped] = useState(false)
   const [shadows, setShadows] = useState(true)
+  // `?cloudQuality=ultra` opens the volumetric clouds; the quality is read once, so changing it remounts them.
+  const [quality, setQuality] = useState<CloudQuality | 'auto'>(() => (new URLSearchParams(location.search).get('cloudQuality') as CloudQuality | null) ?? 'auto')
   const style = useMemo(() => rasterBasemapStyle(), [])
   const coverageUrl = useMemo(() => (mapped ? paintClimateCoverage() : null), [mapped])
 
@@ -104,6 +107,9 @@ export function CloudsExample() {
             <button type="button" aria-pressed={shadows} onClick={() => setShadows(!shadows)}>
               Shadows on the ground
             </button>
+            <button type="button" aria-pressed={quality === 'ultra'} onClick={() => setQuality(quality === 'ultra' ? 'auto' : 'ultra')}>
+              Volumetric (ultra)
+            </button>
           </div>
           <label className="example-field">
             Coverage
@@ -117,6 +123,11 @@ export function CloudsExample() {
           </label>
           <label className="example-field">
             Thickness
+            <input type="range" min={0} max={5000} step={100} value={thicknessMeters} onChange={event => setThicknessMeters(Number(event.target.value))} />
+            <output>{(thicknessMeters / 1000).toFixed(1)} km</output>
+          </label>
+          <label className="example-field">
+            Density
             <input type="range" min={0.1} max={3} step={0.1} value={densityScale} onChange={event => setDensityScale(Number(event.target.value))} />
             <output>{densityScale.toFixed(1)}×</output>
           </label>
@@ -131,7 +142,7 @@ export function CloudsExample() {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <Clouds ref={setClouds} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} windMetersPerSecond={windMetersPerSecond} shadows={shadows}>
+      <Clouds key={quality} ref={setClouds} quality={quality} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} thicknessMeters={thicknessMeters} windMetersPerSecond={windMetersPerSecond} shadows={shadows}>
         {coverageUrl === null ? null : <CloudCoverageSource url={coverageUrl} />}
       </Clouds>
     </ExampleShell>

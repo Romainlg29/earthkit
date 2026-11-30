@@ -144,11 +144,19 @@ export class AtmosphereParameters {
   scatteringOrders = 4
 
   /**
-   * Zenith directions sampled when integrating the light scattered at each point for orders 2 and up
-   * (twice as many azimuths). Bruneton uses 16 (512 directions); 8 (128 directions) is four times
+   * Zenith directions sampled when integrating the light scattered at each point for order 2, and for the higher
+   * orders unless `higherOrderScatteringDensityAngularSamples` is set (twice as many azimuths). Bruneton uses 16 (512 directions); 8 (128 directions) is four times
    * cheaper to precompute and indistinguishable on screen, since multiply scattered light is smooth.
    */
   scatteringDensityAngularSamples = 8
+
+  /**
+   * The same for orders 3 and up, whose light (scattered twice already) is smoother still: fewer directions there speed
+   * up the first generation when its time matters more than the last fraction of a percent. Measured against 8 (on
+   * SwiftShader, generation alone): 6 is 13% faster with the scattering 0.4% off on average (2.5% at most); 4 is 18% faster,
+   * 1.1% off (6.9% at most). Default: undefined, which samples as many as `scatteringDensityAngularSamples`.
+   */
+  higherOrderScatteringDensityAngularSamples?: number
 
   /**
    * Lookup texture sizes. The defaults are Bruneton's. The 3D scattering texture is 256 × 128 × 32
