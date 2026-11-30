@@ -1,4 +1,16 @@
-export { computeWaterOptics, inherentOpticalProperties, surfaceMeanSquareSlope, surfaceRoughness, WATER_CREST_THICKNESS_METERS, whitecapCoverage, type WaterOptics, type WaterOpticsOptions } from './optics.js'
+export {
+  bubbleCloudAlbedo,
+  computeWaterOptics,
+  inherentOpticalProperties,
+  surfaceMeanSquareSlope,
+  surfaceRoughness,
+  WATER_BUBBLE_CLOUD_ALBEDO,
+  WATER_BUBBLE_CLOUD_DEPTH_METERS,
+  WATER_CREST_THICKNESS_METERS,
+  whitecapCoverage,
+  type WaterOptics,
+  type WaterOpticsOptions,
+} from './optics.js'
 export { WATER_PRESETS, type WaterPreset, type WaterPresetValues } from './presets.js'
 export { computeGroupMilliseconds, tracksGpuTimestamps, WATER_GPU_TIME_RESOLVE_FRAMES, type WaterGpuTimes } from './gpuTimes.js'
 export {
@@ -36,7 +48,21 @@ export {
 } from './waves/spectrum.js'
 export { WAVE_BATHYMETRY_ERROR_TARGET_PIXELS, WAVE_BATHYMETRY_MEMORY_BUDGET_BYTES, WaveBathymetry, type WaterBathymetry } from './waves/WaveBathymetry.js'
 export { WAVE_CASCADE_LENGTHS_METERS, WAVE_GRID_SIZE, WAVE_REPEAT_PERIOD_SECONDS, WaveField, type WaveCascade, type WaveFieldOptions } from './waves/WaveField.js'
-export { choppinessForWind, inverseStandardNormal, WAVE_BREAKING_SHARE, WAVE_CHOPPINESS, WAVE_FOAM_LIFETIME_SECONDS } from './waves/foam.js'
+export {
+  choppinessForWind,
+  foamDiffusionWeight,
+  foamGatherWeights,
+  foamStepSeconds,
+  inverseStandardNormal,
+  WAVE_BREAKING_SHARE,
+  WAVE_BUBBLE_LIFETIME_SECONDS,
+  WAVE_BUBBLE_SPREAD_SHARE,
+  WAVE_CHOPPINESS,
+  WAVE_FOAM_LIFETIME_SECONDS,
+  WAVE_FOAM_SPREAD_SHARE,
+  WAVE_FOAM_WIND_DRIFT_SHARE,
+  type FoamArithmetic,
+} from './waves/foam.js'
 export { bitReversed, createFourierStages, foamKept, FOURIER_STAGE_STEPS, fourierStageIndices, WaveComputeField, type FourierStage, type IndexArithmetic } from './waves/WaveComputeField.js'
 export {
   CAUSTIC_FADE_END_METERS,

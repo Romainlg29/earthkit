@@ -1,8 +1,8 @@
 import { DataArrayTexture, type DataTexture, HalfFloatType, LinearFilter, Matrix4, RepeatWrapping, RGBAFormat, Vector2, Vector3, type Camera, type Object3D } from 'three'
-import { cameraWorldMatrix, dFdx, dFdy, float, Fn, fwidth, If, int, max, mix, positionView, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { cameraWorldMatrix, dFdx, dFdy, float, Fn, fwidth, If, int, max, mix, positionView, smoothstep, sqrt, struct, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import type { Node, TextureNode, UniformNode, WebGPURenderer } from 'three/webgpu'
 
-import { choppinessForWind, inverseStandardNormal, WAVE_BREAKING_SHARE, WAVE_CHOPPINESS } from './foam.js'
+import { choppinessForWind, inverseStandardNormal, WAVE_BREAKING_SHARE, WAVE_CHOPPINESS, WAVE_FOAM_WIND_DRIFT_SHARE } from './foam.js'
 import type { SeaStateOptions } from './spectrum.js'
 import { createFoamTexture, FOAM_TEXTURE_CELLS } from './foamTexture.js'
 import { WaveComputeField } from './WaveComputeField.js'
@@ -58,6 +58,12 @@ export interface WaveSurfaceNodes {
    * covering the whitecap share; where no wave is drawn, and on the CPU path, that share spread evenly.
    */
   foam: Node<'float'>
+  /**
+   * The bubble cloud under the surface at the fragment, 0 to 1: where crests broke in the last few seconds
+   * (`WAVE_BUBBLE_LIFETIME_SECONDS`), spread wider than their foam. On the GPU path only, fading out with the drawn
+   * waves: 0 beyond them and on the CPU path.
+   */
+  bubbles: Node<'float'>
 }
 
 export interface WaveSurfaceOptions extends WaveFieldOptions {
@@ -111,6 +117,8 @@ export class WaveSurface {
   protected readonly downwind = uniform(new Vector2(1, 0))
   /** How long the foam's streaks are against their width: 1 in a breeze, longer as the wind blows them out. */
   protected readonly streakStretch = uniform(1)
+  /** How fast foam left on the water drifts, metres per second east and north (`WAVE_FOAM_WIND_DRIFT_SHARE` of the wind). */
+  protected readonly foamDriftMetersPerSecond = new Vector2()
   /** Spume blown off the crests, 0 to 1: from a strong gale. Whitens the faces around the breaking crests. */
   protected readonly spume = uniform(0)
   /** 1 once the GPU computes the displacement's derivatives, so the foam follows the breaking crests. */
@@ -227,6 +235,8 @@ export class WaveSurface {
     if (this.computeField !== null) this.computeField.choppiness.value = this.choppiness.value
     const towards = ((windDirectionDegrees + 180) * Math.PI) / 180
     this.downwind.value.set(Math.sin(towards), Math.cos(towards))
+    this.foamDriftMetersPerSecond.copy(this.downwind.value).multiplyScalar(windSpeedMetersPerSecond * WAVE_FOAM_WIND_DRIFT_SHARE)
+    this.computeField?.foamDriftMetersPerSecond.copy(this.foamDriftMetersPerSecond)
     this.streakStretch.value = 1 + Math.max(windSpeedMetersPerSecond - 8, 0) * WAVE_FOAM_STREAK_STRETCH_PER_METER_PER_SECOND
     this.spume.value = Math.min(Math.max((windSpeedMetersPerSecond - 15) / 10, 0), 1)
   }
@@ -364,6 +374,7 @@ export class WaveSurface {
     this.foamSampler.value = compute.foamTexture
     compute.breakingScore.value = this.whitecapScore.value
     compute.choppiness.value = this.choppiness.value
+    compute.foamDriftMetersPerSecond.copy(this.foamDriftMetersPerSecond)
     this.foamFromWaves.value = 1
     return compute
   }
@@ -447,14 +458,20 @@ export class WaveSurface {
     // Past twice the largest cascade's texel every cascade has faded out: nothing to sample.
     const visible = this.weight.greaterThan(0).and(footprint.lessThan(this.texelSizes[0]!.mul(2)))
     const condition = where === undefined ? visible : visible.and(where)
-    // Slope east and north, the slope variance drawn and the foam; without waves, the whitecap share spread evenly.
-    const packed = Fn(() => {
+    // Slope east and north, the slope variance drawn and the foam, then the bubbles; without waves, the whitecap share
+    // spread evenly as foam, and no bubbles.
+    const sampled = Fn(() => {
       const result = vec4(0, 0, 0, this.whitecapCoverage).toVar()
+      const bubbles = float(0).toVar()
       If(condition, () => {
-        result.assign(this.computeWaves(plane, footprint, gradients))
+        const waves = this.computeWaves(plane, footprint, gradients)
+        result.assign(waves.packed)
+        bubbles.assign(waves.bubbles)
       })
-      return result
-    })() as unknown as Node<'vec4'>
+      return WaveSamplesStruct(result, bubbles)
+    })() as unknown as { toVar(): { get(member: 'packed'): Node<'vec4'>; get(member: 'bubbles'): Node<'float'> } }
+    const samples = sampled.toVar()
+    const packed = samples.get('packed')
     return {
       plane,
       slope: packed.xy as unknown as Node<'vec2'>,
@@ -462,6 +479,7 @@ export class WaveSurface {
       east: this.east as unknown as Node<'vec3'>,
       north: this.north as unknown as Node<'vec3'>,
       foam: packed.w as unknown as Node<'float'>,
+      bubbles: samples.get('bubbles'),
     }
   }
 
@@ -483,16 +501,17 @@ export class WaveSurface {
   }
 
   /**
-   * The waves at a point of the plane, packed (slope east and north, the slope variance drawn, the foam), inside a branch:
-   * textures read at an explicit level, or by the gradients taken before it.
+   * The waves at a point of the plane, packed (slope east and north, the slope variance drawn, the foam), and the bubbles
+   * under the surface, inside a branch: textures read at an explicit level, or by the gradients taken before it.
    */
-  protected computeWaves(plane: Node<'vec2'>, footprint: Node<'float'>, gradients: PlaneGradients): Node<'vec4'> {
+  protected computeWaves(plane: Node<'vec2'>, footprint: Node<'float'>, gradients: PlaneGradients): { packed: Node<'vec4'>; bubbles: Node<'float'> } {
     let slope: Node = vec2(0)
     // ∂Dx/∂x, ∂Dy/∂y and ∂Dx/∂y of the displacement, summed over the cascades.
     let stretch: Node = vec2(0)
     let shear: Node = float(0)
-    // The foam the cascades' crests left, weighted by the slope variance each draws here.
+    // The foam the cascades' crests left, and the bubbles they drove under, weighted by the slope variance each draws here.
     let left: Node = float(0)
+    let bubbles: Node = float(0)
     let resolved: Node = float(0)
     let total: Node = float(0)
     this.field.cascades.forEach((cascade, index) => {
@@ -508,6 +527,7 @@ export class WaveSurface {
       const drawn = this.meanSquareSlopes[index]!.mul(fade.mul(fade))
       resolved = (resolved as Node<'float'>).add(drawn)
       left = (left as Node<'float'>).add(foamAndShear.x.mul(drawn))
+      bubbles = (bubbles as Node<'float'>).add(foamAndShear.z.mul(drawn))
       total = (total as Node<'float'>).add(this.meanSquareSlopes[index]!)
     })
     const stretched = stretch as Node<'vec2'>
@@ -544,8 +564,13 @@ export class WaveSurface {
       patterned.assign(this.foamPattern(plane, footprint, density as Node<'float'>, gradients))
     })
     const foam = mix(this.whitecapCoverage, patterned, drawnShare)
+    // The bubbles only where the waves are drawn: a close-up glow, faded out with them.
+    const bubbleCloud = (bubbles as Node<'float'>).div(max(resolved as Node<'float'>, 1e-8)).mul(drawnShare)
     const totalSlope = (slope as Node<'vec2'>).add(detailSlope)
-    return vec4(totalSlope, (resolved as Node<'float'>).add(detailMeanSquareSlope), foam) as unknown as Node<'vec4'>
+    return {
+      packed: vec4(totalSlope, (resolved as Node<'float'>).add(detailMeanSquareSlope), foam) as unknown as Node<'vec4'>,
+      bubbles: bubbleCloud as unknown as Node<'float'>,
+    }
   }
 
   /**
@@ -722,6 +747,9 @@ export class WaveSurface {
 export const WAVE_DETAIL_SCALES = [3.7, 6.3] as const
 /** The detail layers' turns from the wind, radians: their own directions, as capillary ripples have. */
 const WAVE_DETAIL_ANGLES_RADIANS = [0.9, 2.3] as const
+
+/** What `WaveSurface.sampleWaves` reads in its branch: the packed waves and the bubbles. */
+const WaveSamplesStruct = /*#__PURE__*/ struct({ packed: 'vec4', bubbles: 'float' }, 'WaveSamples')
 
 /** How long the foam's streaks grow per m/s of wind beyond 8 m/s, against their width: 5 at 18 m/s. */
 export const WAVE_FOAM_STREAK_STRETCH_PER_METER_PER_SECOND = 0.4

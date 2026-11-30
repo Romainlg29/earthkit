@@ -13,7 +13,7 @@ import { abs, cameraViewMatrix, ceil, dFdx, dFdy, dot, exp, exp2, float, floor, 
 import type { Node, WebGPURenderer } from 'three/webgpu'
 
 import { computeGroupMilliseconds, tracksGpuTimestamps, WATER_GPU_TIME_RESOLVE_FRAMES, type WaterGpuTimes } from './gpuTimes.js'
-import { computeWaterOptics, surfaceMeanSquareSlope, surfaceRoughness, whitecapCoverage } from './optics.js'
+import { bubbleCloudAlbedo, computeWaterOptics, surfaceMeanSquareSlope, surfaceRoughness, whitecapCoverage } from './optics.js'
 import {
   CAUSTIC_FADE_END_METERS,
   CAUSTIC_FADE_START_METERS,
@@ -292,6 +292,8 @@ const DEFAULT_FLAT_MAP_COLOR = '#a0c8f0'
 const DEFAULT_SEAFLOOR_COLOR = '#c2b280'
 /** Albedo of whitecap foam (Koepke 1984: about 0.22 effective, up to 0.55 for fresh foam). */
 const FOAM_ALBEDO = 0.4
+/** The most of the water's colour a dense bubble cloud under a breaking crest takes over: the water above it still shows. */
+const BUBBLE_CLOUD_OPACITY = 0.5
 /** Light crossing the surface twice, down to the seafloor and back up, keeps about half. */
 const SURFACE_TRANSMITTANCE = 0.5
 /** How much of the surf zone's colour is the sand its breaking waves stir up. */
@@ -358,6 +360,8 @@ export class Water implements EarthPlugin {
   protected readonly scatterColor = uniform(new Color())
   /** The colour of sunlight through a crest lit from behind: its turquoise. */
   protected readonly crestColor = uniform(new Color())
+  /** The colour of the bubble cloud under a breaking crest, seen through the water above it (`bubbleCloudAlbedo`). */
+  protected readonly bubbleColor = uniform(new Color())
   /** Towards the sun, in the wave plane's frame (x east, y north, z up). */
   protected readonly sunInPlane = uniform(new Vector3(0, 0, 1))
   /** The wave plane's frame in ECEF, kilometres for its origin (at sea level), for the sun shadows (`earth.sunShadows`) on the mesh. */
@@ -526,6 +530,7 @@ export class Water implements EarthPlugin {
     this.causticStrength.value = state.caustics
     this.scatterColor.value.setRGB(state.albedo[0] * Math.exp(-red), state.albedo[1] * Math.exp(-green), state.albedo[2] * Math.exp(-blue))
     this.crestColor.value.setRGB(...state.crestTransmittance)
+    this.bubbleColor.value.setRGB(...bubbleCloudAlbedo(state.diffuseAttenuationPerMeter))
     const fixedRoughness = settings.roughness === undefined ? preset.roughness : settings.roughness
     this.fixedRoughnessWeight.value = fixedRoughness === null ? 0 : 1
     this.meanSquareSlope.value = surfaceMeanSquareSlope(state.windSpeedMetersPerSecond)
@@ -812,7 +817,7 @@ export class Water implements EarthPlugin {
     const body = this.waterBody(seafloor.x as unknown as Node<'float'>, ground.seafloorWeight, seafloor.y as unknown as Node<'float'>)
     return {
       emissive: this.emissiveLight(waves, view, shadow),
-      color: mix(this.surfZoneBody(body, ground.surfZone), vec3(FOAM_ALBEDO), waves.foam) as unknown as Node<'vec3'>,
+      color: mix(this.withBubbles(this.surfZoneBody(body, ground.surfZone), waves.bubbles), vec3(FOAM_ALBEDO), waves.foam) as unknown as Node<'vec3'>,
       roughness: this.waterRoughness(waves.resolvedMeanSquareSlope, waves.foam),
       underside: this.undersideLight().mul(shadow) as unknown as Node<'vec3'>,
     }
@@ -885,6 +890,15 @@ export class Water implements EarthPlugin {
   }
 
   /**
+   * The water's colour with the bubble cloud a breaking crest left under the surface (`bubbles`, 0 to 1): a turquoise-white
+   * haze around and behind the crests' foam, which shows through the gaps of thinning foam and fades within a few seconds
+   * (`WAVE_BUBBLE_LIFETIME_SECONDS`). At most `BUBBLE_CLOUD_OPACITY` of the light: the water above still shows.
+   */
+  protected withBubbles(body: Node<'vec3'>, bubbles: Node<'float'>): Node<'vec3'> {
+    return mix(body, this.bubbleColor as unknown as Node<'vec3'>, saturate(bubbles).mul(BUBBLE_CLOUD_OPACITY)) as unknown as Node<'vec3'>
+  }
+
+  /**
    * The water's own colour over a seafloor `depth` metres down, known as much as `known` (0 to 1): the seafloor's light,
    * dimmed going down and coming back up (Maritorena et al. 1994), brightened where the waves focus the sun on it
    * (`seafloorLight`, the caustics: 1 for none).
@@ -919,7 +933,8 @@ export class Water implements EarthPlugin {
         const body = this.waterBody(depth, smoothstep(0.05, 0.5, depth).mul(this.depthWeight) as unknown as Node<'float'>)
         // Off the sea (and on the flat map) the foam is the whitecap share, as without waves.
         const foam = mix(this.whitecaps, waves.foam, onSea)
-        const surface = mix(body, vec3(FOAM_ALBEDO), foam)
+        const bubbles = waves.bubbles.mul(onSea) as unknown as Node<'float'>
+        const surface = mix(this.withBubbles(body, bubbles), vec3(FOAM_ALBEDO), foam)
         const onGlobe = mix(surface, ground, this.imageryOpacity)
         const onFlatMap = mix(ground, this.flatMapColor, this.flatMapColorWeight)
         const sea = mix(onGlobe, onFlatMap, terrainFlatMorph)
