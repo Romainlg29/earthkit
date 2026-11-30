@@ -76,7 +76,8 @@ export function rasterBasemapStyle(paint: Record<string, unknown> = {}): object 
 
 /** A camera view from `?camera=longitude,latitude,height,distance,heading,pitch`, else `fallback`. */
 export function cameraFromParams(fallback: CameraView): CameraView {
-  const given = params.get('camera')?.split(',') ?? []
+  // Read now, not at load: switching examples in place drops `?camera` from the address.
+  const given = new URLSearchParams(location.search).get('camera')?.split(',') ?? []
   const keys = ['longitudeDegrees', 'latitudeDegrees', 'heightMeters', 'distanceMeters', 'headingDegrees', 'pitchDegrees'] as const
   const view = { ...fallback }
   keys.forEach((key, index) => {
