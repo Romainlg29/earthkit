@@ -115,6 +115,8 @@ export class AtmosphereContext {
   /** 0 to 1: how much of the sky and haze the aerial perspective applies (faded out on the flat map). */
   readonly opacity: UniformNode<'float', number> = uniform(1)
   protected readonly volumes = new Map<Camera, AerialPerspectiveVolume>()
+  /** How many passes read each camera's volume (`retainAerialPerspectiveVolume`). */
+  protected readonly volumeReferences = new Map<Camera, number>()
 
   /** The stars and the Moon behind the atmosphere. */
   readonly nightSky: NightSky
@@ -339,10 +341,28 @@ export class AtmosphereContext {
     return volume
   }
 
+  /** Counts a pass reading the camera's volume; `releaseAerialPerspectiveVolume` undoes it. */
+  retainAerialPerspectiveVolume(camera: Camera): void {
+    this.volumeReferences.set(camera, (this.volumeReferences.get(camera) ?? 0) + 1)
+  }
+
+  /** Undoes `retainAerialPerspectiveVolume`; the last release frees the camera's volume. */
+  releaseAerialPerspectiveVolume(camera: Camera): void {
+    const references = (this.volumeReferences.get(camera) ?? 0) - 1
+    if (references > 0) {
+      this.volumeReferences.set(camera, references)
+      return
+    }
+    this.volumeReferences.delete(camera)
+    this.volumes.get(camera)?.dispose()
+    this.volumes.delete(camera)
+  }
+
   dispose(): void {
     this.texturesReady.value = 0
     this.textures.dispose()
     for (const volume of this.volumes.values()) volume.dispose()
     this.volumes.clear()
+    this.volumeReferences.clear()
   }
 }

@@ -58,6 +58,8 @@ export class AerialPerspectiveNode extends Node {
   readonly showSun: boolean
   /** Whether nearby geometry reads the precomputed volume (`AerialPerspectiveVolume`). Fixed at build. */
   readonly volume: boolean
+  /** Whether this node holds a reference on its camera's volume, released by `dispose`. */
+  protected retainsVolume = false
 
   constructor(
     context: AtmosphereContext,
@@ -97,6 +99,10 @@ export class AerialPerspectiveNode extends Node {
     const cameraNodes = this.context.createCameraNodes(camera)
     const skyLuminanceFactor = this.context.skyLuminanceFactor
     const volume = this.volume ? this.context.getAerialPerspectiveVolume(camera) : null
+    if (volume !== null && !this.retainsVolume) {
+      this.context.retainAerialPerspectiveVolume(camera)
+      this.retainsVolume = true
+    }
     const { colorNode, depthNode } = this
 
     return Fn(() => {
@@ -146,9 +152,9 @@ export class AerialPerspectiveNode extends Node {
           const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
           luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
         } else {
-          // Within its range, the precomputed volume; beyond it (and from orbit, where nothing is that close), the
-          // exact lookup.
-          If(distanceKilometers.lessThan(AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS), () => {
+          // Within its range, the precomputed volume; beyond it, and whenever this frame did not fill it (a camera too
+          // high for terrain to be in range), the exact lookup.
+          If(distanceKilometers.lessThan(AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS).and(volume.filled.greaterThan(0.5)), () => {
             const between = volume.sample(uv(), distanceKilometers)
             luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
           }).Else(() => {
@@ -161,6 +167,15 @@ export class AerialPerspectiveNode extends Node {
       // alpha (0) would show the page behind the canvas where the sky should be.
       return vec4(mix(colorNode.rgb, luminance, opacity), 1)
     })()
+  }
+
+  /** Releases the camera's volume (freed once no node reads it). */
+  override dispose(): void {
+    if (this.retainsVolume) {
+      this.retainsVolume = false
+      this.context.releaseAerialPerspectiveVolume(this.camera)
+    }
+    super.dispose()
   }
 
   override updateBefore(frame: NodeFrame): boolean | undefined {

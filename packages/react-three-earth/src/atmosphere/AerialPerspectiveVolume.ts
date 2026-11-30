@@ -1,6 +1,6 @@
 import { HalfFloatType, LinearFilter, Matrix4, NoColorSpace, RenderTarget, RGBAFormat, Vector3, type Camera, type Texture } from 'three'
 import { clamp, float, floor, Fn, fract, getViewPosition, max, min, mix, mrt, screenUV, select, sqrt, struct, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
-import { NodeMaterial, QuadMesh, type Node, type Renderer } from 'three/webgpu'
+import { NodeMaterial, QuadMesh, type Node, type Renderer, type UniformNode } from 'three/webgpu'
 
 import type { AerialPerspectiveNodes, AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
 
@@ -31,6 +31,11 @@ export class AerialPerspectiveVolume {
   readonly target: RenderTarget
   protected readonly quad: QuadMesh
   protected readonly cameraNodes: AtmosphereCameraNodes
+  /**
+   * 1 when the volume holds this frame's haze, 0 when its fill was skipped (camera too high): readers then take the exact
+   * lookup, so geometry near a high camera (a satellite model) never reads an empty or stale volume.
+   */
+  readonly filled: UniformNode<'float', number> = uniform(0)
   /** The frame the volume was last filled in, so that several readers fill it once. */
   protected lastFrame = -1
 
@@ -75,7 +80,11 @@ export class AerialPerspectiveVolume {
     cameraPositionScratch.setFromMatrixPosition(this.camera.matrixWorld)
     const altitudeKilometers = this.context.toAtmosphereFrameKilometers(cameraPositionScratch).length() - this.context.model.bottomRadiusKilometers
     // The highest summits are under 9 km.
-    if (altitudeKilometers > AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS + 10) return
+    if (altitudeKilometers > AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS + 10) {
+      this.filled.value = 0
+      return
+    }
+    this.filled.value = 1
     const previousTarget = renderer.getRenderTarget()
     const previousCubeFace = renderer.getActiveCubeFace()
     const previousMipmapLevel = renderer.getActiveMipmapLevel()

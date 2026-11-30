@@ -251,7 +251,11 @@ export class EarthRenderPipeline {
     }
 
     let current = runStage('scene', color)
-    if (atmosphere !== null) current = atmosphere.createAerialPerspective(current, depth, camera)
+    if (atmosphere !== null) {
+      current = atmosphere.createAerialPerspective(current, depth, camera)
+      // Freed by the next build: it holds a reference on its camera's aerial-perspective volume, when it reads one.
+      resources.push(current as unknown as RenderPassResource)
+    }
     current = runStage('radiance', current)
     const hasDisplayPasses = passes.some(({ definition }) => definition.stage === 'display')
     const dithers = this._dithering && atmosphere !== null
