@@ -41,6 +41,10 @@ const SECTIONS: Section[] = [
       'write-a-plugin',
     ],
   },
+  { packageFolder: 'draw', section: 'draw', packageName: '@earthkit/draw', order: ['draw-features', 'edit-shapes', 'edit-geojson-sources'] },
+  { packageFolder: 'measure', section: 'measure', packageName: '@earthkit/measure', order: ['measure-distances-and-areas'] },
+  { packageFolder: 'geocoder', section: 'geocoder', packageName: '@earthkit/geocoder', order: ['geocode-places'] },
+  { packageFolder: 'compare', section: 'compare', packageName: '@earthkit/compare', order: ['compare-maps'] },
 ]
 
 const root = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))

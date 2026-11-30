@@ -109,6 +109,94 @@ html {
   color: oklch(0.18 0 0);
 }
 
+.example-panel button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* A measurement's figure, in a marker: the marker's own box lets taps through too, or it swallows the one that
+   finishes a line under it */
+[data-earthkit-marker]:has(> .example-tag) {
+  pointer-events: none;
+}
+
+/* A measurement's figure, in a marker */
+.example-tag {
+  pointer-events: none;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.3rem;
+  background: var(--panel);
+  color: #fafafa;
+  font: 500 12px var(--font-sans);
+  white-space: nowrap;
+}
+
+/* The place search: a combobox over the map */
+.example-search {
+  flex-direction: column;
+  width: min(20rem, calc(100% - 1.2rem));
+}
+
+.example-search input {
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.3rem;
+  background: rgb(255 255 255 / 0.08);
+  outline: none;
+}
+
+.example-search ul:empty {
+  display: none;
+}
+
+.example-search li {
+  padding: 0.3rem 0.5rem;
+  border-radius: 0.3rem;
+  cursor: pointer;
+}
+
+.example-search li span {
+  color: #a3a3a3;
+}
+
+.example-search li[aria-selected='true'] {
+  background: rgb(255 255 255 / 0.1);
+}
+
+/* The swipe comparison's slider; the plugin sets --compare-position */
+.example-swipe {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--compare-position);
+  width: 44px;
+  margin-left: -22px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.example-swipe::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 21px;
+  width: 2px;
+  background: #fafafa;
+}
+
+.example-swipe span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  background: #fafafa;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.4);
+}
+
 /* The landing's hero: the Earth's limb at dawn along the top, night below, the title over the night */
 
 .hero {

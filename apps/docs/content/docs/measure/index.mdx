@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'Distances, areas and profiles.'
+---
+
+Headless measuring as a plugin: geodesic distances and areas on the ellipsoid, and the terrain's elevation profile along a line. It builds on `@earthkit/draw` for the drawing and draws no labels or buttons: those are yours, from `useMeasureState`.
+
+## Installation
+
+```sh
+pnpm add @earthkit/measure @earthkit/draw
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/measure` | The plugin class and its helpers, for vanilla three.js and React alike. |
+| `@earthkit/measure/react` | Hooks that follow the plugin's state from React. |
+
+## Next
+
+- [Measure distances and areas](./guides/measure-distances-and-areas.md): the setup and the patterns, from the skill an agent reads.
+- [Measure distances](./examples/measure-distances.mdx): a live example to copy.
+- [Reference](./reference/core.md): every export.

@@ -11,7 +11,11 @@
   },
   "dependencies": {
     "@earthkit/clouds": "workspace:*",
+    "@earthkit/compare": "workspace:*",
+    "@earthkit/draw": "workspace:*",
+    "@earthkit/geocoder": "workspace:*",
     "@earthkit/globe": "workspace:*",
+    "@earthkit/measure": "workspace:*",
     "@react-three/fiber": "10.0.0-alpha.6",
     "@react-three/tsl": "10.0.0-alpha.6",
     "fumadocs-core": "16.15.17",

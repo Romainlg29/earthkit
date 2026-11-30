@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'Place search.'
+---
+
+Headless place search as a plugin: a search box's state (typing, debouncing, results, keyboard picks), the camera move to the chosen place and an optional pin. Results come from providers you choose, such as Photon, Nominatim or an in-memory GeoJSON index of your own data. The markup is yours, from `useGeocoder`.
+
+## Installation
+
+```sh
+pnpm add @earthkit/geocoder
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/geocoder` | The plugin class and its helpers, for vanilla three.js and React alike. |
+| `@earthkit/geocoder/react` | Hooks that follow the plugin's state from React. |
+
+## Next
+
+- [Geocode places](./guides/geocode-places.md): the setup and the patterns, from the skill an agent reads.
+- [Search places](./examples/search-places.mdx): a live example to copy.
+- [Reference](./reference/core.md): every export.

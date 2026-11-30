@@ -1,0 +1,15 @@
+{
+  "title": "Compare",
+  "description": "@earthkit/compare: swipe between two maps",
+  "icon": "Columns2",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}
