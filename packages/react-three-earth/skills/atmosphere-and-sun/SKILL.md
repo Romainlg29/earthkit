@@ -109,6 +109,13 @@ export function StarrySky({ starMap }: { starMap: Texture | undefined }) {
 }
 ```
 
+Behind the stars, the airglow (the upper air's own faint light, at the brightness a dark site measures, about 22.3
+magnitudes per square arcsecond at the zenith) keeps a moonless sky from being a void: a dim greenish floor that
+brightens about three times towards the horizon (Krisciunas & Schaefer's extinction model) and, from orbit,
+a thin band along the night side's limb; it fades out by day and in twilight. It is drawn
+with the stars' gain, so it stays faint next to them. `stars={{ airglowIntensity }}` scales it (1 by default, 0 off),
+`atmosphere.airglowIntensity` at run time.
+
 At night the Moon also lights the scene: the sky turns a deep moonlit blue, the haze glows faintly and the ground is
 lit from the Moon's direction (with its glint on water), all scaled by its phase. Moonlight is drawn far brighter than
 its physical light (about 2.5 millionths of sunlight at full moon) once the sun is 12° below the horizon at the camera,
@@ -123,8 +130,8 @@ export function DarkNights() {
 }
 ```
 
-Vanilla: `new Atmosphere({ stars: { starIntensity, starMap }, moonlightIntensity })`, then `atmosphere.starIntensity`
-and `atmosphere.moonlightIntensity` at run time. `Atmosphere.update(camera, date)` adapts the moonlight to the sun's
+Vanilla: `new Atmosphere({ stars: { starIntensity, starMap, airglowIntensity }, moonlightIntensity })`, then
+`atmosphere.starIntensity`, `atmosphere.airglowIntensity` and `atmosphere.moonlightIntensity` at run time. `Atmosphere.update(camera, date)` adapts the moonlight to the sun's
 elevation at that camera, so pass the rendered camera. In shaders, `getSunAndSkyIlluminanceNode` returns `moon`
 (moonlight on a surface facing `NightSky.moonDirection`) beside `sun`, with the moonlit sky inside `sky`; the CPU
 `getSunAndSkyIlluminance` leaves the moonlight out.
@@ -207,6 +214,30 @@ fields it is not given; `set({})` turns it off). It covers the depth-writing sce
 costs one branch per pixel; on, about two lookups and a short loop per pixel, `aerialPerspectiveVolume` or not.
 `atmosphere.context.heightFog.getFog(context, cameraNodes, direction, distanceKilometers)` gives its transmittance and
 light for an effect of your own.
+
+### Overcast and storms
+
+`atmosphere.sunOcclusion` (0 clear, the default, to 1 an unbroken overcast) tells the atmosphere how much of the sky
+clouds cover. The covered share of the sky shows the deck's underside, the haze and the sky reflections take the deck's
+light, the skylight on surfaces drops to the deck's diffuse light (`OVERCAST_DIFFUSE_TRANSMITTANCE`, a quarter of the
+sun, Moon and sky light above it), and the sun's disc, the Moon, the stars and the moonlight fade. The sun's direct
+light on surfaces is left to the sun shadows, which know where the clouds are. A camera above the deck's top
+(`atmosphere.overcastTopMeters`, default 8000) sees the sky clear again, while the ground under it stays overcast.
+
+`@earthkit/clouds` sets both from its cover while installed: leave the prop unset then. Without it, set it yourself (a
+uniform, so any time), and give the ground a sun shadow too or it stays sunlit:
+
+```tsx
+import { Atmosphere } from '@earthkit/globe/react'
+
+export function GreyDay() {
+  // Unsetting the prop later returns the sky to clear.
+  return <Atmosphere sunOcclusion={0.9} />
+}
+```
+
+Effects drawn above the clouds (the clouds' own tops) light themselves with
+`atmosphere.getSunAndSkyIlluminanceNode(position, normal, { overcast: false })`, which the overcast leaves alone.
 
 ### Wait for the atmosphere
 

@@ -30,8 +30,9 @@ const PRESETS = Object.keys(WEATHER_PRESETS) as WeatherPreset[]
 const requestedPreset = new URLSearchParams(location.search).get('weather') as WeatherPreset | null
 
 /**
- * The atmosphere knows nothing of the clouds: under a thick deck the scene is far darker than its sky says. Lower the
- * exposure with the cover, from the atmosphere's default 10 to 4 under full cloud (the sea example's storm).
+ * With the cloud layer drawn, until the clouds set the atmosphere's `sunOcclusion` themselves, the sky stays in full sun
+ * under a thick deck: lower the exposure with the cover, from the atmosphere's default 10 to 4 under full cloud. Without
+ * the layer, the weather's `sunOcclusion` darkens the sky instead.
  */
 const exposureForCover = (cloudCover: number): number => 10 - 6 * cloudCover * cloudCover
 
@@ -43,7 +44,10 @@ export function WeatherExample() {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [view, setView] = useState(VIEWS[0]!)
   const [settings, setSettings] = useState<WeatherSettings>({ preset: requestedPreset !== null && PRESETS.includes(requestedPreset) ? requestedPreset : 'fair' })
-  const weather = useWeather(settings)
+  // `?cloudLayer=0` opens without the cloud layer.
+  const [cloudLayer, setCloudLayer] = useState(() => new URLSearchParams(location.search).get('cloudLayer') !== '0')
+  // Without a cloud layer, the sea takes the cover itself and the atmosphere the overcast's light.
+  const weather = useWeather(settings, { cloudLayer, cloudShadows: cloudLayer })
   const [visibilityDraft, setVisibilityDraft] = useState<number | null>(null)
   const style = useMemo(() => rasterBasemapStyle(), [])
   const { state } = weather
@@ -69,7 +73,8 @@ export function WeatherExample() {
       }
       atmosphereParameters={weather.atmosphereParameters}
       atmosphereKey={weather.atmosphereKey}
-      atmosphereExposure={exposureForCover(state.cloudCover)}
+      atmosphereExposure={cloudLayer ? exposureForCover(state.cloudCover) : undefined}
+      atmosphereSunOcclusion={weather.sunOcclusion}
       panel={
         <>
           <div className="example-buttons">
@@ -85,6 +90,11 @@ export function WeatherExample() {
                 {preset}
               </button>
             ))}
+          </div>
+          <div className="example-buttons">
+            <button type="button" aria-pressed={cloudLayer} onClick={() => setCloudLayer(!cloudLayer)}>
+              Cloud layer
+            </button>
           </div>
           <label className="example-field">
             Cloud cover
@@ -126,7 +136,7 @@ export function WeatherExample() {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <Clouds {...weather.clouds} />
+      {cloudLayer ? <Clouds {...weather.clouds} /> : null}
       <Water preset="open-ocean" {...weather.water} />
     </ExampleShell>
   )

@@ -5,9 +5,11 @@ import type { Node, WebGPURenderer } from 'three/webgpu'
 import { AerialPerspectiveNode } from '../atmosphere/AerialPerspectiveNode.js'
 import {
   AtmosphereContext,
+  getOvercastSkyIlluminance,
   type AerialPerspectiveNodes,
   type AtmosphereCameraNodes,
   type SunAndSkyIlluminanceNodes,
+  type SunAndSkyIlluminanceOptions,
 } from '../atmosphere/AtmosphereContext.js'
 import { AtmosphereIlluminance, type SunAndSkyIlluminance } from '../atmosphere/AtmosphereIlluminance.js'
 import { LENGTH_UNIT_METERS } from '../atmosphere/AtmosphereModel.js'
@@ -62,6 +64,7 @@ export interface AtmosphereOptions {
 let sharedCache: AtmosphereTextureCache | null = null
 
 const cameraPositionScratch = /*#__PURE__*/ new Vector3()
+const upScratch = /*#__PURE__*/ new Vector3()
 
 /** Options of `Atmosphere.createAerialPerspective`. */
 export interface AerialPerspectiveOptions {
@@ -173,6 +176,15 @@ export class Atmosphere {
     this.context.nightSky.starIntensity.value = value
   }
 
+  /** Brightness of the airglow, the upper air's faint light at night: 1 as a dark-adapted eye sees it, 0 turns it off. */
+  get airglowIntensity(): number {
+    return this.context.nightSky.airglowIntensity.value
+  }
+
+  set airglowIntensity(value: number) {
+    this.context.nightSky.airglowIntensity.value = value
+  }
+
   /** Brightness of the moonlight on the sky, the haze and the ground: 1 as a dark-adapted eye sees it, 0 turns it off. */
   get moonlightIntensity(): number {
     return this.context.nightSky.moonlightIntensity.value
@@ -180,6 +192,34 @@ export class Atmosphere {
 
   set moonlightIntensity(value: number) {
     this.context.nightSky.moonlightIntensity.value = value
+  }
+
+  /**
+   * How much of the sky clouds cover over the scene, 0 (clear, the default) to 1 (an unbroken overcast): the covered
+   * share of the sky's light, the haze's and the skylight on surfaces becomes a deck's diffuse light
+   * (`OVERCAST_DIFFUSE_TRANSMITTANCE` of the light above it), and the sun's disc, the Moon, the stars and the moonlight
+   * fade. The sun's direct light on surfaces is left to the sun shadows. Set by whatever draws the clouds
+   * (`@earthkit/clouds` while installed); a uniform, so change it at any time.
+   */
+  get sunOcclusion(): number {
+    return this.context.sunOcclusion.value
+  }
+
+  set sunOcclusion(value: number) {
+    this.context.sunOcclusion.value = Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 0
+  }
+
+  /**
+   * The top of that cloud deck above the ellipsoid, metres. Default: 8000. A camera above it sees the sky, the sun, the
+   * stars and the haze clear (fading over the last 500 m), while the ground under it stays in the overcast's light.
+   */
+  get overcastTopMeters(): number {
+    return this.context.overcastTopKilometers.value * 1000
+  }
+
+  set overcastTopMeters(value: number) {
+    if (!Number.isFinite(value)) throw new Error(`Atmosphere: overcastTopMeters must be a finite number of metres, got ${String(value)}.`)
+    this.context.overcastTopKilometers.value = value / 1000
   }
 
   /** The height fog: its settings change at any time (`atmosphere.heightFog.set({ visibilityMeters: 500 })`). */
@@ -347,7 +387,22 @@ export class Atmosphere {
    * @param positionMeters ECEF position.
    */
   getSunAndSkyIlluminance(positionMeters: Vector3, target?: SunAndSkyIlluminance): SunAndSkyIlluminance {
-    return this.illuminance.getSunAndSkyIlluminance(positionMeters, this.context.sunDirection.value, target)
+    const sunDirection = this.context.sunDirection.value
+    const result = this.illuminance.getSunAndSkyIlluminance(positionMeters, sunDirection, target)
+    const sunOcclusion = this.sunOcclusion
+    if (sunOcclusion > 0 && result.skyAvailable) {
+      // As the shaders do: the covered share of the sky gives the deck's diffuse light.
+      const radii = this.context.parameters.ellipsoidRadiiMeters
+      const up = upScratch.set(positionMeters.x / radii.x ** 2, positionMeters.y / radii.y ** 2, positionMeters.z / radii.z ** 2).normalize()
+      const sunCosine = Math.max(up.dot(sunDirection), 0)
+      const { sun, sky } = result
+      sky.set(
+        getOvercastSkyIlluminance(sky.x, sun.x * sunCosine, 1, sunOcclusion),
+        getOvercastSkyIlluminance(sky.y, sun.y * sunCosine, 1, sunOcclusion),
+        getOvercastSkyIlluminance(sky.z, sun.z * sunCosine, 1, sunOcclusion),
+      )
+    }
+    return result
   }
 
   /**
@@ -357,9 +412,10 @@ export class Atmosphere {
    *
    * @param positionKilometers ECEF position in kilometres.
    * @param normal World normal of the lit surface. Default: facing up.
+   * @param options `{ overcast: false }` for what lies above the clouds (their own tops): no dimming by `sunOcclusion`.
    */
-  getSunAndSkyIlluminanceNode(positionKilometers: Node<'vec3'>, normal?: Node<'vec3'>): SunAndSkyIlluminanceNodes {
-    return this.context.getSunAndSkyIlluminance(positionKilometers, normal)
+  getSunAndSkyIlluminanceNode(positionKilometers: Node<'vec3'>, normal?: Node<'vec3'>, options?: SunAndSkyIlluminanceOptions): SunAndSkyIlluminanceNodes {
+    return this.context.getSunAndSkyIlluminance(positionKilometers, normal, options)
   }
 
   /** Cancels a pending generation and releases the GPU textures. A later `install` generates them again. */

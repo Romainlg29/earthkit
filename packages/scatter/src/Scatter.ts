@@ -10,6 +10,7 @@ import {
 } from '@earthkit/globe'
 import {
   BufferGeometry,
+  Frustum,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
@@ -26,7 +27,7 @@ import { attribute, exp2, float, max, min, modelViewMatrix, positionLocal, pow, 
 import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
 
 import { visibleCount } from './placement.js'
-import { placementRequestTransferables, runPlacement, type PlacementRequest, type PlacementResponse, type PlacementResult } from './placementTask.js'
+import { placementRequestTransferables, runPlacement, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult } from './placementTask.js'
 import { SCATTER_PRESETS, type ScatterPresetName } from './presets.js'
 import type { ScatterDensityMap } from './ScatterDensityMap.js'
 
@@ -102,6 +103,14 @@ export interface ScatterOptions extends Partial<ScatterSettings> {
    * and elevation still apply. The scatter does not dispose it. Default: none (procedural patches).
    */
   densityMap?: ScatterDensityMap | null
+  /**
+   * An object whose meshes the objects stand on instead of the terrain: your own model, a photogrammetry mesh, a
+   * 3D Tiles renderer's group. Its visible meshes are walked each frame, and each places its own objects, on the
+   * highest of its triangles at each point (roofs as well as the ground between them; walls are too steep for any
+   * slope); elevation is measured above the ellipsoid. A mesh that moves (or gets another geometry) is placed again, so
+   * keep surfaces still; a `GeographicAnchor` holds a model in place. Default: none (the terrain).
+   */
+  surface?: Object3D | null
 }
 
 /** `scatter.inspect()`, in `earth.inspect().plugins[name]`. */
@@ -120,11 +129,18 @@ export interface ScatterInspection {
   placement: 'worker' | 'main thread'
 }
 
-/** The objects of one terrain tile. */
+/** The objects of one terrain tile, or of one mesh of a surface. */
 interface TileScatter {
-  readonly tile: TerrainTile
+  /** The terrain tile, or the surface's mesh itself. */
+  readonly tile: object
   readonly terrainMesh: Mesh
+  /** The geometry it was placed on: a surface mesh given another is placed again. */
+  readonly geometry: BufferGeometry
   readonly region: readonly number[]
+  /** A surface's mesh rather than a terrain tile: no exaggeration, the highest of overlapping triangles. */
+  readonly surface: boolean
+  /** The mesh's world matrix it was placed for: a surface mesh moved since is placed again. */
+  readonly matrixWorld: readonly number[]
   /** The request placing its objects, while one is out. */
   requestId: number | null
   /** The density map's weights over its region, once read (with a map); dropped once placed. */
@@ -276,7 +292,7 @@ export class Scatter implements EarthPlugin {
   protected worker: SharedPlacementWorker | null = null
   protected workerFailed = false
   protected readonly group = new Group()
-  protected readonly tiles = new Map<TerrainTile, TileScatter>()
+  protected readonly tiles = new Map<object, TileScatter>()
   /** Requests out, by id: the tile they place. */
   protected readonly requests = new Map<number, TileScatter>()
   protected densityMapValue: ScatterDensityMap | null
@@ -290,8 +306,14 @@ export class Scatter implements EarthPlugin {
   protected frame = 0
   protected statistics: ScatterInspection = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, placement: 'worker' }
   protected readonly onDisposeModel = ({ tile }: { tile: TerrainTile }): void => this.disposeTile(tile)
+  protected surfaceValue: Object3D | null
+  /** The surface's meshes this frame, and the set of them (reused). */
+  protected readonly surfaceMeshes: Mesh[] = []
+  protected readonly walked = new Set<object>()
+  /** The object's reach from its base, in metres, at scale 1: how far beyond a surface's sphere it may stand out. */
+  protected readonly objectRadius: number
 
-  constructor({ name, preset = 'forest', geometry, material, maximumInstancesPerTile = 16_384, createWorker = createScatterWorker, densityMap = null, ...settings }: ScatterOptions) {
+  constructor({ name, preset = 'forest', geometry, material, maximumInstancesPerTile = 16_384, createWorker = createScatterWorker, densityMap = null, surface = null, ...settings }: ScatterOptions) {
     if ((geometry as Partial<BufferGeometry> | undefined)?.isBufferGeometry !== true) {
       throw new Error('Scatter: geometry is required: pass the object to scatter, a BufferGeometry standing on y = 0 with +y up, in metres (the package ships none).')
     }
@@ -309,6 +331,9 @@ export class Scatter implements EarthPlugin {
     this.maximumInstancesPerTile = Math.floor(maximumInstancesPerTile)
     this.createWorker = createWorker
     this.densityMapValue = densityMap
+    this.surfaceValue = surface
+    geometry.boundingSphere ?? geometry.computeBoundingSphere()
+    this.objectRadius = (geometry.boundingSphere?.center.length() ?? 0) + (geometry.boundingSphere?.radius ?? 0)
     this.settingsValue = resolveScatterSettings(preset, settings)
     this.applyDistances()
     this.group.name = this.name
@@ -335,6 +360,19 @@ export class Scatter implements EarthPlugin {
   /** The density map in effect, or null for the procedural patches. */
   get densityMap(): ScatterDensityMap | null {
     return this.densityMapValue
+  }
+
+  /** The object whose meshes objects stand on, or null for the terrain. */
+  get surface(): Object3D | null {
+    return this.surfaceValue
+  }
+
+  /** Places objects on the meshes of an object (or on the terrain with null): every object is placed again. */
+  setSurface(surface: Object3D | null): void {
+    if (surface === this.surfaceValue) return
+    this.surfaceValue = surface
+    this.clearTiles()
+    this.earth?.requestFrame()
   }
 
   /** Places objects from a density map (or the procedural patches with null): every tile's objects are placed again. */
@@ -383,46 +421,40 @@ export class Scatter implements EarthPlugin {
   protected update({ earth, camera, morph }: PluginFrame): boolean {
     this.attachTerrain(earth.terrain)
     const terrain = this.terrain
+    const surface = this.surfaceValue
     this.statistics = { tiles: this.tiles.size, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, placement: this.usesWorker() ? 'worker' : 'main thread' }
     // On the flat map the terrain is laid flat in its vertex shader; the objects are not (yet).
-    this.group.visible = terrain !== null && morph === 0
-    if (!this.group.visible || terrain === null) return false
+    this.group.visible = (surface !== null || terrain !== null) && morph === 0
+    if (!this.group.visible) return false
 
     const frame = ++this.frame
-    const exaggeration = terrain.exaggeration
+    const exaggeration = surface === null ? terrain!.exaggeration : 1
     cameraPosition.setFromMatrixPosition(camera.matrixWorld)
     this.group.updateWorldMatrix(true, false)
     groupInverse.copy(this.group.matrixWorld).invert()
-    const { fullDensityDistanceMeters, maximumDistanceMeters } = this.settingsValue
     const waiting: TileScatter[] = []
-    for (const tile of terrain.tiles.visibleTiles as Iterable<TerrainTile>) {
-      const region = tile.boundingVolume?.region
-      const scene = tile.engineData?.scene
-      if (region === undefined || scene == null) continue
-      let state = this.tiles.get(tile)
-      const terrainMesh = state?.terrainMesh ?? findMesh(scene)
-      if (terrainMesh === null) continue
-      const distanceMeters = distanceToMesh(terrainMesh, cameraPosition, region[5] ?? 0, exaggeration)
-      if (distanceMeters > maximumDistanceMeters) continue
-      if (state === undefined) {
-        state = { tile, terrainMesh, region, requestId: null, densityGrid: null, samplingId: null, mesh: null, lifts: null, ranks: null, exaggeration, distanceMeters, seenFrame: frame }
-        this.tiles.set(tile, state)
+    if (surface === null) {
+      for (const tile of terrain!.tiles.visibleTiles as Iterable<TerrainTile>) {
+        const region = tile.boundingVolume?.region
+        const scene = tile.engineData?.scene
+        if (region === undefined || scene == null) continue
+        const terrainMesh = this.tiles.get(tile)?.terrainMesh ?? findMesh(scene)
+        if (terrainMesh !== null) this.visit(tile, terrainMesh, region, false, exaggeration, frame, waiting)
       }
-      state.seenFrame = frame
-      state.distanceMeters = distanceMeters
-      if (state.mesh === null) {
-        this.statistics.tilesPending++
-        if (state.requestId === null && state.samplingId === null) waiting.push(state)
-        continue
+    } else {
+      surface.updateWorldMatrix(true, true)
+      frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, cameraInverse.copy(camera.matrixWorld).invert()))
+      collectSurfaceMeshes(surface, this.group, this.surfaceMeshes)
+      this.walked.clear()
+      for (const mesh of this.surfaceMeshes) {
+        this.walked.add(mesh)
+        // A mesh moved, or given another geometry, is placed again.
+        const held = this.tiles.get(mesh)
+        if (held !== undefined && (held.geometry !== mesh.geometry || !sameElements(held.matrixWorld, mesh.matrixWorld.elements))) this.disposeTile(mesh)
+        this.visit(mesh, mesh, null, true, exaggeration, frame, waiting)
       }
-      if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
-      const count = visibleCount(state.ranks!, state.ranks!.length, distanceMeters, fullDensityDistanceMeters)
-      state.mesh.count = count
-      state.mesh.visible = count > 0
-      if (count > 0) {
-        this.statistics.tilesDrawn++
-        this.statistics.instancesDrawn += count
-      }
+      // Meshes gone from the surface (unloaded, removed, hidden) are dropped at once: their owner may dispose them.
+      for (const state of [...this.tiles.values()]) if (state.surface && !this.walked.has(state.tile)) this.disposeTile(state.tile)
     }
 
     let hidden: TileScatter[] = []
@@ -452,6 +484,55 @@ export class Scatter implements EarthPlugin {
     return this.statistics.tilesPending > 0
   }
 
+  /** Holds a terrain tile or a surface mesh seen this frame: draws its objects, or queues it to be placed. */
+  protected visit(key: object, terrainMesh: Mesh, region: readonly number[] | null, surface: boolean, exaggeration: number, frame: number, waiting: TileScatter[]): void {
+    const { fullDensityDistanceMeters, maximumDistanceMeters, scale, thinningCompensation } = this.settingsValue
+    // A surface's mesh may move: its sphere is measured each frame (a terrain tile's once).
+    const distanceMeters = surface ? distanceToSphere(surfaceSphere(terrainMesh, sphere), cameraPosition) : distanceToMesh(terrainMesh, cameraPosition, region?.[5] ?? 0, exaggeration)
+    if (distanceMeters > maximumDistanceMeters) return
+    let state = this.tiles.get(key)
+    if (state === undefined) {
+      state = {
+        tile: key,
+        terrainMesh,
+        geometry: terrainMesh.geometry,
+        region: region ?? surfaceRegion(terrainMesh),
+        surface,
+        matrixWorld: [...terrainMesh.matrixWorld.elements],
+        requestId: null,
+        densityGrid: null,
+        samplingId: null,
+        mesh: null,
+        lifts: null,
+        ranks: null,
+        exaggeration,
+        distanceMeters,
+        seenFrame: frame,
+      }
+      this.tiles.set(key, state)
+    }
+    state.seenFrame = frame
+    state.distanceMeters = distanceMeters
+    if (state.mesh === null) {
+      this.statistics.tilesPending++
+      if (state.requestId === null && state.samplingId === null) waiting.push(state)
+      return
+    }
+    if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
+    const count = visibleCount(state.ranks!, state.ranks!.length, distanceMeters, fullDensityDistanceMeters)
+    state.mesh.count = count
+    // A surface's mesh is walked in view or not: culled here with its sphere, grown by the objects at their largest.
+    const growth = Math.max(1, distanceMeters / fullDensityDistanceMeters) ** thinningCompensation
+    if (surface) sphere.radius += this.objectRadius * scale[1] * growth
+    const inView = !surface || frustum.intersectsSphere(sphere)
+    state.mesh.visible = count > 0 && inView
+    if (!state.mesh.visible) return
+    if (count > 0) {
+      this.statistics.tilesDrawn++
+      this.statistics.instancesDrawn += count
+    }
+  }
+
   protected usesWorker(): boolean {
     return this.createWorker !== null && !this.workerFailed
   }
@@ -477,7 +558,7 @@ export class Scatter implements EarthPlugin {
         if (!current()) return
         state.samplingId = null
         console.warn(`Scatter "${this.name}": the density map failed (${error instanceof Error ? error.message : String(error)}); the tile is left empty.`)
-        this.receive(emptyResult(this.terrain?.exaggeration ?? 1), state)
+        this.receive(emptyResult(state.surface ? 1 : (this.terrain?.exaggeration ?? 1)), state)
         this.earth?.requestFrame()
       },
     )
@@ -565,8 +646,9 @@ export class Scatter implements EarthPlugin {
       positions,
       index,
       normals: copyAttribute(geometry.getAttribute('normal')),
-      surfaces: copyAttribute(geometry.getAttribute(TERRAIN_SURFACE_ATTRIBUTE)),
-      lifts: copyAttribute(geometry.getAttribute(HEIGHT_OFFSET_ATTRIBUTE)),
+      surfaces: state.surface ? null : copyAttribute(geometry.getAttribute(TERRAIN_SURFACE_ATTRIBUTE)),
+      lifts: state.surface ? null : copyAttribute(geometry.getAttribute(HEIGHT_OFFSET_ATTRIBUTE)),
+      topmost: state.surface,
       densityGrid,
       densitySize: densityGrid === null ? 0 : Math.round(Math.sqrt(densityGrid.length)),
       settings: { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, scale, alignToSurface, seed },
@@ -603,7 +685,7 @@ export class Scatter implements EarthPlugin {
     state.mesh = mesh
     this.group.add(mesh)
     // The exaggeration may have changed while the worker placed it.
-    const exaggeration = this.terrain?.exaggeration ?? 1
+    const exaggeration = state.surface ? 1 : (this.terrain?.exaggeration ?? 1)
     if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
   }
 
@@ -626,7 +708,7 @@ export class Scatter implements EarthPlugin {
     ;(mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE) as InstancedBufferAttribute).needsUpdate = true
   }
 
-  protected disposeTile(tile: TerrainTile): void {
+  protected disposeTile(tile: object): void {
     const state = this.tiles.get(tile)
     if (state === undefined) return
     this.tiles.delete(tile)
@@ -706,6 +788,61 @@ function createFadingMaterial(
   return material
 }
 
+/**
+ * The visible meshes under a surface into `meshes`, leaving out instanced ones, the scatter's own (`own`) and terrain
+ * tiles (which a surface holding the earth would reach: they are scattered on as terrain, without a surface).
+ */
+function collectSurfaceMeshes(surface: Object3D, own: Object3D, meshes: Mesh[]): void {
+  meshes.length = 0
+  const walk = (object: Object3D): void => {
+    if (!object.visible || object === own) return
+    const mesh = object as Mesh
+    const geometry = mesh.isMesh === true ? mesh.geometry : undefined
+    if (
+      geometry !== undefined &&
+      (mesh as Partial<InstancedMesh>).isInstancedMesh !== true &&
+      (geometry.getAttribute('position')?.count ?? 0) >= 3 &&
+      !geometry.hasAttribute(TERRAIN_SURFACE_ATTRIBUTE)
+    ) {
+      meshes.push(mesh)
+    }
+    for (const child of object.children) walk(child)
+  }
+  walk(surface)
+}
+
+function sameElements(first: readonly number[], second: ArrayLike<number>): boolean {
+  for (let index = 0; index < 16; index++) if (first[index] !== second[index]) return false
+  return true
+}
+
+/** A mesh's bounding sphere in the world, into `target`. */
+function surfaceSphere(mesh: Mesh, target: Sphere): Sphere {
+  const geometry = mesh.geometry
+  geometry.boundingSphere ?? geometry.computeBoundingSphere()
+  return target.copy(geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld)
+}
+
+function distanceToSphere(target: Sphere, point: Vector3): number {
+  return Math.max(0, target.center.distanceTo(point) - target.radius)
+}
+
+/** A mesh's region, radians (west, south, east, north, lowest, highest height): about its bounding sphere. */
+function surfaceRegion(mesh: Mesh): number[] {
+  const geometry = mesh.geometry
+  geometry.boundingSphere ?? geometry.computeBoundingSphere()
+  mesh.updateWorldMatrix(true, false)
+  const bounds = geometry.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld)
+  const [longitude, latitude] = toGeodetic(bounds.center.x, bounds.center.y, bounds.center.z, [0, 0])
+  // Over the smallest radius of curvature (the meridian's at the equator), so the region never falls short.
+  const angle = bounds.radius / MERIDIAN_RADIUS_METERS + 1e-9
+  const south = Math.max(-Math.PI / 2, latitude! - angle)
+  const north = Math.min(Math.PI / 2, latitude! + angle)
+  const cosine = Math.cos(Math.max(Math.abs(south), Math.abs(north)))
+  const halfWidth = cosine * Math.PI < angle ? Math.PI : angle / cosine
+  return [longitude! - halfWidth, south, longitude! + halfWidth, north, 0, 0]
+}
+
 function findMesh(scene: Object3D): Mesh | null {
   if ((scene as Mesh).isMesh === true) return scene as Mesh
   for (const child of scene.children) {
@@ -751,5 +888,11 @@ function emptyResult(exaggeration: number): PlacementResult {
   return { id: -1, matrices: new Float32Array(0), instances: new Float32Array(0), lifts: new Float32Array(0), ranks: new Float32Array(0), candidates: 0, exaggeration }
 }
 
+/** The ellipsoid's smallest radius of curvature, b² / a: the meridian's at the equator. */
+const MERIDIAN_RADIUS_METERS = 6_335_439
 const cameraPosition = new Vector3()
+const sphere = new Sphere()
+const frustum = new Frustum()
+const projection = new Matrix4()
+const cameraInverse = new Matrix4()
 const groupInverse = new Matrix4()

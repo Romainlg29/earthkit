@@ -9,6 +9,7 @@ import {
   CLOUD_WIND_FACTOR,
   cloudSettingsForWeather,
   resolveWeatherState,
+  sunOcclusionForWeather,
   waterSettingsForWeather,
   Weather,
   WEATHER_PRESETS,
@@ -135,5 +136,18 @@ describe('Weather', () => {
     weather.setSettings({ preset: 'hazy' })
     expect(weather.atmosphereKey).not.toBe(key)
     expect(weather.createAtmosphereParameters()).not.toBe(weather.createAtmosphereParameters())
+  })
+
+  it('drives an atmosphere’s sun occlusion from the cloud cover', () => {
+    const weather = new Weather({ preset: 'storm' })
+    const atmosphere = { sunOcclusion: 0 }
+    const stop = weather.driveAtmosphere(atmosphere)
+    expect(atmosphere.sunOcclusion).toBe(sunOcclusionForWeather(weather.state))
+    expect(atmosphere.sunOcclusion).toBe(WEATHER_PRESETS.storm.cloudCover)
+    weather.setSettings({ preset: 'clear' })
+    expect(atmosphere.sunOcclusion).toBe(WEATHER_PRESETS.clear.cloudCover)
+    stop()
+    weather.setSettings({ preset: 'overcast' })
+    expect(atmosphere.sunOcclusion).toBe(WEATHER_PRESETS.clear.cloudCover)
   })
 })

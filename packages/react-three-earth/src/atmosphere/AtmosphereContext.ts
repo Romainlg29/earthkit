@@ -1,5 +1,5 @@
 import { Matrix3, Matrix4, Quaternion, Vector3, type Camera } from 'three'
-import { Fn, If, inverseSqrt, mix, select, smoothstep, uniform, vec3 } from 'three/tsl'
+import { float, Fn, If, inverseSqrt, max, mix, select, smoothstep, uniform, vec3 } from 'three/tsl'
 import type { Node, NodeFrame, Renderer, UniformNode } from 'three/webgpu'
 
 import { AerialPerspectiveVolume } from './AerialPerspectiveVolume.js'
@@ -78,6 +78,14 @@ export interface SunAndSkyIlluminanceNodes {
   moon: Node<'vec3'>
 }
 
+export interface SunAndSkyIlluminanceOptions {
+  /**
+   * Whether an overcast (`AtmosphereContext.sunOcclusion`) dims the skylight and the moonlight. Default: true. Pass false
+   * for what lies above the clouds, such as the clouds' own tops.
+   */
+  overcast?: boolean
+}
+
 /** What the air between the camera and a point does to the light from it, as shader nodes. */
 export interface AerialPerspectiveNodes {
   /** Share of the point's light that reaches the camera. */
@@ -85,6 +93,29 @@ export interface AerialPerspectiveNodes {
   /** Light scattered towards the camera in between, in scaled luminance units. */
   radiance: Node<'vec3'>
 }
+
+/**
+ * Share of the light above a thick, unbroken cloud deck that reaches the ground as diffuse light (about 0.1 under a storm,
+ * 0.3 to 0.5 under a thin overcast): what `AtmosphereContext.sunOcclusion` at 1 leaves of the sky's light.
+ */
+export const OVERCAST_DIFFUSE_TRANSMITTANCE = 0.25
+
+/**
+ * The skylight on a surface under an overcast covering `sunOcclusion` of the sky (CPU and GPU agree): the clear sky's
+ * light where the sky is open, and where it is covered, the deck's diffuse light, `OVERCAST_DIFFUSE_TRANSMITTANCE` of the
+ * sun and sky above it, spread evenly over the deck.
+ *
+ * @param sky Skylight on the surface under a clear sky.
+ * @param sunOnHorizontal Sunlight on a horizontal surface (the sun's illuminance times the cosine of its zenith angle).
+ * @param skyFactor Share of the sky the surface sees: 1 facing up, (1 + normal·up) / 2 in general.
+ */
+export function getOvercastSkyIlluminance(sky: number, sunOnHorizontal: number, skyFactor: number, sunOcclusion: number): number {
+  const overcast = (sky + sunOnHorizontal * skyFactor) * OVERCAST_DIFFUSE_TRANSMITTANCE
+  return sky + (overcast - sky) * sunOcclusion
+}
+
+/** Default top of the cloud deck `sunOcclusion` describes, metres: a camera above it sees the clear sky (`overcastTopMeters`). */
+export const DEFAULT_OVERCAST_TOP_METERS = 8000
 
 /** Share of the unattenuated sunlight used as skylight while the lookup textures are not ready. */
 export const FALLBACK_SKY_SHARE = 0.15
@@ -115,6 +146,17 @@ export class AtmosphereContext {
   readonly texturesReady: UniformNode<'float', number> = uniform(0)
   /** 0 to 1: how much of the sky and haze the aerial perspective applies (faded out on the flat map). */
   readonly opacity: UniformNode<'float', number> = uniform(1)
+  /**
+   * 0 to 1: how much of the sky clouds cover over the scene (0 clear, 1 an unbroken overcast), set by whatever draws the
+   * clouds (`@earthkit/clouds`). The covered share of the sky's light, of the haze's and of the skylight on surfaces is
+   * the deck's diffuse light (`OVERCAST_DIFFUSE_TRANSMITTANCE`); the sun's disc, the Moon, the stars and the moonlight
+   * fade with it. The sun's direct light on surfaces is left to the sun shadows, which know where the clouds are.
+   */
+  readonly sunOcclusion: UniformNode<'float', number> = uniform(0)
+  /** Top of that deck above the ellipsoid, kilometres: a camera above it sees the sky and the haze clear. */
+  readonly overcastTopKilometers: UniformNode<'float', number> = uniform(DEFAULT_OVERCAST_TOP_METERS / 1000)
+  /** The share of the sky the clouds leave open (`1 - sunOcclusion`), seen from under them: moonlight, the fog's sunlight. */
+  readonly uncovered: Node<'float'> = float(1).sub(this.sunOcclusion)
   protected readonly volumes = new Map<Camera, AerialPerspectiveVolume>()
   /** How many passes read each camera's volume (`retainAerialPerspectiveVolume`). */
   protected readonly volumeReferences = new Map<Camera, number>()
@@ -214,7 +256,7 @@ export class AtmosphereContext {
    *   `createCameraNodes().positionKilometers`, which keeps float32 precision.
    * @param normal World normal of the lit surface. Default: the ellipsoid's normal (a surface facing up).
    */
-  getSunAndSkyIlluminance(positionKilometers: Node<'vec3'>, normal?: Node<'vec3'>): SunAndSkyIlluminanceNodes {
+  getSunAndSkyIlluminance(positionKilometers: Node<'vec3'>, normal?: Node<'vec3'>, options: SunAndSkyIlluminanceOptions = {}): SunAndSkyIlluminanceNodes {
     const position = this.toAtmosphereFrame(positionKilometers)
     // Sun elevation and sky factor against the true (ellipsoid) vertical: normal and sun are world
     // directions, untouched by the model's radial mapping.
@@ -230,10 +272,22 @@ export class AtmosphereContext {
       this.whenMoonlit(() => this.model.getSunAndSkyIrradiance(this.textures, position, normal ?? up, this.nightSky.moonDirection, up)[part].mul(factor))
     const moon = moonlit('sun', this.sunLuminanceFactor)
     const moonSky = moonlit('sky', this.skyLuminanceFactor)
+    const clearSky = sky.mul(this.skyLuminanceFactor).add(moonSky).toConst()
+    if (options.overcast === false) {
+      return { sun: select(ready, sun.mul(this.sunLuminanceFactor), unattenuated), sky: select(ready, clearSky, unattenuated.mul(FALLBACK_SKY_SHARE)), moon }
+    }
+    // Under an overcast, the covered share of the sky gives the deck's diffuse light (`getOvercastSkyIlluminance`): the
+    // sun's and the Moon's light on the deck pass through it as skylight.
+    const skyFactor = (normal ?? up).dot(up).mul(0.5).add(0.5)
+    const onHorizontal = sun
+      .mul(this.sunLuminanceFactor)
+      .mul(max(up.dot(this.sunDirection), 0))
+      .add(moon.mul(max(up.dot(this.nightSky.moonDirection), 0)))
+    const overcastSky = clearSky.add(onHorizontal.mul(skyFactor)).mul(OVERCAST_DIFFUSE_TRANSMITTANCE)
     return {
       sun: select(ready, sun.mul(this.sunLuminanceFactor), unattenuated),
-      sky: select(ready, sky.mul(this.skyLuminanceFactor).add(moonSky), unattenuated.mul(FALLBACK_SKY_SHARE)),
-      moon,
+      sky: select(ready, mix(clearSky, overcastSky, this.sunOcclusion), unattenuated.mul(FALLBACK_SKY_SHARE)),
+      moon: moon.mul(this.uncovered),
     }
   }
 
@@ -261,10 +315,42 @@ export class AtmosphereContext {
     const moonlit = this.whenMoonlit(
       () => this.model.getSkyRadianceToPoint(this.textures, atmospherePosition, point, directionRotation.mul(this.nightSky.moonDirection)).radiance,
     )
+    const transmittance = between.transmittance.toConst()
+    // Under an overcast, the haze is lit by the deck: towards its light, as much as the air hides (an even sky's limit).
+    const clear = between.radiance.add(moonlit).mul(this.skyLuminanceFactor)
+    const overcast = this.getOvercastRadiance(positionKilometers).mul(vec3(1).sub(transmittance))
     return {
-      transmittance: select(ready, between.transmittance, vec3(1)),
-      radiance: select(ready, between.radiance.add(moonlit).mul(this.skyLuminanceFactor), vec3(0)),
+      transmittance: select(ready, transmittance, vec3(1)),
+      radiance: select(ready, mix(clear, overcast, this.getSeenOcclusion(camera)), vec3(0)),
     }
+  }
+
+  /**
+   * The light of an unbroken cloud deck's underside over an ECEF point (scaled luminance, the same from every
+   * direction): `OVERCAST_DIFFUSE_TRANSMITTANCE` of the sun's, the Moon's and the sky's light on a horizontal surface
+   * there, spread evenly, so it matches the skylight `getSunAndSkyIlluminance` gives under it. What the covered share of
+   * the sky shows when nothing draws the clouds themselves; 0 without lookups while `sunOcclusion` is 0.
+   */
+  getOvercastRadiance(positionKilometers: Node<'vec3'>): Node<'vec3'> {
+    return Fn(() => {
+      const radiance = vec3(0).toVar()
+      If(this.sunOcclusion.greaterThan(0), () => {
+        const { sun, sky, moon } = this.getSunAndSkyIlluminance(positionKilometers, undefined, { overcast: false })
+        const up = this.ellipsoidNormal(positionKilometers).toConst()
+        const onHorizontal = sun.mul(max(up.dot(this.sunDirection), 0)).add(moon.mul(max(up.dot(this.nightSky.moonDirection), 0)))
+        radiance.assign(sky.add(onHorizontal).mul(OVERCAST_DIFFUSE_TRANSMITTANCE / Math.PI))
+      })
+      return radiance
+    })() as Node<'vec3'>
+  }
+
+  /**
+   * `sunOcclusion` as a camera sees it: the full value under the deck, fading to 0 over the last 500 m below its top
+   * (`overcastTopKilometers`), so a camera above the clouds sees the sky, the sun and the stars clear.
+   */
+  getSeenOcclusion(camera: AtmosphereCameraNodes): Node<'float'> {
+    const altitude = camera.atmospherePosition.length().sub(this.model.bottomRadiusKilometers)
+    return this.sunOcclusion.mul(float(1).sub(smoothstep(this.overcastTopKilometers.sub(0.5), this.overcastTopKilometers, altitude)))
   }
 
   /**
@@ -285,7 +371,9 @@ export class AtmosphereContext {
     const sky = this.model.getSkyRadiance(this.textures, position, direction, directionRotation.mul(this.sunDirection))
     const unattenuated = this.model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.sunLuminanceFactor)
     const ready = this.texturesReady.greaterThan(0.5)
-    return select(ready, sky.radiance.add(this.getMoonlitSkyRadiance(position, direction, directionRotation)).mul(this.skyLuminanceFactor), unattenuated.mul(FALLBACK_SKY_SHARE / Math.PI))
+    const clear = sky.radiance.add(this.getMoonlitSkyRadiance(position, direction, directionRotation)).mul(this.skyLuminanceFactor)
+    // Under an overcast, the covered share of the sky is the deck's underside.
+    return select(ready, mix(clear, this.getOvercastRadiance(positionKilometers), this.sunOcclusion), unattenuated.mul(FALLBACK_SKY_SHARE / Math.PI))
   }
 
   /**

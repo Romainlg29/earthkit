@@ -6,6 +6,7 @@ import {
   atmosphereParametersForWeather,
   cloudSettingsForWeather,
   resolveWeatherState,
+  sunOcclusionForWeather,
   waterSettingsForWeather,
   type WeatherCloudSettings,
   type WeatherSettings,
@@ -15,6 +16,11 @@ import {
 } from '../Weather.js'
 
 export interface UseWeatherOptions extends WeatherWaterOptions {
+  /**
+   * Whether `@earthkit/clouds` draws the clouds: it then sets (or is to set) the atmosphere's `sunOcclusion` itself, and `sunOcclusion`
+   * here is undefined. False gives the weather's cloud cover, for a scene with no cloud layer. Default: true.
+   */
+  cloudLayer?: boolean
   /** Other atmosphere fields, as for `AtmosphereParameters.fromAerosol`. Read with the haze: a change remakes the parameters. */
   atmosphereOverrides?: AtmosphereParametersOverrides
 }
@@ -28,6 +34,11 @@ export interface WeatherProps {
   water: WeatherWaterSettings
   /** The `parameters` for `<Atmosphere>`: the same object until the haze changes. */
   atmosphereParameters: AtmosphereParameters
+  /**
+   * The `sunOcclusion` for `<Atmosphere>` (the cloud cover: storms and overcasts darken the sky and the haze), or undefined
+   * while a cloud layer sets it (`cloudLayer`, the default).
+   */
+  sunOcclusion: number | undefined
   /** The `key` for `<Atmosphere>`: changes with the haze, which the atmosphere reads only when it mounts. */
   atmosphereKey: string
 }
@@ -36,7 +47,8 @@ export interface WeatherProps {
  * One weather for the clouds, the sea and the atmosphere: spread its parts on each component, so they agree. Cloud cover
  * and wind change live (uniforms only); the haze (`visibilityMeters`, `aerosol`) remounts the atmosphere through its key,
  * which generates its lookup textures again unless they are cached, so change it on a slider's release, not on every step.
- * Throws, stating the fix, on a setting out of range.
+ * With no cloud layer, pass `{ cloudLayer: false, cloudShadows: false }` and `sunOcclusion={weather.sunOcclusion}` on
+ * `<Atmosphere>`, so an overcast darkens the sky. Throws, stating the fix, on a setting out of range.
  *
  * ```tsx
  * const weather = useWeather({ preset: 'storm' })
@@ -47,7 +59,7 @@ export interface WeatherProps {
  * </Earth>
  * ```
  */
-export function useWeather(settings: WeatherSettings = {}, { cloudShadows = true, atmosphereOverrides }: UseWeatherOptions = {}): WeatherProps {
+export function useWeather(settings: WeatherSettings = {}, { cloudShadows = true, cloudLayer = true, atmosphereOverrides }: UseWeatherOptions = {}): WeatherProps {
   const settingsKey = JSON.stringify(settings)
   // Keyed on the settings' content, not their identity
   const state = useMemo(() => resolveWeatherState(settings), [settingsKey])
@@ -58,5 +70,6 @@ export function useWeather(settings: WeatherSettings = {}, { cloudShadows = true
   // Remade only when the haze or the overrides change
   const atmosphereParameters = useMemo(() => atmosphereParametersForWeather(state, atmosphereOverrides), [hazeKey, overridesKey])
   const atmosphereKey = atmosphereOverrides === undefined ? hazeKey : `${hazeKey}:${overridesKey}`
-  return { state, clouds, water, atmosphereParameters, atmosphereKey }
+  const sunOcclusion = cloudLayer ? undefined : sunOcclusionForWeather(state)
+  return { state, clouds, water, sunOcclusion, atmosphereParameters, atmosphereKey }
 }

@@ -139,6 +139,10 @@ const atmosphereExposure = params.has('exposure') ? Number(params.get('exposure'
 // `?fog=<visibility meters>,<altitude meters>,<scale height meters>` adds height fog (`?fog=300,0,150`).
 const [fogVisibilityMeters, fogAltitudeMeters, fogScaleHeightMeters] = (params.get('fog') ?? '').split(',').map(value => (value === '' ? undefined : Number(value)))
 const heightFog = params.has('fog') ? { visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters } : undefined
+// `?overcast=<0 to 1>` sets how much of the sky clouds cover (`sunOcclusion`), without drawing clouds.
+const sunOcclusion = params.has('overcast') ? Number(params.get('overcast')) : undefined
+// `?airglow=<brightness>` sets the airglow's brightness (1 by default, 0 off).
+const stars = params.has('airglow') ? { airglowIntensity: Number(params.get('airglow')) } : undefined
 // `?aerosol=<type>` sets a measured kind of haze (urban, maritimeClean, desert...), `&visibility=<meters>` its amount.
 const atmosphereParameters = params.has('aerosol')
   ? AtmosphereParameters.fromAerosol(params.get('aerosol') as AerosolType, Number(params.get('visibility')) || undefined)
@@ -421,7 +425,7 @@ export function MapDemo() {
             </Imagery>
           ) : null}
           {withAtmosphere ? (
-            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} />
+            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} sunOcclusion={sunOcclusion} stars={stars} />
           ) : (
             <PlainLights />
           )}
