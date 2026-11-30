@@ -7,19 +7,10 @@
   --font-mono: var(--font-mono), ui-monospace, monospace;
 }
 
-/* Rayleigh blue, for links, the active page and buttons */
-:root {
-  --color-fd-primary: oklch(0.55 0.15 245);
-  --color-fd-primary-foreground: oklch(0.99 0 0);
-  --color-fd-ring: oklch(0.55 0.15 245);
-}
-
+/* Monochrome: the map imagery carries the colour. Neutral greys from Fumadocs, a deeper black in dark mode */
 .dark {
-  --color-fd-primary: oklch(0.76 0.12 235);
-  --color-fd-primary-foreground: oklch(0.17 0.03 250);
-  --color-fd-ring: oklch(0.76 0.12 235);
-  --color-fd-background: oklch(0.15 0.008 255);
-  --color-fd-card: oklch(0.18 0.01 255);
+  --color-fd-background: oklch(0.13 0 0);
+  --color-fd-card: oklch(0.16 0 0);
 }
 
 html {
@@ -33,7 +24,7 @@ html {
   aspect-ratio: 16 / 9;
   width: 100%;
   overflow: hidden;
-  background: #04060b;
+  background: #0a0a0a;
 }
 
 @media (max-width: 640px) {
@@ -51,7 +42,7 @@ html {
   display: grid;
   place-items: center;
   height: 100%;
-  color: #aab2c0;
+  color: #a3a3a3;
   font-size: 0.9rem;
 }
 
@@ -62,8 +53,8 @@ html {
   bottom: 0;
   max-width: 100%;
   padding: 0.15rem 0.45rem;
-  background: rgb(10 13 20 / 0.65);
-  color: #c9d1dc;
+  background: rgb(12 12 12 / 0.65);
+  color: #d4d4d4;
   font: 11px var(--font-sans);
 }
 
@@ -84,9 +75,9 @@ html {
   padding: 0.4rem;
   border-radius: 0.5rem;
   border: 1px solid rgb(255 255 255 / 0.08);
-  background: rgb(10 13 20 / 0.7);
+  background: rgb(12 12 12 / 0.72);
   backdrop-filter: blur(8px);
-  color: #e6e9ef;
+  color: #ededed;
   font: 12px var(--font-sans);
 }
 
@@ -99,6 +90,6 @@ html {
 
 .example-panel button:hover,
 .example-panel button[aria-pressed='true'] {
-  background: oklch(0.76 0.12 235);
-  color: #0b111c;
+  background: #f2f2f2;
+  color: #0d0d0d;
 }
