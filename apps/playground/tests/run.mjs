@@ -117,6 +117,34 @@ async function map(atmosphere, view = '3d') {
   results.push({ check: `map with fixtures, ${view === '3d' ? '' : `${view}, `}atmosphere ${atmosphere ? 'on' : 'off'}`, ...stats, view: inspection.view, tilesLoaded: inspection.terrain.tilesLoaded, tilesVisible: inspection.terrain.tilesVisible, errors })
 }
 
+/** Height fog (`?fog=`) pooled in the relief fixture's lowlands at noon: lit white by the sky, the hill tops above it. */
+async function heightFog() {
+  const { page, errors } = await open('/?fixtures&terrain=dem-hills&map=relief&stats=0&atmosphereBudget=Infinity&camera=-90,0,0,6000,30,-12&date=2024-06-21T16:00:00Z&fog=300,3300,150')
+  await page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    const t = inspection?.terrain
+    return t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0 && inspection?.atmosphere?.ready === true
+  }, null, { timeout: 240_000, polling: 500 })
+  await page.waitForTimeout(3000) // tiles fade in
+  const png = await page.screenshot()
+  writeFileSync(new URL('map-height-fog.png', OUT), png)
+  const stats = await analyse(page, png, `
+    // The lower third is fog: bright and nearly grey. Fog turns no pixel black or invalid.
+    let fog = 0, lower = 0, black = 0
+    for (let i = 0; i < px.length; i += 4) {
+      const [r, g, b] = [px[i], px[i + 1], px[i + 2]]
+      if (r + g + b < 15) black++
+      if (i / 4 / width > height * 2 / 3) {
+        lower++
+        if (Math.min(r, g, b) > 200 && Math.max(r, g, b) - Math.min(r, g, b) < 20) fog++
+      }
+    }
+    return { fogShare: +(fog / lower).toFixed(3), blackShare: +(black / (px.length / 4)).toFixed(3) }
+  `)
+  await page.close()
+  results.push({ check: 'map with fixtures, height fog', ...stats, errors })
+}
+
 /** A MapLibre style (synthetic vector tiles: water, roads, places) draped through the GPU compositor. */
 async function vectorMap(name, query) {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector${query}`)
@@ -3108,6 +3136,7 @@ const CHECKS = [
   ['precision/off', () => precision(false)],
   ['map/atmosphere-off', () => map(false)],
   ['map/atmosphere-on', () => map(true)],
+  ['map/height-fog', () => heightFog()],
   ['2d/atmosphere-off', () => map(false, '2d')],
   ['2d/atmosphere-on', () => map(true, '2d')],
   ['vector/overview', () => vectorMap('overview', '')],
