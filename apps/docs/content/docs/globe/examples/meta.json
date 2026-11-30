@@ -1,4 +1,8 @@
 {
   "title": "Examples",
-  "pages": ["first-globe"]
+  "pages": [
+    "first-globe",
+    "city-buildings",
+    "markers-and-popups"
+  ]
 }

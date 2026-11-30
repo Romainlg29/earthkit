@@ -1,0 +1,13 @@
+---
+title: 3D buildings
+description: 'A MapLibre style with vector tiles and 3D buildings, draped on the terrain: Lower Manhattan from the harbour.'
+---
+
+<Example name="city-buildings" />
+
+`<MapStyleSource>` takes a MapLibre style document, here a small one of its own over OpenFreeMap's OpenMapTiles vector
+tiles. Its `fill-extrusion` layer stands the buildings up from zoom 14, growing them to their `render_height` by zoom 15,
+and colours the tall towers lighter so the skyline reads.
+
+The style is drawn into the terrain's textures, so roads and parks follow the ground, and the buildings stand on it.
+See [Map styles](../guides/map-styles.md) and [3D buildings](../guides/3d-buildings.md) for the options.
