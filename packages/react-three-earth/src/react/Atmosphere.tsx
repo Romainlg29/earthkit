@@ -14,6 +14,11 @@ export interface AtmosphereProps extends AtmosphereOptions {
   /** Camera exposure applied before AgX tone mapping. Default: 10. */
   exposure?: number
   /**
+   * How much of the sky clouds cover, 0 to 1 (see `Atmosphere.sunOcclusion`), for an app that draws no clouds or its own.
+   * Leave it unset while `@earthkit/clouds` is installed: the clouds drive it. Unsetting it returns it to 0.
+   */
+  sunOcclusion?: number
+  /**
    * Edge antialiasing after the atmosphere pass. The pass decides sky or ground per pixel from one depth
    * sample, which undoes the canvas's multisampling along silhouettes such as the planet's limb. `'fxaa'` is a
    * single cheap pass that smooths them again; it also softens fine text in imagery slightly. It runs last in
@@ -67,6 +72,7 @@ export function Atmosphere({
   aerialPerspectiveVolume,
   heightFog,
   lightShafts,
+  sunOcclusion,
   antialiasing = 'fxaa',
   dithering = true,
   renderPipeline = true,
@@ -85,6 +91,15 @@ export function Atmosphere({
   }, [atmosphere, moonlightIntensity])
 
   const invalidate = useThree(state => state.invalidate)
+  useLayoutEffect(() => {
+    if (sunOcclusion === undefined) return
+    atmosphere.sunOcclusion = sunOcclusion
+    invalidate()
+    return () => {
+      atmosphere.sunOcclusion = 0
+      invalidate()
+    }
+  }, [atmosphere, sunOcclusion, invalidate])
   const { visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters } = heightFog ?? {}
   useLayoutEffect(() => {
     atmosphere.heightFog.set({ visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters })
