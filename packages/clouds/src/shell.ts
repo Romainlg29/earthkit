@@ -6,8 +6,8 @@ export const WGS84_EQUATORIAL_RADIUS_METERS = 6_378_137
 export const WGS84_POLAR_RADIUS_METERS = 6_356_752.314245
 
 /**
- * Where a ray from the camera meets the cloud shell: the ellipsoid lifted by the clouds' altitude, as
- * `{ distance, outside }` in the units of the inputs, or null when it misses.
+ * Where a ray from the camera meets a cloud shell (the ellipsoid lifted by a height in the layer: its base, mid-height
+ * or top), as `{ distance, outside }` in the units of the inputs, or null when it misses.
  *
  * - Outside the shell (above the clouds), the near hit: the shell's top, seen from above.
  * - Inside it (under the clouds), the far hit: the shell's base, seen from below.
@@ -64,9 +64,9 @@ export function cloudDiffuseTransmittance(opticalDepth: number): number {
 export const CLOUD_ASYMMETRY = 0.85
 
 /**
- * How much the camera's nearness to the shell fades it, 0 to 1: flat clouds read as a sheet within a
- * kilometre or so, so they fade out from `CLOUD_FADE_END_METERS` above or below them to
- * `CLOUD_FADE_START_METERS`.
+ * How much the camera's nearness to the cloud layer fades it, 0 to 1, from its distance to the layer (0 inside it): the
+ * clouds read as a sheet within a kilometre or so, so they fade out from `CLOUD_FADE_END_METERS` above or below the
+ * layer to `CLOUD_FADE_START_METERS`.
  */
 export function cloudNearFade(metersFromShell: number): number {
   const t = Math.min(Math.max((Math.abs(metersFromShell) - CLOUD_FADE_START_METERS) / (CLOUD_FADE_END_METERS - CLOUD_FADE_START_METERS), 0), 1)

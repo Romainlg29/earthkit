@@ -65,6 +65,7 @@ export function CloudsExample() {
   const [coverage, setCoverage] = useState(0.5)
   const [altitudeMeters, setAltitudeMeters] = useState(3000)
   const [densityScale, setDensityScale] = useState(1)
+  const [thicknessMeters, setThicknessMeters] = useState(1500)
   const [windMetersPerSecond, setWindMetersPerSecond] = useState(20)
   const [mapped, setMapped] = useState(false)
   const [shadows, setShadows] = useState(true)
@@ -117,6 +118,11 @@ export function CloudsExample() {
           </label>
           <label className="example-field">
             Thickness
+            <input type="range" min={0} max={5000} step={100} value={thicknessMeters} onChange={event => setThicknessMeters(Number(event.target.value))} />
+            <output>{(thicknessMeters / 1000).toFixed(1)} km</output>
+          </label>
+          <label className="example-field">
+            Density
             <input type="range" min={0.1} max={3} step={0.1} value={densityScale} onChange={event => setDensityScale(Number(event.target.value))} />
             <output>{densityScale.toFixed(1)}×</output>
           </label>
@@ -131,7 +137,7 @@ export function CloudsExample() {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <Clouds ref={setClouds} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} windMetersPerSecond={windMetersPerSecond} shadows={shadows}>
+      <Clouds ref={setClouds} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} thicknessMeters={thicknessMeters} windMetersPerSecond={windMetersPerSecond} shadows={shadows}>
         {coverageUrl === null ? null : <CloudCoverageSource url={coverageUrl} />}
       </Clouds>
     </ExampleShell>

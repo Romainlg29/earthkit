@@ -2500,10 +2500,22 @@ async function cloudLayer(name, query) {
   const sky = await changedShare(under.page, 'under-cloudy', { top: 0, bottom: 200 })
   await under.page.close()
 
+  // From a plane above the clouds (about 5.6 km up, 40 km from the point looked at), towards the horizon: their thickness stands them up from the layer, hiding the gaps
+  // between them that a flat sheet leaves open.
+  const above = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,40000,250,-8${query}`)
+  await ready(above.page)
+  await above.page.getByRole('button', { name: 'Hide details' }).click()
+  const setThickness = thicknessMeters => above.page.evaluate(thicknessMeters => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 0.5, thicknessMeters }), thicknessMeters)
+  await setThickness(0)
+  await changedShare(above.page, 'above-sheet', { base: true })
+  await setThickness(1500)
+  const thick = await changedShare(above.page, 'above-thick', { top: 230, bottom: 340 })
+  await above.page.close()
+
   // Under the clouds looking down at the ground: overcast clouds shade it from the sun, clear ones change nothing. Only
   // with an atmosphere, whose sunlight the shadows dim.
   let shadow = null
-  const errors = [...orbit.errors, ...under.errors]
+  const errors = [...orbit.errors, ...under.errors, ...above.errors]
   if (!query.includes('atmosphere=0')) {
     const ground = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,1500,0,-60${query}`)
     await ready(ground.page)
@@ -2529,7 +2541,7 @@ async function cloudLayer(name, query) {
     errors.push(...ground.errors)
     await ground.page.close()
   }
-  results.push({ check: `clouds, ${name}`, shares, map, flat, flatView, sky, shadow, errors })
+  results.push({ check: `clouds, ${name}`, shares, map, flat, flatView, sky, thick, shadow, errors })
 }
 
 /**

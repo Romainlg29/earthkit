@@ -4,6 +4,9 @@ import {
   abs,
   asin,
   atan,
+  Break,
+  ceil,
+  clamp,
   dot,
   exp,
   float,
@@ -12,7 +15,9 @@ import {
   If,
   isBackgroundDepth,
   logarithmicDepthToViewZ,
+  Loop,
   max,
+  min,
   mix,
   mx_noise_float,
   perspectiveDepthToViewZ,
@@ -37,6 +42,12 @@ import { CLOUD_ASYMMETRY, cloudNearFade, COVERAGE_NOISE_SPREAD, WGS84_EQUATORIAL
 export interface CloudSettings {
   /** The clouds' height above the ellipsoid, metres: 1000 to 2000 for low cumulus, 6000 and more for high cloud. Default: 3000. */
   altitudeMeters?: number
+  /**
+   * How far the densest clouds rise above their base at `altitudeMeters`, metres, 0 to 10 000: seen at a slant (towards the
+   * horizon, from a plane), thick clouds stand up from the layer and hide one another. 0 draws a flat sheet. Only at the
+   * `'high'` quality; `'low'` draws a sheet at mid-height. Default: 1500.
+   */
+  thicknessMeters?: number
   /** The share of the sky under cloud, 0 (clear) to 1 (overcast). Default: 0.5. */
   coverage?: number
   /** Scales the clouds' optical depth: under 1 thinner, paler clouds, over 1 thicker, greyer bases. Default: 1. */
@@ -83,18 +94,24 @@ export interface CloudQualityLevel {
   weatherOctaves: number
   /** Octaves of the clouds' noise, from `cloudSizeMeters` down by halves. Octaves finer than a few pixels are skipped. */
   cloudOctaves: number
+  /**
+   * The most steps through the layer's thickness (`thicknessMeters`) at a slant; 0 draws a sheet at mid-height. Views where
+   * the thickness spans under two pixels (from orbit, looking down) take one sample either way.
+   */
+  thicknessSteps: number
 }
 
 export const CLOUD_QUALITY_LEVELS: Readonly<Record<CloudQuality, Readonly<CloudQualityLevel>>> = {
   // Weather down to about 60 km, clouds down to about 600 m with the default sizes.
-  high: { weatherOctaves: 5, cloudOctaves: 6 },
+  high: { weatherOctaves: 5, cloudOctaves: 6, thicknessSteps: 12 },
   // Weather down to about 125 km, clouds down to about 2.5 km: a third fewer noise reads near the clouds.
-  low: { weatherOctaves: 4, cloudOctaves: 4 },
+  low: { weatherOctaves: 4, cloudOctaves: 4, thicknessSteps: 0 },
 }
 
 /** The settings with defaults filled in, as `clouds.state` reports them. */
 export interface CloudState {
   readonly altitudeMeters: number
+  readonly thicknessMeters: number
   readonly coverage: number
   readonly densityScale: number
   readonly windMetersPerSecond: number
@@ -139,6 +156,7 @@ const UNLIT_BASE = 0.6
 
 const DEFAULTS: CloudState = {
   altitudeMeters: 3000,
+  thicknessMeters: 1500,
   coverage: 0.5,
   densityScale: 1,
   windMetersPerSecond: 0,
@@ -167,6 +185,9 @@ export function resolveCloudState(settings: CloudSettings): CloudState {
 /** Checks resolved settings, throwing an error that states the fix. */
 function checkCloudState(state: CloudState): CloudState {
   const { altitudeMeters, coverage, densityScale, windMetersPerSecond, weatherSizeMeters, cloudSizeMeters, seed } = state
+  if (!Number.isFinite(state.thicknessMeters) || state.thicknessMeters < 0 || state.thicknessMeters > 10_000) {
+    throw new Error(`Clouds: thicknessMeters must be between 0 (a flat sheet) and 10000, got ${String(state.thicknessMeters)}.`)
+  }
   if (!Number.isFinite(altitudeMeters) || altitudeMeters < 100 || altitudeMeters > 20_000) {
     throw new Error(`Clouds: altitudeMeters must be between 100 and 20000 (clouds form in the troposphere), got ${String(altitudeMeters)}.`)
   }
@@ -191,11 +212,31 @@ export const MAXIMUM_SEED = 2 ** 31 - 1
 export interface CloudViewNodes {
   /** The camera's ECEF position, kilometres. */
   cameraKilometers: UniformNode<'vec3', Vector3>
-  /** The camera's position divided by the shell's radii, and `|that|² - 1` (above the shell when positive). */
+  /**
+   * The camera's position divided by the radii of the layer's mid-height shell, and `|that|² - 1` (above it when
+   * positive); the same for the layer's base and top.
+   */
   scaledCamera: UniformNode<'vec3', Vector3>
   scaledOffset: UniformNode<'float', number>
-  /** 0 to 1: the flat map and the camera's nearness to the shell fade the clouds. */
+  scaledCameraBase: UniformNode<'vec3', Vector3>
+  scaledOffsetBase: UniformNode<'float', number>
+  scaledCameraTop: UniformNode<'vec3', Vector3>
+  scaledOffsetTop: UniformNode<'float', number>
+  /** 0 to 1: the flat map and the camera's nearness to the layer fade the clouds (hidden inside it). */
   visibility: UniformNode<'float', number>
+}
+
+/** What a pixel's ray finds of the clouds (`Clouds.build`, `Clouds.marchThickness`): shader variables. */
+export interface CloudHit {
+  /** Along the ray, kilometres; negative while nothing is found. */
+  distanceKilometers: Node<'float'>
+  /** ECEF, kilometres. */
+  point: Node<'vec3'>
+  /** Upwards through the cloud, and along the view. */
+  opticalDepth: Node<'float'>
+  viewOpticalDepth: Node<'float'>
+  /** 1 lit as a cloud's top, 0 as its base. */
+  fromAbove: Node<'float'>
 }
 
 /** Bound until a coverage map loads: one clear texel. */
@@ -213,14 +254,15 @@ const scratchSun = new Vector3()
  * `<Clouds>` from `@earthkit/clouds/react`. It needs no input: the coverage is fractal noise on the globe, seeded,
  * drifting with the wind.
  *
- * The clouds are a thin shell over the whole Earth at `altitudeMeters`, drawn in the render pipeline's `radiance`
- * stage: each pixel's ray meets the shell in one place (its top seen from above, its base from below), hidden by any
- * terrain in front. Under `<Atmosphere>` they are lit by its sun and sky at their own height (so they redden at
+ * The clouds are a layer over the whole Earth from `altitudeMeters` up, `thicknessMeters` deep, drawn in the render
+ * pipeline's `radiance` stage and hidden by any terrain in front. Where the thickness does not show, each pixel reads
+ * a sheet at mid-height (its top seen from above, its base from below); at a slant it steps through the thickness,
+ * and dense clouds stand up from the layer. Under `<Atmosphere>` they are lit by its sun and sky at their own height (so they redden at
  * sunset), bright on top and grey underneath as thick cloud is, with a silver lining against the sun, and hazed by
  * the air between them and the camera. Without one they are drawn white, as on a map.
  *
- * They fade out as the camera comes within about a kilometre of them (a flat layer reads as a sheet up close) and on
- * the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.
+ * They fade out as the camera comes within about a kilometre of the layer (they read as a sheet up close), are hidden
+ * inside it, and fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.
  */
 export class Clouds implements EarthPlugin {
   readonly name: string
@@ -242,9 +284,13 @@ export class Clouds implements EarthPlugin {
   protected readonly mapWeight = uniform(0)
   protected readonly coverageTexture = texture(PLACEHOLDER_TEXTURE)
 
-  /** One over the shell's radii, and over their squares, per kilometre. */
+  /** The layer's mid-height shell (the sheet drawn when the thickness does not show, and where shadows are read), one over its radii. */
   protected readonly inverseRadii = uniform(new Vector3(1, 1, 1))
   protected readonly inverseSquaredRadii = uniform(new Vector3(1, 1, 1))
+  /** The layer's base (`altitudeMeters`) and top (plus `thicknessMeters`), one over their radii. */
+  protected readonly inverseBaseRadii = uniform(new Vector3(1, 1, 1))
+  protected readonly inverseTopRadii = uniform(new Vector3(1, 1, 1))
+  protected readonly thicknessKilometers = uniform(DEFAULTS.thicknessMeters / 1000)
   /** 1 on the globe, 0 on the flat map. */
   protected morphVisibility = 1
   /** The clouds' fade on the way to the flat map, for their shadows (the light stays on until the map is flat). */
@@ -296,11 +342,13 @@ export class Clouds implements EarthPlugin {
     const state = resolveCloudState(settings)
     this.settingsValue = { ...settings }
     this.stateValue = state
-    const altitudeKilometers = state.altitudeMeters / 1000
-    const equatorial = WGS84_EQUATORIAL_RADIUS_METERS / 1000 + altitudeKilometers
-    const polar = WGS84_POLAR_RADIUS_METERS / 1000 + altitudeKilometers
-    this.inverseRadii.value.set(1 / equatorial, 1 / equatorial, 1 / polar)
-    this.inverseSquaredRadii.value.set(1 / equatorial ** 2, 1 / equatorial ** 2, 1 / polar ** 2)
+    const baseKilometers = state.altitudeMeters / 1000
+    const thicknessKilometers = state.thicknessMeters / 1000
+    setInverseRadii(this.inverseRadii.value, baseKilometers + thicknessKilometers / 2, 1)
+    setInverseRadii(this.inverseSquaredRadii.value, baseKilometers + thicknessKilometers / 2, 2)
+    setInverseRadii(this.inverseBaseRadii.value, baseKilometers, 1)
+    setInverseRadii(this.inverseTopRadii.value, baseKilometers + thicknessKilometers, 1)
+    this.thicknessKilometers.value = thicknessKilometers
     this.coverage.value = state.coverage
     this.maximumOpticalDepth.value = CLOUD_MAXIMUM_OPTICAL_DEPTH * state.densityScale
     this.weatherSizeKilometers.value = state.weatherSizeMeters / 1000
@@ -411,22 +459,34 @@ export class Clouds implements EarthPlugin {
       cameraKilometers: uniform(new Vector3()),
       scaledCamera: uniform(new Vector3()),
       scaledOffset: uniform(0),
+      scaledCameraBase: uniform(new Vector3()),
+      scaledOffsetBase: uniform(0),
+      scaledCameraTop: uniform(new Vector3()),
+      scaledOffsetTop: uniform(0),
       visibility: uniform(1),
     }
-    const follow = (): void => {
+    const scale = (target: Vector3, position: Vector3, inverse: Vector3): number =>
+      target.set((position.x / 1000) * inverse.x, (position.y / 1000) * inverse.y, (position.z / 1000) * inverse.z).lengthSq() - 1
+    // Every one of these uniforms asks for it; once per render is enough.
+    let lastRender: unknown = null
+    const follow = (frame: { renderId?: number; frameId?: number }): void => {
+      const render = frame.renderId ?? frame.frameId
+      if (render !== undefined && render === lastRender) return
+      lastRender = render ?? null
       camera.updateMatrixWorld()
       const position = scratchPosition.setFromMatrixPosition(camera.matrixWorld)
       nodes.cameraKilometers.value.copy(position).divideScalar(1000)
-      const inverse = this.inverseRadii.value
-      const scaled = nodes.scaledCamera.value.set((position.x / 1000) * inverse.x, (position.y / 1000) * inverse.y, (position.z / 1000) * inverse.z)
-      nodes.scaledOffset.value = scaled.lengthSq() - 1
-      nodes.visibility.value = this.morphVisibility * cloudNearFade(heightAboveEllipsoid(position) - this.stateValue.altitudeMeters)
+      nodes.scaledOffset.value = scale(nodes.scaledCamera.value, position, this.inverseRadii.value)
+      nodes.scaledOffsetBase.value = scale(nodes.scaledCameraBase.value, position, this.inverseBaseRadii.value)
+      nodes.scaledOffsetTop.value = scale(nodes.scaledCameraTop.value, position, this.inverseTopRadii.value)
+      // Fades within about a kilometre of the layer, above or below it, and inside it.
+      const height = heightAboveEllipsoid(position)
+      const { altitudeMeters, thicknessMeters } = this.stateValue
+      const metersFromLayer = Math.max(altitudeMeters - height, height - altitudeMeters - thicknessMeters, 0)
+      nodes.visibility.value = this.morphVisibility * cloudNearFade(metersFromLayer)
       this.lastVisibility = nodes.visibility.value
     }
-    nodes.cameraKilometers.onRenderUpdate(follow)
-    nodes.scaledCamera.onRenderUpdate(follow)
-    nodes.scaledOffset.onRenderUpdate(follow)
-    nodes.visibility.onRenderUpdate(follow)
+    for (const node of Object.values(nodes)) (node as UniformNode<'float', number>).onRenderUpdate(follow)
     return nodes
   }
 
@@ -436,12 +496,14 @@ export class Clouds implements EarthPlugin {
     if (perspective.isPerspectiveCamera !== true) throw new Error('Clouds: only perspective cameras are supported.')
     const projectionMatrixInverse = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.projectionMatrixInverse))
     const cameraWorldMatrix = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.matrixWorld))
-    const { cameraKilometers, scaledCamera, scaledOffset, visibility } = this.createViewNodes(camera)
+    const view = this.createViewNodes(camera)
+    const { cameraKilometers, scaledCamera, scaledOffset, visibility } = view
     const near = uniform(1).onRenderUpdate(() => perspective.near)
     const far = uniform(1).onRenderUpdate(() => perspective.far)
     // The projection's vertical scale: one over the tangent of half the field of view.
     const focal = uniform(1).onRenderUpdate(() => camera.projectionMatrix.elements[5])
     const alongRay = atmosphere?.createAerialPerspectiveAlongRay(camera) ?? null
+    const { thicknessSteps } = CLOUD_QUALITY_LEVELS[this.qualityValue]
 
     return Fn((_: unknown, builder: NodeBuilder) => {
       const renderer = builder.renderer
@@ -451,45 +513,169 @@ export class Clouds implements EarthPlugin {
       const result = vec4(color).toVar()
 
       If(visibility.greaterThan(0).and(this.coverage.greaterThan(0)), () => {
-        // The ray against the shell, scaled to a unit sphere: |o' + t d'|² = 1.
-        const scaledDirection = direction.mul(this.inverseRadii).toConst()
-        const a = dot(scaledDirection, scaledDirection).toConst()
-        const b = dot(scaledCamera, scaledDirection).toConst()
-        const discriminant = b.mul(b).sub(a.mul(scaledOffset)).toConst()
-        If(discriminant.greaterThanEqual(0), () => {
+        const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
+        const sceneKilometers = select(isBackgroundDepth(depth), float(1e9), viewZ.div(viewDirection.z).div(1000)).toConst()
+        // A pixel's width at one kilometre, kilometres.
+        const pixelPerKilometer = float(2).div(focal.mul(screenSize.y)).toConst()
+        // What the sheet or the steps through the thickness find: the cloud's point, its optical depth upwards and along
+        // the view, how far it is lit as a top (1) or a base (0), and its distance (negative: none).
+        const hit: CloudHit = {
+          distanceKilometers: float(-1).toVar(),
+          point: vec3(0).toVar(),
+          opticalDepth: float(0).toVar(),
+          viewOpticalDepth: float(0).toVar(),
+          fromAbove: float(0).toVar(),
+        }
+        // How many pixels the layer's thickness spans where it must be stepped through; 0 where one sample does.
+        const marchPixels = float(0).toVar()
+        // The ray against the mid-height shell, scaled to a unit sphere: |o' + t d'|² = 1.
+        const sheet = shellCrossing(scaledCamera, scaledOffset, direction.mul(this.inverseRadii))
+        If(sheet.hits, () => {
           const outside = scaledOffset.greaterThan(0)
-          const root = sqrt(discriminant)
           // Above the shell its top (the near hit), under it its base (the far hit).
-          const distanceKilometers = select(outside, b.negate().sub(root), b.negate().add(root)).div(a).toConst()
-          const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
-          const sceneKilometers = select(isBackgroundDepth(depth), float(1e9), viewZ.div(viewDirection.z).div(1000))
-          If(distanceKilometers.greaterThan(0).and(distanceKilometers.lessThan(sceneKilometers)), () => {
+          const distanceKilometers = select(outside, sheet.near, sheet.far).toConst()
+          If(distanceKilometers.greaterThan(0), () => {
             const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
             const up = point.mul(this.inverseSquaredRadii).normalize().toConst()
             const incidence = max(abs(dot(direction, up)), 0.02).toConst()
             // A pixel's size on the shell, kilometres: wider at grazing angles.
-            const footprintKilometers = distanceKilometers.mul(2).div(focal.mul(screenSize.y)).div(incidence)
-            const density = this.density(point, footprintKilometers).toConst()
-            If(density.greaterThan(0), () => {
-              const opticalDepth = density.mul(this.maximumOpticalDepth).toConst()
-              const viewOpticalDepth = opticalDepth.div(incidence).toConst()
-              // What the cloud hides of what is behind it: light through it diffusely (two-stream) counts as hidden only
-              // in part, so thin cloud veils the ground instead of darkening it; thick cloud hides it all.
-              const viewTransmitted = float(1).div(viewOpticalDepth.mul(0.75 * (1 - CLOUD_ASYMMETRY)).add(1))
-              const alpha = float(1).sub(pow(viewTransmitted, 3)).mul(visibility).toConst()
-              const light = this.light(atmosphere, point, up, direction, opticalDepth, viewOpticalDepth, alpha, outside, visibility)
-              const hazed = vec3(light).toVar()
-              if (alongRay !== null) {
-                const air = alongRay(distanceKilometers.mul(1000), direction)
-                hazed.assign(light.mul(air.transmittance).add(air.radiance.mul(alpha)))
-              }
-              result.assign(vec4(color.rgb.mul(float(1).sub(alpha)).add(hazed), color.a.add(alpha.mul(float(1).sub(color.a)))))
-            })
+            const footprintKilometers = distanceKilometers.mul(pixelPerKilometer).div(incidence).toConst()
+            const inFront = distanceKilometers.lessThan(sceneKilometers)
+            const sampleSheet = (): void => {
+              const density = this.density(point, footprintKilometers).toConst()
+              If(density.greaterThan(0), () => {
+                hit.distanceKilometers.assign(distanceKilometers)
+                hit.point.assign(point)
+                hit.opticalDepth.assign(density.mul(this.maximumOpticalDepth))
+                hit.viewOpticalDepth.assign(hit.opticalDepth.div(incidence))
+                // Lit as the steps light a cloud's dome, so the two meet without a seam.
+                hit.fromAbove.assign(select(outside, saturate(density.mul(DOME_TOP_LIGHT_GAIN)), float(0)))
+              })
+            }
+            if (thicknessSteps === 0) If(inFront, sampleSheet)
+            else {
+              // How far apart on the screen the layer's base and top are along this pixel, in pixels: its thickness only
+              // shows at a slant, close enough.
+              const thicknessPixels = this.thicknessKilometers.mul(sqrt(float(1).sub(incidence.mul(incidence)))).div(incidence).div(footprintKilometers)
+              // Terrain in front of the mid-height shell may still stand in the layer (a mountain): clouds can hide its slopes.
+              If(inFront.and(thicknessPixels.lessThan(2)), sampleSheet).Else(() => {
+                marchPixels.assign(max(thicknessPixels, 2))
+              })
+            }
           })
+        })
+        if (thicknessSteps > 0) {
+          // Above the layer, a ray can pass over the mid-height shell and still cross the top of the layer, at the limb.
+          If(sheet.hits.not().and(view.scaledOffsetTop.greaterThan(0)), () => {
+            marchPixels.assign(1e6)
+          })
+          // One march in the shader, for both cases: it is the costly part to compile.
+          If(marchPixels.greaterThan(0), () => {
+            this.marchThickness(view, direction, sceneKilometers, pixelPerKilometer, marchPixels, thicknessSteps, hit)
+          })
+        }
+        const alpha = float(0).toVar()
+        const light = vec3(0).toVar()
+        If(hit.distanceKilometers.greaterThanEqual(0), () => {
+          alpha.assign(cloudOpacity(hit.viewOpticalDepth).mul(visibility))
+          const up = hit.point.mul(this.inverseSquaredRadii).normalize()
+          light.assign(this.light(atmosphere, hit.point, up, direction, hit.opticalDepth, hit.viewOpticalDepth, alpha, hit.fromAbove, visibility))
+        })
+        const hazeKilometers = hit.distanceKilometers
+        If(alpha.greaterThan(0), () => {
+          const hazed = vec3(light).toVar()
+          if (alongRay !== null) {
+            const air = alongRay(hazeKilometers.mul(1000), direction)
+            hazed.assign(light.mul(air.transmittance).add(air.radiance.mul(alpha)))
+          }
+          result.assign(vec4(color.rgb.mul(float(1).sub(alpha)).add(hazed), color.a.add(alpha.mul(float(1).sub(color.a)))))
         })
       })
       return result
     })()
+  }
+
+  /**
+   * The clouds through the layer's thickness, for a pixel that sees it at a slant: up to `maximumSteps` steps from where
+   * the ray enters the layer to where it leaves it (or meets the scene). The clouds are a height field over the base
+   * (dense clouds stand taller), and the first one the ray meets is drawn as the sheet draws its clouds: its top from
+   * above, its base from below, or its dome's flank between. Writes it to `hit`. Steps far apart (long chords towards
+   * the horizon) read coarser noise, so far clouds soften rather than alias.
+   */
+  protected marchThickness(
+    view: CloudViewNodes,
+    direction: Node<'vec3'>,
+    sceneKilometers: Node<'float'>,
+    pixelPerKilometer: Node<'float'>,
+    thicknessPixels: Node<'float'>,
+    maximumSteps: number,
+    hit: CloudHit,
+  ): void {
+    const { cameraKilometers, scaledCameraBase, scaledOffsetBase, scaledCameraTop, scaledOffsetTop } = view
+    const base = shellCrossing(scaledCameraBase, scaledOffsetBase, direction.mul(this.inverseBaseRadii))
+    const top = shellCrossing(scaledCameraTop, scaledOffsetTop, direction.mul(this.inverseTopRadii))
+    const aboveTop = scaledOffsetTop.greaterThan(0)
+    const belowBase = scaledOffsetBase.lessThan(0)
+    // Looking down onto the base from above it, the ray leaves the layer there; otherwise through the top.
+    const meetsBase = base.hits.and(base.near.greaterThan(0)).and(belowBase.not())
+    const enter = select(aboveTop, top.near, select(belowBase, base.far, float(0))).toConst()
+    const leave = min(select(meetsBase, base.near, top.far), sceneKilometers).toConst()
+    If(top.hits.and(leave.greaterThan(enter)).and(leave.greaterThan(0)), () => {
+      const steps = clamp(ceil(thicknessPixels.div(3)), 3, maximumSteps).toConst()
+      const stepKilometers = leave.sub(enter).div(steps).toConst()
+      const hitDistance = float(-1).toVar()
+      const hitDensity = float(0).toVar()
+      const fromAbove = float(0).toVar()
+      const previousGap = float(0).toVar()
+      const previousDistance = float(0).toVar()
+      const previousDensity = float(0).toVar()
+      // Parallax occlusion mapping through the height field: each step's cloud rises from the base to the thickness
+      // times its density; the first step inside one ends the search, and the crossing is found between it and the step
+      // before (the secant), so the clouds' outlines are smooth without more steps.
+      Loop(maximumSteps + 1, ({ i }) => {
+        If(float(i).greaterThan(steps), () => {
+          Break()
+        })
+        const distanceKilometers = enter.add(float(i).mul(stepKilometers)).toConst()
+        const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
+        // Height above the base: the point's distance from the centre less the base's radius in its direction.
+        const radius = point.length()
+        const heightKilometers = radius.sub(radius.div(point.mul(this.inverseBaseRadii).length())).toConst()
+        // Detail finer than a step would only alias between neighbouring pixels: it is left out (the clouds' edges widen
+        // instead), so long steps towards the horizon draw smooth, softer clouds.
+        const density = this.density(point, max(distanceKilometers.mul(pixelPerKilometer), stepKilometers.div(SMALLEST_OCTAVE_PIXELS))).toConst()
+        // How far above the cloud's top the step is: inside it when not positive.
+        const gap = heightKilometers.sub(density.mul(this.thicknessKilometers)).toConst()
+        If(gap.lessThanEqual(0).and(density.greaterThan(MARCH_SMALLEST_DENSITY)), () => {
+          If(i.equal(0).or(previousGap.lessThanEqual(0)), () => {
+            // Already inside a cloud where the ray enters the layer (its base, seen from below), or after a step in air
+            // too thin to count: this step is the hit.
+            hitDistance.assign(distanceKilometers)
+            hitDensity.assign(density)
+          }).Else(() => {
+            const share = saturate(previousGap.div(previousGap.sub(gap)))
+            hitDistance.assign(previousDistance.add(stepKilometers.mul(share)))
+            hitDensity.assign(mix(previousDensity, density, share))
+          })
+          // On the cloud's dome, which rises with the density: lit as a top near its summit, greyer down its flanks;
+          // from below the layer, a base.
+          fromAbove.assign(select(belowBase, float(0), saturate(hitDensity.mul(DOME_TOP_LIGHT_GAIN))))
+          Break()
+        })
+        previousGap.assign(gap)
+        previousDistance.assign(distanceKilometers)
+        previousDensity.assign(density)
+      })
+      If(hitDistance.greaterThanEqual(0), () => {
+        const point = cameraKilometers.add(direction.mul(hitDistance)).toConst()
+        const up = point.mul(this.inverseSquaredRadii).normalize()
+        hit.distanceKilometers.assign(hitDistance)
+        hit.point.assign(point)
+        hit.opticalDepth.assign(hitDensity.mul(this.maximumOpticalDepth))
+        hit.viewOpticalDepth.assign(hit.opticalDepth.div(max(abs(dot(direction, up)), 0.02)))
+        hit.fromAbove.assign(fromAbove)
+      })
+    })
   }
 
   /**
@@ -602,7 +788,8 @@ export class Clouds implements EarthPlugin {
   /**
    * The cloud's light towards the camera, premultiplied by its coverage: sunlight and skylight on its top, reflected
    * up, or let through down by the two-stream approximation (grey beneath when thick), plus sunlight
-   * scattered forward through thin cloud seen against the sun.
+   * scattered forward through thin cloud seen against the sun. `fromAbove` is 1 for its top, 0 for its base, and between
+   * for a cloud's side seen through the layer's thickness.
    */
   protected light(
     atmosphere: Atmosphere | null,
@@ -612,27 +799,72 @@ export class Clouds implements EarthPlugin {
     opticalDepth: Node<'float'>,
     viewOpticalDepth: Node<'float'>,
     alpha: Node<'float'>,
-    outside: Node<'bool'>,
+    fromAbove: Node<'float'>,
     visibility: Node<'float'>,
   ): Node<'vec3'> {
     const transmitted = float(1).div(opticalDepth.mul(0.75 * (1 - CLOUD_ASYMMETRY)).add(1)).toConst()
     if (atmosphere === null) {
-      const shade = select(outside, float(UNLIT_TOP), float(UNLIT_BASE).add(transmitted.mul(UNLIT_TOP - UNLIT_BASE)))
+      const shade = mix(float(UNLIT_BASE).add(transmitted.mul(UNLIT_TOP - UNLIT_BASE)), float(UNLIT_TOP), fromAbove)
       return vec3(shade).mul(alpha) as unknown as Node<'vec3'>
     }
-    const { sun, sky } = atmosphere.getSunAndSkyIlluminanceNode(point, up)
+    const { sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(point, up)
     const sunCosine = dot(up, this.sunDirection).toConst()
-    const sunOnTop = max(sunCosine, 0).mul(1 - LUMP_LIGHT_SHARE).add(smoothstep(-0.05, 0.15, sunCosine).mul(LUMP_LIGHT_SHARE))
-    const irradiance = sun.mul(sunOnTop).add(sky)
+    // The Moon lights the tops as a faint sun from its own direction (0 by day), so night clouds stand out against the moonlit sky.
+    const irradiance = sun.mul(lightOnTop(sunCosine)).add(moon.mul(lightOnTop(dot(up, atmosphere.context.nightSky.moonDirection)))).add(sky)
     // From above, a white diffuse reflector over what it hides; from below, the share the layer lets through.
-    const diffuse = irradiance.mul(select(outside, float(1), transmitted).mul(CLOUD_ALBEDO / Math.PI)).mul(alpha)
+    const diffuse = irradiance.mul(mix(transmitted, float(1), fromAbove).mul(CLOUD_ALBEDO / Math.PI)).mul(alpha)
     // Henyey-Greenstein's forward lobe, single scattered through the layer (τ e^-τ), only from beneath a sunlit cloud.
     const g = FORWARD_ASYMMETRY
     const scatteringCosine = dot(direction, this.sunDirection)
     const phase = float((1 - g * g) / (4 * Math.PI)).div(pow(float(1 + g * g).sub(scatteringCosine.mul(2 * g)), 1.5))
     const throughLayer = viewOpticalDepth.mul(exp(viewOpticalDepth.negate()))
-    const forward = sun.mul(phase.mul(throughLayer).mul(select(outside, float(0), smoothstep(0, 0.05, sunCosine))).mul(visibility))
+    const forward = sun.mul(phase.mul(throughLayer).mul(float(1).sub(fromAbove).mul(smoothstep(0, 0.05, sunCosine))).mul(visibility))
     return diffuse.add(forward) as unknown as Node<'vec3'>
+  }
+}
+
+/** Sets `target` to one over the radii (`power` 1) or their squares (2) of the ellipsoid lifted by `altitudeKilometers`. */
+function setInverseRadii(target: Vector3, altitudeKilometers: number, power: number): void {
+  const equatorial = WGS84_EQUATORIAL_RADIUS_METERS / 1000 + altitudeKilometers
+  const polar = WGS84_POLAR_RADIUS_METERS / 1000 + altitudeKilometers
+  target.set(1 / equatorial ** power, 1 / equatorial ** power, 1 / polar ** power)
+}
+
+/** How much of a cloud's dome is lit as its top, by its density there: over 1 / this, all of it. */
+const DOME_TOP_LIGHT_GAIN = 1.5
+/**
+ * The share of a light from `cosine` (against the vertical) that a cloud's top catches: its flat share, plus what its
+ * lumps facing the light catch at a low angle (`LUMP_LIGHT_SHARE`).
+ */
+function lightOnTop(cosine: Node<'float'>): Node<'float'> {
+  return max(cosine, 0).mul(1 - LUMP_LIGHT_SHARE).add(smoothstep(-0.05, 0.15, cosine).mul(LUMP_LIGHT_SHARE)) as unknown as Node<'float'>
+}
+
+/** Below this density the steps through the thickness see clear air: no cloud rises from it. */
+const MARCH_SMALLEST_DENSITY = 0.01
+
+/**
+ * What a cloud hides of what is behind it, from its optical depth along the view: light through it diffusely (two-stream)
+ * counts as hidden only in part, so thin cloud veils the ground instead of darkening it; thick cloud hides it all.
+ */
+function cloudOpacity(viewOpticalDepth: Node<'float'>): Node<'float'> {
+  const transmitted = float(1).div(viewOpticalDepth.mul(0.75 * (1 - CLOUD_ASYMMETRY)).add(1))
+  return float(1).sub(pow(transmitted, 3)) as unknown as Node<'float'>
+}
+
+/**
+ * A ray from a camera against a shell scaled to a unit sphere (`scaledCamera`, `scaledOffset` from the CPU in double
+ * precision; `scaledDirection` the direction over the shell's radii): whether it meets it and both roots, near and far.
+ */
+function shellCrossing(scaledCamera: Node<'vec3'>, scaledOffset: Node<'float'>, scaledDirection: Node<'vec3'>): { hits: Node<'bool'>; near: Node<'float'>; far: Node<'float'> } {
+  const a = dot(scaledDirection, scaledDirection).toConst()
+  const b = dot(scaledCamera, scaledDirection).toConst()
+  const discriminant = b.mul(b).sub(a.mul(scaledOffset)).toConst()
+  const root = sqrt(max(discriminant, 0)).toConst()
+  return {
+    hits: discriminant.greaterThanEqual(0) as unknown as Node<'bool'>,
+    near: b.negate().sub(root).div(a).toConst() as unknown as Node<'float'>,
+    far: b.negate().add(root).div(a).toConst() as unknown as Node<'float'>,
   }
 }
 
