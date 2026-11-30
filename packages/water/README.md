@@ -14,6 +14,8 @@ the terrain is water, over the imagery and any terrain style:
   over the shallows (the TMA spectrum, a swell shoaling) while the short chop runs on, and break at 0.78 of the depth;
 - under WebGPU, a displaced sea mesh around the camera (finest at its feet), seeded (`waveSeed`), and wave probes that
   read its height and normal back, to float a boat (`water.createProbe()`, `useWaveProbe`);
+- surf that refracts: the swell's crests bend over the shallows to follow the coast, wrap round headlands and fan into
+  bays (the eikonal of its phase, solved on the GPU over the depth cache's map), then shoal and break with foam;
 - on the flat map, the sea takes a map colour.
 
 ```sh
@@ -42,7 +44,7 @@ function App() {
   `chlorophyllMilligramsPerCubicMeter`, `salinityPartsPerThousand`,
   `depthFromElevation`, `seafloorFromShore`, `seafloorSlope`, `seafloorColor`, `caustics`, `imageryOpacity`, `flatMapColor`, and `color` / `roughness` for a stylised sea. Changing them
   updates uniforms only.
-- `water.gpuTimes`: the simulation's, depth cache's and probes' GPU time, with a renderer created with `trackTimestamp: true`.
+- `water.gpuTimes`: the simulation's, depth cache's, surf refraction's and probes' GPU time, with a renderer created with `trackTimestamp: true`.
 - Optional `bathymetry`: the seafloor's depth on the wave mesh from elevation tiles of its own (a `RasterDemSource`'s
   options, such as GEBCO or Terrarium), loaded only near the camera. Changing it rebuilds its tiles.
 - Vanilla: `earth.addPlugin(new Water({ preset: 'calm' }))`, `water.setSettings(...)`.

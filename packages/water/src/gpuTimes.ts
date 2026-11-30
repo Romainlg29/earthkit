@@ -10,6 +10,8 @@ export interface WaterGpuTimes {
   waveFieldMilliseconds: number | null
   /** The depth cache's shore pass: when the camera moves far enough or tiles change. */
   depthCacheMilliseconds: number | null
+  /** One frame's iterations of the surf's refraction (`WaveSurfRefraction`): for a few frames after each redraw of the depth cache. */
+  surfRefractionMilliseconds: number | null
   /** The wave probes (buoyancy), summed. */
   probesMilliseconds: number | null
 }
