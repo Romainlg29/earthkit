@@ -82,6 +82,18 @@ export {
   SUN_ANGULAR_DIAMETER_IN_WATER_RADIANS,
   type PlaneVector,
 } from './waves/caustics.js'
+export {
+  breakingFactor,
+  cascadeDepthWeight,
+  depthFrequency,
+  depthShapedHeightRatio,
+  kitaigorodskiiDepthFunction,
+  swellDepthFactor,
+  WAVE_BREAKING_DEPTH_RATIO,
+  WAVE_UNKNOWN_DEPTH_METERS,
+  windSeaDepthFactor,
+  type CascadeDepthSpectrum,
+} from './waves/depth.js'
 export { createFoamTexture, FOAM_TEXTURE_CELLS, FOAM_TEXTURE_SIZE } from './waves/foamTexture.js'
 export {
   deepWavenumber,

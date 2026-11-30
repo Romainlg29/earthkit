@@ -14,6 +14,11 @@ export interface AtmosphereProps extends AtmosphereOptions {
   /** Camera exposure applied before AgX tone mapping. Default: 10. */
   exposure?: number
   /**
+   * How much of the sky clouds cover, 0 to 1 (see `Atmosphere.sunOcclusion`), for an app that draws no clouds or its own.
+   * Leave it unset while `@earthkit/clouds` is installed: the clouds drive it. Unsetting it returns it to 0.
+   */
+  sunOcclusion?: number
+  /**
    * Edge antialiasing after the atmosphere pass. The pass decides sky or ground per pixel from one depth
    * sample, which undoes the canvas's multisampling along silhouettes such as the planet's limb. `'fxaa'` is a
    * single cheap pass that smooths them again; it also softens fine text in imagery slightly. It runs last in
@@ -53,7 +58,7 @@ export function useAtmosphere(): AtmosphereImpl {
 /**
  * Sky, sunlight and aerial perspective. Takes over the canvas's render pipeline (unless `renderPipeline` is
  * false) and sets AgX tone mapping (restored on unmount). `parameters`, `cache`,
- * `generationBudgetMillisecondsPerFrame`, `aerialPerspectiveVolume` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
+ * `generationBudgetMillisecondsPerFrame`, `aerialPerspectiveVolume`, `lightShafts` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
  * parameters (or loaded from the cache). `heightFog`, `moonlightIntensity` and `stars.starIntensity` follow their props. Create the canvas renderer with `reversedDepthBuffer: true` for clean
  * haze at long range.
  */
@@ -66,6 +71,8 @@ export function Atmosphere({
   moonlightIntensity = 1,
   aerialPerspectiveVolume,
   heightFog,
+  lightShafts,
+  sunOcclusion,
   antialiasing = 'fxaa',
   dithering = true,
   renderPipeline = true,
@@ -73,7 +80,7 @@ export function Atmosphere({
 }: AtmosphereProps) {
   const earth = useEarth()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
-  const [atmosphere] = useState(() => new AtmosphereImpl({ parameters, cache, generationBudgetMillisecondsPerFrame, stars, aerialPerspectiveVolume }))
+  const [atmosphere] = useState(() => new AtmosphereImpl({ parameters, cache, generationBudgetMillisecondsPerFrame, stars, aerialPerspectiveVolume, lightShafts }))
 
   const starIntensity = stars?.starIntensity ?? 1
   useLayoutEffect(() => {
@@ -84,6 +91,15 @@ export function Atmosphere({
   }, [atmosphere, moonlightIntensity])
 
   const invalidate = useThree(state => state.invalidate)
+  useLayoutEffect(() => {
+    if (sunOcclusion === undefined) return
+    atmosphere.sunOcclusion = sunOcclusion
+    invalidate()
+    return () => {
+      atmosphere.sunOcclusion = 0
+      invalidate()
+    }
+  }, [atmosphere, sunOcclusion, invalidate])
   const { visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters } = heightFog ?? {}
   useLayoutEffect(() => {
     atmosphere.heightFog.set({ visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters })

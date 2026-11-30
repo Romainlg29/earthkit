@@ -31,6 +31,12 @@ export interface PlacementRequest {
   surfaces: Float32Array | null
   /** `heightOffset`: each vertex's height as a vector, which exaggeration scales; none when absent. */
   lifts: Float32Array | null
+  /**
+   * Weights from a density map over the region, 0 to 1, on a `densitySize` × `densitySize` grid at cell centres (rows
+   * from the south, columns from the west). They replace the procedural patches; null keeps the patches.
+   */
+  densityGrid: Float32Array | null
+  densitySize: number
   settings: PlacementSettings
   /** The terrain's exaggeration the matrices are written for. */
   exaggeration: number
@@ -64,19 +70,25 @@ const NEAREST_TOLERANCE = 1e-4
 
 /** Places a tile's objects. Pure: the scatter worker and the main-thread path both run it. */
 export function runPlacement(request: PlacementRequest): PlacementResult {
-  const { region, matrixWorld: m, positions, index, normals, surfaces, lifts, settings, exaggeration, maximumInstances } = request
+  const { region, matrixWorld: m, positions, index, normals, surfaces, lifts, densityGrid, densitySize, settings, exaggeration, maximumInstances } = request
   const [west, south, east, north] = region
   const { seed, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, scale, alignToSurface, spacingMeters } = settings
   const grid = buildGrid(positions, index, m, west, east)
   const inverse = invertRotation(m)
-  const startLevel = startLevelForRegion(west, south, east, north, spacingMeters, maximumInstances / Math.max(0.05, density * patchCoverage))
+  // The share of the ground the patches (or the density map) leave, to start at a level that fills the tile.
+  const coverage = densityGrid === null ? patchCoverage : mean(densityGrid)
+  const startLevel = startLevelForRegion(west, south, east, north, spacingMeters, maximumInstances / Math.max(0.05, density * coverage))
   const weights = [0, 0, 0]
   const vertices = [0, 0, 0]
   const placed: number[] = []
   let candidates = 0
   for (const { longitudeRadians, latitudeRadians, column, row, level } of regionCandidates(west, south, east, north, spacingMeters, startLevel, seed)) {
     candidates++
-    if (cellRandom(column, row, seed, 4) >= density * patchWeight(longitudeRadians, latitudeRadians, patchCoverage, patchSizeMeters, seed ^ PATCH_SEED_SALT)) continue
+    const weight =
+      densityGrid === null
+        ? patchWeight(longitudeRadians, latitudeRadians, patchCoverage, patchSizeMeters, seed ^ PATCH_SEED_SALT)
+        : sampleGrid(densityGrid, densitySize, (longitudeRadians - west) / (east - west), (latitudeRadians - south) / (north - south))
+    if (cellRandom(column, row, seed, 4) >= density * weight) continue
     if (grid === null || !locate(grid, index, longitudeRadians, latitudeRadians, vertices, weights)) continue
     const interpolate = (values: Float32Array, size: number, component: number): number =>
       values[vertices[0]! * size + component]! * weights[0]! + values[vertices[1]! * size + component]! * weights[1]! + values[vertices[2]! * size + component]! * weights[2]!
@@ -120,6 +132,27 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
     )
   }
   return writeResult(request.id, placed, exaggeration, maximumInstances, candidates)
+}
+
+function mean(values: Float32Array): number {
+  let sum = 0
+  for (const value of values) sum += value
+  return values.length === 0 ? 0 : sum / values.length
+}
+
+/** A grid's value at u, v (0 to 1 from the west and the south), bilinear between cell centres. */
+export function sampleGrid(grid: Float32Array, size: number, u: number, v: number): number {
+  if (size < 2) return grid[0] ?? 0
+  const x = Math.min(size - 1, Math.max(0, u * size - 0.5))
+  const y = Math.min(size - 1, Math.max(0, v * size - 0.5))
+  const column = Math.min(size - 2, Math.floor(x))
+  const row = Math.min(size - 2, Math.floor(y))
+  const columnFraction = x - column
+  const rowFraction = y - row
+  const at = row * size + column
+  const bottom = grid[at]! + (grid[at + 1]! - grid[at]!) * columnFraction
+  const top = grid[at + size]! + (grid[at + size + 1]! - grid[at + size]!) * columnFraction
+  return bottom + (top - bottom) * rowFraction
 }
 
 const STRIDE = 12
@@ -364,7 +397,7 @@ function normalize([x, y, z]: readonly number[]): [number, number, number] {
 
 /** The buffers a request transfers (its copies of the mesh's attributes). */
 export function placementRequestTransferables(request: PlacementRequest): Transferable[] {
-  return [request.positions.buffer, request.index.buffer, request.normals?.buffer, request.surfaces?.buffer, request.lifts?.buffer].filter(buffer => buffer !== undefined) as Transferable[]
+  return [request.positions.buffer, request.index.buffer, request.normals?.buffer, request.surfaces?.buffer, request.lifts?.buffer, request.densityGrid?.buffer].filter(buffer => buffer !== undefined) as Transferable[]
 }
 
 /** The buffers a result transfers. */

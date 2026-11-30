@@ -145,6 +145,52 @@ async function heightFog() {
   results.push({ check: 'map with fixtures, height fog', ...stats, errors })
 }
 
+/**
+ * Light shafts (`?shafts`): under the clouds at sunset, looking towards the sun, the clouds shade the haze and the sky's
+ * sunlit air. From 300 m up under an overcast (shaded wherever the clouds' pattern puts them), the same view without and with them, each built so from the start, in a small viewport
+ * (twelve shadow reads per pixel are slow on the CPU rasteriser): with them, the haze over the ground comes out darker.
+ */
+async function lightShafts() {
+  const shot = async (name, query) => {
+    const { page, errors } = await open(`/?fixtures&example=clouds&atmosphereBudget=Infinity&date=2026-06-21T22:20:00Z&camera=-75,-3,300,100,293,2${query}`, { width: 480, height: 300 })
+    await page.waitForFunction(() => {
+      const inspection = window.earth?.inspect()
+      const terrain = inspection?.terrain
+      // Overcast and still: the haze is shaded wherever the camera looks, whatever the clouds' pattern.
+      if (window.clouds && (window.clouds.state.windMetersPerSecond || window.clouds.state.coverage < 1)) {
+        window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 1 })
+      }
+      return window.clouds && inspection?.atmosphere?.ready && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
+    }, null, { timeout: 480_000, polling: 500 })
+    await page.waitForTimeout(3000)
+    const png = await page.screenshot({ timeout: 240_000 })
+    writeFileSync(new URL(`light-shafts-${name}.png`, OUT), png)
+    const stats = await analyse(page, png, `
+      // The haze over the ground, below the horizon.
+      let sum = 0, count = 0, black = 0
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4
+        if (px[i] + px[i + 1] + px[i + 2] < 15) black++
+        if (y > height * 0.45 && y < height * 0.8) { sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; count++ }
+      }
+      return { luminance: sum / count, blackShare: black / (width * height) }
+    `)
+    const sunShadows = await page.evaluate(() => window.earth.inspect().sunShadows)
+    await page.close()
+    return { ...stats, sunShadows, errors }
+  }
+  const without = await shot('off', '')
+  const withShafts = await shot('on', '&shafts')
+  results.push({
+    check: 'light shafts under the clouds',
+    withoutLuminance: +without.luminance.toFixed(1),
+    withLuminance: +withShafts.luminance.toFixed(1),
+    blackShare: +withShafts.blackShare.toFixed(3),
+    sunShadows: withShafts.sunShadows,
+    errors: [...without.errors, ...withShafts.errors],
+  })
+}
+
 /** A MapLibre style (synthetic vector tiles: water, roads, places) draped through the GPU compositor. */
 async function vectorMap(name, query) {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector${query}`)
@@ -2421,8 +2467,9 @@ async function skyReflection(name, query) {
       const [r1, g1, b1] = average(250, 270), [r2, g2, b2] = average(560, 595)
       return { horizonLuminance: Math.round(0.2126 * r1 + 0.7152 * g1 + 0.0722 * b1), belowBlueness: b2 - r2 }
     `)
+    const sunShadows = await page.evaluate(() => window.earth.inspect().sunShadows)
     await page.close()
-    return { ...stats, errors }
+    return { ...stats, sunShadows, errors }
   }
   const glossy = await measure('glossy')
   const matte = await measure('matte')
@@ -2490,6 +2537,53 @@ async function scatterLayer(name, query) {
   await page.waitForFunction(() => window.earth.inspect().view?.morph === 1 && window.scatters.conifers.inspect().instancesDrawn === 0, null, { timeout: 60_000, polling: 500 }).catch(() => {})
   const flat = await inspect()
   results.push({ check: `scatter, ${name}`, near, settings, drawn, remounted, far, flat, errors })
+  await page.close()
+}
+
+/**
+ * The scatter plugin placing its woods from the app's data (`?example=scatter&density`): a checkerboard forest mask
+ * decoded from a PNG in the browser, read per terrain tile. Each conifer placed is located on the mask: they stand on
+ * its woods squares, hardly on the others, and none outside it.
+ */
+async function scatterDensity() {
+  const { page, errors } = await open('/?fixtures&example=scatter&density&webgl&atmosphere=0&date=2026-06-21T10:00:00Z')
+  await page.waitForFunction(() => {
+    const terrain = window.earth?.inspect().terrain
+    const scatters = Object.values(window.scatters ?? {})
+    const ready = scatters.length === 3 && scatters[0].densityMap !== null && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0 && scatters.every(scatter => scatter.inspect().tilesPending === 0)
+    const key = ready ? JSON.stringify([terrain.tilesLoaded, ...scatters.map(scatter => scatter.inspect().instances)]) : null
+    window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
+    return window.scatterSettled.polls >= 5
+  }, null, { timeout: 480_000, polling: 500 })
+  const located = await page.evaluate(() => {
+    const { west, south, east, north, squares } = window.scatterMask
+    const a = 6_378_137, f = 1 / 298.257223563, b = a * (1 - f), e2 = f * (2 - f), ep2 = e2 / (1 - e2)
+    const counts = { woods: 0, open: 0, outside: 0 }
+    const matrix = new window.earth.matrixWorld.constructor()
+    window.earth.updateWorldMatrix(true, false)
+    const toEarth = window.earth.matrixWorld.clone().invert()
+    window.earth.traverse(object => {
+      if (object.name !== 'conifers tile' || !object.isInstancedMesh) return
+      object.updateWorldMatrix(true, false)
+      const array = object.instanceMatrix.array
+      for (let index = 0; index < array.length / 16; index++) {
+        matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toEarth)
+        const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
+        // ECEF (the earth's frame) to geodetic degrees, by Bowring's formula.
+        const p = Math.hypot(x, y), theta = Math.atan2(z * a, p * b)
+        const longitude = (Math.atan2(y, x) * 180) / Math.PI
+        const latitude = (Math.atan2(z + ep2 * b * Math.sin(theta) ** 3, p - e2 * a * Math.cos(theta) ** 3) * 180) / Math.PI
+        if (longitude < west || longitude >= east || latitude < south || latitude >= north) { counts.outside++; continue }
+        const column = Math.floor(((longitude - west) / (east - west)) * squares)
+        const row = Math.floor(((latitude - south) / (north - south)) * squares)
+        if ((column + row) % 2 === 0) counts.woods++
+        else counts.open++
+      }
+    })
+    return counts
+  })
+  const conifers = await page.evaluate(() => window.scatters.conifers.inspect())
+  results.push({ check: 'scatter, density map', located, conifers, errors })
   await page.close()
 }
 
@@ -3286,7 +3380,9 @@ const CHECKS = [
   ['clouds/webgl2', () => cloudLayer('webgl2', '&webgl&atmosphere=0')],
   ['scatter/webgpu', () => scatterLayer('webgpu', '')],
   ['scatter/webgl2', () => scatterLayer('webgl2', '&webgl&atmosphere=0')],
+  ['scatter/density', () => scatterDensity()],
   ['clouds/ultra', () => cloudVolume()],
+  ['clouds/light-shafts', () => lightShafts()],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],
   ['exaggeration/quantized-mesh', () => terrainExaggeration('quantized-mesh', '&exaggeration=2')],
   ['exaggeration/2d', () => terrainExaggeration('2d', '&terrain=dem&exaggeration=2&view=2d')],

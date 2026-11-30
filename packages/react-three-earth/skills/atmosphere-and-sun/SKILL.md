@@ -208,6 +208,30 @@ costs one branch per pixel; on, about two lookups and a short loop per pixel, `a
 `atmosphere.context.heightFog.getFog(context, cameraNodes, direction, distanceKilometers)` gives its transmittance and
 light for an effect of your own.
 
+### Overcast and storms
+
+`atmosphere.sunOcclusion` (0 clear, the default, to 1 an unbroken overcast) tells the atmosphere how much of the sky
+clouds cover. The covered share of the sky shows the deck's underside, the haze and the sky reflections take the deck's
+light, the skylight on surfaces drops to the deck's diffuse light (`OVERCAST_DIFFUSE_TRANSMITTANCE`, a quarter of the
+sun, Moon and sky light above it), and the sun's disc, the Moon, the stars and the moonlight fade. The sun's direct
+light on surfaces is left to the sun shadows, which know where the clouds are. A camera above the deck's top
+(`atmosphere.overcastTopMeters`, default 8000) sees the sky clear again, while the ground under it stays overcast.
+
+`@earthkit/clouds` sets both from its cover while installed: leave the prop unset then. Without it, set it yourself (a
+uniform, so any time), and give the ground a sun shadow too or it stays sunlit:
+
+```tsx
+import { Atmosphere } from '@earthkit/globe/react'
+
+export function GreyDay() {
+  // Unsetting the prop later returns the sky to clear.
+  return <Atmosphere sunOcclusion={0.9} />
+}
+```
+
+Effects drawn above the clouds (the clouds' own tops) light themselves with
+`atmosphere.getSunAndSkyIlluminanceNode(position, normal, { overcast: false })`, which the overcast leaves alone.
+
 ### Wait for the atmosphere
 
 ```ts
@@ -261,6 +285,15 @@ The atmosphere lights the terrain, the sea and lit models with its own light (`a
 air, plus the sky's diffuse light. A plugin dims the sun's direct part with `context.registerSunShadow`: the light
 multiplies it by every registered shadow's `transmittance`, per pixel, on every material it shades. `@earthkit/clouds`
 casts its cloud shadows this way (its `clouds` skill).
+
+With `<Atmosphere lightShafts>` (`new Atmosphere({ lightShafts: true })`, read once) the same shadows also shade the
+haze: the aerial perspective tests twelve jittered points along each pixel's ray, within 40 km, against them. Under
+broken clouds at a low sun that draws light shafts converging on the sun, and under an overcast the haze and the low sky
+darken with the ground. Only the sun's single scattering is shaded (moonlight never), and air beyond 40 km counts as
+sunlit, so from high up (over about 20 km) the shafts fade out. It costs twelve shadow reads per pixel, each about the
+coarse noise octaves of a cloud lookup for the clouds, so it is off by default and meant for desktop GPUs; a shadow's
+`transmittance` must also work at points in the air, not only on surfaces. Edge pixels against the sky and the height
+fog are not shaded.
 
 ```ts
 import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
