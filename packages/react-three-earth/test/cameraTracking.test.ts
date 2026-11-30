@@ -126,6 +126,16 @@ describe('follow', () => {
     expect(angleDifference(view.headingDegrees, 30)).toBeCloseTo(0, 4)
   })
 
+  it('holds the target from the frame its flight lands, without waiting for a promise', () => {
+    const { earth } = createEarth()
+    const target = { longitudeDegrees: 2.35, latitudeDegrees: 48.86, heightMeters: 0 }
+    earth.camera.follow(target, { durationSeconds: 0.5 })
+    while (earth.camera.animating) earth.camera.advanceAnimation(1 / 60)
+    target.longitudeDegrees = 2.36
+    earth.camera.advanceAnimation(1 / 60)
+    expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(2.36, 6)
+  })
+
   it('follows a moving target during the flight, and reads markers, anchors and functions', async () => {
     const { earth } = createEarth()
     let longitudeDegrees = 100
@@ -203,14 +213,23 @@ describe('follow', () => {
     }
   })
 
-  it('a drag on the controls ends it; the start of a zoom does not', async () => {
+  it('a drag on the controls ends it; a press without moving and the start of a zoom do not', async () => {
     const { earth } = createEarth()
     const controls = new EarthViewControls(earth)
+    const pointer = controls as unknown as {
+      handlePointerDown(event: { clientX: number; clientY: number }): void
+      handlePointerMove(event: { clientX: number; clientY: number }): void
+    }
     earth.camera.follow({ longitudeDegrees: 2.35, latitudeDegrees: 48.86 }, { durationSeconds: 0 })
     await arrive(earth)
     controls.globe.dispatchEvent({ type: 'start' })
     expect(earth.camera.trackingMode).toBe('follow')
+    // The controls enter their drag state on the press itself: a tap or the first click of a double click.
+    pointer.handlePointerDown({ clientX: 100, clientY: 100 })
     controls.globe.setState(1)
+    pointer.handlePointerMove({ clientX: 102, clientY: 101 })
+    expect(earth.camera.trackingMode).toBe('follow')
+    pointer.handlePointerMove({ clientX: 120, clientY: 110 })
     expect(earth.camera.trackingMode).toBeNull()
     controls.dispose()
   })

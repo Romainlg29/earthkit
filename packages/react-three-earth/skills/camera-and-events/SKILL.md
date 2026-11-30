@@ -204,8 +204,9 @@ export function FollowedBus({ positionAt }: { positionAt: (seconds: number) => {
   `pitchDegrees` for the view it arrives at), then keeps the target at the centre of the padded screen, inside the
   camera limits. It keeps its distance to the target, so the zoom drifts a little with latitude.
 - The user can zoom, turn and tilt around the target, and so can `zoomTo`, `rotateTo` and any `jumpTo` or animation
-  without a centre. A drag (pan), `stop()`, and a jump or animation that moves the centre end it, as does user input
-  during the first flight. `earth.camera.trackingMode` reads `'follow'`, `'orbit'` or null.
+  without a centre. A mouse or one-finger drag (past a tap's few pixels), `stop()`, and a jump or animation that moves
+  the centre end it, as does user input during the first flight. Taps, double-click zoom and two-finger gestures keep
+  it (the pan part of a pinch is undone, the target stays centred). `earth.camera.trackingMode` reads `'follow'`, `'orbit'` or null.
 - With `frameloop="demand"`, move the target with something that asks for a frame (`marker.setPosition` does).
 
 ### Orbit a point

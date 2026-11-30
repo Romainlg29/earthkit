@@ -112,6 +112,8 @@ interface RunningAnimation {
   /** False until the first frame advanced it. */
   stepped: boolean
   resolve: (completed: boolean) => void
+  /** Called as it ends, before the promise settles: a follow's flight locks on in the same frame. */
+  settled: ((completed: boolean) => void) | null
 }
 
 /** A follow or an orbit: the camera kept on a target, first flying to it. */
@@ -131,7 +133,12 @@ interface Tracking {
   headingDegrees: number
   pitchDegrees: number
   distanceMeters: number
+  /** The terrain's height under the target at its last raycast, and the reads since. */
+  terrainHeight: { longitudeDegrees: number; latitudeDegrees: number; heightMeters: number; reads: number }
 }
+
+/** Reads of a still target's terrain height between two raycasts. */
+const TERRAIN_HEIGHT_REFRESH_READS = 30
 
 /** Seconds an orbit takes to reach its speed. */
 const ORBIT_EASE_IN_SECONDS = 1
@@ -154,6 +161,12 @@ function lowestZoomChange(flight: { length: number; zoomChange: (s: number) => n
   let lowest = 0
   for (let index = 0; index <= FLIGHT_ZOOM_SAMPLES; index++) lowest = Math.min(lowest, flight.zoomChange((index / FLIGHT_ZOOM_SAMPLES) * flight.length))
   return lowest
+}
+
+/** Ends an animation: its `settled` hook first, then its promise. */
+function settleAnimation(animation: RunningAnimation, completed: boolean): void {
+  animation.settled?.(completed)
+  animation.resolve(completed)
 }
 
 /** True when a change gives a new centre. */
@@ -580,7 +593,7 @@ export class EarthCamera {
     const animation = this.animation
     if (animation === null) return
     this.animation = null
-    animation.resolve(false)
+    settleAnimation(animation, false)
   }
 
   protected endTracking(): void {
@@ -652,11 +665,13 @@ export class EarthCamera {
       headingDegrees: 0,
       pitchDegrees: 0,
       distanceMeters: 0,
+      terrainHeight: { longitudeDegrees: Number.NaN, latitudeDegrees: Number.NaN, heightMeters: 0, reads: 0 },
     }
-    // `animate` stops what runs (a previous follow too) before this one takes over.
-    const arrival = this.animate(options, start => this.planArrival(tracking, start, options))
+    // Whatever runs (a previous follow too) stops before this one takes over.
+    this.stop()
     this.tracking = tracking
-    void arrival.then(completed => {
+    // Locks on as the flight lands, in the same frame (a promise would settle after it).
+    const settled = (completed: boolean) => {
       if (this.tracking !== tracking) return
       if (!completed && !tracking.arrivalSkipped) {
         this.endTracking()
@@ -664,7 +679,8 @@ export class EarthCamera {
       }
       tracking.locked = true
       this.earth.requestFrame()
-    })
+    }
+    void this.animate(options, start => this.planArrival(tracking, start, options), { keepsTracking: true, settled })
     return () => {
       if (this.tracking !== tracking) return
       if (!tracking.locked) this.stopAnimation()
@@ -701,8 +717,25 @@ export class EarthCamera {
   protected readTrackedPosition(tracking: Tracking): Required<GeographicPosition> | null {
     const position = readCameraTarget(tracking.target)
     if (position === null || !Number.isFinite(position.longitudeDegrees) || !Number.isFinite(position.latitudeDegrees)) return null
-    const heightMeters = position.heightMeters ?? this.queryTerrainElevation(position) ?? tracking.center?.heightMeters ?? 0
+    const heightMeters = position.heightMeters ?? this.trackedTerrainHeight(tracking, position)
     return { longitudeDegrees: position.longitudeDegrees, latitudeDegrees: position.latitudeDegrees, heightMeters }
+  }
+
+  /**
+   * The terrain's height under a target without one. A raycast only when the target moved, or every
+   * `TERRAIN_HEIGHT_REFRESH_READS` reads for a still one (finer tiles load as the camera nears it).
+   */
+  protected trackedTerrainHeight(tracking: Tracking, { longitudeDegrees, latitudeDegrees }: GeographicPosition): number {
+    const cached = tracking.terrainHeight
+    if (cached.longitudeDegrees === longitudeDegrees && cached.latitudeDegrees === latitudeDegrees && cached.reads < TERRAIN_HEIGHT_REFRESH_READS) {
+      cached.reads++
+      return cached.heightMeters
+    }
+    cached.heightMeters = this.queryTerrainElevation({ longitudeDegrees, latitudeDegrees }) ?? tracking.center?.heightMeters ?? 0
+    cached.longitudeDegrees = longitudeDegrees
+    cached.latitudeDegrees = latitudeDegrees
+    cached.reads = 0
+    return cached.heightMeters
   }
 
   /** Places the camera around the tracked target for this frame. True while it needs frames of its own (an orbit). */
@@ -745,7 +778,7 @@ export class EarthCamera {
 
   /**
    * Reads the camera's heading, tilt and distance (along its axis) from a point, into the tracking: the view the
-   * user's zoom, turn or tilt left since the last frame. Cheap: no terrain raycast.
+   * user's zoom, turn or tilt left since the last frame. No terrain raycast.
    */
   protected readViewAround(center: Required<GeographicPosition>, tracking: Tracking): void {
     const camera = this.requireCamera()
@@ -786,7 +819,7 @@ export class EarthCamera {
    * true at the end, false when stopped (`stop`, `jumpTo`, another animation, user input or a morph).
    */
   easeTo(change: MapViewChange, options: AnimationOptions = {}): Promise<boolean> {
-    return this.animate(options, start => this.planEase(start, change, options), !movesCenter(change))
+    return this.animate(options, start => this.planEase(start, change, options), { keepsFollow: !movesCenter(change) })
   }
 
   /**
@@ -795,7 +828,7 @@ export class EarthCamera {
    * like `easeTo`.
    */
   flyTo(change: MapViewChange, options: FlyToOptions = {}): Promise<boolean> {
-    return this.animate(options, start => this.planFlight(start, change, options), !movesCenter(change))
+    return this.animate(options, start => this.planFlight(start, change, options), { keepsFollow: !movesCenter(change) })
   }
 
   /** Eases to a zoom, keeping the centre, heading and pitch. */
@@ -1036,11 +1069,18 @@ export class EarthCamera {
     this.earth.requestFrame()
   }
 
-  /** Starts an animation. `keepsFollow`: it leaves the centre alone, so a follow keeps the target centred through it. */
-  protected animate(options: AnimationOptions, plan: (start: MapView) => AnimationPlan | null, keepsFollow = false): Promise<boolean> {
+  /**
+   * Starts an animation. `keepsFollow`: it leaves the centre alone, so a follow keeps the target centred through it.
+   * `keepsTracking`: a follow's or an orbit's own flight. `settled` runs as it ends, before the promise settles.
+   */
+  protected animate(
+    options: AnimationOptions,
+    plan: (start: MapView) => AnimationPlan | null,
+    { keepsFollow = false, keepsTracking = false, settled = null }: { keepsFollow?: boolean; keepsTracking?: boolean; settled?: ((completed: boolean) => void) | null } = {},
+  ): Promise<boolean> {
     this.placedView = true
     this.stopAnimation()
-    if (!(keepsFollow && this.tracking?.locked === true && this.tracking.kind === 'follow')) this.endTracking()
+    if (!keepsTracking && !(keepsFollow && this.tracking?.locked === true && this.tracking.kind === 'follow')) this.endTracking()
     let resolve!: (completed: boolean) => void
     const promise = new Promise<boolean>(settle => (resolve = settle))
     const animation: RunningAnimation = {
@@ -1052,6 +1092,7 @@ export class EarthCamera {
       reduceMotion: options.essential !== true && prefersReducedMotion(),
       stepped: false,
       resolve,
+      settled,
     }
     this.animation = animation
     // Start now when the camera is known (MapLibre captures the start view at the call), else on the first frame.
@@ -1067,7 +1108,7 @@ export class EarthCamera {
     const plan = animation.plan(this.getView())
     if (plan === null) {
       this.animation = null
-      animation.resolve(false)
+      settleAnimation(animation, false)
       return false
     }
     animation.frame = plan.frame
@@ -1091,7 +1132,7 @@ export class EarthCamera {
     this.placeView(change)
     if (time >= 1) {
       this.animation = null
-      animation.resolve(true)
+      settleAnimation(animation, true)
     }
   }
 
