@@ -1,0 +1,9 @@
+# @earthkit/scatter
+
+## 0.1.0-alpha.0
+
+### Minor Changes
+
+- 7e33c30: Scatter from the app's data: `<ScatterDensitySource>` inside `<Scatter>` (or `new ScatterDensityMap(options)` as `densityMap` / `scatter.setDensityMap`) weighs where objects stand, in place of the procedural patches, from one plate carrée image over `bounds` or raster XYZ tiles (`tiles: { url, zoom, minimumZoom }`), by a channel (`channel`, `lowValue`, `highValue`) or by land cover class colours (`colors`, `colorTolerance`). Each terrain tile reads it once before it is placed; slope, elevation and thinning still apply.
+- 2737a70: New package `@earthkit/scatter`: the app's object (any `BufferGeometry`) scattered over the terrain as a plugin (`new Scatter({ geometry })`, `<Scatter>` from `@earthkit/scatter/react`). No data needed: placement follows procedural patches, slope and elevation, from presets of rules (`forest`, `woodland`, `boulders`); the package ships no objects. Objects are hashed from a seeded grid over the globe, so a place keeps the same ones at every zoom; each terrain tile places its own in a worker and draws them in one instanced call, culled with the tile, thinned with distance (`fullDensityDistanceMeters`, `maximumDistanceMeters`, `thinningCompensation`), and following the terrain's exaggeration.
+- 20b4636: Scatter on any surface: the `surface` option (`<Scatter surface={object}>`, `scatter.setSurface`) places objects on the visible meshes of an `Object3D` (a model, photogrammetry, a 3D Tiles renderer's group) instead of the terrain. Each mesh places its own objects on the highest of its triangles at each point (roofs and the ground between, never walls), with slopes from its normals or faces and elevation above the ellipsoid; a mesh that moves is placed again, and scaled meshes keep objects' sizes in metres.

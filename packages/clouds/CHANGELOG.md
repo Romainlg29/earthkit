@@ -1,0 +1,51 @@
+# @earthkit/clouds
+
+## 0.1.0-alpha.0
+
+### Minor Changes
+
+- 4866e4b: Clouds take real cloud cover from the app's data: `<CloudCoverageSource>` inside `<Clouds>`, or `clouds.setCoverageMap(new CloudCoverageMap(...))`, with one global plate carrée image (`url`) or tiles at one zoom level stitched once (`tiles: { url, zoom, projection: 'EPSG:3857' | 'EPSG:4326' }`). `channel`, `clearValue` and `overcastValue` turn pixels into cover. The map replaces the procedural weather; the clouds' noise still shapes single clouds in it and the wind drifts it. Until it loads, or if it fails, the weather stays procedural. `clouds.inspect().coverageMap` reports its state.
+- a9d1b25: The clouds set the atmosphere's overcast while installed: `sunOcclusion` from their cover over the camera (the coverage
+  map's there once loaded, else `coverage`, less what thin clouds let through; new `cloudSunOcclusion`) and
+  `overcastTopMeters` to their top, both put back as they were on uninstall or with the new `overcast: false` setting. Their own light ignores the overcast. `CloudCoverageMap`
+  gains `coverageAt(latitudeDegrees, longitudeDegrees)`.
+- 8afe60b: New package `@earthkit/clouds`: a global cloud layer as a plugin (`new Clouds()`, `<Clouds>` from `@earthkit/clouds/react`), procedural by default with no input. A thin shell at `altitudeMeters`, drawn in the render pipeline's `radiance` stage, with coverage from seeded fractal noise (a weather noise and a cloud noise) that drifts with `windMetersPerSecond`. Under `<Atmosphere>` the clouds are lit by its sun and sky at their height, white on top and grey beneath when thick, with a silver lining, and hazed by the air. Settings: `coverage`, `altitudeMeters`, `densityScale`, `windMetersPerSecond`, `weatherSizeMeters`, `cloudSizeMeters`, `seed`; `quality` `'high'`, `'low'` or `'auto'`.
+- e98455a: Sky layers, for clouds in reflections. `@earthkit/globe` adds `context.registerSkyLayer({ name, radiance })` and
+  `earth.skyLayers`: materials that reflect the sky, such as a sea, read `earth.skyLayers.radiance({ positionKilometers,
+direction })` and compose it over the atmosphere's sky as `sky * a + rgb`. Registering or removing a layer rebuilds the
+  renderer's shaders once, so plugins can be added in either order. `@earthkit/clouds` registers its clouds as one
+  (`clouds.reflectionRadiance`): the flat layer's shading along the ray, cheap per pixel, with the drawn clouds' coverage,
+  wind and light.
+- 855ab63: Cloud shadows. `@earthkit/globe` adds sun shadows for plugins: `context.registerSunShadow({ name, transmittance })` (and
+  `earth.sunShadows`) dims the atmosphere light's direct sunlight per pixel on every material it shades, terrain, sea and
+  models alike. `@earthkit/clouds` uses it to shade the ground under its clouds, offset by the sun's slant and drifting with
+  the wind, with a coverage map too. The new `shadows` setting (default true) turns it off.
+- 223eea1: Faster clouds at `'high'` and `'ultra'`: they are drawn at half the screen's width and height and rebuilt at full
+  resolution from the frames before (temporal upscaling, as in Horizon Zero Dawn's clouds), about three times cheaper at
+  `'high'` near the layer. `CloudQualityLevel` gains `resolutionScale`; `'low'` keeps drawing every pixel.
+- 648a413: Thick clouds: the layer gets a depth, `thicknessMeters` (default 1500, 0 for a flat sheet). Seen at a slant (towards the
+  horizon, from a plane, from the ground) each pixel steps through it as through a height field, so dense clouds stand up
+  from the layer, hide the gaps behind them and shade down their flanks; from orbit it stays one sample per pixel. Only at
+  the `'high'` quality (`CLOUD_QUALITY_LEVELS.high.thicknessSteps`, 12); `'low'` draws a sheet at mid-height. The clouds
+  now fade near the layer's base and top and are hidden inside it. At night they are lit by the Moon (`moon` of `getSunAndSkyIlluminanceNode`).
+- a35405b: `quality: 'auto'` now picks the volumetric clouds (`'ultra'`) on desktops, and drops to `'high'` for good if the first 90
+  frames drawn near the clouds run slower than 50 frames per second (`CLOUD_SLOWEST_FRAME_SECONDS`, `framesTooSlow`).
+  Phones keep `'low'`. Pass `quality="high"` for the previous desktop default.
+- 3509314: Volumetric clouds: `quality: 'ultra'` (opt-in, never picked by `'auto'`) draws the clouds within 50 km of the camera
+  (`CLOUD_VOLUME_RANGE_METERS`) as a 3D volume, the layer's own clouds rounded and carved by 3D Perlin-Worley noise generated
+  at startup, lit by the sun, the Moon and the sky with multiple scattering. The camera can fly through them; farther away
+  they cross-fade into the layer.
+
+### Patch Changes
+
+- d954891: `coverage` covers that share of the sky with the procedural weather: the weather spreads the local coverage either way
+  and clamps it, which drew clear skies cloudier (0.1 covered about a fifth, 0.35 about two fifths) and overcast ones
+  clearer. Its mean is now solved for (`weatherCoverageMean`) so that the drawn cover averages `coverage`.
+- 2055be1: Faster clouds up close: the steps through the layer's thickness search with the clouds' 3 coarse octaves and read the fine
+  octaves once where they stop, instead of every octave at every step (at most about 115 noise reads per pixel near the layer,
+  down from about 140).
+- b7f10da: Volumetric clouds read more like cumulus: Beer-powder darkens their thin edges and creases turned from the sun, and the
+  detail noise frays their bases into wisps while their tops billow.
+- ff15d98: The volumetric clouds at `'ultra'` are as white as the far layer: their light scattered many times now counts the orders
+  past Wrenninge's four octaves (an isotropic remainder, set so that a thick cloud reflects like the layer), and the sky
+  lights them as it does the layer. They drew about three times darker, grey-blue, before.
