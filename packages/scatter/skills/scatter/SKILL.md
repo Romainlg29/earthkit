@@ -4,6 +4,7 @@ description: >
   Use when an earthkit globe needs many copies of an object standing on the terrain: forests and woods, trees,
   rocks and boulders, bushes, huts or any instanced geometry placed by rules (slope, elevation, patches) with no data,
   or from the app's data (a forest mask or land cover, as one image over bounds or raster tiles, ScatterDensitySource),
+  on the terrain or on the app's own meshes (a model, photogrammetry, a 3D Tiles group: the surface option),
   the same objects at every zoom and every load (seed), thinned with distance to keep a steady frame rate, culled with
   the terrain tiles, following the terrain's exaggeration, lit by the atmosphere. The package ships no objects: the
   app passes its geometry and material.
@@ -191,6 +192,48 @@ trees.setDensityMap(null)
 mask.dispose()
 ```
 
+### Scattering on your own meshes
+
+Objects stand on the terrain by default. Pass `surface`, any `Object3D`, to place them on its visible meshes instead:
+a model, a photogrammetry mesh, a 3D Tiles renderer's group. No terrain is needed.
+
+```tsx
+import type { Earth } from '@earthkit/globe'
+import { Scatter } from '@earthkit/scatter/react'
+import { useEffect, useState } from 'react'
+import { BoxGeometry, ConeGeometry, Mesh, type Object3D } from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+
+const tree = new ConeGeometry(2, 8, 6).translate(0, 4, 0)
+
+export function TreesOnAModel({ earth }: { earth: Earth }) {
+  const [surface, setSurface] = useState<Object3D | null>(null)
+  useEffect(() => {
+    // A model held in place on the globe: x east, y north, z up, in metres.
+    const anchor = earth.createGeographicAnchor({ longitudeDegrees: 8.1, latitudeDegrees: 47.9, heightMeters: 900 })
+    anchor.add(new Mesh(new BoxGeometry(600, 600, 30).translate(0, 0, 15), new MeshStandardNodeMaterial()))
+    earth.add(anchor)
+    setSurface(anchor)
+    return () => {
+      earth.remove(anchor)
+      anchor.dispose()
+    }
+  }, [earth])
+  return <Scatter name="trees" geometry={tree} preset="forest" patchCoverage={1} surface={surface} />
+}
+```
+
+- Each mesh places its own objects over its own area, on the highest of its triangles at each point: on roofs and on
+  the ground between them, never on walls or under an overhang, when they are one geometry. Separate meshes that
+  overlap (a roof mesh over a ground mesh) each place theirs, so objects double up there: merge them, or scatter on
+  one mesh per area (a 3D Tiles renderer with replace refinement shows one level per place).
+- Slopes come from the mesh's normals (or its faces); elevation is measured above the ellipsoid, so `elevationMeters`
+  works as on the terrain. The terrain's exaggeration does not apply.
+- A mesh that moves, or gets another geometry, is placed again: keep surfaces still. A `GeographicAnchor` holds a model
+  in place. A scaled mesh is fine, even unevenly: objects stay upright and keep their size in metres. A mesh taken off
+  the surface (or hidden, or unloaded) drops its objects at once. Surface meshes out of view draw nothing.
+- `scatter.setSurface(object)` in vanilla, null to go back to the terrain. Both place everything again.
+
 ### Bundlers and workers
 
 The worker starts with `new Worker(new URL(…, import.meta.url))`, which Vite, webpack 5 and Rollup follow. Otherwise pass
@@ -206,6 +249,8 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
 - A classic material (`MeshStandardMaterial`): rejected, use the node material of the same name from `three/webgpu`.
 - Two scatters with the same name: the second is refused by the earth. Name each.
 - Expecting objects on the flat map: they are hidden there (the terrain is laid flat in its shader, the objects are not yet).
+- A `surface` that holds the whole scene: every mesh in it is scattered on, markers and models alike (terrain tiles
+  are left out). Pass the group of the meshes you mean, and a second scatter without `surface` for the terrain.
 - Expecting `patchCoverage` to thin woods placed from a density map: the map replaces the patches; lower `density`, or
   the map's weights (`highValue`, `colors`).
 - A `colors` map read from a JPEG, or a tile server without CORS: nothing matches or nothing loads (a warning names the

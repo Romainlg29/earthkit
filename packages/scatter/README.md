@@ -6,6 +6,7 @@ your object (trees, rocks, anything) standing on the terrain.
 - No data needed: objects go where procedural patches, the ground's slope and its elevation allow, from a preset of rules
   (`forest`, `woodland`, `boulders`) that any setting overrides. The package ships no objects: the geometry is yours.
 - Or from your data: a forest mask or land cover, as one image over bounds or raster tiles (`<ScatterDensitySource>`).
+- On the terrain, or on your own meshes: a model, photogrammetry, a 3D Tiles group (`surface`).
 - The same objects at every zoom and every load: placement is hashed from a seeded grid over the globe.
 - Placed in a worker, per terrain tile; drawn instanced, one draw per tile, culled with the terrain.
 - Thinned with distance at a constant density on screen, each object fading at its own distance.

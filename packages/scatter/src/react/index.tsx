@@ -21,7 +21,8 @@ export interface ScatterProps extends ScatterOptions {
  * as they change. `name`, `preset`, `geometry`, `material`, `maximumInstancesPerTile` and `createWorker`
  * make a new plugin when they change. `geometry` is required (the package ships no objects); the placement rules default
  * to the `forest` preset. Give each scatter its own `name` when you use several, and create geometries and materials
- * once (outside render or with `useMemo`), or each render makes a new plugin.
+ * once (outside render or with `useMemo`), or each render makes a new plugin. To scatter on your own meshes instead of the
+ * terrain, pass the object holding them as `surface` (a `<group ref={setSurface}>` around them).
  *
  * ```tsx
  * <Earth>
@@ -32,10 +33,10 @@ export interface ScatterProps extends ScatterOptions {
  * </Earth>
  * ```
  */
-export function Scatter({ ref, children, name, preset, geometry, material, maximumInstancesPerTile, createWorker, densityMap, ...settings }: ScatterProps) {
+export function Scatter({ ref, children, name, preset, geometry, material, maximumInstancesPerTile, createWorker, densityMap, surface, ...settings }: ScatterProps) {
   const scatter = useMemo(
     () => new ScatterImpl({ name, preset, geometry, material, maximumInstancesPerTile, createWorker, ...settings }),
-    // Settings and the density map apply below without a new plugin.
+    // Settings, the density map and the surface apply below without a new plugin.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [name, preset, geometry, material, maximumInstancesPerTile, createWorker],
   )
@@ -52,6 +53,9 @@ export function Scatter({ ref, children, name, preset, geometry, material, maxim
     else if (propMap.current != null && scatter.densityMap === propMap.current) scatter.setDensityMap(null)
     propMap.current = densityMap
   }, [scatter, densityMap])
+  useLayoutEffect(() => {
+    scatter.setSurface(surface ?? null)
+  }, [scatter, surface])
   useImperativeHandle(ref, () => scatter, [scatter])
   return <ScatterContext value={scatter}>{children}</ScatterContext>
 }

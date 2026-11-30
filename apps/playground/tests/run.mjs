@@ -2588,6 +2588,50 @@ async function scatterDensity() {
 }
 
 /**
+ * The scatter plugin on the app's own model instead of the terrain (`?example=scatter&surface`): stepped terraces
+ * anchored at the first place. Each conifer placed is located in the model's frame: on a terrace top (30, 60 or 90 m),
+ * none on a wall or under a higher terrace.
+ */
+async function scatterSurface() {
+  const { page, errors } = await open('/?fixtures&example=scatter&surface&webgl&atmosphere=0&date=2026-06-21T10:00:00Z')
+  await page.waitForFunction(() => {
+    const scatters = Object.values(window.scatters ?? {})
+    const ready = scatters.length === 3 && window.scatterModel != null && scatters[0].surface === window.scatterModel && scatters.every(scatter => scatter.inspect().tilesPending === 0) && scatters[0].inspect().instances > 0
+    const key = ready ? JSON.stringify(scatters.map(scatter => scatter.inspect().instances)) : null
+    window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
+    return window.scatterSettled.polls >= 5
+  }, null, { timeout: 480_000, polling: 500 })
+  const located = await page.evaluate(() => {
+    const model = window.scatterModel
+    model.updateWorldMatrix(true, false)
+    const toModel = model.matrixWorld.clone().invert()
+    const matrix = model.matrixWorld.clone()
+    const tops = { 30: 300, 60: 200, 90: 100 }
+    const counts = { onTops: 0, elsewhere: 0, drawn: 0 }
+    window.earth.traverse(object => {
+      if (object.name !== 'conifers tile' || !object.isInstancedMesh) return
+      object.updateWorldMatrix(true, false)
+      counts.drawn += object.visible ? object.count : 0
+      const array = object.instanceMatrix.array
+      for (let index = 0; index < array.length / 16; index++) {
+        matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toModel)
+        const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
+        // On a terrace's top (within 0.5 m), and within its half width: a top at 30 m under the 60 m one is hidden.
+        const top = Object.entries(tops).find(([height]) => Math.abs(z - Number(height)) < 0.5)
+        const half = top === undefined ? -1 : top[1]
+        const higher = Object.entries(tops).find(([height, width]) => Number(height) > z + 0.5 && Math.abs(x) < width && Math.abs(y) < width)
+        if (top !== undefined && Math.abs(x) <= half + 0.5 && Math.abs(y) <= half + 0.5 && higher === undefined) counts.onTops++
+        else counts.elsewhere++
+      }
+    })
+    return counts
+  })
+  const conifers = await page.evaluate(() => window.scatters.conifers.inspect())
+  results.push({ check: 'scatter, surface', located, conifers, errors })
+  await page.close()
+}
+
+/**
  * The clouds plugin (`?example=clouds`, @earthkit/clouds) with no input, lit by the atmosphere (WebGPU) or unlit
  * (WebGL2), measured as the pixels they change against the same view without them: from orbit, that share grows with
  * `coverage` (none at 0); under the clouds, their bases change the sky; on the flat map they are gone.
@@ -3381,6 +3425,7 @@ const CHECKS = [
   ['scatter/webgpu', () => scatterLayer('webgpu', '')],
   ['scatter/webgl2', () => scatterLayer('webgl2', '&webgl&atmosphere=0')],
   ['scatter/density', () => scatterDensity()],
+  ['scatter/surface', () => scatterSurface()],
   ['clouds/ultra', () => cloudVolume()],
   ['clouds/light-shafts', () => lightShafts()],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],
