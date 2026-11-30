@@ -4,12 +4,12 @@
 // `?camera=` as in the map demo; `?view=2d` lays it on the flat map. `?shade=glossy` lights it under the atmosphere instead
 // (`?date=`), the water a smooth dark sea that reflects the sky, the land matte; `?shade=matte` makes the sea matte too.
 // `?shade=water` lights it under the atmosphere with `<Water>` from `@earthkit/water` on the land's material
-// (`?preset=` a water preset, `?wind=` its wind in m/s).
+// (`?preset=` a water preset, `?wind=` its wind in m/s, `?quality=` its quality: `high` draws the wave mesh in software too).
 import { Canvas, useThree } from '@react-three/fiber'
 import { setCameraView, terrainWaterMask, type Earth as EarthImpl, type ViewMode } from '@earthkit/globe'
 import { Atmosphere, Earth, QuantizedMeshSource, RasterDemSource, Terrain, useEarth } from '@earthkit/globe/react'
 import { Water } from '@earthkit/water/react'
-import type { WaterPreset } from '@earthkit/water'
+import type { WaterPreset, WaterQuality } from '@earthkit/water'
 import { useLayoutEffect } from 'react'
 import { color, float, mix } from 'three/tsl'
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu'
@@ -32,6 +32,7 @@ const litLand = color('#5d7f4a')
 const waterPreset = (params.get('preset') ?? 'breeze') as WaterPreset
 const windParameter = Number.parseFloat(params.get('wind') ?? '')
 const windSpeedMetersPerSecond = Number.isFinite(windParameter) ? windParameter : undefined
+const waterQuality = (params.get('quality') ?? 'auto') as WaterQuality | 'auto'
 const createMaterial = () => {
   if (shade !== null) {
     const material = new MeshStandardNodeMaterial({ metalness: 0 })
@@ -66,7 +67,7 @@ export function WaterTest() {
       <Earth view={view} date={requestedDate}>
         <InitialView />
         {shade !== null ? <Atmosphere /> : null}
-        {shade === 'water' ? <Water preset={waterPreset} windSpeedMetersPerSecond={windSpeedMetersPerSecond} /> : null}
+        {shade === 'water' ? <Water preset={waterPreset} windSpeedMetersPerSecond={windSpeedMetersPerSecond} quality={waterQuality} /> : null}
         <Terrain createMaterial={createMaterial}>
           {fromElevation ? (
             <RasterDemSource url={`${import.meta.env.BASE_URL}fixtures/dem/{z}/{x}/{y}.png?water`} encoding="terrarium" maximumZoom={12} flattenBelowSeaLevel />

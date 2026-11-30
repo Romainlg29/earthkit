@@ -7,7 +7,7 @@ import { resolveState } from '../src/Water.js'
 import { WaveMesh, type WaveMeshGround } from '../src/waves/WaveMesh.js'
 import { WaveSurface } from '../src/waves/WaveSurface.js'
 import { peakPeriodSeconds } from '../src/waves/spectrum.js'
-import { deepWavenumber, shallowWavenumber, shoalingCoefficient, SURF_HEIGHT_SHARE, SURF_MAXIMUM_PERIOD_SECONDS, SURF_MINIMUM_PERIOD_SECONDS, surfPhase } from '../src/waves/surf.js'
+import { deepWavenumber, shallowWavenumber, shoalingCoefficient, SURF_BEACH_SLOPE, SURF_HEIGHT_SHARE, SURF_MAXIMUM_PERIOD_SECONDS, SURF_MINIMUM_PERIOD_SECONDS, surfPhase } from '../src/waves/surf.js'
 
 const GRAVITY = 9.81
 
@@ -71,6 +71,13 @@ describe('surf', () => {
     expect(resolveState({ waves: false, surfHeightMeters: 2 }).surfHeightMeters).toBe(0)
     expect(() => resolveState({ surfHeightMeters: -1 })).toThrow(/surfHeightMeters must be between 0/)
     expect(() => resolveState({ surfPeriodSeconds: 1 })).toThrow(/surfPeriodSeconds must be between 2 and 30/)
+  })
+
+  it('shows a seafloor sloping from the shore by default, at the slope given', () => {
+    expect(resolveState({})).toMatchObject({ seafloorFromShore: true, seafloorSlope: SURF_BEACH_SLOPE })
+    expect(resolveState({ seafloorFromShore: false, seafloorSlope: 0.1 })).toMatchObject({ seafloorFromShore: false, seafloorSlope: 0.1 })
+    expect(() => resolveState({ seafloorSlope: 0 })).toThrow(/seafloorSlope must be between 0.002 and 0.5/)
+    expect(() => resolveState({ seafloorSlope: 1 })).toThrow(/seafloorSlope must be between 0.002 and 0.5/)
   })
 
   it('takes the swell into the sea state and the surf, at the swell period when the swell is taller', () => {

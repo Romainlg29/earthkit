@@ -157,6 +157,16 @@ it runs on the CPU (64 texels a side at high, about 1.5 ms a frame on a desktop;
   Depth is measured from `seaLevelMeters` (default 0): set it to the source's `seaLevelMeters` when you change that.
   Where the elevation sits exactly at sea level (Terrarium's land data fills the sea near coasts with 0 m, in
   rectangles) there is no depth to show: no seafloor, not a sandbar.
+- Without depth data, the seafloor still shows near shores on the wave mesh (`seafloorFromShore`, default true): it
+  slopes down from the nearest shore at `seafloorSlope` (default 0.03, `SURF_BEACH_SLOPE`, a sandy beach; 0.1 a steep
+  shingle one; from 0.002 to 0.5), so clear water turns turquoise over the shallows and deepens to the water's own
+  colour offshore, with no tiles. The same slope gives the surf its depth. It fades out with the mesh's outer ring, as
+  the terrain's sea beyond knows no shore, and it is not drawn on WebGL2 (no mesh there). Where `depthFromElevation`
+  knows the depth, that wins. `seafloorFromShore: false` for a coast whose seafloor drops away (cliffs, fjords).
+
+  ```tsx
+  <Water preset="calm" seafloorSlope={0.05} seafloorColor="#d8c9a0" />
+  ```
 
 ### The sea mesh near the camera
 
@@ -185,8 +195,9 @@ terrain's sea takes over, seamlessly, Earth's curvature included. It costs one d
   `WAVE_DEPTH_CACHE_REFRESH_SECONDS`): a draw of the tiles with a trivial shader and twenty-two compute dispatches.
 - The waves flatten over the last texels of the shore. With `depthFromElevation`, the wind's waves also calm where they
   would break in the shallows (taller than 0.78 of the depth, `WAVE_BREAKING_DEPTH_RATIO`) and the seafloor shows
-  through the mesh as on the terrain. The surf (below) takes a beach sloping 1 in 33 from the nearest shore
-  (`SURF_BEACH_SLOPE`) where the terrain gives no depth.
+  through the mesh as on the terrain. The surf (below) and the seafloor shown take a beach sloping at `seafloorSlope`
+  (1 in 33 by default) from the nearest shore where the terrain gives no depth. A custom mesh shading gets the depth as
+  `ground.depthMeters` and how much it is known as `ground.seafloorWeight` (0 to 1).
 - Surf: near a shore, a train of waves runs straight at the land with its crests along the coast, shortening and
   steepening over the shallows (shoaling), leaning forward, then breaking with foam on the crests at 0.78 of the depth
   and shrinking with it to the beach. `surfHeightMeters` sets its height off the coast (default `SURF_HEIGHT_SHARE`, 0.6,
