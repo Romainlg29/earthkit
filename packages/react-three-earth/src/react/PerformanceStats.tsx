@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber/extension'
-import { useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import type { WebGPURenderer } from 'three/webgpu'
 
 import type { EarthInspection } from '../core/Earth.js'
@@ -21,17 +21,7 @@ export interface PerformanceStatsProps {
 export function PerformanceStats({ refreshesPerSecond = 4, corner = 'top-left' }: PerformanceStatsProps) {
   const earth = useEarth()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
-  const [monitor] = useState(() => new PerformanceMonitor(renderer))
-
-  useLayoutEffect(() => {
-    monitor.start()
-    return () => monitor.dispose()
-  }, [monitor])
-
-  // No ids: the scheduler generates unique ones, so several overlays can coexist.
-  useFrame(() => monitor.beginFrame(), { phase: 'start' })
-  useFrame(() => monitor.markRenderStart(), { phase: 'update', after: 'earth:update' })
-  useFrame(() => monitor.endFrame(), { phase: 'finish' })
+  const monitor = usePerformanceMonitor()
 
   useLayoutEffect(() => {
     const element = createOverlay(renderer.domElement, corner)
@@ -39,7 +29,7 @@ export function PerformanceStats({ refreshesPerSecond = 4, corner = 'top-left' }
       element.textContent = formatStatistics(monitor.sample(), earth.inspect())
     }
     refresh()
-    const interval = setInterval(refresh, 1000 / Math.min(Math.max(refreshesPerSecond, 0.5), 30))
+    const interval = setInterval(refresh, refreshIntervalMilliseconds(refreshesPerSecond))
     return () => {
       clearInterval(interval)
       element.remove()
@@ -48,6 +38,52 @@ export function PerformanceStats({ refreshesPerSecond = 4, corner = 'top-left' }
 
   return null
 }
+
+/**
+ * A `PerformanceMonitor` fed by the frame loop: started on mount, timed at the start of each frame, before the render
+ * and after it, and disposed on unmount. Put the component inside `<Earth>`. Read `monitor.sample()` whenever you
+ * like (from an interval, an event, a test); the hook itself never re-renders. GPU time needs the canvas renderer
+ * created with `trackTimestamp: true`.
+ */
+export function usePerformanceMonitor(): PerformanceMonitor {
+  const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
+  const [monitor] = useState(() => new PerformanceMonitor(renderer))
+
+  useLayoutEffect(() => {
+    monitor.start()
+    return () => monitor.dispose()
+  }, [monitor])
+
+  // No ids: the scheduler generates unique ones, so several monitors can coexist.
+  useFrame(() => monitor.beginFrame(), { phase: 'start' })
+  useFrame(() => monitor.markRenderStart(), { phase: 'update', after: 'earth:update' })
+  useFrame(() => monitor.endFrame(), { phase: 'finish' })
+
+  return monitor
+}
+
+export interface UsePerformanceSampleOptions {
+  /** Samples per second, each one re-rendering the component, clamped to 0.5–30. Default: 4. */
+  refreshesPerSecond?: number
+}
+
+/**
+ * Frame rate, frame times, GPU time, draw calls and memory as React state, for an app's own performance panel: a
+ * new `PerformanceSample` a few times a second (null until the first). Put the component inside `<Earth>`; lift the
+ * sample out through a callback or a store when the panel renders outside the canvas. It re-renders the component
+ * at `refreshesPerSecond`, never per frame. For a ready-made overlay, use `<PerformanceStats>`.
+ */
+export function usePerformanceSample({ refreshesPerSecond = 4 }: UsePerformanceSampleOptions = {}): PerformanceSample | null {
+  const monitor = usePerformanceMonitor()
+  const [sample, setSample] = useState<PerformanceSample | null>(null)
+  useEffect(() => {
+    const interval = setInterval(() => setSample(monitor.sample()), refreshIntervalMilliseconds(refreshesPerSecond))
+    return () => clearInterval(interval)
+  }, [monitor, refreshesPerSecond])
+  return sample
+}
+
+const refreshIntervalMilliseconds = (refreshesPerSecond: number) => 1000 / Math.min(Math.max(refreshesPerSecond, 0.5), 30)
 
 function createOverlay(canvas: HTMLCanvasElement, corner: NonNullable<PerformanceStatsProps['corner']>): HTMLElement {
   // R3F wraps the canvas in two divs; the outer one is already position: relative, so nothing is restyled.

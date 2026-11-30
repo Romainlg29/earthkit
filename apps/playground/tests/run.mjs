@@ -3457,6 +3457,12 @@ const CHECKS = [
   ['measure/measuring-globe-mouse', () => measuring('globe, mouse')],
   ['measure/measuring-flat-touch', () => measuring('flat map, touch', { touch: true, flat: true })],
   ['examples/earth', () => galleryExample('earth')],
+  ['examples/performance', () => galleryExample('performance', '', async page => {
+    await page.waitForFunction(() => window.performanceSample?.framesPerSecond > 0 && window.performanceSample.drawCalls > 0, null, { timeout: 60_000, polling: 250 })
+    const sample = await page.evaluate(() => window.performanceSample)
+    const panel = await page.locator('.example-detail').innerText()
+    return { sample, panel }
+  })],
   ['examples/city', () => galleryExample('city')],
   ['examples/labels', () => galleryExample('labels', '', async (page, idle) => {
     await page.getByRole('button', { name: 'Vertical Japanese and Chinese' }).click()
