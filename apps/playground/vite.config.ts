@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -19,7 +20,7 @@ const weatherLibrary = (path: string) => fileURLToPath(new URL(`../../packages/w
 export default defineConfig({
   // GitHub Pages serves the playground under /<repository>/ (see .github/workflows/playground-pages.yml).
   base: process.env.PLAYGROUND_BASE ?? '/',
-  plugins: [react(), fixtureTiles()],
+  plugins: [react(), tailwindcss(), fixtureTiles()],
   build: {
     rollupOptions: { input: { main: fileURLToPath(new URL('index.html', import.meta.url)), examples: fileURLToPath(new URL('examples.html', import.meta.url)) } },
   },

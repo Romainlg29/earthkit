@@ -12,6 +12,7 @@ import { useEffect, useLayoutEffect, useState, type ComponentProps, type ReactNo
 
 import { MapControls } from '../controls/MapControls'
 import { cameraFromParams, forceWebGL, terrainAttribution, terrainUrl, withAtmosphere } from './data'
+import { ExampleSidebar, useMediaQuery } from './ExampleSidebar'
 import { cameraLongitude, dateAtLocalSolarHours, parseTimeOfDay, TimeOfDay } from './TimeOfDay'
 import './examples.css'
 
@@ -75,7 +76,7 @@ export interface ExampleShellProps {
   controls?: ComponentProps<typeof EarthControls>
   /** Receives the vanilla `Earth` once mounted: the panel's buttons drive `earth.camera`. */
   onEarth?: (earth: EarthImpl) => void
-  /** Shows the card with the title and panel. Default: true. */
+  /** Shows the sidebar and the time-of-day bar. Default: true. */
   showCard?: boolean
   /** DOM over the canvas, in its box (a slider's handle). */
   overlay?: ReactNode
@@ -88,15 +89,17 @@ export interface ExampleShellProps {
 }
 
 /**
- * The frame every gallery example shares: a full-window canvas with terrain, the atmosphere, the map controls,
- * and a card with the example's title, what it shows, its own controls and a link back to the gallery. The card
+ * The frame every gallery example shares: a full-window canvas with terrain, the atmosphere and the map controls,
+ * the sidebar listing every example with this one's description and controls, and the time-of-day bar. The sidebar
  * collapses to its title on narrow screens so the map stays usable on a phone.
  */
 export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereKey, atmosphereSunOcclusion, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false }: ExampleShellProps) {
-  const [collapsed, setCollapsed] = useState(() => matchMedia('(max-width: 600px)').matches)
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).longitudeDegrees)
+  // A bar of its own at the bottom of the map, or a row in the sidebar where the window is too narrow for both.
+  const timeBarInMap = useMediaQuery('(min-width: 700px)')
+  const timeOfDay = (variant: 'bar' | 'row') => (dateOverride === undefined ? <TimeOfDay date={sunDate} onChange={setSunDate} longitudeDegrees={longitudeDegrees} variant={variant} /> : null)
   const handleEarth = (mounted: EarthImpl) => {
     setEarth(mounted)
     onEarth?.(mounted)
@@ -121,26 +124,8 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
         </Earth>
       </Canvas>
       {overlay}
-      {showCard ? (
-        <section className="example-card" aria-label={title} data-collapsed={collapsed}>
-          <header>
-            <a className="example-back" href={`${import.meta.env.BASE_URL}examples.html`} aria-label="All examples">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
-            </a>
-            <h1>{title}</h1>
-            <button type="button" className="example-toggle" aria-expanded={!collapsed} aria-label={collapsed ? 'Show details' : 'Hide details'} onClick={() => setCollapsed(value => !value)}>
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d={collapsed ? 'M4 6l4 4 4-4' : 'M4 10l4-4 4 4'} /></svg>
-            </button>
-          </header>
-          {collapsed ? null : (
-            <div className="example-body">
-              <p>{description}</p>
-              {panel}
-              {dateOverride === undefined ? <TimeOfDay date={sunDate} onChange={setSunDate} longitudeDegrees={longitudeDegrees} /> : null}
-            </div>
-          )}
-        </section>
-      ) : null}
+      {showCard ? <ExampleSidebar title={title} description={description} panel={panel} footer={timeBarInMap ? null : timeOfDay('row')} /> : null}
+      {showCard && timeBarInMap ? timeOfDay('bar') : null}
     </div>
   )
 }

@@ -1,4 +1,10 @@
+import { Sun } from 'lucide-react'
+
 import type { Earth as EarthImpl } from '@earthkit/globe'
+
+import { cn } from '../lib/utils'
+import { Button } from '../ui/button'
+import { Slider } from '../ui/slider'
 
 const HOURS_PER_DAY = 24
 const DEGREES_PER_HOUR = 360 / HOURS_PER_DAY
@@ -41,31 +47,44 @@ export interface TimeOfDayProps {
   onChange: (date: Date) => void
   /** Where the camera looks: the slider reads local solar time there. */
   longitudeDegrees: number
+  /** `bar`: a bar of its own at the bottom of the map. `row`: a row in the sidebar (on a phone). Default: `bar`. */
+  variant?: 'bar' | 'row'
 }
 
 /**
  * The time-of-day slider every example shares: local solar time where the camera looks, so 12:00 puts the sun
  * overhead on the map's meridian and 21:00 shows the night side, wherever the example is.
  */
-export function TimeOfDay({ date, onChange, longitudeDegrees }: TimeOfDayProps) {
+export function TimeOfDay({ date, onChange, longitudeDegrees, variant = 'bar' }: TimeOfDayProps) {
   const hours = localSolarHours(date, longitudeDegrees)
+  const text = formatTimeOfDay(hours)
   return (
-    <div className="example-field example-time">
-      <label htmlFor="example-time-of-day">Time of day</label>
-      <input
-        id="example-time-of-day"
-        type="range"
+    <div
+      role="group"
+      aria-label="Time of day"
+      className={cn(
+        'example-time flex items-center gap-3',
+        variant === 'bar'
+          ? 'absolute bottom-[calc(30px+env(safe-area-inset-bottom))] left-1/2 z-10 h-11 w-[min(440px,calc(100vw-260px))] -translate-x-1/2 rounded-xl border bg-panel pr-1.5 pl-3.5 shadow-2xl shadow-black/50 backdrop-blur-xl'
+          : 'mt-3 border-t pt-3',
+      )}
+    >
+      <Sun className="size-4 shrink-0 text-signal" aria-hidden="true" />
+      <Slider
+        className="min-w-0 flex-1"
         min={0}
         max={23.75}
         step={0.25}
-        value={(Math.round(hours * 4) / 4) % HOURS_PER_DAY}
-        aria-valuetext={`${formatTimeOfDay(hours)} local solar time`}
-        onChange={event => onChange(dateAtLocalSolarHours(Number(event.target.value), longitudeDegrees, date))}
+        value={[(Math.round(hours * 4) / 4) % HOURS_PER_DAY]}
+        thumbLabel="Time of day"
+        aria-valuetext={`${text} local solar time`}
+        onValueChange={([value]) => onChange(dateAtLocalSolarHours(value ?? 0, longitudeDegrees, date))}
       />
-      <output htmlFor="example-time-of-day">{formatTimeOfDay(hours)}</output>
-      <button type="button" className="example-time-now" aria-label="Set the time of day to now" onClick={() => onChange(new Date())}>
+      <output className="min-w-[3.2em] font-mono text-xs font-medium tabular-nums">{text}</output>
+      {variant === 'bar' ? <span className="hidden text-[11.5px] text-muted-foreground sm:inline">local solar</span> : null}
+      <Button variant="outline" size="sm" className="example-time-now h-7 px-2.5 text-xs" aria-label="Set the time of day to now" onClick={() => onChange(new Date())}>
         Now
-      </button>
+      </Button>
     </div>
   )
 }
