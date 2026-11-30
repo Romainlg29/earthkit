@@ -81,13 +81,14 @@ export function refractedSunDirection(sunInPlane: PlaneVector, target: PlaneVect
  * (the Laplacian of its height, per metre): the Jacobian of the map from the surface to the seafloor along the refracted
  * rays is, to first order, `1 + focusing × depth × ∇²h`. A slope of the surface turns the refracted ray by
  * `(cos θt − cos θi / n) / cos θt` (Snell's law differentiated), and a turn shifts where it lands by the path's length
- * over cos θt, the path itself being depth / cos θt: `(cos θt − cos θi / n) / cos² θt`, `1 − 1/n` (0.25) with the sun
- * overhead. 0 with the sun under the horizon.
+ * over cos θt, the path itself being depth / cos θt. Exact with the sun overhead (`1 − 1/n`, 0.25); for a low sun the
+ * focusing differs along and across its azimuth (by `1 / cos θt` and not at all), and `(cos θt − cos θi / n) / cos² θt`
+ * sits about at their mean, as it multiplies the isotropic ∇²h. 0 with the sun under the horizon.
  */
 export function causticFocusingPerMeter(sunInPlane: PlaneVector): number {
   if (!(sunInPlane.z > 0)) return 0
   const incidentCosine = Math.min(sunInPlane.z, 1)
-  const refractedCosine = refractedSunDirection(sunInPlane).z
+  const refractedCosine = refractedSunDirection(sunInPlane, scratchRefracted).z
   return (refractedCosine - incidentCosine / WATER_INDEX_OF_REFRACTION) / (refractedCosine * refractedCosine)
 }
 
@@ -132,3 +133,5 @@ export function causticIntensityNode(laplacianPerMeter: Node<'float'>, depthMete
   const jacobian = float(1).add(focusingPerMeter.mul(max(depthMeters, 0)).mul(laplacianPerMeter))
   return min(float(1).div(max(abs(jacobian), 1e-6)), CAUSTIC_MAXIMUM_GAIN) as unknown as Node<'float'>
 }
+
+const scratchRefracted: PlaneVector = { x: 0, y: 0, z: 0 }

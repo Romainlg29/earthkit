@@ -838,11 +838,13 @@ export class Water implements EarthPlugin {
     const { plane } = waves
     const depth = ground.depthMeters
     // Derivatives where every pixel runs, before the branch.
-    const planeAcross = dFdx(plane)
-    const planeDown = dFdy(plane)
-    const depthAcross = dFdx(depth)
-    const depthDown = dFdy(depth)
-    const footprint = max(fwidth(plane.x), fwidth(plane.y))
+    // On the stack here, where every pixel of a quad runs: used only inside the branches below, they would otherwise be
+    // emitted there, where the quad's other pixels may not run.
+    const planeAcross = dFdx(plane).toVar()
+    const planeDown = dFdy(plane).toVar()
+    const depthAcross = dFdx(depth).toVar()
+    const depthDown = dFdy(depth).toVar()
+    const footprint = max(fwidth(plane.x), fwidth(plane.y)).toVar()
     const surface = this.waveSurface
     return Fn(() => {
       const result = vec2(depth, 1).toVar()
