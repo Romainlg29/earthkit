@@ -100,9 +100,27 @@ export function StarrySky({ starMap }: { starMap: Texture | undefined }) {
 }
 ```
 
-Vanilla: `new Atmosphere({ stars: { starIntensity, starMap } })`, then `atmosphere.starIntensity = value` at run time.
-The Moon's position and lit fraction are on the CPU too: `getMoonPositionECEF(date)` (kilometres) and
-`getMoonIlluminatedFraction(date)`.
+At night the Moon also lights the scene: the sky turns a deep moonlit blue, the haze glows faintly and the ground is
+lit from the Moon's direction (with its glint on water), all scaled by its phase. Moonlight is drawn far brighter than
+its physical light (about 2.5 millionths of sunlight at full moon) once the sun is 12° below the horizon at the camera,
+as a dark-adapted eye sees it: the full moon lights the ground at about 1% of daylight. By day it is left out, and so
+are its lookups. `moonlightIntensity` scales it (0 turns it off); it can change at any time.
+
+```tsx
+import { Atmosphere } from '@earthkit/globe/react'
+
+export function DarkNights() {
+  return <Atmosphere moonlightIntensity={0.5} />
+}
+```
+
+Vanilla: `new Atmosphere({ stars: { starIntensity, starMap }, moonlightIntensity })`, then `atmosphere.starIntensity`
+and `atmosphere.moonlightIntensity` at run time. `Atmosphere.update(camera, date)` adapts the moonlight to the sun's
+elevation at that camera, so pass the rendered camera. In shaders, `getSunAndSkyIlluminanceNode` returns `moon`
+(moonlight on a surface facing `NightSky.moonDirection`) beside `sun`, with the moonlit sky inside `sky`; the CPU
+`getSunAndSkyIlluminance` leaves the moonlight out.
+The Moon's position, lit fraction and light are on the CPU too: `getMoonPositionECEF(date)` (kilometres),
+`getMoonIlluminatedFraction(date)` and `getMoonlightShare(phaseAngleRadians, distanceKilometers)`.
 
 ### Adjust brightness
 

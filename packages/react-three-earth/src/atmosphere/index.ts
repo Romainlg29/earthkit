@@ -59,7 +59,7 @@ export {
 } from './AtmosphereContext.js'
 export { AtmosphereLight, AtmosphereLightNode } from './AtmosphereLight.js'
 export { AerialPerspectiveNode } from './AerialPerspectiveNode.js'
-export { NightSky, type NightSkyOptions } from './NightSky.js'
+export { getMoonlightShare, MOONLIGHT_MINIMUM_SHARE, NightSky, type NightSkyOptions } from './NightSky.js'
 export {
   getGreenwichMeanSiderealTime,
   getJulianDate,
