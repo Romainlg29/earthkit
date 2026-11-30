@@ -1,0 +1,131 @@
+---
+title: Quick start
+description: 'A globe with terrain, satellite imagery, a sky and camera controls, in React Three Fiber or vanilla three.js.'
+---
+
+<Example name="first-globe" />
+
+The example above is the whole app: open the **Code** tab to copy it. Below, the same globe piece by piece.
+
+## 1. A canvas
+
+```tsx
+import { prefersWebGLBackend } from '@earthkit/globe'
+import { Canvas } from '@react-three/fiber'
+
+export function App() {
+  return (
+    <Canvas
+      renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }}
+      camera={{ fov: 60, near: 1, far: 1e8 }}
+      dpr={[1, 2]}
+    >
+      {/* the Earth goes here */}
+    </Canvas>
+  )
+}
+```
+
+- R3F v10's `<Canvas>` is WebGPU by default, with a WebGL 2 fallback.
+- `reversedDepthBuffer: true` keeps the haze clean from orbit.
+- `near` and `far` are starting values: `<EarthControls>` refits them every frame. A `far` under about 2e7 metres
+  clips the globe before that first refit.
+- The canvas fills its parent, so give the parent a size (`html, body, #root { height: 100%; margin: 0 }`).
+
+## 2. The Earth, terrain and imagery
+
+```tsx
+import { Earth, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+
+<Earth initialView={{ longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, zoom: 11, headingDegrees: -40, pitchDegrees: -25 }}>
+  <Terrain>
+    <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
+  </Terrain>
+  <Imagery>
+    <RasterTileSource url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg" levels={15} attribution="Sentinel-2 cloudless by EOX IT Services GmbH" />
+  </Imagery>
+</Earth>
+```
+
+- `<Earth>` turns on 64-bit model-view matrices and updates tiles and the sun every frame. Everything else goes
+  inside it. `initialView` places the camera once, with MapLibre's zoom levels.
+- `<Terrain>` takes exactly one terrain source: quantized mesh as here, or raster DEM tiles with
+  `<RasterDemSource>`.
+- `<Imagery>` stacks raster sources bottom to top, composed onto the terrain on the GPU.
+
+## 3. Sky, controls and credits
+
+```tsx
+import { Atmosphere, AttributionControl, EarthControls } from '@earthkit/globe/react'
+
+<Atmosphere />
+<EarthControls />
+<AttributionControl className="credits" />
+```
+
+- `<Atmosphere>` takes over the render pipeline: sky, sunlight and aerial perspective, with AgX tone mapping. Without
+  it, add your own lights or the terrain renders black.
+- `<EarthControls>` orbits, pans, zooms and tilts with a mouse, touch or the keyboard. On touch screens it works like
+  Apple Maps: one finger pans, two fingers pinch, twist and tilt.
+- `<AttributionControl>` renders every source's credit as unstyled HTML. Most tile providers require it; place it
+  with your own class.
+
+## The same globe in vanilla three.js
+
+```ts
+import { AgXToneMapping, PerspectiveCamera, Scene, Timer } from 'three'
+import { pass } from 'three/tsl'
+import { RenderPipeline, WebGPURenderer } from 'three/webgpu'
+import { Atmosphere, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, prefersWebGLBackend, setCameraView } from '@earthkit/globe'
+
+const renderer = new WebGPURenderer({ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.setSize(innerWidth, innerHeight)
+document.body.append(renderer.domElement)
+await renderer.init()
+
+const scene = new Scene()
+const camera = new PerspectiveCamera(60, innerWidth / innerHeight, 1, 1e8)
+setCameraView(camera, { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 2000, distanceMeters: 60_000, pitchDegrees: -25 })
+
+const earth = new Earth()
+earth.connect(renderer)
+scene.add(earth)
+
+const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://terrain.reearth.land/cesium-mesh/ellipsoid/' })] })
+earth.setTerrain(terrain)
+earth.addImagery(new Imagery({ sources: [new RasterTileSource({ url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg', levels: 15 })] }))
+
+const atmosphere = new Atmosphere()
+atmosphere.install(renderer)
+earth.setAtmosphere(atmosphere)
+renderer.toneMapping = AgXToneMapping
+renderer.toneMappingExposure = 10
+
+const scenePass = pass(scene, camera)
+const pipeline = new RenderPipeline(renderer)
+pipeline.outputNode = atmosphere.createAerialPerspective(scenePass.getTextureNode('output'), scenePass.getTextureNode('depth'), camera)
+
+const controls = new EarthControls(earth, camera, renderer.domElement)
+controls.enableDamping = true
+controls.setEllipsoid(terrain.tiles.ellipsoid, terrain.tiles.group)
+
+const timer = new Timer()
+renderer.setAnimationLoop(() => {
+  timer.update()
+  controls.update(timer.getDelta()) // before earth.update, so tiles follow this frame's camera
+  earth.update(camera, renderer)
+  pipeline.render()
+})
+```
+
+The order inside the loop matters: controls, then `earth.update`, then render. Call `earth.dispose()` and
+`controls.dispose()` on teardown.
+
+## If the globe is blank
+
+- Layers must sit inside `<Earth>`: outside it, they throw `useEarth: call it inside <Earth>`.
+- A black globe with a sky means the imagery did not load: check the network panel for the tile URL.
+- A black globe with no sky and no `<Atmosphere>` means there is no light: add `<ambientLight>` and a
+  `<directionalLight>`.
+- `earth.inspect()` returns JSON on tiles, memory and the atmosphere; put the Earth on `window` in development to read it.

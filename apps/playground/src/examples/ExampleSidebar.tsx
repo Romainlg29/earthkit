@@ -98,7 +98,7 @@ export function ExampleSidebar({ title, description, panel, footer, collapsed, o
               earthkit <span className="font-medium text-muted-foreground">Playground</span>
             </span>
             <Button variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground" asChild>
-              <a href="https://github.com/Romainlg29/react-three-earth" aria-label="Source on GitHub">
+              <a href="https://github.com/Romainlg29/earthkit" aria-label="Source on GitHub">
                 <GitHubMark />
               </a>
             </Button>

@@ -1,0 +1,44 @@
+---
+title: Introduction
+description: 'What earthkit is, what it draws, and how the packages fit together.'
+---
+
+earthkit is a map engine for [three.js](https://threejs.org) and [React Three Fiber](https://r3f.docs.pmnd.rs). It
+draws a 3D globe and a 2D map with streaming terrain, raster imagery, vector map styles, 3D buildings, labels,
+markers and a physically based atmosphere, on WebGPU with three's WebGL 2 fallback.
+
+<Example name="first-globe" />
+
+## What makes it different
+
+- **It is a three.js scene.** The globe is a `Group` in Earth-centred, Earth-fixed metres. Put your own meshes,
+  lights and post-processing next to it; nothing is hidden behind a separate map canvas.
+- **Centimetre precision anywhere on Earth.** Model-view matrices are computed in 64-bit on the CPU, so a model on
+  a street corner in Tokyo does not jitter.
+- **React and vanilla are equal.** Every React component wraps a three.js class of the same name: `<Earth>` and
+  `new Earth()`, `<Terrain>` and `new Terrain()`.
+- **No network request of its own.** Every tile URL comes from your app, so you choose the providers and keys.
+- **Built for coding agents.** The npm package ships Agent Skills, units are spelled out in every name
+  (`heightMeters`, `durationSeconds`) and `earth.inspect()` returns plain JSON.
+
+## The packages
+
+| Package | What it adds |
+| --- | --- |
+| `@earthkit/globe` | The engine: terrain, imagery, map styles, buildings, labels, markers, atmosphere, camera and controls. |
+| `@earthkit/draw` | Drawing and editing points, lines and polygons on the terrain. |
+| `@earthkit/measure` | Geodesic distances and areas, and elevation profiles. |
+| `@earthkit/geocoder` | Place search, with a headless combobox hook. |
+| `@earthkit/compare` | A swipe between two imagery layers. |
+| `@earthkit/terrain-style` | Stylised terrain from expressions over elevation, slope and aspect. |
+| `@earthkit/water` | A physically based sea. |
+| `@earthkit/clouds` | A global cloud layer, lit by the atmosphere. |
+| `@earthkit/scatter` | Your own models scattered over the ground: trees, rocks, grass. |
+| `@earthkit/weather` | One weather setting that drives the clouds, the sea and the haze. |
+
+Each plugin is built only on the globe's public API, so anything they do, your app can do too.
+
+<Cards>
+  <Card title="Installation" href="/docs/globe/start/installation/" description="The packages and the exact versions they need." />
+  <Card title="Quick start" href="/docs/globe/start/quick-start/" description="A globe with terrain, imagery and a sky, in React or vanilla three.js." />
+</Cards>

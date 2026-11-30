@@ -1,6 +1,6 @@
 # @earthkit/geocoder
 
-Headless place search for [`@earthkit/globe`](https://github.com/Romainlg29/react-three-earth): the user types
+Headless place search for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): the user types
 "Chamonix", picks a result with the arrow keys or a tap, and the camera flies there. A plugin built only on the
 library's public API, with no UI and no CSS: your app renders the search box, and `useGeocoder` hands it the props of
 an accessible combobox.

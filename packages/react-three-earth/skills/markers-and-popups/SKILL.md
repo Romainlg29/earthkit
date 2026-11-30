@@ -12,15 +12,15 @@ metadata:
   library: '@earthkit/globe'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Marker.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Popup.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/markerLayout.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/Earth.tsx'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/ScreenOverlay.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/events.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/Marker.tsx'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/Popup.tsx'
-  - 'Romainlg29/react-three-earth:apps/playground/src/MapDemo.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Marker.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Popup.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/markerLayout.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Earth.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/ScreenOverlay.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/events.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Marker.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Popup.tsx'
+  - 'Romainlg29/earthkit:apps/playground/src/MapDemo.tsx'
 requires:
   - getting-started
 ---
