@@ -1,0 +1,679 @@
+import {
+  HEIGHT_OFFSET_ATTRIBUTE,
+  PLUGIN_API_VERSION,
+  TERRAIN_SURFACE_ATTRIBUTE,
+  type Earth,
+  type EarthPlugin,
+  type PluginContext,
+  type PluginFrame,
+  type Terrain,
+} from '@earthkit/globe'
+import {
+  BufferGeometry,
+  Group,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  Sphere,
+  Vector3,
+  type BufferAttribute,
+  type InterleavedBufferAttribute,
+  type Material,
+  type Mesh,
+  type Object3D,
+} from 'three'
+import { attribute, exp2, float, max, min, modelViewMatrix, positionLocal, pow, smoothstep, uniform, vec4 } from 'three/tsl'
+import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
+
+import { visibleCount } from './placement.js'
+import { placementRequestTransferables, runPlacement, type PlacementRequest, type PlacementResponse, type PlacementResult } from './placementTask.js'
+import { SCATTER_PRESETS, type ScatterPresetName } from './presets.js'
+
+/** What decides where objects stand and how they look. Every one can change at run time (`setSettings`). */
+export interface ScatterSettings {
+  /**
+   * The spacing of the grid objects are placed on, in metres: at most one object per cell of this size, so at `density`
+   * 1 they stand about this far apart. Default (forest): 7.
+   */
+  spacingMeters: number
+  /** The share of cells, inside patches, that hold an object, from 0 to 1. Default (forest): 0.75. */
+  density: number
+  /** About the share of the ground covered by patches (woods, scree), from 0 to 1; 1 fills everywhere. Default (forest): 0.5. */
+  patchCoverage: number
+  /** About how wide patches are, in metres. Default (forest): 700. */
+  patchSizeMeters: number
+  /** The slopes objects stand on, in degrees from 0 (flat) to 90, as [minimum, maximum], with a soft edge of ±2.5°. Default (forest): [0, 35]. */
+  slopeDegrees: readonly [number, number]
+  /**
+   * The elevations objects stand at, in metres above the ellipsoid, as [minimum, maximum]. The minimum above 0 keeps them
+   * out of the sea. Default (forest): [1, 2200].
+   */
+  elevationMeters: readonly [number, number]
+  /** The range objects are scaled in, picked at random per object, as [minimum, maximum]. Default (forest): [0.7, 1.3]. */
+  scale: readonly [number, number]
+  /** How much objects tilt with the ground: 0 stands them upright (trees), 1 lays them along it (rocks). Default (forest): 0. */
+  alignToSurface: number
+  /** Changes every random choice: two scatters with the same settings and different seeds place different objects. Default: per preset. */
+  seed: number
+  /**
+   * Out to this distance from the camera, in metres, every object shows; beyond it four times fewer show each time the
+   * distance doubles, which keeps their density on screen constant. Default (forest): 400.
+   */
+  fullDensityDistanceMeters: number
+  /** No object shows beyond this distance from the camera, in metres. Default (forest): 6000. */
+  maximumDistanceMeters: number
+  /**
+   * How much objects grow past `fullDensityDistanceMeters`, where they are thinned, so woods still read as woods from
+   * afar: 0 keeps their size, 1 grows them with the distance, keeping the share of ground they cover. Default: 0.5.
+   */
+  thinningCompensation: number
+}
+
+export interface ScatterOptions extends Partial<ScatterSettings> {
+  /** The plugin's name, unique on an earth: give each scatter its own. Default: `'@earthkit/scatter'`, then numbered. */
+  name?: string
+  /**
+   * The object to scatter (required: the package ships none), standing on y = 0 with +y up, in metres. Its attributes are
+   * shared by every tile, not copied; the scatter does not dispose it.
+   */
+  geometry: BufferGeometry
+  /** The placement rules to start from (`SCATTER_PRESETS`). Settings passed alongside override its own. Default: `'forest'`. */
+  preset?: ScatterPresetName
+  /**
+   * A node material (WebGPU first) to draw `geometry` with, lit by the atmosphere like the terrain when it is a
+   * `MeshStandardNodeMaterial`. It is cloned, so yours is left as it is. A `positionNode` of yours is kept, but three
+   * runs it after instancing: `positionLocal` there is in the terrain tile's frame (axes along the globe's, not the
+   * object's). Read the object's own vertex from `positionGeometry` for wind sway, and offset only gently.
+   * Default: a matte `MeshStandardNodeMaterial`, reading the geometry's vertex colours when it has a `color` attribute.
+   */
+  material?: Material
+  /** The most objects one terrain tile holds; a coarser tile places sparser ones. Default: 16384. */
+  maximumInstancesPerTile?: number
+  /**
+   * Starts the worker objects are placed in. Default: the worker shipped with the package. Pass your bundler's worker
+   * when it does not follow `new Worker(new URL(…, import.meta.url))`, or null to place on the main thread (a tile per
+   * frame).
+   */
+  createWorker?: (() => Worker) | null
+}
+
+/** `scatter.inspect()`, in `earth.inspect().plugins[name]`. */
+export interface ScatterInspection {
+  /** Terrain tiles that hold placed objects (drawn or kept for when they show again). */
+  tiles: number
+  /** Tiles drawn this frame: one draw call each. */
+  tilesDrawn: number
+  /** Tiles near enough that wait for their objects, being placed or queued. */
+  tilesPending: number
+  /** Objects placed on every tile held. */
+  instances: number
+  /** Objects drawn this frame, before the per-object fade with distance. */
+  instancesDrawn: number
+  /** Where objects are placed: in the worker, or on the main thread (no worker, or it failed). */
+  placement: 'worker' | 'main thread'
+}
+
+/** The objects of one terrain tile. */
+interface TileScatter {
+  readonly tile: TerrainTile
+  readonly terrainMesh: Mesh
+  readonly region: readonly number[]
+  /** The request placing its objects, while one is out. */
+  requestId: number | null
+  /** Set once placed: one instance per object, sorted by rank from high to low. */
+  mesh: InstancedMesh | null
+  /** Per object: its height as a vector, which exaggeration scales. */
+  lifts: Float32Array | null
+  ranks: Float32Array | null
+  /** The exaggeration its matrices are written for. */
+  exaggeration: number
+  /** The tile's distance from the camera this frame (to its bounding sphere), in metres. */
+  distanceMeters: number
+  /** The last frame it was visible. */
+  seenFrame: number
+}
+
+/** What the scatter reads of a 3DTilesRenderer tile. */
+interface TerrainTile {
+  boundingVolume?: { region?: number[] }
+  engineData?: { scene?: Object3D | null }
+}
+
+interface TileEventDispatcher {
+  addEventListener(type: 'dispose-model', listener: (event: { tile: TerrainTile }) => void): void
+  removeEventListener(type: 'dispose-model', listener: (event: { tile: TerrainTile }) => void): void
+}
+
+/** The per-instance attribute the material reads: the object's origin in the tile mesh's frame (xyz) and its rank (w). */
+const INSTANCE_ATTRIBUTE = 'scatterInstance'
+/** Tiles kept, out of view, with their objects placed, so panning back does not place them again. */
+const MAXIMUM_HIDDEN_TILES = 64
+/** Tiles each scatter has out in the worker at once: enough to keep it busy, few enough that the nearest go first. */
+const REQUESTS_IN_FLIGHT = 2
+
+let defaultNameCount = 0
+/** Request ids, unique across scatters, which share workers. */
+let nextRequestId = 0
+
+/**
+ * One placement worker shared by every scatter started with the same `createWorker`: a single extra thread however many
+ * kinds of objects are scattered, so placing never crowds out the terrain's own workers. Ended when its last scatter is removed.
+ */
+class SharedPlacementWorker {
+  protected static readonly workers = new Map<() => Worker, SharedPlacementWorker>()
+  protected readonly users = new Set<Scatter>()
+  /** The scatter waiting for each request out. */
+  protected readonly requests = new Map<number, Scatter>()
+  /** Who posted each request, kept until the worker answers it even when the answer is no longer wanted. */
+  protected readonly owners = new Map<number, Scatter>()
+  /** Requests each scatter posted that the worker has not answered yet, wanted or not. */
+  protected readonly posted = new Map<Scatter, number>()
+  protected readonly worker: Worker
+
+  static acquire(createWorker: () => Worker, user: Scatter): SharedPlacementWorker {
+    let shared = SharedPlacementWorker.workers.get(createWorker)
+    if (shared === undefined) {
+      shared = new SharedPlacementWorker(createWorker)
+      SharedPlacementWorker.workers.set(createWorker, shared)
+    }
+    shared.users.add(user)
+    return shared
+  }
+
+  protected constructor(protected readonly createWorker: () => Worker) {
+    this.worker = createWorker()
+    this.worker.onmessage = ({ data }: MessageEvent<PlacementResponse>) => {
+      const owner = this.owners.get(data.id)
+      this.owners.delete(data.id)
+      if (owner !== undefined) this.posted.set(owner, Math.max(0, (this.posted.get(owner) ?? 0) - 1))
+      const user = this.requests.get(data.id)
+      this.requests.delete(data.id)
+      user?.respond(data)
+    }
+    // A module worker that cannot load (a bundler that does not follow `new URL(…, import.meta.url)`, a CSP) fails here.
+    this.worker.onerror = event => {
+      event.preventDefault?.()
+      this.end()
+      for (const user of [...this.users]) user.failWorker(event.message ?? 'it did not load')
+    }
+  }
+
+  post(request: PlacementRequest, user: Scatter): void {
+    this.requests.set(request.id, user)
+    this.owners.set(request.id, user)
+    this.posted.set(user, (this.posted.get(user) ?? 0) + 1)
+    this.worker.postMessage(request, placementRequestTransferables(request))
+  }
+
+  /** Requests `user` posted that the worker is still working through. */
+  outstanding(user: Scatter): number {
+    return this.posted.get(user) ?? 0
+  }
+
+  release(user: Scatter): void {
+    this.users.delete(user)
+    this.posted.delete(user)
+    for (const [id, waiting] of this.requests) if (waiting === user) this.requests.delete(id)
+    if (this.users.size === 0) this.end()
+  }
+
+  protected end(): void {
+    if (SharedPlacementWorker.workers.get(this.createWorker) === this) SharedPlacementWorker.workers.delete(this.createWorker)
+    this.worker.terminate()
+  }
+}
+
+/**
+ * Starts the scatter worker shipped with the package. Bundlers that do not follow `new Worker(new URL(…, import.meta.url))`
+ * can pass their own factory as `createWorker`.
+ */
+export function createScatterWorker(): Worker {
+  // The build rewrites this path to the bundled worker (dist/scatter-worker.js).
+  return new Worker(new URL('./scatterWorker.ts', import.meta.url), { type: 'module', name: 'earthkit scatter' })
+}
+
+/**
+ * Objects scattered on the terrain as a plugin: the app's geometry (trees, rocks, anything), placed by procedural rules (slope,
+ * elevation, patches) with no input, drawn instanced per terrain tile and thinned with distance.
+ *
+ * Every terrain tile near enough places its objects, in a worker, from a seeded grid over the globe (see
+ * `placement.ts`), so a place keeps the same objects at every level of detail and across sessions. A tile is one draw
+ * call; the objects it draws are those its distance calls for (more near the camera, fewer far), each fading out at its
+ * own distance. Tiles out of view are culled with the terrain. Objects follow the terrain's exaggeration, and are hidden
+ * on the flat map.
+ *
+ * ```ts
+ * const trees = new Scatter({ geometry: treeGeometry, material: treeMaterial, preset: 'forest', density: 0.9 })
+ * earth.addPlugin(trees)
+ * ```
+ */
+export class Scatter implements EarthPlugin {
+  readonly name: string
+  readonly apiVersion = PLUGIN_API_VERSION
+  readonly preset: ScatterPresetName
+  readonly geometry: BufferGeometry
+  /** The material objects are drawn with (a clone of the one passed, with the fade with distance). */
+  readonly material: NodeMaterial
+  readonly maximumInstancesPerTile: number
+  protected settingsValue: ScatterSettings
+  protected readonly createWorker: (() => Worker) | null
+  /** The worker this scatter shares with the others started by the same `createWorker`, once it placed a tile. */
+  protected worker: SharedPlacementWorker | null = null
+  protected workerFailed = false
+  protected readonly group = new Group()
+  protected readonly tiles = new Map<TerrainTile, TileScatter>()
+  /** Requests out, by id: the tile they place. */
+  protected readonly requests = new Map<number, TileScatter>()
+  protected readonly fullDensityDistance = uniform(0)
+  protected readonly maximumDistance = uniform(0)
+  protected readonly thinningCompensation = uniform(0)
+  protected earth: Earth | null = null
+  protected terrain: Terrain | null = null
+  protected frame = 0
+  protected statistics: ScatterInspection = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, placement: 'worker' }
+  protected readonly onDisposeModel = ({ tile }: { tile: TerrainTile }): void => this.disposeTile(tile)
+
+  constructor({ name, preset = 'forest', geometry, material, maximumInstancesPerTile = 16_384, createWorker = createScatterWorker, ...settings }: ScatterOptions) {
+    if ((geometry as Partial<BufferGeometry> | undefined)?.isBufferGeometry !== true) {
+      throw new Error('Scatter: geometry is required: pass the object to scatter, a BufferGeometry standing on y = 0 with +y up, in metres (the package ships none).')
+    }
+    if (!(preset in SCATTER_PRESETS)) {
+      throw new Error(`Scatter: unknown preset "${preset}": use one of ${Object.keys(SCATTER_PRESETS).join(', ')}, or pass settings of your own.`)
+    }
+    if (!(maximumInstancesPerTile >= 1)) throw new Error(`Scatter: maximumInstancesPerTile must be 1 or more, got ${maximumInstancesPerTile}.`)
+    if (material !== undefined && (material as Partial<NodeMaterial>).isNodeMaterial !== true) {
+      throw new Error('Scatter: material must be a node material (MeshStandardNodeMaterial from three/webgpu), not a classic one such as MeshStandardMaterial.')
+    }
+    this.name = name ?? (++defaultNameCount === 1 ? '@earthkit/scatter' : `@earthkit/scatter-${defaultNameCount}`)
+    this.preset = preset
+    this.geometry = geometry
+    this.material = createFadingMaterial(material as NodeMaterial | undefined, geometry.hasAttribute('color'), this.fullDensityDistance, this.maximumDistance, this.thinningCompensation)
+    this.maximumInstancesPerTile = Math.floor(maximumInstancesPerTile)
+    this.createWorker = createWorker
+    this.settingsValue = resolveScatterSettings(preset, settings)
+    this.applyDistances()
+    this.group.name = this.name
+  }
+
+  /** The settings in effect: the preset's, overridden by those passed. */
+  get settings(): Readonly<ScatterSettings> {
+    return this.settingsValue
+  }
+
+  /**
+   * Changes the settings: the preset's, overridden by `settings` (settings left out go back to the preset's). Distances
+   * apply at once; placement rules place every tile's objects again.
+   */
+  setSettings(settings: Partial<ScatterSettings>): void {
+    const next = resolveScatterSettings(this.preset, settings)
+    const replace = PLACEMENT_KEYS.some(key => JSON.stringify(next[key]) !== JSON.stringify(this.settingsValue[key]))
+    this.settingsValue = next
+    this.applyDistances()
+    if (replace) this.clearTiles()
+    this.earth?.requestFrame()
+  }
+
+  install(context: PluginContext): void {
+    this.earth = context.earth
+    context.addObject(this.group)
+    context.onUpdate(frame => this.update(frame))
+    context.onDispose(() => {
+      this.attachTerrain(null)
+      this.worker?.release(this)
+      this.worker = null
+      this.earth = null
+      this.statistics = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, placement: this.statistics.placement }
+    })
+  }
+
+  uninstall(): void {
+    this.material.dispose()
+  }
+
+  inspect(): ScatterInspection {
+    return { ...this.statistics, tiles: this.tiles.size }
+  }
+
+  protected applyDistances(): void {
+    this.fullDensityDistance.value = this.settingsValue.fullDensityDistanceMeters
+    this.maximumDistance.value = this.settingsValue.maximumDistanceMeters
+    this.thinningCompensation.value = this.settingsValue.thinningCompensation
+  }
+
+  protected attachTerrain(terrain: Terrain | null): void {
+    if (this.terrain === terrain) return
+    this.clearTiles()
+    ;(this.terrain?.tiles as unknown as TileEventDispatcher | undefined)?.removeEventListener('dispose-model', this.onDisposeModel)
+    this.terrain = terrain
+    ;(terrain?.tiles as unknown as TileEventDispatcher | undefined)?.addEventListener('dispose-model', this.onDisposeModel)
+  }
+
+  protected update({ earth, camera, morph }: PluginFrame): boolean {
+    this.attachTerrain(earth.terrain)
+    const terrain = this.terrain
+    this.statistics = { tiles: this.tiles.size, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, placement: this.usesWorker() ? 'worker' : 'main thread' }
+    // On the flat map the terrain is laid flat in its vertex shader; the objects are not (yet).
+    this.group.visible = terrain !== null && morph === 0
+    if (!this.group.visible || terrain === null) return false
+
+    const frame = ++this.frame
+    const exaggeration = terrain.exaggeration
+    cameraPosition.setFromMatrixPosition(camera.matrixWorld)
+    this.group.updateWorldMatrix(true, false)
+    groupInverse.copy(this.group.matrixWorld).invert()
+    const { fullDensityDistanceMeters, maximumDistanceMeters } = this.settingsValue
+    const waiting: TileScatter[] = []
+    for (const tile of terrain.tiles.visibleTiles as Iterable<TerrainTile>) {
+      const region = tile.boundingVolume?.region
+      const scene = tile.engineData?.scene
+      if (region === undefined || scene == null) continue
+      let state = this.tiles.get(tile)
+      const terrainMesh = state?.terrainMesh ?? findMesh(scene)
+      if (terrainMesh === null) continue
+      const distanceMeters = distanceToMesh(terrainMesh, cameraPosition, region[5] ?? 0, exaggeration)
+      if (distanceMeters > maximumDistanceMeters) continue
+      if (state === undefined) {
+        state = { tile, terrainMesh, region, requestId: null, mesh: null, lifts: null, ranks: null, exaggeration, distanceMeters, seenFrame: frame }
+        this.tiles.set(tile, state)
+      }
+      state.seenFrame = frame
+      state.distanceMeters = distanceMeters
+      if (state.mesh === null) {
+        this.statistics.tilesPending++
+        if (state.requestId === null) waiting.push(state)
+        continue
+      }
+      if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
+      const count = visibleCount(state.ranks!, state.ranks!.length, distanceMeters, fullDensityDistanceMeters)
+      state.mesh.count = count
+      state.mesh.visible = count > 0
+      if (count > 0) {
+        this.statistics.tilesDrawn++
+        this.statistics.instancesDrawn += count
+      }
+    }
+
+    let hidden: TileScatter[] = []
+    for (const state of this.tiles.values()) {
+      if (state.ranks !== null) this.statistics.instances += state.ranks.length
+      if (state.seenFrame === frame) continue
+      if (state.mesh !== null) state.mesh.visible = false
+      hidden.push(state)
+    }
+    if (hidden.length > MAXIMUM_HIDDEN_TILES) {
+      hidden = hidden.sort((first, second) => first.seenFrame - second.seenFrame)
+      for (const state of hidden.slice(0, hidden.length - MAXIMUM_HIDDEN_TILES)) this.disposeTile(state.tile)
+    }
+
+    if (waiting.length > 0) {
+      // The nearest first; the main thread places one tile a frame, the worker keeps a few out.
+      waiting.sort((first, second) => first.distanceMeters - second.distanceMeters)
+      // Counted from what the worker still has, answered or dropped here, so stale requests hold their slot until done.
+      const slots = this.usesWorker() ? REQUESTS_IN_FLIGHT - (this.worker?.outstanding(this) ?? 0) : 1
+      for (const state of waiting.slice(0, Math.max(0, slots))) this.requestPlacement(state, exaggeration)
+    }
+    return this.statistics.tilesPending > 0
+  }
+
+  protected usesWorker(): boolean {
+    return this.createWorker !== null && !this.workerFailed
+  }
+
+  /** Sends a tile to the worker (started on first use), or places it now on the main thread. */
+  protected requestPlacement(state: TileScatter, exaggeration: number): void {
+    const request = this.createRequest(state, exaggeration)
+    if (request === null) {
+      // A mesh without positions or triangles holds nothing: an empty mesh keeps it from being asked again.
+      this.receive(emptyResult(exaggeration), state)
+      return
+    }
+    state.requestId = request.id
+    this.requests.set(request.id, state)
+    const worker = this.usesWorker() ? this.startWorker() : null
+    if (worker === null) {
+      this.respond({ id: request.id, result: runPlacement(request) })
+      return
+    }
+    worker.post(request, this)
+  }
+
+  protected startWorker(): SharedPlacementWorker | null {
+    if (this.worker !== null) return this.worker
+    try {
+      this.worker = SharedPlacementWorker.acquire(this.createWorker!, this)
+    } catch (error) {
+      this.failWorker((error as Error).message)
+      return null
+    }
+    return this.worker
+  }
+
+  /** Places on the main thread from now on; the tiles that were out are asked again. Called by the shared worker too. */
+  failWorker(reason: string): void {
+    console.warn(
+      `Scatter "${this.name}": the scatter worker failed (${reason}); placing objects on the main thread from now on, a tile per frame. ` +
+        "Pass createWorker to start your bundler's worker, or createWorker: null to skip it.",
+    )
+    this.workerFailed = true
+    this.worker?.release(this)
+    this.worker = null
+    for (const state of this.requests.values()) state.requestId = null
+    this.requests.clear()
+    this.earth?.requestFrame()
+  }
+
+  /** Takes the worker's answer for one of its tiles. Called by the shared worker. */
+  respond(response: PlacementResponse): void {
+    const state = this.requests.get(response.id)
+    this.requests.delete(response.id)
+    // A tile disposed, or placed again under new settings, since it was asked.
+    if (state === undefined || state.requestId !== response.id || this.tiles.get(state.tile) !== state) return
+    state.requestId = null
+    if ('error' in response) {
+      console.warn(`Scatter "${this.name}": placing a tile failed (${response.error}); it is left empty.`)
+      this.receive(emptyResult(state.exaggeration), state)
+    } else this.receive(response.result, state)
+    this.earth?.requestFrame()
+  }
+
+  /** The request for a tile: copies of its mesh's attributes, its matrix, region and the settings. */
+  protected createRequest(state: TileScatter, exaggeration: number): PlacementRequest | null {
+    const { terrainMesh, region } = state
+    const geometry = terrainMesh.geometry
+    const positions = copyAttribute(geometry.getAttribute('position'))
+    if (positions === null) return null
+    const index = geometry.index === null ? sequence(positions.length / 3) : (geometry.index.array as Uint16Array | Uint32Array).slice()
+    terrainMesh.updateWorldMatrix(true, false)
+    const { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, scale, alignToSurface, seed } = this.settingsValue
+    return {
+      id: nextRequestId++,
+      region: [region[0] ?? 0, region[1] ?? 0, region[2] ?? 0, region[3] ?? 0],
+      matrixWorld: [...terrainMesh.matrixWorld.elements],
+      positions,
+      index,
+      normals: copyAttribute(geometry.getAttribute('normal')),
+      surfaces: copyAttribute(geometry.getAttribute(TERRAIN_SURFACE_ATTRIBUTE)),
+      lifts: copyAttribute(geometry.getAttribute(HEIGHT_OFFSET_ATTRIBUTE)),
+      settings: { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, scale, alignToSurface, seed },
+      exaggeration,
+      maximumInstances: this.maximumInstancesPerTile,
+    }
+  }
+
+  /** Makes a placed tile's instanced mesh, from the worker's arrays. */
+  protected receive(result: PlacementResult, state: TileScatter): void {
+    const count = result.ranks.length
+    state.ranks = result.ranks
+    state.lifts = result.lifts
+    state.exaggeration = result.exaggeration
+    // A geometry per tile, sharing the object's attributes, for the tile's own per-instance attribute.
+    const geometry = new BufferGeometry()
+    geometry.setIndex(this.geometry.index)
+    for (const [name, value] of Object.entries(this.geometry.attributes)) geometry.setAttribute(name, value)
+    geometry.setAttribute(INSTANCE_ATTRIBUTE, new InstancedBufferAttribute(count > 0 ? result.instances : new Float32Array(4), 4))
+    // Made empty, then given the worker's matrices (the constructor would fill a buffer of its own).
+    const mesh = new InstancedMesh(geometry, this.material, 0)
+    mesh.instanceMatrix = new InstancedBufferAttribute(count > 0 ? result.matrices : new Float32Array(16), 16)
+    mesh.count = 0
+    mesh.visible = false
+    mesh.matrixAutoUpdate = false
+    mesh.matrix.multiplyMatrices(groupInverse, state.terrainMesh.matrixWorld)
+    mesh.matrixWorldNeedsUpdate = true
+    // Culled with its terrain tile, which is visible only in view: objects grown with distance would outgrow a bounding sphere.
+    mesh.frustumCulled = false
+    // Never in the way of a raycast through the terrain (controls, `unproject`).
+    mesh.raycast = () => {}
+    mesh.name = `${this.name} tile`
+    state.mesh = mesh
+    this.group.add(mesh)
+    // The exaggeration may have changed while the worker placed it.
+    const exaggeration = this.terrain?.exaggeration ?? 1
+    if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
+  }
+
+  /** Moves a tile's objects to the terrain's new exaggeration: each by its height times the change. */
+  protected liftInstances(state: TileScatter, exaggeration: number): void {
+    const { mesh, lifts } = state
+    if (mesh === null || lifts === null) return
+    const change = exaggeration - state.exaggeration
+    state.exaggeration = exaggeration
+    const matrices = mesh.instanceMatrix.array as Float32Array
+    const instances = (mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE) as InstancedBufferAttribute).array as Float32Array
+    for (let index = 0; index < lifts.length / 3; index++) {
+      for (let axis = 0; axis < 3; axis++) {
+        const offset = lifts[index * 3 + axis]! * change
+        matrices[index * 16 + 12 + axis]! += offset
+        instances[index * 4 + axis]! += offset
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true
+    ;(mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE) as InstancedBufferAttribute).needsUpdate = true
+  }
+
+  protected disposeTile(tile: TerrainTile): void {
+    const state = this.tiles.get(tile)
+    if (state === undefined) return
+    this.tiles.delete(tile)
+    if (state.requestId !== null) this.requests.delete(state.requestId)
+    const mesh = state.mesh
+    if (mesh === null) return
+    this.group.remove(mesh)
+    // The wrapper geometry is not disposed: that would free the object's attributes, which the other tiles (and the app)
+    // share. Only the tile's own buffers are freed; the wrapper is garbage collected.
+    ;(mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE) as { dispose?: () => void }).dispose?.()
+    mesh.dispose()
+  }
+
+  protected clearTiles(): void {
+    for (const tile of [...this.tiles.keys()]) this.disposeTile(tile)
+  }
+}
+
+/** The settings keys that change where objects stand or their transforms: a change places them again. */
+const PLACEMENT_KEYS = ['spacingMeters', 'density', 'patchCoverage', 'patchSizeMeters', 'slopeDegrees', 'elevationMeters', 'scale', 'alignToSurface', 'seed'] as const
+
+/** A preset's settings overridden by `settings`, checked: errors name the setting and the fix. */
+export function resolveScatterSettings(preset: ScatterPresetName, settings: Partial<ScatterSettings>): ScatterSettings {
+  const defined = Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)) as Partial<ScatterSettings>
+  const resolved: ScatterSettings = { ...SCATTER_PRESETS[preset], ...defined }
+  const positive = (key: keyof ScatterSettings): void => {
+    const value = resolved[key] as number
+    if (!(Number.isFinite(value) && value > 0)) throw new Error(`Scatter: ${key} must be a number above 0, got ${value}.`)
+  }
+  const share = (key: keyof ScatterSettings): void => {
+    const value = resolved[key] as number
+    if (!(value >= 0 && value <= 1)) throw new Error(`Scatter: ${key} must be between 0 and 1, got ${value}.`)
+  }
+  const range = (key: keyof ScatterSettings): void => {
+    const value = resolved[key] as readonly [number, number]
+    if (!Array.isArray(value) || value.length !== 2 || !(value[0] <= value[1])) {
+      throw new Error(`Scatter: ${key} must be [minimum, maximum] with the minimum no larger, got ${JSON.stringify(value)}.`)
+    }
+  }
+  positive('spacingMeters')
+  positive('patchSizeMeters')
+  positive('fullDensityDistanceMeters')
+  positive('maximumDistanceMeters')
+  share('density')
+  share('patchCoverage')
+  share('alignToSurface')
+  share('thinningCompensation')
+  range('slopeDegrees')
+  range('elevationMeters')
+  range('scale')
+  if (!Number.isInteger(resolved.seed)) throw new Error(`Scatter: seed must be an integer, got ${resolved.seed}.`)
+  return resolved
+}
+
+/**
+ * A clone of `source` (or a matte vertex-coloured material) whose objects shrink to nothing past their own distance:
+ * `fullDensityDistance · 2^rank`, capped at `maximumDistance`, over the last quarter of it. Past the full density
+ * distance they grow by `(distance / fullDensityDistance)^thinningCompensation`.
+ */
+function createFadingMaterial(
+  source: NodeMaterial | undefined,
+  vertexColors: boolean,
+  fullDensityDistance: Node<'float'>,
+  maximumDistance: Node<'float'>,
+  thinningCompensation: Node<'float'>,
+): NodeMaterial {
+  const material = source?.clone() ?? new MeshStandardNodeMaterial({ vertexColors, roughness: 0.9, metalness: 0 })
+  const instance = attribute(INSTANCE_ATTRIBUTE, 'vec4')
+  const origin = instance.xyz
+  // After instancing (three assigns `positionNode` past it): in the tile mesh's frame.
+  const base = (material.positionNode ?? positionLocal) as Node<'vec3'>
+  const distance = modelViewMatrix.mul(vec4(origin, 1)).xyz.length()
+  const reach = min(fullDensityDistance.mul(exp2(instance.w)), maximumDistance)
+  const fade = float(1).sub(smoothstep(reach.mul(0.75), reach, distance))
+  const growth = pow(max(distance.div(fullDensityDistance), 1), thinningCompensation)
+  material.positionNode = origin.add(base.sub(origin).mul(fade.mul(growth)))
+  return material
+}
+
+function findMesh(scene: Object3D): Mesh | null {
+  if ((scene as Mesh).isMesh === true) return scene as Mesh
+  for (const child of scene.children) {
+    const mesh = findMesh(child)
+    if (mesh !== null) return mesh
+  }
+  return null
+}
+
+const worldSpheres = new WeakMap<Mesh, Sphere>()
+
+/**
+ * Distance from a point to a terrain mesh's bounding sphere, in metres; 0 inside it. The sphere bounds the mesh as
+ * loaded; exaggeration lifts the ground by up to the tile's highest point (`maximumHeightMeters`) times its excess.
+ */
+function distanceToMesh(mesh: Mesh, point: Vector3, maximumHeightMeters: number, exaggeration: number): number {
+  let sphere = worldSpheres.get(mesh)
+  if (sphere === undefined) {
+    const geometry = mesh.geometry
+    geometry.boundingSphere ?? geometry.computeBoundingSphere()
+    mesh.updateWorldMatrix(true, false)
+    sphere = geometry.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld)
+    worldSpheres.set(mesh, sphere)
+  }
+  const lift = Math.abs(exaggeration - 1) * Math.max(0, maximumHeightMeters)
+  return Math.max(0, sphere.center.distanceTo(point) - sphere.radius - lift)
+}
+
+/** A copy of a vertex attribute's values as plain floats (unpacking normalised or interleaved ones), or null without it. */
+function copyAttribute(values: BufferAttribute | InterleavedBufferAttribute | undefined): Float32Array | null {
+  if (values === undefined) return null
+  if (!(values as InterleavedBufferAttribute).isInterleavedBufferAttribute && !values.normalized && values.array instanceof Float32Array) return values.array.slice()
+  const copy = new Float32Array(values.count * values.itemSize)
+  for (let index = 0; index < values.count; index++) for (let component = 0; component < values.itemSize; component++) copy[index * values.itemSize + component] = values.getComponent(index, component)
+  return copy
+}
+
+function sequence(count: number): Uint32Array {
+  return Uint32Array.from({ length: count }, (_, index) => index)
+}
+
+function emptyResult(exaggeration: number): PlacementResult {
+  return { id: -1, matrices: new Float32Array(0), instances: new Float32Array(0), lifts: new Float32Array(0), ranks: new Float32Array(0), candidates: 0, exaggeration }
+}
+
+const cameraPosition = new Vector3()
+const groupInverse = new Matrix4()

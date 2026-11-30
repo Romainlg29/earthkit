@@ -16,7 +16,7 @@ import {
   type SeaStateOptions,
 } from '../src/waves/spectrum.js'
 import { inverseStandardNormal, WAVE_BREAKING_SHARE, WAVE_CHOPPINESS, WAVE_FOAM_LIFETIME_SECONDS } from '../src/waves/foam.js'
-import { createButterflies, foamKept } from '../src/waves/WaveComputeField.js'
+import { bitReversed, createFourierStages, foamKept, FOURIER_STAGE_STEPS, fourierStageIndices, type IndexArithmetic } from '../src/waves/WaveComputeField.js'
 import { WAVE_CASCADE_LENGTHS_METERS, WAVE_REPEAT_PERIOD_SECONDS, WaveField } from '../src/waves/WaveField.js'
 import { whitecapCoverage } from '../src/optics.js'
 import { eastNorthAt, WAVE_COMPUTE_GRID_SIZE, WaveSurface } from '../src/waves/WaveSurface.js'
@@ -291,7 +291,69 @@ describe('WaveSurface', () => {
   })
 })
 
-/** The GPU pipeline (`WaveComputeField`) replayed on the CPU: advance, butterflies, both directions. */
+const numbers: IndexArithmetic<number> = {
+  add: (value, other) => value + other,
+  multiply: (value, factor) => value * factor,
+  divide: (value, divisor) => Math.floor(value / divisor),
+  modulo: (value, divisor) => value % divisor,
+}
+
+/** Per stage, per invocation: what `fourierStageIndices` gives, the first stage's reads bit-reversed. */
+const linePlans = new Map<number, Array<Array<{ reads: number[]; writes: number[]; twiddles: number[] }>>>()
+
+function linePlan(size: number) {
+  let plan = linePlans.get(size)
+  if (plan === undefined) {
+    plan = createFourierStages(size).map((stage, stageIndex) =>
+      Array.from({ length: size / 4 }, (_, invocation) => {
+        const { elements, twiddles } = fourierStageIndices(stage, size, invocation, numbers)
+        return { reads: stageIndex === 0 ? elements.map(position => bitReversed(position, size, numbers)) : elements, writes: elements, twiddles }
+      }),
+    )
+    linePlans.set(size, plan)
+  }
+  return plan
+}
+
+/**
+ * One line of the GPU's inverse FFT (`WaveComputeField`'s transform) replayed on the CPU, its invocations one after the
+ * other with a barrier between stages: every position holds interleaved complex values, all transformed alike.
+ */
+function emulateGpuLine(input: Float64Array[], size: number): Float64Array[] {
+  const twiddles = Float32Array.from(createFourierPlan(size).twiddles)
+  const stages = createFourierStages(size)
+  let memory = input
+  linePlan(size).forEach((invocations, stageIndex) => {
+    const steps = FOURIER_STAGE_STEPS[stages[stageIndex]!.radix]
+    const next: Float64Array[] = new Array(size)
+    for (const { reads, writes, twiddles: twiddleIndices } of invocations) {
+      const values = reads.map(position => memory[position]!.slice())
+      for (const step of steps) {
+        for (const [top, bottom, slot] of step) {
+          const twiddle = twiddleIndices[slot]!
+          const wr = twiddles[twiddle * 2]!
+          const wi = twiddles[twiddle * 2 + 1]!
+          const a = values[top]!
+          const b = values[bottom]!
+          for (let lane = 0; lane < a.length; lane += 2) {
+            const productReal = wr * b[lane]! - wi * b[lane + 1]!
+            const productImaginary = wr * b[lane + 1]! + wi * b[lane]!
+            const [real, imaginary] = [a[lane]!, a[lane + 1]!]
+            a[lane] = real + productReal
+            a[lane + 1] = imaginary + productImaginary
+            b[lane] = real - productReal
+            b[lane + 1] = imaginary - productImaginary
+          }
+        }
+      }
+      writes.forEach((position, slot) => (next[position] = values[slot]!))
+    }
+    memory = next
+  })
+  return memory
+}
+
+/** The GPU pipeline (`WaveComputeField`) replayed on the CPU: advance, then the row and the column transforms. */
 function simulateGpu(field: WaveField, timeSeconds: number): { surface: Float64Array; fold: Float64Array } {
   const size = field.gridSize
   const cells = size * size
@@ -299,8 +361,8 @@ function simulateGpu(field: WaveField, timeSeconds: number): { surface: Float64A
   const spectrum = new Float32Array(count * 4)
   const waves = new Float32Array(count * 4)
   field.writeSpectrum(spectrum, waves)
-  let surface = new Float64Array(count * 4)
-  let fold = new Float64Array(count * 4)
+  const surface = new Float64Array(count * 4)
+  const fold = new Float64Array(count * 4)
   for (let index = 0; index < count; index++) {
     const [ar, ai, br, bi] = spectrum.subarray(index * 4, index * 4 + 4)
     const [kx, ky, omega, inverse] = waves.subarray(index * 4, index * 4 + 4)
@@ -320,68 +382,65 @@ function simulateGpu(field: WaveField, timeSeconds: number): { surface: Float64A
     const di = (ky! * hi - kx! * hr) * inverse!
     fold.set([xy * hr - hi, xy * hi + hr, dr, di], index * 4)
   }
-  const butterflies = createButterflies(size)
-  const stages = Math.log2(size)
+  // Each cell's four complex lanes: [slopes, ∂Dx/∂x + i ∂Dy/∂y] from `surface`, [∂Dx/∂y + i height, Dx + i Dy] from `fold`.
   for (const horizontal of [true, false]) {
-    for (let stage = 0; stage < stages; stage++) {
-      const nextSurface = new Float64Array(surface.length)
-      const nextFold = new Float64Array(fold.length)
-      for (let index = 0; index < count; index++) {
-        const cascade = Math.floor(index / cells)
-        const row = Math.floor((index % cells) / size)
-        const column = index % size
-        const offset = (stage * size + (horizontal ? column : row)) * 4
-        const [wr, wi, first, second] = butterflies.subarray(offset, offset + 4)
-        const at = (position: number): number => cascade * cells + (horizontal ? row * size + position : position * size + column)
-        const a = at(first!)
-        const b = at(second!)
-        for (let lane = 0; lane < 4; lane++) {
-          const [source, target, stride, laneOffset] = lane < 2 ? [surface, nextSurface, 4, lane * 2] : [fold, nextFold, 4, (lane - 2) * 2]
-          const br = source[b * stride + laneOffset]!
-          const bi = source[b * stride + laneOffset + 1]!
-          target[index * stride + laneOffset] = source[a * stride + laneOffset]! + wr! * br - wi! * bi
-          target[index * stride + laneOffset + 1] = source[a * stride + laneOffset + 1]! + wr! * bi + wi! * br
-        }
+    for (let cascade = 0; cascade < field.cascades.length; cascade++) {
+      for (let across = 0; across < size; across++) {
+        const at = (position: number): number => cascade * cells + (horizontal ? across * size + position : position * size + across)
+        const line = Array.from({ length: size }, (_, position) => Float64Array.from([...surface.subarray(at(position) * 4, at(position) * 4 + 4), ...fold.subarray(at(position) * 4, at(position) * 4 + 4)]))
+        emulateGpuLine(line, size).forEach((value, position) => {
+          surface.set(value.subarray(0, 4), at(position) * 4)
+          fold.set(value.subarray(4, 8), at(position) * 4)
+        })
       }
-      surface = nextSurface
-      fold = nextFold
     }
   }
   return { surface, fold }
 }
 
 describe('WaveComputeField', () => {
-  it('butterflies that invert like the CPU transform', () => {
-    const size = 16
-    const input = Float64Array.from({ length: size * 2 }, (_, index) => Math.sin(index * 1.7) + index * 0.01)
-    // The sum itself: x[n] = Σ X[k] e^(+2πi k n / N).
-    const expected = new Float64Array(size * 2)
-    for (let n = 0; n < size; n++) {
-      let real = 0
-      let imaginary = 0
-      for (let k = 0; k < size; k++) {
-        const angle = (2 * Math.PI * k * n) / size
-        real += input[k * 2]! * Math.cos(angle) - input[k * 2 + 1]! * Math.sin(angle)
-        imaginary += input[k * 2]! * Math.sin(angle) + input[k * 2 + 1]! * Math.cos(angle)
-      }
-      expected[n * 2] = real
-      expected[n * 2 + 1] = imaginary
+  it('takes the stages two at a time, one alone first when log2 of the size is odd', () => {
+    expect(createFourierStages(4)).toEqual([{ radix: 4, half: 1 }])
+    expect(createFourierStages(256).map(stage => stage.radix)).toEqual([4, 4, 4, 4])
+    expect(createFourierStages(512)).toEqual([{ radix: 2, half: 1 }, { radix: 4, half: 2 }, { radix: 4, half: 8 }, { radix: 4, half: 32 }, { radix: 4, half: 128 }])
+    expect(() => createFourierStages(48)).toThrow(/power of two/)
+    for (let position = 0; position < 512; position++) expect(bitReversed(position, 512, numbers)).toBe(createFourierPlan(512).reversed[position])
+  })
+
+  it('shares out every position once per stage, the last stage writing invocation + k · size / 4', () => {
+    for (const size of [4, 8, 16, 32, 64, 128, 256, 512]) {
+      const plan = linePlan(size)
+      plan.forEach((invocations, stageIndex) => {
+        for (const positions of [invocations.flatMap(invocation => invocation.reads), invocations.flatMap(invocation => invocation.writes)]) {
+          expect([...positions].sort((a, b) => a - b)).toEqual(Array.from({ length: size }, (_, index) => index))
+        }
+        for (const { twiddles } of invocations) for (const twiddle of twiddles) expect(twiddle).toBeLessThan(size / 2)
+        if (stageIndex === plan.length - 1) invocations.forEach(({ writes }, invocation) => expect(writes).toEqual([0, 1, 2, 3].map(k => invocation + k * (size / 4))))
+      })
     }
-    let data = input.slice()
-    const butterflies = createButterflies(size)
-    for (let stage = 0; stage < Math.log2(size); stage++) {
-      const next = new Float64Array(data.length)
-      for (let position = 0; position < size; position++) {
-        const [wr, wi, first, second] = butterflies.subarray((stage * size + position) * 4, (stage * size + position) * 4 + 4)
-        const br = data[second! * 2]!
-        const bi = data[second! * 2 + 1]!
-        next[position * 2] = data[first! * 2]! + wr! * br - wi! * bi
-        next[position * 2 + 1] = data[first! * 2 + 1]! + wr! * bi + wi! * br
+  })
+
+  it('inverts like the CPU transform at every size the GPU runs', () => {
+    for (const size of [4, 8, 16, 32, 64, 128, 256, 512]) {
+      const input = Array.from({ length: size }, (_, index) => Float64Array.from([Math.sin(index * 1.7) + index * 0.01, Math.cos(index * 0.3 + 1), (index % 7) - 3, Math.sin(index * index)]))
+      const output = emulateGpuLine(input, size)
+      // The CPU's transform of one row; with the other rows zero, its columns repeat it down the grid.
+      for (const lane of [0, 2]) {
+        const grid = new Float64Array(size * size * 2)
+        input.forEach((value, index) => grid.set(value.subarray(lane, lane + 2), index * 2))
+        inverseTransform2D(grid, createFourierPlan(size))
+        let scale = 0
+        let error = 0
+        for (let index = 0; index < size; index++) {
+          for (let part = 0; part < 2; part++) {
+            scale = Math.max(scale, Math.abs(grid[index * 2 + part]!))
+            error = Math.max(error, Math.abs(output[index]![lane + part]! - grid[index * 2 + part]!))
+          }
+        }
+        // The twiddles are 32-bit floats, as on the GPU.
+        expect(error).toBeLessThan(scale * 1e-6)
       }
-      data = next
     }
-    // The table holds 32-bit floats, as on the GPU.
-    for (let index = 0; index < size * 2; index++) expect(data[index]).toBeCloseTo(expected[index]!, 5)
   })
 
   it('computes the same slopes as the CPU path', () => {

@@ -1,0 +1,139 @@
+import { Clouds, type CloudSettings } from '@earthkit/clouds'
+import { AEROSOL_TYPES, AtmosphereParameters, getVisibilityMeters } from '@earthkit/globe'
+import { Water, type WaterSettings } from '@earthkit/water'
+import { describe, expect, it } from 'vitest'
+
+import {
+  atmosphereKeyForWeather,
+  atmosphereParametersForWeather,
+  CLOUD_WIND_FACTOR,
+  cloudSettingsForWeather,
+  resolveWeatherState,
+  waterSettingsForWeather,
+  Weather,
+  WEATHER_PRESETS,
+  type WeatherCloudSettings,
+  type WeatherPreset,
+  type WeatherWaterSettings,
+} from '../src/index.js'
+
+// The weather's outputs stay assignable to the plugins' settings: a renamed setting there fails the typecheck here.
+const cloudsAccept: CloudSettings = {} as WeatherCloudSettings
+const waterAccepts: WaterSettings = {} as WeatherWaterSettings
+void cloudsAccept
+void waterAccepts
+
+describe('resolveWeatherState', () => {
+  it('starts from the fair preset and lets settings override it', () => {
+    const fair = resolveWeatherState()
+    expect(fair).toMatchObject({ preset: 'fair', ...WEATHER_PRESETS.fair })
+    expect(resolveWeatherState({ preset: 'storm', windSpeedMetersPerSecond: 25 })).toMatchObject({ preset: 'storm', windSpeedMetersPerSecond: 25, cloudCover: WEATHER_PRESETS.storm.cloudCover })
+  })
+
+  it('derives the clouds’ density from the cover unless given', () => {
+    const thin = resolveWeatherState({ cloudCover: 0.1 })
+    const thick = resolveWeatherState({ cloudCover: 0.9 })
+    expect(thick.cloudDensityScale).toBeGreaterThan(thin.cloudDensityScale)
+    expect(resolveWeatherState({ cloudCover: 0.9, cloudDensityScale: 0.5 }).cloudDensityScale).toBe(0.5)
+  })
+
+  it('rejects values out of range, stating the fix', () => {
+    expect(() => resolveWeatherState({ cloudCover: 1.5 })).toThrow(/cloudCover must be between 0/)
+    expect(() => resolveWeatherState({ windSpeedMetersPerSecond: -1 })).toThrow(/windSpeedMetersPerSecond/)
+    expect(() => resolveWeatherState({ visibilityMeters: 10 })).toThrow(/visibilityMeters must be between 1000/)
+    expect(() => resolveWeatherState({ preset: 'rain' as WeatherPreset })).toThrow(/use one of clear, fair/)
+    expect(() => resolveWeatherState({ aerosol: 'smoke' as never })).toThrow(/unknown aerosol 'smoke'/)
+    expect(() => resolveWeatherState({ cloudThicknessMeters: 20_000 })).toThrow(/cloudThicknessMeters/)
+  })
+
+  it('keeps every preset within the plugins’ ranges', () => {
+    for (const preset of Object.keys(WEATHER_PRESETS) as WeatherPreset[]) {
+      const state = resolveWeatherState({ preset })
+      expect(() => new Clouds(cloudSettingsForWeather(state))).not.toThrow()
+      expect(() => new Water({ ...waterSettingsForWeather(state, { cloudShadows: false }) })).not.toThrow()
+      expect(AEROSOL_TYPES[state.aerosol]).toBeDefined()
+    }
+  })
+})
+
+describe('cloudSettingsForWeather', () => {
+  it('carries the clouds with the eastward part of the wind at their height', () => {
+    const westerly = cloudSettingsForWeather(resolveWeatherState({ windSpeedMetersPerSecond: 10, windDirectionDegrees: 270 }))
+    expect(westerly.windMetersPerSecond).toBeCloseTo(10 * CLOUD_WIND_FACTOR)
+    const easterly = cloudSettingsForWeather(resolveWeatherState({ windSpeedMetersPerSecond: 10, windDirectionDegrees: 90 }))
+    expect(easterly.windMetersPerSecond).toBeCloseTo(-10 * CLOUD_WIND_FACTOR)
+    const northerly = cloudSettingsForWeather(resolveWeatherState({ windSpeedMetersPerSecond: 10, windDirectionDegrees: 0 }))
+    expect(Object.is(northerly.windMetersPerSecond, 0)).toBe(true)
+  })
+
+  it('passes the cover and heights through', () => {
+    const state = resolveWeatherState({ preset: 'overcast', cloudAltitudeMeters: 1200 })
+    expect(cloudSettingsForWeather(state)).toMatchObject({ coverage: 0.9, altitudeMeters: 1200, thicknessMeters: WEATHER_PRESETS.overcast.cloudThicknessMeters, densityScale: state.cloudDensityScale })
+  })
+})
+
+describe('waterSettingsForWeather', () => {
+  it('leaves the sea’s cloud cover to the cloud layer’s shadows unless told otherwise', () => {
+    const state = resolveWeatherState({ preset: 'storm' })
+    expect(waterSettingsForWeather(state)).toEqual({ windSpeedMetersPerSecond: 20, windDirectionDegrees: 270, cloudCover: 0 })
+    expect(waterSettingsForWeather(state, { cloudShadows: false }).cloudCover).toBe(WEATHER_PRESETS.storm.cloudCover)
+  })
+})
+
+describe('atmosphereParametersForWeather', () => {
+  it('gives the haze of the weather’s aerosol at its visibility', () => {
+    const state = resolveWeatherState({ preset: 'hazy' })
+    const parameters = atmosphereParametersForWeather(state)
+    expect(parameters).toBeInstanceOf(AtmosphereParameters)
+    expect(getVisibilityMeters(parameters)).toBeCloseTo(state.visibilityMeters, -2)
+    const storm = atmosphereParametersForWeather(resolveWeatherState({ preset: 'storm' }), { scatteringOrders: 2 })
+    expect(storm.scatteringOrders).toBe(2)
+  })
+
+  it('keys the atmosphere on the haze only', () => {
+    const base = resolveWeatherState({ preset: 'fair' })
+    expect(atmosphereKeyForWeather(resolveWeatherState({ preset: 'fair', cloudCover: 0.8, windSpeedMetersPerSecond: 12 }))).toBe(atmosphereKeyForWeather(base))
+    expect(atmosphereKeyForWeather(resolveWeatherState({ preset: 'fair', visibilityMeters: 15_000 }))).not.toBe(atmosphereKeyForWeather(base))
+    expect(atmosphereKeyForWeather(resolveWeatherState({ preset: 'fair', aerosol: 'desert' }))).not.toBe(atmosphereKeyForWeather(base))
+  })
+})
+
+describe('Weather', () => {
+  it('drives clouds and seas over their own settings until stopped', () => {
+    const weather = new Weather({ preset: 'overcast' })
+    const clouds = new Clouds({ seed: 7, shadows: false })
+    const water = new Water({ preset: 'coastal' })
+    const stopClouds = weather.driveClouds(clouds)
+    weather.driveWater(water)
+    expect(clouds.state).toMatchObject({ seed: 7, shadows: false, coverage: 0.9 })
+    expect(water.settings).toMatchObject({ preset: 'coastal', windSpeedMetersPerSecond: 8, cloudCover: 0 })
+
+    weather.setSettings({ ...weather.settings, windSpeedMetersPerSecond: 14 })
+    expect(water.state.windSpeedMetersPerSecond).toBe(14)
+    expect(clouds.state.windMetersPerSecond).toBeCloseTo(14 * CLOUD_WIND_FACTOR)
+
+    stopClouds()
+    weather.setSettings({ preset: 'clear' })
+    expect(clouds.state.coverage).toBe(0.9) // keeps the last weather it was given
+    expect(water.state.windSpeedMetersPerSecond).toBe(WEATHER_PRESETS.clear.windSpeedMetersPerSecond)
+  })
+
+  it('changes nothing on a value out of range', () => {
+    const weather = new Weather({ preset: 'storm' })
+    const water = new Water()
+    weather.driveWater(water, { cloudShadows: false })
+    expect(() => weather.setSettings({ cloudCover: 2 })).toThrow(/cloudCover/)
+    expect(weather.state.preset).toBe('storm')
+    expect(water.state.cloudCover).toBe(WEATHER_PRESETS.storm.cloudCover)
+  })
+
+  it('reports when the atmosphere needs remaking', () => {
+    const weather = new Weather()
+    const key = weather.atmosphereKey
+    weather.setSettings({ cloudCover: 0.7 })
+    expect(weather.atmosphereKey).toBe(key)
+    weather.setSettings({ preset: 'hazy' })
+    expect(weather.atmosphereKey).not.toBe(key)
+    expect(weather.createAtmosphereParameters()).not.toBe(weather.createAtmosphereParameters())
+  })
+})
