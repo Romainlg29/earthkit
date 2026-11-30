@@ -17,6 +17,8 @@ sources:
   - 'Romainlg29/react-three-earth:packages/weather/src/react/index.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/air.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Atmosphere.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/Atmosphere.tsx'
 requires:
   - '@earthkit/globe#atmosphere-and-sun'
   - '@earthkit/clouds#clouds'
@@ -141,6 +143,32 @@ const weather = useWeather({ preset: 'storm' }, { cloudShadows: false })
 <Water {...weather.water} /> // cloudCover 0.95: a dim, overcast sea with no cloud layer drawn
 ```
 
+### Darker skies under an overcast: `sunOcclusion`
+
+`Atmosphere.sunOcclusion` (0 to 1) turns the covered share of the sky, the haze and the skylight into an overcast's
+diffuse light, so a storm darkens instead of glowing in full sun. `@earthkit/clouds` is to set it itself while installed (from
+the clouds over the camera), so the weather leaves it alone by default. With no cloud layer, say so and pass it on:
+
+```tsx
+import { Atmosphere, Earth } from '@earthkit/globe/react'
+import { Water } from '@earthkit/water/react'
+import { useWeather } from '@earthkit/weather/react'
+
+function SeaWithoutClouds() {
+  const weather = useWeather({ preset: 'storm' }, { cloudLayer: false, cloudShadows: false })
+  return (
+    <Earth>
+      <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} sunOcclusion={weather.sunOcclusion} />
+      <Water {...weather.water} />
+    </Earth>
+  )
+}
+```
+
+Vanilla: `weather.driveAtmosphere(atmosphere)` sets `atmosphere.sunOcclusion` to the cloud cover now and on every
+`setSettings` (after swapping it for a new haze, call the old one's stop function and drive the new one). `sunOcclusionForWeather(state)` gives the
+value.
+
 ### Vanilla three.js
 
 `Weather` drives the `Clouds` and `Water` plugins given to it, over their other settings (seed, shadows, water preset,
@@ -213,6 +241,11 @@ value when the slider is released, or snap it to a few steps.
 Passing `cloudShadows: false` while a cloud layer casts shadows dims the sun on the sea everywhere and again under each
 cloud. Leave the default when `<Clouds>` is drawn with its shadows.
 
+### MEDIUM: Two writers of `sunOcclusion`
+
+With `<Clouds>` drawn, leave `cloudLayer` at its default and `sunOcclusion` off `<Atmosphere>`, and never call
+`driveAtmosphere`: the clouds are to set it from what is over the camera, and the weather's global cover would fight them.
+
 ### MEDIUM: Spreading the weather before a prop it should override
 
 `<Clouds {...weather.clouds} coverage={0.2} />` keeps 0.2 whatever the weather. Put the spread last when the weather
@@ -223,4 +256,5 @@ should win.
 - The clouds, the sea and the haze follow one `useWeather` (or `Weather`), not separate values.
 - `<Atmosphere>` has `key={weather.atmosphereKey}` and `parameters={weather.atmosphereParameters}`.
 - The haze changes on commit, not on every slider step; cover and wind can change live.
-- `cloudShadows` matches whether a cloud layer shades the sea.
+- `cloudShadows` matches whether a cloud layer shades the sea, and `cloudLayer` whether one is drawn (then the weather
+  leaves `sunOcclusion` to the clouds).
