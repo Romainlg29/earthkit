@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'Swipe between two maps.'
+---
+
+A headless swipe comparison as a plugin: `before` and `after` imagery layers clipped to either side of a line, with a slider handle you style. Both sides share the terrain and the camera, so they never drift apart and cost a single render.
+
+## Installation
+
+```sh
+pnpm add @earthkit/compare
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/compare` | The plugin class and its helpers, for vanilla three.js and React alike. |
+| `@earthkit/compare/react` | Hooks that follow the plugin's state from React. |
+
+## Next
+
+- [Compare maps](./guides/compare-maps.md): the setup and the patterns, from the skill an agent reads.
+- [Swipe compare](./examples/swipe-compare.mdx): a live example to copy.
+- [Reference](./reference/core.md): every export.

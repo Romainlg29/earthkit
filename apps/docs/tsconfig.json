@@ -20,7 +20,15 @@
       "@earthkit/globe": ["../../packages/react-three-earth/src/index.ts"],
       "@earthkit/globe/react": ["../../packages/react-three-earth/src/react/index.tsx"],
       "@earthkit/clouds": ["../../packages/clouds/src/index.ts"],
-      "@earthkit/clouds/react": ["../../packages/clouds/src/react/index.tsx"]
+      "@earthkit/clouds/react": ["../../packages/clouds/src/react/index.tsx"],
+      "@earthkit/draw": ["../../packages/draw/src/index.ts"],
+      "@earthkit/draw/react": ["../../packages/draw/src/react/index.ts"],
+      "@earthkit/measure": ["../../packages/measure/src/index.ts"],
+      "@earthkit/measure/react": ["../../packages/measure/src/react/index.ts"],
+      "@earthkit/geocoder": ["../../packages/geocoder/src/index.ts"],
+      "@earthkit/geocoder/react": ["../../packages/geocoder/src/react/index.ts"],
+      "@earthkit/compare": ["../../packages/compare/src/index.ts"],
+      "@earthkit/compare/react": ["../../packages/compare/src/react/index.ts"]
     },
     "plugins": [{ "name": "next" }]
   },

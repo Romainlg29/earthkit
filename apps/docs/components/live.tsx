@@ -13,6 +13,10 @@ const EXAMPLES = {
   'first-globe': load(() => import('@/examples/first-globe')),
   'city-buildings': load(() => import('@/examples/city-buildings')),
   'markers-and-popups': load(() => import('@/examples/markers-and-popups')),
+  'draw-shapes': load(() => import('@/examples/draw-shapes')),
+  'measure-distances': load(() => import('@/examples/measure-distances')),
+  'search-places': load(() => import('@/examples/search-places')),
+  'swipe-compare': load(() => import('@/examples/swipe-compare')),
 } satisfies Record<string, ComponentType>
 
 export type ExampleName = keyof typeof EXAMPLES

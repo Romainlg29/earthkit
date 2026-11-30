@@ -47,6 +47,31 @@ const SECTIONS: Section[] = [
       },
     ],
   },
+  ...[
+    { folder: 'draw', title: 'Draw' },
+    { folder: 'measure', title: 'Measure' },
+    { folder: 'geocoder', title: 'Geocoder' },
+    { folder: 'compare', title: 'Compare' },
+  ].map(({ folder, title }): Section => ({
+    section: folder,
+    repositoryPath: `packages/${folder}`,
+    entryPoints: [
+      {
+        importPath: `@earthkit/${folder}/react`,
+        file: `packages/${folder}/src/react/index.ts`,
+        slug: 'react',
+        title: 'React',
+        description: `Every hook in @earthkit/${folder}/react.`,
+      },
+      {
+        importPath: `@earthkit/${folder}`,
+        file: `packages/${folder}/src/index.ts`,
+        slug: 'core',
+        title,
+        description: `Every class, function, constant and type in @earthkit/${folder}.`,
+      },
+    ],
+  })),
 ]
 
 const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url))

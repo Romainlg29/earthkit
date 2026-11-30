@@ -1,0 +1,15 @@
+{
+  "title": "Measure",
+  "description": "@earthkit/measure: distances, areas and profiles",
+  "icon": "Ruler",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

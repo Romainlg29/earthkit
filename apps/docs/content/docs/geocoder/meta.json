@@ -1,0 +1,15 @@
+{
+  "title": "Geocoder",
+  "description": "@earthkit/geocoder: place search",
+  "icon": "Search",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "title": "Draw",
+  "description": "@earthkit/draw: draw and edit shapes",
+  "icon": "PenTool",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

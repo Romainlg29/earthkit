@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'Draw and edit shapes.'
+---
+
+Headless drawing and editing as a plugin: points, lines, polygons, circles, rectangles and spheres draped on the terrain, then selected, moved, rotated, scaled and reshaped. It draws no buttons: the toolbar is yours, wired to `useDrawState`. Features come out as GeoJSON.
+
+## Installation
+
+```sh
+pnpm add @earthkit/draw
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/draw` | The plugin class and its helpers, for vanilla three.js and React alike. |
+| `@earthkit/draw/react` | Hooks that follow the plugin's state from React. |
+
+## Next
+
+- [Draw features](./guides/draw-features.md): the setup and the patterns, from the skill an agent reads.
+- [Draw shapes](./examples/draw-shapes.mdx): a live example to copy.
+- [Reference](./reference/core.md): every export.
