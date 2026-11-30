@@ -6,6 +6,7 @@ import { AerialPerspectiveVolume } from './AerialPerspectiveVolume.js'
 import { AtmosphereModel, LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 import type { AtmosphereParameters } from './AtmosphereParameters.js'
 import { AtmosphereTextures } from './AtmosphereTextures.js'
+import { HeightFog } from './HeightFog.js'
 import { MOONLIGHT_MINIMUM_SHARE, NightSky } from './NightSky.js'
 
 /**
@@ -120,11 +121,14 @@ export class AtmosphereContext {
 
   /** The stars and the Moon behind the atmosphere. */
   readonly nightSky: NightSky
+  /** Fog that pools at low altitude (valleys, the sea), drawn by the aerial perspective; off by default. */
+  readonly heightFog: HeightFog
 
-  constructor(parameters: AtmosphereParameters, { nightSky = new NightSky() }: { nightSky?: NightSky } = {}) {
+  constructor(parameters: AtmosphereParameters, { nightSky = new NightSky(), heightFog = new HeightFog() }: { nightSky?: NightSky; heightFog?: HeightFog } = {}) {
     this.model = new AtmosphereModel(parameters)
     this.textures = new AtmosphereTextures(this.model)
     this.nightSky = nightSky
+    this.heightFog = heightFog
   }
 
   get parameters(): AtmosphereParameters {

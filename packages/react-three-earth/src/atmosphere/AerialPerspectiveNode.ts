@@ -24,7 +24,7 @@ import {
 } from 'three/tsl'
 import { Node, NodeUpdateType, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
-import type { AtmosphereContext } from './AtmosphereContext.js'
+import type { AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
 import { AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS } from './AerialPerspectiveVolume.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 import { removeRefraction } from './refraction.js'
@@ -42,6 +42,8 @@ function limbDarkeningExponents(wavelengthsNanometers: Vector3): Node<'vec3'> {
 
 /** What `nearestNeighbourKilometers` returns when no pixel beside has geometry. */
 const NO_NEIGHBOUR_KILOMETERS = 1e9
+/** How far the height fog reaches over the sky: far enough for any ray to climb out of it. */
+const BACKGROUND_FOG_DISTANCE_KILOMETERS = 1000
 
 /**
  * Post-processing node that puts the scene inside the atmosphere: geometry is dimmed by the transmittance
@@ -148,7 +150,7 @@ export class AerialPerspectiveNode extends Node {
         const moon = nightSky.getMoonRadiance(cameraNodes.positionKilometers, celestialDirection, this.context.sunDirection, sunIrradiance, pixelAngle)
         const stars = nightSky.getStarRadiance(celestialDirection, sunIrradiance, relativeLuminance(skyRadiance), pixelAngle)
         const uncovered = float(1).sub(moon.coverage)
-        const behind = skyRadiance.add(sun.mul(uncovered)).add(moon.radiance.add(stars.mul(uncovered)).mul(sky.transmittance))
+        const behind = this.fogged(skyRadiance.add(sun.mul(uncovered)).add(moon.radiance.add(stars.mul(uncovered)).mul(sky.transmittance)), cameraNodes, worldDirection, float(BACKGROUND_FOG_DISTANCE_KILOMETERS))
         // Geometry that writes no depth (transparent faces, screen labels) leaves premultiplied colour over the
         // cleared background (alpha 0), with its coverage in alpha: it goes over the sky, not under it. So do the
         // multisampled edges of opaque geometry, such as the planet's limb: hazed as far away as the nearest
@@ -164,19 +166,21 @@ export class AerialPerspectiveNode extends Node {
         luminance.assign(front.add(behind.mul(float(1).sub(coverage))))
       }).Else(() => {
         const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
-        const distanceKilometers = viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS)
+        const distanceKilometers = viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS).toConst()
+        // The fog sits within the scene: it covers the geometry, and the air between it and the camera covers both.
+        const scene = this.fogged(colorNode.rgb, cameraNodes, worldDirection, distanceKilometers)
         if (volume === null) {
           const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
-          luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
+          luminance.assign(scene.mul(between.transmittance).add(between.radiance))
         } else {
           // Within its range, the precomputed volume; beyond it, and whenever this frame did not fill it (a camera too
           // high for terrain to be in range), the exact lookup.
           If(distanceKilometers.lessThan(AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS).and(volume.filled.greaterThan(0.5)), () => {
             const between = volume.sample(uv(), distanceKilometers)
-            luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
+            luminance.assign(scene.mul(between.transmittance).add(between.radiance))
           }).Else(() => {
             const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
-            luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
+            luminance.assign(scene.mul(between.transmittance).add(between.radiance))
           })
         }
       })
@@ -184,6 +188,17 @@ export class AerialPerspectiveNode extends Node {
       // alpha (0) would show the page behind the canvas where the sky should be.
       return vec4(mix(colorNode.rgb, luminance, opacity), 1)
     })()
+  }
+
+  /** A light seen through the height fog over a distance; the light unchanged while the fog is off. */
+  protected fogged(light: Node<'vec3'>, cameraNodes: AtmosphereCameraNodes, worldDirection: Node<'vec3'>, distanceKilometers: Node<'float'>): Node<'vec3'> {
+    const heightFog = this.context.heightFog
+    const result = vec3(light).toVar()
+    If(heightFog.extinctionPerKilometer.greaterThan(0), () => {
+      const fog = heightFog.getFog(this.context, cameraNodes, worldDirection, distanceKilometers)
+      result.assign(result.mul(fog.transmittance).add(fog.radiance))
+    })
+    return result
   }
 
   /** Releases the camera's volume (freed once no node reads it). */

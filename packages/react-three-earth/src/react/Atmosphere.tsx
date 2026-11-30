@@ -54,7 +54,7 @@ export function useAtmosphere(): AtmosphereImpl {
  * Sky, sunlight and aerial perspective. Takes over the canvas's render pipeline (unless `renderPipeline` is
  * false) and sets AgX tone mapping (restored on unmount). `parameters`, `cache`,
  * `generationBudgetMillisecondsPerFrame`, `aerialPerspectiveVolume` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
- * parameters (or loaded from the cache). Create the canvas renderer with `reversedDepthBuffer: true` for clean
+ * parameters (or loaded from the cache). `heightFog`, `moonlightIntensity` and `stars.starIntensity` follow their props. Create the canvas renderer with `reversedDepthBuffer: true` for clean
  * haze at long range.
  */
 export function Atmosphere({
@@ -65,6 +65,7 @@ export function Atmosphere({
   stars,
   moonlightIntensity = 1,
   aerialPerspectiveVolume,
+  heightFog,
   antialiasing = 'fxaa',
   dithering = true,
   renderPipeline = true,
@@ -83,6 +84,11 @@ export function Atmosphere({
   }, [atmosphere, moonlightIntensity])
 
   const invalidate = useThree(state => state.invalidate)
+  const { visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters } = heightFog ?? {}
+  useLayoutEffect(() => {
+    atmosphere.heightFog.set({ visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters })
+    invalidate()
+  }, [atmosphere, fogVisibilityMeters, fogAltitudeMeters, fogScaleHeightMeters, invalidate])
   // Read through a ref, so a new invalidate function never reinstalls the atmosphere
   const invalidateRef = useRef(invalidate)
   useLayoutEffect(() => {

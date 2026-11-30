@@ -88,3 +88,4 @@ export {
   type MoonEclipticCoordinates,
   type SunEclipticCoordinates,
 } from './ephemeris.js'
+export { FOG_PHASE_ASYMMETRY, HeightFog, type HeightFogOptions } from './HeightFog.js'
