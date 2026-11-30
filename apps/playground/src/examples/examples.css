@@ -21,35 +21,6 @@
   font: 0.92em var(--font-mono);
 }
 
-/* The showcase file list's icon buttons */
-.showcase-files button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--input);
-  border-radius: calc(var(--radius) - 2px);
-  background: transparent;
-  color: var(--foreground);
-  cursor: pointer;
-  transition: background-color 0.15s;
-}
-
-.showcase-files button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-@media (hover: hover) {
-  .showcase-files button:not(:disabled):hover {
-    background: var(--accent);
-  }
-}
-
-.example-card :is(.showcase-files button, summary):focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px oklch(0.556 0 0 / 0.5);
-}
-
 .example-card input[type='range'] {
   -webkit-appearance: none;
   appearance: none;
@@ -370,148 +341,20 @@
   box-shadow: 0 0 0 3px oklch(0.556 0 0 / 0.5), 0 12px 32px -8px rgb(0 0 0 / 0.55);
 }
 
-/* `?example=showcase`: collapsible sections, the file list and the drop hint. */
-.showcase-section {
-  margin-top: 12px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.showcase-section summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 30px;
-  color: var(--foreground);
-  font-size: 13px;
-  font-weight: 500;
-  list-style: none;
-  cursor: pointer;
-}
-
-.showcase-section summary::-webkit-details-marker {
-  display: none;
-}
-
-.showcase-section summary::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  margin: -3px 2px 0 auto;
-  border-right: 1.5px solid var(--muted-foreground);
-  border-bottom: 1.5px solid var(--muted-foreground);
-  transform: rotate(45deg);
-  transition: transform 0.15s;
-}
-
-.showcase-section[open] summary::after {
-  margin-top: 3px;
-  transform: rotate(-135deg);
-}
-
-.showcase-files {
-  display: grid;
-  gap: 6px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.showcase-files li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.showcase-swatch {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border: 1px solid rgb(255 255 255 / 0.5);
-  border-radius: 4px;
-}
-
-.showcase-file-name {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.showcase-file-name strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-}
-
-.showcase-file-name small {
-  color: var(--muted-foreground);
-}
-
-.showcase-files button {
-  flex: none;
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  font: 16px/1 var(--font-sans);
-}
-
-.showcase-errors {
-  margin: 8px 0 0;
-  padding-left: 18px;
-  color: var(--destructive);
-}
-
-.showcase-drop {
-  position: fixed;
-  inset: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px dashed var(--foreground);
-  border-radius: 20px;
-  background: oklch(0.145 0 0 / 0.55);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
-  color: var(--foreground);
-  font: 600 20px/1.4 var(--font-sans);
-  letter-spacing: -0.01em;
-  pointer-events: none;
-}
-
-.showcase-properties {
-  margin-top: 6px;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.showcase-properties th {
-  padding: 2px 10px 2px 0;
-  color: var(--muted-foreground);
-  text-align: left;
-  font-weight: 500;
-}
-
-.showcase-properties td {
-  padding: 2px 0;
-  overflow-wrap: anywhere;
-  font-family: var(--font-mono);
-}
-
 /* `?example=camera`: the followed marker. */
 .camera-paraglider {
   font-size: 28px;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
 }
 
-/* The open sidebar runs the height of the window: the scale and the time bar move right of it. */
-body:has(.example-card[data-collapsed='false']) .map-corner-bottom-left {
-  padding-left: calc(364px + env(safe-area-inset-left, 0px));
-}
+/* Above phone widths the sidebar runs the height of the window: the scale and the time bar move right of it. */
+@media (min-width: 601px) {
+  body:has(.example-card) .map-corner-bottom-left {
+    padding-left: calc(364px + env(safe-area-inset-left, 0px));
+  }
 
-body:has(.example-card[data-collapsed='false']) .example-time-bar {
-  left: calc(352px + (100vw - 352px) / 2);
-  width: min(440px, calc(100vw - 352px - 72px));
+  body:has(.example-card) .example-time-bar {
+    left: calc(352px + (100vw - 352px) / 2);
+    width: min(440px, calc(100vw - 352px - 72px));
+  }
 }

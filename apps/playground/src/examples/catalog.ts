@@ -18,7 +18,7 @@ export interface CatalogGroup {
 }
 
 export const catalog: CatalogGroup[] = [
-  { title: 'Start here', entries: [{ title: 'Showcase', example: 'showcase', hint: 'most features' }] },
+  { title: 'Start here', entries: [{ title: 'Earth', example: 'earth' }] },
   {
     title: 'Terrain and sky',
     entries: [
@@ -62,7 +62,7 @@ export const catalog: CatalogGroup[] = [
   {
     title: 'Setups',
     entries: [
-      { title: 'Globe', search: '' },
+      { title: 'Demo map', search: '?globe', hint: 'every layer' },
       { title: 'Flat map', search: '?view=2d' },
       { title: 'From space', search: '?camera=138.7,35.4,0,9000000,0,-20' },
       { title: 'Markers and popups', search: '?markers' },

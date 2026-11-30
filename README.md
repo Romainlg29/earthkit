@@ -16,7 +16,7 @@ JSON.
 > deprecation period. Pin an exact version, read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading, and
 > [open an issue](https://github.com/Romainlg29/earthkit/issues) when something breaks or feels wrong. See [SPIKE.md](docs/spike/SPIKE.md) for what was measured.
 
-**[Read the docs](https://romainlg29.github.io/earthkit/)**, with live examples, or [try the playground](https://romainlg29.github.io/earthkit/playground/) (needs a WebGPU browser; it also runs on phones) and its [examples gallery](https://romainlg29.github.io/earthkit/playground/examples.html).
+**[Read the docs](https://romainlg29.github.io/earthkit/)**, with live examples, or [try the playground](https://romainlg29.github.io/earthkit/playground/), every example in one page (needs a WebGPU browser; it also runs on phones).
 
 ![Mount Fuji with atmosphere](docs/spike/map-atmosphere-on.png)
 
