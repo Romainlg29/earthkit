@@ -63,6 +63,7 @@ export function Atmosphere({
   cache,
   generationBudgetMillisecondsPerFrame,
   stars,
+  moonlightIntensity = 1,
   antialiasing = 'fxaa',
   dithering = true,
   renderPipeline = true,
@@ -76,6 +77,9 @@ export function Atmosphere({
   useLayoutEffect(() => {
     atmosphere.starIntensity = starIntensity
   }, [atmosphere, starIntensity])
+  useLayoutEffect(() => {
+    atmosphere.moonlightIntensity = moonlightIntensity
+  }, [atmosphere, moonlightIntensity])
 
   const invalidate = useThree(state => state.invalidate)
   // Read through a ref, so a new invalidate function never reinstalls the atmosphere

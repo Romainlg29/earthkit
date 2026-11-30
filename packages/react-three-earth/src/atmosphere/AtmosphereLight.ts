@@ -1,5 +1,5 @@
 import { DirectionalLight } from 'three'
-import { cameraViewMatrix, cameraWorldMatrix, dFdx, dFdy, If, max, mix, normalWorld, positionView, reflect, roughness, smoothstep, vec4 } from 'three/tsl'
+import { cameraViewMatrix, cameraWorldMatrix, dFdx, dFdy, If, luminance, max, mix, normalWorld, positionView, reflect, roughness, select, smoothstep, vec4 } from 'three/tsl'
 import { AnalyticLightNode, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu'
 import type { DirectLightData } from 'three/src/nodes/lighting/LightsNode.js'
 
@@ -48,7 +48,7 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
     // from the 64-bit model-view matrix), rotated to world axes and added to the camera's ECEF position.
     const offsetWorld = cameraWorldMatrix.mul(vec4(positionView, 0)).xyz
     const positionKilometers = this.camera.positionKilometers.add(offsetWorld.div(LENGTH_UNIT_METERS)).toConst()
-    const { sun, sky: ambient } = context.getSunAndSkyIlluminance(positionKilometers, normalWorld)
+    const { sun, sky: ambient, moon } = context.getSunAndSkyIlluminance(positionKilometers, normalWorld)
     // What stands between the fragment and the sun (`earth.sunShadows`: clouds) dims the direct light only.
     const shadow = light.sunShadows?.transmittance({
       positionKilometers,
@@ -71,9 +71,14 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
       lighting.radiance.addAssign(this.skyReflection(positionKilometers, offsetWorld, ambient).mul(this.colorNode))
     }
 
+    // One direct light carries both: from the sun's direction while it outshines the Moon here, from the Moon's at night
+    // (each is negligible beside the other, except for the few minutes the sun takes to set behind a ridge).
+    // The sun shadows (clouds) dim the sunlight only: they are cast along the sun's direction.
+    const moonOutshinesSun = luminance(moon).greaterThan(luminance(direct))
+    const direction = select(moonOutshinesSun, context.nightSky.moonDirection, context.sunDirection)
     return {
-      lightDirection: cameraViewMatrix.mul(vec4(context.sunDirection, 0)).xyz.normalize(),
-      lightColor: direct.mul(this.colorNode),
+      lightDirection: cameraViewMatrix.mul(vec4(direction, 0)).xyz.normalize(),
+      lightColor: direct.add(moon).mul(this.colorNode),
     }
   }
 }

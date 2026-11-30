@@ -108,7 +108,7 @@ export class AerialPerspectiveNode extends Node {
       }).ElseIf(isBackgroundDepth(depth), () => {
         const sky = model.getSkyRadiance(textures, cameraPosition, viewDirectionModel, sunDirectionModel)
         const sun = sky.transmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk)
-        const skyRadiance = sky.radiance.mul(skyLuminanceFactor).toConst()
+        const skyRadiance = sky.radiance.add(this.context.getMoonlitSkyRadiance(cameraPosition, viewDirectionModel, directionRotation)).mul(skyLuminanceFactor).toConst()
         // The Moon and the stars, seen through the air.
         const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
         const nightSky = this.context.nightSky
