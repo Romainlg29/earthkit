@@ -29,7 +29,18 @@ import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/we
 import { visibleCount } from './placement.js'
 import { placementRequestTransferables, runPlacement, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult } from './placementTask.js'
 import { SCATTER_PRESETS, type ScatterPresetName } from './presets.js'
-import type { ScatterDensityMap } from './ScatterDensityMap.js'
+
+/**
+ * Where objects may stand, as weights over a terrain tile's region: a `ScatterDensityMap` (raster data), a
+ * `ScatterFeatureMap` (map features picked by a filter), or the app's own.
+ */
+export interface ScatterDensitySampler {
+  /**
+   * The weights over a region (radians: west, south, east, north) on a `size` × `size` grid at cell centres, rows from
+   * the south and columns from the west, 0 to 1.
+   */
+  sample(region: readonly [number, number, number, number], size: number): Promise<Float32Array>
+}
 
 /** What decides where objects stand and how they look. Every one can change at run time (`setSettings`). */
 export interface ScatterSettings {
@@ -98,11 +109,12 @@ export interface ScatterOptions extends Partial<ScatterSettings> {
    */
   createWorker?: (() => Worker) | null
   /**
-   * Where objects may stand, from the app's data (an image over bounds, or raster tiles such as land cover): its weights
+   * Where objects may stand, from the app's data (a `ScatterDensityMap`: an image over bounds, or raster tiles such as land
+   * cover; or a `ScatterFeatureMap`: map features picked by a MapLibre filter, such as forests): its weights
    * multiply `density` in place of the procedural patches (`patchCoverage` and `patchSizeMeters` then do nothing). Slope
    * and elevation still apply. The scatter does not dispose it. Default: none (procedural patches).
    */
-  densityMap?: ScatterDensityMap | null
+  densityMap?: ScatterDensitySampler | null
   /**
    * An object whose meshes the objects stand on instead of the terrain: your own model, a photogrammetry mesh, a
    * 3D Tiles renderer's group. Its visible meshes are walked each frame, and each places its own objects, on the
@@ -147,6 +159,8 @@ interface TileScatter {
   densityGrid: Float32Array | null
   /** The reading of the density map out for it, while one is. */
   samplingId: number | null
+  /** When a failed reading of the density map may be tried again (`performance.now()`, milliseconds). */
+  densityRetryAt: number
   /** Set once placed: one instance per object, sorted by rank from high to low. */
   mesh: InstancedMesh | null
   /** Per object: its height as a vector, which exaggeration scales. */
@@ -181,6 +195,8 @@ const REQUESTS_IN_FLIGHT = 2
 const SAMPLES_IN_FLIGHT = 4
 /** The density map's grid over a terrain tile, per side: about 20 m cells on the nearest tiles. */
 const DENSITY_GRID_SIZE = 128
+/** How long a tile waits before reading its density map again after a failed reading, in milliseconds. */
+const DENSITY_RETRY_MILLISECONDS = 3000
 
 let defaultNameCount = 0
 /** Request ids, unique across scatters, which share workers. */
@@ -295,7 +311,9 @@ export class Scatter implements EarthPlugin {
   protected readonly tiles = new Map<object, TileScatter>()
   /** Requests out, by id: the tile they place. */
   protected readonly requests = new Map<number, TileScatter>()
-  protected densityMapValue: ScatterDensityMap | null
+  protected densityMapValue: ScatterDensitySampler | null
+  /** The density map a failure was last reported for, so each map warns once. */
+  protected warnedDensityMap: ScatterDensitySampler | null = null
   /** Tiles reading the density map, before their request goes out. */
   protected sampling = 0
   protected readonly fullDensityDistance = uniform(0)
@@ -358,7 +376,7 @@ export class Scatter implements EarthPlugin {
   }
 
   /** The density map in effect, or null for the procedural patches. */
-  get densityMap(): ScatterDensityMap | null {
+  get densityMap(): ScatterDensitySampler | null {
     return this.densityMapValue
   }
 
@@ -376,7 +394,7 @@ export class Scatter implements EarthPlugin {
   }
 
   /** Places objects from a density map (or the procedural patches with null): every tile's objects are placed again. */
-  setDensityMap(densityMap: ScatterDensityMap | null): void {
+  setDensityMap(densityMap: ScatterDensitySampler | null): void {
     if (densityMap === this.densityMapValue) return
     this.densityMapValue = densityMap
     this.clearTiles()
@@ -474,7 +492,8 @@ export class Scatter implements EarthPlugin {
       waiting.sort((first, second) => first.distanceMeters - second.distanceMeters)
       const densityMap = this.densityMapValue
       // With a density map, tiles read it first (a few at once, fetching its tiles), then wait their turn to be placed.
-      const unread = densityMap === null ? [] : waiting.filter(state => state.densityGrid === null)
+      const now = performance.now()
+      const unread = densityMap === null ? [] : waiting.filter(state => state.densityGrid === null && state.samplingId === null && now >= state.densityRetryAt)
       for (const state of unread.slice(0, Math.max(0, SAMPLES_IN_FLIGHT - this.sampling))) this.readDensityMap(state, densityMap!)
       const ready = densityMap === null ? waiting : waiting.filter(state => state.densityGrid !== null)
       // Counted from what the worker still has, answered or dropped here, so stale requests hold their slot until done.
@@ -502,6 +521,7 @@ export class Scatter implements EarthPlugin {
         requestId: null,
         densityGrid: null,
         samplingId: null,
+        densityRetryAt: 0,
         mesh: null,
         lifts: null,
         ranks: null,
@@ -538,7 +558,7 @@ export class Scatter implements EarthPlugin {
   }
 
   /** Reads the density map over a tile's region, for its placement in a later frame. */
-  protected readDensityMap(state: TileScatter, densityMap: ScatterDensityMap): void {
+  protected readDensityMap(state: TileScatter, densityMap: ScatterDensitySampler): void {
     const id = nextRequestId++
     state.samplingId = id
     this.sampling++
@@ -557,9 +577,13 @@ export class Scatter implements EarthPlugin {
         this.sampling--
         if (!current()) return
         state.samplingId = null
-        console.warn(`Scatter "${this.name}": the density map failed (${error instanceof Error ? error.message : String(error)}); the tile is left empty.`)
-        this.receive(emptyResult(state.surface ? 1 : (this.terrain?.exaggeration ?? 1)), state)
-        this.earth?.requestFrame()
+        // Read again later: the data may not be there yet (a style still loading, a source being added).
+        state.densityRetryAt = performance.now() + DENSITY_RETRY_MILLISECONDS
+        if (this.warnedDensityMap !== densityMap) {
+          this.warnedDensityMap = densityMap
+          console.warn(`Scatter "${this.name}": the density map failed (${error instanceof Error ? error.message : String(error)}); its tiles stay empty and are read again every ${DENSITY_RETRY_MILLISECONDS / 1000} s.`)
+        }
+        setTimeout(() => this.earth?.requestFrame(), DENSITY_RETRY_MILLISECONDS)
       },
     )
   }

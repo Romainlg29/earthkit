@@ -1,7 +1,7 @@
-import type { Earth as EarthImpl, GeographicAnchor } from '@earthkit/globe'
+import type { Earth as EarthImpl, GeographicAnchor, MapStyleSource as MapStyleSourceImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { ScatterDensityMap, type Scatter as ScatterImpl } from '@earthkit/scatter'
-import { Scatter } from '@earthkit/scatter/react'
+import { Scatter, ScatterFeatureSource } from '@earthkit/scatter/react'
 import { useEffect, useMemo, useState } from 'react'
 import { BoxGeometry, Mesh } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -17,6 +17,7 @@ declare global {
   interface Window {
     scatters?: Record<string, ScatterImpl>
     scatterMask?: typeof MASK
+    scatterLanduse?: typeof LANDUSE
     scatterModel?: GeographicAnchor | null
   }
 }
@@ -51,6 +52,32 @@ const MASK = (() => {
   const squares = 8
   return { west: longitudeDegrees - half, south: latitudeDegrees - half, east: longitudeDegrees + half, north: latitudeDegrees + half, squares }
 })()
+
+/**
+ * Tagged map features, for "Woods from map features": land use polygons around the first place, as a GeoJSON source of
+ * the map style (an app reads its vector tiles or PMTiles the same way). Forests are a square with a clearing (a hole)
+ * and a MultiPolygon of two strips; farmland fills between them. Trees stand only in polygons tagged `landuse=forest`.
+ */
+const LANDUSE = (() => {
+  const { longitudeDegrees: x, latitudeDegrees: y } = VIEWS[0]!.view
+  const box = (west: number, south: number, east: number, north: number) => [
+    [x + west, y + south],
+    [x + east, y + south],
+    [x + east, y + north],
+    [x + west, y + north],
+    [x + west, y + south],
+  ]
+  return {
+    type: 'FeatureCollection' as const,
+    features: [
+      { type: 'Feature' as const, properties: { landuse: 'forest' }, geometry: { type: 'Polygon' as const, coordinates: [box(-0.03, -0.01, 0, 0.02), box(-0.02, 0, -0.01, 0.01)] } },
+      { type: 'Feature' as const, properties: { landuse: 'forest' }, geometry: { type: 'MultiPolygon' as const, coordinates: [[box(0.005, -0.01, 0.012, 0.02)], [box(0.02, -0.01, 0.027, 0.02)]] } },
+      { type: 'Feature' as const, properties: { landuse: 'farmland' }, geometry: { type: 'Polygon' as const, coordinates: [box(0, -0.03, 0.03, -0.01)] } },
+    ],
+  }
+})()
+/** The MapLibre filter picking the forests. */
+const FOREST_FILTER = ['==', ['get', 'landuse'], 'forest']
 
 /**
  * The app's own model, for "On a model": three stepped terraces 600, 400 and 200 m wide, tops at 30, 60 and 90 m above
@@ -92,7 +119,8 @@ function createMaskUrl(): string {
  * `?example=scatter`: `@earthkit/scatter` with the app's own objects and no data: conifer and broadleaf woods in patches
  * and boulders on steep ground, placed on the terrain by slope, elevation and procedural patches (the `forest`,
  * `woodland` and `boulders` rules), the same at every zoom, thinned with distance. "Woods from a map" (or `&density`)
- * places the trees from a forest mask instead of the patches; "On a model" (or `&surface`) on the app's own model, stepped
+ * places the trees from a forest mask instead of the patches; "Woods from map features" (or `&features`) inside the land
+ * use polygons tagged `landuse=forest` of a GeoJSON source of the style, picked by a MapLibre filter; "On a model" (or `&surface`) on the app's own model, stepped
  * terraces anchored at the first place, instead of the terrain.
  */
 export function ScatterExample() {
@@ -109,7 +137,28 @@ export function ScatterExample() {
   const [fromMap, setFromMap] = useState(() => new URLSearchParams(location.search).has('density'))
   const [onModel, setOnModel] = useState(() => new URLSearchParams(location.search).has('surface'))
   const [model, setModel] = useState<GeographicAnchor | null>(null)
-  const style = useMemo(() => rasterBasemapStyle(), [])
+  const [fromFeatures, setFromFeatures] = useState(() => new URLSearchParams(location.search).has('features'))
+  const [mapStyleSource, setMapStyleSource] = useState<MapStyleSourceImpl | null>(null)
+  // The land use is a source of the style from the start, so turning on map features finds it loaded; its layer shows
+  // the forests faintly only then (a hidden layer still loads the source).
+  const style = useMemo(() => {
+    const base = rasterBasemapStyle() as { sources: Record<string, unknown>; layers: unknown[] }
+    return {
+      ...base,
+      sources: { ...base.sources, landuse: { type: 'geojson', data: LANDUSE } },
+      layers: [
+        ...base.layers,
+        {
+          id: 'landuse',
+          type: 'fill',
+          source: 'landuse',
+          layout: { visibility: fromFeatures ? 'visible' : 'none' },
+          paint: { 'fill-color': ['match', ['get', 'landuse'], 'forest', '#2f7d32', '#d9b44a'], 'fill-opacity': 0.25 },
+        },
+      ],
+    }
+  }, [fromFeatures])
+  const featureSource = useMemo(() => (mapStyleSource === null ? undefined : { mapStyleSource, sourceId: 'landuse' }), [mapStyleSource])
   // One map shared by both kinds of trees, so the image is decoded once (a <ScatterDensitySource> inside each would read it
   // twice). Left to the garbage collector: it holds no fetch once the image is read.
   const densityMap = useMemo(() => (fromMap ? new ScatterDensityMap({ url: createMaskUrl(), bounds: MASK }) : null), [fromMap])
@@ -133,6 +182,7 @@ export function ScatterExample() {
   useEffect(() => {
     // The browser checks read and drive them.
     window.scatterMask = MASK
+    window.scatterLanduse = LANDUSE
     window.scatters = Object.fromEntries(Object.entries({ conifers, broadleaves, rocks }).filter(([, scatter]) => scatter !== null)) as Record<string, ScatterImpl>
   }, [conifers, broadleaves, rocks])
 
@@ -157,20 +207,25 @@ export function ScatterExample() {
           <SwitchControl label="Trees" checked={showTrees} onCheckedChange={setShowTrees} />
           <SwitchControl label="Rocks" checked={showRocks} onCheckedChange={setShowRocks} />
           <SwitchControl label="Woods from a map" checked={fromMap} onCheckedChange={setFromMap} />
+          <SwitchControl label="Woods from map features" checked={fromFeatures} onCheckedChange={setFromFeatures} />
           <SwitchControl label="On a model" checked={onModel} onCheckedChange={setOnModel} />
           <SliderControl label="Density" value={density} min={0} max={1} step={0.05} onValueChange={setDensity} format={value => `${Math.round(value * 100)} %`} />
-          <SliderControl label="Woodland" value={patchCoverage} min={0} max={1} step={0.05} onValueChange={setPatchCoverage} disabled={fromMap} format={value => `${Math.round(value * 100)} %`} />
+          <SliderControl label="Woodland" value={patchCoverage} min={0} max={1} step={0.05} onValueChange={setPatchCoverage} disabled={fromMap || fromFeatures} format={value => `${Math.round(value * 100)} %`} />
           <SliderControl label="Draw distance" value={maximumDistanceMeters} min={1000} max={15_000} step={500} onValueChange={setMaximumDistanceMeters} format={value => `${(value / 1000).toFixed(1)} km`} />
         </>
       }
     >
       <Imagery>
-        <MapStyleSource style={style} />
+        <MapStyleSource ref={setMapStyleSource} style={style} />
       </Imagery>
       {showTrees ? (
         <>
-          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} preset="forest" density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} densityMap={densityMap} surface={model} />
-          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={MATERIAL} preset="woodland" density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} densityMap={densityMap} surface={model} />
+          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} preset="forest" density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
+            {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} /> : null}
+          </Scatter>
+          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={MATERIAL} preset="woodland" density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
+            {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} weight={0.6} /> : null}
+          </Scatter>
         </>
       ) : null}
       {showRocks ? <Scatter ref={setRocks} name="rocks" geometry={OBJECTS.rock} material={MATERIAL} preset="boulders" /> : null}

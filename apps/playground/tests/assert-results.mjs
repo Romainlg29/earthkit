@@ -179,6 +179,11 @@ const expectations = {
     ['they stand on its woods squares: under 10 % as many on the open ones (bilinear edges)', r.located?.open < r.located?.woods * 0.1],
     ['none outside the mask (its outsideWeight is 0; a few on its edge)', r.located?.outside < r.located?.woods * 0.02],
   ],
+  'scatter, map features': r => [
+    ['woods placed inside the land use polygons tagged forest, read through the vector tile worker (over 2,000 conifers)', r.located?.forest > 2000 && r.conifers?.placement === 'worker'],
+    ['hardly any in the clearing, a hole of the forest (under 2 % as many; a few on its edge)', r.located?.clearing < r.located?.forest * 0.02],
+    ['hardly any on the farmland or anywhere else (under 5 % as many; a few on the edges)', r.located?.farmland + r.located?.elsewhere < r.located?.forest * 0.05],
+  ],
   'scatter, surface': r => [
     ["woods placed on the app's model instead of the terrain, in the worker (over 500 conifers)", r.located?.onTops > 500 && r.conifers?.placement === 'worker'],
     ['every one on a terrace top: none on a wall or under a higher terrace', r.located?.elsewhere === 0],
