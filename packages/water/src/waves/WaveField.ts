@@ -33,6 +33,17 @@ export interface WaveCascade {
   readonly slopes: Uint16Array
   /** The variance of the slope its waves add (east plus north), from the spectrum: the gloss it takes over from roughness. */
   meanSquareSlope: number
+  /** The variance of the height its waves add, m², from the spectrum (the swell scaled as drawn). */
+  heightVariance: number
+  /**
+   * The energy-weighted mean wavenumber of its wind sea, rad/m: where its depth response is taken (`cascadeDepthWeight`).
+   * The middle of its band (geometric) while it holds none.
+   */
+  windMeanWavenumber: number
+  /** The energy-weighted mean wavenumber of its swell, rad/m, as `windMeanWavenumber`. */
+  swellMeanWavenumber: number
+  /** The swell's share of its height variance, 0 to 1. */
+  swellShare: number
 }
 
 export interface WaveFieldOptions {
@@ -42,6 +53,11 @@ export interface WaveFieldOptions {
   gridSize?: number
   /** Seeds the random phases: the same seed draws the same sea, its long waves alike on grids of any size. Default: 1. */
   seed?: number
+}
+
+/** The geometric middle of a band of wavenumbers, rad/m (the arithmetic one's half for the first band, from 0). */
+function bandMiddle(minimumWavenumber: number, maximumWavenumber: number): number {
+  return minimumWavenumber > 0 ? Math.sqrt(minimumWavenumber * maximumWavenumber) : maximumWavenumber / 2
 }
 
 /** Mixes a 32-bit integer (lowbias32): neighbouring inputs give unrelated outputs. */
@@ -122,7 +138,8 @@ export class WaveField {
     this.cascades = lengthsMeters.map((lengthMeters, index) => {
       const maximumWavenumber = (gridSize / 4) * ((2 * Math.PI) / lengthMeters)
       const slopes = halves.subarray(index * cells * 2, (index + 1) * cells * 2)
-      const cascade: WaveCascade = { lengthMeters, minimumWavenumber, maximumWavenumber, slopes, meanSquareSlope: 0 }
+      const middle = bandMiddle(minimumWavenumber, maximumWavenumber)
+      const cascade: WaveCascade = { lengthMeters, minimumWavenumber, maximumWavenumber, slopes, meanSquareSlope: 0, heightVariance: 0, windMeanWavenumber: middle, swellMeanWavenumber: middle, swellShare: 0 }
       minimumWavenumber = maximumWavenumber
       return cascade
     })
@@ -223,12 +240,22 @@ export class WaveField {
       const gaussians = this.gaussians[cascadeIndex]!
       const active = actives[cascadeIndex]!
       let meanSquareSlope = 0
+      let windVariance = 0
+      let swellVariance = 0
+      let windWavenumberSum = 0
+      let swellWavenumberSum = 0
       amplitudes.fill(0)
       for (const index of active) {
         const kx = this.wavenumber(index % size, cascade.lengthMeters)
         const ky = this.wavenumber((index / size) | 0, cascade.lengthMeters)
         const wavenumber = Math.hypot(kx, ky)
-        const variance = windVariances[cascadeIndex]![index]! + swellVariances[cascadeIndex]![index]! * swellScale
+        const wind = windVariances[cascadeIndex]![index]!
+        const swell = swellVariances[cascadeIndex]![index]! * swellScale
+        const variance = wind + swell
+        windVariance += wind
+        swellVariance += swell
+        windWavenumberSum += wind * wavenumber
+        swellWavenumberSum += swell * wavenumber
         // h0 = (ξ1 + iξ2) √(S Δk² / 4), so E|h0|² = S Δk² / 2: h(k) and h(-k) then hold S(k) Δk² between them, once.
         const scale = Math.sqrt(variance / 4)
         amplitudes[index * 2] = gaussians[index * 2]! * scale
@@ -242,6 +269,12 @@ export class WaveField {
       for (const index of active) rows[(index / size) | 0] = 1
       this.nonzeroRows[cascadeIndex] = rows
       cascade.meanSquareSlope = meanSquareSlope
+      // Where the depth response is taken: each part's energy-weighted mean wavenumber, the band's middle without energy.
+      const middle = bandMiddle(cascade.minimumWavenumber, cascade.maximumWavenumber)
+      cascade.heightVariance = windVariance + swellVariance
+      cascade.windMeanWavenumber = windVariance > 0 ? windWavenumberSum / windVariance : middle
+      cascade.swellMeanWavenumber = swellVariance > 0 ? swellWavenumberSum / swellVariance : middle
+      cascade.swellShare = cascade.heightVariance > 0 ? swellVariance / cascade.heightVariance : 0
     })
     this.seaStateVersion++
   }

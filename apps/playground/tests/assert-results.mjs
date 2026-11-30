@@ -35,6 +35,10 @@ const expectations = {
     ['sky and haze render (over 50 % blue pixels)', r.blueSkyShare > 0.5],
     ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],
   ],
+  'light shafts under the clouds': r => [
+    ['the clouds shade the haze over the ground (over 3 % darker with light shafts)', r.withLuminance < r.withoutLuminance * 0.97],
+    ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],
+  ],
   'map with fixtures, height fog': r => [
     ['fog fills the lowlands (over 50 % of the lower third bright and grey)', r.fogShare > 0.5],
     ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],

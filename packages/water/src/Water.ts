@@ -25,6 +25,7 @@ import {
 } from './waves/caustics.js'
 import { peakPeriodSeconds, significantWaveHeight, type SeaStateOptions, type SwellOptions } from './waves/spectrum.js'
 import { SURF_BEACH_SLOPE, SURF_HEIGHT_SHARE, SURF_MAXIMUM_PERIOD_SECONDS, SURF_MINIMUM_PERIOD_SECONDS } from './waves/surf.js'
+import { WAVE_UNKNOWN_DEPTH_METERS } from './waves/depth.js'
 import { WATER_INDEX_OF_REFRACTION, WaveMesh, type WaveMeshGround, type WaveMeshShading, type WaveMeshView } from './waves/WaveMesh.js'
 import { WaveBathymetry, type WaterBathymetry } from './waves/WaveBathymetry.js'
 import { WaveBuoyancy, type WaveBuoyancyHull, type WaveBuoyancyOptions } from './waves/WaveBuoyancy.js'
@@ -924,13 +925,16 @@ export class Water implements EarthPlugin {
           .greaterThanEqual(0.5)
           .and(this.waveMesh.coversWater(plane))
           .and(terrainWaterMask.greaterThanEqual(0.5))
-        // Waves only on the globe's sea, outside the mesh: land and the sea the mesh covers skip them.
-        const waves = this.waveSurface.sampleWaves(plane, terrainWaterMask.greaterThan(0).and(terrainFlatMorph.lessThan(1)).and(underMesh.not()) as unknown as Node<'bool'>)
-        const onSea = terrainWaterMask.mul(float(1).sub(terrainFlatMorph))
         const depth = max(this.seaLevelMeters.sub(terrainElevationMeters), 0) as unknown as Node<'float'>
         // Elevation models fill the sea with sea level where they hold no depth (Terrarium's land data near coasts, in
         // rectangles): no depth there is no seafloor, not a sandbar. Real shallows, half a metre down, still show.
-        const body = this.waterBody(depth, smoothstep(0.05, 0.5, depth).mul(this.depthWeight) as unknown as Node<'float'>)
+        const depthKnown = smoothstep(0.05, 0.5, depth).mul(this.depthWeight) as unknown as Node<'float'>
+        // The depth the waves take, as on the mesh: the long waves flatten over the shallows; deep water where unknown.
+        const waveDepth = mix(float(WAVE_UNKNOWN_DEPTH_METERS), depth, depthKnown) as unknown as Node<'float'>
+        // Waves only on the globe's sea, outside the mesh: land and the sea the mesh covers skip them.
+        const waves = this.waveSurface.sampleWaves(plane, terrainWaterMask.greaterThan(0).and(terrainFlatMorph.lessThan(1)).and(underMesh.not()) as unknown as Node<'bool'>, waveDepth)
+        const onSea = terrainWaterMask.mul(float(1).sub(terrainFlatMorph))
+        const body = this.waterBody(depth, depthKnown)
         // Off the sea (and on the flat map) the foam is the whitecap share, as without waves.
         const foam = mix(this.whitecaps, waves.foam, onSea)
         const bubbles = (waves.bubbles ?? float(0)).mul(onSea) as unknown as Node<'float'>

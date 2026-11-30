@@ -18,6 +18,7 @@ sources:
   - 'Romainlg29/react-three-earth:packages/water/src/waves/spectrum.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveField.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveSurface.ts'
+  - 'Romainlg29/react-three-earth:packages/water/src/waves/depth.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveComputeField.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/foam.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveMesh.ts'
@@ -224,9 +225,19 @@ mesh (`waveMesh.mesh`, a reflection or a shadow pass) sees only what the main ca
   stays. The map covers the mesh (768 texels a side, half floats, about 17 MB of GPU memory with its buffers) and is drawn
   again only when the mesh moves (every two of its outer cells) or tiles change (at most once a second,
   `WAVE_DEPTH_CACHE_REFRESH_SECONDS`): a draw of the tiles with a trivial shader and twenty-two compute dispatches.
-- The waves flatten over the last texels of the shore. With `depthFromElevation`, the wind's waves also calm where they
-  would break in the shallows (taller than 0.78 of the depth, `WAVE_BREAKING_DEPTH_RATIO`) and the seafloor shows
-  through the mesh as on the terrain. The surf (below) and the seafloor shown take a beach sloping at `seafloorSlope`
+- The waves flatten over the last texels of the shore. Where the depth is known (`depthFromElevation`, or the
+  `bathymetry`), it shapes each cascade by its own wavelength, as a wave feels the bottom only where the water is
+  shallower than about half its wavelength: the wind's sea follows the TMA spectrum (Kitaigorodskii's depth function,
+  `kitaigorodskiiDepthFunction`, as Horvath 2015 uses it), so the long waves lose energy over the shallows while the
+  short chop runs on, and a `swell` shoals (taller by Green's law, `swellDepthFactor`) on its way in. Each cascade is
+  taken at its wind sea's and its swell's energy-weighted mean wavenumbers (`WaveCascade.windMeanWavenumber`,
+  `swellMeanWavenumber`), from the spectrum when the sea state changes. The sea they make then calms where it would
+  break (taller than 0.78 of the depth, `WAVE_BREAKING_DEPTH_RATIO`, McCowan), on its height after the depth shaped
+  it. The mesh's vertices and pixels take the same depth, and so do the terrain's waves (the WebGL2 path and the sea
+  beyond the mesh) with `depthFromElevation`; the pixels never steepen a shoaling swell past deep water's. Where no
+  depth is known (a beach's slope stands in for the surf alone), the waves are deep water's. It costs a few
+  instructions per cascade, a vertex and a pixel, and no texture read. The seafloor shows through the mesh as on the
+  terrain. The surf (below) and the seafloor shown take a beach sloping at `seafloorSlope`
   (1 in 33 by default) from the nearest shore where the terrain gives no depth. A custom mesh shading gets the depth as
   `ground.depthMeters` and how much it is known as `ground.seafloorWeight` (0 to 1).
 - Surf: near a shore, a train of waves runs straight at the land with its crests along the coast, shortening and
