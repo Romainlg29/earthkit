@@ -191,7 +191,7 @@ the clouds are installed: they are set again every frame. To set them yourself (
 
 `quality` is read once: `'high'` (more octaves of noise, clouds down to about 600 m, up to 12 steps through the
 thickness at a slant), `'low'` (fewer octaves, clouds down to about 2.5 km, a sheet) or `'auto'` (default): low on a
-touch screen, high otherwise. See `CLOUD_QUALITY_LEVELS`. Octaves
+touch screen, ultra otherwise (below). See `CLOUD_QUALITY_LEVELS`. Octaves
 finer than a few pixels are skipped either way, so the layer costs least from far away.
 
 At `'high'` and `'ultra'` the clouds are drawn at half the screen's width and height (a quarter of the pixels, its
@@ -200,13 +200,16 @@ little, and each pixel blends in what it showed the frame before, moved with the
 change (or tiles load in front of them), the earth draws about 32 more frames for the clouds to settle, then stops. A fast turn can leave a soft edge on
 a cloud for a few frames; `'low'` draws every pixel every frame.
 
-`'ultra'` is opt-in, for desktops with a strong GPU (`'auto'` never picks it): within `CLOUD_VOLUME_RANGE_METERS`
+`'ultra'` is what `'auto'` picks on desktops: within `CLOUD_VOLUME_RANGE_METERS`
 (50 km) of the camera the clouds are a 3D volume, the layer's own clouds as columns rising from the base, rounded and
 carved into lumps by 3D noise, lit by the sun, the Moon and the sky with light scattered many times (bright tops, grey
 bases, a silver lining against the sun). Once the noise is ready, the camera can fly into them: they no longer fade near the layer. Farther
 away they cross-fade into the layer drawn as at `'high'`. The 3D noise is generated on the CPU when the plugin installs
 (under a second, in slices; the earth counts as loading meanwhile, and the clouds draw as at `'high'`). It costs
-several times `'high'` wherever clouds are near the camera, so offer it as a setting rather than a default.
+several times `'high'` wherever clouds are near the camera. So with `'auto'`, the clouds measure the first
+`CLOUD_FRAME_SAMPLES` (90) frames drawn with the volume within reach, and if their median is slower than
+`CLOUD_SLOWEST_FRAME_SECONDS` (50 frames per second) they drop to `'high'` for good, logging why (`clouds.quality` then
+reads `'high'`). Pass `'ultra'` to keep the volume regardless, or `'high'` to skip it and the measuring.
 
 ```ts
 import { Clouds } from '@earthkit/clouds'

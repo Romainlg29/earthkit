@@ -152,7 +152,7 @@ async function heightFog() {
  */
 async function lightShafts() {
   const shot = async (name, query) => {
-    const { page, errors } = await open(`/?fixtures&example=clouds&atmosphereBudget=Infinity&date=2026-06-21T22:20:00Z&camera=-75,-3,300,100,293,2${query}`, { width: 480, height: 300 })
+    const { page, errors } = await open(`/?fixtures&example=clouds&atmosphereBudget=Infinity&date=2026-06-21T22:20:00Z&camera=-75,-3,300,100,293,2&cloudQuality=high${query}`, { width: 480, height: 300 })
     await page.waitForFunction(() => {
       const inspection = window.earth?.inspect()
       const terrain = inspection?.terrain
@@ -2666,7 +2666,7 @@ async function cloudLayer(name, query) {
       return +(changed / count).toFixed(3)
     `)
   }
-  const orbit = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z${query}`)
+  const orbit = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&cloudQuality=high${query}`)
   await ready(orbit.page)
   await orbit.page.getByRole('button', { name: 'Hide details' }).click()
   await setInstalled(orbit.page, false)
@@ -2722,7 +2722,7 @@ async function cloudLayer(name, query) {
   await orbit.page.close()
 
   // Under the clouds, looking at the horizon: their bases change the sky over a clear one.
-  const under = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&camera=-75,-3,0,400,250,8${query}`)
+  const under = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&camera=-75,-3,0,400,250,8&cloudQuality=high${query}`)
   await ready(under.page)
   await under.page.getByRole('button', { name: 'Hide details' }).click()
   await setCoverage(under.page, 0)
@@ -2733,7 +2733,7 @@ async function cloudLayer(name, query) {
 
   // From a plane above the clouds (about 5.6 km up, 40 km from the point looked at), towards the horizon: their thickness stands them up from the layer, hiding the gaps
   // between them that a flat sheet leaves open.
-  const above = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,40000,250,-8${query}`)
+  const above = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,40000,250,-8&cloudQuality=high${query}`)
   await ready(above.page)
   await above.page.getByRole('button', { name: 'Hide details' }).click()
   const setThickness = thicknessMeters => above.page.evaluate(thicknessMeters => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 0.5, thicknessMeters }), thicknessMeters)
@@ -2748,7 +2748,7 @@ async function cloudLayer(name, query) {
   let shadow = null
   const errors = [...orbit.errors, ...under.errors, ...above.errors]
   if (!query.includes('atmosphere=0')) {
-    const ground = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,1500,0,-60${query}`)
+    const ground = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,1500,0,-60&cloudQuality=high${query}`)
     await ready(ground.page)
     await ground.page.getByRole('button', { name: 'Hide details' }).click()
     const setShadows = (shadows, coverage) => ground.page.evaluate(([shadows, coverage]) => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, shadows, coverage }), [shadows, coverage])

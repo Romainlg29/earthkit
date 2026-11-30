@@ -69,8 +69,10 @@ export function CloudsExample() {
   const [windMetersPerSecond, setWindMetersPerSecond] = useState(20)
   const [mapped, setMapped] = useState(false)
   const [shadows, setShadows] = useState(true)
-  // `?cloudQuality=ultra` opens the volumetric clouds; the quality is read once, so changing it remounts them.
+  // `?cloudQuality=high` (or ultra, low) sets the quality; it is read once, so changing it remounts the clouds.
   const [quality, setQuality] = useState<CloudQuality | 'auto'>(() => (new URLSearchParams(location.search).get('cloudQuality') as CloudQuality | null) ?? 'auto')
+  // 'auto' resolves to ultra on desktops (dropping to high if too slow) and to low on phones.
+  const volumetric = (clouds?.quality ?? quality) === 'ultra'
   const style = useMemo(() => rasterBasemapStyle(), [])
   const coverageUrl = useMemo(() => (mapped ? paintClimateCoverage() : null), [mapped])
 
@@ -107,7 +109,7 @@ export function CloudsExample() {
             <button type="button" aria-pressed={shadows} onClick={() => setShadows(!shadows)}>
               Shadows on the ground
             </button>
-            <button type="button" aria-pressed={quality === 'ultra'} onClick={() => setQuality(quality === 'ultra' ? 'auto' : 'ultra')}>
+            <button type="button" aria-pressed={volumetric} onClick={() => setQuality(volumetric ? 'high' : 'ultra')}>
               Volumetric (ultra)
             </button>
           </div>
