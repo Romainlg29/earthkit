@@ -1,0 +1,13 @@
+## What and why
+
+<!-- What this changes and why. Link the issue it fixes, if any. -->
+
+## How it was checked
+
+<!-- The unit tests and browser checks you ran (only those your change reaches), screenshots for visual changes. -->
+
+## Checklist
+
+- [ ] A changeset (`pnpm changeset`) if a published package's behaviour changes; none for docs, playground or tests only
+- [ ] Skills updated if a public name, default, prop or behaviour changed (`pnpm -r --if-present validate:skills`)
+- [ ] Written by or with a coding agent (say which, and what you reviewed yourself)

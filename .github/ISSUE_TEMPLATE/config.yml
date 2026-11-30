@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://romainlg29.github.io/earthkit/
+    about: Guides, live examples and the API reference.
+  - name: Playground
+    url: https://romainlg29.github.io/earthkit/playground/
+    about: Try the library in the browser, and share a URL that reproduces a bug.
