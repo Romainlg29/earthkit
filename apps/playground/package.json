@@ -22,6 +22,7 @@
     "@earthkit/compare": "workspace:*",
     "@earthkit/terrain-style": "workspace:*",
     "@earthkit/clouds": "workspace:*",
+    "@earthkit/scatter": "workspace:*",
     "@earthkit/water": "workspace:*",
     "@earthkit/weather": "workspace:*",
     "three": "0.187.0"

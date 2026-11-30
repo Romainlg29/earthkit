@@ -35,6 +35,10 @@ const expectations = {
     ['sky and haze render (over 50 % blue pixels)', r.blueSkyShare > 0.5],
     ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],
   ],
+  'light shafts under the clouds': r => [
+    ['the clouds shade the haze over the ground (over 3 % darker with light shafts)', r.withLuminance < r.withoutLuminance * 0.97],
+    ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],
+  ],
   'map with fixtures, height fog': r => [
     ['fog fills the lowlands (over 50 % of the lower third bright and grey)', r.fogShare > 0.5],
     ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],
@@ -160,6 +164,20 @@ const expectations = {
         ]
       : []),
   ]])),
+  ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`scatter, ${name}`, r => [
+    ['procedural by default: the conifers draw with only a geometry and a preset (the forest rules)', r.settings?.spacingMeters === 7 && r.settings?.seed === 1],
+    ['woods placed in the worker on the fixture hills (over 10,000 conifers)', r.near?.conifers?.instances > 10_000 && r.near?.conifers?.placement === 'worker'],
+    ['no boulders on the gentle fixture hills (their slopes are under 12°)', r.near?.rocks?.instances === 0],
+    ['the objects show on the ground (over 3 % of the lower half changes)', r.drawn > 0.03],
+    ['seeded: removed and installed again, the same conifers drawn', r.remounted?.conifers?.instancesDrawn === r.near?.conifers?.instancesDrawn],
+    ['thinned with distance: from 8 km, over dozens of times more ground, no more conifers drawn than up close (under 1.25×)', r.far?.conifers?.instancesDrawn > 0 && r.far?.conifers?.instancesDrawn < r.near?.conifers?.instancesDrawn * 1.25],
+    ['hidden on the flat map (nothing drawn)', r.flat?.conifers?.instancesDrawn === 0 && r.flat?.broadleaves?.instancesDrawn === 0],
+  ]])),
+  'scatter, density map': r => [
+    ['woods placed from the mask, decoded in the browser (over 2,000 conifers on it)', r.located?.woods > 2000 && r.conifers?.placement === 'worker'],
+    ['they stand on its woods squares: under 10 % as many on the open ones (bilinear edges)', r.located?.open < r.located?.woods * 0.1],
+    ['none outside the mask (its outsideWeight is 0; a few on its edge)', r.located?.outside < r.located?.woods * 0.02],
+  ],
   'raster-dem terrain, north pole': r => [['no hole at the pole (no black at the centre)', r.centreBlackShare === 0]],
   'raster-dem terrain, 2d': r => [
     ['view settled on the map', r.view?.mode === '2d' && r.view?.morph === 1],

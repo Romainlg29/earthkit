@@ -51,3 +51,86 @@ export function inverseStandardNormal(coverage: number): number {
   const r = q * q
   return ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) / (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1)
 }
+
+/**
+ * How fast foam left on the water drifts downwind, as a share of the wind speed 10 m up: about 3 %, the drift of
+ * floating matter at the surface (Wu 1983), the wind's shear current and the waves' Stokes drift together. The drawn
+ * waves are linear (their orbits close), so neither is in the simulation; their crests' own motion already is, as the
+ * breaking moves with them.
+ */
+export const WAVE_FOAM_WIND_DRIFT_SHARE = 0.03
+
+/**
+ * How far foam spreads over `WAVE_FOAM_LIFETIME_SECONDS` (the standard deviation along each axis), as a share of its
+ * cascade's tile: the bubbles' turbulent spreading, wider for the larger breakers that the larger cascades draw (8 m
+ * from the 800 m tile's, 2 cm from the 2.1 m tile's).
+ */
+export const WAVE_FOAM_SPREAD_SHARE = 0.01
+
+/**
+ * How long the bubble cloud a breaking crest drives under the surface lasts, seconds: its larger bubbles rise within a
+ * second or two and the haze of the smaller ones thins after a few (Lamarre & Melville 1991, Deane & Stokes 2002).
+ */
+export const WAVE_BUBBLE_LIFETIME_SECONDS = 3
+
+/** How far the bubble cloud spreads over `WAVE_BUBBLE_LIFETIME_SECONDS`, as a share of its cascade's tile (as `WAVE_FOAM_SPREAD_SHARE`). */
+export const WAVE_BUBBLE_SPREAD_SHARE = 0.015
+
+/**
+ * The simulation step the foam takes over `deltaSeconds` of the waves' clock, seconds: none on the first frame or when the
+ * clock jumps back (the foam then is not this sea's), and at most a second (a tab hidden for a minute fades and moves
+ * its foam by a second's worth, not all at once).
+ */
+export function foamStepSeconds(deltaSeconds: number | null): number {
+  if (deltaSeconds === null || !(deltaSeconds >= 0)) return 0
+  return Math.min(deltaSeconds, 1)
+}
+
+/**
+ * The variance the foam should gain over one step along each axis, as the weight `w` of a [w, 1 - 2w, w] kernel (whose
+ * variance is 2w texels²): what spreads foam by `spreadTexels` (standard deviation) over `lifetimeSeconds`. The
+ * resampling's own spread is taken off it per cascade (`foamResampledDiffusionWeight`). At most 1/2, where the kernel
+ * still has no negative weight and, after the bilinear resampling, damps every wavelength: reached for steps of
+ * lifetime / spread² seconds and longer (0.61 s for the foam and 0.20 s for the bubbles at 256 texels).
+ */
+export function foamDiffusionWeight(spreadTexels: number, lifetimeSeconds: number, stepSeconds: number): number {
+  return Math.min((spreadTexels * spreadTexels * stepSeconds) / (2 * lifetimeSeconds), 0.5)
+}
+
+/**
+ * Where a cascade's back-trace lands between texels along one axis, 0 to 1: the drift is the same everywhere in a cascade,
+ * so every texel traces back to the same fraction past a texel, `-offsetTexels` past a whole number.
+ */
+export function foamTraceFraction(offsetTexels: number): number {
+  return -offsetTexels - Math.floor(-offsetTexels)
+}
+
+/**
+ * The blur's weight along one axis once the resampling's own spread is counted: bilinear interpolation at `fraction`
+ * past a texel already spreads the foam by fraction × (1 - fraction) texels² a step, so the blur adds what is left of
+ * `targetWeight`'s 2w. Together they spread it by the target, whatever the frame rate, while the target exceeds half the
+ * resampling's variance; where the resampling alone exceeds it (a target smaller than fraction × (1 - fraction) / 2,
+ * as for the finer cascades' foam at 10 m/s), no blur is added and the foam spreads by the resampling alone, a little
+ * more than the target, by an amount that depends on the frame rate.
+ */
+export function foamResampledDiffusionWeight(targetWeight: number, fraction: number): number {
+  return Math.max(targetWeight - (fraction * (1 - fraction)) / 2, 0)
+}
+
+/** Arithmetic on a value of type T: numbers on the CPU, shader nodes on the GPU. */
+export interface FoamArithmetic<T> {
+  add(value: T, other: T | number): T
+  multiply(value: T, other: T | number): T
+}
+
+/**
+ * The weights of the four texels from one before to two after the traced position's own, along one axis: bilinear
+ * interpolation at `fraction` (0 to 1) past the texel, blurred by the diffusion's [w, 1 - 2w, w] (`foamDiffusionWeight`).
+ * They sum to 1, so the foam keeps its amount, and their mean lies at `fraction`, so it moves by exactly the back-trace.
+ */
+export function foamGatherWeights<T>(fraction: T, weight: T, arithmetic: FoamArithmetic<T>): [T, T, T, T] {
+  const { add, multiply } = arithmetic
+  const rest = add(multiply(fraction, -1), 1)
+  const centre = add(multiply(weight, -2), 1)
+  return [multiply(weight, rest), add(multiply(weight, fraction), multiply(centre, rest)), add(multiply(centre, fraction), multiply(weight, rest)), multiply(weight, fraction)]
+}

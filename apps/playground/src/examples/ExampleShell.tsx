@@ -23,6 +23,8 @@ const date = Number.isNaN(requestedDate.getTime()) ? undefined : requestedDate
 const requestedTimeOfDay = parseTimeOfDay(searchParams.get('time'))
 /** `?timings`: GPU timestamps (where the device has them), for the examples that show per-pass times. */
 export const trackTimestamp = searchParams.has('timings')
+/** `?shafts`: the sun shadows (clouds) shadow the haze too, for light shafts. */
+const lightShafts = searchParams.has('shafts')
 
 function initialDate(view: CameraView): Date {
   const startView = cameraFromParams(view)
@@ -111,7 +113,7 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
           <InitialView view={camera} onEarth={handleEarth} />
           <Terrain exaggeration={exaggeration} createMaterial={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>
           {children}
-          {atmosphere ? <Atmosphere key={atmosphereKey} exposure={atmosphereExposure} parameters={atmosphereParameters} /> : <PlainLights />}
+          {atmosphere ? <Atmosphere key={atmosphereKey} exposure={atmosphereExposure} parameters={atmosphereParameters} lightShafts={lightShafts} /> : <PlainLights />}
           <EarthControls {...controls} />
           <MapControls viewSwitch={viewSwitch} />
         </Earth>

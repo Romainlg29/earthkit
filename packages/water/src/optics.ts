@@ -147,3 +147,20 @@ export function whitecapCoverage(windSpeedMetersPerSecond: number): number {
   if (windSpeedMetersPerSecond < 3) return 0
   return Math.min(3.84e-6 * windSpeedMetersPerSecond ** 3.41, 1)
 }
+
+/**
+ * How deep the bubble cloud a breaking crest drives under lies, metres: most of its air within a metre, the plume of a
+ * whitecap about as deep as the breaker's height (Lamarre & Melville 1991).
+ */
+export const WATER_BUBBLE_CLOUD_DEPTH_METERS = 0.5
+/** The albedo of a dense bubble cloud itself: bubbles scatter every band alike, white, as foam does (`FOAM_ALBEDO` on top). */
+export const WATER_BUBBLE_CLOUD_ALBEDO = 0.3
+
+/**
+ * The colour a bubble cloud `depthMeters` under the surface sends back up, as a diffuse albedo in linear RGB: its white
+ * light dimmed by the water on the way down and back, `exp(-2 K d)` per band, so the red fades first and a breaking crest
+ * glows turquoise under its foam.
+ */
+export function bubbleCloudAlbedo(diffuseAttenuationPerMeter: readonly [number, number, number], depthMeters = WATER_BUBBLE_CLOUD_DEPTH_METERS): [number, number, number] {
+  return diffuseAttenuationPerMeter.map(attenuation => WATER_BUBBLE_CLOUD_ALBEDO * Math.exp(-2 * attenuation * depthMeters)) as [number, number, number]
+}
