@@ -1,4 +1,4 @@
-import { Color, DoubleSide, Frustum, Group, Matrix4, PerspectiveCamera, Vector2, Vector3 } from 'three'
+import { Color, DoubleSide, Frustum, Group, Matrix4, OrthographicCamera, PerspectiveCamera, RenderTarget, Vector2, Vector3 } from 'three'
 import { vec3 } from 'three/tsl'
 import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
@@ -424,10 +424,11 @@ describe('WaveDepthCache', () => {
     mesh.update(true, source)
     expect(bathymetry.terrain.renderTiles).toHaveBeenCalledTimes(1)
     expect(mesh.ground.bathymetryValid.value).toBe(1)
-    // Drawn at the cache's size, cleared to nothing known with elevation 0, so it filters weighted by what was drawn.
-    expect(mesh.ground.bathymetryTarget.width).toBe(mesh.ground.texels)
+    // Drawn at the cache's size into the terrain's target (copied out in between), cleared to nothing known with elevation
+    // 0, so it filters weighted by what was drawn.
+    expect((mesh.ground.seafloor.image as { width: number }).width).toBe(mesh.ground.texels)
     const call = bathymetry.terrain.renderTiles.mock.lastCall as unknown as [unknown, unknown, unknown, unknown, Color, number]
-    expect(call[2]).toBe(mesh.ground.bathymetryTarget)
+    expect(call[2]).toBe(mesh.ground.target)
     expect(call[4].getHex()).toBe(0)
     expect(call[5]).toBe(0)
     bathymetry.terrain.visibleTilesVersion++
@@ -443,6 +444,113 @@ describe('WaveDepthCache', () => {
     mesh.update(true, { renderer, terrain: terrain as never, earth })
     expect(mesh.ground.bathymetryValid.value).toBe(0)
     now.mockRestore()
+  })
+
+  describe('scrolling', () => {
+    // 768 texels across 12 288 m: 16 m a texel.
+    const halfSizeMeters = 6144
+    const texelMeters = 16
+
+    /** A cache over a terrain that records each draw: the strip's size in the target and what its camera covers. */
+    function scrollingCache(bathymetry = false) {
+      const renderer = webgpu()
+      const surface = laidSurface(30, renderer)
+      const ground = new WaveMesh(surface, shade).ground
+      const draws: { width: number; height: number; widthMeters: number; heightMeters: number; east: number; north: number }[] = []
+      const record = (_renderer: unknown, camera: OrthographicCamera, target: RenderTarget) => {
+        // The camera's place on the plane: its world matrix over the plane's frame (the earth's is the identity here).
+        const local = new Matrix4().copy(surface.planeFrame).invert().multiply(camera.matrixWorld)
+        const position = new Vector3().setFromMatrixPosition(local)
+        draws.push({ width: target.viewport.z, height: target.viewport.w, widthMeters: camera.right - camera.left, heightMeters: camera.top - camera.bottom, east: position.x, north: position.y })
+        return true
+      }
+      const terrain = { visibleTilesVersion: 0, exaggeration: 1, renderTiles: vi.fn(record) }
+      const seafloor = bathymetry ? { terrain: { visibleTilesVersion: 0, exaggeration: 1, renderTiles: vi.fn(() => true) }, seaLevelMeters: 0 } : null
+      const earth = new Group()
+      const update = (east: number, north: number) => ground.update(renderer, terrain as never, earth, new Vector2(east, north), halfSizeMeters, seafloor as never)
+      return { renderer, surface, ground, terrain, seafloor, draws, update }
+    }
+    const area = (draws: { width: number; height: number }[]) => draws.reduce((sum, draw) => sum + draw.width * draw.height, 0)
+
+    it('draws only the strips a move uncovers, each from a camera over it alone', () => {
+      const { renderer, ground, draws, update } = scrollingCache()
+      update(0, 0)
+      expect(draws).toHaveLength(1)
+      expect(area(draws)).toBe(768 * 768)
+      draws.length = 0
+      // Two of the outer ring's cells east (16 texels): a column strip along the east edge.
+      update(16 * texelMeters, 0)
+      expect(draws).toEqual([{ width: 16, height: 768, widthMeters: 16 * texelMeters, heightMeters: 768 * texelMeters, east: halfSizeMeters + 8 * texelMeters, north: 0 }])
+      // Copied out, then the shore pass over the whole square.
+      const copy = vi.mocked(renderer.compute).mock.calls.at(-2)![0] as unknown as { count: number }
+      expect(copy.count).toBe(16 * 768)
+      expect((vi.mocked(renderer.compute).mock.lastCall![0] as unknown[]).length).toBe(22)
+      draws.length = 0
+      // South-west by 32 and 16 texels: an L, the columns along the west edge and the rows along the south edge between.
+      update(-16 * texelMeters, -16 * texelMeters)
+      expect(draws.map(({ width, height }) => [width, height])).toEqual([
+        [32, 768],
+        [768 - 32, 16],
+      ])
+      // The square now spans -6400 to 5888 m east, -6400 to 5888 m north; it spanned -5888 to 6400 m east, -6144 to 6144 m north.
+      expect(draws[0]!.east).toBeCloseTo(-6400 + 16 * texelMeters, 6)
+      expect(draws[1]!.east).toBeCloseTo((-5888 + 5888) / 2, 6)
+      expect(draws[1]!.north).toBeCloseTo(-6400 + 8 * texelMeters, 6)
+      expect(area(draws)).toBe(32 * 768 + 736 * 16)
+      expect(ground.valid.value).toBe(1)
+    })
+
+    it('draws the whole square for a move longer than it, a plane laid again, or tiles changed', () => {
+      const { surface, terrain, seafloor, draws, update } = scrollingCache(true)
+      const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+      update(0, 0)
+      draws.length = 0
+      update(768 * texelMeters, 0)
+      expect(area(draws)).toBe(768 * 768)
+      draws.length = 0
+      update(768 * texelMeters, 16 * texelMeters)
+      expect(area(draws)).toBe(768 * 16)
+      // The bathymetry draws the same strips, after the terrain's.
+      expect(seafloor!.terrain.renderTiles).toHaveBeenCalledTimes(3)
+      draws.length = 0
+      surface.anchorVersion++
+      update(768 * texelMeters, 32 * texelMeters)
+      expect(area(draws)).toBe(768 * 768)
+      draws.length = 0
+      // Tiles changed and the interval passed: whole, even with a move.
+      terrain.visibleTilesVersion++
+      now.mockReturnValue(3000)
+      update(768 * texelMeters, 48 * texelMeters)
+      expect(area(draws)).toBe(768 * 768)
+      // Nothing changed: nothing drawn.
+      draws.length = 0
+      update(768 * texelMeters, 48 * texelMeters)
+      expect(draws).toHaveLength(0)
+      now.mockRestore()
+    })
+
+    it('keeps each point of the plane in the same texel as it scrolls, its edges on whole texels', () => {
+      const { ground, update } = scrollingCache()
+      // Off the texel grid: laid on it.
+      update(5, -3)
+      expect(ground.centre.value.x).toBe(0)
+      expect(ground.centre.value.y).toBe(0)
+      const point = new Vector2(1234.5, -2345.25)
+      const before = new Vector2()
+      const after = new Vector2()
+      expect(ground.texelOf(point, before)).toBe(true)
+      // The texel is the point's on the plane, modulo the square: whichever way the square scrolls.
+      expect(before.x).toBe(((Math.floor(point.x / texelMeters) % 768) + 768) % 768)
+      expect(before.y).toBe(((Math.floor(point.y / texelMeters) % 768) + 768) % 768)
+      update(48 * texelMeters, -80 * texelMeters)
+      expect(ground.texelOf(point, after)).toBe(true)
+      expect(after).toEqual(before)
+      // The square's corner moved with it, in the wrapping textures too.
+      expect(ground.originColumn.value).toBe((48 - 384 + 768) % 768)
+      expect(ground.originRow.value).toBe(-80 - 384 + 768)
+      // Out of the square: unknown.
+      expect(ground.texelOf(new Vector2(-halfSizeMeters - 1, 0), after)).toBe(false)
+    })
   })
 
   it('sizes the mesh by the camera height over the ground drawn under it, a lake below sea level included', () => {
