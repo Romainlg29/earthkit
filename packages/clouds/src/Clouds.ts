@@ -346,6 +346,8 @@ export class Clouds implements EarthPlugin {
   protected readonly volumeExtinction = uniform(1)
   /** Frames still to draw so that the clouds rebuilt from the frames before converge (at a resolution scale under 1). */
   protected settleFrames = 0
+  /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
+  protected drawingSettleFrame = false
 
   constructor({ name = 'clouds', quality = 'auto', ...settings }: CloudOptions = {}) {
     if (typeof name !== 'string' || name.length === 0) throw new Error('Clouds: give it a non-empty `name`, or leave it out for "clouds".')
@@ -502,6 +504,7 @@ export class Clouds implements EarthPlugin {
       }
       const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
       const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
+      this.drawingSettleFrame = settling
       if (this.settleFrames > 0) this.settleFrames--
       return showing && (windMetersPerSecond !== 0 || settling)
     })
@@ -551,8 +554,9 @@ export class Clouds implements EarthPlugin {
       if (render !== undefined && render === lastRender) return
       lastRender = render ?? null
       camera.updateMatrixWorld()
-      // While the view changes, and a few frames after, the clouds rebuilt from the frames before are still converging.
-      if (!lastMatrixWorld.equals(camera.matrixWorld)) {
+      // While the view changes, and a few frames after, the clouds rebuilt from the frames before are still converging. So
+      // after any frame drawn for something else (the terrain in front of them changes as tiles load).
+      if (!lastMatrixWorld.equals(camera.matrixWorld) || !this.drawingSettleFrame) {
         lastMatrixWorld.copy(camera.matrixWorld)
         this.settleFrames = SETTLE_FRAMES
       }
@@ -607,8 +611,12 @@ export class Clouds implements EarthPlugin {
       const result = vec4(0).toVar()
 
       If(visibility.greaterThan(0).and(this.coverage.greaterThan(0)), () => {
-        const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
-        const sceneKilometers = select(isBackgroundDepth(depth), float(1e9), viewZ.div(viewDirection.z).div(1000)).toConst()
+        // At a lower resolution, the scene's depth is read where this pixel's ray goes: as given, it would be read by the
+        // low-resolution pixel's coordinates, from the wrong place in the full-resolution depth.
+        const depthTexture = depth as unknown as Partial<TextureNode>
+        const sceneDepth = (temporal && typeof depthTexture.sample === 'function' ? depthTexture.sample(rayCoordinates).x : depth).toConst() as unknown as Node<'float'>
+        const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(sceneDepth, near, far) : perspectiveDepthToViewZ(sceneDepth, near, far)
+        const sceneKilometers = select(isBackgroundDepth(sceneDepth), float(1e9), viewZ.div(viewDirection.z).div(1000)).toConst()
         // A pixel's width at one kilometre, kilometres.
         const pixelPerKilometer = float(2).div(focal.mul(screenSize.y)).toConst()
         // What the sheet or the steps through the thickness find: the cloud's point, its optical depth upwards and along
@@ -1223,8 +1231,11 @@ function setInverseRadii(target: Vector3, altitudeKilometers: number, power: num
   target.set(1 / equatorial ** power, 1 / equatorial ** power, 1 / polar ** power)
 }
 
-/** Frames drawn after the view or the settings change, for the clouds rebuilt from the frames before to converge. */
-const SETTLE_FRAMES = 16
+/**
+ * Frames drawn after the view, the settings or the scene change, for the clouds rebuilt from the frames before to
+ * converge: what the history still holds of the old view fades by `CLOUD_HISTORY_WEIGHT` each frame, under 3 % after these.
+ */
+const SETTLE_FRAMES = 32
 
 /** How much of a cloud's dome is lit as its top, by its density there: over 1 / this, all of it. */
 const DOME_TOP_LIGHT_GAIN = 1.5

@@ -178,7 +178,7 @@ finer than a few pixels are skipped either way, so the layer costs least from fa
 At `'high'` and `'ultra'` the clouds are drawn at half the screen's width and height (a quarter of the pixels, its
 `resolutionScale`) and rebuilt at full resolution from the frames before: each frame offsets the rays and the steps a
 little, and each pixel blends in what it showed the frame before, moved with the camera. While the view or the settings
-change, the earth draws about 16 more frames for the clouds to settle, then stops. A fast turn can leave a soft edge on
+change (or tiles load in front of them), the earth draws about 32 more frames for the clouds to settle, then stops. A fast turn can leave a soft edge on
 a cloud for a few frames; `'low'` draws every pixel every frame.
 
 `'ultra'` is opt-in, for desktops with a strong GPU (`'auto'` never picks it): within `CLOUD_VOLUME_RANGE_METERS`
