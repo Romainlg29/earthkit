@@ -27,11 +27,11 @@ tiles loaded, visible and downloading, and the memory used.
 
 ## Imagery: composed on the GPU
 
-Each terrain tile gets its imagery as one texture. For every tile, the covering source tiles are drawn into a
-256 × 256 render target on the GPU, one quad each, by the `ImageryCompositor`. Images are decoded off the main thread
+Each terrain tile gets one texture per imagery layer. For every tile and layer, the covering source tiles are drawn
+into a 256 × 256 render target on the GPU, one quad each, by the `ImageryCompositor`. Images are decoded off the main thread
 with `createImageBitmap`. The compositions run within a time budget per frame (2 ms by default,
-`imageryCompositionBudgetMilliseconds`), nearest tiles first, so a burst of new tiles never stalls a frame. Several
-`<Imagery>` layers stack in order on the same texture.
+`imageryCompositionBudgetMilliseconds`): the tiles the terrain is waiting for first, preloads last, so a burst of new
+tiles never stalls a frame. The terrain's shader blends the `<Imagery>` layers in order, up to 10 per tile.
 
 ## Map styles: a worker and the same compositor
 
@@ -41,7 +41,7 @@ and circles, and lays out the labels. It hands back typed arrays, transferred ra
 never rasterises a tile: it draws the worker's buffers straight into each terrain tile's texture, at that tile's
 resolution, through the same compositor and budget as raster imagery.
 
-Labels and icons face the viewer by default and collide across the whole screen. 3D buildings (`fill-extrusion`) are
+Point labels and icons face the viewer by default and collide across the whole screen. 3D buildings (`fill-extrusion`) are
 real meshes standing on the terrain.
 
 ## Atmosphere: precomputed, budgeted, cached
@@ -49,7 +49,7 @@ real meshes standing on the terrain.
 `<Atmosphere>` is Eric Bruneton's 2017 precomputed atmospheric scattering, ported to TSL. It needs a set of lookup
 textures, generated on the device from `AtmosphereParameters` in SI units. The generation runs in batches timed on the
 GPU, about 4 ms per frame (`generationBudgetMillisecondsPerFrame`), so it does not cause long frames. Until it finishes
-the scene renders with plain sunlight and no sky. The textures are then stored in IndexedDB, keyed by the parameters,
+the scene renders with plain sunlight, a flat fallback skylight and no sky. The textures are then stored in IndexedDB, keyed by the parameters,
 so later visits load them instead of generating them. `AtmosphereParameters.create({ multipleScattering: 'approximated' })`
 generates about six times faster on a first visit.
 
@@ -75,10 +75,10 @@ The output runs through `EarthRenderPipeline` in three stages:
 
 1. `scene` is the scene's colour and depth.
 2. `radiance` is linear HDR, after the sky and aerial perspective.
-3. `display` comes after tone mapping, with FXAA last.
+3. `display` comes after tone mapping, with FXAA last while an atmosphere is composited.
 
 A plugin's render pass picks its stage. The clouds, for example, are a `radiance` pass. The pipeline is rebuilt only
-when passes or the atmosphere change, never per frame.
+when the passes, the atmosphere or the antialiasing change, never per frame.
 
 ## WebGPU first
 

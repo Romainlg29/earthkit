@@ -25,6 +25,23 @@ export const docsLlms = llms(source, {
   renderPage: async page => `# ${page.data.title} (${absoluteUrl(page)})\n\n${await page.data.getText('processed')}`,
 })
 
+/** Moves a page's headings two levels down, outside code fences, where `#` is a comment. */
+const demoteHeadings = (markdown: string) => {
+  let inFence = false
+  return markdown
+    .split('\n')
+    .map(line => {
+      if (/^\s*```/.test(line)) inFence = !inFence
+      return inFence ? line : line.replace(/^(#{1,4}) /, '##$1 ')
+    })
+    .join('\n')
+}
+
+/** The same pages two levels down, under the package headings of `llms-full.txt`. */
+const nestedLlms = llms(source, {
+  renderPage: async page => `### ${page.data.title} (${absoluteUrl(page)})\n\n${demoteHeadings(await page.data.getText('processed'))}`,
+})
+
 /** The docs' sections (globe, draw, …) in sidebar order, each with its pages in sidebar order. */
 const sections = () =>
   source.getPageTree().children.flatMap(node => {
@@ -75,7 +92,7 @@ export const llmsFull = async () => {
   const parts = [...intro]
   for (const section of sections()) {
     parts.push(`## ${section.title}`, '')
-    for (const page of section.pages.filter(page => !isReference(page))) parts.push(await docsLlms.page(page), '')
+    for (const page of section.pages.filter(page => !isReference(page))) parts.push(await nestedLlms.page(page), '')
   }
   return parts.join('\n')
 }
