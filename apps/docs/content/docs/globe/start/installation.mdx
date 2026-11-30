@@ -1,0 +1,51 @@
+---
+title: Installation
+description: 'The packages, and the three.js and React Three Fiber versions they are built against.'
+---
+
+## React Three Fiber
+
+```sh
+pnpm add @earthkit/globe three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react@19.3.1 react-dom@19.3.1
+pnpm add -D @types/three@0.187.0
+```
+
+## Vanilla three.js
+
+```sh
+pnpm add @earthkit/globe three@0.187.0
+pnpm add -D @types/three@0.187.0
+```
+
+<Callout type="warn" title="One three.js, pinned">
+  The engine overrides a few private three.js internals, so it needs three r187 exactly (`>=0.187.0 <0.188.0`) and
+  React Three Fiber v10. Two copies of three in one bundle break `instanceof` checks and node materials without an
+  error: check with `pnpm why three`.
+</Callout>
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/globe` | The vanilla classes (`Earth`, `Terrain`, `Imagery`, `Atmosphere`, `EarthControls`, the sources) and helpers such as `setCameraView` and `toCartesian`. |
+| `@earthkit/globe/react` | The React components and hooks of the same names (`<Earth>`, `useEarthCamera`). |
+
+`<Earth>` imported from the root entry is a three.js `Group` class, not a component: take components from
+`@earthkit/globe/react`.
+
+## Workers
+
+Terrain meshes and vector tiles are built in module workers, started with
+`new Worker(new URL('…', import.meta.url), { type: 'module' })`. Vite, webpack 5, Next.js and Rollup follow that
+pattern with no setup. Sources that build in a worker take a `createWorker` option for a bundler that does not.
+
+## Browser support
+
+WebGPU in Chrome, Edge and recent Safari, WebGL 2 everywhere else. `prefersWebGLBackend()` picks WebGL 2 in
+Safari and on iOS, where WebGPU still costs far more CPU per frame; pass it to the renderer's `forceWebGL`.
+
+## Agent skills
+
+The npm package ships [Agent Skills](https://github.com/TanStack/intent) under `skills/`, one per task (getting
+started, terrain and imagery sources, camera and events, markers, labels…). Coding agents that read
+`node_modules/@earthkit/globe/skills` get the same guidance as these pages.

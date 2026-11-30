@@ -1,0 +1,36 @@
+import { createMDX } from 'fumadocs-mdx/next'
+import type { NextConfig } from 'next'
+import { fileURLToPath } from 'node:url'
+
+// GitHub Pages serves a project site under /<repository>/, and the workflow says which. Locally it is the root.
+const basePath = (process.env.BASE_PATH ?? '/').replace(/\/$/, '')
+
+/** A package's source, so the live examples always run the code in the tree, not a build. */
+const library = (path: string) => fileURLToPath(new URL(`../../packages/${path}`, import.meta.url))
+
+const config: NextConfig = {
+  output: 'export',
+  basePath,
+  // Every page is a folder with an index.html, which any static host serves
+  trailingSlash: true,
+  images: { unoptimized: true },
+  // A second mount would create a second WebGPU device for every example
+  reactStrictMode: false,
+  env: {
+    NEXT_PUBLIC_BASE_PATH: basePath,
+    NEXT_PUBLIC_REPOSITORY_URL: process.env.REPOSITORY_URL ?? 'https://github.com/Romainlg29/react-three-earth',
+  },
+  // webpack, not Turbopack: the libraries' source imports './Earth.js' for './Earth.ts', which only webpack's
+  // extensionAlias maps (Turbopack has no equivalent yet)
+  webpack: webpackConfig => {
+    webpackConfig.resolve.extensionAlias = { '.js': ['.ts', '.tsx', '.js'] }
+    webpackConfig.resolve.alias = {
+      ...webpackConfig.resolve.alias,
+      '@earthkit/globe/react$': library('react-three-earth/src/react/index.tsx'),
+      '@earthkit/globe$': library('react-three-earth/src/index.ts'),
+    }
+    return webpackConfig
+  },
+}
+
+export default createMDX()(config)

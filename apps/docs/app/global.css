@@ -1,0 +1,104 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+
+@theme {
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, monospace;
+}
+
+/* Rayleigh blue, for links, the active page and buttons */
+:root {
+  --color-fd-primary: oklch(0.55 0.15 245);
+  --color-fd-primary-foreground: oklch(0.99 0 0);
+  --color-fd-ring: oklch(0.55 0.15 245);
+}
+
+.dark {
+  --color-fd-primary: oklch(0.76 0.12 235);
+  --color-fd-primary-foreground: oklch(0.17 0.03 250);
+  --color-fd-ring: oklch(0.76 0.12 235);
+  --color-fd-background: oklch(0.15 0.008 255);
+  --color-fd-card: oklch(0.18 0.01 255);
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+/* The live examples: a sized box the example's canvas fills */
+
+.example {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  overflow: hidden;
+  background: #04060b;
+}
+
+@media (max-width: 640px) {
+  .example {
+    aspect-ratio: 4 / 5;
+  }
+}
+
+.example canvas {
+  display: block;
+  touch-action: none;
+}
+
+.example-fallback {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: #aab2c0;
+  font-size: 0.9rem;
+}
+
+/* The credits the examples draw with <AttributionControl className="example-credits"> */
+.example-credits {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  max-width: 100%;
+  padding: 0.15rem 0.45rem;
+  background: rgb(10 13 20 / 0.65);
+  color: #c9d1dc;
+  font: 11px var(--font-sans);
+}
+
+.example-credits a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* A panel of controls over an example's canvas */
+.example-panel {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  max-width: calc(100% - 1.2rem);
+  padding: 0.4rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  background: rgb(10 13 20 / 0.7);
+  backdrop-filter: blur(8px);
+  color: #e6e9ef;
+  font: 12px var(--font-sans);
+}
+
+.example-panel button {
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.3rem;
+  background: rgb(255 255 255 / 0.08);
+  cursor: pointer;
+}
+
+.example-panel button:hover,
+.example-panel button[aria-pressed='true'] {
+  background: oklch(0.76 0.12 235);
+  color: #0b111c;
+}

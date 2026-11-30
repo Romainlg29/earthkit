@@ -113,7 +113,7 @@ async function importWithTimeout(href: string): Promise<Record<string, unknown>>
     timer = setTimeout(() => reject(new Error(`it took over ${WORKER_MODULE_TIMEOUT_MILLISECONDS / 1000} s; check the URL and that the server answers. Registering the type again retries.`)), WORKER_MODULE_TIMEOUT_MILLISECONDS)
   })
   try {
-    return (await Promise.race([import(/* @vite-ignore */ href), timeout])) as Record<string, unknown>
+    return (await Promise.race([import(/* @vite-ignore */ /* webpackIgnore: true */ href), timeout])) as Record<string, unknown>
   } finally {
     clearTimeout(timer)
   }
