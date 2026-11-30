@@ -10,6 +10,7 @@ import { useTerrainStyle } from '@earthkit/terrain-style/react'
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 import { cities } from './cities'
+import { ActionButton, ActionButtons, ControlStatus, SegmentedControl, SelectControl, SliderControl, SwitchControl } from './controls'
 import { useFixtures } from './data'
 import { DrawToolbar } from './DrawExample'
 import { ExampleShell } from './ExampleShell'
@@ -335,82 +336,58 @@ export function ShowcaseExample() {
       }
       panel={
         <div className="showcase-panel">
-          <div className="example-buttons">
-            {PLACES.map(place => (
-              <button key={place.name} type="button" onClick={() => flyToPlace(earth, place)}>
-                {place.name}
-              </button>
-            ))}
-          </div>
+          <SelectControl
+            label="Place"
+            value=""
+            placeholder="Fly to a place"
+            options={PLACES.map(place => ({ value: place.name, label: place.name }))}
+            onValueChange={name => flyToPlace(earth, PLACES.find(place => place.name === name)!)}
+          />
 
           <Section title="Search">
             <SearchBox geocoder={geocoder} />
           </Section>
 
           <Section title="Basemap and terrain" open>
-            <div className="example-buttons">
-              <button type="button" aria-pressed={basemap === 'streets'} onClick={() => setBasemap('streets')}>
-                Streets
-              </button>
-              <button type="button" aria-pressed={basemap === 'satellite'} onClick={() => setBasemap('satellite')}>
-                Satellite
-              </button>
-              <button type="button" aria-pressed={basemap === 'stylised'} onClick={() => setBasemap('stylised')}>
-                Stylised terrain
-              </button>
-            </div>
+            <SegmentedControl
+              label="Basemap"
+              value={basemap}
+              options={[
+                { value: 'streets', label: 'Streets' },
+                { value: 'satellite', label: 'Satellite' },
+                { value: 'stylised', label: 'Stylised', name: 'Stylised terrain' },
+              ]}
+              onValueChange={setBasemap}
+            />
             {basemap === 'stylised' ? (
-              <div className="example-buttons" aria-label="Terrain style presets">
-                {(Object.keys(TERRAIN_STYLE_PRESETS) as TerrainStylePreset[]).map(name => (
-                  <button key={name} type="button" aria-pressed={name === preset} onClick={() => setPreset(name)}>
-                    {name}
-                  </button>
-                ))}
-              </div>
+              <SelectControl label="Terrain style" value={preset} options={(Object.keys(TERRAIN_STYLE_PRESETS) as TerrainStylePreset[]).map(name => ({ value: name, label: name }))} onValueChange={setPreset} />
             ) : null}
-            <label className="example-field">
-              Exaggeration
-              <input type="range" min={1} max={3} step={0.1} value={exaggeration} onChange={event => setExaggeration(Number(event.target.value))} />
-              <output>{exaggeration.toFixed(1)}×</output>
-            </label>
+            <SliderControl label="Exaggeration" value={exaggeration} min={1} max={3} step={0.1} onValueChange={setExaggeration} format={value => `${value.toFixed(1)}×`} />
           </Section>
 
           <Section title="Layers">
-            <div className="showcase-checks">
-              {DATA_LAYERS.map(({ key, label }) => (
-                <label key={key}>
-                  <input type="checkbox" checked={layers[key]} disabled={basemap !== 'streets' && key === 'buildings'} onChange={() => toggleLayer(key)} />
-                  {label}
-                </label>
-              ))}
-            </div>
+            {DATA_LAYERS.map(({ key, label }) => (
+              <SwitchControl key={key} label={label} checked={layers[key]} disabled={basemap !== 'streets' && key === 'buildings'} onCheckedChange={() => toggleLayer(key)} />
+            ))}
           </Section>
 
           <Section title="Tools" open>
-            <div className="example-buttons" role="toolbar" aria-label="Tools">
-              {TOOLS.map(entry => (
-                <button key={entry.tool} type="button" aria-pressed={tool === entry.tool} onClick={() => chooseTool(entry.tool)}>
-                  {entry.label}
-                </button>
-              ))}
-            </div>
-            {tool === 'explore' ? <p className="example-status">Tap a summit, a cluster, a pin or a file’s feature. Hover highlights with a mouse.</p> : null}
+            <SegmentedControl label="Tool" value={tool} options={TOOLS.map(entry => ({ value: entry.tool, label: entry.label }))} onValueChange={chooseTool} />
+            {tool === 'explore' ? <ControlStatus>Tap a summit, a cluster, a pin or a file’s feature. Hover highlights with a mouse.</ControlStatus> : null}
             {tool === 'draw' && editingFileId !== null ? (
               <>
-                <p className="example-status" data-testid="showcase-editing">
+                <p className="example-status mt-3 text-[12.5px] text-muted-foreground" data-testid="showcase-editing">
                   Editing {geoJsonFiles.shown.find(file => file.id === editingFileId)?.name ?? 'a file'} in place: tap a feature to select it, drag to move it, tap it again for its vertices.
                 </p>
-                <div className="example-buttons">
-                  <button type="button" onClick={stopEditingFile}>
-                    Done editing
-                  </button>
-                </div>
+                <ActionButtons>
+                  <ActionButton onClick={stopEditingFile}>Done editing</ActionButton>
+                </ActionButtons>
                 <DrawToolbar draw={fileDraw} />
               </>
             ) : null}
             {tool === 'draw' && editingFileId === null ? <DrawToolbar draw={draw} /> : null}
             {tool === 'measure' ? <MeasurePanel measure={measure} unitSystem={unitSystem} setUnitSystem={setUnitSystem} /> : null}
-            {tool === 'compare' ? <p className="example-status">Drag the slider: {basemap === 'satellite' ? 'streets' : 'satellite'} on the right, your basemap and data on the left.</p> : null}
+            {tool === 'compare' ? <ControlStatus>Drag the slider: {basemap === 'satellite' ? 'streets' : 'satellite'} on the right, your basemap and data on the left.</ControlStatus> : null}
           </Section>
 
           <Section title={`Your GeoJSON${geoJsonFiles.shown.length > 0 ? ` (${geoJsonFiles.shown.length})` : ''}`} open>

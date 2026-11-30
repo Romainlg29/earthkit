@@ -3,6 +3,7 @@ import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
 import { vectorSchema } from './data'
+import { ActionButton, ActionButtons, SelectControl } from './controls'
 import { ExampleShell } from './ExampleShell'
 import { flyToPlace, placesFor, type Place } from './places'
 
@@ -92,18 +93,21 @@ export function WorldLabelsExample() {
       onEarth={setEarth}
       panel={
         <>
-          <div className="example-buttons">
-            {CITIES.map(place => (
-              <button key={place.name} type="button" aria-pressed={place === city} onClick={() => (setCity(place), flyToPlace(earth, place))}>
-                {place.name}
-              </button>
-            ))}
-          </div>
-          <div className="example-buttons">
-            <button type="button" aria-pressed={vertical} onClick={() => setVertical(value => !value)}>
+          <SelectControl
+            label="City"
+            value={city.name}
+            options={CITIES.map(place => ({ value: place.name, label: place.name }))}
+            onValueChange={name => {
+              const place = CITIES.find(candidate => candidate.name === name)!
+              setCity(place)
+              flyToPlace(earth, place)
+            }}
+          />
+          <ActionButtons label="Writing direction">
+            <ActionButton pressed={vertical} onClick={() => setVertical(value => !value)}>
               Vertical Japanese and Chinese
-            </button>
-          </div>
+            </ActionButton>
+          </ActionButtons>
         </>
       }
     >

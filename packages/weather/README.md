@@ -1,6 +1,6 @@
 # @earthkit/weather
 
-One weather setting for [`@earthkit/globe`](https://github.com/Romainlg29/react-three-earth): a cloud cover, a wind and a
+One weather setting for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): a cloud cover, a wind and a
 haze, from a preset (`clear`, `fair`, `hazy`, `overcast`, `storm`), turned into the settings of each part so that they
 agree:
 

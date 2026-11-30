@@ -1,6 +1,6 @@
 # @earthkit/measure
 
-Headless measuring for [`@earthkit/globe`](https://github.com/Romainlg29/react-three-earth): distances along paths,
+Headless measuring for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): distances along paths,
 areas inside polygons and the terrain's elevation profile along a line, on the globe and the flat map. Lengths and
 areas are geodesic on the WGS84 ellipsoid. It is a plugin built on [`@earthkit/draw`](../draw) and the library's
 public API, and it ships no UI: your app shows the figures and draws the toolbar.

@@ -3,6 +3,7 @@ import { GeoJsonSource, Imagery, MapStyleSource, Popup, StyleLayer, useEarthEven
 import { useMemo, useRef, useState, type RefObject } from 'react'
 
 import { rasterBasemapStyle } from './data'
+import { ActionButton, ActionButtons } from './controls'
 import { ExampleShell } from './ExampleShell'
 import { peaks, type PeakProperties } from './peaks'
 
@@ -54,14 +55,14 @@ export function PeaksExample() {
       camera={{ longitudeDegrees: 60, latitudeDegrees: 25, heightMeters: 0, distanceMeters: 16_000_000, headingDegrees: 0, pitchDegrees: -90 }}
       onEarth={setEarth}
       panel={
-        <div className="example-buttons">
-          <button type="button" onClick={() => void earth?.camera.flyTo({ longitudeDegrees: 86.93, latitudeDegrees: 27.99, zoom: 9, pitchDegrees: -40, headingDegrees: 20 })}>
+        <ActionButtons>
+          <ActionButton onClick={() => void earth?.camera.flyTo({ longitudeDegrees: 86.93, latitudeDegrees: 27.99, zoom: 9, pitchDegrees: -40, headingDegrees: 20 })}>
             Fly to Everest
-          </button>
-          <button type="button" onClick={() => void earth?.camera.flyTo({ longitudeDegrees: 60, latitudeDegrees: 25, distanceMeters: 16_000_000, pitchDegrees: -90, headingDegrees: 0 })}>
+          </ActionButton>
+          <ActionButton onClick={() => void earth?.camera.flyTo({ longitudeDegrees: 60, latitudeDegrees: 25, distanceMeters: 16_000_000, pitchDegrees: -90, headingDegrees: 0 })}>
             Whole world
-          </button>
-        </div>
+          </ActionButton>
+        </ActionButtons>
       }
     >
       <Imagery>

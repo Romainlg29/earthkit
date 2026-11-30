@@ -11,9 +11,9 @@ metadata:
   library: '@earthkit/globe'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/camera.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Earth.ts'
-  - 'Romainlg29/react-three-earth:apps/playground/src/PrecisionTest.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/camera.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
+  - 'Romainlg29/earthkit:apps/playground/src/PrecisionTest.tsx'
 ---
 
 # Coordinates and units

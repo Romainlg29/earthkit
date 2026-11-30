@@ -1,6 +1,6 @@
 # @earthkit/clouds
 
-Clouds for [`@earthkit/globe`](https://github.com/Romainlg29/react-three-earth), as a plugin. A cloud layer over the
+Clouds for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), as a plugin. A cloud layer over the
 whole globe that needs no data:
 
 - the coverage comes from seeded fractal noise, a weather noise (cloudy here, clear there) and a cloud noise shaping

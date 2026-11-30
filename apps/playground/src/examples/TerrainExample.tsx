@@ -5,6 +5,7 @@ import { useTerrainStyle } from '@earthkit/terrain-style/react'
 import { useMemo, useState } from 'react'
 
 import { elevationAttribution, elevationTilesUrl, rasterAttribution, rasterTilesUrl, useFixtures } from './data'
+import { SegmentedControl, SelectControl, SliderControl } from './controls'
 import { ExampleShell } from './ExampleShell'
 import { flyToPlace, placesFor, type Place } from './places'
 
@@ -91,38 +92,30 @@ export function TerrainExample() {
       terrain={<RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={useFixtures ? 12 : 15} attribution={elevationAttribution} />}
       panel={
         <>
-          <div className="example-buttons">
-            {MOUNTAINS.map(place => (
-              <button key={place.name} type="button" aria-pressed={place === mountain} onClick={() => (setMountain(place), flyToPlace(earth, place))}>
-                {place.name}
-              </button>
-            ))}
-          </div>
-          <div className="example-buttons">
-            <button type="button" aria-pressed={look === 'relief'} onClick={() => setLook('relief')}>
-              Colour relief
-            </button>
-            <button type="button" aria-pressed={look === 'map'} onClick={() => setLook('map')}>
-              Map and hillshade
-            </button>
-            <button type="button" aria-pressed={look === 'stylized'} onClick={() => setLook('stylized')}>
-              Stylised, no layers
-            </button>
-          </div>
+          <SelectControl
+            label="Place"
+            value={mountain.name}
+            options={MOUNTAINS.map(place => ({ value: place.name, label: place.name }))}
+            onValueChange={name => {
+              const place = MOUNTAINS.find(candidate => candidate.name === name)!
+              setMountain(place)
+              flyToPlace(earth, place)
+            }}
+          />
+          <SegmentedControl
+            label="Shading"
+            value={look}
+            options={[
+              { value: 'relief', label: 'Relief', name: 'Colour relief' },
+              { value: 'map', label: 'Hillshade', name: 'Map and hillshade' },
+              { value: 'stylized', label: 'Stylised', name: 'Stylised, no layers' },
+            ]}
+            onValueChange={setLook}
+          />
           {look === 'stylized' ? (
-            <div className="example-buttons">
-              {(Object.keys(TERRAIN_STYLE_PRESETS) as TerrainStylePreset[]).map(name => (
-                <button key={name} type="button" aria-pressed={name === preset} onClick={() => setPreset(name)}>
-                  {name}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl label="Style" value={preset} options={(Object.keys(TERRAIN_STYLE_PRESETS) as TerrainStylePreset[]).map(name => ({ value: name, label: name }))} onValueChange={setPreset} />
           ) : null}
-          <label className="example-field">
-            Exaggeration
-            <input type="range" min={1} max={3} step={0.1} value={exaggeration} onChange={event => setExaggeration(Number(event.target.value))} />
-            <output>{exaggeration.toFixed(1)}×</output>
-          </label>
+          <SliderControl label="Exaggeration" value={exaggeration} min={1} max={3} step={0.1} onValueChange={setExaggeration} format={value => `${value.toFixed(1)}×`} />
         </>
       }
     >

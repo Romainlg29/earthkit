@@ -1,221 +1,251 @@
-/* The gallery examples' frame: a full-window map and a card in its top-left corner. */
+/*
+ * The examples' own controls, until they move to the shadcn/ui components in src/ui: the same look, on the theme's
+ * tokens (src/styles.css). The frame (sidebar, time bar) is Tailwind in ExampleSidebar.tsx and TimeOfDay.tsx.
+ */
 .example-canvas {
   position: fixed;
   inset: 0;
+  /* Black, not the theme's background: the browser checks read near-black pixels as holes in the globe. */
+  background: #000;
 }
 
-.example-card {
-  position: absolute;
-  top: max(10px, env(safe-area-inset-top));
-  left: max(10px, env(safe-area-inset-left));
-  width: min(340px, calc(100vw - 80px));
-  max-height: calc(100% - 90px);
-  overflow: auto;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: rgba(14, 18, 28, 0.82);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  color: #e8ecf3;
-  font: 14px/1.45 system-ui, -apple-system, sans-serif;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+.example-detail a,
+.example-body a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--input);
+  text-underline-offset: 2px;
 }
 
-.example-card header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.example-detail code {
+  font: 0.92em var(--font-mono);
 }
 
-.example-card h1 {
-  flex: 1;
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.example-back,
-.example-toggle {
+/* The showcase file list's icon buttons */
+.showcase-files button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.1);
-  color: inherit;
-  font: 20px/1 system-ui, sans-serif;
-  text-decoration: none;
+  border: 1px solid var(--input);
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.showcase-files button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .showcase-files button:not(:disabled):hover {
+    background: var(--accent);
+  }
+}
+
+.example-card :is(.showcase-files button, summary):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px oklch(0.556 0 0 / 0.5);
+}
+
+.example-card input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 20px;
+  margin: 0;
+  background: transparent;
   cursor: pointer;
 }
 
-.example-body p {
-  margin: 8px 0 0;
-  color: #b4bdcc;
+.example-card input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  /* Filled to the value where the control sets --fill (SliderControl) */
+  background: linear-gradient(to right, var(--primary) var(--fill, 0%), var(--muted) var(--fill, 0%));
 }
 
-.example-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
+.example-card input[type='range']::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--muted);
 }
 
-/* Tall enough to tap. */
-.example-buttons button,
-.example-time-now {
-  min-height: 36px;
-  padding: 6px 12px;
-  border: 1px solid #34405a;
-  border-radius: 18px;
-  background: #1b2333;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+.example-card input[type='range']::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--primary);
 }
 
-.example-buttons button[aria-pressed='true'] {
-  border-color: #6d9cff;
-  background: #24365e;
+.example-card input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border: 1px solid oklch(0.95 0 0 / 0.5);
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
 }
 
-.example-field {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
+.example-card input[type='range']::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 1px solid oklch(0.95 0 0 / 0.5);
+  border-radius: 50%;
+  background: var(--primary);
 }
 
-.example-field input[type='range'] {
-  flex: 1;
+.example-card input[type='range']:focus-visible {
+  box-shadow: none;
+}
+
+.example-card input[type='range']:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px oklch(0.556 0 0 / 0.5);
+}
+
+.example-card input[type='range']:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px oklch(0.556 0 0 / 0.5);
+}
+
+.example-card input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.example-card input[type='checkbox']:focus-visible {
+  box-shadow: none;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.example-status {
+  color: var(--muted-foreground);
+  font-size: 12.5px;
 }
 
 .example-popup {
-  color: #1d2333;
-  font: 13px/1.4 system-ui, -apple-system, sans-serif;
+  color: inherit;
+  font: 13px/1.45 var(--font-sans);
 }
 
 .example-popup strong {
   display: block;
   font-size: 14px;
+  font-weight: 600;
 }
 
-.example-buttons button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.example-status {
-  margin: 8px 0 0;
-  color: #b4bdcc;
-}
-
-.example-field output {
-  min-width: 3.5em;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-/* The time-of-day slider every example shares, under the example's own panel. */
-.example-time {
-  padding-top: 10px;
-  border-top: 1px solid #34405a;
-}
-
-.example-time label {
-  white-space: nowrap;
-}
-
-.example-time-now {
-  min-height: 30px;
-  padding: 4px 10px;
+/* The library's popups, restyled through its CSS variables to match the panels. */
+:root {
+  --earthkit-popup-background: oklch(0.205 0 0);
+  --earthkit-popup-color: var(--foreground);
+  --earthkit-popup-radius: 10px;
+  --earthkit-popup-padding: 10px 12px;
+  --earthkit-popup-font: 13px / 1.45 var(--font-sans);
+  --earthkit-popup-shadow: 0 0 0 1px var(--input), 0 12px 28px -8px rgb(0 0 0 / 0.6);
 }
 
 /* `?example=measure`: the labels let taps through to the map (the last vertex finishes a line under its label). */
 .measure-label {
   pointer-events: none;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: rgba(17, 24, 39, 0.85);
-  color: #fde68a;
-  font: 600 12px/1.4 system-ui, -apple-system, sans-serif;
+  padding: 3px 8px;
+  border: 1px solid rgb(250 204 21 / 0.35);
+  border-radius: 6px;
+  background: var(--panel);
+  color: oklch(0.88 0.12 90);
+  font: 500 12px/1.4 var(--font-mono);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.35);
 }
 
 .measure-profile {
-  margin: 8px 0 0;
+  margin: 12px 0 0;
 }
 
 .measure-profile svg {
   display: block;
   width: 100%;
   height: 80px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: rgb(255 255 255 / 0.03);
 }
 
 .measure-profile figcaption {
-  margin-top: 4px;
-  color: #b4bdcc;
+  margin-top: 6px;
+  color: var(--muted-foreground);
+  font: 12px var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
 /* `?example=embedded`: an article that scrolls past a map. */
 .example-article {
   box-sizing: border-box;
-  max-width: 720px;
+  max-width: 700px;
   margin: 0 auto;
-  padding: 24px 16px 48px;
-  color: #e8ecf3;
-  font: 17px/1.6 system-ui, -apple-system, sans-serif;
+  padding: 32px 16px 64px;
+  color: var(--muted-foreground);
+  font: 17px/1.7 var(--font-sans);
 }
 
 .example-article h1 {
-  margin: 12px 0 16px;
-  font-size: 28px;
-  line-height: 1.2;
+  margin: 16px 0 20px;
+  color: var(--foreground);
+  font-size: 34px;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
 }
 
 .example-article-back {
-  color: #8fb0ff;
-  font-size: 15px;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 500;
+  text-underline-offset: 3px;
 }
 
 .example-article kbd {
   padding: 1px 6px;
-  border: 1px solid #3a465e;
-  border-radius: 4px;
-  background: #1b2333;
-  font: 14px ui-monospace, monospace;
+  border: 1px solid var(--input);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--foreground);
+  font: 13px var(--font-mono);
 }
 
 .example-article-spacer {
   min-height: 60vh;
-  color: #9aa4b5;
+  color: var(--muted-foreground);
 }
 
 .example-embedded {
   position: relative;
+  background: #000;
   height: min(65vh, 520px);
-  margin: 24px 0;
-  border-radius: 14px;
+  margin: 28px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   overflow: hidden;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.55);
 }
 
 /* `?example=geocoder`: the search box, built on `useGeocoder`'s combobox props. */
 .example-search {
   position: relative;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .example-search-label {
   display: block;
-  margin-bottom: 4px;
-  color: #b4bdcc;
+  margin-bottom: 6px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .example-search input {
@@ -223,35 +253,45 @@
   width: 100%;
   min-height: 40px;
   padding: 8px 12px;
-  border: 1px solid #34405a;
-  border-radius: 8px;
-  background: #1b2333;
+  border: 1px solid var(--input);
+  border-radius: calc(var(--radius) - 2px);
+  background: rgb(0 0 0 / 0.25);
   color: inherit;
   font: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.example-search input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.example-card .example-search input:focus-visible {
+  border-color: var(--input);
+  box-shadow: 0 0 0 3px var(--accent);
 }
 
 .example-search-results {
-  margin: 4px 0 0;
+  margin: 6px 0 0;
   padding: 4px;
   list-style: none;
-  border: 1px solid #34405a;
-  border-radius: 8px;
-  background: #141a26;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: rgb(0 0 0 / 0.25);
 }
 
 .example-search-results li {
-  padding: 6px 8px;
+  padding: 7px 9px;
   border-radius: 6px;
   cursor: pointer;
 }
 
 .example-search-results li[aria-selected='true'] {
-  background: #24365e;
+  background: var(--accent);
 }
 
 .example-search-results li span {
   display: block;
-  color: #b4bdcc;
+  color: var(--muted-foreground);
   font-size: 0.9em;
 }
 
@@ -274,8 +314,8 @@
   bottom: 0;
   left: 21px;
   width: 2px;
-  background: #fff;
-  box-shadow: 0 0 4px rgba(0, 0, 0, 0.5);
+  background: rgb(255 255 255 / 0.9);
+  box-shadow: 0 0 6px rgb(0 0 0 / 0.5);
 }
 
 .compare-handle[aria-orientation='vertical'] {
@@ -302,19 +342,23 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 36px;
-  height: 36px;
-  margin: -18px 0 0 -18px;
+  width: 38px;
+  height: 38px;
+  box-sizing: border-box;
+  margin: -19px 0 0 -19px;
+  border: 1px solid var(--input);
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.55);
 }
 
 .compare-grip::before {
   content: '‹ ›';
   display: block;
-  color: #1f2430;
-  font: 600 16px/36px system-ui, sans-serif;
+  color: var(--foreground);
+  font: 600 16px/36px var(--font-sans);
   text-align: center;
 }
 
@@ -323,60 +367,68 @@
 }
 
 .compare-handle:focus-visible .compare-grip {
-  box-shadow: 0 0 0 3px #5b8def, 0 1px 6px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 3px oklch(0.556 0 0 / 0.5), 0 12px 32px -8px rgb(0 0 0 / 0.55);
 }
 
-/* `?example=showcase`: collapsible sections, layer checkboxes, the file list and the drop hint. */
+/* `?example=showcase`: collapsible sections, the file list and the drop hint. */
 .showcase-section {
-  margin-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: 12px;
   padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 .showcase-section summary {
-  cursor: pointer;
-  font-weight: 600;
-  min-height: 28px;
-  line-height: 28px;
-}
-
-.showcase-checks {
-  display: grid;
-  gap: 4px;
-  margin-top: 6px;
-}
-
-.showcase-checks label {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 30px;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
 }
 
-.showcase-checks label:has(input:disabled) {
-  opacity: 0.5;
+.showcase-section summary::-webkit-details-marker {
+  display: none;
+}
+
+.showcase-section summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin: -3px 2px 0 auto;
+  border-right: 1.5px solid var(--muted-foreground);
+  border-bottom: 1.5px solid var(--muted-foreground);
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+
+.showcase-section[open] summary::after {
+  margin-top: 3px;
+  transform: rotate(-135deg);
 }
 
 .showcase-files {
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
   display: grid;
   gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 .showcase-files li {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .showcase-swatch {
   flex: none;
   width: 12px;
   height: 12px;
-  border-radius: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid rgb(255 255 255 / 0.5);
+  border-radius: 4px;
 }
 
 .showcase-file-name {
@@ -394,30 +446,22 @@
 }
 
 .showcase-file-name small {
-  color: #9aa4b5;
+  color: var(--muted-foreground);
 }
 
 .showcase-files button {
   flex: none;
   width: 32px;
   height: 32px;
-  border: 1px solid #34405a;
-  border-radius: 8px;
-  background: #1b2333;
-  color: inherit;
-  font: 16px/1 system-ui, sans-serif;
-  cursor: pointer;
-}
-
-.showcase-files button:disabled {
-  opacity: 0.45;
-  cursor: default;
+  min-height: 32px;
+  padding: 0;
+  font: 16px/1 var(--font-sans);
 }
 
 .showcase-errors {
   margin: 8px 0 0;
   padding-left: 18px;
-  color: #ffa8a8;
+  color: var(--destructive);
 }
 
 .showcase-drop {
@@ -426,40 +470,48 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 3px dashed rgba(109, 156, 255, 0.9);
-  border-radius: 18px;
-  background: rgba(14, 18, 28, 0.45);
-  color: #ffffff;
-  font: 600 20px/1.4 system-ui, -apple-system, sans-serif;
+  border: 2px dashed var(--foreground);
+  border-radius: 20px;
+  background: oklch(0.145 0 0 / 0.55);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  color: var(--foreground);
+  font: 600 20px/1.4 var(--font-sans);
+  letter-spacing: -0.01em;
   pointer-events: none;
 }
 
 .showcase-properties {
-  margin-top: 4px;
+  margin-top: 6px;
   border-collapse: collapse;
   font-size: 12px;
 }
 
 .showcase-properties th {
-  padding: 1px 8px 1px 0;
+  padding: 2px 10px 2px 0;
+  color: var(--muted-foreground);
   text-align: left;
   font-weight: 500;
-  color: #5a6478;
 }
 
 .showcase-properties td {
-  padding: 1px 0;
+  padding: 2px 0;
   overflow-wrap: anywhere;
+  font-family: var(--font-mono);
 }
 
-/* `?example=camera`: the followed marker, and what holds the camera. */
+/* `?example=camera`: the followed marker. */
 .camera-paraglider {
   font-size: 28px;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
 }
 
-.camera-status {
-  margin: 8px 0 0;
-  font-size: 13px;
-  opacity: 0.85;
+/* The open sidebar runs the height of the window: the scale and the time bar move right of it. */
+body:has(.example-card[data-collapsed='false']) .map-corner-bottom-left {
+  padding-left: calc(364px + env(safe-area-inset-left, 0px));
+}
+
+body:has(.example-card[data-collapsed='false']) .example-time-bar {
+  left: calc(352px + (100vw - 352px) / 2);
+  width: min(440px, calc(100vw - 352px - 72px));
 }

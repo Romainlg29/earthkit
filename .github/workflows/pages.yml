@@ -1,6 +1,7 @@
-# Publishes the playground to GitHub Pages, for trying the library on phones (WebGPU needs HTTPS).
+# Publishes the docs to GitHub Pages at https://<owner>.github.io/<repository>/, with the playground under
+# /playground/ (for trying the library on phones: WebGPU needs HTTPS).
 # One-time setup: repository Settings → Pages → Source: "GitHub Actions".
-name: Playground on GitHub Pages
+name: Docs and playground on GitHub Pages
 
 on:
   push:
@@ -19,6 +20,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -27,13 +30,17 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter docs build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
       - run: pnpm --filter playground build
         env:
-          # Pages serves the site under /<repository>/.
-          PLAYGROUND_BASE: /${{ github.event.repository.name }}/
+          PLAYGROUND_BASE: /${{ github.event.repository.name }}/playground/
+      # One site: the docs at the root, the playground beside them
+      - run: cp -r apps/playground/dist apps/docs/out/playground
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: apps/playground/dist
+          path: apps/docs/out
 
   deploy:
     needs: build

@@ -5,69 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="data:," />
     <title>earthkit examples</title>
-    <style>
-      :root { color-scheme: dark; }
-      body { margin: 0; background: #0b0e14; color: #e8ecf3; font: 16px/1.5 system-ui, sans-serif; }
-      main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
-      h1 { margin: 0 0 4px; font-size: 28px; }
-      p.lead { margin: 0 0 24px; color: #9aa4b5; }
-      .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-      a.card { display: block; padding: 16px; border: 1px solid #263044; border-radius: 10px; background: #121826; color: inherit; text-decoration: none; }
-      a.card:hover, a.card:focus-visible { border-color: #5b8def; }
-      a.card h2 { margin: 0 0 4px; font-size: 17px; }
-      a.card p { margin: 0; color: #9aa4b5; font-size: 14px; }
-      h2.section { margin: 32px 0 12px; font-size: 15px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #9aa4b5; }
-      footer { margin-top: 32px; color: #9aa4b5; font-size: 14px; }
-      footer a { color: #8fb0ff; }
-    </style>
+    <!-- The gallery is one page now, its sidebar listing every example: this address opens it (on the showcase). -->
+    <script>
+      const query = new URLSearchParams(location.search)
+      if (!query.has('example')) query.set('example', 'showcase')
+      location.replace(`./?${query.toString().replace(/=(?=&|$)/g, '')}${location.hash}`)
+    </script>
+    <meta http-equiv="refresh" content="0; url=./?example=showcase" />
   </head>
   <body>
-    <main>
-      <h1>Examples</h1>
-      <p class="lead">Each card opens a map focused on one feature, on phones too. They run on WebGPU (Safari and others fall back to WebGL 2) and stream real terrain, OpenStreetMap and OpenFreeMap tiles.</p>
-      <h2 class="section">Start here</h2>
-      <div class="grid">
-        <a class="card" href="./?example=showcase"><h2>Showcase</h2><p>Most features on one map: globe and flat map, stylised terrain, the sun, clusters, a heatmap, markers, 3D buildings, draw, measure, search and compare. Drop your own GeoJSON files on it.</p></a>
-      </div>
-      <h2 class="section">Data and styles</h2>
-      <div class="grid">
-        <a class="card" href="./?example=city"><h2>3D buildings</h2><p>New York, Hong Kong, Tokyo and Chicago from OpenStreetMap, standing on the terrain and tinted by height.</p></a>
-        <a class="card" href="./?example=labels"><h2>Labels in every script</h2><p>Arabic and Hebrew right to left, Hindi and Thai clusters, Japanese in vertical columns, all drawn with the device's fonts.</p></a>
-        <a class="card" href="./?example=geojson"><h2>GeoJSON, clusters and popups</h2><p>Sixty summits from app data: clusters that split as you zoom, hover highlights and a popup per peak.</p></a>
-        <a class="card" href="./?example=compare"><h2>Compare</h2><p>A street map and satellite imagery, or two years of satellite pictures, on either side of a slider. One globe, one camera, one render.</p></a>
-        <a class="card" href="./?example=draw"><h2>Draw</h2><p>Points, lines and polygons drawn with a headless plugin, draped on the terrain and kept as GeoJSON.</p></a>
-        <a class="card" href="./?example=measure"><h2>Measure</h2><p>Distances and areas, geodesic on the ellipsoid, with the terrain's elevation profile along a line. A headless plugin on the drawing one.</p></a>
-        <a class="card" href="./?example=shapes"><h2>Shapes and solids</h2><p>Circles, rectangles and spheres in two taps, extruded into cylinders, boxes and prisms on the terrain. GeoJSON with altitudes.</p></a>
-        <a class="card" href="./?example=camera"><h2>Camera helpers</h2><p>A curved flight to the Matterhorn, framing a set of summits, following a paraglider, circling Mont Blanc and limits that keep you over the Alps.</p></a>
-        <a class="card" href="./?example=geocoder"><h2>Search places</h2><p>A headless search box: results as you type from Photon and the app's own GeoJSON, arrow keys and Enter, a flight to the place, and reverse geocoding on click.</p></a>
-        <a class="card" href="./?example=sea"><h2>Sea</h2><p>A physically based sea from wind, chlorophyll and salinity: presets from a flat map sea to a storm, FFT waves near the camera and foam on the crests that break.</p></a>
-        <a class="card" href="./?example=clouds"><h2>Clouds</h2><p>A cloud layer over the whole globe with no data needed: lit by the sun and sky at its height, hazed by the air, from orbit down to under the clouds.</p></a>
-        <a class="card" href="./?example=weather"><h2>Weather</h2><p>One weather setting for the clouds, the wind on the sea and the haze: clear, fair, hazy, overcast or a storm.</p></a>
-        <a class="card" href="./?example=scatter"><h2>Trees and rocks</h2><p>Your own trees and boulders scattered on the terrain with no data needed: placed by slope, elevation and patches, the same at every zoom, thinned with distance.</p></a>
-        <a class="card" href="./?example=heatmap"><h2>Heatmap</h2><p>The largest cities weighted by population, turning into labelled circles as you zoom in.</p></a>
-        <a class="card" href="./?example=night"><h2>Plugins: glowing roads, neon names</h2><p>A night map of Tokyo, Paris, New York and Dubai: a custom layer type glows around the major roads, a symbol effect draws neon names.</p></a>
-        <a class="card" href="./?example=overlay"><h2>Image overlay</h2><p>A picture pinned to four corners: a rain radar loop over the Low Countries, with an opacity slider.</p></a>
-      </div>
-      <h2 class="section">Terrain and interaction</h2>
-      <div class="grid">
-        <a class="card" href="./?example=terrain"><h2>Terrain and relief</h2><p>The Matterhorn, Everest and the Grand Canyon from elevation tiles, with colour relief, hillshade and an exaggeration slider.</p></a>
-        <a class="card" href="./?example=embedded"><h2>A map in a scrolling page</h2><p>Cooperative gestures: the page scrolls past the map; two fingers or Ctrl + wheel move it, and the keyboard works too.</p></a>
-      </div>
-      <h2 class="section">Globe and playground</h2>
-      <div class="grid">
-        <a class="card" href="./"><h2>Globe</h2><p>Terrain, imagery and the atmosphere around Mount Fuji. Use the button in the corner to morph to the flat map.</p></a>
-        <a class="card" href="./?view=2d"><h2>Flat map (2D)</h2><p>The same scene starting in the 2D map view.</p></a>
-        <a class="card" href="./?camera=138.7,35.4,0,9000000,0,-20"><h2>From space</h2><p>The whole globe with its atmosphere; fly down by scrolling.</p></a>
-        <a class="card" href="./?date=2026-11-22T07:40:00Z"><h2>Sunset</h2><p>Same place at dusk: the sun position comes from the date.</p></a>
-        <a class="card" href="./?markers"><h2>Markers and popups</h2><p>Pins that follow the terrain, a controlled popup, a buried label and a draggable marker.</p></a>
-        <a class="card" href="./?sdf"><h2>Plugin: SDF shapes</h2><p>A raymarched signed-distance shape from an example plugin, half buried in the mountain.</p></a>
-        <a class="card" href="./?effects"><h2>Plugin: render passes</h2><p>A vignette with a highlight lift, added as a plugin render pass.</p></a>
-        <a class="card" href="./?atmosphere=0"><h2>No atmosphere</h2><p>Plain lights instead of the physically based sky, the cheapest setup.</p></a>
-        <a class="card" href="./?test=afterburner"><h2>Afterburner</h2><p>An aircraft effect sharing the Earth's atmosphere.</p></a>
-      </div>
-      <footer>
-        Source and docs on <a href="https://github.com/Romainlg29/react-three-earth">GitHub</a>.
-      </footer>
-    </main>
+    <p><a href="./?example=showcase">Open the examples</a></p>
   </body>
 </html>

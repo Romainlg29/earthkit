@@ -13,12 +13,12 @@ metadata:
   library: '@earthkit/weather'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/weather/src/Weather.ts'
-  - 'Romainlg29/react-three-earth:packages/weather/src/react/index.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/air.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Atmosphere.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/Atmosphere.tsx'
+  - 'Romainlg29/earthkit:packages/weather/src/Weather.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/react/index.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/air.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Atmosphere.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Atmosphere.tsx'
 requires:
   - '@earthkit/globe#atmosphere-and-sun'
   - '@earthkit/clouds#clouds'

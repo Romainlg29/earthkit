@@ -10,10 +10,10 @@ metadata:
   library: '@earthkit/globe'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/*.tsx'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/*.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/controls/AttributionControl.ts'
-  - 'Romainlg29/react-three-earth:apps/playground/src/MapDemo.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/*.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/*.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/controls/AttributionControl.ts'
+  - 'Romainlg29/earthkit:apps/playground/src/MapDemo.tsx'
 ---
 
 # Getting started with @earthkit/globe

@@ -15,12 +15,12 @@ metadata:
   library: '@earthkit/scatter'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/scatter/src/Scatter.ts'
-  - 'Romainlg29/react-three-earth:packages/scatter/src/placement.ts'
-  - 'Romainlg29/react-three-earth:packages/scatter/src/placementTask.ts'
-  - 'Romainlg29/react-three-earth:packages/scatter/src/presets.ts'
-  - 'Romainlg29/react-three-earth:packages/scatter/src/ScatterDensityMap.ts'
-  - 'Romainlg29/react-three-earth:packages/scatter/src/react/index.tsx'
+  - 'Romainlg29/earthkit:packages/scatter/src/Scatter.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/placement.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/placementTask.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/presets.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/ScatterDensityMap.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/react/index.tsx'
 requires:
   - '@earthkit/globe#getting-started'
 ---

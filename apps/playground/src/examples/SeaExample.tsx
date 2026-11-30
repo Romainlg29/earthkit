@@ -8,6 +8,7 @@ import { BoxGeometry, CylinderGeometry, Group, Mesh } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
 import { elevationAttribution, elevationTilesUrl, rasterBasemapStyle, useFixtures } from './data'
+import { ActionButton, ActionButtons, ControlStatus, SegmentedControl, SelectControl, SliderControl, SwitchControl } from './controls'
 import { ExampleShell, trackTimestamp } from './ExampleShell'
 
 /** `?quality=minimal`, `low` or `high` forces the sea's quality level; by default the device decides. */
@@ -148,36 +149,27 @@ export function SeaExample() {
       }
       panel={
         <>
-          <div className="example-buttons">
-            {COASTS.map(place => (
-              <button key={place.name} type="button" aria-pressed={place === coast} onClick={() => goTo(place)}>
-                {place.name}
-              </button>
-            ))}
-          </div>
-          <div className="example-buttons">
-            {PRESETS.map(name => (
-              <button key={name} type="button" aria-pressed={name === preset} onClick={() => (setPreset(name), setWind(null))}>
-                {name}
-              </button>
-            ))}
-          </div>
-          <label className="example-field">
-            Wind {windShown.toFixed(0)} m/s
-            <input type="range" min={0} max={25} step={0.5} value={windShown} onChange={event => setWind(Number(event.target.value))} />
-          </label>
-          <label className="example-field">
-            From {windDirection}°
-            <input type="range" min={0} max={359} step={1} value={windDirection} onChange={event => setWindDirection(Number(event.target.value))} />
-          </label>
-          <div className="example-buttons">
-            <button type="button" onClick={() => setSeed(seed + 1)}>
-              Another sea (seed {seed})
-            </button>
-            <button type="button" aria-pressed={seafloor} onClick={() => setSeafloor(!seafloor)} disabled={useFixtures}>
-              Seafloor in shallow water
-            </button>
-          </div>
+          <SelectControl
+            label="Coast"
+            value={coast.name}
+            options={COASTS.map(place => ({ value: place.name, label: place.name }))}
+            onValueChange={name => goTo(COASTS.find(candidate => candidate.name === name)!)}
+          />
+          <SelectControl
+            label="Preset"
+            value={preset}
+            options={PRESETS.map(name => ({ value: name, label: name }))}
+            onValueChange={name => {
+              setPreset(name)
+              setWind(null)
+            }}
+          />
+          <SwitchControl label="Seafloor in shallow water" checked={seafloor} onCheckedChange={setSeafloor} disabled={useFixtures} />
+          <SliderControl label="Wind" value={windShown} min={0} max={25} step={0.5} onValueChange={setWind} format={value => `${value.toFixed(0)} m/s`} />
+          <SliderControl label="From" value={windDirection} min={0} max={359} step={1} onValueChange={setWindDirection} format={value => `${value}°`} />
+          <ActionButtons>
+            <ActionButton onClick={() => setSeed(seed + 1)}>Another sea (seed {seed})</ActionButton>
+          </ActionButtons>
           <QualityPicker water={water} />
           {trackTimestamp ? <GpuTimes water={water} /> : null}
           <SeaState preset={preset} windSpeedMetersPerSecond={wind ?? undefined} windDirectionDegrees={windDirection} />
@@ -215,22 +207,21 @@ function QualityPicker({ water }: { water: WaterImpl | null }) {
     return () => clearInterval(timer)
   }, [water])
   return (
-    <div className="example-buttons" aria-label="Quality">
-      {QUALITIES.map(level => (
-        <button
-          key={level}
-          type="button"
-          aria-pressed={level === quality}
-          disabled={water === null}
-          onClick={() => {
-            water?.setQuality(level)
-            setQuality(level)
-          }}
-        >
-          {level === 'minimal' ? 'minimal (no wave mesh)' : `${level} quality`}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      label="Quality"
+      value={quality ?? ''}
+      options={QUALITIES.map(level => ({
+        value: level,
+        label: level,
+        name: level === 'minimal' ? 'minimal (no wave mesh)' : `${level} quality`,
+        disabled: water === null,
+      }))}
+      onValueChange={choice => {
+        const level = choice as WaterQuality
+        water?.setQuality(level)
+        setQuality(level)
+      }}
+    />
   )
 }
 
@@ -249,7 +240,7 @@ function GpuTimes({ water }: { water: WaterImpl | null }) {
     }, 500)
     return () => clearInterval(timer)
   }, [water])
-  return <p className="example-status">{text}</p>
+  return <ControlStatus>{text}</ControlStatus>
 }
 
 /**
@@ -259,8 +250,8 @@ function GpuTimes({ water }: { water: WaterImpl | null }) {
 function SeaState(settings: WaterSettings) {
   const { significantWaveHeightMeters, whitecapCoverage, waves } = resolveWaterState(settings)
   return (
-    <p className="example-status">
+    <ControlStatus>
       {waves ? `Waves of ${significantWaveHeightMeters.toFixed(1)} m (significant height)` : 'No waves'}, {(whitecapCoverage * 100).toFixed(1)} % whitecaps.
-    </p>
+    </ControlStatus>
   )
 }

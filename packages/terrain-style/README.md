@@ -1,6 +1,6 @@
 # @earthkit/terrain-style
 
-Stylised terrain for [`@earthkit/globe`](https://github.com/Romainlg29/react-three-earth): colour the ground per pixel
+Stylised terrain for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): colour the ground per pixel
 by elevation, slope and aspect with MapLibre-style expressions, or pick a ready-made look. The globe looks finished
 with no imagery, and imagery layers blend over the style when you add some.
 
