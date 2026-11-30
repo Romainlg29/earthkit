@@ -138,9 +138,11 @@ export function forestsAround(source: MapStyleSource) {
 ```
 
 With `bounds` it reads the source's tiles there at one `zoom` (default: the source's maximum, clamped to its range),
-fetching those not loaded: a place off screen, or a source no style layer draws (a GeoJSON or PMTiles source added
-only to be queried). It waits for the style to load and for an `Imagery` layer to use the `MapStyleSource`. More than
-`MAXIMUM_SOURCE_QUERY_TILES` (64) tiles throws: lower `zoom` for wide bounds.
+fetching those not loaded: any place, on screen or not. A style layer must read the source, or its tiles are never
+loaded and the query throws: for a source added only to be queried (GeoJSON, PMTiles), add a layer with
+`layout: { visibility: 'none' }`. It waits for the style to load and for an `Imagery` layer to use the `MapStyleSource`.
+More than `MAXIMUM_SOURCE_QUERY_TILES` (64) tiles throws: lower `zoom` for wide bounds. A tile that fails to load is
+left out.
 
 ### Filtering the app's own GeoJSON the same way
 
@@ -155,7 +157,7 @@ export function forests(collection: FeatureCollection) {
 ```
 
 `createFeatureFilter` compiles any MapLibre filter expression (legacy syntax too) into a test for a GeoJSON feature;
-`['geometry-type']` reads the geometry's type and `['zoom']` the zoom passed as the second argument (default 0).
+`['geometry-type']` reads the geometry's type as the map does (a MultiPolygon is a `'Polygon'`) and `['zoom']` the zoom passed as the second argument (default 0).
 
 ### Layer events
 

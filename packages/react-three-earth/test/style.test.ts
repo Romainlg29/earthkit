@@ -701,6 +701,14 @@ describe('MapStyleOverlay feature queries', () => {
     await expect(overlay.querySourceFeatures('base', { bounds: { westDegrees: 0, southDegrees: 10, eastDegrees: 1, northDegrees: 5 } })).rejects.toThrow(/swap them/)
     await expect(overlay.querySourceFeatures('base', { bounds: { westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 }, zoom: 1.5 })).rejects.toThrow(/whole number/)
   })
+
+  it('says to add a layer when no style layer reads the source, so its tiles are never loaded', async () => {
+    const mapStyle = new MapStyle({ style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, zones: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } } }, layers: [] }, baseUrl: 'https://maps.test/' })
+    await mapStyle.load()
+    const overlay = new StyleTestOverlay(mapStyle)
+    ;(overlay as unknown as { resolveBackendReady: () => void }).resolveBackendReady()
+    await expect(overlay.querySourceFeatures('zones', { bounds: { westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 } })).rejects.toThrow(/no style layer reads source "zones".*visibility: 'none'/)
+  })
 })
 
 describe('MapStyleSource style API', () => {

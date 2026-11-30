@@ -742,8 +742,8 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
    * no features before the style has loaded. For what is drawn under the pointer, use `earth.queryRenderedFeatures`.
    *
    * With `bounds`, reads the source's tiles there at one `zoom` instead, fetching those not loaded: any place, drawn or
-   * not, and a source no style layer draws. It waits for the style to load and for an `Imagery` layer to use this
-   * source (whose worker reads the tiles).
+   * not. A style layer must read the source (one with `visibility: 'none'` is enough). It waits for the style to load
+   * and for an `Imagery` layer to use this source (whose worker reads the tiles).
    * @example const lakes = await source.querySourceFeatures('base', { sourceLayer: 'water', filter: ['>', ['get', 'area'], 1e6] })
    * @example
    * const forests = await source.querySourceFeatures('base', {
@@ -755,13 +755,28 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
    */
   async querySourceFeatures(sourceId: string, options?: SourceFeatureQueryOptions): Promise<SourceFeature[]> {
     this.pruneDisposedOverlays()
-    let overlay = [...this.overlays].find(candidate => candidate.summary !== null) ?? [...this.overlays][0]
-    if (overlay === undefined && options?.bounds !== undefined) {
-      sourceQueryTiles(options.bounds, options.zoom) // throws on a wrong query now rather than once drawn
-      // The tiles are read by a layer's worker: wait for an `Imagery` layer to use this source.
-      overlay = await new Promise<MapStyleOverlay>(resolve => this.overlayWaiters.push(resolve))
+    if (options?.bounds !== undefined) {
+      sourceQueryTiles(options.bounds, options.zoom) // throws on a wrong query now rather than once loaded
+      const overlay = await this.loadedOverlay()
+      return overlay === null ? [] : overlay.querySourceFeatures(sourceId, options)
     }
+    const overlay = [...this.overlays].find(candidate => candidate.summary !== null) ?? [...this.overlays][0]
     return overlay === undefined ? [] : overlay.querySourceFeatures(sourceId, options)
+  }
+
+  /**
+   * An overlay whose style has loaded, waiting for one: the tiles are read by an `Imagery` layer's worker. Overlays
+   * disposed before they loaded (a remount) are passed over; null when the style failed to load.
+   */
+  protected async loadedOverlay(): Promise<MapStyleOverlay | null> {
+    for (;;) {
+      this.pruneDisposedOverlays()
+      const overlays = [...this.overlays]
+      const loaded = overlays.find(candidate => candidate.summary !== null)
+      if (loaded !== undefined) return loaded
+      if (overlays.some(candidate => candidate.isBackendSettled)) return null // settled without a style: it failed to load
+      await Promise.race([new Promise<unknown>(resolve => this.overlayWaiters.push(resolve)), ...overlays.map(candidate => candidate.whenBackendReady())])
+    }
   }
 
   /** Regions waiting to be redrawn after `invalidate`, over every layer using this source. */

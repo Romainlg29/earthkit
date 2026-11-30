@@ -117,8 +117,8 @@ export interface SourceFeatureQueryOptions {
   filter?: unknown
   /**
    * Reads the source's tiles over these bounds instead of the tiles drawn now, fetching those not loaded yet, so a
-   * place off screen, or a source no style layer draws, can be read too. Waits for the style to load. Default: the
-   * tiles drawn now.
+   * place off screen can be read too. A style layer must read the source (one with `visibility: 'none'` is enough).
+   * Waits for the style to load. Default: the tiles drawn now.
    */
   bounds?: GeographicBounds
   /**
@@ -229,8 +229,10 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
   /** Settles when the backend is ready (or failed): image changes queue behind it, in order. */
   protected imageQueue: Promise<unknown>
   protected resolveBackendReady: () => void = () => {}
-  /** Settles once the style has loaded and the backend started (or failed to). */
+  /** Settles once the style has loaded and the backend started (or failed to), or the overlay is disposed. */
   protected readonly backendReady: Promise<void>
+  /** Whether `backendReady` has settled. */
+  protected backendSettled = false
   /**
    * Bucket keys that used each image id, recorded when buckets load and kept after they leave the cache, so
    * an image change still finds regions whose buckets were evicted. Pruned to tiles of held regions.
@@ -329,7 +331,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     this.onStyleImageMissing = onStyleImageMissing
     this.options = { baseUrl, requestHeaders, localFontFamily, maximumZoom, createWorker, retainedTileBytes, spritePixelRatio }
     this.images = new Map(images)
-    this.backendReady = new Promise<void>(resolve => (this.resolveBackendReady = resolve))
+    this.backendReady = new Promise<void>(resolve => (this.resolveBackendReady = resolve)).then(() => void (this.backendSettled = true))
     this.imageQueue = this.backendReady
     this.mapStyle = style instanceof MapStyle ? style : new MapStyle({ style, requestHeaders, ...(baseUrl !== undefined ? { baseUrl } : {}) })
     this.textMaterial = createTextMaterial(this.atlas)
@@ -913,6 +915,16 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     return backend.querySourceFeatures({ sourceId, sourceLayer: options.sourceLayer ?? null, filter: options.filter ?? null, tiles: [...tiles.values()] })
   }
 
+  /** Settles once the style has loaded and the backend started (or failed to), or the overlay is disposed. */
+  whenBackendReady(): Promise<void> {
+    return this.backendReady
+  }
+
+  /** Whether the style has loaded and the backend started, or failed to (then `summary` stays null), or it is disposed. */
+  get isBackendSettled(): boolean {
+    return this.backendSettled
+  }
+
   /** `querySourceFeatures` over bounds: the source's tiles there at one zoom, loaded or not. */
   protected async querySourceFeaturesInBounds(sourceId: string, bounds: GeographicBounds, options: SourceFeatureQueryOptions): Promise<SourceFeature[]> {
     const tilesAt = sourceQueryTiles(bounds, options.zoom)
@@ -921,6 +933,12 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     if (this.disposed || backend === null || this.summary === null) return []
     if (this.mapStyle.getSource(sourceId) === undefined) throw new Error(`MapStyleSource.querySourceFeatures: the style has no source "${sourceId}"; pass one of ${JSON.stringify(Object.keys(this.mapStyle.getStyle()?.sources ?? {}))}.`)
     const source = this.summary.sources.find(candidate => candidate.id === sourceId)
+    const styleType = (this.mapStyle.getSource(sourceId) as { type?: string } | undefined)?.type
+    if (source === undefined && (styleType === 'vector' || styleType === 'geojson')) {
+      throw new Error(
+        `MapStyleSource.querySourceFeatures: no style layer reads source "${sourceId}", so its tiles are not loaded; add a layer reading it (one with \`layout: { visibility: 'none' }\` is enough).`,
+      )
+    }
     if (source === undefined || (source.type ?? 'vector') !== 'vector') return [] // raster tiles hold no features
     const tiles = tilesAt(source.minimumZoom, source.maximumZoom)
     return tiles.length === 0 ? [] : backend.querySourceFeatures({ sourceId, sourceLayer: options.sourceLayer ?? null, filter: options.filter ?? null, tiles })
@@ -1143,6 +1161,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
   /** Stops the worker and frees every texture and mesh. Call after removing the layer. */
   dispose(): void {
     this.disposed = true
+    this.resolveBackendReady() // queries waiting for the style give up
     this.screenSymbols?.dispose()
     this.extrusions?.dispose()
     this.unsubscribe?.()
