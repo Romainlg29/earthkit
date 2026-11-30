@@ -1,5 +1,6 @@
 import type { PluginContext } from '@earthkit/globe'
 import { Texture } from 'three'
+import { vec3 } from 'three/tsl'
 import { describe, expect, it, vi } from 'vitest'
 
 import { CloudCoverageMap, Clouds, coverageFromValue, mercatorRowFromLatitude, tileCount, tileUrl, validateCloudCoverageMapOptions } from '../src/index.js'
@@ -48,14 +49,20 @@ class FakeMap extends CloudCoverageMap {
   }
 }
 
-function fakeContext(): PluginContext & { loading: Promise<unknown>[]; shadows: Set<string> } {
+function fakeContext(): PluginContext & { loading: Promise<unknown>[]; shadows: Set<string>; skyLayers: Set<string> } {
   const loading: Promise<unknown>[] = []
   const shadows = new Set<string>()
+  const skyLayers = new Set<string>()
   return {
     earth: { requestFrame: () => {}, atmosphere: null },
     apiVersion: 1,
     loading,
     shadows,
+    skyLayers,
+    registerSkyLayer: ({ name }: { name: string }) => {
+      skyLayers.add(name)
+      return () => void skyLayers.delete(name)
+    },
     registerSunShadow: ({ name }: { name: string }) => {
       shadows.add(name)
       return () => void shadows.delete(name)
@@ -64,8 +71,19 @@ function fakeContext(): PluginContext & { loading: Promise<unknown>[]; shadows: 
     registerRenderPass: () => () => {},
     onUpdate: () => {},
     onDispose: () => {},
-  } as unknown as PluginContext & { loading: Promise<unknown>[]; shadows: Set<string> }
+  } as unknown as PluginContext & { loading: Promise<unknown>[]; shadows: Set<string>; skyLayers: Set<string> }
 }
+
+describe('Clouds reflections', () => {
+  it('registers a sky layer when installed, whose radiance builds a node', () => {
+    const clouds = new Clouds()
+    const context = fakeContext()
+    clouds.install(context)
+    expect([...context.skyLayers]).toEqual(['clouds'])
+    const node = clouds.reflectionRadiance({ positionKilometers: vec3(6378.2, 0, 0) as never, direction: vec3(0.6, 0.8, 0) as never })
+    expect(node).toBeDefined()
+  })
+})
 
 describe('Clouds shadows', () => {
   it('registers its sun shadow when installed, and follows the shadows setting', () => {

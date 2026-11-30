@@ -1,4 +1,4 @@
-import { PLUGIN_API_VERSION, type Atmosphere, type Earth, type EarthPlugin, type PluginContext, type RenderPassInputs, type SunShadowInputs } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type Atmosphere, type Earth, type EarthPlugin, type PluginContext, type RenderPassInputs, type SkyLayerInputs, type SunShadowInputs } from '@earthkit/globe'
 import { DataTexture, HalfFloatType, LinearFilter, MathUtils, Matrix4, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
 import {
   abs,
@@ -365,6 +365,8 @@ export class Clouds implements EarthPlugin {
   protected readonly volumeRangeKilometers = uniform(0)
   /** The extinction of the densest cloud in the volume, per kilometre: its optical depth through the layer's thickness. */
   protected readonly volumeExtinction = uniform(1)
+  /** `cloudPowderMean` for the density scale. */
+  protected readonly powderMean = uniform(cloudPowderMean(1))
   /** Frames still to draw so that the clouds rebuilt from the frames before converge (at a resolution scale under 1). */
   protected settleFrames = 0
   /** The camera's position in the frame being drawn, ECEF metres: the clouds over it set the atmosphere's overcast. */
@@ -418,6 +420,7 @@ export class Clouds implements EarthPlugin {
     this.weatherCoverage.value = weatherCoverageMean(state.coverage)
     this.maximumOpticalDepth.value = CLOUD_MAXIMUM_OPTICAL_DEPTH * state.densityScale
     this.volumeExtinction.value = this.maximumOpticalDepth.value / Math.max(thicknessKilometers, VOLUME_SMALLEST_THICKNESS_KILOMETERS)
+    this.powderMean.value = cloudPowderMean(state.densityScale)
     this.followVolumeRange()
     this.settleFrames = SETTLE_FRAMES
     this.weatherSizeKilometers.value = state.weatherSizeMeters / 1000
@@ -552,6 +555,7 @@ export class Clouds implements EarthPlugin {
         }),
       )
     }
+    context.registerSkyLayer({ name: this.name, radiance: inputs => this.reflectionRadiance(inputs) })
     this.followShadowSetting(context)
     context.onUpdate(({ deltaSeconds, morph, camera }) => {
       const { windMetersPerSecond, cloudSizeMeters } = this.stateValue
@@ -1078,7 +1082,9 @@ export class Clouds implements EarthPlugin {
             const noisePoint = drifted.add(this.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
             const lumps = lumpsAt(noisePoint, height, column).toConst()
             If(lumps.greaterThan(0), () => {
-              const detail = texture3D(textures.detail, noisePoint.div(VOLUME_DETAIL_TILE_KILOMETERS).add(vec3(0, this.evolution, 0))).r
+              const noise = texture3D(textures.detail, noisePoint.div(VOLUME_DETAIL_TILE_KILOMETERS).add(vec3(0, this.evolution, 0))).r
+              // Wisps at the base, billows above (Schneider 2015): the detail noise eats the base as it is, the top inverted.
+              const detail = mix(noise, float(1).sub(noise), saturate(height.div(column).mul(VOLUME_BILLOW_RISE)))
               // Detail finer than the pixel or the step would only shimmer: it fades out.
               const erosion = detail.mul(VOLUME_DETAIL_EROSION).mul(saturate(float(VOLUME_DETAIL_TILE_KILOMETERS * 0.15).div(footprintKilometers).sub(1))).toConst()
               const density = saturate(lumps.sub(erosion).div(float(1).sub(erosion)))
@@ -1112,9 +1118,17 @@ export class Clouds implements EarthPlugin {
                 const moonDepth = min(aboveKilometers.div(moonCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).mul(meanExtinction)
                 // The sky lights the tops more than the bases, and less deep inside the cloud.
                 const skyShare = mix(float(VOLUME_BASE_SKY_SHARE), float(1), saturate(height.div(column))).mul(exp(aboveKilometers.mul(meanExtinction).mul(-VOLUME_SKY_DEPTH_SCALE)))
-                const inScattered = sun.mul(scattered(sunDepth, sunPhases)).add(sky.mul(skyShare.mul(1 / Math.PI))).toVar()
+                // Beer-powder, after Schneider 2015: a cloud's thin edges have had little light scattered into them yet, so
+                // its creases and rims turned from the light read darker; seen towards the light, the forward lobe hides it.
+                // From the local density alone (not faded with the far layer, and the same at any thickness), and divided by
+                // its mean over a cloud's rounded top, so it only moves light from the edges to the cores: a thick cloud seen
+                // from above still reflects as the flat layer does.
+                const powder = float(1).sub(exp(density.mul(-VOLUME_POWDER_DENSITY_SCALE))).div(this.powderMean).toConst()
+                const powderFor = (scatteringCosine: Node<'float'>): Node<'float'> =>
+                  mix(float(1), powder, saturate(scatteringCosine.mul(-0.5).add(0.5))) as unknown as Node<'float'>
+                const inScattered = sun.mul(scattered(sunDepth, sunPhases).mul(powderFor(sunScatteringCosine))).add(sky.mul(skyShare.mul(1 / Math.PI))).toVar()
                 If(moonLit, () => {
-                  inScattered.addAssign(moon.mul(scattered(moonDepth, moonPhases)))
+                  inScattered.addAssign(moon.mul(scattered(moonDepth, moonPhases).mul(powderFor(moonScatteringCosine))))
                 })
                 inScattered.mulAssign(CLOUD_ALBEDO)
                 radiance.addAssign(inScattered.mul(absorbed))
@@ -1130,6 +1144,59 @@ export class Clouds implements EarthPlugin {
       volume.transmittance.assign(transmittance)
       volume.distanceKilometers.assign(weightedDistance.div(max(weights, 1e-6)))
     })
+  }
+
+  /**
+   * The clouds along a ray from any point, as the sky layer that materials reflecting the sky read
+   * (`earth.skyLayers.radiance`, a sea's reflection): their light premultiplied by their coverage (rgb) and the share of
+   * the sky behind them they let through (a), to compose as `sky * a + rgb`. The flat layer's shading at one point of the
+   * mid-height shell (its base from beneath, its top from above), with the drawn clouds' coverage, wind and light, hazed
+   * by the air between the point and the clouds: a few noise reads, cheap enough per pixel. Call it from a material drawn
+   * with the scene's camera, near which the point lies. Rays into the ground see none. Detail is kept to about 1/250 of the
+   * distance, as a reflection blurs it anyway.
+   */
+  reflectionRadiance({ positionKilometers, direction }: SkyLayerInputs): Node<'vec4'> {
+    const atmosphere = this.earth?.atmosphere ?? null
+    // The air is measured from the point, with the rendered camera's turn into the atmosphere's frame (within a fraction
+    // of a degree for a point in its view).
+    const cameraNodes = atmosphere?.context.createCameraNodes() ?? null
+    return Fn(() => {
+      const result = vec4(0, 0, 0, 1).toVar()
+      If(this.coverage.greaterThan(0).and(this.shadowVisibility.greaterThan(0)), () => {
+        // In float32, the point's height against the shell comes out within a metre near the ground.
+        const scaledOrigin = positionKilometers.mul(this.inverseRadii).toConst()
+        const scaledOffset = dot(scaledOrigin, scaledOrigin).sub(1).toConst()
+        const sheet = shellCrossing(scaledOrigin, scaledOffset, direction.mul(this.inverseRadii))
+        const outside = scaledOffset.greaterThan(0)
+        const distanceKilometers = select(outside, sheet.near, sheet.far).toConst()
+        // From beneath the shell every ray meets it, those through the ground too: the ground hides those.
+        const scaledGroundOrigin = positionKilometers.mul(GROUND_INVERSE_RADII).toConst()
+        const ground = shellCrossing(scaledGroundOrigin, dot(scaledGroundOrigin, scaledGroundOrigin).sub(1), direction.mul(GROUND_INVERSE_RADII))
+        const groundUp = positionKilometers.mul(GROUND_INVERSE_RADII).mul(GROUND_INVERSE_RADII).normalize()
+        const throughGround = ground.hits.and(ground.near.greaterThan(0)).and(ground.near.lessThan(distanceKilometers)).or(dot(direction, groundUp).lessThan(0).and(ground.far.greaterThan(0)).and(ground.near.lessThanEqual(0)))
+        If(sheet.hits.and(distanceKilometers.greaterThan(0)).and(throughGround.not()), () => {
+          const point = positionKilometers.add(direction.mul(distanceKilometers)).toConst()
+          const up = point.mul(this.inverseSquaredRadii).normalize().toConst()
+          const incidence = max(abs(dot(direction, up)), 0.02).toConst()
+          const footprintKilometers = max(distanceKilometers.mul(REFLECTION_DETAIL_SHARE), 0.05).div(incidence)
+          const density = this.density(point, footprintKilometers).toConst()
+          If(density.greaterThan(0), () => {
+            const opticalDepth = density.mul(this.maximumOpticalDepth).toConst()
+            const viewOpticalDepth = opticalDepth.div(incidence).toConst()
+            const alpha = cloudOpacity(viewOpticalDepth).mul(this.shadowVisibility).toConst()
+            const fromAbove = select(outside, saturate(density.mul(DOME_TOP_LIGHT_GAIN)), float(0))
+            const light = vec3(this.light(atmosphere, point, up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, this.shadowVisibility)).toVar()
+            if (atmosphere !== null && cameraNodes !== null) {
+              const from = { positionKilometers, atmospherePosition: atmosphere.context.toAtmosphereFrame(positionKilometers), directionRotation: cameraNodes.directionRotation }
+              const air = atmosphere.context.getAerialPerspective(from, direction, distanceKilometers)
+              light.assign(light.mul(air.transmittance).add(air.radiance.mul(alpha)))
+            }
+            result.assign(vec4(light, float(1).sub(alpha)))
+          })
+        })
+      })
+      return result
+    })() as unknown as Node<'vec4'>
   }
 
   /**
@@ -1319,6 +1386,10 @@ const SETTLE_FRAMES = 32
 
 /** How much of a cloud's dome is lit as its top, by its density there: over 1 / this, all of it. */
 const DOME_TOP_LIGHT_GAIN = 1.5
+/** The finest detail `reflectionRadiance` keeps, as a share of the distance to the clouds. */
+const REFLECTION_DETAIL_SHARE = 0.004
+/** One over the WGS84 ellipsoid's radii, per kilometre: the ground `reflectionRadiance` lets no ray through. */
+const GROUND_INVERSE_RADII = vec3(1000 / WGS84_EQUATORIAL_RADIUS_METERS, 1000 / WGS84_EQUATORIAL_RADIUS_METERS, 1000 / WGS84_POLAR_RADIUS_METERS)
 /**
  * The share of a light from `cosine` (against the vertical) that a cloud's top catches: its flat share, plus what its
  * lumps facing the light catch at a low angle (`LUMP_LIGHT_SHARE`).
@@ -1357,6 +1428,19 @@ const VOLUME_DETAIL_TILE_KILOMETERS = 2
 const VOLUME_DENSITY_CONTRAST = 2.5
 /** How far the detail noise eats into the clouds' edges, 0 to 1. */
 const VOLUME_DETAIL_EROSION = 0.35
+/** The detail noise turns from wisps at a column's base to billows by one over this share of its height. */
+const VOLUME_BILLOW_RISE = 3
+/** How fast Beer-powder fades with the cloud's local density: 1 - e^(-scale × density) at a step. */
+const VOLUME_POWDER_DENSITY_SCALE = 4.3
+
+/**
+ * The mean of the Beer-powder over the light a thick cloud reflects from its rounded top (seen from above under an
+ * overhead sun, where it applies in full), for a `densityScale`: modelled by a slab march of the volume's profile (0.89
+ * at 0.5, 0.82 at 1, 0.73 at 2), within 3 %.
+ */
+function cloudPowderMean(densityScale: number): number {
+  return 0.82 * Math.max(densityScale, 0.05) ** -0.12
+}
 /** Shares of the thickness over which a cloud's base fades in, and of its column's height over which its top rounds off. */
 const VOLUME_BASE_SOFTNESS = 0.08
 const VOLUME_TOP_SOFTNESS = 0.35

@@ -8,6 +8,7 @@ import type { DrapedLayerDefinition, DrapedLayerHandle } from './drapedLayers.js
 import type { RenderPassDefinition } from './renderPasses.js'
 import type { StyleLayerTypeDefinition } from './styleLayerTypes.js'
 import type { SymbolEffectDefinition } from './symbolEffects.js'
+import type { SkyLayerDefinition } from './skyLayers.js'
 import type { SunShadowDefinition } from './sunShadows.js'
 import type { TerrainShadingDefinition } from './terrainShadings.js'
 
@@ -112,6 +113,12 @@ export interface PluginContext {
    * removes it early.
    */
   registerSunShadow(definition: SunShadowDefinition): () => void
+  /**
+   * Adds a sky layer: something standing in the sky (clouds) that materials showing the sky indirectly, such as a sea's
+   * reflection, compose over the atmosphere's sky (`earth.skyLayers.radiance`). The renderer's shaders rebuild once.
+   * Returns a function that removes it early.
+   */
+  registerSkyLayer(definition: SkyLayerDefinition): () => void
   /**
    * Adds a screen effect to the earth's render pipeline (`EarthRenderPipeline`), in a stage: `scene` (before
    * the atmosphere), `radiance` (after it, linear HDR) or `display` (tone-mapped). The pipeline's output is
