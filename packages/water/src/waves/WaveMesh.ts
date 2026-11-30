@@ -214,6 +214,8 @@ export class WaveMesh {
   protected laidAnchorVersion = -1
   /** The camera's height over the water under it, metres, as of the last `update`. */
   protected cameraHeightAboveSurfaceMeters = Infinity
+  /** The terrain's exaggeration at the last `update`: the levels it draws water at scale with it. */
+  protected terrainExaggeration = 1
   /** The groups `cull` hands the geometry, reused every frame. */
   protected readonly groupPool: GeometryGroup[] = []
 
@@ -240,22 +242,23 @@ export class WaveMesh {
   }
 
   /**
-   * Lays the mesh under the camera and shows it while it can: on the GPU path, below
-   * `WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS` over the water (or the ground) under the camera, and when `visible` (waves
-   * on, the globe rather than the flat map). With `source`, it draws the ground under it again when it moved, and with
-   * its `camera` draws only the blocks that can be in that camera's view (hidden when none can).
-   */
-  /**
    * Whether the last `update` found the camera close enough for the mesh, waves on: it then shows on the GPU path. On
    * WebGL2 (no mesh) it says when the close sea is in view, what `adaptiveQuality` judges.
    */
   cameraNearSurface = false
 
+  /**
+   * Lays the mesh under the camera and shows it while it can: on the GPU path, below
+   * `WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS` over the water (or the ground) under the camera, and when `visible` (waves
+   * on, the globe rather than the flat map). With `source`, it draws the ground under it again when it moved, and with
+   * its `camera` draws only the blocks that can be in that camera's view (hidden when none can).
+   */
   update(visible: boolean, source?: WaveMeshGroundSource): void {
     const { surface } = this
     const height = this.cameraHeightAboveSurface(source?.terrain ?? null)
     this.cameraHeightAboveSurfaceMeters = height
     this.cameraNearSurface = visible && height < WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS
+    this.terrainExaggeration = source?.terrain?.exaggeration ?? 1
     const shown = this.cameraNearSurface && surface.compute !== null
     this.mesh.visible = shown
     this.active.value = shown ? 1 : 0
@@ -305,10 +308,12 @@ export class WaveMesh {
     const surfHeight = this.surfHeightMeters.value
     const horizontalMargin = CULL_WAVE_HEIGHTS * waveHeight * Math.max(surface.choppiness.value, 1) + CULL_WAVE_HEIGHTS * surfHeight
     const verticalMargin = CULL_WAVE_HEIGHTS * (waveHeight + surfHeight)
-    // The water under the camera, over sea level: the levels the terrain draws water at lie about it or sea level.
+    // The water under the camera, over sea level, and the lowest water on land (the Dead Sea) as the terrain draws it.
     const underCamera = surface.cameraHeightAboveSeaMeters - this.cameraHeightAboveSurfaceMeters
-    const lowestLevel = Math.min(0, Number.isFinite(underCamera) ? underCamera : 0)
-    const highestLevel = Math.max(0, Number.isFinite(underCamera) ? underCamera : 0)
+    const lowestLevel = Math.min(0, Number.isFinite(underCamera) ? underCamera : 0, LOWEST_WATER_LEVEL_METERS * this.terrainExaggeration)
+    // Water seen from above lies below the camera (higher, the terrain would hide its underside), the more so the farther
+    // as it bends away, so the camera's height bounds every level that can show.
+    const highestLevel = Math.max(0, Number.isFinite(underCamera) ? underCamera : 0, surface.cameraPlaneHeight.value)
     const cameraPlane = surface.cameraPlane.value
     const curvature = this.curvature.value
     const centre = this.centre.value
@@ -329,10 +334,8 @@ export class WaveMesh {
       // Sea level bends away from the plane with the Earth: by the nearest and the farthest point from its anchor.
       const nearestSquared = squaredDistanceToRange(0, minimumX, maximumX) + squaredDistanceToRange(0, minimumY, maximumY)
       const farthestSquared = Math.max(minimumX * minimumX, maximumX * maximumX) + Math.max(minimumY * minimumY, maximumY * maximumY)
-      // Water away from the camera may lie higher or lower, the more so the farther (a lake in the hills).
-      const fromCamera = Math.sqrt(squaredDistanceToRange(cameraPlane.x, minimumX, maximumX) + squaredDistanceToRange(cameraPlane.y, minimumY, maximumY))
-      const minimumZ = -farthestSquared * curvature + lowestLevel - CULL_LEVEL_BELOW_METERS - CULL_LEVEL_BELOW_SLOPE * fromCamera - verticalMargin
-      const maximumZ = -nearestSquared * curvature + highestLevel + CULL_LEVEL_ABOVE_METERS + CULL_LEVEL_ABOVE_SLOPE * fromCamera + verticalMargin
+      const minimumZ = -farthestSquared * curvature + lowestLevel - CULL_LEVEL_MARGIN_METERS - verticalMargin
+      const maximumZ = highestLevel + CULL_LEVEL_MARGIN_METERS + verticalMargin
       if (!boxInFrustum(minimumX, maximumX, minimumY, maximumY, minimumZ, maximumZ, scratchMatrix, scratchFrustum)) continue
       if (block.start === runEnd) {
         runEnd += block.count
@@ -756,14 +759,10 @@ export const WAVE_MESH_BLOCKS_PER_SIDE = 4
 const CULL_WAVE_HEIGHTS = 2
 /** Cells a block's bounds widen by, for the GPU snapping its ring in single precision a step apart from the CPU. */
 const CULL_ROUNDING_CELLS = 2
-/**
- * How far below and above sea level and the water under the camera the terrain may draw water (a lake), metres, plus
- * metres per metre away from the camera: below is rare (a depression), above more common (a lake in the hills).
- */
-const CULL_LEVEL_BELOW_METERS = 50
-const CULL_LEVEL_ABOVE_METERS = 500
-const CULL_LEVEL_BELOW_SLOPE = 0.1
-const CULL_LEVEL_ABOVE_SLOPE = 0.5
+/** The lowest water level on land, metres above sea level: the Dead Sea's, and falling. */
+const LOWEST_WATER_LEVEL_METERS = -440
+/** Metres a block's bounds reach past the lowest and the highest level, for the geoid and the terrain's rounding. */
+const CULL_LEVEL_MARGIN_METERS = 20
 
 const scratchCentre = new Vector2()
 const scratchMatrix = new Matrix4()

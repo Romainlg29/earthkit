@@ -1,4 +1,4 @@
-import { Color, DoubleSide, Group, PerspectiveCamera, Vector2, Vector3 } from 'three'
+import { Color, DoubleSide, Frustum, Group, Matrix4, PerspectiveCamera, Vector2, Vector3 } from 'three'
 import { vec3 } from 'three/tsl'
 import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
@@ -127,7 +127,7 @@ describe('WaveMesh', () => {
 
 describe('wave mesh culling', () => {
   /** A mesh laid 30 m over the sea at longitude 0, latitude 0, updated for a camera looking towards `east`, `north` and `up`. */
-  function culledFor(east: number, north: number, up: number) {
+  function culledFor(east: number, north: number, up: number, heightMeters = 30) {
     const renderer = webgpu()
     const surface = new WaveSurface()
     surface.setSeaState(openOcean)
@@ -135,7 +135,7 @@ describe('wave mesh culling', () => {
     earth.updateMatrixWorld()
     const camera = new PerspectiveCamera(50, 1, 0.1, 100_000)
     // In ECEF there, up is +x, east +y and north +z.
-    camera.position.set(6378137 + 30, 0, 0)
+    camera.position.set(6378137 + heightMeters, 0, 0)
     camera.up.set(1, 0, 0)
     camera.lookAt(camera.position.x + up, east, north)
     camera.updateMatrixWorld()
@@ -146,7 +146,7 @@ describe('wave mesh culling', () => {
     const geometry = mesh.mesh.geometry
     const blocks = geometry.userData.blocks as WaveMeshBlock[]
     const drawn = (block: WaveMeshBlock) => geometry.groups.some(group => block.start >= group.start && block.start < group.start + group.count)
-    return { mesh, geometry, blocks, drawn }
+    return { mesh, geometry, blocks, drawn, camera }
   }
 
   /** How far north of the plane's anchor a block reaches, metres, as its ring snaps. */
@@ -170,6 +170,37 @@ describe('wave mesh culling', () => {
     // Looking south instead: those blocks come into view.
     const south = culledFor(0, -1000, 0)
     expect(behind.some(block => south.drawn(block))).toBe(true)
+  })
+
+  it('never skips a block whose sea is in view, from low or high, looking level or down', () => {
+    const point = new Vector3()
+    const frustum = new Frustum()
+    for (const [heightMeters, up] of [[30, 0], [30, -1000], [1300, -200], [1300, -2000]] as const) {
+      const { mesh, blocks, drawn, camera } = culledFor(0, 1000, up, heightMeters)
+      frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      const world = mesh.mesh.matrix.clone().premultiply(mesh.mesh.parent!.matrixWorld)
+      const curvature = (mesh as unknown as { curvature: { value: number } }).curvature.value
+      const cellSize = (mesh as unknown as { cellSize: { value: number } }).cellSize.value
+      let seen = 0
+      for (const block of blocks) {
+        const cell = cellSize * 2 ** block.level
+        const centreX = Math.floor(mesh.centre.value.x / (2 * cell)) * 2 * cell
+        const centreY = Math.floor(mesh.centre.value.y / (2 * cell)) * 2 * cell
+        let inView = false
+        // The block's flat sea, bent with the Earth, sampled every few cells.
+        for (let x = block.minimumX; x <= block.maximumX && !inView; x += 2) {
+          for (let y = block.minimumY; y <= block.maximumY && !inView; y += 2) {
+            const east = centreX + x * cell
+            const north = centreY + y * cell
+            inView = frustum.containsPoint(point.set(east, north, -(east * east + north * north) * curvature).applyMatrix4(world))
+          }
+        }
+        if (!inView) continue
+        seen++
+        expect(drawn(block), `level ${block.level} block at ${block.minimumX}, ${block.minimumY}, ${heightMeters} m up`).toBe(true)
+      }
+      expect(seen).toBeGreaterThan(0)
+    }
   })
 
   it('merges adjacent blocks in view into one group', () => {
