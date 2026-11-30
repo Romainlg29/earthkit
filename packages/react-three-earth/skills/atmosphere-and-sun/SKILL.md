@@ -234,4 +234,4 @@ the layer; faces behind faces still blend. Other effects can haze themselves wit
 
 - Sky pixels are blue in daylight, terrain far away is hazed, and the console has no warnings.
 - `earth.inspect().atmosphere.ready` is true.
-- Not available yet: stars, moon, clouds, shadow length.
+- Not available yet: stars, moon, shadow length. Clouds come from `@earthkit/clouds` (its `clouds` skill).
