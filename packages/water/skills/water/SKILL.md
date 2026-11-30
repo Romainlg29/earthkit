@@ -156,7 +156,8 @@ it runs on the CPU (64 texels a side at high, about 1.5 ms a frame on a desktop;
   `RasterDemSource` with `flattenBelowSeaLevel`. Leave it off for quantized mesh, whose sea heights are not depths.
   Depth is measured from `seaLevelMeters` (default 0): set it to the source's `seaLevelMeters` when you change that.
   Where the elevation sits exactly at sea level (Terrarium's land data fills the sea near coasts with 0 m, in
-  rectangles) there is no depth to show: no seafloor, not a sandbar.
+  rectangles) the terrain's sea shows no seafloor, not a sandbar; on the wave mesh the slope from the shore (below)
+  stands in there.
 - Without depth data, the seafloor still shows near shores on the wave mesh (`seafloorFromShore`, default true): it
   slopes down from the nearest shore at `seafloorSlope` (default 0.03, `SURF_BEACH_SLOPE`, a sandy beach; 0.1 a steep
   shingle one; from 0.002 to 0.5), so clear water turns turquoise over the shallows and deepens to the water's own
