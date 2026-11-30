@@ -348,6 +348,8 @@ export class Clouds implements EarthPlugin {
   protected frameSamples: number[] = []
   /** Whether the clouds asked for the frame being drawn (wind, settling): only then is its time a real frame's. */
   protected askedForFrame = false
+  /** The rendered camera's atmosphere nodes `reflectionRadiance` shares across materials, for the atmosphere they came from. */
+  protected reflectionCamera: { atmosphere: Atmosphere; nodes: ReturnType<Atmosphere['context']['createCameraNodes']> } | null = null
   protected earth: Earth | null = null
   protected context: PluginContext | null = null
   protected coverageMapValue: CloudCoverageMap | null = null
@@ -1226,7 +1228,9 @@ export class Clouds implements EarthPlugin {
     const atmosphere = this.earth?.atmosphere ?? null
     // The air is measured from the point, with the rendered camera's turn into the atmosphere's frame (within a fraction
     // of a degree for a point in its view).
-    const cameraNodes = atmosphere?.context.createCameraNodes() ?? null
+    // One set for every material that reflects the clouds, per atmosphere: each set updates on every render.
+    if (atmosphere !== null && this.reflectionCamera?.atmosphere !== atmosphere) this.reflectionCamera = { atmosphere, nodes: atmosphere.context.createCameraNodes() }
+    const cameraNodes = atmosphere === null ? null : this.reflectionCamera!.nodes
     return Fn(() => {
       const result = vec4(0, 0, 0, 1).toVar()
       If(this.coverage.greaterThan(0).and(this.shadowVisibility.greaterThan(0)), () => {
