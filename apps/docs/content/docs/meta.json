@@ -4,6 +4,11 @@
     "draw",
     "measure",
     "geocoder",
-    "compare"
+    "compare",
+    "terrain-style",
+    "water",
+    "clouds",
+    "scatter",
+    "weather"
   ]
 }

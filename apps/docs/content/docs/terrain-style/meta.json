@@ -1,0 +1,15 @@
+{
+  "title": "Terrain style",
+  "description": "@earthkit/terrain-style: stylised terrain",
+  "icon": "Mountain",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

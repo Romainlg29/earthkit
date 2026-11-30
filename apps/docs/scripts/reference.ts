@@ -52,16 +52,21 @@ const SECTIONS: Section[] = [
     { folder: 'measure', title: 'Measure' },
     { folder: 'geocoder', title: 'Geocoder' },
     { folder: 'compare', title: 'Compare' },
-  ].map(({ folder, title }): Section => ({
+    { folder: 'terrain-style', title: 'Terrain style' },
+    { folder: 'water', title: 'Water', react: 'tsx' },
+    { folder: 'clouds', title: 'Clouds', react: 'tsx' },
+    { folder: 'scatter', title: 'Scatter', react: 'tsx' },
+    { folder: 'weather', title: 'Weather' },
+  ].map(({ folder, title, react = 'ts' }): Section => ({
     section: folder,
     repositoryPath: `packages/${folder}`,
     entryPoints: [
       {
         importPath: `@earthkit/${folder}/react`,
-        file: `packages/${folder}/src/react/index.ts`,
+        file: `packages/${folder}/src/react/index.${react}`,
         slug: 'react',
         title: 'React',
-        description: `Every hook in @earthkit/${folder}/react.`,
+        description: `Every component and hook in @earthkit/${folder}/react.`,
       },
       {
         importPath: `@earthkit/${folder}`,

@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'A physically based sea.'
+---
+
+A physically based sea as a plugin. It shades the terrain wherever the terrain source says there is water. The colour comes from the water's optics (chlorophyll, salinity, temperature). The gloss, waves and whitecaps come from the wind. Presets go from a calm sea to a storm.
+
+## Installation
+
+```sh
+pnpm add @earthkit/water
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/water` | The core, for vanilla three.js and React alike. |
+| `@earthkit/water/react` | The React components and hooks. |
+
+## Next
+
+- [Water](./guides/water.md): the setup and the patterns, from the skill an agent reads.
+- [Sea](./examples/sea.mdx): a live example to copy.
+- [Reference](./reference/core.md): every export.
