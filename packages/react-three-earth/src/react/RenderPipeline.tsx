@@ -33,6 +33,8 @@ export interface EarthRenderPipelineHostProps {
   /** Composited in the `radiance` stage. Default: null. */
   atmosphere?: Atmosphere | null
   antialiasing?: EarthRenderPipelineAntialiasing
+  /** Noise against banding in smooth skies, while an atmosphere is composited. Default: true. */
+  dithering?: boolean
 }
 
 /**
@@ -46,9 +48,9 @@ export function EarthRenderPipelineHost(props: EarthRenderPipelineHostProps) {
 }
 
 /** `EarthRenderPipelineHost` without the claim: `<Earth>` hosts this one while nobody else holds the pipeline. */
-export function RenderPipelineHost({ atmosphere = null, antialiasing = 'fxaa' }: EarthRenderPipelineHostProps) {
+export function RenderPipelineHost({ atmosphere = null, antialiasing = 'fxaa', dithering = true }: EarthRenderPipelineHostProps) {
   const earth = useEarth()
-  const [pipeline] = useState(() => new EarthRenderPipeline(earth, { atmosphere, antialiasing }))
+  const [pipeline] = useState(() => new EarthRenderPipeline(earth, { atmosphere, antialiasing, dithering }))
   const pendingDispose = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Runs again when the scene or the camera changes, with a new scene pass.
@@ -59,7 +61,8 @@ export function RenderPipelineHost({ atmosphere = null, antialiasing = 'fxaa' }:
   useLayoutEffect(() => {
     pipeline.atmosphere = atmosphere
     pipeline.antialiasing = antialiasing
-  }, [pipeline, atmosphere, antialiasing])
+    pipeline.dithering = dithering
+  }, [pipeline, atmosphere, antialiasing, dithering])
 
   useLayoutEffect(() => {
     if (pendingDispose.current !== null) {

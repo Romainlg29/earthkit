@@ -22,6 +22,11 @@ export interface AtmosphereProps extends AtmosphereOptions {
    */
   antialiasing?: 'fxaa' | 'none'
   /**
+   * Half a step of noise on the 8-bit output, so that smooth sky gradients (dusk, deep blue) do not band. Runs
+   * after tone mapping, before the `display` passes. Ignored when `renderPipeline` is false. Default: true.
+   */
+  dithering?: boolean
+  /**
    * Whether the atmosphere sets the canvas's render pipeline output: an `EarthRenderPipeline` with the scene,
    * aerial perspective and the sky, and the render passes plugins register (`earth.renderPasses`). False
    * leaves the pipeline to the children, which build it from `useAtmosphere()`: for example with
@@ -58,6 +63,7 @@ export function Atmosphere({
   cache,
   generationBudgetMillisecondsPerFrame,
   antialiasing = 'fxaa',
+  dithering = true,
   renderPipeline = true,
   children,
 }: AtmosphereProps) {
@@ -107,7 +113,7 @@ export function Atmosphere({
 
   return (
     <AtmosphereContext value={atmosphere}>
-      {renderPipeline ? <RenderPipelineHost atmosphere={atmosphere} antialiasing={antialiasing} /> : null}
+      {renderPipeline ? <RenderPipelineHost atmosphere={atmosphere} antialiasing={antialiasing} dithering={dithering} /> : null}
       {children}
     </AtmosphereContext>
   )

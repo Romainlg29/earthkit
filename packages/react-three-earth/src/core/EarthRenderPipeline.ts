@@ -1,6 +1,6 @@
 import { UnsignedByteType, type Camera, type Object3D } from 'three'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
-import { renderOutput, rtt } from 'three/tsl'
+import { fract, renderOutput, rtt, screenCoordinate, vec2, vec3, vec4 } from 'three/tsl'
 import type { Node, PassNode, RenderPipeline } from 'three/webgpu'
 
 import {
@@ -30,6 +30,13 @@ export interface EarthRenderPipelineOptions {
    * `display` stage, only while an atmosphere is composited. Default: `'fxaa'`.
    */
   antialiasing?: EarthRenderPipelineAntialiasing
+  /**
+   * Adds half a step of noise to the 8-bit output, so that smooth sky gradients (dusk, deep blue) do not band.
+   * Runs after tone mapping, before the `display` passes, only while an atmosphere is composited. Costs one
+   * noise value per pixel.
+   * Default: true.
+   */
+  dithering?: boolean
 }
 
 /** What the pipeline builds from: the scene pass's colour and depth, and its camera. */
@@ -47,7 +54,7 @@ export interface EarthRenderPipelineInputs {
 /** The output `buildOutput` returns: set both on a three `RenderPipeline`. */
 export interface EarthRenderPipelineOutput {
   outputNode: Node
-  /** False once a `display` pass ran: the colour is already tone-mapped and in the output colour space. */
+  /** False once a `display` pass or the dithering ran: the colour is already tone-mapped and in the output colour space. */
   outputColorTransform: boolean
 }
 
@@ -67,10 +74,22 @@ const FXAA_RENDER_PASS: RenderPassDefinition = {
 const FXAA_ENTRY: RegisteredRenderPass = { definition: FXAA_RENDER_PASS, order: Number.MAX_SAFE_INTEGER, sequence: 0 }
 
 /**
+ * Display-referred colour plus noise of up to half an 8-bit step either way, from Jimenez's interleaved gradient
+ * noise (2014): cheap, no texture, and evenly spread at every scale, so it reads as grain only under a magnifier.
+ */
+function dither(color: Node): Node {
+  const noise = fract(fract(screenCoordinate.xy.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189))
+  const offset = noise.sub(0.5).div(255)
+  const rgba = color as Node<'vec4'>
+  return vec4(rgba.rgb.add(vec3(offset)), rgba.a) as unknown as Node
+}
+
+/**
  * Builds a three `RenderPipeline`'s output from the scene pass, in three stages:
  *
  * `scene` (the scene's colour) → `radiance` (after aerial perspective and the sky, linear HDR; the scene
- * colour without an atmosphere) → `display` (after tone mapping; FXAA runs last here).
+ * colour without an atmosphere) → `display` (after tone mapping and the dithering, so display passes receive dithered
+ * colour; FXAA runs last here).
  *
  * Passes come from `earth.renderPasses` (plugins register them with `context.registerRenderPass`). The output
  * node is rebuilt once when passes, the atmosphere or the antialiasing change, never per frame. `<Atmosphere>`
@@ -90,6 +109,7 @@ export class EarthRenderPipeline {
   readonly earth: Earth
   protected _atmosphere: Atmosphere | null
   protected _antialiasing: EarthRenderPipelineAntialiasing
+  protected _dithering: boolean
   protected renderPipeline: RenderPipeline | null = null
   protected inputs: EarthRenderPipelineInputs | null = null
   /** What the last build created that owns GPU memory: freed by the next build. */
@@ -98,10 +118,11 @@ export class EarthRenderPipeline {
   protected rebuildScheduled = false
   protected unsubscribe: (() => void) | null = null
 
-  constructor(earth: Earth, { atmosphere = null, antialiasing = 'fxaa' }: EarthRenderPipelineOptions = {}) {
+  constructor(earth: Earth, { atmosphere = null, antialiasing = 'fxaa', dithering = true }: EarthRenderPipelineOptions = {}) {
     this.earth = earth
     this._atmosphere = atmosphere
     this._antialiasing = antialiasing
+    this._dithering = dithering
   }
 
   /** True between `attach` and `detach` (or `dispose`). */
@@ -128,6 +149,17 @@ export class EarthRenderPipeline {
   set antialiasing(value: EarthRenderPipelineAntialiasing) {
     if (this._antialiasing === value) return
     this._antialiasing = value
+    this.invalidate()
+  }
+
+  get dithering(): boolean {
+    return this._dithering
+  }
+
+  /** Rebuilds the output (once, at the end of the current task). */
+  set dithering(value: boolean) {
+    if (this._dithering === value) return
+    this._dithering = value
     this.invalidate()
   }
 
@@ -222,10 +254,14 @@ export class EarthRenderPipeline {
     if (atmosphere !== null) current = atmosphere.createAerialPerspective(current, depth, camera)
     current = runStage('radiance', current)
     const hasDisplayPasses = passes.some(({ definition }) => definition.stage === 'display')
+    const dithers = this._dithering && atmosphere !== null
     let outputColorTransform = true
-    if (hasDisplayPasses) {
-      // Display passes work on tone-mapped colour in the output colour space, so that transform runs first, here.
-      current = runStage('display', renderOutput(current as never) as unknown as Node)
+    if (hasDisplayPasses || dithers) {
+      // Display passes and the dithering work on tone-mapped colour in the output colour space, so that transform
+      // runs first, here. The dithering goes before the display passes: FXAA reads an 8-bit copy, which would
+      // band the sky before any later noise could help.
+      const displayColor = renderOutput(current as never) as unknown as Node
+      current = runStage('display', dithers ? dither(displayColor) : displayColor)
       outputColorTransform = false
     }
     // A pass may hand back a resource it kept from the previous build: free only what this build dropped.
