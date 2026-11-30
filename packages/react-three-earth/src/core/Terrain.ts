@@ -237,14 +237,19 @@ export class Terrain implements AttributionProvider {
   renderTiles(renderer: WebGPURenderer, camera: Camera, target: RenderTarget, material: NodeMaterial, clearColor: Color, clearAlpha = 1): boolean {
     const group = this.tiles.group
     let root: Object3D = group
-    while (root.parent !== null) root = root.parent
+    // Hidden with an ancestor (a hidden earth), the tiles draw nothing, as in the app's own frame.
+    let shown = group.visible
+    while (root.parent !== null) {
+      root = root.parent
+      shown &&= root.visible
+    }
     if ((root as Scene).isScene !== true) return false
     // Drawn through a scene of its own that lends the tiles' group as its only child (its parent stays the app's): three
     // walks only the tiles to build the render list, not every label, building and marker of the app's scene.
     const scene = this.tilesScene
     scene.overrideMaterial = material
-    scene.children = [group]
-    group.updateWorldMatrix(true, true)
+    scene.children = shown ? [group] : []
+    if (shown) group.updateWorldMatrix(true, true)
     const saved = {
       layers: camera.layers.mask,
       target: renderer.getRenderTarget(),

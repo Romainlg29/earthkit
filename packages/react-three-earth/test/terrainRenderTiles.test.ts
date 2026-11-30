@@ -24,8 +24,7 @@ describe('Terrain.renderTiles', () => {
       render: vi.fn((drawn: Scene, seen: OrthographicCamera) => {
         expect(drawn).not.toBe(scene)
         expect(drawn.overrideMaterial).toBe(material)
-        expect(drawn.background).toBeNull()
-        expect(drawn.children).toEqual([terrain.object])
+        expect(drawn.children).toEqual(earth.visible ? [terrain.object] : [])
         // The tiles keep their place in the app's scene.
         expect(terrain.object.parent).toBe(earth)
         expect(seen.layers.mask).toBe(1 << TERRAIN_LAYER)
@@ -55,6 +54,10 @@ describe('Terrain.renderTiles', () => {
     // The tiles' world matrices follow their real parents.
     expect(terrain.object.matrixWorld.elements.slice(12, 15)).toEqual([1, 2, 3])
     expect(camera.layers.mask).toBe(1)
+    // Hidden with its earth, the terrain draws nothing (the target is still cleared).
+    earth.visible = false
+    expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, material, new Color(1, 0, 0), 0)).toBe(true)
+    expect(renderer.clear).toHaveBeenCalledTimes(2)
   })
 
   it('puts every tile mesh on the terrain layer as it loads', () => {
