@@ -1,6 +1,6 @@
 # @earthkit/draw
 
-Headless drawing and editing for [`@earthkit/globe`](https://github.com/Romainlg29/react-three-earth): points, line
+Headless drawing and editing for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): points, line
 strings, polygons and shapes on the globe and the flat map, as GeoJSON. It is a plugin built only on the library's
 public API, and it ships no UI: your app draws the toolbar.
 

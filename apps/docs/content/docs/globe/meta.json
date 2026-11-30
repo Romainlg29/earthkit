@@ -1,0 +1,7 @@
+{
+  "title": "Globe",
+  "description": "@earthkit/globe: the map engine",
+  "icon": "Globe",
+  "root": true,
+  "pages": ["---[Rocket]Start here---", "...start", "---[Play]Examples---", "...examples"]
+}
