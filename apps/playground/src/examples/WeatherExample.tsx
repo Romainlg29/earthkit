@@ -7,6 +7,7 @@ import { useWeather } from '@earthkit/weather/react'
 import { useMemo, useState } from 'react'
 
 import { elevationAttribution, elevationTilesUrl, rasterBasemapStyle, useFixtures } from './data'
+import { ControlStatus, SelectControl, SliderControl, SwitchControl } from './controls'
 import { ExampleShell } from './ExampleShell'
 import { flyToPlace, placesFor, type Place } from './places'
 
@@ -70,59 +71,37 @@ export function WeatherExample() {
       atmosphereSunOcclusion={weather.sunOcclusion}
       panel={
         <>
-          <div className="example-buttons">
-            {VIEWS.map(place => (
-              <button key={place.name} type="button" aria-pressed={place === view} onClick={() => (setView(place), flyToPlace(earth, place))}>
-                {place.name}
-              </button>
-            ))}
+          <SelectControl
+            label="Place"
+            value={view.name}
+            options={VIEWS.map(place => ({ value: place.name, label: place.name }))}
+            onValueChange={name => {
+              const place = VIEWS.find(candidate => candidate.name === name)!
+              setView(place)
+              flyToPlace(earth, place)
+            }}
+          />
+          <SelectControl
+            label="Weather"
+            placeholder="Custom"
+            value={settings.preset !== undefined && Object.keys(settings).length === 1 ? settings.preset : ''}
+            options={PRESETS.map(preset => ({ value: preset, label: preset }))}
+            onValueChange={preset => {
+              setVisibilityDraft(null)
+              setSettings({ preset: preset as WeatherPreset })
+            }}
+          />
+          <SwitchControl label="Cloud layer" checked={cloudLayer} onCheckedChange={setCloudLayer} />
+          <SliderControl label="Cloud cover" value={state.cloudCover} min={0} max={1} step={0.05} onValueChange={cloudCover => setSettings({ ...settings, cloudCover })} format={value => `${Math.round(value * 100)} %`} />
+          <SliderControl label="Wind" value={state.windSpeedMetersPerSecond} min={0} max={30} step={1} onValueChange={windSpeedMetersPerSecond => setSettings({ ...settings, windSpeedMetersPerSecond })} format={value => `${value} m/s`} />
+          <SliderControl label="From" value={state.windDirectionDegrees} min={0} max={359} step={15} onValueChange={windDirectionDegrees => setSettings({ ...settings, windDirectionDegrees })} format={value => `${value}°`} />
+          {/* The slider takes no pointer or blur handlers, so they listen on its wrapper: the visibility applies when the drag or key press ends. */}
+          <div onPointerUp={commitVisibility} onKeyUp={commitVisibility} onPointerCancel={commitVisibility} onBlur={commitVisibility}>
+            <SliderControl label="Visibility" value={visibility} min={2000} max={100_000} step={1000} onValueChange={setVisibilityDraft} format={value => `${Math.round(value / 1000)} km`} />
           </div>
-          <div className="example-buttons">
-            {PRESETS.map(preset => (
-              <button key={preset} type="button" aria-pressed={settings.preset === preset && Object.keys(settings).length === 1} onClick={() => (setVisibilityDraft(null), setSettings({ preset }))}>
-                {preset}
-              </button>
-            ))}
-          </div>
-          <div className="example-buttons">
-            <button type="button" aria-pressed={cloudLayer} onClick={() => setCloudLayer(!cloudLayer)}>
-              Cloud layer
-            </button>
-          </div>
-          <label className="example-field">
-            Cloud cover
-            <input type="range" min={0} max={1} step={0.05} value={state.cloudCover} onChange={event => setSettings({ ...settings, cloudCover: Number(event.target.value) })} />
-            <output>{Math.round(state.cloudCover * 100)} %</output>
-          </label>
-          <label className="example-field">
-            Wind
-            <input type="range" min={0} max={30} step={1} value={state.windSpeedMetersPerSecond} onChange={event => setSettings({ ...settings, windSpeedMetersPerSecond: Number(event.target.value) })} />
-            <output>{state.windSpeedMetersPerSecond} m/s</output>
-          </label>
-          <label className="example-field">
-            From
-            <input type="range" min={0} max={359} step={15} value={state.windDirectionDegrees} onChange={event => setSettings({ ...settings, windDirectionDegrees: Number(event.target.value) })} />
-            <output>{state.windDirectionDegrees}°</output>
-          </label>
-          <label className="example-field">
-            Visibility
-            <input
-              type="range"
-              min={2000}
-              max={100_000}
-              step={1000}
-              value={visibility}
-              onChange={event => setVisibilityDraft(Number(event.target.value))}
-              onPointerUp={commitVisibility}
-              onKeyUp={commitVisibility}
-              onPointerCancel={commitVisibility}
-              onBlur={commitVisibility}
-            />
-            <output>{Math.round(visibility / 1000)} km</output>
-          </label>
-          <p>
+          <ControlStatus>
             Haze: {state.aerosol}. Clouds {(state.cloudAltitudeMeters / 1000).toFixed(1)} km up, {(state.cloudThicknessMeters / 1000).toFixed(1)} km deep.
-          </p>
+          </ControlStatus>
         </>
       }
     >

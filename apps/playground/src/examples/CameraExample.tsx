@@ -4,6 +4,7 @@ import { GeoJsonSource, Imagery, MapStyleSource, Marker, StyleLayer } from '@ear
 import type { FeatureCollection, Point } from 'geojson'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { ActionButton, ActionButtons, ControlStatus } from './controls'
 import { rasterBasemapStyle } from './data'
 import { ExampleShell } from './ExampleShell'
 
@@ -83,16 +84,13 @@ function CameraPanel({ earth, paraglider }: { earth: EarthImpl | null; paraglide
   }
   return (
     <>
-      <div className="example-buttons">
-        <button type="button" onClick={() => void camera.flyTo({ longitudeDegrees: 7.6586, latitudeDegrees: 45.9763, zoom: 13, pitchDegrees: -55, headingDegrees: 200 })}>
-          Fly to the Matterhorn
-        </button>
-        <button type="button" onClick={() => void camera.fitBounds(summits, { paddingPixels: 60, pitchDegrees: -45 })}>
-          Frame the summits
-        </button>
-        <button
-          type="button"
-          aria-pressed={mode === 'follow'}
+      <ActionButtons label="Fly">
+        <ActionButton onClick={() => void camera.flyTo({ longitudeDegrees: 7.6586, latitudeDegrees: 45.9763, zoom: 13, pitchDegrees: -55, headingDegrees: 200 })}>Fly to the Matterhorn</ActionButton>
+        <ActionButton onClick={() => void camera.fitBounds(summits, { paddingPixels: 60, pitchDegrees: -45 })}>Frame the summits</ActionButton>
+      </ActionButtons>
+      <ActionButtons label="Follow">
+        <ActionButton
+          pressed={mode === 'follow'}
           disabled={paraglider === null}
           onClick={() => {
             if (mode === 'follow') camera.stop()
@@ -101,10 +99,9 @@ function CameraPanel({ earth, paraglider }: { earth: EarthImpl | null; paraglide
           }}
         >
           Follow the paraglider
-        </button>
-        <button
-          type="button"
-          aria-pressed={mode === 'orbit'}
+        </ActionButton>
+        <ActionButton
+          pressed={mode === 'orbit'}
           onClick={() => {
             if (mode === 'orbit') camera.stop()
             else camera.orbit(MONT_BLANC, { zoom: 12, pitchDegrees: -30 })
@@ -112,15 +109,19 @@ function CameraPanel({ earth, paraglider }: { earth: EarthImpl | null; paraglide
           }}
         >
           Orbit Mont Blanc
-        </button>
-        <button type="button" aria-pressed={limited} onClick={toggleLimits}>
+        </ActionButton>
+      </ActionButtons>
+      <ActionButtons label="Limits">
+        <ActionButton pressed={limited} onClick={toggleLimits}>
           Keep to the Alps
-        </button>
+        </ActionButton>
+      </ActionButtons>
+      <div aria-live="polite">
+        <ControlStatus>
+          {mode === 'follow' ? 'Following: zoom and turn freely, drag to stop.' : mode === 'orbit' ? 'Orbiting: any input stops it.' : 'Free camera.'}
+          {limited ? ' Limited to zoom 7 to 16, 70° of tilt and the western Alps.' : ''}
+        </ControlStatus>
       </div>
-      <p className="camera-status" aria-live="polite">
-        {mode === 'follow' ? 'Following: zoom and turn freely, drag to stop.' : mode === 'orbit' ? 'Orbiting: any input stops it.' : 'Free camera.'}
-        {limited ? ' Limited to zoom 7 to 16, 70° of tilt and the western Alps.' : ''}
-      </p>
     </>
   )
 }

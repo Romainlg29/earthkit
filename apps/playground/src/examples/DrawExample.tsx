@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react'
 
 import { rasterBasemapStyle } from './data'
 import { DrawGizmoToolbar, GIZMO_HELP } from './DrawGizmoToolbar'
+import { ActionButton, ActionButtons, ControlStatus, SegmentedControl } from './controls'
 import { ExampleShell } from './ExampleShell'
 
 const TOOLS = [
@@ -21,42 +22,38 @@ export function DrawToolbar({ draw }: { draw: Draw }) {
   const state = useDrawState(draw)
   return (
     <>
-      <div className="example-buttons" role="toolbar" aria-label="Drawing tools">
-        {TOOLS.map(tool => (
-          <button key={tool.mode} type="button" aria-pressed={state.mode === tool.mode} onClick={() => draw.setMode(tool.mode)}>
-            {tool.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl label="Tool" value={state.mode as (typeof TOOLS)[number]['mode']} options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))} onValueChange={mode => draw.setMode(mode)} />
       {state.mode === 'select' && <DrawGizmoToolbar draw={draw} />}
-      <div className="example-buttons">
-        <button type="button" disabled={!state.canFinish} onClick={() => draw.finish()}>
+      <ActionButtons>
+        <ActionButton disabled={!state.canFinish} onClick={() => draw.finish()}>
           Finish
-        </button>
-        <button type="button" disabled={!state.canUndo} onClick={() => draw.undo()}>
+        </ActionButton>
+        <ActionButton disabled={!state.canUndo} onClick={() => draw.undo()}>
           Undo
-        </button>
-        <button type="button" disabled={!state.drawing} onClick={() => draw.cancel()}>
+        </ActionButton>
+        <ActionButton disabled={!state.drawing} onClick={() => draw.cancel()}>
           Cancel
-        </button>
-        <button type="button" disabled={state.selectedIds.length === 0} onClick={() => draw.deleteSelected()}>
+        </ActionButton>
+        <ActionButton disabled={state.selectedIds.length === 0} onClick={() => draw.deleteSelected()}>
           Delete
-        </button>
-        <button type="button" disabled={state.features.features.length === 0} onClick={() => draw.clear()}>
+        </ActionButton>
+        <ActionButton disabled={state.features.features.length === 0} onClick={() => draw.clear()}>
           Clear
-        </button>
+        </ActionButton>
+      </ActionButtons>
+      <div data-testid="draw-status">
+        <ControlStatus>
+          {state.drawing
+            ? `${state.vertexCount} vertices placed. Tap the last one to finish.`
+            : state.mode === 'select'
+              ? state.selectedIds.length === 0
+                ? 'Tap a feature to select it.'
+                : state.editingVertices
+                  ? 'Drag a vertex or the feature; tap a midpoint to add a vertex, a vertex then Delete to remove it. Tap the empty map for the gizmo.'
+                  : `${GIZMO_HELP} Drag the feature itself to move it; tap it again to edit its vertices.`
+              : `${state.features.features.length} features drawn.`}
+        </ControlStatus>
       </div>
-      <p className="example-status" data-testid="draw-status">
-        {state.drawing
-          ? `${state.vertexCount} vertices placed. Tap the last one to finish.`
-          : state.mode === 'select'
-            ? state.selectedIds.length === 0
-              ? 'Tap a feature to select it.'
-              : state.editingVertices
-                ? 'Drag a vertex or the feature; tap a midpoint to add a vertex, a vertex then Delete to remove it. Tap the empty map for the gizmo.'
-                : `${GIZMO_HELP} Drag the feature itself to move it; tap it again to edit its vertices.`
-            : `${state.features.features.length} features drawn.`}
-      </p>
     </>
   )
 }

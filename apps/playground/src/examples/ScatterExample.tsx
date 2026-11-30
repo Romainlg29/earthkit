@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
 import { rasterBasemapStyle } from './data'
+import { SelectControl, SliderControl, SwitchControl } from './controls'
 import { ExampleShell } from './ExampleShell'
 import { flyToPlace, placesFor, type Place } from './places'
 import { createExampleGeometry } from './scatterObjects'
@@ -143,42 +144,23 @@ export function ScatterExample() {
       onEarth={setEarth}
       panel={
         <>
-          <div className="example-buttons">
-            {VIEWS.map(place => (
-              <button key={place.name} type="button" aria-pressed={place === view} onClick={() => (setView(place), flyToPlace(earth, place))}>
-                {place.name}
-              </button>
-            ))}
-          </div>
-          <div className="example-buttons">
-            <button type="button" aria-pressed={showTrees} onClick={() => setShowTrees(!showTrees)}>
-              Trees
-            </button>
-            <button type="button" aria-pressed={showRocks} onClick={() => setShowRocks(!showRocks)}>
-              Rocks
-            </button>
-            <button type="button" aria-pressed={fromMap} onClick={() => setFromMap(!fromMap)}>
-              Woods from a map
-            </button>
-            <button type="button" aria-pressed={onModel} onClick={() => setOnModel(!onModel)}>
-              On a model
-            </button>
-          </div>
-          <label className="example-field">
-            Density
-            <input type="range" min={0} max={1} step={0.05} value={density} onChange={event => setDensity(Number(event.target.value))} />
-            <output>{Math.round(density * 100)} %</output>
-          </label>
-          <label className="example-field">
-            Woodland
-            <input type="range" min={0} max={1} step={0.05} value={patchCoverage} disabled={fromMap} onChange={event => setPatchCoverage(Number(event.target.value))} />
-            <output>{Math.round(patchCoverage * 100)} %</output>
-          </label>
-          <label className="example-field">
-            Draw distance
-            <input type="range" min={1000} max={15_000} step={500} value={maximumDistanceMeters} onChange={event => setMaximumDistanceMeters(Number(event.target.value))} />
-            <output>{(maximumDistanceMeters / 1000).toFixed(1)} km</output>
-          </label>
+          <SelectControl
+            label="Place"
+            value={view.name}
+            options={VIEWS.map(place => ({ value: place.name, label: place.name }))}
+            onValueChange={name => {
+              const place = VIEWS.find(candidate => candidate.name === name)!
+              setView(place)
+              flyToPlace(earth, place)
+            }}
+          />
+          <SwitchControl label="Trees" checked={showTrees} onCheckedChange={setShowTrees} />
+          <SwitchControl label="Rocks" checked={showRocks} onCheckedChange={setShowRocks} />
+          <SwitchControl label="Woods from a map" checked={fromMap} onCheckedChange={setFromMap} />
+          <SwitchControl label="On a model" checked={onModel} onCheckedChange={setOnModel} />
+          <SliderControl label="Density" value={density} min={0} max={1} step={0.05} onValueChange={setDensity} format={value => `${Math.round(value * 100)} %`} />
+          <SliderControl label="Woodland" value={patchCoverage} min={0} max={1} step={0.05} onValueChange={setPatchCoverage} disabled={fromMap} format={value => `${Math.round(value * 100)} %`} />
+          <SliderControl label="Draw distance" value={maximumDistanceMeters} min={1000} max={15_000} step={500} onValueChange={setMaximumDistanceMeters} format={value => `${(value / 1000).toFixed(1)} km`} />
         </>
       }
     >

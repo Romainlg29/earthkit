@@ -2,6 +2,7 @@ import type { GeoreferencedCorners } from '@earthkit/globe'
 import { ImageSource, Imagery, RasterTileSource } from '@earthkit/globe/react'
 import { useEffect, useState } from 'react'
 
+import { ActionButton, ActionButtons, SliderControl } from './controls'
 import { rasterAttribution, rasterTilesUrl, useFixtures } from './data'
 import { ExampleShell } from './ExampleShell'
 
@@ -135,16 +136,12 @@ export function OverlayExample() {
       }
       panel={
         <>
-          <div className="example-buttons">
-            <button type="button" aria-pressed={playing} onClick={() => setPlaying(value => !value)}>
+          <SliderControl label="Opacity" value={opacity} min={0} max={1} step={0.05} onValueChange={setOpacity} format={value => `${Math.round(value * 100)} %`} />
+          <ActionButtons label="Radar loop">
+            <ActionButton pressed={playing} onClick={() => setPlaying(value => !value)}>
               {playing ? 'Pause' : 'Play'}
-            </button>
-          </div>
-          <label className="example-field">
-            Opacity
-            <input type="range" min={0} max={1} step={0.05} value={opacity} onChange={event => setOpacity(Number(event.target.value))} />
-            <output>{Math.round(opacity * 100)} %</output>
-          </label>
+            </ActionButton>
+          </ActionButtons>
         </>
       }
     >
