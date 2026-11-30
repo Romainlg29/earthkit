@@ -519,6 +519,13 @@ expectations['gallery example, geojson'] = r => [
   ['peak names and cluster counts from the GeoJSON source show', r.labels.includes('Shishapangma') && r.labels.some(text => /^\d+$/.test(text))],
   ['a click on a peak opens its popup', /Manaslu.*8,163 m/.test(r.popup ?? '')],
 ]
+expectations['gallery example, camera'] = r => [
+  ['fitBounds on the GeoJSON frames every summit', r.framed === true],
+  ['follow keeps the moving paraglider at the centre of the screen', r.follow.mode === 'follow' && r.follow.offsetPixels < 30],
+  ['a drag ends the follow', r.follow.afterDrag === null],
+  ['orbit turns around Mont Blanc and keeps it at the centre', Math.abs(r.orbit.turnedDegrees) > 5 && r.orbit.centreMovedDegrees < 0.01],
+  ['the limits hold a jump out at zoom 7, over the Alps', r.limited.zoom > 6.99 && r.limited.longitudeDegrees <= 8.5 + 1e-6 && r.limited.latitudeDegrees <= 46.6 + 1e-6],
+]
 expectations['gallery example, heatmap'] = r => [['the heat draws', r.heatShare > 0.007]]
 expectations['gallery example, terrain'] = r => [
   ['the slider exaggerates the terrain', r.exaggeration === 3],

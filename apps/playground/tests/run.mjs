@@ -3473,6 +3473,52 @@ const CHECKS = [
     await page.waitForTimeout(1000)
     return { popup: await page.evaluate(() => document.querySelector('[role=dialog]')?.textContent ?? null) }
   })],
+  ['examples/camera', () => galleryExample('camera', '', async (page, idle) => {
+    const settled = () => page.waitForFunction(() => !window.earth.camera.animating, null, { timeout: 120_000, polling: 200 })
+    const onScreen = (positions) => page.evaluate(list => list.every(position => {
+      const { xPixels, yPixels, visible } = window.earth.project(position)
+      return visible && xPixels >= 0 && yPixels >= 0 && xPixels <= innerWidth && yPixels <= innerHeight
+    }), positions)
+    await page.getByRole('button', { name: 'Frame the summits' }).click()
+    await settled()
+    const summits = [[6.8652, 45.8326], [7.6586, 45.9763], [7.2992, 45.9375], [7.6122, 46.0342], [7.2664, 45.5181]]
+    const framed = await onScreen(summits.map(([longitudeDegrees, latitudeDegrees]) => ({ longitudeDegrees, latitudeDegrees })))
+
+    // Followed: after the flight the moving marker stays at the centre of the screen.
+    await page.getByRole('button', { name: 'Follow the paraglider' }).click()
+    await settled()
+    await page.waitForTimeout(1500)
+    const follow = await page.evaluate(() => {
+      const marker = document.querySelector('[aria-label="Paraglider"]').getBoundingClientRect()
+      return { mode: window.earth.camera.trackingMode, offsetPixels: Math.hypot(marker.x + marker.width / 2 - innerWidth / 2, marker.y + marker.height / 2 - innerHeight / 2) }
+    })
+    // A drag ends it (right of the card).
+    await page.mouse.move(560, 420)
+    await page.mouse.down()
+    await page.mouse.move(620, 440, { steps: 5 })
+    await page.mouse.up()
+    follow.afterDrag = await page.evaluate(() => window.earth.camera.trackingMode)
+
+    // Orbiting: the heading turns while the centre stays on Mont Blanc.
+    await page.getByRole('button', { name: 'Orbit Mont Blanc' }).click()
+    await settled()
+    const before = await page.evaluate(() => window.earth.camera.getView())
+    await page.waitForTimeout(2500)
+    const after = await page.evaluate(() => window.earth.camera.getView())
+    const orbit = {
+      turnedDegrees: ((((after.headingDegrees - before.headingDegrees) % 360) + 540) % 360) - 180,
+      centreMovedDegrees: Math.hypot(after.longitudeDegrees - 6.8652, after.latitudeDegrees - 45.8326),
+    }
+    await page.evaluate(() => window.earth.camera.stop())
+
+    // Limited: a jump out to the whole globe stops at zoom 7, inside the Alps.
+    await page.getByRole('button', { name: 'Keep to the Alps' }).click()
+    await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: 20, latitudeDegrees: 50, zoom: 3, pitchDegrees: -90 }))
+    await page.waitForTimeout(500)
+    const limited = await page.evaluate(() => window.earth.camera.getView())
+    await idle()
+    return { framed, follow, orbit, limited: { zoom: limited.zoom, longitudeDegrees: limited.longitudeDegrees, latitudeDegrees: limited.latitudeDegrees } }
+  })],
   ['examples/heatmap', () => galleryExample('heatmap')],
   ['examples/terrain', () => galleryExample('terrain', '&camera=-77.15,0.02,0,30000,20,-30', async (page, idle) => {
     await page.getByRole('slider', { name: 'Exaggeration' }).fill('3')
