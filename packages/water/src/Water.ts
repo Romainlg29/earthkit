@@ -817,7 +817,7 @@ export class Water implements EarthPlugin {
     const body = this.waterBody(seafloor.x as unknown as Node<'float'>, ground.seafloorWeight, seafloor.y as unknown as Node<'float'>)
     return {
       emissive: this.emissiveLight(waves, view, shadow),
-      color: mix(this.withBubbles(this.surfZoneBody(body, ground.surfZone), waves.bubbles), vec3(FOAM_ALBEDO), waves.foam) as unknown as Node<'vec3'>,
+      color: mix(this.withBubbles(this.surfZoneBody(body, ground.surfZone), waves.bubbles ?? float(0)), vec3(FOAM_ALBEDO), waves.foam) as unknown as Node<'vec3'>,
       roughness: this.waterRoughness(waves.resolvedMeanSquareSlope, waves.foam),
       underside: this.undersideLight().mul(shadow) as unknown as Node<'vec3'>,
     }
@@ -933,7 +933,7 @@ export class Water implements EarthPlugin {
         const body = this.waterBody(depth, smoothstep(0.05, 0.5, depth).mul(this.depthWeight) as unknown as Node<'float'>)
         // Off the sea (and on the flat map) the foam is the whitecap share, as without waves.
         const foam = mix(this.whitecaps, waves.foam, onSea)
-        const bubbles = waves.bubbles.mul(onSea) as unknown as Node<'float'>
+        const bubbles = (waves.bubbles ?? float(0)).mul(onSea) as unknown as Node<'float'>
         const surface = mix(this.withBubbles(body, bubbles), vec3(FOAM_ALBEDO), foam)
         const onGlobe = mix(surface, ground, this.imageryOpacity)
         const onFlatMap = mix(ground, this.flatMapColor, this.flatMapColorWeight)

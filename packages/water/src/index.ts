@@ -52,6 +52,8 @@ export {
   choppinessForWind,
   foamDiffusionWeight,
   foamGatherWeights,
+  foamResampledDiffusionWeight,
+  foamTraceFraction,
   foamStepSeconds,
   inverseStandardNormal,
   WAVE_BREAKING_SHARE,

@@ -61,9 +61,9 @@ export interface WaveSurfaceNodes {
   /**
    * The bubble cloud under the surface at the fragment, 0 to 1: where crests broke in the last few seconds
    * (`WAVE_BUBBLE_LIFETIME_SECONDS`), spread wider than their foam. On the GPU path only, fading out with the drawn
-   * waves: 0 beyond them and on the CPU path.
+   * waves: 0 beyond them and on the CPU path. Optional, so nodes built by hand still type: none counts as 0.
    */
-  bubbles: Node<'float'>
+  bubbles?: Node<'float'>
 }
 
 export interface WaveSurfaceOptions extends WaveFieldOptions {

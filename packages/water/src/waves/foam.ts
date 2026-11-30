@@ -87,12 +87,34 @@ export function foamStepSeconds(deltaSeconds: number | null): number {
 }
 
 /**
- * The weight `w` of each neighbour in the foam's diffusion over one step, along each axis (a [w, 1 - 2w, w] kernel, whose
- * variance is 2w texels²): what spreads foam by `spreadTexels` (standard deviation) over `lifetimeSeconds`, frame-rate
- * independent. At most 1/4, where the centre keeps half (a step of over a third of a second at 256 texels).
+ * The variance the foam should gain over one step along each axis, as the weight `w` of a [w, 1 - 2w, w] kernel (whose
+ * variance is 2w texels²): what spreads foam by `spreadTexels` (standard deviation) over `lifetimeSeconds`. The
+ * resampling's own spread is taken off it per cascade (`foamResampledDiffusionWeight`). At most 1/2, where the kernel
+ * still has no negative weight and, after the bilinear resampling, damps every wavelength: reached for steps of
+ * lifetime / spread² seconds and longer (0.61 s for the foam and 0.20 s for the bubbles at 256 texels).
  */
 export function foamDiffusionWeight(spreadTexels: number, lifetimeSeconds: number, stepSeconds: number): number {
-  return Math.min((spreadTexels * spreadTexels * stepSeconds) / (2 * lifetimeSeconds), 0.25)
+  return Math.min((spreadTexels * spreadTexels * stepSeconds) / (2 * lifetimeSeconds), 0.5)
+}
+
+/**
+ * Where a cascade's back-trace lands between texels along one axis, 0 to 1: the drift is the same everywhere in a cascade,
+ * so every texel traces back to the same fraction past a texel, `-offsetTexels` past a whole number.
+ */
+export function foamTraceFraction(offsetTexels: number): number {
+  return -offsetTexels - Math.floor(-offsetTexels)
+}
+
+/**
+ * The blur's weight along one axis once the resampling's own spread is counted: bilinear interpolation at `fraction`
+ * past a texel already spreads the foam by fraction × (1 - fraction) texels² a step, so the blur adds what is left of
+ * `targetWeight`'s 2w. Together they spread it by the target, whatever the frame rate, while the target exceeds half the
+ * resampling's variance; where the resampling alone exceeds it (a target smaller than fraction × (1 - fraction) / 2,
+ * as for the finer cascades' foam at 10 m/s), no blur is added and the foam spreads by the resampling alone, a little
+ * more than the target, by an amount that depends on the frame rate.
+ */
+export function foamResampledDiffusionWeight(targetWeight: number, fraction: number): number {
+  return Math.max(targetWeight - (fraction * (1 - fraction)) / 2, 0)
 }
 
 /** Arithmetic on a value of type T: numbers on the CPU, shader nodes on the GPU. */

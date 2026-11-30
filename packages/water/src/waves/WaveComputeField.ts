@@ -5,6 +5,8 @@ import { StorageArrayTexture, type ComputeNode, type Node, type StorageBufferNod
 import { createFourierPlan } from './fft.js'
 import {
   foamDiffusionWeight,
+  foamResampledDiffusionWeight,
+  foamTraceFraction,
   foamGatherWeights,
   foamStepSeconds,
   WAVE_BUBBLE_LIFETIME_SECONDS,
@@ -66,9 +68,6 @@ export class WaveComputeField {
   protected readonly bubblesKept = uniform(0)
   /** How far the water at a texel came from since the last step, metres east and north: the drift times the step. */
   protected readonly foamBackTraceMeters = uniform(new Vector2())
-  /** The diffusion's neighbour weight this step, for the foam and for the bubbles (`foamDiffusionWeight`). */
-  protected readonly foamDiffusion = uniform(0)
-  protected readonly bubbleDiffusion = uniform(0)
   /**
    * Where the previous step's foam starts in `foam`, elements: 0 or the cell count. The step writes the other half, then
    * the halves swap.
@@ -78,6 +77,11 @@ export class WaveComputeField {
   protected readonly cascadeSpreads: StorageBufferNode<'float'>
   /** Per cascade: its texels per metre, to turn the drift into texels. */
   protected readonly cascadeTexelsPerMeter: StorageBufferNode<'float'>
+  /**
+   * Per cascade, this step: the blur's weight east and north for the foam, then for the bubbles, the resampling's own
+   * spread taken off (`foamResampledDiffusionWeight`), as the fraction the back-trace lands at differs by cascade and axis.
+   */
+  protected readonly cascadeDiffusionWeights: StorageBufferNode<'vec4'>
   /** Two halves of every cell's (foam, bubbles): the previous step's and this one's, in turn (`foamReadOffset`). */
   protected readonly foam: StorageBufferNode<'vec2'>
   protected readonly cellCount: number
@@ -102,6 +106,7 @@ export class WaveComputeField {
     this.foamTexture = createStorageTexture(size, layers)
     this.cascadeSpreads = instancedArray(layers, 'float')
     this.cascadeTexelsPerMeter = instancedArray(Float32Array.from(field.cascades, cascade => size / cascade.lengthMeters), 'float')
+    this.cascadeDiffusionWeights = instancedArray(layers, 'vec4')
     this.foam = instancedArray(count * 2, 'vec2')
     this.cellCount = count
 
@@ -159,10 +164,12 @@ export class WaveComputeField {
       const firstColumn = int(cell.x).sub(1).toVar()
       const firstRow = int(cell.y).sub(1).toVar()
       const start = this.foamReadOffset.add(cascade.mul(cells)).toVar()
-      const foamColumns = foamGatherWeights(fraction.x as unknown as Node<'float'>, this.foamDiffusion as unknown as Node<'float'>, nodeArithmetic).map(weight => weight.toVar())
-      const foamRows = foamGatherWeights(fraction.y as unknown as Node<'float'>, this.foamDiffusion as unknown as Node<'float'>, nodeArithmetic).map(weight => weight.toVar())
-      const bubbleColumns = foamGatherWeights(fraction.x as unknown as Node<'float'>, this.bubbleDiffusion as unknown as Node<'float'>, nodeArithmetic).map(weight => weight.toVar())
-      const bubbleRows = foamGatherWeights(fraction.y as unknown as Node<'float'>, this.bubbleDiffusion as unknown as Node<'float'>, nodeArithmetic).map(weight => weight.toVar())
+      const diffusion = this.cascadeDiffusionWeights.element(cascade).toVar()
+      const weights = (along: Node<'float'>, weight: Node<'float'>) => foamGatherWeights(along, weight, nodeArithmetic).map(value => value.toVar())
+      const foamColumns = weights(fraction.x as unknown as Node<'float'>, diffusion.x as unknown as Node<'float'>)
+      const foamRows = weights(fraction.y as unknown as Node<'float'>, diffusion.y as unknown as Node<'float'>)
+      const bubbleColumns = weights(fraction.x as unknown as Node<'float'>, diffusion.z as unknown as Node<'float'>)
+      const bubbleRows = weights(fraction.y as unknown as Node<'float'>, diffusion.w as unknown as Node<'float'>)
       // The size is a power of two: the mask wraps negative indices too.
       const columns = [0, 1, 2, 3].map(step => firstColumn.add(step).bitAnd(size - 1).toVar())
       let foam: Node = float(0)
@@ -285,7 +292,7 @@ export class WaveComputeField {
       })().compute(count / 4, [quarter])
 
     this.kernels = [transform(true), transform(false)]
-    this.buffers = [this.spectrum, this.waves, surface, fold, twiddleTable, this.cascadeSpreads, this.cascadeTexelsPerMeter, this.foam]
+    this.buffers = [this.spectrum, this.waves, surface, fold, twiddleTable, this.cascadeSpreads, this.cascadeTexelsPerMeter, this.cascadeDiffusionWeights, this.foam]
   }
 
   /** Advances the waves to `timeSeconds` on the GPU, uploading the spectrum first if the sea state changed. */
@@ -308,8 +315,20 @@ export class WaveComputeField {
     this.bubblesKept.value = foamKept(deltaSeconds, WAVE_BUBBLE_LIFETIME_SECONDS)
     this.foamBackTraceMeters.value.copy(this.foamDriftMetersPerSecond).multiplyScalar(stepSeconds)
     const size = this.field.gridSize
-    this.foamDiffusion.value = foamDiffusionWeight(WAVE_FOAM_SPREAD_SHARE * size, WAVE_FOAM_LIFETIME_SECONDS, stepSeconds)
-    this.bubbleDiffusion.value = foamDiffusionWeight(WAVE_BUBBLE_SPREAD_SHARE * size, WAVE_BUBBLE_LIFETIME_SECONDS, stepSeconds)
+    const foamTarget = foamDiffusionWeight(WAVE_FOAM_SPREAD_SHARE * size, WAVE_FOAM_LIFETIME_SECONDS, stepSeconds)
+    const bubbleTarget = foamDiffusionWeight(WAVE_BUBBLE_SPREAD_SHARE * size, WAVE_BUBBLE_LIFETIME_SECONDS, stepSeconds)
+    const diffusion = this.cascadeDiffusionWeights.value.array as Float32Array
+    const backTrace = this.foamBackTraceMeters.value
+    this.field.cascades.forEach((cascade, index) => {
+      const texelsPerMeter = size / cascade.lengthMeters
+      const east = foamTraceFraction(backTrace.x * texelsPerMeter)
+      const north = foamTraceFraction(backTrace.y * texelsPerMeter)
+      diffusion[index * 4] = foamResampledDiffusionWeight(foamTarget, east)
+      diffusion[index * 4 + 1] = foamResampledDiffusionWeight(foamTarget, north)
+      diffusion[index * 4 + 2] = foamResampledDiffusionWeight(bubbleTarget, east)
+      diffusion[index * 4 + 3] = foamResampledDiffusionWeight(bubbleTarget, north)
+    })
+    this.cascadeDiffusionWeights.value.needsUpdate = true
     this.lastTimeSeconds = timeSeconds
     // One compute pass, one submit: each dispatch sees what the previous one wrote.
     void renderer.compute(this.kernels)
