@@ -18,7 +18,7 @@ const config: NextConfig = {
   reactStrictMode: false,
   env: {
     NEXT_PUBLIC_BASE_PATH: basePath,
-    NEXT_PUBLIC_REPOSITORY_URL: process.env.REPOSITORY_URL ?? 'https://github.com/Romainlg29/react-three-earth',
+    NEXT_PUBLIC_REPOSITORY_URL: process.env.REPOSITORY_URL ?? 'https://github.com/Romainlg29/earthkit',
   },
   // webpack, not Turbopack: the libraries' source imports './Earth.js' for './Earth.ts', which only webpack's
   // extensionAlias maps (Turbopack has no equivalent yet)

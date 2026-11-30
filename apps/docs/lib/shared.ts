@@ -14,7 +14,7 @@ export const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? ''
 // Where the site is served, for absolute URLs: the sitemap, link previews
 export const siteUrl = `${process.env.NEXT_PUBLIC_SITE_ORIGIN ?? 'https://romainlg29.github.io'}${basePath}`
 
-export const repository = process.env.NEXT_PUBLIC_REPOSITORY_URL ?? 'https://github.com/Romainlg29/react-three-earth'
+export const repository = process.env.NEXT_PUBLIC_REPOSITORY_URL ?? 'https://github.com/Romainlg29/earthkit'
 
 // The playground, published next to the docs
 export const playgroundUrl = `${basePath}/playground/`

@@ -13,14 +13,14 @@ metadata:
   library: '@earthkit/globe'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Earth.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/LayerEvents.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/featureQuery.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/sources.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/worker/featureIndex.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/hooks.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/LayerEvents.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/featureQuery.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/featureIndex.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/hooks.ts'
 requires:
   - map-styles
   - camera-and-events

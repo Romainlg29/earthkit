@@ -1,6 +1,6 @@
 # @earthkit/compare
 
-Headless swipe comparison for [`@earthkit/globe`](https://github.com/Romainlg29/react-three-earth), like
+Headless swipe comparison for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), like
 maplibre-gl-compare: `before` imagery layers or map styles on one side of a line across the canvas, `after` layers on
 the other, side by side or top and bottom. Both sides are one earth with one camera, drawn in one render; each layer is
 clipped per pixel, so dragging the line costs nothing. It ships no UI: your app draws the slider's handle.

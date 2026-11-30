@@ -13,12 +13,12 @@ metadata:
   library: '@earthkit/terrain-style'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/terrain-style/src/expression.ts'
-  - 'Romainlg29/react-three-earth:packages/terrain-style/src/compile.ts'
-  - 'Romainlg29/react-three-earth:packages/terrain-style/src/presets.ts'
-  - 'Romainlg29/react-three-earth:packages/terrain-style/src/TerrainStyle.ts'
-  - 'Romainlg29/react-three-earth:packages/terrain-style/src/react/index.ts'
-  - 'Romainlg29/react-three-earth:apps/playground/src/examples/TerrainExample.tsx'
+  - 'Romainlg29/earthkit:packages/terrain-style/src/expression.ts'
+  - 'Romainlg29/earthkit:packages/terrain-style/src/compile.ts'
+  - 'Romainlg29/earthkit:packages/terrain-style/src/presets.ts'
+  - 'Romainlg29/earthkit:packages/terrain-style/src/TerrainStyle.ts'
+  - 'Romainlg29/earthkit:packages/terrain-style/src/react/index.ts'
+  - 'Romainlg29/earthkit:apps/playground/src/examples/TerrainExample.tsx'
 requires:
   - '@earthkit/globe#getting-started'
   - '@earthkit/globe#customize-terrain-shading'

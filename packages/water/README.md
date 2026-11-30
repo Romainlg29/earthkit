@@ -1,6 +1,6 @@
 # @earthkit/water
 
-A physically based sea for [`@earthkit/globe`](https://github.com/Romainlg29/react-three-earth), as a plugin. Wherever
+A physically based sea for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), as a plugin. Wherever
 the terrain is water, over the imagery and any terrain style:
 
 - the colour comes from the water's optics (absorption and scattering of seawater, phytoplankton, dissolved matter), so

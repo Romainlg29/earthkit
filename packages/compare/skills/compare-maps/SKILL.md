@@ -13,12 +13,12 @@ metadata:
   library: '@earthkit/compare'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/compare/src/Compare.ts'
-  - 'Romainlg29/react-three-earth:packages/compare/src/react/index.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/screenClip.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Imagery.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/Imagery.tsx'
-  - 'Romainlg29/react-three-earth:apps/playground/src/examples/CompareExample.tsx'
+  - 'Romainlg29/earthkit:packages/compare/src/Compare.ts'
+  - 'Romainlg29/earthkit:packages/compare/src/react/index.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/screenClip.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Imagery.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Imagery.tsx'
+  - 'Romainlg29/earthkit:apps/playground/src/examples/CompareExample.tsx'
 requires:
   - '@earthkit/globe#getting-started'
   - '@earthkit/globe#terrain-and-imagery-sources'

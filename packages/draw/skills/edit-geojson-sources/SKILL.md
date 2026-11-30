@@ -13,11 +13,11 @@ metadata:
   library: '@earthkit/draw'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/draw/src/Draw.ts'
-  - 'Romainlg29/react-three-earth:packages/draw/src/modes/SelectMode.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/GeoJsonSource.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/worker/geoJsonSource.ts'
-  - 'Romainlg29/react-three-earth:apps/playground/src/examples/ShowcaseExample.tsx'
+  - 'Romainlg29/earthkit:packages/draw/src/Draw.ts'
+  - 'Romainlg29/earthkit:packages/draw/src/modes/SelectMode.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/GeoJsonSource.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/geoJsonSource.ts'
+  - 'Romainlg29/earthkit:apps/playground/src/examples/ShowcaseExample.tsx'
 requires:
   - draw-features
 ---

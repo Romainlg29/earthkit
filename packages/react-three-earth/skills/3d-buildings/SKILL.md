@@ -11,12 +11,12 @@ metadata:
   library: '@earthkit/globe'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/sources.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/sources.tsx'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/extrusions/Extrusions.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/extrusions/extrusionMaterial.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/worker/extrusions.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Terrain.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/sources.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/extrusions/Extrusions.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/extrusions/extrusionMaterial.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/extrusions.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
 requires:
   - map-styles
 ---

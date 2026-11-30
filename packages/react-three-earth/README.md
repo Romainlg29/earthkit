@@ -7,7 +7,7 @@ JSON.
 
 > **Status: early.** The 3D globe works (terrain, imagery, atmosphere, controls, centimetre precision).
 > The 2D map view, vector map styles and on-device numbers are in progress. See
-> [SPIKE.md](https://github.com/Romainlg29/react-three-earth/blob/master/docs/spike/SPIKE.md) for what was measured.
+> [SPIKE.md](https://github.com/Romainlg29/earthkit/blob/master/docs/spike/SPIKE.md) for what was measured.
 
 ![Mount Fuji with atmosphere](https://raw.githubusercontent.com/Romainlg29/react-three-earth/master/docs/spike/map-atmosphere-on.png)
 
@@ -211,4 +211,4 @@ Without Intent, point your agent at `node_modules/@earthkit/globe/skills/<name>/
 ## License
 
 MIT. Third-party code and dependencies are listed in
-[THIRD_PARTY_NOTICES.md](https://github.com/Romainlg29/react-three-earth/blob/master/THIRD_PARTY_NOTICES.md).
+[THIRD_PARTY_NOTICES.md](https://github.com/Romainlg29/earthkit/blob/master/THIRD_PARTY_NOTICES.md).

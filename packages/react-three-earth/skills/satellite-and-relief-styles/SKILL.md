@@ -12,15 +12,15 @@ metadata:
   library: '@earthkit/globe'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/sources.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/worker/tileSources.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/worker/tileProviders.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/raster/rasterLayers.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/raster/rasterTiles.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/raster/RasterLayerRenderer.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/vector/styleRoot.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Earth.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/tileSources.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/tileProviders.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/rasterLayers.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/rasterTiles.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/raster/RasterLayerRenderer.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/styleRoot.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
 requires:
   - map-styles
 ---

@@ -12,16 +12,16 @@ metadata:
   library: '@earthkit/globe'
   library_version: '0.0.0'
 sources:
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/tiles/TileMaterialReplacementPlugin.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/tiles/terrainMaterialSlots.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/terrainShadings.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/tiles/terrainSurface.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/tiles/terrainWaterMask.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Terrain.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/tiles/FlatMapPlugin.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/Terrain.ts'
-  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/Terrain.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/TileMaterialReplacementPlugin.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/terrainMaterialSlots.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/terrainShadings.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/terrainSurface.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/terrainWaterMask.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/FlatMapPlugin.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Terrain.tsx'
 requires:
   - terrain-and-imagery-sources
 ---
