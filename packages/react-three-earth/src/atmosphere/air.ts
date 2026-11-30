@@ -116,3 +116,37 @@ export function getHazeForVisibility(visibilityMeters: number, parameters: Atmos
   const mieExtinctionPerMeter = new Vector3(atWavelength(wavelengths.x), atWavelength(wavelengths.y), atWavelength(wavelengths.z))
   return { mieExtinctionPerMeter, mieScatteringPerMeter: mieExtinctionPerMeter.clone().multiplyScalar(singleScatteringAlbedo) }
 }
+
+/** A measured kind of haze, for `AtmosphereParameters.fromAerosol`. */
+export type AerosolType = 'continentalClean' | 'continentalAverage' | 'urban' | 'maritimeClean' | 'desert'
+
+/** The optics and typical amount of a kind of haze. */
+export interface AerosolProperties {
+  /** Share of the light the haze scatters rather than absorbs, at 550 nm. */
+  singleScatteringAlbedo: number
+  /** Asymmetry of its phase function, at 550 nm. */
+  phaseAsymmetry: number
+  /** Ångström exponent: how much more it dims blue than red. Small for large particles (sea salt, dust). */
+  angstromExponent: number
+  /** A typical visibility at the ground on a day with this haze. */
+  typicalVisibilityMeters: number
+  /** Altitude over which the haze thins by a factor e, for a single exponential through the boundary layer. */
+  scaleHeightMeters: number
+}
+
+/**
+ * Kinds of haze from the OPAC aerosol climatology (Hess, Koepke and Schult 1998, at 550 nm and 80% relative
+ * humidity): single scattering albedo, asymmetry and Ångström exponent as tabulated there. The visibilities are
+ * typical of each (OPAC's optical depths over its boundary layer), and the scale heights are approximations for
+ * a single exponential profile, the boundary layer's depth for each regime, not OPAC's layered profiles.
+ *
+ * Soot makes urban haze absorb (grey-brown, darker skies near the horizon); sea salt makes maritime haze bright,
+ * forward scattering and nearly grey (whitish horizons); mineral dust makes desert haze grey-yellow.
+ */
+export const AEROSOL_TYPES: Readonly<Record<AerosolType, Readonly<AerosolProperties>>> = {
+  continentalClean: { singleScatteringAlbedo: 0.97, phaseAsymmetry: 0.71, angstromExponent: 1.1, typicalVisibilityMeters: 80_000, scaleHeightMeters: 2000 },
+  continentalAverage: { singleScatteringAlbedo: 0.925, phaseAsymmetry: 0.7, angstromExponent: 1.42, typicalVisibilityMeters: 30_000, scaleHeightMeters: 1500 },
+  urban: { singleScatteringAlbedo: 0.82, phaseAsymmetry: 0.69, angstromExponent: 1.42, typicalVisibilityMeters: 12_000, scaleHeightMeters: 1200 },
+  maritimeClean: { singleScatteringAlbedo: 0.997, phaseAsymmetry: 0.77, angstromExponent: 0.12, typicalVisibilityMeters: 40_000, scaleHeightMeters: 1000 },
+  desert: { singleScatteringAlbedo: 0.89, phaseAsymmetry: 0.73, angstromExponent: 0.2, typicalVisibilityMeters: 15_000, scaleHeightMeters: 2000 },
+}

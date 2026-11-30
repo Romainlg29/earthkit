@@ -1,7 +1,9 @@
 import { Canvas } from '@react-three/fiber'
 import {
+  AtmosphereParameters,
   prefersWebGLBackend,
   setCameraView,
+  type AerosolType,
   type CameraView,
   type Earth as EarthImpl,
   type GeographicPosition,
@@ -134,6 +136,10 @@ const moonlightIntensity = params.has('moonlight') ? Number(params.get('moonligh
 const aerialPerspectiveVolume = params.has('volume')
 // `?exposure=<value>` overrides the atmosphere's exposure (default 10): a low one shows the sun's disk unsaturated.
 const atmosphereExposure = params.has('exposure') ? Number(params.get('exposure')) : undefined
+// `?aerosol=<type>` sets a measured kind of haze (urban, maritimeClean, desert...), `&visibility=<meters>` its amount.
+const atmosphereParameters = params.has('aerosol')
+  ? AtmosphereParameters.fromAerosol(params.get('aerosol') as AerosolType, params.has('visibility') ? Number(params.get('visibility')) : undefined)
+  : undefined
 // `?timestamps` records GPU timestamps without the overlay, for tests/atmosphere-cost.mjs.
 // `?markers` adds markers and popups (on the fixture terrain's highest hill with `?fixtures`).
 const showMarkers = params.has('markers')
@@ -412,7 +418,7 @@ export function MapDemo() {
             </Imagery>
           ) : null}
           {withAtmosphere ? (
-            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} />
+            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} />
           ) : (
             <PlainLights />
           )}

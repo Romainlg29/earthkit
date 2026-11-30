@@ -7,6 +7,7 @@ export {
 export {
   AEROSOL_PHASE_ASYMMETRY,
   AEROSOL_SINGLE_SCATTERING_ALBEDO,
+  AEROSOL_TYPES,
   ANGSTROM_EXPONENT,
   KOSCHMIEDER_CONSTANT,
   VISIBILITY_WAVELENGTH_NANOMETERS,
@@ -16,6 +17,8 @@ export {
   getOzoneDensity,
   getRayleighDensity,
   getVisibilityMeters,
+  type AerosolProperties,
+  type AerosolType,
   type AirExtinction,
   type Haze,
   type HazeOptions,
