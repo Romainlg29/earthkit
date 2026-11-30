@@ -1,6 +1,7 @@
 export { computeWaterOptics, inherentOpticalProperties, surfaceMeanSquareSlope, surfaceRoughness, WATER_CREST_THICKNESS_METERS, whitecapCoverage, type WaterOptics, type WaterOpticsOptions } from './optics.js'
 export { WATER_PRESETS, type WaterPreset, type WaterPresetValues } from './presets.js'
 export {
+  DEFAULT_SWELL_PERIOD_SECONDS,
   detectWaterQuality,
   isSoftwareRenderer,
   resolveState as resolveWaterState,
@@ -13,17 +14,24 @@ export {
   type WaterQualityLevel,
   type WaterSettings,
   type WaterState,
+  type WaterSwell,
 } from './Water.js'
 export {
   angularFrequency,
   directionalSpreading,
+  donelanBannerSpreading,
   jonswapSpectrum,
   peakPeriodSeconds,
   seawaterDensity,
   seawaterSurfaceTension,
   significantWaveHeight,
+  SWELL_SPREADING_EXPONENT,
+  swellFrequencySpectrum,
+  swellWavenumberSpectrum,
   wavenumberSpectrum,
+  windWavenumberSpectrum,
   type SeaStateOptions,
+  type SwellOptions,
 } from './waves/spectrum.js'
 export { WAVE_CASCADE_LENGTHS_METERS, WAVE_GRID_SIZE, WAVE_REPEAT_PERIOD_SECONDS, WaveField, type WaveCascade, type WaveFieldOptions } from './waves/WaveField.js'
 export { choppinessForWind, inverseStandardNormal, WAVE_BREAKING_SHARE, WAVE_CHOPPINESS, WAVE_FOAM_LIFETIME_SECONDS } from './waves/foam.js'
