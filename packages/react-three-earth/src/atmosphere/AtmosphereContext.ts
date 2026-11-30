@@ -2,6 +2,7 @@ import { Matrix3, Matrix4, Quaternion, Vector3, type Camera } from 'three'
 import { Fn, If, inverseSqrt, mix, select, smoothstep, uniform, vec3 } from 'three/tsl'
 import type { Node, NodeFrame, Renderer, UniformNode } from 'three/webgpu'
 
+import { AerialPerspectiveVolume } from './AerialPerspectiveVolume.js'
 import { AtmosphereModel, LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 import type { AtmosphereParameters } from './AtmosphereParameters.js'
 import { AtmosphereTextures } from './AtmosphereTextures.js'
@@ -113,6 +114,7 @@ export class AtmosphereContext {
   readonly texturesReady: UniformNode<'float', number> = uniform(0)
   /** 0 to 1: how much of the sky and haze the aerial perspective applies (faded out on the flat map). */
   readonly opacity: UniformNode<'float', number> = uniform(1)
+  protected readonly volumes = new Map<Camera, AerialPerspectiveVolume>()
 
   /** The stars and the Moon behind the atmosphere. */
   readonly nightSky: NightSky
@@ -324,8 +326,23 @@ export class AtmosphereContext {
     return vec3(value.x, value.y, value.z).mul(this.parameters.getLuminanceScale())
   }
 
+  /**
+   * The aerial-perspective volume for a camera: one per camera, shared by every pass that reads it and filled once
+   * per frame. Freed by `dispose`.
+   */
+  getAerialPerspectiveVolume(camera: Camera): AerialPerspectiveVolume {
+    let volume = this.volumes.get(camera)
+    if (volume === undefined) {
+      volume = new AerialPerspectiveVolume(this, camera)
+      this.volumes.set(camera, volume)
+    }
+    return volume
+  }
+
   dispose(): void {
     this.texturesReady.value = 0
     this.textures.dispose()
+    for (const volume of this.volumes.values()) volume.dispose()
+    this.volumes.clear()
   }
 }
