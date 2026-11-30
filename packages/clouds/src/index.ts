@@ -4,6 +4,7 @@ export {
   CLOUD_VOLUME_FADE_SHARE,
   CLOUD_VOLUME_RANGE_METERS,
   Clouds,
+  cloudSunOcclusion,
   detectCloudQuality,
   MAXIMUM_SEED,
   type CloudViewNodes,

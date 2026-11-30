@@ -146,8 +146,9 @@ const weather = useWeather({ preset: 'storm' }, { cloudShadows: false })
 ### Darker skies under an overcast: `sunOcclusion`
 
 `Atmosphere.sunOcclusion` (0 to 1) turns the covered share of the sky, the haze and the skylight into an overcast's
-diffuse light, so a storm darkens instead of glowing in full sun. `@earthkit/clouds` is to set it itself while installed (from
-the clouds over the camera), so the weather leaves it alone by default. With no cloud layer, say so and pass it on:
+diffuse light, so a storm darkens instead of glowing in full sun. `@earthkit/clouds` sets it itself while installed (from
+the clouds over the camera), so the weather leaves it alone by default. With no cloud layer (or clouds given
+`overcast: false`), say so and pass it on:
 
 ```tsx
 import { Atmosphere, Earth } from '@earthkit/globe/react'
@@ -244,7 +245,7 @@ cloud. Leave the default when `<Clouds>` is drawn with its shadows.
 ### MEDIUM: Two writers of `sunOcclusion`
 
 With `<Clouds>` drawn, leave `cloudLayer` at its default and `sunOcclusion` off `<Atmosphere>`, and never call
-`driveAtmosphere`: the clouds are to set it from what is over the camera, and the weather's global cover would fight them.
+`driveAtmosphere`: the clouds set it from what is over the camera, and the weather's global cover would fight them.
 
 ### MEDIUM: Spreading the weather before a prop it should override
 

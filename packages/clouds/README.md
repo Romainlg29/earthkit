@@ -39,6 +39,8 @@ function App() {
   `clouds.setCoverageMap(new CloudCoverageMap({ tiles: { url, zoom: 2 } }))`.
 - `quality`: `'high'`, `'low'` (phones), `'auto'`, or `'ultra'` (opt-in: volumetric clouds near the camera, to fly
   through, for strong desktop GPUs).
+- Under `<Atmosphere>`, the clouds set its overcast (`sunOcclusion`, `overcastTopMeters`) from their cover over the
+  camera while installed: a grey sky under them, a clear one above.
 - Vanilla: `earth.addPlugin(new Clouds({ coverage: 0.3 }))`, `clouds.setSettings(...)`.
 
 ## Agent skill
