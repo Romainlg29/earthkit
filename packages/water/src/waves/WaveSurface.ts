@@ -501,11 +501,13 @@ export class WaveSurface {
       const surface = this.surfaceSampler.sample(uv).depth(int(index)).level(float(0))
       slope = (slope as Node<'vec2'>).add(surface.xy.mul(fade))
       stretch = (stretch as Node<'vec2'>).add(surface.zw.mul(fade))
-      shear = (shear as Node<'float'>).add(this.foldSampler.sample(uv).depth(int(index)).level(float(0)).x.mul(fade))
+      // The foam and the shear ∂Dx/∂y share a texture: two reads a cascade, not three.
+      const foamAndShear = this.foamSampler.sample(uv).depth(int(index)).level(float(0))
+      shear = (shear as Node<'float'>).add(foamAndShear.y.mul(fade))
       // The slopes are scaled by the fade, so the variance drawn by its square.
       const drawn = this.meanSquareSlopes[index]!.mul(fade.mul(fade))
       resolved = (resolved as Node<'float'>).add(drawn)
-      left = (left as Node<'float'>).add(this.foamSampler.sample(uv).depth(int(index)).level(float(0)).x.mul(drawn))
+      left = (left as Node<'float'>).add(foamAndShear.x.mul(drawn))
       total = (total as Node<'float'>).add(this.meanSquareSlopes[index]!)
     })
     const stretched = stretch as Node<'vec2'>
