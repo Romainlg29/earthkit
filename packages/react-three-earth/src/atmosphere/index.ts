@@ -59,13 +59,20 @@ export {
 } from './AtmosphereContext.js'
 export { AtmosphereLight, AtmosphereLightNode } from './AtmosphereLight.js'
 export { AerialPerspectiveNode } from './AerialPerspectiveNode.js'
+export { NightSky, type NightSkyOptions } from './NightSky.js'
 export {
   getGreenwichMeanSiderealTime,
   getJulianDate,
+  getMoonEclipticCoordinates,
+  getMoonIlluminatedFraction,
+  getMoonPositionECEF,
+  getMoonPositionECI,
   getSubsolarPoint,
   getSunDirectionECEF,
   getSunDirectionECI,
   getSunEclipticCoordinates,
   rotateECIToECEF,
+  MOON_RADIUS_KILOMETERS,
+  type MoonEclipticCoordinates,
   type SunEclipticCoordinates,
 } from './ephemeris.js'

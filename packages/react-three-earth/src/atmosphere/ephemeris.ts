@@ -3,6 +3,8 @@ import { Vector3 } from 'three'
 // Low-precision solar ephemeris, accurate to about 0.01° between 1950 and 2050:
 // - Sun position: Astronomical Almanac, "Low precision formulas for the Sun" (section C).
 // - Earth rotation: Greenwich mean sidereal time, IAU 1982 (Meeus, Astronomical Algorithms, eq. 12.4).
+// - Moon position: Astronomical Almanac, "Low precision formulas for the Moon" (section D), about 0.3° in
+//   longitude, 0.2° in latitude and 0.2 % in distance.
 // Nutation, polar motion and the difference between UT1, UTC and TT are ignored: each is below 0.005°.
 
 const MILLISECONDS_PER_DAY = 86_400_000
@@ -88,4 +90,98 @@ export function getSubsolarPoint(date: Date): { latitudeDegrees: number; longitu
     latitudeDegrees: Math.asin(direction.z) / RADIANS_PER_DEGREE,
     longitudeDegrees: Math.atan2(direction.y, direction.x) / RADIANS_PER_DEGREE,
   }
+}
+
+/** Mean equatorial radius of the Earth used by the Almanac's lunar parallax, in kilometres. */
+const EARTH_RADIUS_FOR_PARALLAX_KILOMETERS = 6378.14
+/** Mean radius of the Moon, in kilometres. */
+export const MOON_RADIUS_KILOMETERS = 1737.4
+
+function sinDegrees(degrees: number): number {
+  return Math.sin(degrees * RADIANS_PER_DEGREE)
+}
+
+function cosDegrees(degrees: number): number {
+  return Math.cos(degrees * RADIANS_PER_DEGREE)
+}
+
+/** The Moon's geocentric ecliptic longitude and latitude, and its distance from the Earth's centre. */
+export interface MoonEclipticCoordinates {
+  eclipticLongitudeRadians: number
+  eclipticLatitudeRadians: number
+  distanceKilometers: number
+}
+
+/** The Moon's geocentric ecliptic coordinates for a date. Writes into `target` (allocation-free when one is passed). */
+export function getMoonEclipticCoordinates(
+  date: Date,
+  target: MoonEclipticCoordinates = { eclipticLongitudeRadians: 0, eclipticLatitudeRadians: 0, distanceKilometers: 0 },
+): MoonEclipticCoordinates {
+  const centuries = getDaysSinceJ2000(date) / DAYS_PER_JULIAN_CENTURY
+  const longitudeDegrees =
+    218.32 +
+    481_267.881 * centuries +
+    6.29 * sinDegrees(135.0 + 477_198.87 * centuries) -
+    1.27 * sinDegrees(259.3 - 413_335.36 * centuries) +
+    0.66 * sinDegrees(235.7 + 890_534.22 * centuries) +
+    0.21 * sinDegrees(269.9 + 954_397.74 * centuries) -
+    0.19 * sinDegrees(357.5 + 35_999.05 * centuries) -
+    0.11 * sinDegrees(186.5 + 966_404.03 * centuries)
+  const latitudeDegrees =
+    5.13 * sinDegrees(93.3 + 483_202.02 * centuries) +
+    0.28 * sinDegrees(228.2 + 960_400.89 * centuries) -
+    0.28 * sinDegrees(318.3 + 6003.15 * centuries) -
+    0.17 * sinDegrees(217.6 - 407_332.21 * centuries)
+  const parallaxDegrees =
+    0.9508 +
+    0.0518 * cosDegrees(135.0 + 477_198.87 * centuries) +
+    0.0095 * cosDegrees(259.3 - 413_335.36 * centuries) +
+    0.0078 * cosDegrees(235.7 + 890_534.22 * centuries) +
+    0.0028 * cosDegrees(269.9 + 954_397.74 * centuries)
+  target.eclipticLongitudeRadians = wrapDegrees(longitudeDegrees) * RADIANS_PER_DEGREE
+  target.eclipticLatitudeRadians = latitudeDegrees * RADIANS_PER_DEGREE
+  target.distanceKilometers = EARTH_RADIUS_FOR_PARALLAX_KILOMETERS / sinDegrees(parallaxDegrees)
+  return target
+}
+
+const moonScratch: MoonEclipticCoordinates = { eclipticLongitudeRadians: 0, eclipticLatitudeRadians: 0, distanceKilometers: 0 }
+
+/**
+ * The Moon's position relative to the Earth's centre in the inertial frame of date (as `getSunDirectionECI`), in
+ * kilometres. Seen from the ground it shifts by up to 1° from this direction (parallax): subtract the observer's
+ * position for the direction they see.
+ */
+export function getMoonPositionECI(date: Date, target = new Vector3()): Vector3 {
+  const { eclipticLongitudeRadians: longitude, eclipticLatitudeRadians: latitude, distanceKilometers } = getMoonEclipticCoordinates(date, moonScratch)
+  const obliquity = (23.439 - 4e-7 * getDaysSinceJ2000(date)) * RADIANS_PER_DEGREE
+  // The direction in ecliptic axes, then turned about the equinox by the obliquity into equatorial axes.
+  const eclipticX = Math.cos(latitude) * Math.cos(longitude)
+  const eclipticY = Math.cos(latitude) * Math.sin(longitude)
+  const eclipticZ = Math.sin(latitude)
+  return target
+    .set(
+      eclipticX,
+      Math.cos(obliquity) * eclipticY - Math.sin(obliquity) * eclipticZ,
+      Math.sin(obliquity) * eclipticY + Math.cos(obliquity) * eclipticZ,
+    )
+    .multiplyScalar(distanceKilometers)
+}
+
+/** The Moon's position relative to the Earth's centre in Earth-centred, Earth-fixed (ECEF) axes, in kilometres. */
+export function getMoonPositionECEF(date: Date, target = new Vector3()): Vector3 {
+  return rotateECIToECEF(getMoonPositionECI(date, target), date)
+}
+
+const sunScratch = /*#__PURE__*/ new Vector3()
+const moonDirectionScratch = /*#__PURE__*/ new Vector3()
+
+/**
+ * Fraction of the Moon's disk lit by the sun, seen from the Earth's centre: 0 at new moon, 1 at full moon. From the
+ * sun's and the Moon's directions (the sun taken as infinitely far).
+ */
+export function getMoonIlluminatedFraction(date: Date): number {
+  getSunDirectionECI(date, sunScratch)
+  getMoonPositionECI(date, moonDirectionScratch).normalize()
+  // The phase angle (sun, Moon, Earth) is the supplement of the Moon-Earth-sun elongation.
+  return (1 - sunScratch.dot(moonDirectionScratch)) / 2
 }
