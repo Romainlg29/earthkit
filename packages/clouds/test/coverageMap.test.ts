@@ -48,18 +48,46 @@ class FakeMap extends CloudCoverageMap {
   }
 }
 
-function fakeContext(): PluginContext & { loading: Promise<unknown>[] } {
+function fakeContext(): PluginContext & { loading: Promise<unknown>[]; shadows: Set<string> } {
   const loading: Promise<unknown>[] = []
+  const shadows = new Set<string>()
   return {
     earth: { requestFrame: () => {}, atmosphere: null },
     apiVersion: 1,
     loading,
+    shadows,
+    registerSunShadow: ({ name }: { name: string }) => {
+      shadows.add(name)
+      return () => void shadows.delete(name)
+    },
     trackLoading: (promise: Promise<unknown>) => void loading.push(promise),
     registerRenderPass: () => () => {},
     onUpdate: () => {},
     onDispose: () => {},
-  } as unknown as PluginContext & { loading: Promise<unknown>[] }
+  } as unknown as PluginContext & { loading: Promise<unknown>[]; shadows: Set<string> }
 }
+
+describe('Clouds shadows', () => {
+  it('registers its sun shadow when installed, and follows the shadows setting', () => {
+    const clouds = new Clouds()
+    const context = fakeContext()
+    clouds.install(context)
+    expect([...context.shadows]).toEqual(['clouds'])
+    clouds.setSettings({ ...clouds.settings, shadows: false })
+    expect(context.shadows.size).toBe(0)
+    clouds.setSettings({ ...clouds.settings, coverage: 0.7 })
+    expect(context.shadows.size).toBe(0)
+    clouds.setSettings({ ...clouds.settings, shadows: true })
+    expect([...context.shadows]).toEqual(['clouds'])
+  })
+
+  it('registers none when installed with shadows off', () => {
+    const clouds = new Clouds({ shadows: false })
+    const context = fakeContext()
+    clouds.install(context)
+    expect(context.shadows.size).toBe(0)
+  })
+})
 
 describe('Clouds.setCoverageMap', () => {
   it('loads the map once installed, and drops it for the procedural weather with null', async () => {

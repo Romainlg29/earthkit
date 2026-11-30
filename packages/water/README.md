@@ -37,7 +37,7 @@ function App() {
 - Presets: `map` (flat light blue, as street maps), `calm`, `breeze` (default), `open-ocean`, `storm`, `coastal`.
 - Settings: `windSpeedMetersPerSecond`, `windDirectionDegrees`, `fetchKilometers`, `swell`, `temperatureCelsius`, `waves`, `waveMesh`, `waveSeed`,
   `chlorophyllMilligramsPerCubicMeter`, `salinityPartsPerThousand`,
-  `depthFromElevation`, `imageryOpacity`, `flatMapColor`, and `color` / `roughness` for a stylised sea. Changing them
+  `depthFromElevation`, `seafloorFromShore`, `seafloorSlope`, `seafloorColor`, `imageryOpacity`, `flatMapColor`, and `color` / `roughness` for a stylised sea. Changing them
   updates uniforms only.
 - Vanilla: `earth.addPlugin(new Water({ preset: 'calm' }))`, `water.setSettings(...)`.
 - The terrain source must say where the water is: a quantized-mesh server with the water mask, or `RasterDemSource`

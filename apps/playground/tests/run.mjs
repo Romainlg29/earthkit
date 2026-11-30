@@ -2499,7 +2499,37 @@ async function cloudLayer(name, query) {
   await setCoverage(under.page, 0.5)
   const sky = await changedShare(under.page, 'under-cloudy', { top: 0, bottom: 200 })
   await under.page.close()
-  results.push({ check: `clouds, ${name}`, shares, map, flat, flatView, sky, errors: [...orbit.errors, ...under.errors] })
+
+  // Under the clouds looking down at the ground: overcast clouds shade it from the sun, clear ones change nothing. Only
+  // with an atmosphere, whose sunlight the shadows dim.
+  let shadow = null
+  const errors = [...orbit.errors, ...under.errors]
+  if (!query.includes('atmosphere=0')) {
+    const ground = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,1500,0,-60${query}`)
+    await ready(ground.page)
+    await ground.page.getByRole('button', { name: 'Hide details' }).click()
+    const setShadows = (shadows, coverage) => ground.page.evaluate(([shadows, coverage]) => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, shadows, coverage }), [shadows, coverage])
+    const meanLuminance = async label => {
+      await ground.page.waitForTimeout(1500)
+      const png = await ground.page.screenshot()
+      writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)
+      return analyse(ground.page, png, `
+        let sum = 0, count = 0
+        for (let y = 200; y < 600; y += 2) for (let x = 0; x < 800; x += 2) { const i = (y * width + x) * 4; sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; count++ }
+        return +(sum / count).toFixed(1)
+      `)
+    }
+    await setShadows(false, 1)
+    const sunlit = await meanLuminance('ground-sunlit')
+    await setShadows(true, 1)
+    const overcast = await meanLuminance('ground-overcast')
+    await setShadows(true, 0)
+    const clear = await meanLuminance('ground-clear')
+    shadow = { sunlit, overcast, clear }
+    errors.push(...ground.errors)
+    await ground.page.close()
+  }
+  results.push({ check: `clouds, ${name}`, shares, map, flat, flatView, sky, shadow, errors })
 }
 
 /**

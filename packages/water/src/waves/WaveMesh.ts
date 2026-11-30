@@ -53,10 +53,25 @@ export interface WaveMeshView {
 
 /** The ground under a fragment of the mesh, for its shading. */
 export interface WaveMeshGround {
-  /** How far the seafloor lies below sea level, metres (0 where unknown). */
+  /**
+   * How far the seafloor lies below the water, metres: from the terrain's elevation where it holds the depth, else from
+   * the nearest shore down the seafloor's slope (`seafloorSlope`); very deep where neither is known.
+   */
   depthMeters: Node<'float'>
+  /** How much `depthMeters` is known, 0 to 1: the seafloor shows through the water only as much. */
+  seafloorWeight: Node<'float'>
   /** 1 in the surf zone, where the surf breaks (0 elsewhere): the water there is churned and clouded with sand. */
   surfZone: Node<'float'>
+}
+
+/** The seafloor shown through the mesh at a point, and how much each of its sources knows of it. */
+interface WaveSeafloor {
+  /** Below the water, metres: the terrain's depth where known, else the slope from the shore. */
+  depthMeters: Node<'float'>
+  /** How much the terrain's elevation gives the depth, 0 to 1. */
+  elevationWeight: Node<'float'>
+  /** How much the slope from the shore stands for it, 0 to 1 (0 with `seafloorFromShore` off). */
+  shoreWeight: Node<'float'>
 }
 
 /** What the mesh needs of the earth to read the ground under it: without it, it lies at sea level over everything. */
@@ -146,6 +161,13 @@ export class WaveMesh {
   readonly depthWeight = uniform(0)
   /** The sea state's significant wave height, metres: the shallows calm the waves below `WAVE_BREAKING_DEPTH_RATIO` of it. */
   readonly significantWaveHeightMeters = uniform(1)
+  /**
+   * The seafloor's slope from the shore where the terrain gives no depth (metres down per metre out, `Water.seafloorSlope`): the depth
+   * the surf shoals over, and the seafloor shown through the shallows when `seafloorFromShore` is 1.
+   */
+  readonly seafloorSlope = uniform(SURF_BEACH_SLOPE)
+  /** 1 to show the seafloor sloping from the shore where the terrain gives no depth (`Water.seafloorFromShore`), 0 not to. */
+  readonly seafloorFromShore = uniform(1)
   /**
    * The surf's height in open water off the coast, metres (0: no surf). Near the shore a train of it runs straight at the
    * land, shortens and steepens over the shallows and breaks at `WAVE_BREAKING_DEPTH_RATIO` of the depth.
@@ -306,7 +328,7 @@ export class WaveMesh {
    * the cache knows nothing), whether it is water, its depth, and how much the waves keep there: calmed where they would
    * break in the shallows (when the depth is known) and flat over the last metres of the shore.
    */
-  protected groundAt(plane: Node<'vec2'>): WaveGround & { calm: Node<'float'>; shore: WaveShore; shallowMeters: Node<'float'> } {
+  protected groundAt(plane: Node<'vec2'>): WaveGround & { calm: Node<'float'>; shore: WaveShore; shallowMeters: Node<'float'>; seafloor: WaveSeafloor } {
     const bend = plane.dot(plane).mul(this.curvature).negate() as unknown as Node<'float'>
     const ground = this.ground.sample(plane, bend)
     const shore = this.ground.sampleShore(plane)
@@ -314,15 +336,22 @@ export class WaveMesh {
     // and none for water above sea level (a lake), whose depth the elevation does not give. There, a beach's slope from
     // the nearest shore stands for it (very deep where no shore is in reach).
     const depthKnown = smoothstep(0.05, 0.5, ground.depthMeters).mul(this.depthWeight).mul(ground.known)
-    const sloping = float(UNKNOWN_SHALLOW_METERS).add(max(shore.distanceMeters, 0).mul(SURF_BEACH_SLOPE).sub(UNKNOWN_SHALLOW_METERS).mul(shore.known))
+    const sloping = float(UNKNOWN_SHALLOW_METERS).add(max(shore.distanceMeters, 0).mul(this.seafloorSlope).sub(UNKNOWN_SHALLOW_METERS).mul(shore.known))
     const shallowMeters = sloping.add(ground.depthMeters.sub(sloping).mul(depthKnown)) as unknown as Node<'float'>
+    // The seafloor shown through the water: the terrain's where it holds the depth, else the shore's slope. Its depth
+    // stays the slope's where the shore is half known, so the weights alone fade it.
+    const seafloor: WaveSeafloor = {
+      depthMeters: mix(max(shore.distanceMeters, 0).mul(this.seafloorSlope), ground.depthMeters, depthKnown) as unknown as Node<'float'>,
+      elevationWeight: depthKnown as unknown as Node<'float'>,
+      shoreWeight: shore.known.mul(this.seafloorFromShore) as unknown as Node<'float'>,
+    }
     // The wind's waves break where they stand taller than `WAVE_BREAKING_DEPTH_RATIO` of the depth: calmed there, where
     // the terrain gives the depth only. The beach's slope stands for it for the surf alone: the shore map it comes from
     // is redrawn as the camera moves, and the open sea must not change with it.
     const breakingDepth = float(UNKNOWN_SHALLOW_METERS).add(ground.depthMeters.sub(UNKNOWN_SHALLOW_METERS).mul(depthKnown))
     const shallows = breakingDepth.mul(WAVE_BREAKING_DEPTH_RATIO).div(max(this.significantWaveHeightMeters, 0.05)).clamp(0, 1)
     const atShore = smoothstep(0.5, 1, ground.water)
-    return { ...ground, shore, shallowMeters, calm: shallows.mul(atShore) as unknown as Node<'float'> }
+    return { ...ground, shore, shallowMeters, seafloor, calm: shallows.mul(atShore) as unknown as Node<'float'> }
   }
 
   /**
@@ -344,7 +373,7 @@ export class WaveMesh {
     const limit = depth.mul(WAVE_BREAKING_DEPTH_RATIO)
     const breaking = smoothstep(0.8, 1, height.div(limit))
     // Sets of bigger waves, and crests that rise and fall along the shore, so the lines are never ruled.
-    const phase = surfPhaseNode(deep, max(shore.distanceMeters, 0) as unknown as Node<'float'>)
+    const phase = surfPhaseNode(deep, max(shore.distanceMeters, 0) as unknown as Node<'float'>, this.seafloorSlope as unknown as Node<'float'>)
     const sets = cos(phase.add(this.surfTimePhase).mul(1 / 7)).mul(0.2).add(0.8)
     const along = sin(plane.dot(vec2(0.0071, 0.0053)).add(1.3)).mul(sin(plane.dot(vec2(-0.0043, 0.0089)))).mul(0.25).add(0.75)
     const wavelength = float(2 * Math.PI).div(wavenumber)
@@ -431,7 +460,10 @@ export class WaveMesh {
     // Fragments: the waves sampled per pixel where this point of the plane lay before it moved.
     const fragmentPlane = varying(plane, 'wavePlane') as unknown as Node<'vec2'>
     const drawnPlane = varying(moved, 'waveDrawnPlane') as unknown as Node<'vec2'>
-    const depthMeters = varying(ground.depthMeters, 'waveDepth') as unknown as Node<'float'>
+    // The seafloor's depth, and how much it is known: the shore's slope fades out with the outer ring's waves, where the
+    // terrain's sea (which knows no shore) takes over; the terrain's own depth, which that sea shows too, stays.
+    const depthMeters = varying(ground.seafloor.depthMeters, 'waveDepth') as unknown as Node<'float'>
+    const seafloorWeight = varying(max(ground.seafloor.elevationWeight, ground.seafloor.shoreWeight.mul(amplitude)), 'waveSeafloorWeight') as unknown as Node<'float'>
     const waveHeightMeters = varying(displacement.z, 'waveHeight') as unknown as Node<'float'>
     const waterLevel = varying(ground.surfaceMeters, 'waveLevel') as unknown as Node<'float'>
     // The surf: its height, wavenumber, lean and breaking vary slowly, from the vertices; its phase and way to the shore
@@ -440,7 +472,7 @@ export class WaveMesh {
     const surfShape = varying(vec4(surf.amplitudeMeters, surf.wavenumber, surf.lean, surf.breaking), 'waveSurfShape') as unknown as Node<'vec4'>
     const surfResolved = varying(surf.resolved, 'waveSurfResolved') as unknown as Node<'float'>
     const fragmentShore = this.ground.sampleShore(fragmentPlane)
-    const surfPhase = surfPhaseNode(this.surfDeepWavenumber as unknown as Node<'float'>, max(fragmentShore.distanceMeters, 0) as unknown as Node<'float'>)
+    const surfPhase = surfPhaseNode(this.surfDeepWavenumber as unknown as Node<'float'>, max(fragmentShore.distanceMeters, 0) as unknown as Node<'float'>, this.seafloorSlope as unknown as Node<'float'>)
     const surfTowards = fragmentShore.towardsShore
     const sea = surface.sampleWaves(fragmentPlane)
     const waves: WaveSurfaceNodes = {
@@ -451,7 +483,7 @@ export class WaveMesh {
     // The slopes tilt the plane's up (the mesh's z), in its own frame: east is x, north y.
     const normal = vec3(waves.slope.x.negate(), waves.slope.y.negate(), 1).normalize() as unknown as Node<'vec3'>
     const toCamera = vec3(surface.cameraPlane.sub(drawnPlane), surface.cameraPlaneHeight.sub(waterLevel.add(waveHeightMeters))).normalize() as unknown as Node<'vec3'>
-    const { color, roughness, emissive, underside } = shade(waves, { depthMeters, surfZone: surfShape.w as unknown as Node<'float'> }, { normal, toCamera, waveHeightMeters, significantWaveHeightMeters: this.significantWaveHeightMeters as unknown as Node<'float'> })
+    const { color, roughness, emissive, underside } = shade(waves, { depthMeters, seafloorWeight, surfZone: surfShape.w as unknown as Node<'float'> }, { normal, toCamera, waveHeightMeters, significantWaveHeightMeters: this.significantWaveHeightMeters as unknown as Node<'float'> })
     // Both sides: a crest higher than the camera shows its underside, which would otherwise leave a hole to the sky's black.
     material.side = DoubleSide
     material.colorNode = select(frontFacing, color, vec3(0)) as unknown as Node<'vec3'>

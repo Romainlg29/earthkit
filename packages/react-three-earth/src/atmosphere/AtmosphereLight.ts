@@ -1,10 +1,11 @@
 import { DirectionalLight } from 'three'
-import { cameraViewMatrix, cameraWorldMatrix, If, luminance, mix, normalWorld, positionView, reflect, roughness, select, smoothstep, vec4 } from 'three/tsl'
+import { cameraViewMatrix, cameraWorldMatrix, dFdx, dFdy, If, luminance, max, mix, normalWorld, positionView, reflect, roughness, select, smoothstep, vec4 } from 'three/tsl'
 import { AnalyticLightNode, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu'
 import type { DirectLightData } from 'three/src/nodes/lighting/LightsNode.js'
 
 import type { AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
+import type { SunShadowRegistry } from '../plugins/sunShadows.js'
 
 /**
  * Shades an `AtmosphereLight`, per fragment: sun illuminance attenuated by the transmittance from the
@@ -48,6 +49,15 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
     const offsetWorld = cameraWorldMatrix.mul(vec4(positionView, 0)).xyz
     const positionKilometers = this.camera.positionKilometers.add(offsetWorld.div(LENGTH_UNIT_METERS)).toConst()
     const { sun, sky: ambient, moon } = context.getSunAndSkyIlluminance(positionKilometers, normalWorld)
+    // What stands between the fragment and the sun (`earth.sunShadows`: clouds) dims the direct light only.
+    const shadow = light.sunShadows?.transmittance({
+      positionKilometers,
+      lightDirection: context.sunDirection,
+      // The fragment's footprint on the surface, longer at grazing angles. Computed here, outside the shadows' branches:
+      // derivatives are undefined in branches that differ between neighbouring pixels (GLSL ES 3.0).
+      pixelSizeKilometers: max(dFdx(positionView).length(), dFdy(positionView).length()).div(LENGTH_UNIT_METERS).toConst() as unknown as Node<'float'>,
+    })
+    const direct = shadow == null ? sun : sun.mul(shadow)
 
     const lighting = builder.context as unknown as {
       irradiance: { addAssign(node: unknown): void }
@@ -63,11 +73,12 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
 
     // One direct light carries both: from the sun's direction while it outshines the Moon here, from the Moon's at night
     // (each is negligible beside the other, except for the few minutes the sun takes to set behind a ridge).
-    const moonOutshinesSun = luminance(moon).greaterThan(luminance(sun))
+    // The sun shadows (clouds) dim the sunlight only: they are cast along the sun's direction.
+    const moonOutshinesSun = luminance(moon).greaterThan(luminance(direct))
     const direction = select(moonOutshinesSun, context.nightSky.moonDirection, context.sunDirection)
     return {
       lightDirection: cameraViewMatrix.mul(vec4(direction, 0)).xyz.normalize(),
-      lightColor: sun.add(moon).mul(this.colorNode),
+      lightColor: direct.add(moon).mul(this.colorNode),
     }
   }
 }
@@ -113,6 +124,11 @@ export class AtmosphereLight extends DirectionalLight {
 
   /** The atmosphere that lights it, fixed for the light's life so its shaders never need rebuilding. */
   readonly atmosphere: AtmosphereContext
+  /**
+   * What dims its direct light (clouds), set by the `Earth` it lights (`earth.sunShadows`). Changing it only takes effect
+   * when the lit materials rebuild, which the earth does.
+   */
+  sunShadows: SunShadowRegistry | null = null
 
   constructor(atmosphere: AtmosphereContext) {
     super(0xffffff, 1)

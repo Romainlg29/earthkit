@@ -14,7 +14,7 @@ import type { Node, WebGPURenderer } from 'three/webgpu'
 
 import { computeWaterOptics, surfaceMeanSquareSlope, surfaceRoughness, whitecapCoverage } from './optics.js'
 import { peakPeriodSeconds, significantWaveHeight, type SeaStateOptions, type SwellOptions } from './waves/spectrum.js'
-import { SURF_HEIGHT_SHARE, SURF_MAXIMUM_PERIOD_SECONDS, SURF_MINIMUM_PERIOD_SECONDS } from './waves/surf.js'
+import { SURF_BEACH_SLOPE, SURF_HEIGHT_SHARE, SURF_MAXIMUM_PERIOD_SECONDS, SURF_MINIMUM_PERIOD_SECONDS } from './waves/surf.js'
 import { WATER_INDEX_OF_REFRACTION, WaveMesh, type WaveMeshGround, type WaveMeshShading, type WaveMeshView } from './waves/WaveMesh.js'
 import { WaveBuoyancy, type WaveBuoyancyHull, type WaveBuoyancyOptions } from './waves/WaveBuoyancy.js'
 import { WaveProbe, type WaveProbeOptions } from './waves/WaveProbe.js'
@@ -79,8 +79,19 @@ export interface WaterSettings {
   depthFromElevation?: boolean
   /** The sea's height for `depthFromElevation`, metres: match the terrain source's `seaLevelMeters`. Default: 0. */
   seaLevelMeters?: number
-  /** The seafloor's colour for `depthFromElevation` (sRGB). Default: `'#c2b280'`, sand. */
+  /** The seafloor's colour, wherever it shows through the water (sRGB). Default: `'#c2b280'`, sand. */
   seafloorColor?: ColorRepresentation
+  /**
+   * Show the seafloor through the shallows near a shore where no depth is known (on the wave mesh): it slopes down from
+   * the nearest shore at `seafloorSlope`, so needs no data. Default: true.
+   */
+  seafloorFromShore?: boolean
+  /**
+   * The seafloor's slope from the shore where no depth is known, metres down per metre out, from 0.002 to 0.5: the depth
+   * the surf shoals and breaks over, and the seafloor `seafloorFromShore` shows. 0.03 is a sandy beach's, 0.1 a steep
+   * shingle one. Default: `SURF_BEACH_SLOPE` (0.03).
+   */
+  seafloorSlope?: number
   /**
    * Seeds the waves' random phases (an integer): the same seed, sea state and wave time (`water.waveSurface.timeSeconds`)
    * draw the same sea on every device at the same quality, and the same long waves (over about 50 m, 100 m at low) at any
@@ -235,6 +246,8 @@ export interface WaterState {
   readonly crestTransmittance: readonly [number, number, number]
   readonly imageryOpacity: number
   readonly depthFromElevation: boolean
+  readonly seafloorFromShore: boolean
+  readonly seafloorSlope: number
   readonly waveSeed: number
   readonly waveMesh: boolean
   /** The surf's height off the coast, metres (0 without waves), and its period, seconds. */
@@ -453,6 +466,8 @@ export class Water implements EarthPlugin {
     this.waveSurface.setSurfaceMeanSquareSlope(this.meanSquareSlope.value)
     this.waveSurface.weight.value = state.waves ? 1 : 0
     this.waveMesh.depthWeight.value = state.depthFromElevation ? 1 : 0
+    this.waveMesh.seafloorFromShore.value = state.seafloorFromShore ? 1 : 0
+    this.waveMesh.seafloorSlope.value = state.seafloorSlope
     this.waveMesh.significantWaveHeightMeters.value = state.significantWaveHeightMeters
     this.waveMesh.setSurf(state.surfHeightMeters, state.surfPeriodSeconds)
     this.waveSurface.seaLevelMeters = settings.seaLevelMeters ?? 0
@@ -629,13 +644,12 @@ export class Water implements EarthPlugin {
   protected meshShading(waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView): WaveMeshShading {
     return {
       emissive: this.emissiveLight(waves, view),
-      color: mix(this.surfZoneBody(this.waterBody(ground.depthMeters), ground.surfZone), vec3(FOAM_ALBEDO), waves.foam) as unknown as Node<'vec3'>,
+      color: mix(this.surfZoneBody(this.waterBody(ground.depthMeters, ground.seafloorWeight), ground.surfZone), vec3(FOAM_ALBEDO), waves.foam) as unknown as Node<'vec3'>,
       roughness: this.waterRoughness(waves.resolvedMeanSquareSlope, waves.foam),
       underside: this.undersideLight(),
     }
   }
 
-  /** The water's own colour over a seafloor `depth` metres down: the seafloor's light, dimmed going down and coming back up (Maritorena et al. 1994). */
   /**
    * The water in the surf zone (`surfZone` 1), churned by the breaking waves: clouded with the sand they stir up, as
    * suspended sediment's colour (the seafloor's, lightened by the bubbles), over `SURF_ZONE_TURBIDITY` of the light.
@@ -645,11 +659,12 @@ export class Water implements EarthPlugin {
     return mix(body, sediment, surfZone.mul(this.surfZoneWeight).mul(SURF_ZONE_TURBIDITY)) as unknown as Node<'vec3'>
   }
 
-  protected waterBody(depth: Node<'float'>): Node<'vec3'> {
-    // Elevation models fill the sea with sea level where they hold no depth (Terrarium's land data near coasts, in
-    // rectangles): no depth there is no seafloor, not a sandbar. Real shallows, half a metre down, still show.
-    const knownDepth = smoothstep(0.05, 0.5, depth)
-    const seafloorShare = exp(this.diffuseAttenuation.mul(depth).mul(-2)).mul(this.depthWeight).mul(knownDepth)
+  /**
+   * The water's own colour over a seafloor `depth` metres down, known as much as `known` (0 to 1): the seafloor's light,
+   * dimmed going down and coming back up (Maritorena et al. 1994).
+   */
+  protected waterBody(depth: Node<'float'>, known: Node<'float'>): Node<'vec3'> {
+    const seafloorShare = exp(this.diffuseAttenuation.mul(depth).mul(-2)).mul(known)
     return mix(this.albedo, this.seafloorAlbedo, seafloorShare) as unknown as Node<'vec3'>
   }
 
@@ -671,7 +686,10 @@ export class Water implements EarthPlugin {
         // Waves only on the globe's sea, outside the mesh: land and the sea the mesh covers skip them.
         const waves = this.waveSurface.sampleWaves(plane, terrainWaterMask.greaterThan(0).and(terrainFlatMorph.lessThan(1)).and(underMesh.not()) as unknown as Node<'bool'>)
         const onSea = terrainWaterMask.mul(float(1).sub(terrainFlatMorph))
-        const body = this.waterBody(max(this.seaLevelMeters.sub(terrainElevationMeters), 0) as unknown as Node<'float'>)
+        const depth = max(this.seaLevelMeters.sub(terrainElevationMeters), 0) as unknown as Node<'float'>
+        // Elevation models fill the sea with sea level where they hold no depth (Terrarium's land data near coasts, in
+        // rectangles): no depth there is no seafloor, not a sandbar. Real shallows, half a metre down, still show.
+        const body = this.waterBody(depth, smoothstep(0.05, 0.5, depth).mul(this.depthWeight) as unknown as Node<'float'>)
         // Off the sea (and on the flat map) the foam is the whitecap share, as without waves.
         const foam = mix(this.whitecaps, waves.foam, onSea)
         const surface = mix(body, vec3(FOAM_ALBEDO), foam)
@@ -788,6 +806,8 @@ export function resolveState(settings: WaterSettings): WaterState {
   if (settings.surfPeriodSeconds !== undefined && !inRange(settings.surfPeriodSeconds, 2, 30)) {
     throw new Error(`Water: surfPeriodSeconds must be between 2 and 30, got ${settings.surfPeriodSeconds}.`)
   }
+  const seafloorSlope = settings.seafloorSlope ?? SURF_BEACH_SLOPE
+  if (!inRange(seafloorSlope, 0.002, 0.5)) throw new Error(`Water: seafloorSlope must be between 0.002 and 0.5 (0.03, a sandy beach), got ${seafloorSlope}.`)
   if (settings.seaLevelMeters !== undefined && !Number.isFinite(settings.seaLevelMeters)) {
     throw new Error(`Water: seaLevelMeters must be a finite number, got ${settings.seaLevelMeters}.`)
   }
@@ -824,6 +844,8 @@ export function resolveState(settings: WaterSettings): WaterState {
     crestTransmittance: fixedColor === null ? optics.crestTransmittance : [0, 0, 0],
     imageryOpacity,
     depthFromElevation: settings.depthFromElevation ?? false,
+    seafloorFromShore: settings.seafloorFromShore ?? true,
+    seafloorSlope,
     waveSeed,
     waveMesh: settings.waveMesh ?? true,
     surfHeightMeters: waves ? (settings.surfHeightMeters ?? Math.hypot(windSurfHeight, swellHeight)) : 0,
