@@ -2,7 +2,7 @@ import type { PluginContext } from '@earthkit/globe'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { CloudCoverageMap, cloudSunOcclusion, Clouds } from '../src/index.js'
+import { CloudCoverageMap, cloudSunOcclusion, Clouds, meanClampedCoverage, weatherCoverageMean } from '../src/index.js'
 
 interface FakeAtmosphere {
   sunOcclusion: number
@@ -80,5 +80,17 @@ describe('coverage map on the CPU', () => {
     // Halfway between the two columns across the antimeridian.
     expect(map.coverageAt(45, 180)).toBeCloseTo(0.5, 6)
     expect(new CloudCoverageMap({ url: 'https://example.com/cover.png' }).coverageAt(0, 0)).toBeNull()
+  })
+})
+
+describe('procedural weather coverage', () => {
+  it('solves the weather mean so that the clamped local coverage averages the coverage asked for', () => {
+    for (const coverage of [0.05, 0.1, 0.35, 0.5, 0.8, 0.95]) {
+      expect(meanClampedCoverage(weatherCoverageMean(coverage))).toBeCloseTo(coverage, 4)
+    }
+    // Clear skies need a mean below the coverage (the clamp at 0 adds cloud), overcast ones above it.
+    expect(weatherCoverageMean(0.1)).toBeLessThan(0.1)
+    expect(weatherCoverageMean(0.9)).toBeGreaterThan(0.9)
+    expect(weatherCoverageMean(0.5)).toBeCloseTo(0.5, 4)
   })
 })

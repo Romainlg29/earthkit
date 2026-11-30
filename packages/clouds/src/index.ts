@@ -24,7 +24,10 @@ export {
   COVERAGE_NOISE_SPREAD,
   coverageThreshold,
   intersectCloudShell,
+  meanClampedCoverage,
   noisePointForWind,
+  WEATHER_COVERAGE_DEVIATION,
+  weatherCoverageMean,
   WGS84_EQUATORIAL_RADIUS_METERS,
   WGS84_POLAR_RADIUS_METERS,
 } from './shell.js'
