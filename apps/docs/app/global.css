@@ -202,7 +202,8 @@ html {
 .hero {
   position: relative;
   display: flex;
-  min-height: calc(100svh - 3.5rem);
+  /* The whole screen under the top bar, and no more: the landing does not scroll */
+  height: calc(100svh - 3.5rem);
   overflow: hidden;
   background:
     radial-gradient(120% 60% at 50% -18%, rgb(255 190 140 / 0.22), transparent 60%),
@@ -213,6 +214,12 @@ html {
 .hero-globe {
   position: absolute;
   inset: 0;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+
+.hero-globe[data-ready='true'] {
+  opacity: 1;
 }
 
 /* The time lapse fades out and back in when it starts over */
@@ -325,4 +332,9 @@ html {
   bottom: 0.5rem;
   color: rgb(255 255 255 / 0.35);
   font-size: 10px;
+}
+
+/* The landing is one screen: no page scroll behind the hero */
+html:has(.hero) {
+  overflow: hidden;
 }
