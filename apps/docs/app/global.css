@@ -93,3 +93,108 @@ html {
   background: #f2f2f2;
   color: #0d0d0d;
 }
+
+/* The landing's hero: the Earth's limb at dawn along the top, night below, the title over the night */
+
+.hero {
+  position: relative;
+  display: flex;
+  min-height: calc(100svh - 3.5rem);
+  overflow: hidden;
+  background:
+    radial-gradient(120% 60% at 50% -18%, rgb(255 190 140 / 0.22), transparent 60%),
+    #000;
+  color: #f5f5f5;
+}
+
+.hero-globe {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Hands the night over to the page below, so the hero has no bottom edge */
+.hero-fade {
+  position: absolute;
+  inset: auto 0 0;
+  height: 35%;
+  background: linear-gradient(to bottom, transparent, var(--color-fd-background));
+  pointer-events: none;
+}
+
+.hero-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+  width: 100%;
+  max-width: 48rem;
+  margin: auto auto 18svh;
+  padding: 0 1rem;
+  text-align: center;
+}
+
+.hero-eyebrow {
+  color: #a3a3a3;
+  font: 500 0.75rem var(--font-mono);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+.hero-title {
+  font-size: clamp(2.25rem, 6vw, 4.25rem);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.hero-text {
+  max-width: 36rem;
+  color: #a3a3a3;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.hero-button {
+  padding: 0.55rem 1.1rem;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.04);
+  backdrop-filter: blur(8px);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: background 0.15s;
+}
+
+.hero-button:hover {
+  background: rgb(255 255 255 / 0.1);
+}
+
+.hero-button-primary {
+  border-color: transparent;
+  background: #f5f5f5;
+  color: #0a0a0a;
+}
+
+.hero-button-primary:hover {
+  background: #fff;
+}
+
+.hero-credits {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.5rem;
+  color: rgb(255 255 255 / 0.35);
+  font-size: 10px;
+}
