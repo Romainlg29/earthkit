@@ -174,6 +174,11 @@ const expectations = {
     ['they stand on its woods squares: under 10 % as many on the open ones (bilinear edges)', r.located?.open < r.located?.woods * 0.1],
     ['none outside the mask (its outsideWeight is 0; a few on its edge)', r.located?.outside < r.located?.woods * 0.02],
   ],
+  'scatter, surface': r => [
+    ["woods placed on the app's model instead of the terrain, in the worker (over 500 conifers)", r.located?.onTops > 500 && r.conifers?.placement === 'worker'],
+    ['every one on a terrace top: none on a wall or under a higher terrace', r.located?.elsewhere === 0],
+    ['drawn', r.located?.drawn > 0],
+  ],
   'raster-dem terrain, north pole': r => [['no hole at the pole (no black at the centre)', r.centreBlackShare === 0]],
   'raster-dem terrain, 2d': r => [
     ['view settled on the map', r.view?.mode === '2d' && r.view?.morph === 1],

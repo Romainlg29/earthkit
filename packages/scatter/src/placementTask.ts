@@ -37,6 +37,11 @@ export interface PlacementRequest {
    */
   densityGrid: Float32Array | null
   densitySize: number
+  /**
+   * Where triangles overlap at a point (a mesh that is not a height field: roofs over ground, bridges), stand on the
+   * highest. Terrain tiles leave it off: their only overlap is skirts, which are left out.
+   */
+  topmost: boolean
   settings: PlacementSettings
   /** The terrain's exaggeration the matrices are written for. */
   exaggeration: number
@@ -70,11 +75,14 @@ const NEAREST_TOLERANCE = 1e-4
 
 /** Places a tile's objects. Pure: the scatter worker and the main-thread path both run it. */
 export function runPlacement(request: PlacementRequest): PlacementResult {
-  const { region, matrixWorld: m, positions, index, normals, surfaces, lifts, densityGrid, densitySize, settings, exaggeration, maximumInstances } = request
+  const { region, matrixWorld: m, positions, index, normals, surfaces, lifts, densityGrid, densitySize, topmost, settings, exaggeration, maximumInstances } = request
   const [west, south, east, north] = region
   const { seed, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, scale, alignToSurface, spacingMeters } = settings
   const grid = buildGrid(positions, index, m, west, east)
   const inverse = invertRotation(m)
+  // Objects keep their size in metres on a scaled mesh (their matrices are in its frame).
+  const meshScale = Math.cbrt(Math.abs(determinant3(m))) || 1
+  const world = [0, 0, 0]
   // The share of the ground the patches (or the density map) leave, to start at a level that fills the tile.
   const coverage = densityGrid === null ? patchCoverage : mean(densityGrid)
   const startLevel = startLevelForRegion(west, south, east, north, spacingMeters, maximumInstances / Math.max(0.05, density * coverage))
@@ -89,18 +97,27 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
         ? patchWeight(longitudeRadians, latitudeRadians, patchCoverage, patchSizeMeters, seed ^ PATCH_SEED_SALT)
         : sampleGrid(densityGrid, densitySize, (longitudeRadians - west) / (east - west), (latitudeRadians - south) / (north - south))
     if (cellRandom(column, row, seed, 4) >= density * weight) continue
-    if (grid === null || !locate(grid, index, longitudeRadians, latitudeRadians, vertices, weights)) continue
+    if (grid === null || !locate(grid, index, longitudeRadians, latitudeRadians, vertices, weights, topmost ? { positions, m } : null)) continue
     const interpolate = (values: Float32Array, size: number, component: number): number =>
       values[vertices[0]! * size + component]! * weights[0]! + values[vertices[1]! * size + component]! * weights[1]! + values[vertices[2]! * size + component]! * weights[2]!
 
     // The ground's up at the point, in the tile mesh's frame.
     const cosine = Math.cos(latitudeRadians)
     const [upX, upY, upZ] = normalize(rotate(inverse, cosine * Math.cos(longitudeRadians), cosine * Math.sin(longitudeRadians), Math.sin(latitudeRadians)))
-    const [normalX, normalY, normalZ] = normals === null ? [upX, upY, upZ] : normalize([interpolate(normals, 3, 0), interpolate(normals, 3, 1), interpolate(normals, 3, 2)])
+    const [normalX, normalY, normalZ] =
+      normals !== null
+        ? normalize([interpolate(normals, 3, 0), interpolate(normals, 3, 1), interpolate(normals, 3, 2)])
+        : surfaces !== null
+          ? [upX, upY, upZ]
+          : faceNormal(positions, vertices, upX, upY, upZ)
     let slope: number
     let elevation = Number.NaN
-    if (surfaces === null) slope = Math.acos(Math.min(1, Math.max(-1, normalX * upX + normalY * upY + normalZ * upZ)))
-    else {
+    if (surfaces === null) {
+      slope = Math.acos(Math.min(1, Math.max(-1, normalX * upX + normalY * upY + normalZ * upZ)))
+      // The height above the ellipsoid of the point, from its position (a mesh with no terrain attributes).
+      transform(m, interpolate(positions, 3, 0), interpolate(positions, 3, 1), interpolate(positions, 3, 2), world)
+      elevation = ellipsoidHeight(world[0]!, world[1]!, world[2]!, latitudeRadians)
+    } else {
       elevation = interpolate(surfaces, 3, 0)
       const eastward = interpolate(surfaces, 3, 1)
       const northward = interpolate(surfaces, 3, 2)
@@ -115,7 +132,7 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
     const [directionX, directionY, directionZ] = normalize([upX + (normalX - upX) * align, upY + (normalY - upY) * align, upZ + (normalZ - upZ) * align])
     // Half the yaw angle (0 to π), as the quaternion takes it.
     const halfYaw = cellRandom(column, row, seed, 6) * Math.PI
-    const size = scale[0] + (scale[1] - scale[0]) * cellRandom(column, row, seed, 7)
+    const size = (scale[0] + (scale[1] - scale[0]) * cellRandom(column, row, seed, 7)) / meshScale
     placed.push(
       interpolate(positions, 3, 0),
       interpolate(positions, 3, 1),
@@ -302,14 +319,31 @@ function buildGrid(positions: Float32Array, index: Uint16Array | Uint32Array, m:
   return { longitudes, latitudes, west: minimumX, south: minimumY, cellWidth, cellHeight, minimumDeterminant, cells }
 }
 
-/** Writes the triangle under a point and its barycentric weights; false where none holds it. */
-function locate(grid: TriangleGrid, index: Uint16Array | Uint32Array, longitude: number, latitude: number, vertices: number[], weights: number[]): boolean {
+/**
+ * Writes the triangle under a point and its barycentric weights; false where none holds it. With `highest`, of the
+ * triangles holding it, the one farthest out along the ground's up.
+ */
+function locate(
+  grid: TriangleGrid,
+  index: Uint16Array | Uint32Array,
+  longitude: number,
+  latitude: number,
+  vertices: number[],
+  weights: number[],
+  highest: { positions: Float32Array; m: number[] } | null,
+): boolean {
   const column = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((longitude - grid.west) / grid.cellWidth)))
   const row = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((latitude - grid.south) / grid.cellHeight)))
   const { longitudes, latitudes } = grid
   // On a tile's edge, float32 vertices can leave the point a hair outside every triangle: take the nearest one then.
   let nearest = -1
   let nearestWeight = -NEAREST_TOLERANCE
+  let found = false
+  let foundHeight = -Infinity
+  const cosine = Math.cos(latitude)
+  const upX = cosine * Math.cos(longitude)
+  const upY = cosine * Math.sin(longitude)
+  const upZ = Math.sin(latitude)
   for (const first of grid.cells[row * GRID_SIZE + column]!) {
     const i0 = index[first]!
     const i1 = index[first + 1]!
@@ -336,14 +370,25 @@ function locate(grid: TriangleGrid, index: Uint16Array | Uint32Array, longitude:
       }
       continue
     }
+    if (highest !== null) {
+      const { positions, m } = highest
+      const x = positions[i0 * 3]! * w0 + positions[i1 * 3]! * w1 + positions[i2 * 3]! * w2
+      const y = positions[i0 * 3 + 1]! * w0 + positions[i1 * 3 + 1]! * w1 + positions[i2 * 3 + 1]! * w2
+      const z = positions[i0 * 3 + 2]! * w0 + positions[i1 * 3 + 2]! * w1 + positions[i2 * 3 + 2]! * w2
+      const height = (m[0]! * x + m[4]! * y + m[8]! * z + m[12]!) * upX + (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!) * upY + (m[2]! * x + m[6]! * y + m[10]! * z + m[14]!) * upZ
+      if (height <= foundHeight) continue
+      foundHeight = height
+      found = true
+    }
     vertices[0] = i0
     vertices[1] = i1
     vertices[2] = i2
     weights[0] = w0
     weights[1] = w1
     weights[2] = w2
-    return true
+    if (highest === null) return true
   }
+  if (found) return true
   if (nearest === -1) return false
   vertices[0] = index[nearest]!
   vertices[1] = index[nearest + 1]!
@@ -366,6 +411,36 @@ export function toGeodetic(x: number, y: number, z: number, target: number[]): n
   target[0] = Math.atan2(y, x)
   target[1] = Math.atan2(z + WGS84_EP2 * WGS84_B * sine * sine * sine, p - WGS84_E2 * WGS84_A * cosine * cosine * cosine)
   return target
+}
+
+/** Height above the ellipsoid of an ECEF point (metres) at its geodetic latitude. */
+function ellipsoidHeight(x: number, y: number, z: number, latitude: number): number {
+  const sine = Math.sin(latitude)
+  return Math.hypot(x, y) * Math.cos(latitude) + z * sine - WGS84_A * Math.sqrt(1 - WGS84_E2 * sine * sine)
+}
+
+/** A point of a mesh's frame in ECEF, into `target`. */
+function transform(m: number[], x: number, y: number, z: number, target: number[]): void {
+  target[0] = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!
+  target[1] = m[1]! * x + m[5]! * y + m[9]! * z + m[13]!
+  target[2] = m[2]! * x + m[6]! * y + m[10]! * z + m[14]!
+}
+
+/** A triangle's normal in the mesh's frame, turned to the side of `up`. */
+function faceNormal(positions: Float32Array, vertices: number[], upX: number, upY: number, upZ: number): [number, number, number] {
+  const [a, b, c] = [vertices[0]! * 3, vertices[1]! * 3, vertices[2]! * 3]
+  const firstX = positions[b]! - positions[a]!
+  const firstY = positions[b + 1]! - positions[a + 1]!
+  const firstZ = positions[b + 2]! - positions[a + 2]!
+  const secondX = positions[c]! - positions[a]!
+  const secondY = positions[c + 1]! - positions[a + 1]!
+  const secondZ = positions[c + 2]! - positions[a + 2]!
+  const normal = normalize([firstY * secondZ - firstZ * secondY, firstZ * secondX - firstX * secondZ, firstX * secondY - firstY * secondX])
+  return normal[0] * upX + normal[1] * upY + normal[2] * upZ < 0 ? [-normal[0], -normal[1], -normal[2]] : normal
+}
+
+function determinant3(m: number[]): number {
+  return m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!)
 }
 
 /** The inverse of a matrix's upper 3 × 3 (rotation and scale), row-major. */
