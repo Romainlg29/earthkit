@@ -125,11 +125,11 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
         <section className="example-card" aria-label={title} data-collapsed={collapsed}>
           <header>
             <a className="example-back" href={`${import.meta.env.BASE_URL}examples.html`} aria-label="All examples">
-              ‹
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
             </a>
             <h1>{title}</h1>
             <button type="button" className="example-toggle" aria-expanded={!collapsed} aria-label={collapsed ? 'Show details' : 'Hide details'} onClick={() => setCollapsed(value => !value)}>
-              {collapsed ? '+' : '−'}
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d={collapsed ? 'M4 6l4 4 4-4' : 'M4 10l4-4 4 4'} /></svg>
             </button>
           </header>
           {collapsed ? null : (
