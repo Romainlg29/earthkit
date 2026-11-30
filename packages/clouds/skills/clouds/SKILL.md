@@ -32,8 +32,11 @@ It needs no input: the clouds come from seeded fractal noise, a weather noise th
 others clear, and a cloud noise that shapes single clouds in them. A coverage map from the app (one image or tiles) can
 replace the weather noise with real cover.
 
-The layer is a thin shell at `altitudeMeters` above the ellipsoid, drawn as a render pass in the `radiance` stage: each
-pixel's ray meets it once (its top from above, its base from below), and terrain in front hides it. Under
+The layer sits on a base at `altitudeMeters` above the ellipsoid, `thicknessMeters` deep, drawn as a render pass in the
+`radiance` stage, and terrain in front hides it. Where its thickness does not show (from orbit, looking down) each pixel
+reads it once, as a sheet at mid-height (its top from above, its base from below); at a slant (towards the horizon,
+from a plane, from the ground) the pixel steps through the thickness, so dense clouds stand up from the layer and hide
+the gaps behind them. Under
 `<Atmosphere>` the clouds are lit by its sun and sky at their own height, so they redden at sunset and go dark at night,
 are white on top and grey underneath when thick, show a silver lining against the sun, and are hazed by the air between
 them and the camera. Without an atmosphere they are drawn white, as on a map.
@@ -85,8 +88,10 @@ export function Weather() {
 - `coverage`: the share of the sky under cloud, 0 (clear) to 1 (overcast). Default 0.5.
 - `altitudeMeters`: the layer's height, 100 to 20 000. Default 3000. Low cumulus sit at 1000 to 2000, high cloud at
   6000 and more.
-- `densityScale`: the clouds' thickness. Under 1 thinner, paler clouds that let the ground through; over 1 opaque
-  clouds with grey bases. Default 1.
+- `thicknessMeters`: how far the densest clouds rise above the base, 0 to 10 000. Default 1500. 0 draws a flat sheet.
+  Only at the `'high'` quality; `'low'` draws a sheet at mid-height.
+- `densityScale`: the clouds' optical thickness. Under 1 thinner, paler clouds that let the ground through; over 1
+  opaque clouds with grey bases. Default 1.
 - `windMetersPerSecond`: carries the clouds eastward (negative westward) and slowly reshapes them. Default 0. Non-zero
   keeps frames coming while the clouds show, on hosts that render on demand.
 - `weatherSizeMeters` (default 1 000 000) and `cloudSizeMeters` (default 20 000): the coarsest scales of the two noises.
@@ -160,8 +165,9 @@ A shadow costs about the noise reads of a cloud pixel per lit pixel, with the sa
 
 ### Quality on phones
 
-`quality` is read once: `'high'` (more octaves of noise, clouds down to about 600 m), `'low'` (fewer octaves, clouds
-down to about 2.5 km) or `'auto'` (default): low on a touch screen, high otherwise. See `CLOUD_QUALITY_LEVELS`. Octaves
+`quality` is read once: `'high'` (more octaves of noise, clouds down to about 600 m, up to 12 steps through the
+thickness at a slant), `'low'` (fewer octaves, clouds down to about 2.5 km, a sheet) or `'auto'` (default): low on a
+touch screen, high otherwise. See `CLOUD_QUALITY_LEVELS`. Octaves
 finer than a few pixels are skipped either way, so the layer costs least from far away.
 
 ```ts
@@ -173,7 +179,7 @@ const clouds = new Clouds({ quality: 'low' })
 ### Close to the layer and the flat map
 
 A flat layer reads as a sheet up close, so the clouds fade out as the camera comes within about a kilometre of
-`altitudeMeters` (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below. They also fade out on the way to
+the layer (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below it, and are hidden inside it. They also fade out on the way to
 the flat map (`earth.setView('2d')`).
 
 ## Common Mistakes
@@ -211,6 +217,8 @@ The name (`'clouds'`) is unique on an earth: a second `Clouds` throws. Give each
 - White clouds cover about `coverage` of the globe from orbit, and none at coverage 0.
 - Under `<Atmosphere>`, cloud tops are white by day and red at sunset, bases grey from below, far clouds hazed.
 - On the flat map, no clouds.
+- From a plane looking at the horizon, clouds stand up from the layer with greyer flanks; with `thicknessMeters={0}`
+  they lie flat.
 - Under `<Atmosphere>` and partly cloudy skies, the ground shows darker patches near the clouds, offset away from the
   sun; with `shadows={false}` it does not.
 - With a `<CloudCoverageSource>`, `clouds.inspect().coverageMap` is `'loaded'` and the clouds follow the map.

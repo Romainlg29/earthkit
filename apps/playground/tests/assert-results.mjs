@@ -143,6 +143,7 @@ const expectations = {
     ['a coverage map overcast north of 25° N and a faint transparent haze south of it: clouds north (over 40 %), none south (under 2 %)', r.map?.north > 0.4 && r.map?.south < 0.02],
     ['no clouds on the flat map at coverage 0.8 (view settled, under 1 % of pixels changed)', r.flatView?.mode === '2d' && r.flatView?.morph === 1 && r.flat < 0.01],
     ['under the clouds, their bases change over 10 % of the sky band', r.sky > 0.1],
+    ['towards the horizon from above, thick clouds change over 3 % of the band below it against a flat sheet', r.thick > 0.03],
     ...(name === 'webgpu'
       ? [
           ['overcast clouds shade the ground from the sun (mean luminance under 75 % of the unshaded ground)', r.shadow?.overcast < r.shadow?.sunlit * 0.75],

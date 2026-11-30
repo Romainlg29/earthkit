@@ -33,7 +33,7 @@ function App() {
 }
 ```
 
-- Settings: `coverage`, `altitudeMeters`, `densityScale`, `windMetersPerSecond`, `weatherSizeMeters`, `cloudSizeMeters`,
+- Settings: `coverage`, `altitudeMeters`, `thicknessMeters`, `densityScale`, `windMetersPerSecond`, `weatherSizeMeters`, `cloudSizeMeters`,
   `seed`. Changing them updates uniforms only. `shadows={false}` turns the shadows off (rebuilds the lit shaders once).
 - Coverage map: `<Clouds><CloudCoverageSource url="https://example.com/cover.png" /></Clouds>`, or
   `clouds.setCoverageMap(new CloudCoverageMap({ tiles: { url, zoom: 2 } }))`.
