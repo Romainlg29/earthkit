@@ -264,9 +264,12 @@ casts its cloud shadows this way (its `clouds` skill).
 
 With `<Atmosphere lightShafts>` (`new Atmosphere({ lightShafts: true })`, read once) the same shadows also shade the
 haze: the aerial perspective tests twelve jittered points along each pixel's ray, within 40 km, against them. Under
-broken clouds at a low sun that draws light shafts converging on the sun, and under an overcast the haze darkens with
-the ground. It costs twelve shadow reads per pixel (for the clouds, twelve cloud lookups), so it is off by default; a
-shadow's `transmittance` must therefore also work at points in the air, not only on surfaces.
+broken clouds at a low sun that draws light shafts converging on the sun, and under an overcast the haze and the low sky
+darken with the ground. Only the sun's single scattering is shaded (moonlight never), and air beyond 40 km counts as
+sunlit, so from high up (over about 20 km) the shafts fade out. It costs twelve shadow reads per pixel, each about the
+coarse noise octaves of a cloud lookup for the clouds, so it is off by default and meant for desktop GPUs; a shadow's
+`transmittance` must also work at points in the air, not only on surfaces. Edge pixels against the sky and the height
+fog are not shaded.
 
 ```ts
 import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
