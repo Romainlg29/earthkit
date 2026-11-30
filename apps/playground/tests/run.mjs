@@ -2419,7 +2419,7 @@ async function cloudLayer(name, query) {
   const setInstalled = (page, installed) => page.evaluate(installed => (installed ? window.earth.addPlugin(window.clouds) : window.earth.removePlugin(window.clouds)), installed)
   // The share of pixels in a box whose luminance moved over 20 levels from the base screenshot (`base: true` keeps
   // this one as the base): what the clouds changed, whatever the ground and haze look like.
-  const changedShare = async (page, label, { base = false, top = 0, bottom = 600 } = {}) => {
+  const changedShare = async (page, label, { base = false, top = 0, bottom = 600, left = 0, right = 800 } = {}) => {
     await page.waitForTimeout(1500)
     const png = await page.screenshot()
     writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)
@@ -2427,7 +2427,7 @@ async function cloudLayer(name, query) {
       const luminance = (p, i) => 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]
       if (${base}) { window.cloudsBase = px; return 0 }
       let changed = 0, count = 0
-      for (let y = ${top}; y < ${bottom}; y += 2) for (let x = 0; x < width; x += 2) {
+      for (let y = ${top}; y < ${bottom}; y += 2) for (let x = ${left}; x < ${right}; x += 2) {
         const i = (y * width + x) * 4
         count++
         if (Math.abs(luminance(px, i) - luminance(window.cloudsBase, i)) > 20) changed++
@@ -2446,6 +2446,40 @@ async function cloudLayer(name, query) {
     await setCoverage(orbit.page, coverage)
     shares[coverage] = await changedShare(orbit.page, `orbit-${coverage}`)
   }
+  // A coverage map overcast west of the view's central meridian (-30°) and clear east of it: clouds on the left half.
+  await orbit.page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 360
+    canvas.height = 180
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#000'
+    context.fillRect(0, 0, 360, 180)
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, 150, 180)
+    window.clouds.setCoverageMap(new window.CloudCoverageMap({ url: canvas.toDataURL() }))
+  })
+  await orbit.page.waitForFunction(() => window.clouds.inspect().coverageMap === 'loaded', null, { timeout: 60_000 })
+  await setCoverage(orbit.page, 0.5)
+  const map = {
+    west: await changedShare(orbit.page, 'map-west', { left: 240, right: 380, top: 160, bottom: 440 }),
+    east: await changedShare(orbit.page, 'map-east', { left: 420, right: 560, top: 160, bottom: 440 }),
+  }
+  // Overcast north of the view's centre (25° N); south of it white at 8 % opacity, as an overlay's faint haze: clear.
+  await orbit.page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 360
+    canvas.height = 180
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, 360, 65)
+    context.fillStyle = 'rgba(255, 255, 255, 0.08)'
+    context.fillRect(0, 65, 360, 115)
+    window.clouds.setCoverageMap(new window.CloudCoverageMap({ url: canvas.toDataURL() }))
+  })
+  await orbit.page.waitForFunction(() => window.clouds.inspect().coverageMap === 'loaded', null, { timeout: 60_000 })
+  map.north = await changedShare(orbit.page, 'map-north', { left: 320, right: 480, top: 160, bottom: 280 })
+  map.south = await changedShare(orbit.page, 'map-south', { left: 320, right: 480, top: 330, bottom: 450 })
+  await orbit.page.evaluate(() => window.clouds.setCoverageMap(null))
   await orbit.page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
   await orbit.page.waitForTimeout(500)
   await ready(orbit.page)
@@ -2465,7 +2499,7 @@ async function cloudLayer(name, query) {
   await setCoverage(under.page, 0.5)
   const sky = await changedShare(under.page, 'under-cloudy', { top: 0, bottom: 200 })
   await under.page.close()
-  results.push({ check: `clouds, ${name}`, shares, flat, flatView, sky, errors: [...orbit.errors, ...under.errors] })
+  results.push({ check: `clouds, ${name}`, shares, map, flat, flatView, sky, errors: [...orbit.errors, ...under.errors] })
 }
 
 /**

@@ -25,3 +25,15 @@ export {
   WGS84_EQUATORIAL_RADIUS_METERS,
   WGS84_POLAR_RADIUS_METERS,
 } from './shell.js'
+export {
+  CLOUD_COVERAGE_MAXIMUM_TILES,
+  CloudCoverageMap,
+  coverageFromValue,
+  mercatorRowFromLatitude,
+  tileCount,
+  tileUrl,
+  validateCloudCoverageMapOptions,
+  type CloudCoverageChannel,
+  type CloudCoverageMapOptions,
+  type CloudCoverageTiles,
+} from './CloudCoverageMap.js'

@@ -211,7 +211,7 @@ The clouds package, `@earthkit/clouds`, ships its own skill:
 
 | Skill | Use when |
 | --- | --- |
-| `clouds` | clouds over the globe with no data: coverage, height, thickness, wind, lit by the atmosphere's sun and hazed |
+| `clouds` | clouds over the globe, procedural or from a coverage image or tiles: coverage, height, thickness, wind, lit by the atmosphere's sun and hazed |
 
 Without Intent, point your agent at `node_modules/@earthkit/globe/skills/<name>/SKILL.md`.
 

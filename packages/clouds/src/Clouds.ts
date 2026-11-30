@@ -1,7 +1,9 @@
 import { PLUGIN_API_VERSION, type Atmosphere, type Earth, type EarthPlugin, type PluginContext, type RenderPassInputs } from '@earthkit/globe'
-import { Matrix4, Vector3, type Camera, type PerspectiveCamera } from 'three'
+import { DataTexture, LinearFilter, Matrix4, Vector3, type Camera, type PerspectiveCamera } from 'three'
 import {
   abs,
+  asin,
+  atan,
   dot,
   exp,
   float,
@@ -21,12 +23,15 @@ import {
   select,
   smoothstep,
   sqrt,
+  texture,
   uniform,
+  vec2,
   vec3,
   vec4,
 } from 'three/tsl'
 import type { Node, NodeBuilder, UniformNode } from 'three/webgpu'
 
+import type { CloudCoverageMap } from './CloudCoverageMap.js'
 import { CLOUD_ASYMMETRY, cloudNearFade, COVERAGE_NOISE_SPREAD, WGS84_EQUATORIAL_RADIUS_METERS, WGS84_POLAR_RADIUS_METERS } from './shell.js'
 
 export interface CloudSettings {
@@ -179,6 +184,13 @@ export interface CloudViewNodes {
   visibility: UniformNode<'float', number>
 }
 
+/** Bound until a coverage map loads: one clear texel. */
+const PLACEHOLDER_TEXTURE = new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
+// Filtered as the maps are, so that swapping one in never changes the shader's cache key.
+PLACEHOLDER_TEXTURE.minFilter = LinearFilter
+PLACEHOLDER_TEXTURE.magFilter = LinearFilter
+PLACEHOLDER_TEXTURE.needsUpdate = true
+
 const scratchPosition = new Vector3()
 const scratchSun = new Vector3()
 
@@ -203,6 +215,16 @@ export class Clouds implements EarthPlugin {
   protected stateValue: CloudState = DEFAULTS
   protected readonly qualityValue: CloudQuality
   protected earth: Earth | null = null
+  protected context: PluginContext | null = null
+  protected coverageMapValue: CloudCoverageMap | null = null
+  protected coverageMapFailed = false
+  /** The wind's angle when the map loaded: the map drifts by the angle since. */
+  protected mapLoadAngleRadians = 0
+  protected readonly mapWindCosine = uniform(1)
+  protected readonly mapWindSine = uniform(0)
+  /** 1 once the coverage map has loaded: it replaces the procedural weather. */
+  protected readonly mapWeight = uniform(0)
+  protected readonly coverageTexture = texture(PLACEHOLDER_TEXTURE)
 
   /** One over the shell's radii, and over their squares, per kilometre. */
   protected readonly inverseRadii = uniform(new Vector3(1, 1, 1))
@@ -271,9 +293,53 @@ export class Clouds implements EarthPlugin {
     this.earth?.requestFrame()
   }
 
+  /** The coverage map given with `setCoverageMap`, loaded or not; null for the procedural weather. */
+  get coverageMap(): CloudCoverageMap | null {
+    return this.coverageMapValue
+  }
+
+  /**
+   * Draws real cloud cover from `map` (an image or tiles of the app's) instead of the procedural weather, or the
+   * procedural weather again with null. The map loads when the clouds are installed (the earth counts as loading until
+   * then) and shows once loaded; until then, and if it fails (a console warning says why), the weather stays
+   * procedural. `coverage` then shifts the map's cover: 0.5 (the default) shows it as it is, lower clears, higher
+   * clouds over. The clouds do not dispose the map.
+   */
+  setCoverageMap(map: CloudCoverageMap | null): void {
+    if (map === this.coverageMapValue) return
+    this.coverageMapValue = map
+    this.coverageMapFailed = false
+    this.mapWeight.value = 0
+    this.coverageTexture.value = PLACEHOLDER_TEXTURE
+    if (map !== null && this.context !== null) this.loadCoverageMap(map, this.context)
+    this.earth?.requestFrame()
+  }
+
+  /** Loads `map` and shows it, unless another map (or none) was set meanwhile. */
+  protected loadCoverageMap(map: CloudCoverageMap, context: PluginContext): void {
+    const loading = map.load().then(
+      texture => {
+        if (this.coverageMapValue !== map) return
+        this.coverageTexture.value = texture
+        this.mapWeight.value = 1
+        // The map drifts with the wind from now on, not by however far the wind has turned since the install.
+        this.mapLoadAngleRadians = this.windAngleRadians
+        this.earth?.requestFrame()
+      },
+      (error: unknown) => {
+        if (this.coverageMapValue !== map) return
+        this.coverageMapFailed = true
+        console.warn(`Clouds: the coverage map did not load, so the weather stays procedural. ${error instanceof Error ? error.message : String(error)}`)
+      },
+    )
+    context.trackLoading(loading)
+  }
+
   install(context: PluginContext): void {
     const { earth } = context
     this.earth = earth
+    this.context = context
+    if (this.coverageMapValue !== null && this.mapWeight.value === 0 && !this.coverageMapFailed) this.loadCoverageMap(this.coverageMapValue, context)
     context.registerRenderPass({ name: this.name, stage: 'radiance', order: -100, build: inputs => this.build(inputs) })
     context.onUpdate(({ deltaSeconds, morph }) => {
       const { windMetersPerSecond, cloudSizeMeters } = this.stateValue
@@ -281,6 +347,8 @@ export class Clouds implements EarthPlugin {
       this.windAngleRadians = (this.windAngleRadians + (windMetersPerSecond * seconds) / WGS84_EQUATORIAL_RADIUS_METERS) % (2 * Math.PI)
       this.windCosine.value = Math.cos(this.windAngleRadians)
       this.windSine.value = Math.sin(this.windAngleRadians)
+      this.mapWindCosine.value = Math.cos(this.windAngleRadians - this.mapLoadAngleRadians)
+      this.mapWindSine.value = Math.sin(this.windAngleRadians - this.mapLoadAngleRadians)
       this.evolution.value = (this.evolution.value + (Math.abs(windMetersPerSecond) * seconds * EVOLUTION_RATE) / cloudSizeMeters) % EVOLUTION_PERIOD
       this.morphVisibility = 1 - morph
       const atmosphere = earth.atmosphere
@@ -289,11 +357,13 @@ export class Clouds implements EarthPlugin {
     })
     context.onDispose(() => {
       if (this.earth === earth) this.earth = null
+      if (this.context === context) this.context = null
     })
   }
 
-  inspect(): CloudState & { quality: CloudQuality } {
-    return { ...this.stateValue, quality: this.qualityValue }
+  inspect(): CloudState & { quality: CloudQuality; coverageMap: 'none' | 'loading' | 'loaded' | 'failed' } {
+    const coverageMap = this.coverageMapValue === null ? 'none' : this.mapWeight.value > 0 ? 'loaded' : this.coverageMapFailed ? 'failed' : 'loading'
+    return { ...this.stateValue, quality: this.qualityValue, coverageMap }
   }
 
   /**
@@ -401,8 +471,22 @@ export class Clouds implements EarthPlugin {
       point.z,
     ).toConst()
     const { weatherOctaves, cloudOctaves } = CLOUD_QUALITY_LEVELS[this.qualityValue]
-    const weather = this.fractalNoise(drifted.div(this.weatherSizeKilometers).add(this.seedOffset), this.weatherSizeKilometers, footprintKilometers, weatherOctaves, 0, 0, 0.5)
-    const localCoverage = saturate(this.coverage.add(weather.value.sub(0.5).mul(WEATHER_CONTRAST))).toConst()
+    const localCoverage = float(0).toVar()
+    If(this.mapWeight.greaterThan(0.5), () => {
+      // The map in plate carrée, drifted by the wind since it loaded, at the point's longitude and (geocentric, within 0.2° of geodetic) latitude.
+      const mapPoint = vec3(
+        point.x.mul(this.mapWindCosine).add(point.y.mul(this.mapWindSine)),
+        point.y.mul(this.mapWindCosine).sub(point.x.mul(this.mapWindSine)),
+        point.z,
+      )
+      const longitude = atan(mapPoint.y, mapPoint.x)
+      const latitude = asin(mapPoint.z.div(mapPoint.length()))
+      const mapped = this.coverageTexture.sample(vec2(longitude.div(2 * Math.PI).add(0.5), float(0.5).sub(latitude.div(Math.PI)))).r
+      localCoverage.assign(saturate(mapped.add(this.coverage.sub(0.5).mul(2))))
+    }).Else(() => {
+      const weather = this.fractalNoise(drifted.div(this.weatherSizeKilometers).add(this.seedOffset), this.weatherSizeKilometers, footprintKilometers, weatherOctaves, 0, 0, 0.5)
+      localCoverage.assign(saturate(this.coverage.add(weather.value.sub(0.5).mul(WEATHER_CONTRAST))))
+    })
     const cloud = this.fractalNoise(drifted.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, footprintKilometers, cloudOctaves, 100, 1, CLOUD_PERSISTENCE)
     // `coverageThreshold`, per pixel. Where the clouds' octaves are too fine to draw, the noise is its mean, 0.5, and
     // the threshold alone would cut the weather's coverage into hard blobs: the edge widens instead, so far clouds
