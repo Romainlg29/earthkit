@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@earthkit/globe": [
+        "../react-three-earth/src/index.ts"
+      ],
+      "@earthkit/globe/react": [
+        "../react-three-earth/src/react/index.tsx"
+      ],
+      "@earthkit/clouds": [
+        "../clouds/src/index.ts"
+      ],
+      "@earthkit/water": [
+        "../water/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "test"
+  ]
+}

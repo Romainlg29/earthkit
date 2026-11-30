@@ -1,0 +1,293 @@
+import { AEROSOL_TYPES, AtmosphereParameters, type AerosolType, type AtmosphereParametersOverrides } from '@earthkit/globe'
+
+/** A ready-made weather: the starting point that the other settings override. */
+export type WeatherPreset = 'clear' | 'fair' | 'hazy' | 'overcast' | 'storm'
+
+export interface WeatherSettings {
+  /** The starting point: `'clear'`, `'fair'`, `'hazy'`, `'overcast'` or `'storm'`. Default: `'fair'`. */
+  preset?: WeatherPreset
+  /**
+   * The share of the sky under cloud, 0 (clear) to 1 (overcast): the clouds' coverage, and how thick and grey they are
+   * (`cloudDensityScale`). Default: the preset's.
+   */
+  cloudCover?: number
+  /**
+   * Wind speed 10 m above the ground or the sea, m/s, 0 to 60: the sea's waves, gloss and whitecaps, and the clouds'
+   * drift (`CLOUD_WIND_FACTOR` times faster at their height). Default: the preset's.
+   */
+  windSpeedMetersPerSecond?: number
+  /** The direction the wind blows from, degrees clockwise from north: the waves run the other way. Default: 270 (westerly). */
+  windDirectionDegrees?: number
+  /**
+   * How far one sees at the ground (the meteorological optical range), metres, 1000 to 300 000: the atmosphere's haze.
+   * 10 km is a hazy day, 50 km a clear one. Read when the atmosphere is made (`createAtmosphereParameters`). Default: the
+   * preset's.
+   */
+  visibilityMeters?: number
+  /**
+   * The kind of haze (`AEROSOL_TYPES`): `'continentalClean'`, `'continentalAverage'`, `'urban'` (grey-brown, absorbing),
+   * `'maritimeClean'` (bright, nearly white) or `'desert'` (yellowish dust). Read when the atmosphere is made. Default: the
+   * preset's.
+   */
+  aerosol?: AerosolType
+  /** The clouds' base above the ellipsoid, metres, 100 to 20 000: low for stratus and storms, higher for fair weather. Default: the preset's. */
+  cloudAltitudeMeters?: number
+  /** How far the densest clouds rise above their base, metres, 0 to 10 000: thousands for a thunderstorm. Default: the preset's. */
+  cloudThicknessMeters?: number
+  /** Scales the clouds' optical depth: thicker, greyer clouds over 1. Default: `cloudDensityScaleForCover(cloudCover)`. */
+  cloudDensityScale?: number
+}
+
+/** The weather with every setting resolved: the preset's values where the settings left them out. */
+export interface WeatherState {
+  readonly preset: WeatherPreset
+  readonly cloudCover: number
+  readonly windSpeedMetersPerSecond: number
+  readonly windDirectionDegrees: number
+  readonly visibilityMeters: number
+  readonly aerosol: AerosolType
+  readonly cloudAltitudeMeters: number
+  readonly cloudThicknessMeters: number
+  readonly cloudDensityScale: number
+}
+
+/** What a preset sets. */
+export type WeatherPresetValues = Omit<WeatherState, 'preset' | 'cloudDensityScale'>
+
+/**
+ * The presets. The cloud heights follow the cloud types each weather brings (WMO cloud atlas): small fair-weather cumulus
+ * about 1.5 km up, a stratocumulus deck about 1 km up, cumulonimbus from under 1 km up to the tropopause (shortened here
+ * to 6 km). The haze's visibilities are typical days.
+ */
+export const WEATHER_PRESETS: Readonly<Record<WeatherPreset, Readonly<WeatherPresetValues>>> = {
+  /** Clean air after a front: a few small clouds, a light breeze, the horizon sharp at 80 km. */
+  clear: { cloudCover: 0.05, windSpeedMetersPerSecond: 3, windDirectionDegrees: 270, visibilityMeters: 80_000, aerosol: 'continentalClean', cloudAltitudeMeters: 2000, cloudThicknessMeters: 800 },
+  /** A fine day: scattered cumulus, a gentle breeze, 40 km visibility. The default. */
+  fair: { cloudCover: 0.35, windSpeedMetersPerSecond: 5, windDirectionDegrees: 270, visibilityMeters: 40_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 1500, cloudThicknessMeters: 1500 },
+  /** A still summer day under high pressure: little cloud, little wind, the distance lost in haze at 10 km. */
+  hazy: { cloudCover: 0.1, windSpeedMetersPerSecond: 2, windDirectionDegrees: 270, visibilityMeters: 10_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 2500, cloudThicknessMeters: 600 },
+  /** A grey day: a low, nearly unbroken deck of cloud and a fresh wind. */
+  overcast: { cloudCover: 0.9, windSpeedMetersPerSecond: 8, windDirectionDegrees: 270, visibilityMeters: 20_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 1000, cloudThicknessMeters: 1000 },
+  /** A gale: towering, dark clouds, spray-laden air, breaking seas. */
+  storm: { cloudCover: 0.95, windSpeedMetersPerSecond: 20, windDirectionDegrees: 270, visibilityMeters: 6000, aerosol: 'maritimeClean', cloudAltitudeMeters: 800, cloudThicknessMeters: 6000 },
+}
+
+/**
+ * The wind at the clouds' height as a multiple of the wind 10 m up: the wind strengthens through the boundary layer (the
+ * 1/7 power law gives about 1.9 at 1 km), and the clouds ride the wind at their height.
+ */
+export const CLOUD_WIND_FACTOR = 2
+
+/**
+ * How thick and grey clouds are for a cloud cover: scattered fair-weather cumulus are thin (0.7 at no cover), an overcast
+ * deck or a storm's clouds hold several times more water (1.7 at full cover). 1, the clouds' default, at 0.3.
+ */
+export function cloudDensityScaleForCover(cloudCover: number): number {
+  return 0.7 + cloudCover
+}
+
+/** The weather's settings for `@earthkit/clouds` (a `CloudSettings` subset). */
+export interface WeatherCloudSettings {
+  coverage: number
+  densityScale: number
+  windMetersPerSecond: number
+  altitudeMeters: number
+  thicknessMeters: number
+}
+
+/** The weather's settings for `@earthkit/water` (a `WaterSettings` subset). */
+export interface WeatherWaterSettings {
+  windSpeedMetersPerSecond: number
+  windDirectionDegrees: number
+  cloudCover: number
+}
+
+export interface WeatherWaterOptions {
+  /**
+   * Whether a cloud layer shades the sea (`@earthkit/clouds` with `shadows`, its default): then the sea's own `cloudCover`
+   * stays 0, or it would dim the sun a second time everywhere. False passes the weather's cloud cover to the sea, for a
+   * sea with no cloud layer above it. Default: true.
+   */
+  cloudShadows?: boolean
+}
+
+/** A settings holder, as `Clouds` and `Water` are: its settings, and a way to replace them. */
+export interface WeatherTarget<Settings extends object> {
+  readonly settings: Readonly<Settings>
+  setSettings(settings: Settings): void
+}
+
+const inRange = (value: number, minimum: number, maximum: number): boolean => Number.isFinite(value) && value >= minimum && value <= maximum
+
+/** Resolves settings against their preset, throwing an error that states the fix on a value out of range. */
+export function resolveWeatherState(settings: WeatherSettings = {}): WeatherState {
+  const preset = settings.preset ?? 'fair'
+  if (!Object.hasOwn(WEATHER_PRESETS, preset)) {
+    throw new Error(`Weather: unknown preset '${String(preset)}'; use one of ${Object.keys(WEATHER_PRESETS).join(', ')}.`)
+  }
+  const values = WEATHER_PRESETS[preset]
+  const cloudCover = settings.cloudCover ?? values.cloudCover
+  const state: WeatherState = {
+    preset,
+    cloudCover,
+    windSpeedMetersPerSecond: settings.windSpeedMetersPerSecond ?? values.windSpeedMetersPerSecond,
+    windDirectionDegrees: settings.windDirectionDegrees ?? values.windDirectionDegrees,
+    visibilityMeters: settings.visibilityMeters ?? values.visibilityMeters,
+    aerosol: settings.aerosol ?? values.aerosol,
+    cloudAltitudeMeters: settings.cloudAltitudeMeters ?? values.cloudAltitudeMeters,
+    cloudThicknessMeters: settings.cloudThicknessMeters ?? values.cloudThicknessMeters,
+    cloudDensityScale: settings.cloudDensityScale ?? cloudDensityScaleForCover(cloudCover),
+  }
+  if (!inRange(state.cloudCover, 0, 1)) throw new Error(`Weather: cloudCover must be between 0 (clear) and 1 (overcast), got ${String(state.cloudCover)}.`)
+  if (!inRange(state.windSpeedMetersPerSecond, 0, 60)) throw new Error(`Weather: windSpeedMetersPerSecond must be between 0 and 60, got ${String(state.windSpeedMetersPerSecond)}.`)
+  if (!Number.isFinite(state.windDirectionDegrees)) throw new Error(`Weather: windDirectionDegrees must be a finite number (270: from the west), got ${String(state.windDirectionDegrees)}.`)
+  if (!inRange(state.visibilityMeters, 1000, 300_000)) throw new Error(`Weather: visibilityMeters must be between 1000 and 300000 (10000 is a hazy day), got ${String(state.visibilityMeters)}.`)
+  if (!Object.hasOwn(AEROSOL_TYPES, state.aerosol)) throw new Error(`Weather: unknown aerosol '${String(state.aerosol)}'; use one of ${Object.keys(AEROSOL_TYPES).join(', ')}.`)
+  if (!inRange(state.cloudAltitudeMeters, 100, 20_000)) throw new Error(`Weather: cloudAltitudeMeters must be between 100 and 20000, got ${String(state.cloudAltitudeMeters)}.`)
+  if (!inRange(state.cloudThicknessMeters, 0, 10_000)) throw new Error(`Weather: cloudThicknessMeters must be between 0 (a flat sheet) and 10000, got ${String(state.cloudThicknessMeters)}.`)
+  if (!(Number.isFinite(state.cloudDensityScale) && state.cloudDensityScale >= 0)) throw new Error(`Weather: cloudDensityScale must be 0 or more (1 is the clouds' default), got ${String(state.cloudDensityScale)}.`)
+  return state
+}
+
+/**
+ * The clouds' settings for a weather: its cover, density and heights, and its wind at their height. The clouds drift east
+ * or west only, so the wind's eastward part carries them (none in a north or south wind).
+ */
+export function cloudSettingsForWeather(state: WeatherState): WeatherCloudSettings {
+  // The wind blows from windDirectionDegrees: from the west (270) it carries the clouds east.
+  const eastward = -Math.sin((state.windDirectionDegrees * Math.PI) / 180) * state.windSpeedMetersPerSecond * CLOUD_WIND_FACTOR
+  return {
+    coverage: state.cloudCover,
+    densityScale: state.cloudDensityScale,
+    // Rounded so that a wind from due north is 0, not a float residue.
+    windMetersPerSecond: Math.round(eastward * 1000) / 1000 + 0,
+    altitudeMeters: state.cloudAltitudeMeters,
+    thicknessMeters: state.cloudThicknessMeters,
+  }
+}
+
+/** The sea's settings for a weather: its wind (waves, gloss, whitecaps and foam), and its cloud cover unless clouds shade it. */
+export function waterSettingsForWeather(state: WeatherState, { cloudShadows = true }: WeatherWaterOptions = {}): WeatherWaterSettings {
+  return {
+    windSpeedMetersPerSecond: state.windSpeedMetersPerSecond,
+    windDirectionDegrees: state.windDirectionDegrees,
+    cloudCover: cloudShadows ? 0 : state.cloudCover,
+  }
+}
+
+/**
+ * The atmosphere's parameters for a weather: its kind of haze at its visibility (`AtmosphereParameters.fromAerosol`).
+ * Parameters are compiled into the atmosphere: make a new `Atmosphere` with them (in React, remount `<Atmosphere>` with
+ * `key={atmosphereKeyForWeather(state)}`), which generates its lookup textures again unless they are cached.
+ *
+ * @param overrides Other fields, as for `fromAerosol`.
+ */
+export function atmosphereParametersForWeather(state: WeatherState, overrides?: AtmosphereParametersOverrides): AtmosphereParameters {
+  return AtmosphereParameters.fromAerosol(state.aerosol, state.visibilityMeters, overrides)
+}
+
+/** Changes exactly when the weather's atmosphere does (its haze): a React `key` for `<Atmosphere>`. */
+export function atmosphereKeyForWeather(state: WeatherState): string {
+  return `${state.aerosol}:${state.visibilityMeters}`
+}
+
+/**
+ * One weather for the clouds, the sea and the atmosphere: a cloud cover, a wind and a haze, from a preset, applied to each
+ * of them so that they agree. Holds no GPU resource and installs nothing: it drives the `Clouds` and `Water` plugins given
+ * to `driveClouds` and `driveWater` (live, uniforms only), and makes the atmosphere's parameters
+ * (`createAtmosphereParameters`), which a new `Atmosphere` takes.
+ *
+ * ```ts
+ * const weather = new Weather({ preset: 'overcast' })
+ * const atmosphere = new Atmosphere({ parameters: weather.createAtmosphereParameters() })
+ * weather.driveClouds(clouds)
+ * weather.driveWater(water)
+ * weather.setSettings({ ...weather.settings, windSpeedMetersPerSecond: 14 }) // the clouds and the sea follow
+ * ```
+ */
+export class Weather {
+  protected settingsValue: WeatherSettings = {}
+  protected stateValue: WeatherState
+  protected readonly clouds = new Set<WeatherTarget<Partial<WeatherCloudSettings>>>()
+  protected readonly waters = new Map<WeatherTarget<Partial<WeatherWaterSettings>>, WeatherWaterOptions>()
+
+  constructor(settings: WeatherSettings = {}) {
+    this.stateValue = resolveWeatherState(settings)
+    this.settingsValue = { ...settings }
+  }
+
+  /** The settings as given, as passed to the constructor or `setSettings`. */
+  get settings(): Readonly<WeatherSettings> {
+    return this.settingsValue
+  }
+
+  /** The settings resolved against their preset. */
+  get state(): WeatherState {
+    return this.stateValue
+  }
+
+  /** The settings the clouds take for this weather. */
+  getCloudSettings(): WeatherCloudSettings {
+    return cloudSettingsForWeather(this.stateValue)
+  }
+
+  /** The settings the sea takes for this weather. */
+  getWaterSettings(options?: WeatherWaterOptions): WeatherWaterSettings {
+    return waterSettingsForWeather(this.stateValue, options)
+  }
+
+  /** New atmosphere parameters for this weather's haze, for a new `Atmosphere` (see `atmosphereParametersForWeather`). */
+  createAtmosphereParameters(overrides?: AtmosphereParametersOverrides): AtmosphereParameters {
+    return atmosphereParametersForWeather(this.stateValue, overrides)
+  }
+
+  /** Changes exactly when the haze does: when the atmosphere needs remaking. */
+  get atmosphereKey(): string {
+    return atmosphereKeyForWeather(this.stateValue)
+  }
+
+  /**
+   * Replaces the settings: those left out take the preset's. To change one, spread the current ones:
+   * `weather.setSettings({ ...weather.settings, cloudCover: 0.8 })`. Applies the new weather to the clouds and seas it
+   * drives. Throws, stating the fix, on a value out of range (nothing changes then). The haze reaches the atmosphere only
+   * through new parameters: compare `atmosphereKey` before and after.
+   */
+  setSettings(settings: WeatherSettings): void {
+    this.stateValue = resolveWeatherState(settings)
+    this.settingsValue = { ...settings }
+    for (const clouds of this.clouds) this.applyToClouds(clouds)
+    for (const [water, options] of this.waters) this.applyToWater(water, options)
+  }
+
+  /**
+   * Applies the weather to a `Clouds` plugin now and on every `setSettings`, over its other settings (seed, sizes,
+   * shadows). Returns a function that stops; the clouds keep the last weather.
+   */
+  driveClouds(clouds: WeatherTarget<Partial<WeatherCloudSettings>>): () => void {
+    this.clouds.add(clouds)
+    this.applyToClouds(clouds)
+    return () => {
+      this.clouds.delete(clouds)
+    }
+  }
+
+  /**
+   * Applies the weather to a `Water` plugin now and on every `setSettings`, over its other settings (preset, water,
+   * swell). Returns a function that stops; the sea keeps the last weather.
+   */
+  driveWater(water: WeatherTarget<Partial<WeatherWaterSettings>>, options: WeatherWaterOptions = {}): () => void {
+    this.waters.set(water, { ...options })
+    this.applyToWater(water, options)
+    return () => {
+      this.waters.delete(water)
+    }
+  }
+
+  protected applyToClouds(clouds: WeatherTarget<Partial<WeatherCloudSettings>>): void {
+    clouds.setSettings({ ...clouds.settings, ...this.getCloudSettings() })
+  }
+
+  protected applyToWater(water: WeatherTarget<Partial<WeatherWaterSettings>>, options: WeatherWaterOptions): void {
+    water.setSettings({ ...water.settings, ...this.getWaterSettings(options) })
+  }
+}
