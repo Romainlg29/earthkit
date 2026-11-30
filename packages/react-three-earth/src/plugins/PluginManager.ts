@@ -9,6 +9,7 @@ import type { DrapedLayerDefinition, DrapedLayerHandle } from './drapedLayers.js
 import type { RenderPassDefinition } from './renderPasses.js'
 import type { StyleLayerTypeDefinition } from './styleLayerTypes.js'
 import type { SymbolEffectDefinition } from './symbolEffects.js'
+import type { SunShadowDefinition } from './sunShadows.js'
 import type { TerrainShadingDefinition } from './terrainShadings.js'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame } from './plugin.js'
 
@@ -116,6 +117,13 @@ export class PluginInstallation implements PluginContext {
   registerTerrainShading(definition: TerrainShadingDefinition): () => void {
     this.requireActive('registerTerrainShading')
     const remove = this.earth.terrainShadings.register(definition)
+    this.undoSteps.push(remove)
+    return remove
+  }
+
+  registerSunShadow(definition: SunShadowDefinition): () => void {
+    this.requireActive('registerSunShadow')
+    const remove = this.earth.sunShadows.register(definition)
     this.undoSteps.push(remove)
     return remove
   }

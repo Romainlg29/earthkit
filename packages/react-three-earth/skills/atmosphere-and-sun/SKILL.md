@@ -3,8 +3,8 @@ name: atmosphere-and-sun
 description: >
   Use when adding or tuning the sky, sunlight, haze, time of day or exposure of an earthkit globe:
   the Atmosphere component or class, the date that drives the sun, brightness and tone mapping, hazier or
-  clearer air, another planet's atmosphere, combining the atmosphere with your own post-processing, or
-  waiting for the atmosphere to be ready.
+  clearer air, another planet's atmosphere, combining the atmosphere with your own post-processing,
+  shading the sunlight from a plugin (registerSunShadow: clouds, smoke), or waiting for the atmosphere to be ready.
 metadata:
   purpose: 'Explains the physically based atmosphere (Bruneton 2017 precomputed scattering), its lifecycle, the sun ephemeris, exposure, parameters and render-pipeline ownership.'
   type: core
@@ -18,6 +18,8 @@ sources:
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/ephemeris.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/sunShadows.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/TranslucentPass.ts'
   - 'Romainlg29/react-three-earth:docs/spike/SPIKE.md'
@@ -161,6 +163,37 @@ To compose the atmosphere into a pipeline of your own (for example @aeronautic/c
 `renderPipeline={false}` and build from `useAtmosphere()` with `createAerialPerspective` or
 `createBackdropNode`; `new EarthRenderPipeline(earth, { atmosphere }).buildOutput({ color, depth, camera, scene })`
 gives the staged output with plugin passes included.
+
+### Shade the sunlight from a plugin
+
+The atmosphere lights the terrain, the sea and lit models with its own light (`atmosphere.light`): the sun through the
+air, plus the sky's diffuse light. A plugin dims the sun's direct part with `context.registerSunShadow`: the light
+multiplies it by every registered shadow's `transmittance`, per pixel, on every material it shades. `@earthkit/clouds`
+casts its cloud shadows this way (its `clouds` skill).
+
+```ts
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { Vector3 } from 'three'
+import { float, smoothstep, uniform } from 'three/tsl'
+import type { Node } from 'three/webgpu'
+
+// A smoke plume's shadow: 30 % of the sun within 20 km of a point (ECEF, kilometres), all of it beyond 40 km.
+const centreKilometers = uniform(new Vector3(4000, 0, 4900))
+export const smokeShadow: EarthPlugin = {
+  name: 'smoke-shadow',
+  apiVersion: PLUGIN_API_VERSION,
+  install(context) {
+    context.registerSunShadow({
+      name: 'smoke-shadow',
+      transmittance: ({ positionKilometers }) => smoothstep(20, 40, positionKilometers.distance(centreKilometers)).max(float(0.3)) as unknown as Node<'float'>,
+    })
+  },
+}
+```
+
+`transmittance` gets the fragment's ECEF position in kilometres, the light's direction and the fragment's size on the
+screen (`pixelSizeKilometers`, to skip detail finer than a pixel). It runs once per shader: animate through uniforms.
+Registering or removing a shadow rebuilds the renderer's shaders once. The sky's diffuse light is not dimmed.
 
 ## Common Mistakes
 

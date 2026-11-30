@@ -55,8 +55,8 @@ function paintClimateCoverage(): string {
 
 /**
  * `?example=clouds`: `@earthkit/clouds` with no input, procedural clouds over the whole globe, lit by the atmosphere's
- * sun and sky and hazed with its air. Fly from orbit to under the clouds and change their coverage, height, thickness
- * and wind, or draw the cover from a map (here one painted from the climate's cloud belts).
+ * sun and sky, hazed with its air and shading the ground. Fly from orbit to under the clouds and change their coverage,
+ * height, thickness, wind and shadows, or draw the cover from a map (here one painted from the climate's cloud belts).
  */
 export function CloudsExample() {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
@@ -67,6 +67,7 @@ export function CloudsExample() {
   const [densityScale, setDensityScale] = useState(1)
   const [windMetersPerSecond, setWindMetersPerSecond] = useState(20)
   const [mapped, setMapped] = useState(false)
+  const [shadows, setShadows] = useState(true)
   const style = useMemo(() => rasterBasemapStyle(), [])
   const coverageUrl = useMemo(() => (mapped ? paintClimateCoverage() : null), [mapped])
 
@@ -99,6 +100,11 @@ export function CloudsExample() {
               Coverage map
             </button>
           </div>
+          <div className="example-buttons">
+            <button type="button" aria-pressed={shadows} onClick={() => setShadows(!shadows)}>
+              Shadows on the ground
+            </button>
+          </div>
           <label className="example-field">
             Coverage
             <input type="range" min={0} max={1} step={0.05} value={coverage} onChange={event => setCoverage(Number(event.target.value))} />
@@ -125,7 +131,7 @@ export function CloudsExample() {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <Clouds ref={setClouds} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} windMetersPerSecond={windMetersPerSecond}>
+      <Clouds ref={setClouds} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} windMetersPerSecond={windMetersPerSecond} shadows={shadows}>
         {coverageUrl === null ? null : <CloudCoverageSource url={coverageUrl} />}
       </Clouds>
     </ExampleShell>

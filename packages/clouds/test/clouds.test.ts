@@ -83,7 +83,7 @@ describe('wind', () => {
 describe('settings', () => {
   it('fills in the defaults with no input', () => {
     const state = resolveCloudState({})
-    expect(state).toMatchObject({ altitudeMeters: 3000, coverage: 0.5, densityScale: 1, windMetersPerSecond: 0, seed: 1 })
+    expect(state).toMatchObject({ altitudeMeters: 3000, coverage: 0.5, densityScale: 1, windMetersPerSecond: 0, seed: 1, shadows: true })
     expect(new Clouds({ quality: 'low' }).inspect()).toMatchObject({ coverage: 0.5, quality: 'low' })
   })
 
@@ -93,6 +93,7 @@ describe('settings', () => {
     expect(() => resolveCloudState({ densityScale: -1 })).toThrow(/densityScale must be 0 or more/)
     expect(() => resolveCloudState({ seed: 1.5 })).toThrow(/seed must be an integer from 0/)
     expect(() => resolveCloudState({ seed: MAXIMUM_SEED + 1 })).toThrow(/seed must be an integer from 0/)
+    expect(() => resolveCloudState({ shadows: 'yes' as unknown as boolean })).toThrow(/shadows must be true or false/)
     expect(() => resolveCloudState({ cloudSizeMeters: 100 })).toThrow(/cloudSizeMeters must be at least 500/)
     expect(() => resolveCloudState({ weatherSizeMeters: 10_000, cloudSizeMeters: 20_000 })).toThrow(/weatherSizeMeters must be at least cloudSizeMeters/)
     expect(() => new Clouds({ name: '' })).toThrow(/non-empty `name`/)

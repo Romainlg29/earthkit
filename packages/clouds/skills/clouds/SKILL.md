@@ -5,7 +5,8 @@ description: >
   partly cloudy to overcast (coverage), cloud height and thickness, clouds drifting with the wind, clouds lit by the
   atmosphere's sun at sunset and hazed with distance, seen from orbit, from a plane above them or from the ground
   under them, the same clouds every load (seed), clouds on phones (quality), real cloud cover from a satellite image,
-  a weather map or raster tiles (CloudCoverageSource, CloudCoverageMap).
+  a weather map or raster tiles (CloudCoverageSource, CloudCoverageMap), cloud shadows on the ground, the sea and
+  buildings (shadows).
 metadata:
   purpose: 'Documents @earthkit/clouds: the Clouds plugin and <Clouds> component, its settings and quality levels, how it draws (a shell in the radiance stage) and how it composes with the atmosphere and the flat map.'
   type: framework
@@ -18,6 +19,7 @@ sources:
   - 'Romainlg29/react-three-earth:packages/clouds/src/CloudCoverageMap.ts'
   - 'Romainlg29/react-three-earth:packages/clouds/src/react/index.tsx'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/renderPasses.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/sunShadows.ts'
 requires:
   - '@earthkit/globe#getting-started'
   - '@earthkit/globe#atmosphere-and-sun'
@@ -90,6 +92,7 @@ export function Weather() {
 - `weatherSizeMeters` (default 1 000 000) and `cloudSizeMeters` (default 20 000): the coarsest scales of the two noises.
   Smaller `cloudSizeMeters` makes smaller, more scattered clouds.
 - `seed`: an integer from 0 to `MAXIMUM_SEED` (2³¹ - 1); the same seed draws the same clouds. Default 1.
+- `shadows`: whether the clouds shade the ground from the sun (see below). Default true.
 
 Changing the settings updates uniforms only. Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
 `setSettings` replaces all settings, so spread the current ones. Out-of-range values throw an error stating the fix and
@@ -133,6 +136,27 @@ export function TiledClouds({ template }: { template: string }) {
 - With a map, `coverage` shifts it: 0.5 (the default) shows it as it is, lower clears, higher clouds over.
 - `clouds.inspect().coverageMap` is `'none'`, `'loading'`, `'loaded'` or `'failed'`. Changing the source's props makes
   a new map; removing it brings the procedural weather back.
+
+### Shadows on the ground and the sea
+
+Under `<Atmosphere>`, the clouds shade what its sun lights: terrain, the sea of `@earthkit/water`, buildings and your
+own lit models. The clouds register a sun shadow (`context.registerSunShadow`), and the atmosphere's light dims its
+direct sunlight by it per pixel. For each lit pixel the shadow reads the clouds where the ray towards the sun leaves the
+layer, with the opacity they are drawn with, so shadows fall offset from their clouds by the sun's slant and drift with
+them in the wind. The sky's diffuse light stays, so shaded ground is dimmer, not black. Ground above `altitudeMeters`
+(a high mountain) is in the clear. A coverage map shades the same way.
+
+```tsx
+import { Clouds } from '@earthkit/clouds/react'
+
+// Clouds that cast no shadow: cheaper, and as before the shadows existed.
+export function NoShadows() {
+  return <Clouds coverage={0.6} shadows={false} />
+}
+```
+
+A shadow costs about the noise reads of a cloud pixel per lit pixel, with the same octaves skipped from far away. Turning
+`shadows` on or off rebuilds the lit shaders once. Without an atmosphere there are no shadows (nothing is sunlit).
 
 ### Quality on phones
 
@@ -187,4 +211,6 @@ The name (`'clouds'`) is unique on an earth: a second `Clouds` throws. Give each
 - White clouds cover about `coverage` of the globe from orbit, and none at coverage 0.
 - Under `<Atmosphere>`, cloud tops are white by day and red at sunset, bases grey from below, far clouds hazed.
 - On the flat map, no clouds.
+- Under `<Atmosphere>` and partly cloudy skies, the ground shows darker patches near the clouds, offset away from the
+  sun; with `shadows={false}` it does not.
 - With a `<CloudCoverageSource>`, `clouds.inspect().coverageMap` is `'loaded'` and the clouds follow the map.
