@@ -73,6 +73,15 @@ describe('surf', () => {
     expect(() => resolveState({ surfPeriodSeconds: 1 })).toThrow(/surfPeriodSeconds must be between 2 and 30/)
   })
 
+  it('brings the surf in from the taller of the wind sea and the swell, or from the setting', () => {
+    expect(resolveState({ windDirectionDegrees: 200 }).surfDirectionDegrees).toBe(200)
+    // A tall swell from the north-west leads; a low one leaves the wind's.
+    expect(resolveState({ preset: 'breeze', windDirectionDegrees: 200, swell: { heightMeters: 3, directionDegrees: 315 } }).surfDirectionDegrees).toBe(315)
+    expect(resolveState({ preset: 'breeze', windSpeedMetersPerSecond: 15, windDirectionDegrees: 200, swell: { heightMeters: 0.2, directionDegrees: 315 } }).surfDirectionDegrees).toBe(200)
+    expect(resolveState({ surfDirectionDegrees: 45 }).surfDirectionDegrees).toBe(45)
+    expect(() => resolveState({ surfDirectionDegrees: Number.NaN })).toThrow(/surfDirectionDegrees must be a finite number/)
+  })
+
   it('shows a seafloor sloping from the shore by default, at the slope given', () => {
     expect(resolveState({})).toMatchObject({ seafloorFromShore: true, seafloorSlope: SURF_BEACH_SLOPE })
     expect(resolveState({ seafloorFromShore: false, seafloorSlope: 0.1 })).toMatchObject({ seafloorFromShore: false, seafloorSlope: 0.1 })

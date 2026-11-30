@@ -76,6 +76,17 @@ export class EarthControls extends GlobeControls {
   }
 }
 
+/** `EnvironmentControls`' `DRAG` state: 3d-tiles-renderer does not export its state constants (pinned to 0.5.x). */
+const DRAG_STATE = 1
+
+/** A press that moves less than this is a tap or a click (the controls enter their drag state on the press itself). */
+const DRAG_TOLERANCE_PIXELS = 3
+
+/** True while the controls drag the map (a mouse or one-finger pan). */
+function isDragState(controls: object): boolean {
+  return (controls as { state?: number }).state === DRAG_STATE
+}
+
 function replacePivotMaterial(controls: object): void {
   const pivotMesh = (controls as { pivotMesh: Mesh }).pivotMesh
   ;(pivotMesh.material as Material).dispose()
@@ -183,6 +194,8 @@ export class EarthViewControls {
   protected mapLabel = 'Map'
   protected doubleClickZoomEnabled = true
   protected domElement: HTMLElement | null = null
+  /** Where the last press on the map started, in client pixels: a drag farther than a tap from it ends a follow. */
+  protected pressPosition: { xPixels: number; yPixels: number } | null = null
   /** The element's accessibility attributes before `attach`, put back by `detach`. */
   protected savedAttributes = new Map<string, string | null>()
 
@@ -190,8 +203,9 @@ export class EarthViewControls {
     this.globe.setScene(earth)
     this.keyboard = new KeyboardControls(earth)
     this.boxZoom = new BoxZoom(earth)
-    // User input takes over from a running camera animation (`earth.camera.flyTo` and the rest).
-    const stopAnimation = () => earth.camera.stop()
+    // User input takes over from a running camera animation (`earth.camera.flyTo` and the rest) and an orbit; a
+    // follow keeps going until a drag pans the map (`update`).
+    const stopAnimation = () => earth.camera.handleUserInput()
     this.globe.addEventListener('start', stopAnimation)
     this.flatMap.addEventListener('start', stopAnimation)
     this.touchGestures.onStart = () => {
@@ -220,6 +234,10 @@ export class EarthViewControls {
     if (this.domElement !== null) this.detach()
     this.domElement = domElement
     this.describe(domElement)
+    domElement.addEventListener('pointerdown', this.handlePointerDown, { capture: true })
+    // On the window, as the controls follow a drag that leaves the element.
+    window.addEventListener('pointermove', this.handlePointerMove)
+    window.addEventListener('pointerup', this.handlePointerUp)
     // First, so the gestures see each touch before the controls do.
     this.touchGestures.attach(domElement)
     this.globe.attach(domElement)
@@ -232,6 +250,12 @@ export class EarthViewControls {
   }
 
   detach(): void {
+    if (this.domElement !== null) {
+      this.domElement.removeEventListener('pointerdown', this.handlePointerDown, { capture: true })
+      window.removeEventListener('pointermove', this.handlePointerMove)
+      window.removeEventListener('pointerup', this.handlePointerUp)
+    }
+    this.pressPosition = null
     this.touchGestures.detach()
     this.globe.detach()
     this.flatMap.detach()
@@ -246,6 +270,24 @@ export class EarthViewControls {
       else domElement.setAttribute(name, value)
     }
     this.savedAttributes.clear()
+  }
+
+  protected readonly handlePointerDown = (event: { clientX: number; clientY: number }): void => {
+    this.pressPosition = { xPixels: event.clientX, yPixels: event.clientY }
+  }
+
+  /** A mouse or one-finger drag that pans the map ends a follow; a tap, a double tap, a zoom or a turn does not. */
+  protected readonly handlePointerMove = (event: { clientX: number; clientY: number }): void => {
+    const press = this.pressPosition
+    if (press === null || this.earth.camera.trackingMode !== 'follow') return
+    if (!isDragState(this.globe) && !isDragState(this.flatMap)) return
+    if (Math.hypot(event.clientX - press.xPixels, event.clientY - press.yPixels) <= DRAG_TOLERANCE_PIXELS) return
+    this.pressPosition = null
+    this.earth.camera.handleUserInput('pan')
+  }
+
+  protected readonly handlePointerUp = (): void => {
+    this.pressPosition = null
   }
 
   /**

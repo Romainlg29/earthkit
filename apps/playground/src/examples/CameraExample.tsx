@@ -1,0 +1,160 @@
+import { useFrame } from '@react-three/fiber'
+import type { CameraLimits, Earth as EarthImpl, Marker as MarkerImpl } from '@earthkit/globe'
+import { GeoJsonSource, Imagery, MapStyleSource, Marker, StyleLayer } from '@earthkit/globe/react'
+import type { FeatureCollection, Point } from 'geojson'
+import { useEffect, useMemo, useRef, useState } from 'react'
+
+import { rasterBasemapStyle } from './data'
+import { ExampleShell } from './ExampleShell'
+
+/** No height: the orbit circles the summit where the terrain has it. */
+const MONT_BLANC = { longitudeDegrees: 6.8652, latitudeDegrees: 45.8326 }
+
+/** Summits of the western Alps: what "Frame the summits" fits. */
+const summits: FeatureCollection<Point, { name: string }> = {
+  type: 'FeatureCollection',
+  features: [
+    { name: 'Mont Blanc', coordinates: [6.8652, 45.8326] },
+    { name: 'Matterhorn', coordinates: [7.6586, 45.9763] },
+    { name: 'Grand Combin', coordinates: [7.2992, 45.9375] },
+    { name: 'Dent Blanche', coordinates: [7.6122, 46.0342] },
+    { name: 'Gran Paradiso', coordinates: [7.2664, 45.5181] },
+  ].map(({ name, coordinates }) => ({ type: 'Feature', properties: { name }, geometry: { type: 'Point', coordinates } })),
+}
+
+/** Keeps the camera over the western Alps, not too far out, never level with the horizon. */
+const ALPS_LIMITS: CameraLimits = {
+  minimumZoom: 7,
+  maximumZoom: 16,
+  maximumTiltDegrees: 70,
+  maximumBounds: { westDegrees: 5.5, southDegrees: 45, eastDegrees: 8.5, northDegrees: 46.6 },
+}
+
+/** The paraglider's loop over Chamonix: about 2.5 km across, a turn every 80 seconds, rising and sinking. */
+function paragliderPosition(seconds: number) {
+  const angle = (seconds / 80) * 2 * Math.PI
+  return {
+    longitudeDegrees: 6.87 + 0.018 * Math.cos(angle),
+    latitudeDegrees: 45.93 + 0.011 * Math.sin(angle),
+    heightMeters: 2600 + 150 * Math.sin(angle * 3),
+  }
+}
+
+/** A marker flying its loop. Moved before `earth.update`, so a follow centres it in the same frame. */
+function Paraglider({ onMarker }: { onMarker: (marker: MarkerImpl) => void }) {
+  const marker = useRef<MarkerImpl>(null)
+  const seconds = useRef(0)
+  useEffect(() => {
+    if (marker.current !== null) onMarker(marker.current)
+  }, [onMarker])
+  useFrame(
+    ({ delta }) => {
+      seconds.current += delta
+      marker.current?.setPosition(paragliderPosition(seconds.current))
+    },
+    { phase: 'update', before: 'earth:update' },
+  )
+  return (
+    <Marker ref={marker} {...paragliderPosition(0)} label="Paraglider">
+      <span className="camera-paraglider" aria-hidden="true">
+        🪂
+      </span>
+    </Marker>
+  )
+}
+
+type Mode = 'follow' | 'orbit' | null
+
+/** The buttons: each one a camera helper on `earth.camera`. */
+function CameraPanel({ earth, paraglider }: { earth: EarthImpl | null; paraglider: MarkerImpl | null }) {
+  const [mode, setMode] = useState<Mode>(null)
+  const [limited, setLimited] = useState(false)
+  // A pan ends a follow and any input ends an orbit: read what holds the camera now and then.
+  useEffect(() => {
+    if (earth === null) return
+    const id = setInterval(() => setMode(earth.camera.trackingMode), 250)
+    return () => clearInterval(id)
+  }, [earth])
+  if (earth === null) return null
+  const camera = earth.camera
+  const toggleLimits = () => {
+    camera.setLimits(limited ? {} : ALPS_LIMITS)
+    setLimited(!limited)
+  }
+  return (
+    <>
+      <div className="example-buttons">
+        <button type="button" onClick={() => void camera.flyTo({ longitudeDegrees: 7.6586, latitudeDegrees: 45.9763, zoom: 13, pitchDegrees: -55, headingDegrees: 200 })}>
+          Fly to the Matterhorn
+        </button>
+        <button type="button" onClick={() => void camera.fitBounds(summits, { paddingPixels: 60, pitchDegrees: -45 })}>
+          Frame the summits
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === 'follow'}
+          disabled={paraglider === null}
+          onClick={() => {
+            if (mode === 'follow') camera.stop()
+            else if (paraglider !== null) camera.follow(paraglider, { zoom: 14.5, pitchDegrees: -40 })
+            setMode(camera.trackingMode)
+          }}
+        >
+          Follow the paraglider
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === 'orbit'}
+          onClick={() => {
+            if (mode === 'orbit') camera.stop()
+            else camera.orbit(MONT_BLANC, { zoom: 12, pitchDegrees: -30 })
+            setMode(camera.trackingMode)
+          }}
+        >
+          Orbit Mont Blanc
+        </button>
+        <button type="button" aria-pressed={limited} onClick={toggleLimits}>
+          Keep to the Alps
+        </button>
+      </div>
+      <p className="camera-status" aria-live="polite">
+        {mode === 'follow' ? 'Following: zoom and turn freely, drag to stop.' : mode === 'orbit' ? 'Orbiting: any input stops it.' : 'Free camera.'}
+        {limited ? ' Limited to zoom 7 to 16, 70° of tilt and the western Alps.' : ''}
+      </p>
+    </>
+  )
+}
+
+/**
+ * `?example=camera`: the camera helpers on `earth.camera`. A curved flight (`flyTo`), framing GeoJSON (`fitBounds`),
+ * following a moving marker (`follow`), circling a summit (`orbit`) and limits on zoom, tilt and area (`setLimits`).
+ */
+export function CameraExample() {
+  const [earth, setEarth] = useState<EarthImpl | null>(null)
+  const [paraglider, setParaglider] = useState<MarkerImpl | null>(null)
+  const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])
+  return (
+    <ExampleShell
+      title="Camera helpers"
+      description="Curved flights, framing a set of places, following a moving marker, circling a summit, and limits that keep the user over the Alps."
+      camera={{ longitudeDegrees: 7.1, latitudeDegrees: 45.6, heightMeters: 0, distanceMeters: 120_000, headingDegrees: 10, pitchDegrees: -50 }}
+      onEarth={setEarth}
+      panel={<CameraPanel earth={earth} paraglider={paraglider} />}
+    >
+      <Imagery>
+        <MapStyleSource style={style}>
+          <GeoJsonSource id="summits" data={summits}>
+            <StyleLayer id="summit-points" type="circle" paint={{ 'circle-color': '#e0603a', 'circle-radius': 6, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 }} />
+            <StyleLayer
+              id="summit-names"
+              type="symbol"
+              layout={{ 'text-field': '{name}', 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.8] }}
+              paint={{ 'text-color': '#1d2333', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 }}
+            />
+          </GeoJsonSource>
+        </MapStyleSource>
+      </Imagery>
+      <Paraglider onMarker={setParaglider} />
+    </ExampleShell>
+  )
+}

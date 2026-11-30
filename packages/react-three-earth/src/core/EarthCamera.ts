@@ -25,7 +25,15 @@ import {
   type ViewPadding,
 } from './cameraAnimation.js'
 import { constrainView, hasCameraLimits, validateCameraLimits, type CameraLimits } from './cameraLimits.js'
+import {
+  DEFAULT_ORBIT_DEGREES_PER_SECOND,
+  readCameraTarget,
+  type CameraTarget,
+  type FollowOptions,
+  type OrbitOptions,
+} from './cameraTracking.js'
 import type { Earth } from './Earth.js'
+import { geographicBoundsOf, isGeographicBounds, type BoundsInput } from './geographicBounds.js'
 import {
   ellipsoidHorizonPoint,
   headingAndPitch,
@@ -104,7 +112,36 @@ interface RunningAnimation {
   /** False until the first frame advanced it. */
   stepped: boolean
   resolve: (completed: boolean) => void
+  /** Called as it ends, before the promise settles: a follow's flight locks on in the same frame. */
+  settled: ((completed: boolean) => void) | null
 }
+
+/** A follow or an orbit: the camera kept on a target, first flying to it. */
+interface Tracking {
+  kind: 'follow' | 'orbit'
+  target: CameraTarget
+  degreesPerSecond: number
+  /** False during the flight to the target. */
+  locked: boolean
+  /** True when the target had no position when the flight was planned: it locks at once, and waits. */
+  arrivalSkipped: boolean
+  /** Seconds since it locked, for the orbit's ease-in. */
+  lockedSeconds: number
+  /** The point the camera was last placed around; null until the target had a position. */
+  center: Required<GeographicPosition> | null
+  /** The view from that point, re-read from the camera every frame so the user's zoom, turn and tilt stay. */
+  headingDegrees: number
+  pitchDegrees: number
+  distanceMeters: number
+  /** The terrain's height under the target at its last raycast, and the reads since. */
+  terrainHeight: { longitudeDegrees: number; latitudeDegrees: number; heightMeters: number; reads: number }
+}
+
+/** Reads of a still target's terrain height between two raycasts. */
+const TERRAIN_HEIGHT_REFRESH_READS = 30
+
+/** Seconds an orbit takes to reach its speed. */
+const ORBIT_EASE_IN_SECONDS = 1
 
 /** Differences below these are rounding, not a view outside the limits (re-reading a placed view is not exact). */
 const LIMIT_TOLERANCE_ZOOM = 1e-6
@@ -124,6 +161,22 @@ function lowestZoomChange(flight: { length: number; zoomChange: (s: number) => n
   let lowest = 0
   for (let index = 0; index <= FLIGHT_ZOOM_SAMPLES; index++) lowest = Math.min(lowest, flight.zoomChange((index / FLIGHT_ZOOM_SAMPLES) * flight.length))
   return lowest
+}
+
+/** Ends an animation: its `settled` hook first, then its promise. */
+function settleAnimation(animation: RunningAnimation, completed: boolean): void {
+  animation.settled?.(completed)
+  animation.resolve(completed)
+}
+
+/** True when a change gives a new centre. */
+function movesCenter(change: MapViewChange): boolean {
+  return change.longitudeDegrees !== undefined || change.latitudeDegrees !== undefined
+}
+
+/** A box as given, or the box around GeoJSON or positions. */
+function toBounds(input: GeographicBounds | BoundsInput): GeographicBounds | null {
+  return isGeographicBounds(input) ? input : geographicBoundsOf(input)
 }
 
 /** The longest first animation step: one frame at 60 fps. */
@@ -167,6 +220,7 @@ export class EarthCamera {
   /** Space kept clear on each side of the screen. Default: none. Set it with `setPadding`. */
   padding: ViewPadding = toViewPadding(0)
   protected animation: RunningAnimation | null = null
+  protected tracking: Tracking | null = null
   /** A copy of the camera that `cameraForBounds` measures fits with. */
   protected fitCamera: Camera | null = null
   protected placedView = false
@@ -219,6 +273,8 @@ export class EarthCamera {
   applyLimits(): boolean {
     if (!hasCameraLimits(this.limits) || !this.ready || this.earth.view.transitioning) return false
     if (this.animation?.frame != null) return false
+    // A follow or an orbit places every frame inside the limits itself.
+    if (this.tracking?.locked === true) return false
     const camera = this.requireCamera()
     camera.updateMatrixWorld()
     if (this.limitsChecked && !this.cameraChangedSinceCheck(camera)) return false
@@ -431,8 +487,11 @@ export class EarthCamera {
    */
   jumpTo(change: MapViewChange): void {
     this.placedView = true
-    this.stop()
-    this.placeView(change)
+    this.stopAnimation()
+    // A jump that leaves the centre alone (a zoom, a turn) keeps a follow going, around the target.
+    const center = this.tracking?.locked === true && this.tracking.kind === 'follow' && !movesCenter(change) ? this.tracking.center : null
+    if (center === null) this.endTracking()
+    this.placeView(center === null ? change : { ...center, ...change })
     // A jump is held around its centre, not cut short along the way.
     this.limitsChecked = false
     this.applyLimits()
@@ -511,20 +570,248 @@ export class EarthCamera {
   // ---------------------------------------------------------------------------------------------------
   // Animations
 
-  /** True while an animation (`easeTo`, `flyTo` and the rest) runs or waits for the camera or a morph. */
+  /**
+   * True while an animation (`easeTo`, `flyTo` and the rest) runs or waits for the camera or a morph. Also during
+   * the flight that starts `follow` and `orbit`; not once they hold the target (read `trackingMode`).
+   */
   get animating(): boolean {
     return this.animation !== null
   }
 
   /**
-   * Stops a running animation where it is. Its promise resolves to false. User input on `EarthControls`
-   * calls it, as do `jumpTo` and the start of another animation.
+   * Stops a running animation where it is (its promise resolves to false), and a `follow` or an `orbit`. `jumpTo`
+   * and the start of another animation stop them too, except that a follow keeps going through those that leave
+   * the centre alone.
    */
   stop(): void {
+    this.stopAnimation()
+    this.endTracking()
+  }
+
+  /** Stops a running animation, leaving a follow or an orbit. */
+  protected stopAnimation(): void {
     const animation = this.animation
     if (animation === null) return
     this.animation = null
-    animation.resolve(false)
+    settleAnimation(animation, false)
+  }
+
+  protected endTracking(): void {
+    if (this.tracking === null) return
+    this.tracking = null
+    // The limits check the camera again from where the tracking left it, not along a move from before it.
+    this.limitsChecked = false
+  }
+
+  /**
+   * What the controls call on user input (`<EarthControls>` and `EarthViewControls` do it for you): stops a running
+   * animation and an `orbit`. A `follow` keeps going while the user zooms, turns and tilts around the target, and
+   * stops when they pan it away (`gesture: 'pan'`). Custom controls call it the same way.
+   */
+  handleUserInput(gesture: 'pan' | 'other' = 'other'): void {
+    this.stopAnimation()
+    const tracking = this.tracking
+    if (tracking === null) return
+    if (tracking.kind === 'orbit' || gesture === 'pan' || !tracking.locked) this.endTracking()
+  }
+
+  /** What holds the camera: a `follow`, an `orbit` (including the flight to the target), or null. */
+  get trackingMode(): 'follow' | 'orbit' | null {
+    return this.tracking?.kind ?? null
+  }
+
+  /**
+   * Keeps a moving target at the centre of the screen (of the area `padding` leaves): a `Marker`, a
+   * `GeographicAnchor` holding a model, a position object the app mutates, or a function (see `CameraTarget`).
+   * The camera first flies there (`flyTo`; `options` set the zoom, heading and pitch it arrives at), then
+   * follows the target every frame, inside the camera's limits.
+   *
+   * The user can zoom, turn and tilt around the target meanwhile, and so can `zoomTo`, `rotateTo` and any
+   * `jumpTo` or animation that leaves the centre alone. Panning the map, `stop`, and any jump or animation
+   * that moves the centre end it, as does user input during the first flight. Returns a function that ends this
+   * follow (and nothing started after it): the cleanup of a React effect.
+   *
+   * With `frameloop="demand"`, move the target with something that asks for a frame (`marker.setPosition`,
+   * `earth.requestFrame()`).
+   * @example useEffect(() => camera.follow(marker, { zoom: 15, pitchDegrees: -60 }), [camera, marker])
+   */
+  follow(target: CameraTarget, options: FollowOptions = {}): () => void {
+    return this.track('follow', target, 0, options)
+  }
+
+  /**
+   * Circles slowly around a point (the centre of the screen when left out), or around a moving target (see
+   * `follow`): the camera flies there, then turns at `degreesPerSecond`, keeping its zoom and tilt. Any user
+   * input ends it, as do `stop`, `jumpTo` and any animation. Returns a function that ends this orbit.
+   * @example const stopOrbit = earth.camera.orbit({ longitudeDegrees: 6.86, latitudeDegrees: 45.83 }, { zoom: 12, pitchDegrees: -30 })
+   */
+  orbit(target?: CameraTarget, options: OrbitOptions = {}): () => void {
+    let center: GeographicPosition | null = null
+    // The centre of the screen when the orbit starts (on the first frame before the camera is known).
+    const resolved = target ?? (() => (center ??= this.ready ? this.getView() : null))
+    const reduceMotion = options.essential !== true && prefersReducedMotion()
+    return this.track('orbit', resolved, reduceMotion ? 0 : (options.degreesPerSecond ?? DEFAULT_ORBIT_DEGREES_PER_SECOND), options)
+  }
+
+  protected track(kind: Tracking['kind'], target: CameraTarget, degreesPerSecond: number, options: FollowOptions): () => void {
+    const tracking: Tracking = {
+      kind,
+      target,
+      degreesPerSecond,
+      locked: false,
+      arrivalSkipped: false,
+      lockedSeconds: 0,
+      center: null,
+      headingDegrees: 0,
+      pitchDegrees: 0,
+      distanceMeters: 0,
+      terrainHeight: { longitudeDegrees: Number.NaN, latitudeDegrees: Number.NaN, heightMeters: 0, reads: 0 },
+    }
+    // Whatever runs (a previous follow too) stops before this one takes over.
+    this.stop()
+    this.tracking = tracking
+    // Locks on as the flight lands, in the same frame (a promise would settle after it).
+    const settled = (completed: boolean) => {
+      if (this.tracking !== tracking) return
+      if (!completed && !tracking.arrivalSkipped) {
+        this.endTracking()
+        return
+      }
+      tracking.locked = true
+      this.earth.requestFrame()
+    }
+    void this.animate(options, start => this.planArrival(tracking, start, options), { keepsTracking: true, settled })
+    return () => {
+      if (this.tracking !== tracking) return
+      if (!tracking.locked) this.stopAnimation()
+      this.endTracking()
+    }
+  }
+
+  /** The flight to a target: `flyTo` its position at the start, shifted by how far it moved since. */
+  protected planArrival(tracking: Tracking, start: MapView, options: FollowOptions): AnimationPlan | null {
+    const position = this.readTrackedPosition(tracking)
+    if (position === null) {
+      tracking.arrivalSkipped = true
+      return null
+    }
+    const { zoom, distanceMeters, headingDegrees, pitchDegrees } = options
+    const flight = this.planFlight(start, { ...position, zoom, distanceMeters, headingDegrees, pitchDegrees }, options)
+    return {
+      durationSeconds: flight.durationSeconds,
+      frame: progress => {
+        const frame = flight.frame(progress)
+        const now = this.readTrackedPosition(tracking) ?? position
+        const center = {
+          longitudeDegrees: frame.longitudeDegrees! + wrapLongitudeDegrees(now.longitudeDegrees - position.longitudeDegrees) * progress,
+          latitudeDegrees: frame.latitudeDegrees! + (now.latitudeDegrees - position.latitudeDegrees) * progress,
+          heightMeters: frame.heightMeters! + (now.heightMeters - position.heightMeters) * progress,
+        }
+        tracking.center = center
+        return { ...frame, ...center }
+      },
+    }
+  }
+
+  /** The target's position now, on the terrain when it has no height; null when it has none. */
+  protected readTrackedPosition(tracking: Tracking): Required<GeographicPosition> | null {
+    const position = readCameraTarget(tracking.target)
+    if (position === null || !Number.isFinite(position.longitudeDegrees) || !Number.isFinite(position.latitudeDegrees)) return null
+    const heightMeters = position.heightMeters ?? this.trackedTerrainHeight(tracking, position)
+    return { longitudeDegrees: position.longitudeDegrees, latitudeDegrees: position.latitudeDegrees, heightMeters }
+  }
+
+  /**
+   * The terrain's height under a target without one. A raycast only when the target moved, or every
+   * `TERRAIN_HEIGHT_REFRESH_READS` reads for a still one (finer tiles load as the camera nears it).
+   */
+  protected trackedTerrainHeight(tracking: Tracking, { longitudeDegrees, latitudeDegrees }: GeographicPosition): number {
+    const cached = tracking.terrainHeight
+    if (cached.longitudeDegrees === longitudeDegrees && cached.latitudeDegrees === latitudeDegrees && cached.reads < TERRAIN_HEIGHT_REFRESH_READS) {
+      cached.reads++
+      return cached.heightMeters
+    }
+    cached.heightMeters = this.queryTerrainElevation({ longitudeDegrees, latitudeDegrees }) ?? tracking.center?.heightMeters ?? 0
+    cached.longitudeDegrees = longitudeDegrees
+    cached.latitudeDegrees = latitudeDegrees
+    cached.reads = 0
+    return cached.heightMeters
+  }
+
+  /** Places the camera around the tracked target for this frame. True while it needs frames of its own (an orbit). */
+  protected stepTracking(deltaSeconds: number): boolean {
+    const tracking = this.tracking
+    if (tracking === null || !tracking.locked) return false
+    const turns = tracking.degreesPerSecond !== 0
+    if (!this.ready || this.earth.view.transitioning) return turns
+    // A zoom or a turn easing while following: its frames keep the target centred (`stepAnimation`).
+    if (this.animation !== null) return false
+    tracking.lockedSeconds += deltaSeconds
+    const previous = tracking.center
+    if (previous !== null) this.readViewAround(previous, tracking)
+    const position = this.readTrackedPosition(tracking)
+    if (position === null && previous === null) return turns
+    if (previous === null) {
+      // The target had no position until now: keep the view's heading, tilt and distance, around it.
+      const view = this.getView()
+      tracking.headingDegrees = view.headingDegrees
+      tracking.pitchDegrees = view.pitchDegrees
+      tracking.distanceMeters = view.distanceMeters
+    }
+    const center = position ?? previous!
+    if (turns) {
+      const easeIn = MathUtils.smoothstep(tracking.lockedSeconds, 0, ORBIT_EASE_IN_SECONDS)
+      tracking.headingDegrees = wrapLongitudeDegrees(tracking.headingDegrees + tracking.degreesPerSecond * easeIn * deltaSeconds)
+    }
+    const zoom = this.distanceToZoom(tracking.distanceMeters, center.latitudeDegrees)
+    const limited = constrainView({ ...center, zoom, pitchDegrees: tracking.pitchDegrees }, this.limits)
+    const centerLimited = limited.longitudeDegrees !== center.longitudeDegrees || limited.latitudeDegrees !== center.latitudeDegrees
+    const placed = {
+      longitudeDegrees: limited.longitudeDegrees,
+      latitudeDegrees: limited.latitudeDegrees,
+      heightMeters: centerLimited ? (this.queryTerrainElevation(limited) ?? center.heightMeters) : center.heightMeters,
+    }
+    this.placeView({ ...placed, zoom: limited.zoom, headingDegrees: tracking.headingDegrees, pitchDegrees: limited.pitchDegrees })
+    tracking.center = placed
+    return turns
+  }
+
+  /**
+   * Reads the camera's heading, tilt and distance (along its axis) from a point, into the tracking: the view the
+   * user's zoom, turn or tilt left since the last frame. No terrain raycast.
+   */
+  protected readViewAround(center: Required<GeographicPosition>, tracking: Tracking): void {
+    const camera = this.requireCamera()
+    camera.updateMatrixWorld()
+    cameraPosition.setFromMatrixPosition(camera.matrixWorld)
+    forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
+    cameraUp.set(0, 1, 0).transformDirection(camera.matrixWorld)
+    const longitude = MathUtils.degToRad(center.longitudeDegrees)
+    const latitude = MathUtils.degToRad(center.latitudeDegrees)
+    let headingRadians: number
+    let pitchRadians: number
+    if (this.onFlatMap) {
+      const view = this.earth.view
+      const point = view.geodeticToFlat(longitude, latitude, center.heightMeters, flatPoint)
+      point.x = wrapMercatorXNear(point.x, view.worldCopyReferenceXMeters)
+      scenePoint.copy(point).applyMatrix4(view.flatToEarth)
+      ;({ headingRadians, pitchRadians } = headingAndPitch(
+        viewPoint.copy(forward).transformDirection(view.earthToFlat),
+        flatScenePoint.copy(cameraUp).transformDirection(view.earthToFlat),
+        east.set(1, 0, 0),
+        north.set(0, 1, 0),
+        up.set(0, 0, 1),
+      ))
+    } else {
+      WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, center.heightMeters, scenePoint)
+      WGS84_ELLIPSOID.getEastNorthUpAxes(latitude, longitude, east, north, up)
+      ;({ headingRadians, pitchRadians } = headingAndPitch(forward, cameraUp, east, north, up))
+    }
+    const distanceMeters = scenePoint.sub(cameraPosition).dot(forward)
+    // The target behind the camera: keep the last distance.
+    if (Number.isFinite(distanceMeters) && distanceMeters > 0) tracking.distanceMeters = distanceMeters
+    tracking.headingDegrees = MathUtils.radToDeg(headingRadians)
+    tracking.pitchDegrees = MathUtils.radToDeg(pitchRadians)
   }
 
   /**
@@ -532,7 +819,7 @@ export class EarthCamera {
    * true at the end, false when stopped (`stop`, `jumpTo`, another animation, user input or a morph).
    */
   easeTo(change: MapViewChange, options: AnimationOptions = {}): Promise<boolean> {
-    return this.animate(options, start => this.planEase(start, change, options))
+    return this.animate(options, start => this.planEase(start, change, options), { keepsFollow: !movesCenter(change) })
   }
 
   /**
@@ -541,7 +828,7 @@ export class EarthCamera {
    * like `easeTo`.
    */
   flyTo(change: MapViewChange, options: FlyToOptions = {}): Promise<boolean> {
-    return this.animate(options, start => this.planFlight(start, change, options))
+    return this.animate(options, start => this.planFlight(start, change, options), { keepsFollow: !movesCenter(change) })
   }
 
   /** Eases to a zoom, keeping the centre, heading and pitch. */
@@ -596,9 +883,14 @@ export class EarthCamera {
    * before the first frame, or when the padding leaves no room (a warning says so). Fitted on screen, for
    * the globe's curvature and tilted views too; when part of a box starts past the globe's horizon, it zooms
    * out until all of it shows, then fits.
+   *
+   * Takes a box, or GeoJSON and lists of positions (see `geographicBoundsOf`), whose box it fits. Null too when
+   * those hold no coordinate.
    */
-  cameraForBounds(bounds: GeographicBounds, options: FitBoundsOptions = {}): MapViewChange | null {
+  cameraForBounds(input: GeographicBounds | BoundsInput, options: FitBoundsOptions = {}): MapViewChange | null {
     if (!this.ready) return null
+    const bounds = toBounds(input)
+    if (bounds === null) return null
     const view = this.getView()
     const extra = toViewPadding(options.paddingPixels)
     const padding = {
@@ -716,9 +1008,13 @@ export class EarthCamera {
 
   /**
    * Animates to the view that shows a longitude-latitude box (see `cameraForBounds`): flies, or eases with
-   * `linear: true`. Resolves like `easeTo`, and to false at once when the box cannot fit.
+   * `linear: true`. Resolves like `easeTo`, and to false at once when the box cannot fit. Takes a box, or
+   * GeoJSON and lists of positions to frame (see `geographicBoundsOf`).
+   * @example earth.camera.fitBounds(flights.map(flight => [flight.lon, flight.lat]), { paddingPixels: 40, maximumZoom: 12 })
    */
-  fitBounds(bounds: GeographicBounds, options: FitBoundsOptions = {}): Promise<boolean> {
+  fitBounds(input: GeographicBounds | BoundsInput, options: FitBoundsOptions = {}): Promise<boolean> {
+    const bounds = toBounds(input)
+    if (bounds === null) return Promise.resolve(false)
     if (!this.ready) {
       // Before the first frame: fit once the camera is known.
       return this.animate(options, start => {
@@ -737,6 +1033,13 @@ export class EarthCamera {
    * Returns true while an animation still needs frames.
    */
   advanceAnimation(deltaSeconds: number): boolean {
+    const animating = this.stepRunningAnimation(deltaSeconds)
+    // After the animation, so a follow that just arrived holds the target from this frame on.
+    const tracking = this.stepTracking(deltaSeconds)
+    return animating || tracking
+  }
+
+  protected stepRunningAnimation(deltaSeconds: number): boolean {
     const animation = this.animation
     if (animation === null) return false
     if (this.earth.view.transitioning) {
@@ -766,9 +1069,18 @@ export class EarthCamera {
     this.earth.requestFrame()
   }
 
-  protected animate(options: AnimationOptions, plan: (start: MapView) => AnimationPlan | null): Promise<boolean> {
+  /**
+   * Starts an animation. `keepsFollow`: it leaves the centre alone, so a follow keeps the target centred through it.
+   * `keepsTracking`: a follow's or an orbit's own flight. `settled` runs as it ends, before the promise settles.
+   */
+  protected animate(
+    options: AnimationOptions,
+    plan: (start: MapView) => AnimationPlan | null,
+    { keepsFollow = false, keepsTracking = false, settled = null }: { keepsFollow?: boolean; keepsTracking?: boolean; settled?: ((completed: boolean) => void) | null } = {},
+  ): Promise<boolean> {
     this.placedView = true
-    this.stop()
+    this.stopAnimation()
+    if (!keepsTracking && !(keepsFollow && this.tracking?.locked === true && this.tracking.kind === 'follow')) this.endTracking()
     let resolve!: (completed: boolean) => void
     const promise = new Promise<boolean>(settle => (resolve = settle))
     const animation: RunningAnimation = {
@@ -780,6 +1092,7 @@ export class EarthCamera {
       reduceMotion: options.essential !== true && prefersReducedMotion(),
       stepped: false,
       resolve,
+      settled,
     }
     this.animation = animation
     // Start now when the camera is known (MapLibre captures the start view at the call), else on the first frame.
@@ -795,7 +1108,7 @@ export class EarthCamera {
     const plan = animation.plan(this.getView())
     if (plan === null) {
       this.animation = null
-      animation.resolve(false)
+      settleAnimation(animation, false)
       return false
     }
     animation.frame = plan.frame
@@ -809,10 +1122,17 @@ export class EarthCamera {
     // The flight's top is planned above the minimum zoom, but only approximately: hold each frame's zoom too.
     const { minimumZoom, maximumZoom } = this.limits
     if (change.zoom !== undefined) change.zoom = Math.min(maximumZoom ?? Infinity, Math.max(minimumZoom ?? -Infinity, change.zoom))
+    // A zoom or a turn while following: around the target where it is now.
+    const tracking = this.tracking
+    if (tracking?.locked === true) {
+      const center = this.readTrackedPosition(tracking) ?? tracking.center
+      if (center !== null) Object.assign(change, center)
+      tracking.center = center
+    }
     this.placeView(change)
     if (time >= 1) {
       this.animation = null
-      animation.resolve(true)
+      settleAnimation(animation, true)
     }
   }
 
