@@ -40,5 +40,11 @@ describe('useWeather', () => {
     expect(again!.atmosphereParameters).toBe(overridden!.atmosphereParameters)
     expect(plain!.water.cloudCover).toBe(0)
     expect(overridden!.water.cloudCover).toBe(0.95)
+    expect(plain!.sunOcclusion).toBeUndefined()
+  })
+
+  it('gives the atmosphere the cloud cover as sun occlusion when no cloud layer is drawn', () => {
+    const [noLayer] = renderWeather([[{ preset: 'overcast' }, { cloudLayer: false }]])
+    expect(noLayer!.sunOcclusion).toBe(0.9)
   })
 })

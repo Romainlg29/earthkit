@@ -175,6 +175,12 @@ thickness at a slant), `'low'` (fewer octaves, clouds down to about 2.5 km, a sh
 touch screen, high otherwise. See `CLOUD_QUALITY_LEVELS`. Octaves
 finer than a few pixels are skipped either way, so the layer costs least from far away.
 
+At `'high'` and `'ultra'` the clouds are drawn at half the screen's width and height (a quarter of the pixels, its
+`resolutionScale`) and rebuilt at full resolution from the frames before: each frame offsets the rays and the steps a
+little, and each pixel blends in what it showed the frame before, moved with the camera. While the view or the settings
+change (or tiles load in front of them), the earth draws about 32 more frames for the clouds to settle, then stops. A fast turn can leave a soft edge on
+a cloud for a few frames; `'low'` draws every pixel every frame.
+
 `'ultra'` is opt-in, for desktops with a strong GPU (`'auto'` never picks it): within `CLOUD_VOLUME_RANGE_METERS`
 (50 km) of the camera the clouds are a 3D volume, the layer's own clouds as columns rising from the base, rounded and
 carved into lumps by 3D noise, lit by the sun, the Moon and the sky with light scattered many times (bright tops, grey
