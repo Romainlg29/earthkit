@@ -48,6 +48,45 @@ export function coverageThreshold(coverage: number): number {
   return 0.5 + (0.5 - coverage) * 2 * COVERAGE_NOISE_SPREAD
 }
 
+/**
+ * The procedural weather's spread of the local coverage around its mean, as one standard deviation: the weather noise's
+ * (about 0.21, measured over many of its cells) times its contrast.
+ */
+export const WEATHER_COVERAGE_DEVIATION = 0.34
+
+/**
+ * The mean of the procedural weather's local coverage that covers `coverage` of the sky. The weather spreads the local
+ * coverage either way and it is clamped to 0 to 1, so with the mean as given clear skies came out cloudier (0.1 covered
+ * about a fifth) and overcast ones clearer: the mean is solved for so that the clamped coverage averages `coverage`.
+ */
+export function weatherCoverageMean(coverage: number): number {
+  const target = Math.min(Math.max(coverage, 0), 1)
+  let low = -1
+  let high = 2
+  for (let iteration = 0; iteration < 40; iteration++) {
+    const middle = (low + high) / 2
+    if (meanClampedCoverage(middle) < target) low = middle
+    else high = middle
+  }
+  return (low + high) / 2
+}
+
+/** The mean of the local coverage clamped to 0 to 1, for a mean before clamping: the integral of P(coverage > t) over t. */
+export function meanClampedCoverage(mean: number): number {
+  const steps = 64
+  let sum = 0
+  for (let step = 0; step < steps; step++) sum += normalDistribution((mean - (step + 0.5) / steps) / WEATHER_COVERAGE_DEVIATION)
+  return sum / steps
+}
+
+/** The standard normal distribution function (Abramowitz and Stegun 7.1.26, within 1.5e-7). */
+function normalDistribution(x: number): number {
+  const z = Math.abs(x) / Math.SQRT2
+  const t = 1 / (1 + 0.3275911 * z)
+  const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z)
+  return x >= 0 ? (1 + erf) / 2 : (1 - erf) / 2
+}
+
 /** About two standard deviations of the normalised fractal noise around its mean of 0.5. */
 export const COVERAGE_NOISE_SPREAD = 0.32
 
