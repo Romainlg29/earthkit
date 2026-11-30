@@ -191,11 +191,11 @@ export class AerialPerspectiveNode extends Node {
         const nightSky = this.context.nightSky
         const moon = nightSky.getMoonRadiance(cameraNodes.positionKilometers, celestialDirection, this.context.sunDirection, sunIrradiance, pixelAngle)
         const stars = nightSky.getStarRadiance(celestialDirection, sunIrradiance, relativeLuminance(skyRadiance), pixelAngle)
-        // The airglow, the upper air's own faint light: a floor under the stars, brighter towards the horizon.
-        const airglow = nightSky.getAirglowRadiance(cameraPosition, viewDirectionModel, model.bottomRadiusKilometers, sunIrradiance)
+        // The airglow, the upper air's own faint light (in front of the Moon, over the deck): a floor under the stars.
+        const airglow = nightSky.getAirglowRadiance(cameraPosition, viewDirectionModel, model.bottomRadiusKilometers, sunIrradiance, sunDirectionModel, sky.transmittance)
         const besideMoon = float(1).sub(moon.coverage)
         const behind = this.fogged(
-          skyRadiance.add(sun.mul(besideMoon)).add(moon.radiance.add(stars.add(airglow).mul(besideMoon)).mul(sky.transmittance).mul(openSky)),
+          skyRadiance.add(sun.mul(besideMoon)).add(moon.radiance.add(stars.mul(besideMoon)).mul(sky.transmittance).add(airglow).mul(openSky)),
           cameraNodes,
           worldDirection,
           float(BACKGROUND_FOG_DISTANCE_KILOMETERS),

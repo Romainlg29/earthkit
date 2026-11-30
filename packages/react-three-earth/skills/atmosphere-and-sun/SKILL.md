@@ -111,7 +111,8 @@ export function StarrySky({ starMap }: { starMap: Texture | undefined }) {
 
 Behind the stars, the airglow (the upper air's own faint light, at the brightness a dark site measures, about 22.3
 magnitudes per square arcsecond at the zenith) keeps a moonless sky from being a void: a dim greenish floor that
-brightens about six times towards the horizon and, from orbit, a thin band along the night side's limb. It is drawn
+brightens about three times towards the horizon (Krisciunas & Schaefer's extinction model) and, from orbit,
+a thin band along the night side's limb; it fades out by day and in twilight. It is drawn
 with the stars' gain, so it stays faint next to them. `stars={{ airglowIntensity }}` scales it (1 by default, 0 off),
 `atmosphere.airglowIntensity` at run time.
 

@@ -1,5 +1,5 @@
 import { Matrix3, RepeatWrapping, Vector3, type Texture } from 'three'
-import { abs, asin, atan, clamp, exp, float, floor, fract, log, max, min, mix, pow, select, sign, smoothstep, sqrt, tan, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { abs, asin, atan, clamp, exp, float, floor, Fn, fract, If, log, max, min, mix, pow, select, sign, smoothstep, sqrt, tan, texture, uniform, vec2, vec3 } from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 
 import { getGreenwichMeanSiderealTime, getMoonPositionECEF, MOON_RADIUS_KILOMETERS } from './ephemeris.js'
@@ -59,6 +59,10 @@ const SQUARE_ARCSECONDS_PER_STERADIAN = (180 / Math.PI) ** 2 * 3600 ** 2
  * stars' dark-adapted gain so the two keep their real ratio.
  */
 const AIRGLOW_ZENITH_SHARE = 10 ** (-0.4 * (AIRGLOW_ZENITH_MAGNITUDE_PER_SQUARE_ARCSECOND - SUN_MAGNITUDE)) * SQUARE_ARCSECONDS_PER_STERADIAN * STAR_DARK_ADAPTATION_GAIN
+/** The extinction in V of one air mass at a dark site, magnitudes (Krisciunas & Schaefer 1991). */
+const AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS = 0.172
+/** Minus the sine of the sun's elevation (12° below the horizon) under which the airglow shows fully. */
+const AIRGLOW_FULL_DARKNESS_SUN_ELEVATION_SINE = -Math.sin((12 * Math.PI) / 180)
 /** The emitting layer, kilometres above the ground: centred at 95 km (the 557.7 nm green line), 10 km thick. */
 const AIRGLOW_ALTITUDE_KILOMETERS = 95
 const AIRGLOW_THICKNESS_KILOMETERS = 10
@@ -124,9 +128,9 @@ export function getMoonlightShare(phaseAngleRadians: number, moonDistanceKilomet
 export function getAirglowPathKilometers(position: Vector3, direction: Vector3, bottomRadiusKilometers: number): number {
   const along = position.dot(direction)
   const squaredRadius = position.lengthSq()
-  const closest = squaredRadius - along * along
-  const meets = (radius: number): boolean => closest < radius * radius
-  const chord = (radius: number): number => Math.sqrt(Math.max(radius * radius - closest, 0))
+  const closestSquaredDistance = squaredRadius - along * along
+  const meets = (radius: number): boolean => closestSquaredDistance < radius * radius
+  const chord = (radius: number): number => Math.sqrt(Math.max(radius * radius - closestSquaredDistance, 0))
   const exit = (radius: number): number => (meets(radius) ? Math.max(-along + chord(radius), 0) : 0)
   const entry = (radius: number): number => (meets(radius) ? Math.max(-along - chord(radius), 0) : 0)
   const bottom = bottomRadiusKilometers
@@ -287,38 +291,68 @@ export class NightSky {
   }
 
   /**
-   * The airglow's radiance along a view ray (scaled luminance, before the air below it dims it): its zenith brightness
+   * The airglow's radiance along a view ray (scaled luminance, as seen: its extinction included). Its zenith brightness
    * times the length of the ray inside the emitting shell over the shell's thickness, so it brightens towards the
-   * horizon (the van Rhijn effect, about ×6) and, seen from above the layer, glows as a thin band along the limb. The
-   * part of the shell behind the planet is left out.
+   * horizon (the van Rhijn effect) and, seen from above the layer, glows as a thin band along the limb; the part of the
+   * shell behind the planet is left out. From under the layer it is dimmed as Krisciunas & Schaefer (1991) model it,
+   * `10^(-0.4 k (X - 1))` with X the van Rhijn factor (the scattered airglow fills in what the air takes, so the horizon
+   * stays about three times the zenith); from above, by the air along the ray (`transmittance`). It fades out where the
+   * ray's lowest point is sunlit (sun above 12° below the horizon there), as the day's sky swamps it. Not drawn over
+   * geometry, where it would add about six zeniths' worth along the night side's limb.
    *
    * @param position The camera, in the model's frame (`toAtmosphereFrame`), in kilometres.
    * @param direction Unit view direction, in the model's frame.
    * @param bottomRadiusKilometers The planet's radius in the model.
    * @param sunIrradiance The sun's irradiance above the atmosphere, in scaled luminance units.
+   * @param sunDirection Unit vector towards the sun, in the model's frame.
+   * @param transmittance The air's transmittance along the ray, to the top of the atmosphere.
    */
-  getAirglowRadiance(position: Node<'vec3'>, direction: Node<'vec3'>, bottomRadiusKilometers: number, sunIrradiance: Node<'vec3'>): Node<'vec3'> {
-    const along = position.dot(direction).toConst()
-    const squaredRadius = position.dot(position).toConst()
-    // Distance along the ray, from the camera, to where it leaves (`exit`) or enters (`entry`) a sphere; the ray's
-    // closest approach to the centre decides whether it meets it at all.
-    const closest = squaredRadius.sub(along.mul(along)).toConst()
-    const chord = (radius: number): Node<'float'> => sqrt(max(float(radius * radius).sub(closest), 0))
-    const meets = (radius: number): Node<'bool'> => closest.lessThan(radius * radius)
-    const exit = (radius: number): Node<'float'> => select(meets(radius), max(along.negate().add(chord(radius)), 0), float(0))
-    const entry = (radius: number): Node<'float'> => select(meets(radius), max(along.negate().sub(chord(radius)), 0), float(0))
-    // Where the ray ends: on the ground if it meets the planet ahead, else never.
-    const bottom = bottomRadiusKilometers
-    const groundHit = meets(bottom).and(along.lessThan(0)).and(squaredRadius.greaterThan(bottom * bottom))
-    const end = select(groundHit, entry(bottom), float(1e9)).toConst()
-    const inner = bottom + AIRGLOW_ALTITUDE_KILOMETERS - AIRGLOW_THICKNESS_KILOMETERS / 2
-    const outer = bottom + AIRGLOW_ALTITUDE_KILOMETERS + AIRGLOW_THICKNESS_KILOMETERS / 2
-    // Inside the outer sphere and outside the inner one, up to the end: [entry, exit] of the outer, less the inner's.
-    const inOuter = max(min(exit(outer), end).sub(entry(outer)), 0)
-    const inInner = max(min(exit(inner), end).sub(min(entry(inner), end)), 0)
-    const path = max(inOuter.sub(inInner), 0)
-    const sunLuminance = sunIrradiance.dot(vec3(0.2126, 0.7152, 0.0722))
-    return vec3(...AIRGLOW_COLOR).mul(sunLuminance.mul(AIRGLOW_ZENITH_SHARE / AIRGLOW_THICKNESS_KILOMETERS).mul(path).mul(max(this.airglowIntensity, 0)))
+  getAirglowRadiance(
+    position: Node<'vec3'>,
+    direction: Node<'vec3'>,
+    bottomRadiusKilometers: number,
+    sunIrradiance: Node<'vec3'>,
+    sunDirection: Node<'vec3'>,
+    transmittance: Node<'vec3'>,
+  ): Node<'vec3'> {
+    return Fn(() => {
+      const radiance = vec3(0).toVar()
+      If(this.airglowIntensity.greaterThan(0), () => {
+        const along = position.dot(direction).toConst()
+        const squaredRadius = position.dot(position).toConst()
+        // Distance along the ray, from the camera, to where it leaves (`exit`) or enters (`entry`) a sphere; the ray's
+        // closest approach to the centre decides whether it meets it at all.
+        const closestSquaredDistance = squaredRadius.sub(along.mul(along)).toConst()
+        const meets = (radius: number): Node<'bool'> => closestSquaredDistance.lessThan(radius * radius)
+        const chord = (radius: number): Node<'float'> => sqrt(max(float(radius * radius).sub(closestSquaredDistance), 0))
+        const exit = (radius: number): Node<'float'> => select(meets(radius), max(along.negate().add(chord(radius)), 0), float(0))
+        const entry = (radius: number): Node<'float'> => select(meets(radius), max(along.negate().sub(chord(radius)), 0), float(0))
+        // Where the ray ends: on the ground if it meets the planet ahead, else never.
+        const bottom = bottomRadiusKilometers
+        const groundHit = meets(bottom).and(along.lessThan(0)).and(squaredRadius.greaterThan(bottom * bottom))
+        const end = select(groundHit, entry(bottom), float(1e9)).toConst()
+        const inner = bottom + AIRGLOW_ALTITUDE_KILOMETERS - AIRGLOW_THICKNESS_KILOMETERS / 2
+        const outer = bottom + AIRGLOW_ALTITUDE_KILOMETERS + AIRGLOW_THICKNESS_KILOMETERS / 2
+        // Inside the outer sphere and outside the inner one, up to the end: [entry, exit] of the outer, less the inner's.
+        const inOuter = max(min(exit(outer), end).sub(entry(outer)), 0)
+        const inInner = max(min(exit(inner), end).sub(min(entry(inner), end)), 0)
+        const brightening = max(inOuter.sub(inInner), 0).div(AIRGLOW_THICKNESS_KILOMETERS).toConst()
+        // Seen from under the layer, the measured zenith value already holds one air mass of extinction.
+        const fromBelow = vec3(pow(10, brightening.sub(1).max(0).mul(-0.4 * AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS)))
+        const fromAbove = transmittance.mul(10 ** (0.4 * AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS))
+        const extinction = select(squaredRadius.lessThan(((inner + outer) / 2) ** 2), fromBelow, fromAbove)
+        // Darkness at the ray's lowest point (the camera, for rays climbing away from it).
+        const lowest = position.add(direction.mul(max(along.negate(), 0))).normalize()
+        const darkness = smoothstep(0, -AIRGLOW_FULL_DARKNESS_SUN_ELEVATION_SINE, lowest.dot(sunDirection).negate())
+        const sunLuminance = sunIrradiance.dot(vec3(0.2126, 0.7152, 0.0722))
+        radiance.assign(
+          vec3(...AIRGLOW_COLOR)
+            .mul(extinction)
+            .mul(sunLuminance.mul(AIRGLOW_ZENITH_SHARE).mul(brightening).mul(darkness).mul(this.airglowIntensity)),
+        )
+      })
+      return radiance
+    })() as Node<'vec3'>
   }
 
   /**
