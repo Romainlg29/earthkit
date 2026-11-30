@@ -136,6 +136,9 @@ const moonlightIntensity = params.has('moonlight') ? Number(params.get('moonligh
 const aerialPerspectiveVolume = params.has('volume')
 // `?exposure=<value>` overrides the atmosphere's exposure (default 10): a low one shows the sun's disk unsaturated.
 const atmosphereExposure = params.has('exposure') ? Number(params.get('exposure')) : undefined
+// `?fog=<visibility meters>,<altitude meters>,<scale height meters>` adds height fog (`?fog=300,0,150`).
+const [fogVisibilityMeters, fogAltitudeMeters, fogScaleHeightMeters] = (params.get('fog') ?? '').split(',').map(value => (value === '' ? undefined : Number(value)))
+const heightFog = params.has('fog') ? { visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters } : undefined
 // `?aerosol=<type>` sets a measured kind of haze (urban, maritimeClean, desert...), `&visibility=<meters>` its amount.
 const atmosphereParameters = params.has('aerosol')
   ? AtmosphereParameters.fromAerosol(params.get('aerosol') as AerosolType, Number(params.get('visibility')) || undefined)
@@ -418,7 +421,7 @@ export function MapDemo() {
             </Imagery>
           ) : null}
           {withAtmosphere ? (
-            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} />
+            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} />
           ) : (
             <PlainLights />
           )}
