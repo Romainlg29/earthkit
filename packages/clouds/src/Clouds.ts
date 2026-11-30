@@ -552,8 +552,8 @@ export class Clouds implements EarthPlugin {
         }),
       )
     }
-    this.followShadowSetting(context)
     context.registerSkyLayer({ name: this.name, radiance: inputs => this.reflectionRadiance(inputs) })
+    this.followShadowSetting(context)
     context.onUpdate(({ deltaSeconds, morph, camera }) => {
       const { windMetersPerSecond, cloudSizeMeters } = this.stateValue
       const seconds = deltaSeconds > 0 && deltaSeconds < 1 ? deltaSeconds : 0
@@ -1138,13 +1138,15 @@ export class Clouds implements EarthPlugin {
    * (`earth.skyLayers.radiance`, a sea's reflection): their light premultiplied by their coverage (rgb) and the share of
    * the sky behind them they let through (a), to compose as `sky * a + rgb`. The flat layer's shading at one point of the
    * mid-height shell (its base from beneath, its top from above), with the drawn clouds' coverage, wind and light, hazed
-   * as seen from the camera being rendered (so call it from a material of the scene): a few noise reads, cheap enough
-   * per pixel. Rays into the ground see none. Detail is kept to about 1/250 of the
+   * by the air between the point and the clouds: a few noise reads, cheap enough per pixel. Call it from a material drawn
+   * with the scene's camera, near which the point lies. Rays into the ground see none. Detail is kept to about 1/250 of the
    * distance, as a reflection blurs it anyway.
    */
   reflectionRadiance({ positionKilometers, direction }: SkyLayerInputs): Node<'vec4'> {
     const atmosphere = this.earth?.atmosphere ?? null
-    const alongRay = atmosphere?.createAerialPerspectiveAlongRay() ?? null
+    // The air is measured from the point, with the rendered camera's turn into the atmosphere's frame (within a fraction
+    // of a degree for a point in its view).
+    const cameraNodes = atmosphere?.context.createCameraNodes() ?? null
     return Fn(() => {
       const result = vec4(0, 0, 0, 1).toVar()
       If(this.coverage.greaterThan(0).and(this.shadowVisibility.greaterThan(0)), () => {
@@ -1158,7 +1160,7 @@ export class Clouds implements EarthPlugin {
         const scaledGroundOrigin = positionKilometers.mul(GROUND_INVERSE_RADII).toConst()
         const ground = shellCrossing(scaledGroundOrigin, dot(scaledGroundOrigin, scaledGroundOrigin).sub(1), direction.mul(GROUND_INVERSE_RADII))
         const groundUp = positionKilometers.mul(GROUND_INVERSE_RADII).mul(GROUND_INVERSE_RADII).normalize()
-        const throughGround = ground.hits.and(ground.near.greaterThan(0)).or(dot(direction, groundUp).lessThan(0).and(ground.far.greaterThan(0)).and(ground.near.lessThanEqual(0)))
+        const throughGround = ground.hits.and(ground.near.greaterThan(0)).and(ground.near.lessThan(distanceKilometers)).or(dot(direction, groundUp).lessThan(0).and(ground.far.greaterThan(0)).and(ground.near.lessThanEqual(0)))
         If(sheet.hits.and(distanceKilometers.greaterThan(0)).and(throughGround.not()), () => {
           const point = positionKilometers.add(direction.mul(distanceKilometers)).toConst()
           const up = point.mul(this.inverseSquaredRadii).normalize().toConst()
@@ -1171,8 +1173,9 @@ export class Clouds implements EarthPlugin {
             const alpha = cloudOpacity(viewOpticalDepth).mul(this.shadowVisibility).toConst()
             const fromAbove = select(outside, saturate(density.mul(DOME_TOP_LIGHT_GAIN)), float(0))
             const light = vec3(this.light(atmosphere, point, up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, this.shadowVisibility)).toVar()
-            if (alongRay !== null) {
-              const air = alongRay(distanceKilometers.mul(1000), direction)
+            if (atmosphere !== null && cameraNodes !== null) {
+              const from = { positionKilometers, atmospherePosition: atmosphere.context.toAtmosphereFrame(positionKilometers), directionRotation: cameraNodes.directionRotation }
+              const air = atmosphere.context.getAerialPerspective(from, direction, distanceKilometers)
               light.assign(light.mul(air.transmittance).add(air.radiance.mul(alpha)))
             }
             result.assign(vec4(light, float(1).sub(alpha)))
