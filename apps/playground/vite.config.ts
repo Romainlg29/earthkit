@@ -17,7 +17,7 @@ const waterLibrary = (path: string) => fileURLToPath(new URL(`../../packages/wat
 const weatherLibrary = (path: string) => fileURLToPath(new URL(`../../packages/weather/src/${path}`, import.meta.url))
 
 export default defineConfig({
-  // GitHub Pages serves the playground under /<repository>/ (see .github/workflows/playground-pages.yml).
+  // GitHub Pages serves the playground under /<repository>/ (see .github/workflows/pages.yml).
   base: process.env.PLAYGROUND_BASE ?? '/',
   plugins: [react(), fixtureTiles()],
   build: {

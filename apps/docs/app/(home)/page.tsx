@@ -1,6 +1,7 @@
 import Link from 'next/link'
 
 import { Example } from '@/components/example'
+import { PlaygroundRedirect } from '@/components/playground-redirect'
 import { playgroundUrl, tagline } from '@/lib/shared'
 
 const FEATURES = [
@@ -15,6 +16,7 @@ const FEATURES = [
 /** The landing page. */
 const HomePage = () => (
   <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-12 md:py-16">
+    <PlaygroundRedirect />
     <section className="flex flex-col items-start gap-5">
       <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">{tagline}</h1>
       <p className="max-w-2xl text-lg text-fd-muted-foreground">

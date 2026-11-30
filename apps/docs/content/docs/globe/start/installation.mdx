@@ -35,9 +35,10 @@ pnpm add -D @types/three@0.187.0
 
 ## Workers
 
-Terrain meshes and vector tiles are built in module workers, started with
-`new Worker(new URL('…', import.meta.url), { type: 'module' })`. Vite, webpack 5, Next.js and Rollup follow that
-pattern with no setup. Sources that build in a worker take a `createWorker` option for a bundler that does not.
+Raster DEM terrain (`RasterDemSource`) and vector map styles (`MapStyleSource`) are built in module workers, started
+with `new Worker(new URL('…', import.meta.url), { type: 'module' })`. Vite, webpack 5 and Next.js follow that pattern
+with no setup. For a bundler that does not (plain Rollup, without a worker plugin), pass your own worker factory as
+those sources' `createWorker` option.
 
 ## Browser support
 

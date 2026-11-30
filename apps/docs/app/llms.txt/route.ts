@@ -1,5 +1,5 @@
-import { docsLlms } from '@/lib/source'
+import { llmsIndex } from '@/lib/source'
 
 export const revalidate = false
 
-export const GET = async () => new Response(await docsLlms.index())
+export const GET = () => new Response(llmsIndex())
