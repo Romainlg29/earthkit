@@ -9,11 +9,20 @@ import {
   type TerrainShadingDefinition,
 } from '@earthkit/globe'
 import { Color, Vector3, type ColorRepresentation, type Object3D } from 'three'
-import { cameraViewMatrix, ceil, dot, exp, exp2, float, floor, Fn, fwidth, hash, If, log2, max, min, mix, normalize, pow, saturate, smoothstep, sqrt, step, uniform, vec3, vec4 } from 'three/tsl'
+import { abs, cameraViewMatrix, ceil, dFdx, dFdy, dot, exp, exp2, float, floor, Fn, fwidth, hash, If, length, log2, max, min, mix, normalize, pow, saturate, select, smoothstep, sqrt, step, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 
 import { computeGroupMilliseconds, tracksGpuTimestamps, WATER_GPU_TIME_RESOLVE_FRAMES, type WaterGpuTimes } from './gpuTimes.js'
 import { computeWaterOptics, surfaceMeanSquareSlope, surfaceRoughness, whitecapCoverage } from './optics.js'
+import {
+  CAUSTIC_FADE_END_METERS,
+  CAUSTIC_FADE_START_METERS,
+  CAUSTIC_SPREAD_RADIANS,
+  causticFocusingPerMeter,
+  causticIntensityNode,
+  refractedSeafloorOffsetNode,
+  refractedSunDirection,
+} from './waves/caustics.js'
 import { peakPeriodSeconds, significantWaveHeight, type SeaStateOptions, type SwellOptions } from './waves/spectrum.js'
 import { SURF_BEACH_SLOPE, SURF_HEIGHT_SHARE, SURF_MAXIMUM_PERIOD_SECONDS, SURF_MINIMUM_PERIOD_SECONDS } from './waves/surf.js'
 import { WATER_INDEX_OF_REFRACTION, WaveMesh, type WaveMeshGround, type WaveMeshShading, type WaveMeshView } from './waves/WaveMesh.js'
@@ -104,6 +113,12 @@ export interface WaterSettings {
    */
   bathymetry?: WaterBathymetry | null
   /**
+   * Caustics on the seafloor seen through the shallows (on the wave mesh): the sunlight the waves focus as it refracts
+   * through them, moving with the actual waves (from their curvature), blurring out with depth (gone below 20 m) and in
+   * a sun shadow. 1 is the physical strength, 0 turns them off, up to 4 to exaggerate them. Default: 1.
+   */
+  caustics?: number
+  /**
    * Seeds the waves' random phases (an integer): the same seed, sea state and wave time (`water.waveSurface.timeSeconds`)
    * draw the same sea on every device at the same quality, and the same long waves (over about 50 m, 100 m at low) at any
    * quality. Default: 1.
@@ -155,7 +170,10 @@ export interface WaterQualityLevel {
   framesPerSimulationStep: number
   /** The wave mesh's cells per ring, read once (a later level keeps the first's). */
   meshResolution: number
-  /** The close-up ripples, the sun's glitter and foam broken into cells, in shaders built from then on. */
+  /**
+   * The close-up ripples, the sun's glitter and foam broken into cells, and the caustics from the two shortest cascades
+   * (the shortest alone without), in shaders built from then on.
+   */
   detail: boolean
   /** Draw the wave mesh near the camera (else the terrain's waves, normals only). */
   mesh: boolean
@@ -259,6 +277,8 @@ export interface WaterState {
   readonly depthFromElevation: boolean
   readonly seafloorFromShore: boolean
   readonly seafloorSlope: number
+  /** The caustics' strength, 0 (none) to 4; 1 is physical. */
+  readonly caustics: number
   /** The bathymetry's tiles' URL (or TileJSON URL), or null for none. */
   readonly bathymetryUrl: string | null
   readonly waveSeed: number
@@ -278,6 +298,10 @@ const SURFACE_TRANSMITTANCE = 0.5
 const SURF_ZONE_TURBIDITY = 0.3
 /** Suspended sand against the seafloor's albedo (which `SURFACE_TRANSMITTANCE` halved): brighter, nearer the surface. */
 const SURF_ZONE_SEDIMENT_BRIGHTNESS = 1.4
+/** Below this share of its light the seafloor no longer shows through the water: no refraction or caustics past it. */
+const SEAFLOOR_VISIBLE_SHARE = 0.002
+/** The share of the light on the seafloor coming straight from the sun without an atmosphere to say (a clear day's). */
+const DIRECT_SUN_SHARE_WITHOUT_SKY = 0.8
 
 /**
  * A physically based sea for the terrain, as a plugin: install it with `<Earth plugins={[water]}>`,
@@ -317,6 +341,16 @@ export class Water implements EarthPlugin {
   protected readonly depthWeight = uniform(0)
   protected readonly seaLevelMeters = uniform(0)
   protected readonly seafloorAlbedo = uniform(new Color())
+  /** The deepest the seafloor shows through the water, metres: where its light falls under `SEAFLOOR_VISIBLE_SHARE`. */
+  protected readonly seafloorVisibleDepthMeters = uniform(0)
+  /** The caustics' strength (`caustics`): 1 physical, 0 none. */
+  protected readonly causticStrength = uniform(1)
+  /** Towards the sun from under a flat sea, in the wave plane's frame (`refractedSunDirection`). */
+  protected readonly sunUnderWater = uniform(new Vector3(0, 0, 1))
+  /** How strongly the waves focus sunlight per metre of depth (`causticFocusingPerMeter`). */
+  protected readonly causticFocusing = uniform(causticFocusingPerMeter({ x: 0, y: 0, z: 1 }))
+  /** The share of the light on the seafloor that comes straight from the sun (the rest is the sky's): what caustics focus. */
+  protected readonly directSunShare = uniform(DIRECT_SUN_SHARE_WITHOUT_SKY)
   /** 0 for a fixed `color`, which draws the sea as given. */
   protected readonly surfZoneWeight = uniform(1)
   protected readonly diffuseAttenuation = uniform(new Vector3())
@@ -487,6 +521,9 @@ export class Water implements EarthPlugin {
     this.surfZoneWeight.value = fixedColor === null ? 1 : 0
     this.diffuseAttenuation.value.set(...state.diffuseAttenuationPerMeter)
     const [red, green, blue] = state.diffuseAttenuationPerMeter
+    // The light down to the seafloor and back: exp(-2 K z), the band that reaches farthest.
+    this.seafloorVisibleDepthMeters.value = Math.log(1 / SEAFLOOR_VISIBLE_SHARE) / (2 * Math.max(Math.min(red, green, blue), 1e-3))
+    this.causticStrength.value = state.caustics
     this.scatterColor.value.setRGB(state.albedo[0] * Math.exp(-red), state.albedo[1] * Math.exp(-green), state.albedo[2] * Math.exp(-blue))
     this.crestColor.value.setRGB(...state.crestTransmittance)
     const fixedRoughness = settings.roughness === undefined ? preset.roughness : settings.roughness
@@ -650,13 +687,25 @@ export class Water implements EarthPlugin {
     const surface = this.waveSurface
     if (atmosphere === null || !Number.isFinite(surface.cameraHeightMeters)) {
       this.sunIlluminance.value.set(0, 0, 0)
+      this.followSunUnderWater(DIRECT_SUN_SHARE_WITHOUT_SKY)
       return
     }
     surface.directionToPlane(atmosphere.sunDirectionECEF, this.sunInPlane.value)
     this.sunDirection.value.copy(atmosphere.sunDirectionECEF)
     const position = earthCenteredFromGeographic((surface.cameraLongitudeRadians * 180) / Math.PI, (surface.cameraLatitudeRadians * 180) / Math.PI, surface.seaLevelMeters, scratchPosition)
-    const { sun } = atmosphere.getSunAndSkyIlluminance(position, scratchIlluminance)
+    const { sun, sky, skyAvailable } = atmosphere.getSunAndSkyIlluminance(position, scratchIlluminance)
     this.sunIlluminance.value.copy(sun).multiplyScalar(atmosphere.opacity * this.sunThroughClouds)
+    // The sun's light on the level seafloor against the sky's: caustics focus the sun's alone.
+    const direct = luminance(this.sunIlluminance.value) * Math.max(this.sunInPlane.value.z, 0)
+    const diffuse = luminance(sky) * atmosphere.opacity
+    this.followSunUnderWater(skyAvailable ? direct / Math.max(direct + diffuse, 1e-9) : this.sunInPlane.value.z > 0 ? DIRECT_SUN_SHARE_WITHOUT_SKY : 0)
+  }
+
+  /** The sun seen from under the water, for the caustics: its refracted direction, how the waves focus it, and its share of the light. */
+  protected followSunUnderWater(directSunShare: number): void {
+    refractedSunDirection(this.sunInPlane.value, this.sunUnderWater.value)
+    this.causticFocusing.value = causticFocusingPerMeter(this.sunInPlane.value)
+    this.directSunShare.value = directSunShare
   }
 
   /**
@@ -759,12 +808,71 @@ export class Water implements EarthPlugin {
   /** The sea on the wave mesh: the water's colour, seafloor and the wind's roughness, as on the terrain, and the light scattered through its crests. */
   protected meshShading(waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView): WaveMeshShading {
     const shadow = this.sunShadow(waves.plane)
+    const seafloor = this.seafloorThroughWaves(waves, ground, view, shadow)
+    const body = this.waterBody(seafloor.x as unknown as Node<'float'>, ground.seafloorWeight, seafloor.y as unknown as Node<'float'>)
     return {
       emissive: this.emissiveLight(waves, view, shadow),
-      color: mix(this.surfZoneBody(this.waterBody(ground.depthMeters, ground.seafloorWeight), ground.surfZone), vec3(FOAM_ALBEDO), waves.foam) as unknown as Node<'vec3'>,
+      color: mix(this.surfZoneBody(body, ground.surfZone), vec3(FOAM_ALBEDO), waves.foam) as unknown as Node<'vec3'>,
       roughness: this.waterRoughness(waves.resolvedMeanSquareSlope, waves.foam),
       underside: this.undersideLight().mul(shadow) as unknown as Node<'vec3'>,
     }
+  }
+
+  /**
+   * The seafloor seen through the waves at a fragment of the mesh, packed: its depth where the refracted view ray meets
+   * it (x, metres), and the sunlight the waves focus there (y, times a flat sea's: the caustics).
+   *
+   * - Refraction: the view ray bends at the wave's surface (Snell, `refractedSeafloorOffsetNode`) and meets the seafloor
+   *   depth × tan of its angle away, in one step (as Crest's and Unreal's single layer water). The seafloor's depth there
+   *   comes from the depth's gradient along the plane (from the pixel's derivatives: no texture read).
+   * - Caustics: where the sun's ray to that point of the seafloor crossed the surface, the waves' curvature
+   *   (`WaveSurface.sampleCurvature`) focuses or spreads it, 1 / |Jacobian| of the refracted rays (`causticIntensityNode`),
+   *   smoothed over the sun's disc and the water's forward scattering at that depth (`CAUSTIC_SPREAD_RADIANS`) and over
+   *   the pixel. They fade out from 10 m to 20 m deep, in a sun shadow,
+   *   and with the sky's share of the light, which no wave focuses.
+   *
+   * Both run only where the seafloor shows (`seafloorVisibleDepthMeters`): no cost over deep water; the caustics read four
+   * texels a cascade (two cascades with `detail`, one without), and none below 20 m.
+   */
+  protected seafloorThroughWaves(waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView, shadow: Node<'float'>): Node<'vec2'> {
+    const { plane } = waves
+    const depth = ground.depthMeters
+    // Derivatives where every pixel runs, before the branch.
+    // On the stack here, where every pixel of a quad runs: used only inside the branches below, they would otherwise be
+    // emitted there, where the quad's other pixels may not run.
+    const planeAcross = dFdx(plane).toVar()
+    const planeDown = dFdy(plane).toVar()
+    const depthAcross = dFdx(depth).toVar()
+    const depthDown = dFdy(depth).toVar()
+    const footprint = max(fwidth(plane.x), fwidth(plane.y)).toVar()
+    const surface = this.waveSurface
+    return Fn(() => {
+      const result = vec2(depth, 1).toVar()
+      If(ground.seafloorWeight.greaterThan(0.01).and(depth.lessThan(this.seafloorVisibleDepthMeters)), () => {
+        const offset = refractedSeafloorOffsetNode(view.toCamera, view.normal, depth)
+        // The depth's gradient along the plane: the pixel's derivatives of the depth through the inverse of the plane's.
+        const determinant = planeAcross.x.mul(planeDown.y).sub(planeAcross.y.mul(planeDown.x))
+        const safe = select(abs(determinant).greaterThan(1e-12), determinant, float(1e12))
+        const gradient = vec2(depthAcross.mul(planeDown.y).sub(planeAcross.y.mul(depthDown)), planeAcross.x.mul(depthDown).sub(planeDown.x.mul(depthAcross))).div(safe)
+        const bounded = gradient.mul(min(float(1).div(max(length(gradient), 1e-6)), 1))
+        const seen = max(depth.add(dot(bounded, offset)), 0).toVar()
+        result.x.assign(seen)
+        If(this.causticStrength.greaterThan(0).and(this.directSunShare.greaterThan(0)).and(seen.lessThan(CAUSTIC_FADE_END_METERS)), () => {
+          // Up the sun's refracted ray from the seafloor to the surface it came through.
+          const sun = this.sunUnderWater as unknown as Node<'vec3'>
+          const path = seen.div(max(sun.z, 0.1))
+          const entry = plane.add(offset).add(sun.xy.mul(path))
+          const baseline = max(footprint, path.mul(CAUSTIC_SPREAD_RADIANS)) as unknown as Node<'float'>
+          const focusing = this.causticFocusing.mul(seen) as unknown as Node<'float'>
+          const curvature = surface.sampleCurvature(entry as unknown as Node<'vec2'>, baseline, focusing)
+          const intensity = causticIntensityNode(curvature, seen as unknown as Node<'float'>, this.causticFocusing as unknown as Node<'float'>)
+          const fade = float(1).sub(smoothstep(CAUSTIC_FADE_START_METERS, CAUSTIC_FADE_END_METERS, seen))
+          const weight = this.causticStrength.mul(this.directSunShare).mul(shadow).mul(fade)
+          result.y.assign(max(intensity.sub(1).mul(weight).add(1), 0))
+        })
+      })
+      return result
+    })() as unknown as Node<'vec2'>
   }
 
   /**
@@ -778,11 +886,13 @@ export class Water implements EarthPlugin {
 
   /**
    * The water's own colour over a seafloor `depth` metres down, known as much as `known` (0 to 1): the seafloor's light,
-   * dimmed going down and coming back up (Maritorena et al. 1994).
+   * dimmed going down and coming back up (Maritorena et al. 1994), brightened where the waves focus the sun on it
+   * (`seafloorLight`, the caustics: 1 for none).
    */
-  protected waterBody(depth: Node<'float'>, known: Node<'float'>): Node<'vec3'> {
+  protected waterBody(depth: Node<'float'>, known: Node<'float'>, seafloorLight?: Node<'float'>): Node<'vec3'> {
     const seafloorShare = exp(this.diffuseAttenuation.mul(depth).mul(-2)).mul(known)
-    return mix(this.albedo, this.seafloorAlbedo, seafloorShare) as unknown as Node<'vec3'>
+    const seafloor = seafloorLight === undefined ? this.seafloorAlbedo : this.seafloorAlbedo.mul(seafloorLight)
+    return mix(this.albedo, seafloor, seafloorShare) as unknown as Node<'vec3'>
   }
 
   /** The terrain shading: built once per terrain shader, read from this plugin's uniforms. */
@@ -924,6 +1034,8 @@ export function resolveState(settings: WaterSettings): WaterState {
     throw new Error(`Water: surfPeriodSeconds must be between 2 and 30, got ${settings.surfPeriodSeconds}.`)
   }
   const seafloorSlope = settings.seafloorSlope ?? SURF_BEACH_SLOPE
+  const caustics = settings.caustics ?? 1
+  if (!inRange(caustics, 0, 4)) throw new Error(`Water: caustics must be between 0 (none) and 4 (1 is physical), got ${caustics}.`)
   if (!inRange(seafloorSlope, 0.002, 0.5)) throw new Error(`Water: seafloorSlope must be between 0.002 and 0.5 (0.03, a sandy beach), got ${seafloorSlope}.`)
   if (settings.seaLevelMeters !== undefined && !Number.isFinite(settings.seaLevelMeters)) {
     throw new Error(`Water: seaLevelMeters must be a finite number, got ${settings.seaLevelMeters}.`)
@@ -963,6 +1075,7 @@ export function resolveState(settings: WaterSettings): WaterState {
     depthFromElevation: settings.depthFromElevation ?? false,
     seafloorFromShore: settings.seafloorFromShore ?? true,
     seafloorSlope,
+    caustics,
     bathymetryUrl: settings.bathymetry?.url ?? settings.bathymetry?.tileJsonUrl ?? null,
     waveSeed,
     waveMesh: settings.waveMesh ?? true,
@@ -992,5 +1105,10 @@ const GLITTER_MAXIMUM_HIGHLIGHT = 16
 /** How often a cell draws again whether it flashes. */
 const GLITTER_FLASHES_PER_SECOND = 6
 const GLITTER_PERIOD_SECONDS = 1000
+/** Relative luminance of a linear RGB colour (Rec. 709). */
+function luminance(color: { x: number; y: number; z: number }): number {
+  return 0.2126 * color.x + 0.7152 * color.y + 0.0722 * color.z
+}
+
 const scratchPosition = new Vector3()
 const scratchIlluminance = { sun: new Vector3(), sky: new Vector3(), skyAvailable: false }

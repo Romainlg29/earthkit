@@ -34,6 +34,9 @@ instead.
 - `packages/scatter`: `@earthkit/scatter`, ground scattering as a plugin on the public API: the app's geometry placed per
   terrain tile in a worker (`src/placementTask.ts`) from a seeded block hierarchy over the globe (`src/placement.ts`),
   drawn instanced per tile and thinned with distance. Ships no objects. Ships its skill in `packages/scatter/skills/`.
+- `packages/weather`: `@earthkit/weather`, one weather setting (cloud cover, wind, haze, from presets) mapped onto the
+  public settings of `@earthkit/clouds`, `@earthkit/water` and `AtmosphereParameters.fromAerosol`; installs nothing.
+  Ships its skill in `packages/weather/skills/`.
 - `apps/playground`: Vite app on the library source. `?fixtures` serves synthetic tiles, `?test=precision`
   is the centimetre test, `?atmosphere=0` turns the atmosphere off, `?markers` adds markers and popups, `?strict`
   renders under React's StrictMode, `?example=<name>` opens a gallery example (`src/examples/`, live data or `?fixtures`). `tests/run.mjs` drives it in Chromium.

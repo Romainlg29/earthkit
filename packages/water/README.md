@@ -4,7 +4,8 @@ A physically based sea for [`@earthkit/globe`](https://github.com/Romainlg29/rea
 the terrain is water, over the imagery and any terrain style:
 
 - the colour comes from the water's optics (absorption and scattering of seawater, phytoplankton, dissolved matter), so
-  clear ocean is deep blue and productive coasts green-blue, with the seafloor through shallow water;
+  clear ocean is deep blue and productive coasts green-blue, with the seafloor through shallow water (refracted by the
+  waves and lit by their caustics, close up);
 - the gloss comes from the wind (Cox & Munk), so under `<Atmosphere>` the sea mirrors the sky and the sun's glint widens
   as the wind rises, and whitecaps pale a gale;
 - near the camera, waves from a JONSWAP spectrum (wind speed, direction and fetch) with Donelan-Banner spreading and an optional swell, simulated by FFT in compute shaders
@@ -37,7 +38,7 @@ function App() {
 - Presets: `map` (flat light blue, as street maps), `calm`, `breeze` (default), `open-ocean`, `storm`, `coastal`.
 - Settings: `windSpeedMetersPerSecond`, `windDirectionDegrees`, `fetchKilometers`, `swell`, `temperatureCelsius`, `waves`, `waveMesh`, `waveSeed`,
   `chlorophyllMilligramsPerCubicMeter`, `salinityPartsPerThousand`,
-  `depthFromElevation`, `seafloorFromShore`, `seafloorSlope`, `seafloorColor`, `imageryOpacity`, `flatMapColor`, and `color` / `roughness` for a stylised sea. Changing them
+  `depthFromElevation`, `seafloorFromShore`, `seafloorSlope`, `seafloorColor`, `caustics`, `imageryOpacity`, `flatMapColor`, and `color` / `roughness` for a stylised sea. Changing them
   updates uniforms only.
 - `water.gpuTimes`: the simulation's, depth cache's and probes' GPU time, with a renderer created with `trackTimestamp: true`.
 - Optional `bathymetry`: the seafloor's depth on the wave mesh from elevation tiles of its own (a `RasterDemSource`'s

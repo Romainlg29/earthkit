@@ -219,6 +219,12 @@ The scatter package, `@earthkit/scatter`, ships its own skill:
 | --- | --- |
 | `scatter` | many copies of your object on the terrain (forests, rocks): placed by slope, elevation and patches with no data, seeded, thinned with distance |
 
+The weather package, `@earthkit/weather`, ships its own skill:
+
+| Skill | Use when |
+| --- | --- |
+| `weather` | one weather setting (clear, fair, hazy, overcast, storm) driving the clouds, the sea's wind and foam, and the atmosphere's haze together |
+
 Without Intent, point your agent at `node_modules/@earthkit/globe/skills/<name>/SKILL.md`.
 
 ## Develop

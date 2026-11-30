@@ -15,6 +15,7 @@ import { AtmosphereLight } from '../atmosphere/AtmosphereLight.js'
 import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
 import { AtmosphereTextureCache } from '../atmosphere/AtmosphereTextureCache.js'
 import { getSunDirectionECEF } from '../atmosphere/ephemeris.js'
+import { HeightFog, type HeightFogOptions } from '../atmosphere/HeightFog.js'
 import { NightSky, type NightSkyOptions } from '../atmosphere/NightSky.js'
 
 export interface AtmosphereOptions {
@@ -45,6 +46,12 @@ export interface AtmosphereOptions {
    * (`EarthRenderPipeline` and `<Atmosphere>` included). Read when the passes are built. Default: false.
    */
   aerialPerspectiveVolume?: boolean
+  /**
+   * Fog that pools at low altitude, lit by the sky (see `HeightFog`): `{ visibilityMeters: 300, altitudeMeters: 400,
+   * scaleHeightMeters: 80 }` fills a valley whose floor is at 400 m. Changeable at run time (`heightFog.set(...)`).
+   * Default: none.
+   */
+  heightFog?: HeightFogOptions
 }
 
 let sharedCache: AtmosphereTextureCache | null = null
@@ -114,9 +121,9 @@ export class Atmosphere {
 
   protected generation: AbortController | null = null
 
-  constructor({ parameters = new AtmosphereParameters(), cache = true, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false }: AtmosphereOptions = {}) {
+  constructor({ parameters = new AtmosphereParameters(), cache = true, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog }: AtmosphereOptions = {}) {
     this.aerialPerspectiveVolume = aerialPerspectiveVolume
-    this.context = new AtmosphereContext(parameters, { nightSky: new NightSky({ ...stars, moonlightIntensity }) })
+    this.context = new AtmosphereContext(parameters, { nightSky: new NightSky({ ...stars, moonlightIntensity }), heightFog: new HeightFog(heightFog) })
     if (generationBudgetMillisecondsPerFrame !== undefined && generationBudgetMillisecondsPerFrame > 0) {
       this.context.textures.budgetMillisecondsPerFrame = generationBudgetMillisecondsPerFrame
     }
@@ -159,6 +166,11 @@ export class Atmosphere {
 
   set moonlightIntensity(value: number) {
     this.context.nightSky.moonlightIntensity.value = value
+  }
+
+  /** The height fog: its settings change at any time (`atmosphere.heightFog.set({ visibilityMeters: 500 })`). */
+  get heightFog(): HeightFog {
+    return this.context.heightFog
   }
 
   /** Unit vector towards the sun in ECEF, as of the last `update`. Read-only. */
