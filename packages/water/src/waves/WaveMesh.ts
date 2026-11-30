@@ -3,6 +3,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, Vector2, Vector3, ty
 import { abs, ceil, clamp, cos, exp, exp2, float, floor, fract, frontFacing, log2, max, min, mix, positionGeometry, select, sin, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshPhysicalNodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu'
 
+import type { WaveBathymetry } from './WaveBathymetry.js'
 import { WaveDepthCache, type WaveGround, type WaveShore } from './WaveDepthCache.js'
 import { deepWavenumber, SURF_BEACH_SLOPE, shallowWavenumberNode, shoalingCoefficientNode, surfPhaseNode } from './surf.js'
 import type { WaveSurface, WaveSurfaceNodes } from './WaveSurface.js'
@@ -68,9 +69,9 @@ export interface WaveMeshGround {
 interface WaveSeafloor {
   /** Below the water, metres: the terrain's depth where known, else the slope from the shore. */
   depthMeters: Node<'float'>
-  /** How much the terrain's elevation gives the depth, 0 to 1. */
+  /** How much the terrain's elevation gives the depth, 0 to 1: the terrain's sea beyond the mesh shows it too. */
   elevationWeight: Node<'float'>
-  /** How much the slope from the shore stands for it, 0 to 1 (0 with `seafloorFromShore` off). */
+  /** How much the bathymetry or the slope from the shore give it, 0 to 1: the mesh alone shows them. */
   shoreWeight: Node<'float'>
 }
 
@@ -80,6 +81,8 @@ export interface WaveMeshGroundSource {
   terrain: Terrain | null
   /** The object whose frame is ECEF. */
   earth: Object3D
+  /** The seafloor's depth from elevation tiles (`Water.bathymetry`), or null for none. */
+  bathymetry?: WaveBathymetry | null
 }
 
 /** Seawater's index of refraction for visible light. */
@@ -232,7 +235,7 @@ export class WaveMesh {
       const outer = this.cellSize.value * 2 ** (this.levels - 1)
       const centre = this.centre.value
       scratchCentre.set(Math.floor(centre.x / (2 * outer)) * 2 * outer, Math.floor(centre.y / (2 * outer)) * 2 * outer)
-      this.ground.update(source.renderer, source.terrain, source.earth, scratchCentre, this.resolution * outer)
+      this.ground.update(source.renderer, source.terrain, source.earth, scratchCentre, this.resolution * outer, source.bathymetry ?? null)
     }
     if (this.laidAnchorVersion !== surface.anchorVersion) {
       this.mesh.matrix.copy(surface.planeFrame)
@@ -335,20 +338,29 @@ export class WaveMesh {
     // Elevation models fill the sea with sea level where they hold no depth (as for the seafloor's colour): no depth there,
     // and none for water above sea level (a lake), whose depth the elevation does not give. There, a beach's slope from
     // the nearest shore stands for it (very deep where no shore is in reach).
-    const depthKnown = smoothstep(0.05, 0.5, ground.depthMeters).mul(this.depthWeight).mul(ground.known)
+    const elevationKnown = smoothstep(0.05, 0.5, ground.depthMeters).mul(this.depthWeight).mul(ground.known)
+    // The bathymetry (`Water.bathymetry`), where its tiles are drawn: measured from the water's own level, so a lake's
+    // depth comes out right. A model that holds only the water's surface there (most DEMs over lakes) gives no depth.
+    const bathymetry = this.ground.sampleSeafloor(plane)
+    const bathymetryDepth = max(ground.surfaceMeters.sub(bend).sub(bathymetry.elevationMeters), 0)
+    const bathymetryKnown = bathymetry.known.mul(smoothstep(0.05, 0.5, bathymetryDepth))
+    // The bathymetry's depth wins as it becomes known, blended in so its tiles streaming in leave no step.
+    const depthKnown = max(elevationKnown, bathymetryKnown)
+    const measuredMeters = mix(ground.depthMeters, bathymetryDepth, bathymetryKnown.div(max(depthKnown, 1e-4))) as unknown as Node<'float'>
     const sloping = float(UNKNOWN_SHALLOW_METERS).add(max(shore.distanceMeters, 0).mul(this.seafloorSlope).sub(UNKNOWN_SHALLOW_METERS).mul(shore.known))
-    const shallowMeters = sloping.add(ground.depthMeters.sub(sloping).mul(depthKnown)) as unknown as Node<'float'>
-    // The seafloor shown through the water: the terrain's where it holds the depth, else the shore's slope. Its depth
-    // stays the slope's where the shore is half known, so the weights alone fade it.
+    const shallowMeters = sloping.add(measuredMeters.sub(sloping).mul(depthKnown)) as unknown as Node<'float'>
+    // The seafloor shown through the water: the bathymetry's or the terrain's where they hold the depth, else the shore's
+    // slope. Its depth stays the slope's where the shore is half known, so the weights alone fade it. The terrain's sea
+    // beyond the mesh shows the terrain's depth too, but neither the bathymetry nor the slope: those fade with the mesh.
     const seafloor: WaveSeafloor = {
-      depthMeters: mix(max(shore.distanceMeters, 0).mul(this.seafloorSlope), ground.depthMeters, depthKnown) as unknown as Node<'float'>,
-      elevationWeight: depthKnown as unknown as Node<'float'>,
-      shoreWeight: shore.known.mul(this.seafloorFromShore) as unknown as Node<'float'>,
+      depthMeters: mix(max(shore.distanceMeters, 0).mul(this.seafloorSlope), measuredMeters, depthKnown) as unknown as Node<'float'>,
+      elevationWeight: elevationKnown as unknown as Node<'float'>,
+      shoreWeight: max(bathymetryKnown, shore.known.mul(this.seafloorFromShore)) as unknown as Node<'float'>,
     }
     // The wind's waves break where they stand taller than `WAVE_BREAKING_DEPTH_RATIO` of the depth: calmed there, where
     // the terrain gives the depth only. The beach's slope stands for it for the surf alone: the shore map it comes from
     // is redrawn as the camera moves, and the open sea must not change with it.
-    const breakingDepth = float(UNKNOWN_SHALLOW_METERS).add(ground.depthMeters.sub(UNKNOWN_SHALLOW_METERS).mul(depthKnown))
+    const breakingDepth = float(UNKNOWN_SHALLOW_METERS).add(measuredMeters.sub(UNKNOWN_SHALLOW_METERS).mul(depthKnown))
     const shallows = breakingDepth.mul(WAVE_BREAKING_DEPTH_RATIO).div(max(this.significantWaveHeightMeters, 0.05)).clamp(0, 1)
     const atShore = smoothstep(0.5, 1, ground.water)
     return { ...ground, shore, shallowMeters, seafloor, calm: shallows.mul(atShore) as unknown as Node<'float'> }

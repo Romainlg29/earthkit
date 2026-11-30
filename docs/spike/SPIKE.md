@@ -1529,6 +1529,15 @@ and a larger budget when the app has headroom.
 `node apps/playground/tests/atmosphere.mjs [webgl] [cache]` (with `pnpm dev` running, under xvfb) prints these
 numbers and fingerprints of the textures.
 
+Where the generation time goes (WebGPU on SwiftShader, each unit timed alone, defaults): the scattering density of each
+order about 4.2 s (8 zenith samples), the multiple scattering of each order about 1.7 s, single scattering 1.8 s, and
+everything else (transmittance, irradiance, copies) under 0.5 s together. Shader compilation is not a factor: generating
+twice in one page saves only 0.5 s. `higherOrderScatteringDensityAngularSamples` trims the density of orders 3 and 4
+(6: 13% faster overall, scattering 0.4% off on average and 2.5% at most; 4: 18% faster, 1.1% and 6.9%), left unset
+(following `scatteringDensityAngularSamples`) by default. On SwiftShader the multiple and single scattering passes cost 1.6 and 2.6 times what `PASS_COST` estimates
+relative to the density (its 3D lookups are filtered by hand there); the pacer measures milliseconds per weight, so this
+only skews the batch sizes, and GPU numbers should decide any change.
+
 ### On devices
 
 The playground is published to GitHub Pages by `.github/workflows/playground-pages.yml` once Pages is enabled
