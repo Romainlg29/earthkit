@@ -1,0 +1,129 @@
+// Writes the Guides pages from the Agent Skills the packages ship, so the docs and what a coding agent reads say the
+// same thing and cannot drift apart. Runs before every docs build and dev server; the pages are not committed.
+
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+interface Section {
+  /** The package's folder under packages/. */
+  packageFolder: string
+  /** The docs section under content/docs/. */
+  section: string
+  /** The npm name, for `@earthkit/globe#map-styles` style references between skills. */
+  packageName: string
+  /** The skills in sidebar order; skills left out are not written. */
+  order: string[]
+}
+
+const SECTIONS: Section[] = [
+  {
+    packageFolder: 'react-three-earth',
+    section: 'globe',
+    packageName: '@earthkit/globe',
+    // getting-started is the Start here pages
+    order: [
+      'terrain-and-imagery-sources',
+      'satellite-and-relief-styles',
+      'map-styles',
+      '3d-buildings',
+      'map-labels',
+      'heatmap-layers',
+      'markers-and-popups',
+      'query-features-and-layer-events',
+      'camera-and-events',
+      'map-controls',
+      'flat-map-2d',
+      'atmosphere-and-sun',
+      'customize-terrain-shading',
+      'coordinates-and-units',
+      'react-hooks-and-frame-loop',
+      'inspect-and-debug',
+      'write-a-plugin',
+    ],
+  },
+]
+
+const root = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))
+const docs = (path: string) => fileURLToPath(new URL(`../content/docs/${path}`, import.meta.url))
+const repository = 'https://github.com/Romainlg29/earthkit'
+
+interface Skill {
+  name: string
+  title: string
+  purpose: string
+  body: string
+}
+
+/** A skill's frontmatter fields this script needs, and its body. */
+function readSkill(path: string, name: string): Skill {
+  const text = readFileSync(path, 'utf8')
+  const match = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/)
+  if (!match) throw new Error(`${path} has no frontmatter`)
+  const [, frontmatter, rest] = match as unknown as [string, string, string]
+  const purpose = frontmatter.match(/^\s+purpose:\s*'((?:[^']|'')*)'/m)?.[1]?.replace(/''/g, "'") ?? ''
+  const heading = rest.match(/^# (.+)$/m)
+  if (!heading) throw new Error(`${path} has no title`)
+  return { name, title: heading[1]!.trim(), purpose, body: rest.slice((heading.index ?? 0) + heading[0].length) }
+}
+
+/** Where every skill's guide is, by its name and by `package#name`, relative to the guides folder. */
+function guideLinks(): Map<string, { title: string; section: string }> {
+  const links = new Map<string, { title: string; section: string }>()
+  for (const section of SECTIONS) {
+    for (const name of section.order) {
+      const { title } = readSkill(root(`packages/${section.packageFolder}/skills/${name}/SKILL.md`), name)
+      links.set(`${section.packageName}#${name}`, { title, section: section.section })
+    }
+  }
+  return links
+}
+
+/** The body as a docs page: no agent checklist, plain headings, and other skills' names as links. */
+function toPage(skill: Skill, section: Section, links: Map<string, { title: string; section: string }>): string {
+  let body = skill.body
+  // "Completion" is the agent's checklist for its own work
+  body = body.replace(/\n## Completion\n[\s\S]*?(?=\n## |$)/, '\n')
+  body = body.replace(/^## Core Patterns$/m, '## Patterns').replace(/^## Common Mistakes$/m, '## Common mistakes')
+  body = body.replace(/^(###) (?:CRITICAL|HIGH|MEDIUM|LOW): /gm, '$1 ')
+  // Code fence flags for the skills validator
+  body = body.replace(/^```(\w+) no-check$/gm, '```$1')
+
+  const linkOutsideCode = (text: string) =>
+    text.replace(/`((?:@earthkit\/[\w-]+#)?[a-z0-9]+(?:-[a-z0-9]+)+|getting-started)`/g, (whole, reference: string) => {
+      const key = reference.includes('#') ? reference : `${section.packageName}#${reference}`
+      if (key === `${section.packageName}#getting-started`) return `[Quick start](../../start/quick-start.mdx)`
+      const target = links.get(key)
+      if (!target) return whole
+      const name = key.split('#')[1]
+      const path = target.section === section.section ? `./${name}.md` : `../../${target.section}/guides/${name}.md`
+      return `[${target.title}](${path})`
+    })
+  // Leave code blocks alone
+  body = body
+    .split(/(^```[\s\S]*?^```$)/m)
+    .map((part, index) => (index % 2 === 1 ? part : linkOutsideCode(part)))
+    .join('')
+
+  const source = `${repository}/blob/master/packages/${section.packageFolder}/skills/${skill.name}/SKILL.md`
+  const footer = `\n---\n\nThis guide is the [\`${skill.name}\` skill](${source}) that ships in \`${section.packageName}\`, so a coding agent working in your app reads the same thing.\n`
+  // "Documents the plugin API…" reads as a description once the verb goes
+  const description = skill.purpose.replace(/^(?:Documents|Covers|Explains|Gives) /, '')
+  const capitalised = description.charAt(0).toUpperCase() + description.slice(1)
+  const frontmatter = `---\ntitle: ${JSON.stringify(skill.title)}\ndescription: ${JSON.stringify(capitalised)}\n---\n`
+  return `${frontmatter}${body.trim()}\n${footer}`
+}
+
+const links = guideLinks()
+for (const section of SECTIONS) {
+  const folder = docs(`${section.section}/guides`)
+  rmSync(folder, { recursive: true, force: true })
+  mkdirSync(folder, { recursive: true })
+  const skillsFolder = root(`packages/${section.packageFolder}/skills`)
+  const available = new Set(readdirSync(skillsFolder))
+  for (const name of section.order) {
+    if (!available.has(name)) throw new Error(`No skill ${name} in ${skillsFolder}: update SECTIONS in scripts/guides.ts`)
+    const skill = readSkill(`${skillsFolder}/${name}/SKILL.md`, name)
+    writeFileSync(`${folder}/${name}.md`, toPage(skill, section, links))
+  }
+  writeFileSync(`${folder}/meta.json`, `${JSON.stringify({ title: 'Guides', pages: section.order }, null, 2)}\n`)
+}

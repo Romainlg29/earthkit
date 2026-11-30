@@ -3,5 +3,12 @@
   "description": "@earthkit/globe: the map engine",
   "icon": "Globe",
   "root": true,
-  "pages": ["---[Rocket]Start here---", "...start", "---[Play]Examples---", "...examples"]
+  "pages": [
+    "---[Rocket]Start here---",
+    "...start",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples"
+  ]
 }

@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --webpack",
-    "build": "next build --webpack",
+    "dev": "node scripts/guides.ts && next dev --webpack",
+    "build": "node scripts/guides.ts && next build --webpack",
     "preview": "serve out",
     "typecheck": "next typegen && tsc --noEmit"
   },

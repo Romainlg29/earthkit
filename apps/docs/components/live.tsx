@@ -11,6 +11,8 @@ const load = (module: () => Promise<{ default: ComponentType }>): ComponentType 
 /** Every live example, by its file name in examples/. */
 const EXAMPLES = {
   'first-globe': load(() => import('@/examples/first-globe')),
+  'city-buildings': load(() => import('@/examples/city-buildings')),
+  'markers-and-popups': load(() => import('@/examples/markers-and-popups')),
 } satisfies Record<string, ComponentType>
 
 export type ExampleName = keyof typeof EXAMPLES
