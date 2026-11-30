@@ -7,6 +7,8 @@ whole globe that needs no data:
   single clouds, drifting and reshaping with the wind;
 - under `<Atmosphere>`, the clouds are lit by its sun and sky at their own height (red at sunset), white on top and grey
   underneath when thick, with a silver lining against the sun, and hazed by the air between them and the camera;
+- optionally, real cloud cover from the app's data: `<CloudCoverageSource url={...} />` (one global image) or
+  `tiles={{ url, zoom }}` (Web Mercator or geographic tiles stitched once);
 - seen from orbit, from above them or from the ground under them; they fade out near the layer and on the flat map.
 
 ```sh
@@ -32,12 +34,14 @@ function App() {
 
 - Settings: `coverage`, `altitudeMeters`, `densityScale`, `windMetersPerSecond`, `weatherSizeMeters`, `cloudSizeMeters`,
   `seed`. Changing them updates uniforms only.
+- Coverage map: `<Clouds><CloudCoverageSource url="https://example.com/cover.png" /></Clouds>`, or
+  `clouds.setCoverageMap(new CloudCoverageMap({ tiles: { url, zoom: 2 } }))`.
 - `quality`: `'high'`, `'low'` (phones) or `'auto'`.
 - Vanilla: `earth.addPlugin(new Clouds({ coverage: 0.3 }))`, `clouds.setSettings(...)`.
 
 ## Agent skill
 
-`clouds` (in `skills/`): settings, quality, the flat map, common mistakes.
+`clouds` (in `skills/`): settings, coverage maps, quality, the flat map, common mistakes.
 
 ## License
 
