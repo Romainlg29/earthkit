@@ -21,6 +21,8 @@ const requestedDate = new Date(searchParams.get('date') ?? Number.NaN)
 const date = Number.isNaN(requestedDate.getTime()) ? undefined : requestedDate
 /** `?time=HH:MM`: local solar time at the example's starting view, on the UTC day of `?date`, or today. */
 const requestedTimeOfDay = parseTimeOfDay(searchParams.get('time'))
+/** `?timings`: GPU timestamps (where the device has them), for the examples that show per-pass times. */
+export const trackTimestamp = searchParams.has('timings')
 
 function initialDate(view: CameraView): Date {
   const startView = cameraFromParams(view)
@@ -100,7 +102,7 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
   }, [earth])
   return (
     <div className={className}>
-      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth plugins={plugins} date={dateOverride ?? sunDate}>
           <InitialView view={camera} onEarth={handleEarth} />
           <Terrain exaggeration={exaggeration} createMaterial={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>

@@ -196,6 +196,11 @@ export class WaveComputeField {
     void renderer.compute(this.kernels)
   }
 
+  /** The compute nodes of one simulation step, as dispatched together: for GPU timings. */
+  get computeNodes(): readonly ComputeNode[] {
+    return this.kernels
+  }
+
   dispose(): void {
     for (const kernel of this.kernels) kernel.dispose()
     for (const buffer of this.buffers) buffer.value.dispose()

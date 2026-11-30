@@ -466,6 +466,11 @@ export class WaveDepthCache {
     }
   }
 
+  /** The shore pass's compute nodes, as dispatched together: for GPU timings. */
+  get computeNodes(): readonly ComputeNode[] {
+    return this.kernels
+  }
+
   dispose(): void {
     for (const kernel of this.kernels) kernel.dispose()
     for (const seeds of this.seeds) seeds.value.dispose()

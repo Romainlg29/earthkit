@@ -1,5 +1,6 @@
 export { computeWaterOptics, inherentOpticalProperties, surfaceMeanSquareSlope, surfaceRoughness, WATER_CREST_THICKNESS_METERS, whitecapCoverage, type WaterOptics, type WaterOpticsOptions } from './optics.js'
 export { WATER_PRESETS, type WaterPreset, type WaterPresetValues } from './presets.js'
+export { computeGroupMilliseconds, tracksGpuTimestamps, WATER_GPU_TIME_RESOLVE_FRAMES, type WaterGpuTimes } from './gpuTimes.js'
 export {
   DEFAULT_SWELL_PERIOD_SECONDS,
   detectWaterQuality,
