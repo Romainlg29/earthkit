@@ -82,9 +82,9 @@ export function addSea(earth: Earth): Water {
 | Preset | Wind | Look |
 | --- | --- | --- |
 | `map` | — | flat light blue (`#a0c8f0`), matte, as street maps draw it |
-| `calm` | 1.5 m/s | clear deep blue, a sharp sky reflection and sun glint |
+| `calm` | 1.5 m/s | clear deep blue, a sharp sky reflection and sun glint, on a 0.5 m swell (11 s) |
 | `breeze` (default) | 5 m/s | open ocean blue, a softer glint |
-| `open-ocean` | 10 m/s | a broad glint, the first whitecaps (1 %) |
+| `open-ocean` | 10 m/s | a broad glint, the first whitecaps (1 %), over a 1.5 m swell (13 s) |
 | `storm` | 20 m/s | steep breaking seas, a tenth white with foam blown into streaks, spume, an overcast sky (`cloudCover` 0.9) |
 | `coastal` | 4 m/s | phytoplankton-rich green-blue |
 
@@ -116,7 +116,21 @@ crests.
 The physical presets draw waves near the camera (`waves`, default true but for `map`): a JONSWAP spectrum from the
 wind's speed, `windDirectionDegrees` (where it blows from, default 270, a westerly) and `fetchKilometers` (open water it
 has blown over: short fetch, short steep waves), dispersed through the water's density and surface tension
-(`temperatureCelsius`, salinity: a small effect at the drawn scales). Four tiles of 800 m, 110 m, 15 m and 2.1 m are
+(`temperatureCelsius`, salinity: a small effect at the drawn scales). The energy spreads around the wind as Donelan and
+Banner measured (`donelanBannerSpreading`): narrow at the peak, so the long waves run in long crests, wider for the
+short waves that cross them.
+
+`swell` adds long, regular, long-crested waves from a distant storm on top of the wind's sea, so a calm day still heaves:
+`{ heightMeters, periodSeconds = 12, directionDegrees = the wind's }` (height 0 to 15 m, period 4 to 20 s, the direction
+it comes from). It is free per frame (only the spectrum changes), adds to `significantWaveHeightMeters`, and feeds the
+surf: its height joins the surf's default and, when taller than the wind's share, its period sets the surf's. `calm`
+and `open-ocean` carry one; `swell: null` removes it.
+
+```tsx
+<Water preset="breeze" swell={{ heightMeters: 1.2, periodSeconds: 14, directionDegrees: 300 }} />
+```
+
+Four tiles of 800 m, 110 m, 15 m and 2.1 m are
 simulated by FFT (256 texels a side on the GPU at quality high, whose tiles then repeat far less; a quarter of that on the CPU) and tilt the surface's normal; each fades out where a pixel covers several of its texels, and the
 roughness takes back the slopes it carried, so the sea is sharp near the camera and the glint stays right at a distance. The
 ripples finer than the smallest tile (the rest of Cox & Munk's slopes) are drawn as detail within a few metres of the
@@ -176,8 +190,9 @@ terrain's sea takes over, seamlessly, Earth's curvature included. It costs one d
 - Surf: near a shore, a train of waves runs straight at the land with its crests along the coast, shortening and
   steepening over the shallows (shoaling), leaning forward, then breaking with foam on the crests at 0.78 of the depth
   and shrinking with it to the beach. `surfHeightMeters` sets its height off the coast (default `SURF_HEIGHT_SHARE`, 0.6,
-  of the wind sea's significant wave height; 0 turns it off) and `surfPeriodSeconds` its period (default the wind sea's
-  peak period, `peakPeriodSeconds`, from 4 to 16 s). It shows where the water is shallower than half its wavelength
+  of the wind sea's significant wave height, combined with the `swell`'s height; 0 turns it off) and
+  `surfPeriodSeconds` its period (default the swell's when it is the taller, else the wind sea's peak period,
+  `peakPeriodSeconds`, from 4 to 16 s). It shows where the water is shallower than half its wavelength
   (within a few kilometres of a shore without depth data), on the mesh only, and probes and buoyancy ride it. It costs
   two texture reads a vertex and a few instructions a pixel.
 
@@ -205,7 +220,7 @@ often as the level says, so low costs about an eighth of high there.
 
 `adaptiveQuality` (default true, read once) lowers high to low while the wave mesh is drawn (on WebGL2, while the CPU
 simulates the waves and the camera is as close as the mesh needs) and frames average slower
-than `WATER_SLOW_FRAME_SECONDS` (30 a second) for `WATER_SLOW_SECONDS` (5 s, after 10 s to settle), and logs it. It
+than `WATER_SLOW_FRAME_SECONDS` (50 a second) for `WATER_SLOW_SECONDS` (5 s, after 10 s to settle), and logs it. It
 never raises the level again and never drops to minimal, which would take the mesh's waves away. `water.quality` says
 the level drawn now; `water.setQuality(level)` changes it yourself, for a quality picker: everything at once (the
 simulation, the mesh and its resolution, the close-up detail, with no new shaders), and the level picked stays, as it

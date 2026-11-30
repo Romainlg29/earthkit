@@ -125,6 +125,7 @@ const atmosphereCache = !params.has('nocache')
 // `?atmosphereBudget=<milliseconds>` (or Infinity) sets the GPU time per frame spent generating them.
 const atmosphereBudget = params.has('atmosphereBudget') ? Number(params.get('atmosphereBudget')) : undefined
 const showStatistics = params.get('stats') !== '0'
+// `?timestamps` records GPU timestamps without the overlay, for tests/atmosphere-cost.mjs.
 // `?markers` adds markers and popups (on the fixture terrain's highest hill with `?fixtures`).
 const showMarkers = params.has('markers')
 // `?cooperative` turns on cooperative gestures: Ctrl + wheel and two fingers move the map, for a map in a scrolling page.
@@ -200,6 +201,8 @@ declare global {
     setView?: (view: ViewMode) => void
     setExaggeration?: (exaggeration: number) => void
     camera?: import('three').Camera
+    /** The canvas renderer, for scripts that resolve GPU timestamps themselves (`?timestamps`). */
+    renderer?: import('three/webgpu').WebGPURenderer
     mapStyleSource?: MapStyleSourceImpl | null
     videoSource?: import('@earthkit/globe').VideoSource | null
     markers?: Record<string, MarkerImpl | null>
@@ -213,13 +216,15 @@ declare global {
 
 function InitialView() {
   const camera = useThree(state => state.camera)
+  const renderer = useThree(state => state.renderer) as unknown as import('three/webgpu').WebGPURenderer
   const earth = useEarth()
   useLayoutEffect(() => {
+    window.renderer = renderer
     // `?terrain=style` without `?camera`: the style's root view places the camera.
     if (rootStyle === undefined || params.has('camera')) setCameraView(camera, readCameraView())
     window.earth = earth // agents and tests read earth.inspect()
     window.camera = camera
-  }, [camera, earth])
+  }, [camera, earth, renderer])
   return null
 }
 
@@ -364,7 +369,7 @@ export function MapDemo() {
   window.setExaggeration = setExaggeration
   return (
     <>
-      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: forceWebGL, trackTimestamp: showStatistics }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: forceWebGL, trackTimestamp: showStatistics || params.has('timestamps') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth date={date} view={view} plugins={plugins}>
           <InitialView />
           {showStatistics ? <PerformanceStats /> : null}

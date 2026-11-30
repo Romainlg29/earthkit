@@ -1,7 +1,7 @@
 import { DataArrayTexture, DataUtils, HalfFloatType, LinearFilter, RepeatWrapping, RGFormat } from 'three'
 
 import { createFourierPlan, inverseTransform2D, type FourierPlan } from './fft.js'
-import { angularFrequency, seaStateConstants, wavenumberSpectrum, type SeaStateOptions } from './spectrum.js'
+import { angularFrequency, seaStateConstants, swellWavenumberSpectrum, windWavenumberSpectrum, type SeaStateOptions } from './spectrum.js'
 
 /**
  * Side of each cascade's tile, metres: ratios near 7 so their repeats do not line up. The longest holds a storm's
@@ -16,6 +16,8 @@ export const WAVE_GRID_SIZE = 64
  * so the waves stay sharp however long the page runs.
  */
 export const WAVE_REPEAT_PERIOD_SECONDS = 3600
+/** The most a swell's share is scaled up to its height, when the grid's cells catch little of its narrow peak. */
+const MAXIMUM_SWELL_SCALE = 4
 
 /** One cascade: a periodic tile of the sea's slopes, holding the wavelengths between its two wavenumbers. */
 export interface WaveCascade {
@@ -186,15 +188,16 @@ export class WaveField {
     this.lastSeaState = { ...options }
     const constants = seaStateConstants(options)
     const size = this.gridSize
+    // The variance per cell, the wind's sea and the swell apart: a swell is narrow enough that the grid's few cells near
+    // its peak hold more or less of it by chance, so its share is scaled to the height asked for.
+    const windVariances = this.cascades.map(() => new Float64Array(size * size))
+    const swellVariances = this.cascades.map(() => new Float64Array(size * size))
+    const actives: number[][] = []
+    let swellSum = 0
     this.cascades.forEach((cascade, cascadeIndex) => {
       const step = (2 * Math.PI) / cascade.lengthMeters
       const cellArea = step * step
-      const amplitudes = this.amplitudes[cascadeIndex]!
-      const frequencies = this.frequencies[cascadeIndex]!
-      const gaussians = this.gaussians[cascadeIndex]!
       const active: number[] = []
-      let meanSquareSlope = 0
-      amplitudes.fill(0)
       for (let row = 0; row < size; row++) {
         const ky = this.wavenumber(row, cascade.lengthMeters)
         for (let column = 0; column < size; column++) {
@@ -204,15 +207,35 @@ export class WaveField {
           // The band is symmetric in |k|: a cell and its mirror are in or out together.
           if (!(wavenumber >= cascade.minimumWavenumber && wavenumber < cascade.maximumWavenumber && wavenumber > 0)) continue
           active.push(index)
-          const variance = wavenumberSpectrum(kx, ky, options, constants) * cellArea
-          // h0 = (ξ1 + iξ2) √(S Δk² / 4), so E|h0|² = S Δk² / 2: h(k) and h(-k) then hold S(k) Δk² between them, once.
-          const scale = Math.sqrt(variance / 4)
-          amplitudes[index * 2] = gaussians[index * 2]! * scale
-          amplitudes[index * 2 + 1] = gaussians[index * 2 + 1]! * scale
-          const cycles = Math.max(1, Math.round((angularFrequency(wavenumber, constants.surfaceTensionOverDensity) * WAVE_REPEAT_PERIOD_SECONDS) / (2 * Math.PI)))
-          frequencies[index] = (2 * Math.PI * cycles) / WAVE_REPEAT_PERIOD_SECONDS
-          meanSquareSlope += wavenumber * wavenumber * variance
+          windVariances[cascadeIndex]![index] = windWavenumberSpectrum(kx, ky, options, constants) * cellArea
+          const swell = swellWavenumberSpectrum(kx, ky, options, constants) * cellArea
+          swellVariances[cascadeIndex]![index] = swell
+          swellSum += swell
         }
+      }
+      actives.push(active)
+    })
+    const swellHeight = options.swell?.heightMeters ?? 0
+    const swellScale = swellSum > 0 ? Math.min((swellHeight / 4) ** 2 / swellSum, MAXIMUM_SWELL_SCALE) : 0
+    this.cascades.forEach((cascade, cascadeIndex) => {
+      const amplitudes = this.amplitudes[cascadeIndex]!
+      const frequencies = this.frequencies[cascadeIndex]!
+      const gaussians = this.gaussians[cascadeIndex]!
+      const active = actives[cascadeIndex]!
+      let meanSquareSlope = 0
+      amplitudes.fill(0)
+      for (const index of active) {
+        const kx = this.wavenumber(index % size, cascade.lengthMeters)
+        const ky = this.wavenumber((index / size) | 0, cascade.lengthMeters)
+        const wavenumber = Math.hypot(kx, ky)
+        const variance = windVariances[cascadeIndex]![index]! + swellVariances[cascadeIndex]![index]! * swellScale
+        // h0 = (ξ1 + iξ2) √(S Δk² / 4), so E|h0|² = S Δk² / 2: h(k) and h(-k) then hold S(k) Δk² between them, once.
+        const scale = Math.sqrt(variance / 4)
+        amplitudes[index * 2] = gaussians[index * 2]! * scale
+        amplitudes[index * 2 + 1] = gaussians[index * 2 + 1]! * scale
+        const cycles = Math.max(1, Math.round((angularFrequency(wavenumber, constants.surfaceTensionOverDensity) * WAVE_REPEAT_PERIOD_SECONDS) / (2 * Math.PI)))
+        frequencies[index] = (2 * Math.PI * cycles) / WAVE_REPEAT_PERIOD_SECONDS
+        meanSquareSlope += wavenumber * wavenumber * variance
       }
       this.activeCells[cascadeIndex] = Uint32Array.from(active)
       const rows = new Uint8Array(size)

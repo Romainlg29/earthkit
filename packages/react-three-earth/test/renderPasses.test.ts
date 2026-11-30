@@ -168,6 +168,34 @@ describe('EarthRenderPipeline', () => {
     expect(pipeline.inspect().map(entry => `${entry.stage}:${entry.name}`)).toEqual(['scene:outline', 'radiance:radiance-early', 'radiance:radiance-late', 'display:vignette'])
   })
 
+  it('dithers after the output transform and before the display passes, only while an atmosphere is composited', () => {
+    const earth = new Earth()
+    const color = vec4(0.5) as unknown as Node
+    const depth = float(0) as unknown as Node
+    const { atmosphere, output: hazed } = fakeAtmosphere()
+
+    const dithered = new EarthRenderPipeline(earth, { atmosphere, antialiasing: 'none' }).buildOutput({ color, depth, camera })
+    expect(dithered.outputNode).not.toBe(hazed)
+    expect(dithered.outputColorTransform).toBe(false)
+
+    const plain = new EarthRenderPipeline(earth, { atmosphere, antialiasing: 'none', dithering: false }).buildOutput({ color, depth, camera })
+    expect(plain.outputNode).toBe(hazed)
+    expect(plain.outputColorTransform).toBe(true)
+
+    expect(new EarthRenderPipeline(earth, { antialiasing: 'none' }).buildOutput({ color, depth, camera }).outputNode).toBe(color)
+
+    const log: Array<{ name: string; input: Node }> = []
+    earth.renderPasses.register(recordingPass('vignette', 'display', log))
+    const withDisplayPass = new EarthRenderPipeline(earth, { atmosphere, antialiasing: 'none' })
+    withDisplayPass.buildOutput({ color, depth, camera })
+    const withoutDithering = new EarthRenderPipeline(earth, { atmosphere, antialiasing: 'none', dithering: false })
+    withoutDithering.buildOutput({ color, depth, camera })
+    // The display pass reads the dithered colour, not the output transform itself.
+    expect(log).toHaveLength(2)
+    expect((log[1]!.input as Node & { isRenderOutputNode?: boolean }).isRenderOutputNode).toBe(true)
+    expect((log[0]!.input as Node & { isRenderOutputNode?: boolean }).isRenderOutputNode).toBeUndefined()
+  })
+
   it('runs the built-in FXAA last in display, only while an atmosphere is composited', () => {
     const earth = new Earth()
     earth.renderPasses.register({ name: 'grade', stage: 'display', order: Number.MAX_SAFE_INTEGER, build: ({ color }) => color })

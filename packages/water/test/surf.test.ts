@@ -73,6 +73,26 @@ describe('surf', () => {
     expect(() => resolveState({ surfPeriodSeconds: 1 })).toThrow(/surfPeriodSeconds must be between 2 and 30/)
   })
 
+  it('takes the swell into the sea state and the surf, at the swell period when the swell is taller', () => {
+    const breeze = resolveState({ preset: 'breeze' })
+    const swell = resolveState({ preset: 'breeze', swell: { heightMeters: 2, periodSeconds: 14 } })
+    expect(swell.swell).toEqual({ heightMeters: 2, periodSeconds: 14, directionDegrees: 270 })
+    expect(swell.significantWaveHeightMeters).toBeCloseTo(Math.hypot(breeze.significantWaveHeightMeters, 2), 6)
+    expect(swell.surfHeightMeters).toBeCloseTo(Math.hypot(breeze.surfHeightMeters, 2), 6)
+    expect(swell.surfPeriodSeconds).toBe(14)
+    // A low swell under a fresh wind: the wind's period still sets the surf.
+    const low = resolveState({ preset: 'storm', swell: { heightMeters: 0.3 } })
+    expect(low.surfPeriodSeconds).toBe(resolveState({ preset: 'storm' }).surfPeriodSeconds)
+    expect(low.swell?.periodSeconds).toBe(12)
+    // The presets: a calm sea heaves on a swell; none for the default; null or a zero height removes it.
+    expect(resolveState({ preset: 'calm' }).swell?.heightMeters).toBeGreaterThan(0)
+    expect(breeze.swell).toBeNull()
+    expect(resolveState({ preset: 'calm', swell: null }).swell).toBeNull()
+    expect(resolveState({ swell: { heightMeters: 0 } }).swell).toBeNull()
+    expect(() => resolveState({ swell: { heightMeters: 20 } })).toThrow(/swell.heightMeters must be between 0 and 15/)
+    expect(() => resolveState({ swell: { heightMeters: 1, periodSeconds: 25 } })).toThrow(/swell.periodSeconds must be between 4 and 20/)
+  })
+
   it('hands the surf zone to the mesh shading, and patterns its foam only with detail', () => {
     let ground: WaveMeshGround | undefined
     new WaveMesh(new WaveSurface(), (_waves, given) => {
