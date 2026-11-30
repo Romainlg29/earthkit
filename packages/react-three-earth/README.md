@@ -9,7 +9,7 @@ JSON.
 > The 2D map view, vector map styles and on-device numbers are in progress. See
 > [SPIKE.md](https://github.com/Romainlg29/earthkit/blob/master/docs/spike/SPIKE.md) for what was measured.
 
-![Mount Fuji with atmosphere](https://raw.githubusercontent.com/Romainlg29/react-three-earth/master/docs/spike/map-atmosphere-on.png)
+![Mount Fuji with atmosphere](https://raw.githubusercontent.com/Romainlg29/earthkit/master/docs/spike/map-atmosphere-on.png)
 
 ## Features
 
