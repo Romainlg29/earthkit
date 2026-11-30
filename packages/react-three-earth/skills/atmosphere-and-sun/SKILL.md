@@ -83,6 +83,10 @@ unmount). Luminance is scaled so sunlight at the top of the atmosphere is about 
 daylight, raise it towards 20 to 40 at dusk. Vanilla: set `renderer.toneMapping = AgXToneMapping` and
 `renderer.toneMappingExposure` yourself.
 
+The pipeline dithers its output by default (half an 8-bit step of noise after tone mapping) so that dusk and deep blue
+skies do not band. Turn it off with `<Atmosphere dithering={false} />` or `new EarthRenderPipeline(earth, { atmosphere,
+dithering: false })`, for example for pixel-exact screenshot comparisons.
+
 ### Change the air (haze, other planets)
 
 ```tsx
