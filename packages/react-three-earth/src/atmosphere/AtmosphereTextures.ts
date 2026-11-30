@@ -480,7 +480,8 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
         const density = Fn(() => {
           const coordinates = scatteringCoordinates()
           const groundIrradiance = transient.deltaIrradiance.texture
-          const samples = model.parameters.scatteringDensityAngularSamples
+          const { scatteringDensityAngularSamples, higherOrderScatteringDensityAngularSamples } = model.parameters
+          const samples = key === 2 ? scatteringDensityAngularSamples : higherOrderScatteringDensityAngularSamples
           return vec4(computeScatteringDensity(model, transmittance, previous, groundIrradiance, coordinates, key, samples), 1)
         })()
         material = createMaterial(density)
@@ -502,9 +503,11 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
       return material
     }
 
-    const densityCost = PASS_COST.scatteringDensity * (model.parameters.scatteringDensityAngularSamples / 8) ** 2
+    const densityCost = (samples: number): number => PASS_COST.scatteringDensity * (samples / 8) ** 2
+    const { scatteringDensityAngularSamples, higherOrderScatteringDensityAngularSamples } = model.parameters
     for (let order = 2; order <= model.parameters.scatteringOrders; order++) {
-      pass(transient.deltaScatteringDensity, densityMaterial(order), densityCost)
+      const samples = order === 2 ? scatteringDensityAngularSamples : higherOrderScatteringDensityAngularSamples
+      pass(transient.deltaScatteringDensity, densityMaterial(order), densityCost(samples))
       pass(transient.deltaIrradiance, indirectIrradianceMaterial(order - 1), PASS_COST.indirectIrradiance)
       pass(transient.irradianceSum, sumIrradiance, PASS_COST.copy)
       pass(this.irradianceTarget, copyIrradiance, PASS_COST.copy)

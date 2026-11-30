@@ -151,6 +151,14 @@ export class AtmosphereParameters {
   scatteringDensityAngularSamples = 8
 
   /**
+   * The same for orders 3 and up, whose light (scattered twice already) is smoother still: fewer directions there speed
+   * up the first generation when its time matters more than the last fraction of a percent. Measured against 8 (on
+   * SwiftShader, generation alone): 6 is 13% faster with the scattering 0.4% off on average (2.5% at most); 4 is 18% faster,
+   * 1.1% off (6.9% at most). Default: 8, the same textures as `scatteringDensityAngularSamples`.
+   */
+  higherOrderScatteringDensityAngularSamples = 8
+
+  /**
    * Lookup texture sizes. The defaults are Bruneton's. The 3D scattering texture is 256 × 128 × 32
    * texels: 8 MB in half floats (used on most phones) or 16 MB in 32-bit floats. Generation needs three
    * more textures of that size for a moment (+24 MB or +48 MB at peak), freed when it finishes.

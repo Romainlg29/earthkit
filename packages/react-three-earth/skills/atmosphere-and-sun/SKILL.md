@@ -161,6 +161,10 @@ Fields are SI and documented in `AtmosphereParameters` (`rayleighScatteringPerMe
 `parameters` is read once at mount, because the lookup textures are generated from it. To change it,
 remount with a React `key`.
 
+For a faster first generation (the cache makes later loads fast anyway), sample fewer directions for the third and
+higher scattering orders: `AtmosphereParameters.create({ higherOrderScatteringDensityAngularSamples: 6 })` is about 13%
+faster with the sky's light 0.4% off on average; 4 is about 18% faster and 1.1% off. The default, 8, changes nothing.
+
 ### Wait for the atmosphere
 
 ```ts
