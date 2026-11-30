@@ -1,6 +1,8 @@
 import type { Draw, ElementMode, GizmoSpace, GizmoTool } from '@earthkit/draw'
 import { useDrawState } from '@earthkit/draw/react'
 
+import { ActionButton, ActionButtons, SegmentedControl } from './controls'
+
 const TOOLS: ReadonlyArray<{ tool: GizmoTool; label: string }> = [
   { tool: 'all', label: 'All' },
   { tool: 'move', label: 'Move' },
@@ -31,37 +33,21 @@ export function DrawGizmoToolbar({ draw }: { draw: Draw }) {
   const canExtrude = useDrawState(draw, state => state.canExtrude)
   if (editing) {
     return (
-      <div className="example-buttons" role="group" aria-label="Edit mode">
-        {ELEMENTS.map(({ element, label }) => (
-          <button key={element} type="button" aria-pressed={elementMode === element} onClick={() => draw.setElementMode(element)}>
-            {label}
-          </button>
-        ))}
-        <button type="button" onClick={() => draw.selectAllElements()}>
-          Select all
-        </button>
-        <button type="button" disabled={!canExtrude} onClick={() => draw.extrude()}>
-          Extrude
-        </button>
-      </div>
+      <>
+        <SegmentedControl label="Pick" value={elementMode} options={ELEMENTS.map(({ element, label }) => ({ value: element, label }))} onValueChange={element => draw.setElementMode(element)} />
+        <ActionButtons label="Edit mode">
+          <ActionButton onClick={() => draw.selectAllElements()}>Select all</ActionButton>
+          <ActionButton disabled={!canExtrude} onClick={() => draw.extrude()}>
+            Extrude
+          </ActionButton>
+        </ActionButtons>
+      </>
     )
   }
   return (
     <>
-      <div className="example-buttons" role="group" aria-label="Gizmo tool">
-        {TOOLS.map(({ tool, label }) => (
-          <button key={tool} type="button" aria-pressed={gizmoTool === tool} onClick={() => draw.setGizmoTool(tool)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="example-buttons" role="group" aria-label="Gizmo axes">
-        {SPACES.map(({ space, label }) => (
-          <button key={space} type="button" aria-pressed={gizmoSpace === space} onClick={() => draw.setGizmoSpace(space)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl label="Gizmo tool" value={gizmoTool} options={TOOLS.map(({ tool, label }) => ({ value: tool, label }))} onValueChange={tool => draw.setGizmoTool(tool)} />
+      <SegmentedControl label="Gizmo axes" value={gizmoSpace} options={SPACES.map(({ space, label }) => ({ value: space, label }))} onValueChange={space => draw.setGizmoSpace(space)} />
     </>
   )
 }

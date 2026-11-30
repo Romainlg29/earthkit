@@ -4,6 +4,7 @@ import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource, RasterTileSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
+import { SegmentedControl, SelectControl, SwitchControl } from './controls'
 import { rasterAttribution, rasterTilesUrl, useFixtures, vectorSchema } from './data'
 import { ExampleShell } from './ExampleShell'
 import { flyToPlace, placesFor, type Place } from './places'
@@ -102,32 +103,35 @@ export function CompareExample() {
       overlay={<CompareHandle compare={compare} />}
       panel={
         <>
-          <div className="example-buttons">
-            {PLACES.map(entry => (
-              <button key={entry.name} type="button" aria-pressed={entry === place} onClick={() => (setPlace(entry), flyToPlace(earth, entry))}>
-                {entry.name}
-              </button>
-            ))}
-          </div>
-          <div className="example-buttons">
-            <button type="button" aria-pressed={pair === 'map-satellite'} onClick={() => setPair('map-satellite')}>
-              Map and satellite
-            </button>
-            <button type="button" aria-pressed={pair === 'years'} onClick={() => setPair('years')} disabled={useFixtures}>
-              2016 and 2020
-            </button>
-          </div>
-          <div className="example-buttons">
-            <button type="button" aria-pressed={orientation === 'vertical'} onClick={() => setOrientation('vertical')}>
-              Side by side
-            </button>
-            <button type="button" aria-pressed={orientation === 'horizontal'} onClick={() => setOrientation('horizontal')}>
-              Top and bottom
-            </button>
-            <button type="button" aria-pressed={followPointer} onClick={() => (compare.followPointer = !followPointer)}>
-              Follow the pointer
-            </button>
-          </div>
+          <SelectControl
+            label="Place"
+            value={place.name}
+            options={PLACES.map(entry => ({ value: entry.name, label: entry.name }))}
+            onValueChange={name => {
+              const entry = PLACES.find(candidate => candidate.name === name)!
+              setPlace(entry)
+              flyToPlace(earth, entry)
+            }}
+          />
+          <SegmentedControl
+            label="Compare"
+            value={pair}
+            options={[
+              { value: 'map-satellite', label: 'Map and satellite' },
+              { value: 'years', label: '2016 and 2020', disabled: useFixtures },
+            ]}
+            onValueChange={setPair}
+          />
+          <SegmentedControl
+            label="Split"
+            value={orientation}
+            options={[
+              { value: 'vertical', label: 'Side by side' },
+              { value: 'horizontal', label: 'Top and bottom' },
+            ]}
+            onValueChange={setOrientation}
+          />
+          <SwitchControl label="Follow the pointer" checked={followPointer} onCheckedChange={checked => (compare.followPointer = checked)} />
         </>
       }
     >
