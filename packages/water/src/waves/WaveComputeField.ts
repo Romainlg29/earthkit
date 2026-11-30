@@ -1,8 +1,9 @@
-import { HalfFloatType, LinearFilter, RepeatWrapping, Vector2 } from 'three'
+import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Vector2 } from 'three'
 import { cos, float, floor, fract, Fn, instancedArray, instanceIndex, int, ivec2, max, sin, smoothstep, storageTexture, uniform, vec2, vec4, workgroupArray, workgroupBarrier } from 'three/tsl'
 import { StorageArrayTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
 
 import { createFourierPlan } from './fft.js'
+import { waveMipLevelCount, waveMipLevelSize } from './slopeFiltering.js'
 import {
   foamDiffusionWeight,
   foamResampledDiffusionWeight,
@@ -20,9 +21,9 @@ import { WAVE_REPEAT_PERIOD_SECONDS, type WaveField } from './WaveField.js'
 
 /**
  * The wave field's per-frame work moved to the GPU (WebGPU compute): the spectrum advanced in time and four real fields
- * transformed by inverse FFTs, for every cascade at once, in 2 dispatches. Besides the slopes it transforms what the CPU
- * path cannot afford: the derivatives of the waves' horizontal displacement (Tessendorf's choppy waves), whose Jacobian
- * shows where the sea folds over and breaks, and the height. The spectrum itself still comes from `WaveField`.
+ * transformed by inverse FFTs, for every cascade at once, in 2 dispatches (then one small one per mip level). Besides
+ * the slopes it transforms what the CPU path cannot afford: the derivatives of the waves' horizontal displacement
+ * (Tessendorf's choppy waves), whose Jacobian shows where the sea folds over and breaks, and the height. The spectrum itself still comes from `WaveField`.
  *
  * The transform is the CPU's (`fft.ts`), radix 2 with the bit reversal folded into the first stage's reads, its stages
  * taken two at a time (`createFourierStages`). Each direction is one dispatch whose workgroups transform a line each in
@@ -34,9 +35,17 @@ import { WAVE_REPEAT_PERIOD_SECONDS, type WaveField } from './WaveField.js'
  * breaks now. The texture coordinates already follow the water's orbits (fragments sample where a point lay before the
  * choppy displacement moved it), so the drift is all that moves it across the grid. The previous frame's foam is the
  * other half of a ping-pong buffer, as gathering neighbours from the half being written would race.
+ *
+ * The surface and foam textures carry mip chains, built after the transform by one small dispatch a level (each texel
+ * the mean of the 2 × 2 above it, every cascade at once), with the square of the slopes in the foam texture's w: a
+ * fragment far away reads the slopes' mean and their mean square at the level of its footprint, and the difference is
+ * the slope variance inside the pixel (LEAN mapping, `slopeFiltering.ts`).
  */
 export class WaveComputeField {
-  /** Per cascade (one layer each): slopes east and north, then ∂Dx/∂x and ∂Dy/∂y of the displacement per unit choppiness. */
+  /**
+   * Per cascade (one layer each): slopes east and north, then ∂Dx/∂x and ∂Dy/∂y of the displacement per unit
+   * choppiness. Mipmapped, each level the mean of the one above.
+   */
   readonly surfaceTexture: StorageArrayTexture
   /**
    * Per cascade: ∂Dx/∂y (= ∂Dy/∂x) of the displacement per unit choppiness, the height in metres, then the displacement D
@@ -46,7 +55,9 @@ export class WaveComputeField {
   /**
    * Per cascade: the foam the cascade's breaking crests left, 0 to 1, in x; ∂Dx/∂y again in y, so a fragment reads
    * what it needs of a cascade from two textures (this and `surfaceTexture`), the vertices theirs from `foldTexture`;
-   * and the bubble cloud under the surface, 0 to 1, in z. Crests add to the foam as they fold, and it fades over
+   * the bubble cloud under the surface, 0 to 1, in z; and the square of the cascade's slope, sx² + sy², in w, whose
+   * mean over a level's texel less the square of the mean slope there is the slope variance inside it. Mipmapped as
+   * `surfaceTexture` is. Crests add to the foam as they fold, and it fades over
    * `WAVE_FOAM_LIFETIME_SECONDS` where they have passed, so it trails behind the waves that broke, drifting downwind
    * (`foamDriftMetersPerSecond`) and spreading (`WAVE_FOAM_SPREAD_SHARE`). The bubbles do likewise, over
    * `WAVE_BUBBLE_LIFETIME_SECONDS` and `WAVE_BUBBLE_SPREAD_SHARE`.
@@ -101,9 +112,9 @@ export class WaveComputeField {
     const layers = field.cascades.length
     const cells = size * size
     const count = cells * layers
-    this.surfaceTexture = createStorageTexture(size, layers)
-    this.foldTexture = createStorageTexture(size, layers)
-    this.foamTexture = createStorageTexture(size, layers)
+    this.surfaceTexture = createStorageTexture(size, layers, true)
+    this.foldTexture = createStorageTexture(size, layers, false)
+    this.foamTexture = createStorageTexture(size, layers, true)
     this.cascadeSpreads = instancedArray(layers, 'float')
     this.cascadeTexelsPerMeter = instancedArray(Float32Array.from(field.cascades, cascade => size / cascade.lengthMeters), 'float')
     this.cascadeDiffusionWeights = instancedArray(layers, 'vec4')
@@ -208,7 +219,7 @@ export class WaveComputeField {
       const foam = max(carried.x.mul(this.foamKept), breaking)
       const bubbles = max(carried.y.mul(this.bubblesKept), breaking)
       this.foam.element(int(count).sub(this.foamReadOffset).add(index)).assign(vec2(foam, bubbles))
-      storageTexture(this.foamTexture, texel, vec4(foam, folded.x, bubbles, 1)).depth(cascade).toStack()
+      storageTexture(this.foamTexture, texel, vec4(foam, folded.x, bubbles, value.x.mul(value.x).add(value.y.mul(value.y)))).depth(cascade).toStack()
     }
 
     const multiply = (twiddle: Node<'vec2'>, value: Node<'vec2'>): Node<'vec2'> =>
@@ -291,7 +302,40 @@ export class WaveComputeField {
         })
       })().compute(count / 4, [quarter])
 
-    this.kernels = [transform(true), transform(false)]
+    // The mip chains of the surface and foam textures, one dispatch a level: each invocation averages the 2 × 2 texels
+    // above its own, of both textures, in every cascade. The level above is bound read-only on its own, so a dispatch
+    // reads one level and writes the next.
+    const downsample = (level: number): ComputeNode => {
+      const side = waveMipLevelSize(size, level)
+      const source = (texture: StorageArrayTexture) => {
+        const node = storageTexture(texture).setMipLevel(level - 1).toReadOnly()
+        // Its own binding: merged by the texture with the write below, it would bind that level, write-only.
+        ;(node as unknown as { mergeable: boolean }).mergeable = false
+        return node
+      }
+      const surfaceAbove = source(this.surfaceTexture)
+      const foamAbove = source(this.foamTexture)
+      return Fn(() => {
+        const index = instanceIndex.toInt()
+        const cascade = index.div(side * side).toVar()
+        const within = index.mod(side * side)
+        const column = within.mod(side).toVar()
+        const row = within.div(side).toVar()
+        const mean = (above: typeof surfaceAbove): Node<'vec4'> => {
+          let sum: Node = vec4(0)
+          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+            sum = (sum as Node<'vec4'>).add(above.load(ivec2(column.mul(2).add(dx), row.mul(2).add(dy))).depth(cascade))
+          }
+          return (sum as Node<'vec4'>).mul(0.25) as unknown as Node<'vec4'>
+        }
+        const texel = ivec2(column, row)
+        storageTexture(this.surfaceTexture, texel, mean(surfaceAbove)).depth(cascade).setMipLevel(level).toStack()
+        storageTexture(this.foamTexture, texel, mean(foamAbove)).depth(cascade).setMipLevel(level).toStack()
+      })().compute(side * side * layers, [Math.min(64, side * side)])
+    }
+    const mipKernels = Array.from({ length: waveMipLevelCount(size) - 1 }, (_, index) => downsample(index + 1))
+
+    this.kernels = [transform(true), transform(false), ...mipKernels]
     this.buffers = [this.spectrum, this.waves, surface, fold, twiddleTable, this.cascadeSpreads, this.cascadeTexelsPerMeter, this.cascadeDiffusionWeights, this.foam]
   }
 
@@ -374,14 +418,16 @@ const nodeArithmetic: FoamArithmetic<Node<'float'>> = {
   multiply: (value, other) => value.mul(other) as unknown as Node<'float'>,
 }
 
-function createStorageTexture(size: number, layers: number): StorageArrayTexture {
+/** A half-float RGBA array texture of `layers` cascades, repeating; with its whole mip chain (which the field builds itself) when `mipmapped`. */
+function createStorageTexture(size: number, layers: number, mipmapped: boolean): StorageArrayTexture {
   const texture = new StorageArrayTexture(size, size, layers)
   texture.type = HalfFloatType
   texture.wrapS = RepeatWrapping
   texture.wrapT = RepeatWrapping
-  texture.minFilter = LinearFilter
+  texture.minFilter = mipmapped ? LinearMipmapLinearFilter : LinearFilter
   texture.magFilter = LinearFilter
-  texture.generateMipmaps = false
+  // The levels are allocated, never generated by the renderer: `mipmapsAutoUpdate` stays false.
+  texture.generateMipmaps = mipmapped
   return texture
 }
 

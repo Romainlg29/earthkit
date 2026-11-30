@@ -1,4 +1,4 @@
-import { DataUtils, Matrix4, PerspectiveCamera, Group, type Texture } from 'three'
+import { DataUtils, Matrix4, PerspectiveCamera, Group, LinearFilter, LinearMipmapLinearFilter, type Texture } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 
@@ -520,13 +520,18 @@ describe('WaveComputeField', () => {
     // One submit a frame: all the dispatches at once.
     expect(dispatched).toHaveLength(1)
     expect(samplers.surfaceSampler.value).toBe(compute.surfaceTexture)
-    // Shaders built before the swap keep the placeholder's sampling: it must match the GPU textures'.
+    // Shaders built before the swap keep the placeholder's sampling: it must match the GPU textures'. The sampler
+    // follows the texture swapped in, so only the minification differs: the GPU's surface and foam are mipmapped.
     for (const [before, after] of [
       [surface.field.texture, compute.surfaceTexture],
       [cpuFold, compute.foldTexture],
+      [cpuFold, compute.foamTexture],
     ] as const) {
-      expect([before.wrapS, before.wrapT, before.minFilter, before.magFilter, before.type]).toEqual([after.wrapS, after.wrapT, after.minFilter, after.magFilter, after.type])
+      expect([before.wrapS, before.wrapT, before.magFilter, before.type]).toEqual([after.wrapS, after.wrapT, after.magFilter, after.type])
     }
+    expect([compute.surfaceTexture.minFilter, compute.foamTexture.minFilter, compute.foldTexture.minFilter]).toEqual([LinearMipmapLinearFilter, LinearMipmapLinearFilter, LinearFilter])
+    // The transforms, then one downsampling a level of the 256-texel chain.
+    expect(compute.computeNodes).toHaveLength(2 + 8)
     // The GPU simulates finer tiles: the fades follow its texels.
     const texelSizes = (surface as unknown as { texelSizes: { value: number }[] }).texelSizes
     expect(texelSizes[0]!.value).toBeCloseTo(WAVE_CASCADE_LENGTHS_METERS[0] / WAVE_COMPUTE_GRID_SIZE, 9)
