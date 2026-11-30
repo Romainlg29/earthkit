@@ -19,6 +19,7 @@ import {
   RGBAFormat,
   type Texture,
   type TextureDataType,
+  type Vector3,
 } from 'three'
 import { float, Fn, int, ivec2, ivec3, mrt, screenCoordinate, struct, texture3D, texture3DLoad, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { NodeMaterial, QuadMesh, type Node, type Renderer } from 'three/webgpu'
@@ -31,9 +32,11 @@ import {
   computeDirectIrradianceTexel,
   computeIndirectIrradiance,
   computeMultipleScattering,
+  computeMultipleScatteringTableTexel,
   computeScatteringDensity,
   computeSingleScattering,
   computeTransmittanceTexel,
+  MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS,
   type PreviousOrderTextures,
 } from './precompute.js'
 
@@ -120,6 +123,10 @@ const PASS_COST = {
   copy: 1,
   /** 51 samples, two transmittance lookups each. */
   singleScattering: 102,
+  /** 64 directions × 21 steps, two transmittance lookups each (a table of 32 × 32 texels). */
+  multipleScatteringTable: 2700,
+  /** The same, plus a filtered read of the multiple-scattering table (four loads without hardware filtering) each. */
+  singleScatteringWithTable: 200,
   /** 2 × 8 × 16 directions, a scattering lookup (two fetches) each, plus ground terms. */
   scatteringDensity: 600,
   /** 16 × 64 directions, one or two scattering lookups each. */
@@ -423,6 +430,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     }
     const singleTarget = transient.singleScattering
     const [singleRayleigh, singleMie] = singleTarget.textures as [Texture, Texture]
+    const approximated = model.parameters.multipleScattering === 'approximated'
 
     pass(this.transmittanceTarget, createMaterial(Fn(() => vec4(computeTransmittanceTexel(model, fragment2D), 1))()), PASS_COST.transmittance)
     pass(
@@ -433,16 +441,26 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     // Ground irradiance only holds indirect light: the sun's direct light is computed at runtime.
     pass(this.irradianceTarget, createMaterial(vec4(0)), PASS_COST.copy)
 
+    // Approximated multiple scattering: Hillaire's table first, read by the single-scattering pass.
+    const multipleScatteringTable = approximated ? transient.createMultipleScatteringTable(model.hardwareFiltering) : undefined
+    if (multipleScatteringTable !== undefined) {
+      pass(
+        multipleScatteringTable,
+        createMaterial(Fn(() => vec4(computeMultipleScatteringTableTexel(model, transmittance, fragment2D), 1))()),
+        PASS_COST.multipleScatteringTable,
+      )
+    }
+
     // Single Rayleigh and Mie scattering, integrated once and written to both textures of one target.
     // A multiple-render-target output must be the material's fragment node itself (anything else is
     // converted to one vec4), so the integration returns a struct, held in a variable, read twice.
     const singleCall = Fn(() => {
-      const { rayleigh, mie } = computeSingleScattering(model, transmittance, scatteringCoordinates())
+      const { rayleigh, mie } = computeSingleScattering(model, transmittance, scatteringCoordinates(), multipleScatteringTable?.texture)
       return SingleScatteringStruct(rayleigh, mie)
     })() as unknown as { toVar(name: string): { get(member: 'rayleigh' | 'mie'): Node<'vec3'> } }
     const single = singleCall.toVar('singleScattering')
     const singleScattering = mrt({ [singleRayleigh.name]: vec4(single.get('rayleigh'), 1), [singleMie.name]: vec4(single.get('mie'), 1) })
-    pass(singleTarget, createMaterial(singleScattering), PASS_COST.singleScattering)
+    pass(singleTarget, createMaterial(singleScattering), approximated ? PASS_COST.singleScatteringWithTable : PASS_COST.singleScattering)
     // The scattering texture packs them as (Rayleigh, Mie red): copied exactly, texel for texel.
     const combineSingle = Fn(() => vec4(texture3DLoad(singleRayleigh, texel3D, int(0)).rgb, texture3DLoad(singleMie, texel3D, int(0)).r))()
     pass(this.scatteringTarget, createMaterial(combineSingle), PASS_COST.copy)
@@ -501,6 +519,15 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
         indirectIrradianceMaterials.set(key, material)
       }
       return material
+    }
+
+    // With the approximation, the scattering texture already holds every order: the ground's sky light follows from it in
+    // one irradiance pass (`getScatteringOfOrder` of order 1 reads Rayleigh's texture, the higher orders included).
+    if (approximated) {
+      pass(transient.deltaIrradiance, indirectIrradianceMaterial(1), PASS_COST.indirectIrradiance)
+      pass(transient.irradianceSum, sumIrradiance, PASS_COST.copy)
+      pass(this.irradianceTarget, copyIrradiance, PASS_COST.copy)
+      return units
     }
 
     const densityCost = (samples: number): number => PASS_COST.scatteringDensity * (samples / 8) ** 2
@@ -676,7 +703,11 @@ class TransientTargets {
   readonly irradianceSum: RenderTarget
   /** Single Rayleigh and Mie scattering; later, multiple scattering of the previous order (Rayleigh's texture). */
   readonly singleScattering: RenderTarget3D
-  readonly deltaScatteringDensity: RenderTarget3D
+  protected readonly scatteringType: TextureDataType
+  protected readonly scatteringSize: Vector3
+  protected densityTarget: RenderTarget3D | null = null
+  /** Hillaire's multiple-scattering table, with `multipleScattering: 'approximated'`. */
+  protected multipleScatteringTable: RenderTarget | null = null
 
   constructor(model: AtmosphereModel, scatteringType: TextureDataType, hardwareFiltering: boolean) {
     const irradianceSize = model.parameters.textureSizesTexels.irradiance
@@ -684,10 +715,26 @@ class TransientTargets {
     this.deltaIrradiance = createPreciseTarget('atmosphereDeltaIrradiance', irradianceSize.x, irradianceSize.y, hardwareFiltering)
     this.irradianceSum = createPreciseTarget('atmosphereIrradianceSum', irradianceSize.x, irradianceSize.y, hardwareFiltering)
     this.singleScattering = createScatteringTarget(['atmosphereDeltaRayleigh', 'atmosphereDeltaMie'], x, y, z, scatteringType)
-    this.deltaScatteringDensity = createScatteringTarget(['atmosphereDeltaScatteringDensity'], x, y, z, scatteringType)
+    this.scatteringType = scatteringType
+    this.scatteringSize = model.parameters.getScatteringTextureSizeTexels()
+  }
+
+  /** The scattering density of one order, for the iterated orders only (allocated on first use). */
+  get deltaScatteringDensity(): RenderTarget3D {
+    const { x, y, z } = this.scatteringSize
+    this.densityTarget ??= createScatteringTarget(['atmosphereDeltaScatteringDensity'], x, y, z, this.scatteringType)
+    return this.densityTarget
+  }
+
+  createMultipleScatteringTable(hardwareFiltering: boolean): RenderTarget {
+    const size = MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS
+    this.multipleScatteringTable ??= createPreciseTarget('atmosphereMultipleScatteringTable', size, size, hardwareFiltering)
+    return this.multipleScatteringTable
   }
 
   dispose(): void {
-    for (const target of [this.deltaIrradiance, this.irradianceSum, this.singleScattering, this.deltaScatteringDensity]) target.dispose()
+    for (const target of [this.deltaIrradiance, this.irradianceSum, this.singleScattering]) target.dispose()
+    this.densityTarget?.dispose()
+    this.multipleScatteringTable?.dispose()
   }
 }

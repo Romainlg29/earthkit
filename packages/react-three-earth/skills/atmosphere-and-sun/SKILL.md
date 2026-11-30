@@ -192,6 +192,20 @@ higher scattering orders: `AtmosphereParameters.create({ higherOrderScatteringDe
 faster with the sky's light 0.4% off on average; 4 is about 18% faster and 1.1% off. Left unset (the default) it samples as many
 directions as `scatteringDensityAngularSamples`, as before.
 
+Much faster still: `AtmosphereParameters.create({ multipleScattering: 'approximated' })` replaces the iterated orders by
+Hillaire's (2020) multiple-scattering table, folded into the single-scattering pass. The first generation takes about a
+sixth of the time (21 s to 3.6 s on SwiftShader, 237 to 39 paced frames). The sky's luminance is +0.5% at noon and +0.7%
+at sunset on average (1.6% and 3.2% at the 95th percentile); in deep twilight (sun 5° below the horizon), the dim sky
+comes out about a fifth brighter. Use it when the first
+start matters (no cache yet, a phone), and keep the default `'iterated'` for the reference sky. `scatteringOrders` and
+the angular samples are then unused.
+
+```ts
+import { Atmosphere, AtmosphereParameters } from '@earthkit/globe'
+
+const atmosphere = new Atmosphere({ parameters: AtmosphereParameters.create({ multipleScattering: 'approximated' }) })
+```
+
 ### Fog in valleys and over the sea
 
 ```tsx
