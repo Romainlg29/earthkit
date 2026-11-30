@@ -701,19 +701,6 @@ export class Clouds implements EarthPlugin {
     If(slab.hits.and(leave.greaterThan(enter)).and(leave.greaterThan(0)), () => {
       const steps = clamp(ceil(thicknessPixels.div(3)), 3, maximumSteps).toConst()
       const stepKilometers = leave.sub(enter).div(steps).toConst()
-      // On a short chord, the weather read at both ends and mixed between (its finest octave is about 60 km); on a long
-      // one (towards the horizon, at the limb), read at every step.
-      const shortChord = leave.sub(enter).lessThan(MARCH_INTERPOLATED_WEATHER_KILOMETERS).toConst()
-      const coverageEnter = float(0).toVar()
-      const coverageLeave = float(0).toVar()
-      const weatherAt = (distanceKilometers: Node<'float'>): Node<'float'> => {
-        const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
-        return this.localCoverage(point, this.driftedPoint(point), distanceKilometers.mul(pixelPerKilometer))
-      }
-      If(shortChord, () => {
-        coverageEnter.assign(weatherAt(enter))
-        coverageLeave.assign(weatherAt(leave))
-      })
       const hitDistance = float(-1).toVar()
       const hitDensity = float(0).toVar()
       const previousGap = float(0).toVar()
@@ -732,16 +719,11 @@ export class Clouds implements EarthPlugin {
         const radius = point.length()
         const heightKilometers = radius.sub(radius.div(point.mul(this.inverseBaseRadii).length())).toConst()
         // The search reads only the clouds' coarse octaves (the fine ones, a fifth of their amplitude, are read once at the
-        // hit), under the weather read along the ray. Detail finer than a step would only alias between neighbouring
-        // pixels: it is left out (the clouds' edges widen instead), so long steps towards the horizon draw smooth, softer clouds.
+        // hit), under the weather read at the step. Detail finer than a step would only alias between neighbouring pixels: it
+        // is left out (the clouds' edges widen instead), so long steps towards the horizon draw smooth, softer clouds.
         const footprintKilometers = max(distanceKilometers.mul(pixelPerKilometer), stepKilometers.div(SMALLEST_OCTAVE_PIXELS))
-        const coverage = float(0).toVar()
-        If(shortChord, () => {
-          coverage.assign(mix(coverageEnter, coverageLeave, float(i).div(steps)))
-        }).Else(() => {
-          coverage.assign(weatherAt(distanceKilometers))
-        })
-        const density = this.cloudField(this.driftedPoint(point), coverage, footprintKilometers, MARCH_SEARCH_OCTAVES).toConst()
+        const drifted = this.driftedPoint(point)
+        const density = this.cloudField(drifted, this.localCoverage(point, drifted, footprintKilometers), footprintKilometers, MARCH_SEARCH_OCTAVES).toConst()
         // How far above the cloud's top the step is: inside it when not positive.
         const gap = heightKilometers.sub(density.mul(this.thicknessKilometers)).toConst()
         // At the ultra quality, in the fade band, only the pixels where the far layer has taken over from the volume see it.
@@ -1256,8 +1238,6 @@ function dualLobePhase(cosine: Node<'float'>, asymmetryScale: number): Node<'flo
  * cloud's outline at a slant. The fine octaves are read once, where the search ends.
  */
 const MARCH_SEARCH_OCTAVES = 3
-/** Chords through the layer shorter than this read the weather at their ends only, kilometres. */
-const MARCH_INTERPOLATED_WEATHER_KILOMETERS = 20
 /**
  * The density drawn where the search ends is at least this share of the coarse density found there: the fine octaves
  * may thin a cloud's edge, not open a hole the search has already closed (the clouds behind are not searched).
