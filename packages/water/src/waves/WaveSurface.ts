@@ -607,6 +607,45 @@ export class WaveSurface {
   }
 
   /**
+   * How the waves curve over a point of the seafloor: the Laplacian of their height (∂²h/∂x² + ∂²h/∂y², per metre),
+   * what focuses sunlight into caustics, where the surface sent the light that lands at `plane`. A ray through a surface
+   * of slope s lands `displacementPerSlopeMeters` × s along the plane from where it crossed it (the caustics' focusing
+   * times the depth), so the curvature is read back there, one step from the slope at `plane`: without that step, the
+   * bright foci, which gather light from wide stretches of the surface, would be drawn as wide as those stretches.
+   *
+   * It comes from the slopes of the shortest cascades, where curvature lives (it grows as the square of the
+   * wavenumber), differenced over `baselineMeters` (at least a texel), which smooths away the waves shorter than it;
+   * each cascade fades out where the baseline passes a sixteenth of its tile. The two shortest with `detail`, the
+   * shortest alone without: four reads a cascade, at an explicit level, so callable inside a branch.
+   */
+  sampleCurvature(plane: Node<'vec2'>, baselineMeters: Node<'float'>, displacementPerSlopeMeters: Node<'float'>): Node<'float'> {
+    const cascades = this.field.cascades
+    const curvatureOf = (index: number): Node<'float'> => {
+      const lengthMeters = cascades[index]!.lengthMeters
+      const step = max(baselineMeters, this.texelSizes[index]!)
+      const sample = (point: Node<'vec2'>): Node<'vec4'> => this.surfaceSampler.sample(point.div(lengthMeters)).depth(int(index)).level(float(0)) as unknown as Node<'vec4'>
+      const landing = sample(plane)
+      const source = plane.sub(landing.xy.mul(displacementPerSlopeMeters.mul(this.weight))) as unknown as Node<'vec2'>
+      const here = sample(source)
+      const east = sample(source.add(vec2(step, 0)) as unknown as Node<'vec2'>)
+      const north = sample(source.add(vec2(0, step)) as unknown as Node<'vec2'>)
+      const laplacian = east.x.sub(here.x).add(north.y.sub(here.y)).div(step)
+      const fade = float(1).sub(smoothstep(lengthMeters / 16, lengthMeters / 4, step))
+      return laplacian.mul(fade) as unknown as Node<'float'>
+    }
+    const last = cascades.length - 1
+    return Fn(() => {
+      const curvature = float(curvatureOf(last)).toVar()
+      if (last > 0) {
+        If(this.detailWeight.greaterThan(0.5).and(baselineMeters.lessThan(cascades[last - 1]!.lengthMeters / 4)), () => {
+          curvature.addAssign(curvatureOf(last - 1))
+        })
+      }
+      return curvature.mul(this.weight)
+    })() as unknown as Node<'float'>
+  }
+
+  /**
    * The plane's origin in ECEF metres (at sea level under its anchor), into `target`. Null before the plane is first
    * laid. With `planeDirectionToEarth`, it places a point of the plane in ECEF: origin + east·x + north·y + up·z.
    */

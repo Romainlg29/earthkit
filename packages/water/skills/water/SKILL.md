@@ -3,7 +3,7 @@ name: water
 description: >
   Use when an earthkit globe needs a sea, ocean, lakes or water that looks real or like a map: water coloured from its
   optics (chlorophyll, salinity), glossy from the wind with the sun's glint and sky reflection, whitecaps in a gale,
-  the seafloor through shallow water, a flat light-blue map sea, presets (map, calm, breeze, open-ocean, storm,
+  the seafloor through shallow water (refracted by the waves, with caustics), a flat light-blue map sea, presets (map, calm, breeze, open-ocean, storm,
   coastal), FFT waves from wind, fetch and temperature, changing the wind at runtime, the sea on the flat 2D map.
 metadata:
   purpose: 'Documents @earthkit/water: the Water plugin and <Water> component, its settings and presets, the optics behind the colour (computeWaterOptics, surfaceRoughness, whitecapCoverage), and how it composes with imagery, terrain styles and the atmosphere.'
@@ -21,6 +21,7 @@ sources:
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveComputeField.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/foam.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveMesh.ts'
+  - 'Romainlg29/react-three-earth:packages/water/src/waves/caustics.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveProbe.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveDepthCache.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveBathymetry.ts'
@@ -237,6 +238,24 @@ mesh (`waveMesh.mesh`, a reflection or a shadow pass) sees only what the main ca
   lasting sheen of foam between them (both broken into the whitecaps' bubbly patches), and water clouded with the
   sand the waves stir up (the `seafloorColor`, lightened). A fixed `color` keeps its colour there. A custom mesh
   shading gets the zone as `ground.surfZone` (0 to 1).
+- The seafloor through the shallows, close up: seen where the view ray, bent by the waves as it enters the water
+  (Snell, n = 1.34), meets it, in one step of depth × tan of the refracted angle (as Crest's and Unreal's single layer
+  water; at most 56° from straight down and 10 m along), so it wavers with the waves; and lit by caustics, the sunlight
+  each wave focuses (crests) or spreads (troughs) on its way down. The caustics come from the drawn waves' own
+  curvature (the Laplacian of the height, from the two shortest cascades' slopes; one at low quality), where the sun's
+  refracted ray to that point crossed the surface, as 1 / |Jacobian| of the refracted rays' map (`causticIntensity`, up
+  to `CAUSTIC_MAXIMUM_GAIN`, 4): they move and change with the waves. They blur with depth by `CAUSTIC_SPREAD_RADIANS`
+  (the sun's disc and the water's forward scattering: centimetre cells in the swash, decimetres a few metres down), fade
+  out from 10 to 20 m (`CAUSTIC_FADE_START_METERS`, `CAUSTIC_FADE_END_METERS`), in a sun shadow (`earth.sunShadows`, the
+  clouds') and with the sky's share of the light, which no wave focuses (none at night). `caustics` sets their strength:
+  1 (default) is physical, 0 turns them off, up to 4 exaggerates them. Wave mesh only (not on WebGL2 or at quality
+  minimal), wherever the seafloor shows (`depthFromElevation`, `bathymetry`, `seafloorFromShore`); nothing runs over
+  water too deep to show it. They cost 8 texture reads a pixel there (4 at low), a few under the pixels that see them.
+
+  ```tsx
+  <Water preset="calm" caustics={2} />
+  ```
+
 - The map is as sharp as its texels: 16 m from 25 m up, 1 m at the water. Where no tile is drawn (off screen), the mesh
   falls back to sea level.
 - The mesh shows no imagery (`imageryOpacity`): with it, the colour steps at the mesh's edge.
@@ -246,8 +265,8 @@ mesh (`waveMesh.mesh`, a reflection or a shadow pass) sees only what the main ca
 `quality` (read once, like `name`) sets what the sea costs. `'auto'` (the default) picks `'low'` on a touch screen (a
 coarse pointer) and `'high'` otherwise, then `'minimal'` if the first frame shows a software renderer (SwiftShader,
 llvmpipe, a fallback adapter: `isSoftwareRenderer`). Low simulates 128 texels a side instead of 256, stepping every
-other frame, lays 32 cells a ring instead of 48 (about 66 000 triangles instead of 146 000, same reach) and leaves out
-the close-up ripples, the glitter and the foam's cells. Minimal simulates 64 texels every third frame and draws no wave
+other frame, lays 32 cells a ring instead of 48 (about 66 000 triangles instead of 146 000, same reach), leaves out
+the close-up ripples, the glitter and the foam's cells, and takes the caustics from one cascade instead of two. Minimal simulates 64 texels every third frame and draws no wave
 mesh: the terrain's sea, tilted by the waves, with their foam (`WATER_QUALITY_LEVELS`). On WebGL2 (no GPU simulation, no
 mesh) the CPU simulates a quarter of the level's texels a side (64 at high, 32 below, `cpuGridSizeFor`) and steps as
 often as the level says, so low costs about an eighth of high there.
