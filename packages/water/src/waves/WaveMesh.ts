@@ -762,9 +762,10 @@ function boxInFrustum(minimumX: number, maximumX: number, minimumY: number, maxi
 export const WAVE_MESH_BLOCKS_PER_SIDE = 4
 /**
  * How far the waves and the surf can move a vertex, in significant wave heights (and surf heights): the highest crests
- * reach about 1.25 of it, sideways by the choppiness as much, the surf's about one.
+ * reach about 1.25 of it, sideways by the choppiness as much, the surf's about one, and a swell shoaling over the
+ * shallows grows by up to about 1.6 before it breaks.
  */
-const CULL_WAVE_HEIGHTS = 2
+const CULL_WAVE_HEIGHTS = 3.2
 /** Cells a block's bounds widen by, for the GPU snapping its ring in single precision a step apart from the CPU. */
 const CULL_ROUNDING_CELLS = 2
 /** The lowest water level on land, metres above sea level: the Dead Sea's, and falling. */
