@@ -224,12 +224,14 @@ export function TreesOnAModel({ earth }: { earth: Earth }) {
 ```
 
 - Each mesh places its own objects over its own area, on the highest of its triangles at each point: on roofs and on
-  the ground between them, never on walls or under an overhang. Meshes that overlap each other both place theirs, so
-  scatter on one mesh per area (a 3D Tiles renderer shows one level per place).
+  the ground between them, never on walls or under an overhang, when they are one geometry. Separate meshes that
+  overlap (a roof mesh over a ground mesh) each place theirs, so objects double up there: merge them, or scatter on
+  one mesh per area (a 3D Tiles renderer with replace refinement shows one level per place).
 - Slopes come from the mesh's normals (or its faces); elevation is measured above the ellipsoid, so `elevationMeters`
   works as on the terrain. The terrain's exaggeration does not apply.
 - A mesh that moves, or gets another geometry, is placed again: keep surfaces still. A `GeographicAnchor` holds a model
-  in place. A scaled mesh is fine: objects keep their size in metres.
+  in place. A scaled mesh is fine, even unevenly: objects stay upright and keep their size in metres. A mesh taken off
+  the surface (or hidden, or unloaded) drops its objects at once. Surface meshes out of view draw nothing.
 - `scatter.setSurface(object)` in vanilla, null to go back to the terrain. Both place everything again.
 
 ### Bundlers and workers
@@ -247,8 +249,8 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
 - A classic material (`MeshStandardMaterial`): rejected, use the node material of the same name from `three/webgpu`.
 - Two scatters with the same name: the second is refused by the earth. Name each.
 - Expecting objects on the flat map: they are hidden there (the terrain is laid flat in its shader, the objects are not yet).
-- A `surface` that holds the terrain or the whole scene: every mesh in it is scattered on, markers and models alike.
-  Pass the group of the meshes you mean.
+- A `surface` that holds the whole scene: every mesh in it is scattered on, markers and models alike (terrain tiles
+  are left out). Pass the group of the meshes you mean, and a second scatter without `surface` for the terrain.
 - Expecting `patchCoverage` to thin woods placed from a density map: the map replaces the patches; lower `density`, or
   the map's weights (`highValue`, `colors`).
 - A `colors` map read from a JPEG, or a tile server without CORS: nothing matches or nothing loads (a warning names the

@@ -79,9 +79,9 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
   const [west, south, east, north] = region
   const { seed, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, scale, alignToSurface, spacingMeters } = settings
   const grid = buildGrid(positions, index, m, west, east)
+  // Directions are worked out in the world (ECEF), where slopes and sizes are true however the mesh is scaled; each
+  // object's matrix is then taken into the mesh's frame by this inverse.
   const inverse = invertRotation(m)
-  // Objects keep their size in metres on a scaled mesh (their matrices are in its frame).
-  const meshScale = Math.cbrt(Math.abs(determinant3(m))) || 1
   const world = [0, 0, 0]
   // The share of the ground the patches (or the density map) leave, to start at a level that fills the tile.
   const coverage = densityGrid === null ? patchCoverage : mean(densityGrid)
@@ -101,22 +101,24 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
     const interpolate = (values: Float32Array, size: number, component: number): number =>
       values[vertices[0]! * size + component]! * weights[0]! + values[vertices[1]! * size + component]! * weights[1]! + values[vertices[2]! * size + component]! * weights[2]!
 
-    // The ground's up at the point, in the tile mesh's frame.
+    // The ground's up at the point, in the world.
     const cosine = Math.cos(latitudeRadians)
-    const [upX, upY, upZ] = normalize(rotate(inverse, cosine * Math.cos(longitudeRadians), cosine * Math.sin(longitudeRadians), Math.sin(latitudeRadians)))
-    const [normalX, normalY, normalZ] =
-      normals !== null
-        ? normalize([interpolate(normals, 3, 0), interpolate(normals, 3, 1), interpolate(normals, 3, 2)])
-        : surfaces !== null
-          ? [upX, upY, upZ]
-          : faceNormal(positions, vertices, upX, upY, upZ)
+    const upX = cosine * Math.cos(longitudeRadians)
+    const upY = cosine * Math.sin(longitudeRadians)
+    const upZ = Math.sin(latitudeRadians)
+    // The surface's normal in the world (normals go through the inverse transpose), turned to the side of up.
+    const local = normals !== null ? [interpolate(normals, 3, 0), interpolate(normals, 3, 1), interpolate(normals, 3, 2)] : topmost ? faceNormal(positions, vertices) : null
+    let [normalX, normalY, normalZ] = local === null ? [upX, upY, upZ] : normalize(rotateTransposed(inverse, local[0]!, local[1]!, local[2]!))
+    if (topmost && normalX * upX + normalY * upY + normalZ * upZ < 0) [normalX, normalY, normalZ] = [-normalX, -normalY, -normalZ]
     let slope: number
     let elevation = Number.NaN
     if (surfaces === null) {
       slope = Math.acos(Math.min(1, Math.max(-1, normalX * upX + normalY * upY + normalZ * upZ)))
-      // The height above the ellipsoid of the point, from its position (a mesh with no terrain attributes).
-      transform(m, interpolate(positions, 3, 0), interpolate(positions, 3, 1), interpolate(positions, 3, 2), world)
-      elevation = ellipsoidHeight(world[0]!, world[1]!, world[2]!, latitudeRadians)
+      if (topmost) {
+        // The height above the ellipsoid of the point, from its position (a mesh with no terrain attributes).
+        transform(m, interpolate(positions, 3, 0), interpolate(positions, 3, 1), interpolate(positions, 3, 2), world)
+        elevation = ellipsoidHeight(world[0]!, world[1]!, world[2]!, latitudeRadians)
+      }
     } else {
       elevation = interpolate(surfaces, 3, 0)
       const eastward = interpolate(surfaces, 3, 1)
@@ -132,7 +134,7 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
     const [directionX, directionY, directionZ] = normalize([upX + (normalX - upX) * align, upY + (normalY - upY) * align, upZ + (normalZ - upZ) * align])
     // Half the yaw angle (0 to π), as the quaternion takes it.
     const halfYaw = cellRandom(column, row, seed, 6) * Math.PI
-    const size = (scale[0] + (scale[1] - scale[0]) * cellRandom(column, row, seed, 7)) / meshScale
+    const size = scale[0] + (scale[1] - scale[0]) * cellRandom(column, row, seed, 7)
     placed.push(
       interpolate(positions, 3, 0),
       interpolate(positions, 3, 1),
@@ -148,7 +150,7 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
       level + cellRandom(column, row, seed, 8),
     )
   }
-  return writeResult(request.id, placed, exaggeration, maximumInstances, candidates)
+  return writeResult(request.id, placed, exaggeration, maximumInstances, candidates, inverse)
 }
 
 function mean(values: Float32Array): number {
@@ -175,7 +177,7 @@ export function sampleGrid(grid: Float32Array, size: number, u: number, v: numbe
 const STRIDE = 12
 
 /** Sorts placed objects by rank, keeps the first `maximumInstances` and writes their matrices. */
-function writeResult(id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number): PlacementResult {
+function writeResult(id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number, inverse: number[]): PlacementResult {
   const total = placed.length / STRIDE
   const order = Array.from({ length: total }, (_, at) => at).sort((first, second) => placed[second * STRIDE + 11]! - placed[first * STRIDE + 11]!)
   const count = Math.min(total, maximumInstances)
@@ -210,6 +212,14 @@ function writeResult(id: number, placed: number[], exaggeration: number, maximum
     const qz = az * bw + ax * by
     const qw = aw * bw - ay * by
     compose(matrices, at * 16, x, y, z, qx, qy, qz, qw, placed[from + 10]!)
+    // From the world's axes into the mesh's frame: each column through the inverse of the mesh's 3 × 3.
+    for (let column = 0; column < 3; column++) {
+      const offset = at * 16 + column * 4
+      const [axisX, axisY, axisZ] = rotate(inverse, matrices[offset]!, matrices[offset + 1]!, matrices[offset + 2]!)
+      matrices[offset] = axisX
+      matrices[offset + 1] = axisY
+      matrices[offset + 2] = axisZ
+    }
     instances[at * 4] = x
     instances[at * 4 + 1] = y
     instances[at * 4 + 2] = z
@@ -389,7 +399,8 @@ function locate(
     if (highest === null) return true
   }
   if (found) return true
-  if (nearest === -1) return false
+  // Not for a surface's meshes: a point a hair off one mesh's edge belongs to the next mesh, which places it.
+  if (nearest === -1 || highest !== null) return false
   vertices[0] = index[nearest]!
   vertices[1] = index[nearest + 1]!
   vertices[2] = index[nearest + 2]!
@@ -426,8 +437,8 @@ function transform(m: number[], x: number, y: number, z: number, target: number[
   target[2] = m[2]! * x + m[6]! * y + m[10]! * z + m[14]!
 }
 
-/** A triangle's normal in the mesh's frame, turned to the side of `up`. */
-function faceNormal(positions: Float32Array, vertices: number[], upX: number, upY: number, upZ: number): [number, number, number] {
+/** A triangle's normal in the mesh's frame (either side). */
+function faceNormal(positions: Float32Array, vertices: number[]): [number, number, number] {
   const [a, b, c] = [vertices[0]! * 3, vertices[1]! * 3, vertices[2]! * 3]
   const firstX = positions[b]! - positions[a]!
   const firstY = positions[b + 1]! - positions[a + 1]!
@@ -435,12 +446,12 @@ function faceNormal(positions: Float32Array, vertices: number[], upX: number, up
   const secondX = positions[c]! - positions[a]!
   const secondY = positions[c + 1]! - positions[a + 1]!
   const secondZ = positions[c + 2]! - positions[a + 2]!
-  const normal = normalize([firstY * secondZ - firstZ * secondY, firstZ * secondX - firstX * secondZ, firstX * secondY - firstY * secondX])
-  return normal[0] * upX + normal[1] * upY + normal[2] * upZ < 0 ? [-normal[0], -normal[1], -normal[2]] : normal
+  return [firstY * secondZ - firstZ * secondY, firstZ * secondX - firstX * secondZ, firstX * secondY - firstY * secondX]
 }
 
-function determinant3(m: number[]): number {
-  return m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!)
+/** A row-major 3 × 3's transpose times a vector. */
+function rotateTransposed(r: number[], x: number, y: number, z: number): [number, number, number] {
+  return [r[0]! * x + r[3]! * y + r[6]! * z, r[1]! * x + r[4]! * y + r[7]! * z, r[2]! * x + r[5]! * y + r[8]! * z]
 }
 
 /** The inverse of a matrix's upper 3 × 3 (rotation and scale), row-major. */

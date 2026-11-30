@@ -10,6 +10,7 @@ import {
 } from '@earthkit/globe'
 import {
   BufferGeometry,
+  Frustum,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
@@ -25,7 +26,7 @@ import {
 import { attribute, exp2, float, max, min, modelViewMatrix, positionLocal, pow, smoothstep, uniform, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
 
-import { EARTH_MEAN_RADIUS_METERS, visibleCount } from './placement.js'
+import { visibleCount } from './placement.js'
 import { placementRequestTransferables, runPlacement, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult } from './placementTask.js'
 import { SCATTER_PRESETS, type ScatterPresetName } from './presets.js'
 import type { ScatterDensityMap } from './ScatterDensityMap.js'
@@ -306,6 +307,11 @@ export class Scatter implements EarthPlugin {
   protected statistics: ScatterInspection = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, placement: 'worker' }
   protected readonly onDisposeModel = ({ tile }: { tile: TerrainTile }): void => this.disposeTile(tile)
   protected surfaceValue: Object3D | null
+  /** The surface's meshes this frame, and the set of them (reused). */
+  protected readonly surfaceMeshes: Mesh[] = []
+  protected readonly walked = new Set<object>()
+  /** The object's reach from its base, in metres, at scale 1: how far beyond a surface's sphere it may stand out. */
+  protected readonly objectRadius: number
 
   constructor({ name, preset = 'forest', geometry, material, maximumInstancesPerTile = 16_384, createWorker = createScatterWorker, densityMap = null, surface = null, ...settings }: ScatterOptions) {
     if ((geometry as Partial<BufferGeometry> | undefined)?.isBufferGeometry !== true) {
@@ -326,6 +332,8 @@ export class Scatter implements EarthPlugin {
     this.createWorker = createWorker
     this.densityMapValue = densityMap
     this.surfaceValue = surface
+    geometry.boundingSphere ?? geometry.computeBoundingSphere()
+    this.objectRadius = (geometry.boundingSphere?.center.length() ?? 0) + (geometry.boundingSphere?.radius ?? 0)
     this.settingsValue = resolveScatterSettings(preset, settings)
     this.applyDistances()
     this.group.name = this.name
@@ -434,16 +442,19 @@ export class Scatter implements EarthPlugin {
         if (terrainMesh !== null) this.visit(tile, terrainMesh, region, false, exaggeration, frame, waiting)
       }
     } else {
-      for (const mesh of surfaceMeshes(surface, this.group)) {
+      surface.updateWorldMatrix(true, true)
+      frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, cameraInverse.copy(camera.matrixWorld).invert()))
+      collectSurfaceMeshes(surface, this.group, this.surfaceMeshes)
+      this.walked.clear()
+      for (const mesh of this.surfaceMeshes) {
+        this.walked.add(mesh)
         // A mesh moved, or given another geometry, is placed again.
-        mesh.updateWorldMatrix(true, false)
         const held = this.tiles.get(mesh)
-        if (held !== undefined && (held.geometry !== mesh.geometry || held.matrixWorld.some((value, index) => value !== mesh.matrixWorld.elements[index]))) {
-          this.disposeTile(mesh)
-          worldSpheres.delete(mesh)
-        }
-        this.visit(mesh, mesh, this.tiles.get(mesh)?.region ?? surfaceRegion(mesh), true, exaggeration, frame, waiting)
+        if (held !== undefined && (held.geometry !== mesh.geometry || !sameElements(held.matrixWorld, mesh.matrixWorld.elements))) this.disposeTile(mesh)
+        this.visit(mesh, mesh, null, true, exaggeration, frame, waiting)
       }
+      // Meshes gone from the surface (unloaded, removed, hidden) are dropped at once: their owner may dispose them.
+      for (const state of [...this.tiles.values()]) if (state.surface && !this.walked.has(state.tile)) this.disposeTile(state.tile)
     }
 
     let hidden: TileScatter[] = []
@@ -474,9 +485,10 @@ export class Scatter implements EarthPlugin {
   }
 
   /** Holds a terrain tile or a surface mesh seen this frame: draws its objects, or queues it to be placed. */
-  protected visit(key: object, terrainMesh: Mesh, region: readonly number[], surface: boolean, exaggeration: number, frame: number, waiting: TileScatter[]): void {
-    const { fullDensityDistanceMeters, maximumDistanceMeters } = this.settingsValue
-    const distanceMeters = distanceToMesh(terrainMesh, cameraPosition, surface ? 0 : (region[5] ?? 0), exaggeration)
+  protected visit(key: object, terrainMesh: Mesh, region: readonly number[] | null, surface: boolean, exaggeration: number, frame: number, waiting: TileScatter[]): void {
+    const { fullDensityDistanceMeters, maximumDistanceMeters, scale, thinningCompensation } = this.settingsValue
+    // A surface's mesh may move: its sphere is measured each frame (a terrain tile's once).
+    const distanceMeters = surface ? distanceToSphere(surfaceSphere(terrainMesh, sphere), cameraPosition) : distanceToMesh(terrainMesh, cameraPosition, region?.[5] ?? 0, exaggeration)
     if (distanceMeters > maximumDistanceMeters) return
     let state = this.tiles.get(key)
     if (state === undefined) {
@@ -484,7 +496,7 @@ export class Scatter implements EarthPlugin {
         tile: key,
         terrainMesh,
         geometry: terrainMesh.geometry,
-        region,
+        region: region ?? surfaceRegion(terrainMesh),
         surface,
         matrixWorld: [...terrainMesh.matrixWorld.elements],
         requestId: null,
@@ -509,7 +521,12 @@ export class Scatter implements EarthPlugin {
     if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
     const count = visibleCount(state.ranks!, state.ranks!.length, distanceMeters, fullDensityDistanceMeters)
     state.mesh.count = count
-    state.mesh.visible = count > 0
+    // A surface's mesh is walked in view or not: culled here with its sphere, grown by the objects at their largest.
+    const growth = Math.max(1, distanceMeters / fullDensityDistanceMeters) ** thinningCompensation
+    if (surface) sphere.radius += this.objectRadius * scale[1] * growth
+    const inView = !surface || frustum.intersectsSphere(sphere)
+    state.mesh.visible = count > 0 && inView
+    if (!state.mesh.visible) return
     if (count > 0) {
       this.statistics.tilesDrawn++
       this.statistics.instancesDrawn += count
@@ -541,7 +558,7 @@ export class Scatter implements EarthPlugin {
         if (!current()) return
         state.samplingId = null
         console.warn(`Scatter "${this.name}": the density map failed (${error instanceof Error ? error.message : String(error)}); the tile is left empty.`)
-        this.receive(emptyResult(this.terrain?.exaggeration ?? 1), state)
+        this.receive(emptyResult(state.surface ? 1 : (this.terrain?.exaggeration ?? 1)), state)
         this.earth?.requestFrame()
       },
     )
@@ -668,7 +685,7 @@ export class Scatter implements EarthPlugin {
     state.mesh = mesh
     this.group.add(mesh)
     // The exaggeration may have changed while the worker placed it.
-    const exaggeration = this.terrain?.exaggeration ?? 1
+    const exaggeration = state.surface ? 1 : (this.terrain?.exaggeration ?? 1)
     if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
   }
 
@@ -771,17 +788,43 @@ function createFadingMaterial(
   return material
 }
 
-/** The visible meshes under a surface, leaving out instanced ones and the scatter's own (`own`). */
-function surfaceMeshes(surface: Object3D, own: Object3D): Mesh[] {
-  const meshes: Mesh[] = []
+/**
+ * The visible meshes under a surface into `meshes`, leaving out instanced ones, the scatter's own (`own`) and terrain
+ * tiles (which a surface holding the earth would reach: they are scattered on as terrain, without a surface).
+ */
+function collectSurfaceMeshes(surface: Object3D, own: Object3D, meshes: Mesh[]): void {
+  meshes.length = 0
   const walk = (object: Object3D): void => {
     if (!object.visible || object === own) return
     const mesh = object as Mesh
-    if (mesh.isMesh === true && (mesh as Partial<InstancedMesh>).isInstancedMesh !== true && (mesh.geometry?.getAttribute('position')?.count ?? 0) >= 3) meshes.push(mesh)
+    const geometry = mesh.isMesh === true ? mesh.geometry : undefined
+    if (
+      geometry !== undefined &&
+      (mesh as Partial<InstancedMesh>).isInstancedMesh !== true &&
+      (geometry.getAttribute('position')?.count ?? 0) >= 3 &&
+      !geometry.hasAttribute(TERRAIN_SURFACE_ATTRIBUTE)
+    ) {
+      meshes.push(mesh)
+    }
     for (const child of object.children) walk(child)
   }
   walk(surface)
-  return meshes
+}
+
+function sameElements(first: readonly number[], second: ArrayLike<number>): boolean {
+  for (let index = 0; index < 16; index++) if (first[index] !== second[index]) return false
+  return true
+}
+
+/** A mesh's bounding sphere in the world, into `target`. */
+function surfaceSphere(mesh: Mesh, target: Sphere): Sphere {
+  const geometry = mesh.geometry
+  geometry.boundingSphere ?? geometry.computeBoundingSphere()
+  return target.copy(geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld)
+}
+
+function distanceToSphere(target: Sphere, point: Vector3): number {
+  return Math.max(0, target.center.distanceTo(point) - target.radius)
 }
 
 /** A mesh's region, radians (west, south, east, north, lowest, highest height): about its bounding sphere. */
@@ -789,9 +832,10 @@ function surfaceRegion(mesh: Mesh): number[] {
   const geometry = mesh.geometry
   geometry.boundingSphere ?? geometry.computeBoundingSphere()
   mesh.updateWorldMatrix(true, false)
-  const sphere = geometry.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld)
-  const [longitude, latitude] = toGeodetic(sphere.center.x, sphere.center.y, sphere.center.z, [0, 0])
-  const angle = sphere.radius / EARTH_MEAN_RADIUS_METERS + 1e-9
+  const bounds = geometry.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld)
+  const [longitude, latitude] = toGeodetic(bounds.center.x, bounds.center.y, bounds.center.z, [0, 0])
+  // Over the smallest radius of curvature (the meridian's at the equator), so the region never falls short.
+  const angle = bounds.radius / MERIDIAN_RADIUS_METERS + 1e-9
   const south = Math.max(-Math.PI / 2, latitude! - angle)
   const north = Math.min(Math.PI / 2, latitude! + angle)
   const cosine = Math.cos(Math.max(Math.abs(south), Math.abs(north)))
@@ -844,5 +888,11 @@ function emptyResult(exaggeration: number): PlacementResult {
   return { id: -1, matrices: new Float32Array(0), instances: new Float32Array(0), lifts: new Float32Array(0), ranks: new Float32Array(0), candidates: 0, exaggeration }
 }
 
+/** The ellipsoid's smallest radius of curvature, b² / a: the meridian's at the equator. */
+const MERIDIAN_RADIUS_METERS = 6_335_439
 const cameraPosition = new Vector3()
+const sphere = new Sphere()
+const frustum = new Frustum()
+const projection = new Matrix4()
+const cameraInverse = new Matrix4()
 const groupInverse = new Matrix4()
