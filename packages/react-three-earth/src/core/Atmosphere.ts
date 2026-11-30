@@ -176,6 +176,15 @@ export class Atmosphere {
     this.context.nightSky.starIntensity.value = value
   }
 
+  /** Brightness of the airglow, the upper air's faint light at night: 1 as a dark-adapted eye sees it, 0 turns it off. */
+  get airglowIntensity(): number {
+    return this.context.nightSky.airglowIntensity.value
+  }
+
+  set airglowIntensity(value: number) {
+    this.context.nightSky.airglowIntensity.value = value
+  }
+
   /** Brightness of the moonlight on the sky, the haze and the ground: 1 as a dark-adapted eye sees it, 0 turns it off. */
   get moonlightIntensity(): number {
     return this.context.nightSky.moonlightIntensity.value

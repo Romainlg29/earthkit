@@ -69,7 +69,7 @@ export {
 export { AtmosphereLight, AtmosphereLightNode } from './AtmosphereLight.js'
 export { AerialPerspectiveNode } from './AerialPerspectiveNode.js'
 export { getRefractionRadians, removeRefraction } from './refraction.js'
-export { getMoonlightShare, MOONLIGHT_MINIMUM_SHARE, NightSky, type NightSkyOptions } from './NightSky.js'
+export { getAirglowPathKilometers, getMoonlightShare, MOONLIGHT_MINIMUM_SHARE, NightSky, type NightSkyOptions } from './NightSky.js'
 export {
   AERIAL_PERSPECTIVE_VOLUME_CELLS,
   AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS,

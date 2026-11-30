@@ -59,7 +59,7 @@ export function useAtmosphere(): AtmosphereImpl {
  * Sky, sunlight and aerial perspective. Takes over the canvas's render pipeline (unless `renderPipeline` is
  * false) and sets AgX tone mapping (restored on unmount). `parameters`, `cache`,
  * `generationBudgetMillisecondsPerFrame`, `aerialPerspectiveVolume`, `lightShafts` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
- * parameters (or loaded from the cache). `heightFog`, `moonlightIntensity` and `stars.starIntensity` follow their props. Create the canvas renderer with `reversedDepthBuffer: true` for clean
+ * parameters (or loaded from the cache). `heightFog`, `moonlightIntensity`, `stars.starIntensity` and `stars.airglowIntensity` follow their props. Create the canvas renderer with `reversedDepthBuffer: true` for clean
  * haze at long range.
  */
 export function Atmosphere({
@@ -86,6 +86,10 @@ export function Atmosphere({
   useLayoutEffect(() => {
     atmosphere.starIntensity = starIntensity
   }, [atmosphere, starIntensity])
+  const airglowIntensity = stars?.airglowIntensity ?? 1
+  useLayoutEffect(() => {
+    atmosphere.airglowIntensity = airglowIntensity
+  }, [atmosphere, airglowIntensity])
   useLayoutEffect(() => {
     atmosphere.moonlightIntensity = moonlightIntensity
   }, [atmosphere, moonlightIntensity])
