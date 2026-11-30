@@ -2,6 +2,7 @@ export {
   AtmosphereParameters,
   type AtmosphereParametersOverrides,
   type AtmosphereTextureSizes,
+  type MultipleScatteringMethod,
   type RayleighDensityProfile,
 } from './AtmosphereParameters.js'
 export {

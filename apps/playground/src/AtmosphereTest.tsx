@@ -83,7 +83,9 @@ async function run(): Promise<AtmosphereTestResult> {
   while (intervals.length < 30) await new Promise(resolve => requestAnimationFrame(resolve))
   const idle = intervals.splice(0)
 
-  const atmosphere = new Atmosphere({ parameters: new AtmosphereParameters(), cache: params.has('cache') })
+  // `?approximated` precomputes the multiple scattering with Hillaire's table instead of the iterated orders.
+  const parameters = AtmosphereParameters.create({ multipleScattering: params.has('approximated') ? 'approximated' : 'iterated' })
+  const atmosphere = new Atmosphere({ parameters, cache: params.has('cache') })
   atmosphere.install(renderer)
   const ready = await atmosphere.ready
   const during = intervals.splice(0)
