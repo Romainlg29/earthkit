@@ -63,6 +63,8 @@ export interface ScatterFeatureMapOptions {
 const DEFAULT_MAXIMUM_ZOOM = 14
 /** The lowest zoom read for wide regions far away. */
 const MINIMUM_ZOOM = 0
+/** How long a reading of a source may wait (for the style, for an `Imagery` layer), in milliseconds. */
+const READ_TIMEOUT_MILLISECONDS = 15_000
 
 /** A picked polygon, with its weight and bounding box in degrees, ready to fill. */
 interface WeightedPolygon {
@@ -96,16 +98,18 @@ export function validateScatterFeatureMapOptions(options: ScatterFeatureMapOptio
  * polygons tagged `landuse=forest` of a vector style, a PMTiles archive or the app's GeoJSON. Each terrain tile asks it
  * for a grid of weights over its region: `weight` inside the picked polygons, `outsideWeight` elsewhere, which multiply
  * the scatter's `density` in place of its procedural patches. With a `source`, it reads the source's tiles over each
- * terrain tile (`querySourceFeatures` with `bounds`), only when a terrain tile needs them. `<ScatterFeatureSource>` makes
- * one in React.
+ * terrain tile (`querySourceFeatures` with `bounds`), only when a terrain tile needs them; a reading that fails (the
+ * style still loading, no `Imagery` layer within 15 s) rejects, and the scatter reads the tile again a little later.
+ * `<ScatterFeatureSource>` makes one in React.
  */
 export class ScatterFeatureMap {
   readonly options: Readonly<ScatterFeatureMapOptions>
   protected readonly test: FeatureFilterTest | null
   /** The app's picked polygons, once (with `data`). */
   protected readonly polygons: WeightedPolygon[] | null
-  protected warned = false
   protected disposed = false
+  /** Aborted by `dispose()`: readings still out fail at once. */
+  protected readonly abort = new AbortController()
 
   constructor(options: ScatterFeatureMapOptions) {
     validateScatterFeatureMapOptions(options)
@@ -134,9 +138,10 @@ export class ScatterFeatureMap {
     return grid
   }
 
-  /** Stops reading; the features already read are dropped. */
+  /** Stops reading: readings still out fail at once. */
   dispose(): void {
     this.disposed = true
+    this.abort.abort()
   }
 
   /** The source's picked polygons over a region (radians), read from its tiles at a zoom fitting the region. */
@@ -145,23 +150,23 @@ export class ScatterFeatureMap {
     const [west, south, east, north] = region
     const toDegrees = 180 / Math.PI
     const zoom = zoomForRegion(west, south, east, north, maximumZoom, MINIMUM_ZOOM)
+    const query = mapStyleSource.querySourceFeatures(sourceId, {
+      ...(sourceLayer !== undefined ? { sourceLayer } : {}),
+      ...(this.options.filter !== undefined ? { filter: this.options.filter } : {}),
+      bounds: { westDegrees: west * toDegrees, southDegrees: south * toDegrees, eastDegrees: east * toDegrees, northDegrees: north * toDegrees },
+      zoom,
+    })
+    let features: readonly ScatterFeature[]
     try {
-      const features = await mapStyleSource.querySourceFeatures(sourceId, {
-        ...(sourceLayer !== undefined ? { sourceLayer } : {}),
-        ...(this.options.filter !== undefined ? { filter: this.options.filter } : {}),
-        bounds: { westDegrees: west * toDegrees, southDegrees: south * toDegrees, eastDegrees: east * toDegrees, northDegrees: north * toDegrees },
-        zoom,
-      })
-      // The worker applied the filter (at the tile's zoom): only the weights are left to give.
-      return this.pick(features as ScatterFeature[], false)
+      features = (await settleWithin(query, READ_TIMEOUT_MILLISECONDS, this.abort.signal, sourceId)) as ScatterFeature[]
     } catch (error) {
-      // A source too coarse for the region (its minimum zoom covers it with too many tiles) holds nothing here.
-      if (!this.warned && !this.disposed) {
-        this.warned = true
-        console.warn(`ScatterFeatureMap: could not read "${sourceId}" (${error instanceof Error ? error.message : String(error)}); where it has no features it weighs outsideWeight (${this.options.outsideWeight ?? 0}).`)
-      }
-      return []
+      // A source whose minimum zoom covers this wide region far away with too many tiles holds nothing to place here.
+      if (error instanceof Error && error.message.includes('pass a lower `zoom`')) return []
+      // Other failures may pass (a style still loading, a source being added): the scatter reads the tile again later.
+      throw new Error(`ScatterFeatureMap: could not read "${sourceId}": ${error instanceof Error ? error.message : String(error)}`)
     }
+    // The worker applied the filter (at the tile's zoom): only the weights are left to give.
+    return this.pick(features, false)
   }
 
   /** The polygons of the features the filter keeps, with their weights. */
@@ -190,6 +195,23 @@ export class ScatterFeatureMap {
     }
     return polygons
   }
+}
+
+/** A promise, or a rejection once `milliseconds` pass or `signal` aborts. */
+function settleWithin<T>(promise: Promise<T>, milliseconds: number, signal: AbortSignal, sourceId: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) return reject(new Error('the map was disposed'))
+    const timer = setTimeout(
+      () => reject(new Error(`no answer within ${milliseconds / 1000} s; put the MapStyleSource holding "${sourceId}" in an <Imagery> (its worker reads the tiles) and check that its style loads`)),
+      milliseconds,
+    )
+    const onAbort = () => reject(new Error('the map was disposed'))
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(resolve, reject).finally(() => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', onAbort)
+    })
+  })
 }
 
 /** The features of GeoJSON: a collection's, a feature alone, or a geometry as a feature without properties. */

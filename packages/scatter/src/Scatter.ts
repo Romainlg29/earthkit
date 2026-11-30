@@ -159,6 +159,8 @@ interface TileScatter {
   densityGrid: Float32Array | null
   /** The reading of the density map out for it, while one is. */
   samplingId: number | null
+  /** When a failed reading of the density map may be tried again (`performance.now()`, milliseconds). */
+  densityRetryAt: number
   /** Set once placed: one instance per object, sorted by rank from high to low. */
   mesh: InstancedMesh | null
   /** Per object: its height as a vector, which exaggeration scales. */
@@ -193,6 +195,8 @@ const REQUESTS_IN_FLIGHT = 2
 const SAMPLES_IN_FLIGHT = 4
 /** The density map's grid over a terrain tile, per side: about 20 m cells on the nearest tiles. */
 const DENSITY_GRID_SIZE = 128
+/** How long a tile waits before reading its density map again after a failed reading, in milliseconds. */
+const DENSITY_RETRY_MILLISECONDS = 3000
 
 let defaultNameCount = 0
 /** Request ids, unique across scatters, which share workers. */
@@ -308,6 +312,8 @@ export class Scatter implements EarthPlugin {
   /** Requests out, by id: the tile they place. */
   protected readonly requests = new Map<number, TileScatter>()
   protected densityMapValue: ScatterDensitySampler | null
+  /** The density map a failure was last reported for, so each map warns once. */
+  protected warnedDensityMap: ScatterDensitySampler | null = null
   /** Tiles reading the density map, before their request goes out. */
   protected sampling = 0
   protected readonly fullDensityDistance = uniform(0)
@@ -486,7 +492,8 @@ export class Scatter implements EarthPlugin {
       waiting.sort((first, second) => first.distanceMeters - second.distanceMeters)
       const densityMap = this.densityMapValue
       // With a density map, tiles read it first (a few at once, fetching its tiles), then wait their turn to be placed.
-      const unread = densityMap === null ? [] : waiting.filter(state => state.densityGrid === null)
+      const now = performance.now()
+      const unread = densityMap === null ? [] : waiting.filter(state => state.densityGrid === null && state.samplingId === null && now >= state.densityRetryAt)
       for (const state of unread.slice(0, Math.max(0, SAMPLES_IN_FLIGHT - this.sampling))) this.readDensityMap(state, densityMap!)
       const ready = densityMap === null ? waiting : waiting.filter(state => state.densityGrid !== null)
       // Counted from what the worker still has, answered or dropped here, so stale requests hold their slot until done.
@@ -514,6 +521,7 @@ export class Scatter implements EarthPlugin {
         requestId: null,
         densityGrid: null,
         samplingId: null,
+        densityRetryAt: 0,
         mesh: null,
         lifts: null,
         ranks: null,
@@ -569,9 +577,13 @@ export class Scatter implements EarthPlugin {
         this.sampling--
         if (!current()) return
         state.samplingId = null
-        console.warn(`Scatter "${this.name}": the density map failed (${error instanceof Error ? error.message : String(error)}); the tile is left empty.`)
-        this.receive(emptyResult(state.surface ? 1 : (this.terrain?.exaggeration ?? 1)), state)
-        this.earth?.requestFrame()
+        // Read again later: the data may not be there yet (a style still loading, a source being added).
+        state.densityRetryAt = performance.now() + DENSITY_RETRY_MILLISECONDS
+        if (this.warnedDensityMap !== densityMap) {
+          this.warnedDensityMap = densityMap
+          console.warn(`Scatter "${this.name}": the density map failed (${error instanceof Error ? error.message : String(error)}); its tiles stay empty and are read again every ${DENSITY_RETRY_MILLISECONDS / 1000} s.`)
+        }
+        setTimeout(() => this.earth?.requestFrame(), DENSITY_RETRY_MILLISECONDS)
       },
     )
   }

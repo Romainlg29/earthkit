@@ -80,14 +80,29 @@ describe('ScatterFeatureMap', () => {
     expect(options!.zoom).toBeLessThan(12)
   })
 
-  it('weighs outsideWeight where the source cannot be read, warning once', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const mapStyleSource = { querySourceFeatures: async () => Promise.reject(new Error('the style has no source "base"')) } as unknown as MapStyleSource
+  it('rejects a reading that fails, for the scatter to try again, but holds nothing where the source is too coarse', async () => {
+    let failure = new Error('the style has no source "base"')
+    const mapStyleSource = { querySourceFeatures: async () => Promise.reject(failure) } as unknown as MapStyleSource
     const map = new ScatterFeatureMap({ source: { mapStyleSource, sourceId: 'base' }, outsideWeight: 0.5 })
+    await expect(map.sample(region, 2)).rejects.toThrow(/could not read "base": the style has no source/)
+    failure = new Error('MapStyleSource.querySourceFeatures: these bounds cover more than 64 tiles at zoom 6; pass a lower `zoom` or smaller bounds.')
     expect([...(await map.sample(region, 2))]).toEqual([0.5, 0.5, 0.5, 0.5])
-    await map.sample(region, 2)
-    expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn.mock.calls[0]![0]).toMatch(/could not read "base"/)
+  })
+
+  it('gives up on a reading that never answers, saying where the source must be, and at once when disposed', async () => {
+    vi.useFakeTimers()
+    try {
+      const mapStyleSource = { querySourceFeatures: () => new Promise(() => {}) } as unknown as MapStyleSource
+      const map = new ScatterFeatureMap({ source: { mapStyleSource, sourceId: 'base' } })
+      const late = expect(map.sample(region, 2)).rejects.toThrow(/no answer within 15 s; put the MapStyleSource holding "base" in an <Imagery>/)
+      await vi.advanceTimersByTimeAsync(15_000)
+      await late
+      const disposed = expect(map.sample(region, 2)).rejects.toThrow(/disposed/)
+      map.dispose()
+      await disposed
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('states the fix for wrong options', () => {
@@ -121,5 +136,32 @@ describe('Scatter on a ScatterFeatureMap', () => {
     }
     harness.dispose()
   })
-})
 
+  it('reads a tile again after a failed reading, rather than leaving it empty', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const now = vi.spyOn(performance, 'now')
+    now.mockReturnValue(0)
+    const tile = createTile(300, 0)
+    const harness = createHarness([tile])
+    let calls = 0
+    const densityMap = { sample: async (_region: readonly [number, number, number, number], size: number) => (++calls === 1 ? Promise.reject(new Error('not loaded yet')) : new Float32Array(size * size).fill(1)) }
+    const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 0, density: 1, spacingMeters: 20, densityMap })
+    scatter.install(harness.context)
+    const camera = tile.center.clone().add(up(0.1, 0.7).multiplyScalar(200))
+    harness.run(camera)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    harness.settle(camera)
+    expect(scatter.inspect().instances).toBe(0)
+    expect(warn.mock.calls[0]![0]).toMatch(/read again every 3 s/)
+    // Not before the delay; then read again, and placed.
+    expect(calls).toBe(1)
+    now.mockReturnValue(3001)
+    harness.run(camera)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    harness.settle(camera)
+    expect(calls).toBe(2)
+    expect(scatter.inspect().instances).toBeGreaterThan(5000)
+    expect(warn).toHaveBeenCalledTimes(1)
+    harness.dispose()
+  })
+})

@@ -139,14 +139,23 @@ export function ScatterExample() {
   const [model, setModel] = useState<GeographicAnchor | null>(null)
   const [fromFeatures, setFromFeatures] = useState(() => new URLSearchParams(location.search).has('features'))
   const [mapStyleSource, setMapStyleSource] = useState<MapStyleSourceImpl | null>(null)
-  // With map features, the land use is a source of the style, drawn faintly so the forests show.
+  // The land use is a source of the style from the start, so turning on map features finds it loaded; its layer shows
+  // the forests faintly only then (a hidden layer still loads the source).
   const style = useMemo(() => {
     const base = rasterBasemapStyle() as { sources: Record<string, unknown>; layers: unknown[] }
-    if (!fromFeatures) return base
     return {
       ...base,
       sources: { ...base.sources, landuse: { type: 'geojson', data: LANDUSE } },
-      layers: [...base.layers, { id: 'landuse', type: 'fill', source: 'landuse', paint: { 'fill-color': ['match', ['get', 'landuse'], 'forest', '#2f7d32', '#d9b44a'], 'fill-opacity': 0.25 } }],
+      layers: [
+        ...base.layers,
+        {
+          id: 'landuse',
+          type: 'fill',
+          source: 'landuse',
+          layout: { visibility: fromFeatures ? 'visible' : 'none' },
+          paint: { 'fill-color': ['match', ['get', 'landuse'], 'forest', '#2f7d32', '#d9b44a'], 'fill-opacity': 0.25 },
+        },
+      ],
     }
   }, [fromFeatures])
   const featureSource = useMemo(() => (mapStyleSource === null ? undefined : { mapStyleSource, sourceId: 'landuse' }), [mapStyleSource])

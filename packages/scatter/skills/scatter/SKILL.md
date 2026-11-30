@@ -236,7 +236,8 @@ export function TreesInForests({ styleUrl }: { styleUrl: string }) {
 - `source` reads the style source's tiles over each terrain tile near the camera through the map's vector tile worker
   (`querySourceFeatures` with `bounds`), at `maximumZoom` (default 14, clamped to the source's range) or coarser for
   wide tiles far away. The `MapStyleSource` must be used by an `<Imagery>`, and a style layer must read the source (for
-  a source added only for the scatter, one with `layout: { visibility: 'none' }`).
+  a source added only for the scatter, one with `layout: { visibility: 'none' }`). A reading that fails (the style still
+  loading, the source not there yet, no answer within 15 s) warns once and the tile is read again every 3 s.
 - `data` is GeoJSON (a FeatureCollection, a Feature or a geometry) filtered once (with `createFeatureFilter` from
   `@earthkit/globe`). Keep it stable (`useMemo`): a new object makes a new map.
 - Only polygons hold objects (Polygon, MultiPolygon, holes left out); points and lines are ignored.
@@ -307,7 +308,7 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
 - A `surface` that holds the whole scene: every mesh in it is scattered on, markers and models alike (terrain tiles
   are left out). Pass the group of the meshes you mean, and a second scatter without `surface` for the terrain.
 - A `<ScatterFeatureSource source>` on a source no style layer reads, or a `MapStyleSource` in no `<Imagery>`: nothing is
-  placed (a warning says to add a layer; the query waits for the imagery layer). Add a hidden layer reading the source.
+  placed, and a warning says which (add a hidden layer reading the source, or the `<Imagery>`).
 - Expecting `patchCoverage` to thin woods placed from a density map: the map replaces the patches; lower `density`, or
   the map's weights (`highValue`, `colors`).
 - A `colors` map read from a JPEG, or a tile server without CORS: nothing matches or nothing loads (a warning names the
