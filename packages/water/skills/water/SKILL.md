@@ -144,7 +144,14 @@ flash in turn along the glint, instead of one smooth, milky highlight.
 Under WebGPU the simulation runs in compute shaders (two dispatches a frame, each FFT direction one pass in workgroup memory, the spectrum advanced in the first and the textures written by the second) and also draws foam on the
 crests that break (where the choppy waves' Jacobian folds). The foam lasts: crests breaking now
 (`WAVE_BREAKING_SHARE` of the whitecap share) leave patches that fade over `WAVE_FOAM_LIFETIME_SECONDS` (4 s) into a web
-of bubbles, then wisps, together covering about the whitecap share (`whitecapCoverage`). On WebGL2
+of bubbles, then wisps, together covering about the whitecap share (`whitecapCoverage`). The foam left behind drifts
+downwind with the surface current (`WAVE_FOAM_WIND_DRIFT_SHARE`, 3 % of the wind) and spreads as it fades
+(`WAVE_FOAM_SPREAD_SHARE`), at the same rate whatever the frame rate, except where the resampling of the drifted foam
+alone spreads it more (the finer cascades in a fresh wind: a little more spreading, more at high frame rates); the water's orbits already carry it, as the fragments sample where
+the waves moved each point from. Under and around the foam, the bubble cloud the crests drove down glows turquoise-white
+through the water (`bubbleCloudAlbedo`: white bubbles half a metre down, red dimmed most) for a few seconds
+(`WAVE_BUBBLE_LIFETIME_SECONDS`), wider than the foam and showing through its gaps; a custom mesh shading gets it as
+`waves.bubbles` (0 to 1, optional). On WebGL2
 it runs on the CPU (64 texels a side at high, about 1.5 ms a frame on a desktop; 32 at low and minimal, a quarter of that) without foam patterns: the whitecaps pale the sea evenly.
 
 - `water.state.significantWaveHeightMeters` gives the sea state's wave height (about 1 m at 5 m/s over 100 km).
