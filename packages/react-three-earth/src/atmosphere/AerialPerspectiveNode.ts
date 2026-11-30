@@ -19,9 +19,10 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { Node, type NodeBuilder, type TextureNode } from 'three/webgpu'
+import { Node, NodeUpdateType, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
 import type { AtmosphereContext } from './AtmosphereContext.js'
+import { AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS } from './AerialPerspectiveVolume.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 
 const drawingBufferScratch = /*#__PURE__*/ new Vector2()
@@ -39,6 +40,9 @@ const NO_NEIGHBOUR_KILOMETERS = 1e9
  * and logarithmic depth buffers; use a reversed one, since a standard float depth buffer with a far plane
  * at 1e8 m resolves distances from orbit only in steps of hundreds of kilometres, and the haze bands.
  * Until the lookup textures are generated it passes the scene colour through.
+ *
+ * Geometry within `AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS` reads the haze from the camera's
+ * `AerialPerspectiveVolume`, which this node fills before it draws, when built with `volume: true`.
  */
 export class AerialPerspectiveNode extends Node {
   static get type(): string {
@@ -52,15 +56,22 @@ export class AerialPerspectiveNode extends Node {
   readonly camera: Camera
   /** Whether the sky shows the sun disk. Fixed: the shader is built with or without it. */
   readonly showSun: boolean
+  /** Whether nearby geometry reads the precomputed volume (`AerialPerspectiveVolume`). Fixed at build. */
+  readonly volume: boolean
+  /** Whether this node holds a reference on its camera's volume, released by `dispose`. */
+  protected retainsVolume = false
 
   constructor(
     context: AtmosphereContext,
     colorNode: Node<'vec4'>,
     depthNode: Node<'vec4'>,
     camera: Camera,
-    { showSun = true }: { showSun?: boolean } = {},
+    { showSun = true, volume = false }: { showSun?: boolean; volume?: boolean } = {},
   ) {
     super('vec4')
+    this.volume = volume
+    // Fills the volume before the pass draws.
+    if (volume) this.updateBeforeType = NodeUpdateType.FRAME
     this.context = context
     this.colorNode = colorNode
     this.depthNode = depthNode
@@ -87,6 +98,11 @@ export class AerialPerspectiveNode extends Node {
     this.context.prepare(renderer)
     const cameraNodes = this.context.createCameraNodes(camera)
     const skyLuminanceFactor = this.context.skyLuminanceFactor
+    const volume = this.volume ? this.context.getAerialPerspectiveVolume(camera) : null
+    if (volume !== null && !this.retainsVolume) {
+      this.context.retainAerialPerspectiveVolume(camera)
+      this.retainsVolume = true
+    }
     const { colorNode, depthNode } = this
 
     return Fn(() => {
@@ -132,13 +148,41 @@ export class AerialPerspectiveNode extends Node {
       }).Else(() => {
         const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
         const distanceKilometers = viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS)
-        const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
-        luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
+        if (volume === null) {
+          const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
+          luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
+        } else {
+          // Within its range, the precomputed volume; beyond it, and whenever this frame did not fill it (a camera too
+          // high for terrain to be in range), the exact lookup.
+          If(distanceKilometers.lessThan(AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS).and(volume.filled.greaterThan(0.5)), () => {
+            const between = volume.sample(uv(), distanceKilometers)
+            luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
+          }).Else(() => {
+            const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
+            luminance.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance))
+          })
+        }
       })
       // The sky covers every pixel the scene left empty, so the result is opaque. Keeping the scene's cleared
       // alpha (0) would show the page behind the canvas where the sky should be.
       return vec4(mix(colorNode.rgb, luminance, opacity), 1)
     })()
+  }
+
+  /** Releases the camera's volume (freed once no node reads it). */
+  override dispose(): void {
+    if (this.retainsVolume) {
+      this.retainsVolume = false
+      this.context.releaseAerialPerspectiveVolume(this.camera)
+    }
+    super.dispose()
+  }
+
+  override updateBefore(frame: NodeFrame): boolean | undefined {
+    const { renderer } = frame
+    if (renderer === null || this.context.texturesReady.value < 0.5 || this.context.opacity.value <= 0) return undefined
+    this.context.getAerialPerspectiveVolume(this.camera).update(renderer, frame.frameId)
+    return undefined
   }
 
   /**

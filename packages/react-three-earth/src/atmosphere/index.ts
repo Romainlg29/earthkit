@@ -61,6 +61,12 @@ export { AtmosphereLight, AtmosphereLightNode } from './AtmosphereLight.js'
 export { AerialPerspectiveNode } from './AerialPerspectiveNode.js'
 export { getMoonlightShare, MOONLIGHT_MINIMUM_SHARE, NightSky, type NightSkyOptions } from './NightSky.js'
 export {
+  AERIAL_PERSPECTIVE_VOLUME_CELLS,
+  AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS,
+  AERIAL_PERSPECTIVE_VOLUME_SLICES,
+  AerialPerspectiveVolume,
+} from './AerialPerspectiveVolume.js'
+export {
   getGreenwichMeanSiderealTime,
   getJulianDate,
   getMoonEclipticCoordinates,
