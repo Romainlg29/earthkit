@@ -21,6 +21,7 @@ import { MeasureExample } from './examples/MeasureExample'
 import { NightCityExample } from './examples/NightCityExample'
 import { OverlayExample } from './examples/OverlayExample'
 import { PeaksExample } from './examples/PeaksExample'
+import { PerformanceExample } from './examples/PerformanceExample'
 import { ShapesExample } from './examples/ShapesExample'
 import { TerrainExample } from './examples/TerrainExample'
 import { WorldLabelsExample } from './examples/WorldLabelsExample'
@@ -34,7 +35,7 @@ const test = params.get('test')
 
 const scenes = { precision: PrecisionTest, afterburner: AfterburnerDemo, atmosphere: AtmosphereTest, water: WaterTest }
 // `?example=<name>`: the gallery's focused examples (src/examples/), on live data or `?fixtures`.
-const examples = { earth: EarthExample, camera: CameraExample, city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, night: NightCityExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, sea: SeaExample, clouds: CloudsExample, scatter: ScatterExample, weather: WeatherExample }
+const examples = { earth: EarthExample, camera: CameraExample, city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, night: NightCityExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, sea: SeaExample, clouds: CloudsExample, scatter: ScatterExample, weather: WeatherExample, performance: PerformanceExample }
 type ExampleName = keyof typeof examples
 const isExample = (name: string | null): name is ExampleName => name !== null && name !== 'embedded' && Object.hasOwn(examples, name)
 /** The gallery example an address opens: `?example=<name>`, or the first one for the bare address. */

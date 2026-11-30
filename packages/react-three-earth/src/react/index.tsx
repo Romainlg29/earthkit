@@ -4,7 +4,7 @@ export { Imagery, type ImageryProps } from './Imagery.js'
 export { Atmosphere, useAtmosphere, type AtmosphereProps } from './Atmosphere.js'
 export { EarthRenderPipelineHost, useClaimRenderPipeline, type EarthRenderPipelineHostProps } from './RenderPipeline.js'
 export { EarthControls, type EarthControlsProps } from './EarthControls.js'
-export { PerformanceStats, formatStatistics, type PerformanceStatsProps } from './PerformanceStats.js'
+export { PerformanceStats, formatStatistics, usePerformanceMonitor, usePerformanceSample, type PerformanceStatsProps, type UsePerformanceSampleOptions } from './PerformanceStats.js'
 export {
   MapStyleSource,
   QuantizedMeshSource,

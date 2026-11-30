@@ -511,6 +511,10 @@ expectations['3d buildings, draped'] = r => [
 
 // Gallery examples (`?example=<name>`, src/examples/) on the fixtures.
 expectations['gallery example, earth'] = r => [['the road trip stops from the GeoJSON source show', ['Geneva', 'Chamonix', 'Zermatt'].every(name => r.labels.includes(name))]]
+expectations['gallery example, performance'] = r => [
+  ['usePerformanceSample reports frames and draw calls', r.sample.framesPerSecond > 0 && r.sample.drawCalls > 0 && r.sample.triangles > 0],
+  ['the panel shows them', /fps/.test(r.panel) && /Draw calls/.test(r.panel)],
+]
 expectations['gallery example, city'] = r => [['buildings stand in 3D', r.buildings > 10]]
 expectations['gallery example, labels'] = r => [
   ['names in Arabic, Hebrew, Hindi and Thai show', ['القاهرة', 'תל אביב', 'नई दिल्ली', 'ถนนสุขุมวิท'].every(name => r.labels.includes(name))],
