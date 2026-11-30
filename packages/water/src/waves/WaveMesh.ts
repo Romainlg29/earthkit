@@ -6,6 +6,7 @@ import { MeshPhysicalNodeMaterial, type Node, type WebGPURenderer } from 'three/
 import { breakingFactorNode, WAVE_BREAKING_DEPTH_RATIO, WAVE_UNKNOWN_DEPTH_METERS } from './depth.js'
 import type { WaveBathymetry } from './WaveBathymetry.js'
 import { WaveDepthCache, type WaveGround, type WaveShore } from './WaveDepthCache.js'
+import { WaveSurfRefraction } from './WaveSurfRefraction.js'
 import { deepWavenumber, SURF_BEACH_SLOPE, shallowWavenumberNode, shoalingCoefficientNode, surfPhaseNode } from './surf.js'
 import type { WaveSurface, WaveSurfaceNodes } from './WaveSurface.js'
 
@@ -199,8 +200,8 @@ export class WaveMesh {
   /** 1 to show the seafloor sloping from the shore where the terrain gives no depth (`Water.seafloorFromShore`), 0 not to. */
   readonly seafloorFromShore = uniform(1)
   /**
-   * The surf's height in open water off the coast, metres (0: no surf). Near the shore a train of it runs straight at the
-   * land, shortens and steepens over the shallows and breaks at `WAVE_BREAKING_DEPTH_RATIO` of the depth.
+   * The surf's height in open water off the coast, metres (0: no surf). Near the shore it comes in from its direction,
+   * refracts over the shallows (`refraction`), shortens and steepens and breaks at `WAVE_BREAKING_DEPTH_RATIO` of the depth.
    */
   readonly surfHeightMeters = uniform(0)
   /** The surf's deep-water wavenumber, rad/m: from its period (`setSurf`). */
@@ -208,6 +209,10 @@ export class WaveMesh {
   /** The surf's phase in time, `ω t` modulo a turn: its crests run towards the shore. */
   protected readonly surfTimePhase = uniform(0)
   protected surfAngularFrequency = (2 * Math.PI) / 8
+  /** The way the surf runs offshore, radians from east towards north (`setSurf`'s direction, turned to where it goes). */
+  protected surfDirectionRadians = directionTowards(270)
+  /** The surf's phase refracted over the depth cache's map (the eikonal of the swell's phase), solved on the GPU. */
+  readonly refraction: WaveSurfRefraction
   /** The ground under the mesh, drawn from above: where the water is, its level and depth. */
   readonly ground: WaveDepthCache
   protected readonly surface: WaveSurface
@@ -228,6 +233,10 @@ export class WaveMesh {
     this.levels = levels
     // The outer ring: `2 resolution` of its cells across.
     this.ground = new WaveDepthCache(surface, 2 * resolution)
+    this.refraction = new WaveSurfRefraction(this.ground, surface, plane => {
+      const ground = this.groundAt(plane)
+      return { depthMeters: ground.shallowMeters, water: ground.water }
+    })
     // Water's index of refraction: 2 % reflected head-on (Fresnel), all of it at grazing angles.
     const material = new MeshPhysicalNodeMaterial({ metalness: 0, ior: WATER_INDEX_OF_REFRACTION })
     material.name = 'WaveMesh'
@@ -281,6 +290,8 @@ export class WaveMesh {
       const centre = this.centre.value
       scratchCentre.set(Math.floor(centre.x / (2 * outer)) * 2 * outer, Math.floor(centre.y / (2 * outer)) * 2 * outer)
       this.ground.update(source.renderer, source.terrain, source.earth, scratchCentre, this.resolution * outer, source.bathymetry ?? null)
+      // Solved only while there is surf to draw: after each redraw of the map, over a few frames.
+      if (source.renderer !== undefined && this.surfHeightMeters.value > 0) this.refraction.update(source.renderer, this.surfDeepWavenumber.value, this.surfDirectionRadians)
     }
   }
 
@@ -381,13 +392,18 @@ export class WaveMesh {
     this.mesh.geometry = createRings(resolution, this.levels)
   }
 
-  /** The surf near the shore: its height in open water (0: none), metres, and its period, seconds. */
-  setSurf(heightMeters: number, periodSeconds: number): void {
+  /**
+   * The surf near the shore: its height in open water (0: none), metres, its period, seconds, and the direction it comes
+   * from, degrees clockwise from north (as the wind's: 270 from the west).
+   */
+  setSurf(heightMeters: number, periodSeconds: number, directionDegrees = 270): void {
     if (!(heightMeters >= 0) || !Number.isFinite(heightMeters)) throw new Error(`WaveMesh: the surf's height must be a finite number of metres of at least 0, got ${heightMeters}.`)
     if (!(periodSeconds > 0) || !Number.isFinite(periodSeconds)) throw new Error(`WaveMesh: the surf's period must be a positive number of seconds, got ${periodSeconds}.`)
     this.surfHeightMeters.value = heightMeters
     this.surfDeepWavenumber.value = deepWavenumber(periodSeconds)
+    if (!Number.isFinite(directionDegrees)) throw new Error(`WaveMesh: the surf's direction must be a finite number of degrees (270: from the west), got ${directionDegrees}.`)
     this.surfAngularFrequency = (2 * Math.PI) / periodSeconds
+    this.surfDirectionRadians = directionTowards(directionDegrees)
   }
 
   /**
@@ -496,13 +512,30 @@ export class WaveMesh {
   }
 
   /**
-   * The surf at a point of the plane: a train of waves running straight at the nearest shore (refracted until their
-   * crests lie along it), shortening and steepening over the shallows (Eckart's dispersion and the shoaling of their
+   * Where the surf's crests lie and which way they run at a point of the plane. Refracted (`refraction`, once solved over
+   * the point): the swell's phase from offshore, its crests bent towards the shallows, round headlands and into bays, and
+   * faded where no ray reaches (`reach`, behind an island). Else, as a fallback, a train running straight at the nearest
+   * shore, its phase following a beach's slope from it (`surfPhase`) so its crests keep their spacing. The phase falls
+   * along the way the waves run (`towards`): crests are where `phase + ω t` is a whole number of turns.
+   */
+  protected surfCourse(plane: Node<'vec2'>, shore: WaveShore): { phase: Node<'float'>; towards: Node<'vec2'>; reach: Node<'float'> } {
+    const refracted = this.refraction.sample(plane)
+    const fromShore = surfPhaseNode(this.surfDeepWavenumber as unknown as Node<'float'>, max(shore.distanceMeters, 0) as unknown as Node<'float'>, this.seafloorSlope as unknown as Node<'float'>)
+    const solved = refracted.known.greaterThan(0.5)
+    return {
+      phase: select(solved, refracted.phase.negate(), fromShore) as unknown as Node<'float'>,
+      towards: select(solved, refracted.towards, shore.towardsShore) as unknown as Node<'vec2'>,
+      reach: mix(float(1), smoothstep(0.1, 0.6, refracted.lit), refracted.known) as unknown as Node<'float'>,
+    }
+  }
+
+  /**
+   * The surf at a point of the plane: a train of waves coming in along `surfCourse` (refracted from offshore, or running
+   * straight at the nearest shore before a solve), shortening and steepening over the shallows (Eckart's dispersion and the shoaling of their
    * energy flux), leaning forward, then breaking where they would stand taller than `WAVE_BREAKING_DEPTH_RATIO` of the
    * depth, beyond which they shrink with it. It fades in where the water is shallower than half its wavelength (where
-   * waves start to feel the bottom), and out where the vertices lie too far apart to draw it (`spacingMeters`). Its
-   * phase follows a beach's slope from the shore (`surfPhase`) so its crests keep their spacing; its height and breaking
-   * follow the depth itself.
+   * waves start to feel the bottom), out where the vertices lie too far apart to draw it (`spacingMeters`) and behind
+   * land no ray of it reaches. Its height and breaking follow the depth itself.
    */
   protected surfAt(plane: Node<'vec2'>, ground: { water: Node<'float'>; shore: WaveShore; shallowMeters: Node<'float'> }, spacingMeters: Node<'float'>, fade: Node<'float'>): WaveSurf {
     const { shore, shallowMeters } = ground
@@ -514,11 +547,13 @@ export class WaveMesh {
     const limit = depth.mul(WAVE_BREAKING_DEPTH_RATIO)
     const breaking = smoothstep(0.8, 1, height.div(limit))
     // Sets of bigger waves, and crests that rise and fall along the shore, so the lines are never ruled.
-    const phase = surfPhaseNode(deep, max(shore.distanceMeters, 0) as unknown as Node<'float'>, this.seafloorSlope as unknown as Node<'float'>)
+    const course = this.surfCourse(plane, shore)
+    const phase = course.phase
     const sets = cos(phase.add(this.surfTimePhase).mul(1 / 7)).mul(0.2).add(0.8)
     const along = sin(plane.dot(vec2(0.0071, 0.0053)).add(1.3)).mul(sin(plane.dot(vec2(-0.0043, 0.0089)))).mul(0.25).add(0.75)
     const wavelength = float(2 * Math.PI).div(wavenumber)
     const present = shore.known
+      .mul(course.reach)
       .mul(float(1).sub(smoothstep(deepLength.mul(0.25), deepLength.mul(0.5), depth)))
       .mul(smoothstep(0.5, 1, ground.water))
       .mul(fade)
@@ -532,7 +567,7 @@ export class WaveMesh {
     // Gerstner: the water turns in orbits, gathering under the crests; `Q A k` grows to `SURF_BREAKING_LEAN` as they break.
     const lean = min(amplitude.mul(wavenumber), breaking.mul(SURF_BREAKING_LEAN - SURF_LEAN).add(SURF_LEAN)) as unknown as Node<'float'>
     const now = phase.add(this.surfTimePhase)
-    const towards = shore.towardsShore
+    const towards = course.towards
     const horizontal = towards.mul(sin(now).mul(lean).div(wavenumber))
     return {
       displacement: vec3(horizontal, cos(now).mul(amplitude)) as unknown as Node<'vec3'>,
@@ -612,9 +647,9 @@ export class WaveMesh {
     // a sawtooth where the vertices lie a few to a wave.
     const surfShape = varying(vec4(surf.amplitudeMeters, surf.wavenumber, surf.lean, surf.breaking), 'waveSurfShape') as unknown as Node<'vec4'>
     const surfResolved = varying(surf.resolved, 'waveSurfResolved') as unknown as Node<'float'>
-    const fragmentShore = this.ground.sampleShore(fragmentPlane)
-    const surfPhase = surfPhaseNode(this.surfDeepWavenumber as unknown as Node<'float'>, max(fragmentShore.distanceMeters, 0) as unknown as Node<'float'>, this.seafloorSlope as unknown as Node<'float'>)
-    const surfTowards = fragmentShore.towardsShore
+    const fragmentCourse = this.surfCourse(fragmentPlane, this.ground.sampleShore(fragmentPlane))
+    const surfPhase = fragmentCourse.phase
+    const surfTowards = fragmentCourse.towards
     // The depth the waves take, so the fragments' slopes flatten with the vertices over the shallows.
     const waveDepthMeters = varying(ground.waveDepthMeters, 'waveShapingDepth') as unknown as Node<'float'>
     const sea = surface.sampleWaves(fragmentPlane, undefined, waveDepthMeters)
@@ -645,6 +680,7 @@ export class WaveMesh {
   }
 
   dispose(): void {
+    this.refraction.dispose()
     this.ground.dispose()
     this.mesh.geometry.dispose()
     this.material.dispose()
@@ -756,6 +792,11 @@ function boxInFrustum(minimumX: number, maximumX: number, minimumY: number, maxi
     if (outside === 8) return false
   }
   return true
+}
+
+/** The way a wave from `fromDegrees` (clockwise from north, where it comes from) runs: radians from east towards north. */
+function directionTowards(fromDegrees: number): number {
+  return Math.PI / 2 - ((fromDegrees + 180) * Math.PI) / 180
 }
 
 /** Blocks a side of each ring's grid: `update` draws only those that can be in the camera's view. */

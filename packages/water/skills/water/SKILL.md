@@ -26,6 +26,8 @@ sources:
   - 'Romainlg29/react-three-earth:packages/water/src/waves/caustics.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveProbe.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveDepthCache.ts'
+  - 'Romainlg29/react-three-earth:packages/water/src/waves/surfRefraction.ts'
+  - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveSurfRefraction.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/waves/WaveBathymetry.ts'
   - 'Romainlg29/react-three-earth:packages/water/src/react/index.tsx'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/tiles/terrainWaterMask.ts'
@@ -250,17 +252,29 @@ mesh (`waveMesh.mesh`, a reflection or a shadow pass) sees only what the main ca
   terrain. The surf (below) and the seafloor shown take a beach sloping at `seafloorSlope`
   (1 in 33 by default) from the nearest shore where the terrain gives no depth. A custom mesh shading gets the depth as
   `ground.depthMeters` and how much it is known as `ground.seafloorWeight` (0 to 1).
-- Surf: near a shore, a train of waves runs straight at the land with its crests along the coast, shortening and
-  steepening over the shallows (shoaling), leaning forward, then breaking with foam on the crests at 0.78 of the depth
-  and shrinking with it to the beach. `surfHeightMeters` sets its height off the coast (default `SURF_HEIGHT_SHARE`, 0.6,
-  of the wind sea's significant wave height, combined with the `swell`'s height; 0 turns it off) and
-  `surfPeriodSeconds` its period (default the swell's when it is the taller, else the wind sea's peak period,
-  `peakPeriodSeconds`, from 4 to 16 s). It shows where the water is shallower than half its wavelength
-  (within a few kilometres of a shore without depth data), on the mesh only, and probes and buoyancy ride it. It costs
-  two texture reads a vertex and a few instructions a pixel.
+- Surf: near a shore, a train of waves comes in from offshore and refracts (`WaveSurfRefraction`): the crests slow
+  where the water shallows, so they bend to follow the coast, wrap round headlands, fan into bays and keep the phase the
+  swell had offshore, then shorten and steepen over the shallows (shoaling), lean forward, break with foam on the
+  crests at 0.78 of the depth and shrink with it to the beach. Behind land no ray reaches (an island's lee in deep
+  water, a coast facing away from the swell) the surf fades: diffraction is not modelled. `surfHeightMeters` sets its
+  height off the coast (default `SURF_HEIGHT_SHARE`, 0.6, of the wind sea's significant wave height, combined with the
+  `swell`'s height; 0 turns it off), `surfPeriodSeconds` its period and `surfDirectionDegrees` where it comes from
+  (clockwise from north, 270 from the west; defaults: the swell's when it is the taller, else the wind sea's peak
+  period, `peakPeriodSeconds`, from 4 to 16 s, and the wind's direction). It shows where the water is shallower than
+  half its wavelength (within a few kilometres of a shore without depth data), on the mesh only, and probes and
+  buoyancy ride it. The refraction is the eikonal of the swell's phase, `|∇φ| = k(h)` with `k` from the dispersion
+  relation (`dispersionWavenumber`), solved over the depth cache's map at a quarter of its resolution (192 samples a
+  side) after each redraw: 384 GPU iterations (`surfRefractionIterations`), 32 a frame
+  (`SURF_REFRACTION_ITERATIONS_PER_FRAME`, about 1.2 million sample updates a frame for 12 frames), nothing between
+  redraws; the last solve stays in use meanwhile, anchored to the plane so the crests hold still as the map scrolls.
+  The map knows nothing beyond its edges: the swell is taken to come in from open water over the edges it runs in by
+  (tens of kilometres from the camera). Until the first solve (and outside its square) the surf runs straight at the
+  nearest shore, as on a beach.
+  `solveSurfRefraction` is the same solver on the CPU, for tests and tools. It costs three texture reads a vertex and
+  two a pixel.
 
   ```tsx
-  <Water preset="open-ocean" surfHeightMeters={1.5} surfPeriodSeconds={12} />
+  <Water preset="open-ocean" surfHeightMeters={1.5} surfPeriodSeconds={12} surfDirectionDegrees={300} />
   ```
 - The surf zone, where the surf breaks: whitewater left behind each breaking crest that thins until the next one, a
   lasting sheen of foam between them (both broken into the whitecaps' bubbly patches), and water clouded with the
@@ -316,7 +330,8 @@ export function PhoneSea() {
 ```
 
 To see what the sea costs on the GPU, create the renderer with `trackTimestamp: true` and read `water.gpuTimes`
-(`WaterGpuTimes`): the waves' simulation, the depth cache's shore pass and the probes, in milliseconds, as last
+(`WaterGpuTimes`): the waves' simulation, the depth cache's shore pass, one frame of the surf's refraction
+(`surfRefractionMilliseconds`) and the probes, in milliseconds, as last
 measured (read back every `WATER_GPU_TIME_RESOLVE_FRAMES` frames, 30). They stay null on a device without timestamp
 queries (often phones) and on WebGL2's CPU simulation; the depth cache keeps its last time between its redraws.
 
