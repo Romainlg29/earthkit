@@ -138,7 +138,7 @@ const aerialPerspectiveVolume = params.has('volume')
 const atmosphereExposure = params.has('exposure') ? Number(params.get('exposure')) : undefined
 // `?aerosol=<type>` sets a measured kind of haze (urban, maritimeClean, desert...), `&visibility=<meters>` its amount.
 const atmosphereParameters = params.has('aerosol')
-  ? AtmosphereParameters.fromAerosol(params.get('aerosol') as AerosolType, params.has('visibility') ? Number(params.get('visibility')) : undefined)
+  ? AtmosphereParameters.fromAerosol(params.get('aerosol') as AerosolType, Number(params.get('visibility')) || undefined)
   : undefined
 // `?timestamps` records GPU timestamps without the overlay, for tests/atmosphere-cost.mjs.
 // `?markers` adds markers and popups (on the fixture terrain's highest hill with `?fixtures`).

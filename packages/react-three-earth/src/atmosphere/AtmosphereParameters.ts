@@ -1,6 +1,6 @@
 import { Vector2, Vector3 } from 'three'
 
-import { AEROSOL_PHASE_ASYMMETRY, AEROSOL_TYPES, getAirExtinction, getHazeForVisibility, getVisibilityMeters, type AerosolType, type AirExtinction, type HazeOptions } from './air.js'
+import { AEROSOL_PHASE_ASYMMETRY, AEROSOL_TYPES, getAirExtinction, getCornetteShanksAsymmetry, getHazeForVisibility, getVisibilityMeters, type AerosolType, type AirExtinction, type HazeOptions } from './air.js'
 
 /** Rec. 709 relative luminance of linear RGB. */
 const LUMINANCE_COEFFICIENTS = /*#__PURE__*/ new Vector3(0.2126, 0.7152, 0.0722)
@@ -76,7 +76,7 @@ export class AtmosphereParameters {
 
   /**
    * Earth's atmosphere with a measured kind of haze (see `AEROSOL_TYPES`): its single scattering albedo, phase
-   * asymmetry, Ångström exponent and scale height, at its typical visibility or the one given. Urban haze absorbs
+   * asymmetry (converted to the Cornette-Shanks parameter), Ångström exponent and scale height, at its typical visibility or the one given. Urban haze absorbs
    * and greys the horizon, maritime haze is bright and nearly white, desert dust is yellowish.
    *
    * @param visibilityMeters Visibility at the ground. Default: the type's `typicalVisibilityMeters`.
@@ -88,14 +88,13 @@ export class AtmosphereParameters {
     visibilityMeters?: number,
     overrides: AtmosphereParametersOverrides = {},
   ): Instance {
-    const aerosol = AEROSOL_TYPES[type]
-    if (aerosol === undefined) {
+    if (!Object.hasOwn(AEROSOL_TYPES, type)) {
       throw new TypeError(`AtmosphereParameters.fromAerosol: unknown aerosol type '${String(type)}'; use one of ${Object.keys(AEROSOL_TYPES).join(', ')}.`)
     }
-    return AtmosphereParameters.fromVisibility.call(
-      this,
+    const aerosol = AEROSOL_TYPES[type]
+    return (this as unknown as typeof AtmosphereParameters).fromVisibility(
       visibilityMeters ?? aerosol.typicalVisibilityMeters,
-      { miePhaseAsymmetry: aerosol.phaseAsymmetry, mieScaleHeightMeters: aerosol.scaleHeightMeters, ...overrides },
+      { miePhaseAsymmetry: getCornetteShanksAsymmetry(aerosol.meanScatteringCosine), mieScaleHeightMeters: aerosol.scaleHeightMeters, ...overrides },
       { angstromExponent: aerosol.angstromExponent, singleScatteringAlbedo: aerosol.singleScatteringAlbedo },
     ) as Instance
   }

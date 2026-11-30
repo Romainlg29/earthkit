@@ -12,6 +12,8 @@ export {
   KOSCHMIEDER_CONSTANT,
   VISIBILITY_WAVELENGTH_NANOMETERS,
   getAirExtinction,
+  getCornetteShanksAsymmetry,
+  getCornetteShanksMeanCosine,
   getHazeForVisibility,
   getMieDensity,
   getOzoneDensity,
