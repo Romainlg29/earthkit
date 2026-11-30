@@ -29,12 +29,6 @@ const PRESETS = Object.keys(WEATHER_PRESETS) as WeatherPreset[]
 /** `?weather=storm` opens on a preset, for the browser checks and shared links. */
 const requestedPreset = new URLSearchParams(location.search).get('weather') as WeatherPreset | null
 
-/**
- * With the cloud layer drawn, until the clouds set the atmosphere's `sunOcclusion` themselves, the sky stays in full sun
- * under a thick deck: lower the exposure with the cover, from the atmosphere's default 10 to 4 under full cloud. Without
- * the layer, the weather's `sunOcclusion` darkens the sky instead.
- */
-const exposureForCover = (cloudCover: number): number => 10 - 6 * cloudCover * cloudCover
 
 /**
  * `?example=weather`: `@earthkit/weather`'s one setting driving the clouds, the sea and the haze together. Pick a preset,
@@ -73,7 +67,6 @@ export function WeatherExample() {
       }
       atmosphereParameters={weather.atmosphereParameters}
       atmosphereKey={weather.atmosphereKey}
-      atmosphereExposure={cloudLayer ? exposureForCover(state.cloudCover) : undefined}
       atmosphereSunOcclusion={weather.sunOcclusion}
       panel={
         <>
