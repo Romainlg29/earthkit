@@ -56,6 +56,8 @@ export { GenerationPacer } from './GenerationPacer.js'
 export {
   AtmosphereContext,
   FALLBACK_SKY_SHARE,
+  OVERCAST_DIFFUSE_TRANSMITTANCE,
+  getOvercastSkyIlluminance,
   correctPositionForEllipsoid,
   getEllipsoidToAtmosphereRotation,
   type AtmosphereCameraNodes,

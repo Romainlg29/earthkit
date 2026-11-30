@@ -178,19 +178,23 @@ export class AerialPerspectiveNode extends Node {
         luminance.assign(colorNode.rgb)
       }).ElseIf(isBackgroundDepth(depth), () => {
         const sky = model.getSkyRadiance(textures, cameraPosition, viewDirectionModel, sunDirectionModel)
-        const sun = sky.transmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk)
-        const skyRadiance = sky.radiance
-          .mul(litShare)
-          .add(this.context.getMoonlitSkyRadiance(cameraPosition, viewDirectionModel, directionRotation))
-          .mul(skyLuminanceFactor)
-          .toConst()
+        // Under an overcast (`sunOcclusion`), the deck's diffuse light instead of the sky's, and no sun, Moon or stars.
+        const uncoveredSky = this.context.uncovered.toConst()
+        const sun = sky.transmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk).mul(uncoveredSky)
+        const clearSky = sky.radiance.mul(litShare).add(this.context.getMoonlitSkyRadiance(cameraPosition, viewDirectionModel, directionRotation)).mul(skyLuminanceFactor)
+        // The covered share shows the deck's grey underside (clouds drawn over it cover it anyway).
+        const overcastSky = vec3(0).toVar()
+        If(this.context.sunOcclusion.greaterThan(0), () => {
+          overcastSky.assign(this.context.getOvercastRadiance(cameraNodes.positionKilometers))
+        })
+        const skyRadiance = mix(clearSky, overcastSky, this.context.sunOcclusion).toConst()
         // The Moon and the stars, seen through the air.
         const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
         const nightSky = this.context.nightSky
         const moon = nightSky.getMoonRadiance(cameraNodes.positionKilometers, celestialDirection, this.context.sunDirection, sunIrradiance, pixelAngle)
         const stars = nightSky.getStarRadiance(celestialDirection, sunIrradiance, relativeLuminance(skyRadiance), pixelAngle)
         const uncovered = float(1).sub(moon.coverage)
-        const behind = this.fogged(skyRadiance.add(sun.mul(uncovered)).add(moon.radiance.add(stars.mul(uncovered)).mul(sky.transmittance)), cameraNodes, worldDirection, float(BACKGROUND_FOG_DISTANCE_KILOMETERS))
+        const behind = this.fogged(skyRadiance.add(sun.mul(uncovered)).add(moon.radiance.add(stars.mul(uncovered)).mul(sky.transmittance).mul(uncoveredSky)), cameraNodes, worldDirection, float(BACKGROUND_FOG_DISTANCE_KILOMETERS))
         // Geometry that writes no depth (transparent faces, screen labels) leaves premultiplied colour over the
         // cleared background (alpha 0), with its coverage in alpha: it goes over the sky, not under it. So do the
         // multisampled edges of opaque geometry, such as the planet's limb: hazed as far away as the nearest

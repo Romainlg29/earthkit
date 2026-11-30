@@ -186,7 +186,8 @@ export class HeightFog {
       .add(light.moon.mul(max(up.dot(moonDirection), 0)))
       .mul(context.model.groundAlbedo)
     const ambient = light.sky.add(groundLight).div(2 * Math.PI)
-    const direct = light.sun.mul(henyeyGreenstein(worldDirection.dot(context.sunDirection))).add(light.moon.mul(henyeyGreenstein(worldDirection.dot(moonDirection))))
+    // The sun's direct light on the fog fades under an overcast (`sunOcclusion`); the moonlight already does.
+    const direct = light.sun.mul(context.uncovered).mul(henyeyGreenstein(worldDirection.dot(context.sunDirection))).add(light.moon.mul(henyeyGreenstein(worldDirection.dot(moonDirection))))
     return { transmittance, radiance: direct.add(ambient).mul(opacity) }
   }
 }

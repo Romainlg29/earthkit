@@ -208,6 +208,24 @@ costs one branch per pixel; on, about two lookups and a short loop per pixel, `a
 `atmosphere.context.heightFog.getFog(context, cameraNodes, direction, distanceKilometers)` gives its transmittance and
 light for an effect of your own.
 
+### Overcast and storms
+
+`atmosphere.sunOcclusion` (0 clear, the default, to 1 an unbroken overcast) tells the atmosphere how much of the sky
+clouds cover. The covered share of the sky shows a deck's grey underside, the haze and the skylight on surfaces drop to
+the deck's diffuse light (`OVERCAST_DIFFUSE_TRANSMITTANCE`, a quarter of the light above it), and the sun's disc, the
+Moon, the stars and the moonlight fade. The sun's direct light on surfaces is left to the sun shadows, which know where
+the clouds are. `@earthkit/clouds` sets it from its cover while installed; without it, set it yourself (a uniform, so
+any time), and give the ground a sun shadow too or it stays sunlit:
+
+```tsx
+import { Atmosphere } from '@earthkit/globe/react'
+
+export function GreyDay() {
+  // Set, the prop wins over the clouds' own value.
+  return <Atmosphere sunOcclusion={0.9} />
+}
+```
+
 ### Wait for the atmosphere
 
 ```ts

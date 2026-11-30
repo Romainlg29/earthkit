@@ -1,5 +1,5 @@
 import { Matrix3, Matrix4, Quaternion, Vector3, type Camera } from 'three'
-import { Fn, If, inverseSqrt, mix, select, smoothstep, uniform, vec3 } from 'three/tsl'
+import { float, Fn, If, inverseSqrt, luminance, max, mix, select, smoothstep, uniform, vec3 } from 'three/tsl'
 import type { Node, NodeFrame, Renderer, UniformNode } from 'three/webgpu'
 
 import { AerialPerspectiveVolume } from './AerialPerspectiveVolume.js'
@@ -86,6 +86,26 @@ export interface AerialPerspectiveNodes {
   radiance: Node<'vec3'>
 }
 
+/**
+ * Share of the light above a thick, unbroken cloud deck that reaches the ground as diffuse light (about 0.1 under a storm,
+ * 0.3 to 0.5 under a thin overcast): what `AtmosphereContext.sunOcclusion` at 1 leaves of the sky's light.
+ */
+export const OVERCAST_DIFFUSE_TRANSMITTANCE = 0.25
+
+/**
+ * The skylight on a surface under an overcast covering `sunOcclusion` of the sky (CPU and GPU agree): the clear sky's
+ * light where the sky is open, and where it is covered, the deck's diffuse light, `OVERCAST_DIFFUSE_TRANSMITTANCE` of the
+ * sun and sky above it, spread evenly over the deck.
+ *
+ * @param sky Skylight on the surface under a clear sky.
+ * @param sunOnHorizontal Sunlight on a horizontal surface (the sun's illuminance times the cosine of its zenith angle).
+ * @param skyFactor Share of the sky the surface sees: 1 facing up, (1 + normal·up) / 2 in general.
+ */
+export function getOvercastSkyIlluminance(sky: number, sunOnHorizontal: number, skyFactor: number, sunOcclusion: number): number {
+  const overcast = (sky + sunOnHorizontal * skyFactor) * OVERCAST_DIFFUSE_TRANSMITTANCE
+  return sky + (overcast - sky) * sunOcclusion
+}
+
 /** Share of the unattenuated sunlight used as skylight while the lookup textures are not ready. */
 export const FALLBACK_SKY_SHARE = 0.15
 
@@ -115,6 +135,13 @@ export class AtmosphereContext {
   readonly texturesReady: UniformNode<'float', number> = uniform(0)
   /** 0 to 1: how much of the sky and haze the aerial perspective applies (faded out on the flat map). */
   readonly opacity: UniformNode<'float', number> = uniform(1)
+  /**
+   * 0 to 1: how much of the sky clouds cover over the scene (0 clear, 1 an unbroken overcast), set by whatever draws the
+   * clouds (`@earthkit/clouds`). The covered share of the sky's light, of the haze's and of the skylight on surfaces is
+   * the deck's diffuse light (`OVERCAST_DIFFUSE_TRANSMITTANCE`); the sun's disc, the Moon, the stars and the moonlight
+   * fade with it. The sun's direct light on surfaces is left to the sun shadows, which know where the clouds are.
+   */
+  readonly sunOcclusion: UniformNode<'float', number> = uniform(0)
   protected readonly volumes = new Map<Camera, AerialPerspectiveVolume>()
   /** How many passes read each camera's volume (`retainAerialPerspectiveVolume`). */
   protected readonly volumeReferences = new Map<Camera, number>()
@@ -230,10 +257,15 @@ export class AtmosphereContext {
       this.whenMoonlit(() => this.model.getSunAndSkyIrradiance(this.textures, position, normal ?? up, this.nightSky.moonDirection, up)[part].mul(factor))
     const moon = moonlit('sun', this.sunLuminanceFactor)
     const moonSky = moonlit('sky', this.skyLuminanceFactor)
+    const clearSky = sky.mul(this.skyLuminanceFactor).add(moonSky).toConst()
+    // Under an overcast, the covered share of the sky gives the deck's diffuse light (`getOvercastSkyIlluminance`).
+    const skyFactor = (normal ?? up).dot(up).mul(0.5).add(0.5)
+    const sunOnHorizontal = sun.mul(this.sunLuminanceFactor).mul(max(up.dot(this.sunDirection), 0))
+    const overcastSky = clearSky.add(sunOnHorizontal.mul(skyFactor)).mul(OVERCAST_DIFFUSE_TRANSMITTANCE)
     return {
       sun: select(ready, sun.mul(this.sunLuminanceFactor), unattenuated),
-      sky: select(ready, sky.mul(this.skyLuminanceFactor).add(moonSky), unattenuated.mul(FALLBACK_SKY_SHARE)),
-      moon,
+      sky: select(ready, mix(clearSky, overcastSky, this.sunOcclusion), unattenuated.mul(FALLBACK_SKY_SHARE)),
+      moon: moon.mul(this.uncovered),
     }
   }
 
@@ -263,8 +295,31 @@ export class AtmosphereContext {
     )
     return {
       transmittance: select(ready, between.transmittance, vec3(1)),
-      radiance: select(ready, between.radiance.add(moonlit).mul(this.skyLuminanceFactor), vec3(0)),
+      radiance: select(ready, between.radiance.add(moonlit).mul(this.skyLuminanceFactor).mul(this.overcastShare), vec3(0)),
     }
+  }
+
+  /**
+   * The light of an unbroken cloud deck's underside over an ECEF point (scaled luminance, grey, the same from every
+   * direction): `OVERCAST_DIFFUSE_TRANSMITTANCE` of the sun and sky above it, spread evenly. What the covered share of
+   * the sky shows when nothing draws the clouds themselves.
+   */
+  getOvercastRadiance(positionKilometers: Node<'vec3'>): Node<'vec3'> {
+    const position = this.toAtmosphereFrame(positionKilometers)
+    const up = this.ellipsoidNormal(positionKilometers).toConst()
+    const { sun, sky } = this.model.getSunAndSkyIrradiance(this.textures, position, up, this.sunDirection, up)
+    const above = sky.mul(this.skyLuminanceFactor).add(sun.mul(this.sunLuminanceFactor).mul(max(up.dot(this.sunDirection), 0)))
+    return vec3(luminance(above)).mul(OVERCAST_DIFFUSE_TRANSMITTANCE / Math.PI)
+  }
+
+  /** The share of the sky's and the haze's light an overcast leaves (1 clear, `OVERCAST_DIFFUSE_TRANSMITTANCE` covered). */
+  get overcastShare(): Node<'float'> {
+    return float(1).sub(this.sunOcclusion.mul(1 - OVERCAST_DIFFUSE_TRANSMITTANCE))
+  }
+
+  /** The share of the sky the clouds leave open (`1 - sunOcclusion`): the sun's disc, the Moon, the stars, moonlight. */
+  get uncovered(): Node<'float'> {
+    return float(1).sub(this.sunOcclusion)
   }
 
   /**
@@ -285,7 +340,11 @@ export class AtmosphereContext {
     const sky = this.model.getSkyRadiance(this.textures, position, direction, directionRotation.mul(this.sunDirection))
     const unattenuated = this.model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.sunLuminanceFactor)
     const ready = this.texturesReady.greaterThan(0.5)
-    return select(ready, sky.radiance.add(this.getMoonlitSkyRadiance(position, direction, directionRotation)).mul(this.skyLuminanceFactor), unattenuated.mul(FALLBACK_SKY_SHARE / Math.PI))
+    return select(
+      ready,
+      sky.radiance.add(this.getMoonlitSkyRadiance(position, direction, directionRotation)).mul(this.skyLuminanceFactor).mul(this.overcastShare),
+      unattenuated.mul(FALLBACK_SKY_SHARE / Math.PI),
+    )
   }
 
   /**
