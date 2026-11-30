@@ -262,6 +262,12 @@ air, plus the sky's diffuse light. A plugin dims the sun's direct part with `con
 multiplies it by every registered shadow's `transmittance`, per pixel, on every material it shades. `@earthkit/clouds`
 casts its cloud shadows this way (its `clouds` skill).
 
+With `<Atmosphere lightShafts>` (`new Atmosphere({ lightShafts: true })`, read once) the same shadows also shade the
+haze: the aerial perspective tests twelve jittered points along each pixel's ray, within 40 km, against them. Under
+broken clouds at a low sun that draws light shafts converging on the sun, and under an overcast the haze darkens with
+the ground. It costs twelve shadow reads per pixel (for the clouds, twelve cloud lookups), so it is off by default; a
+shadow's `transmittance` must therefore also work at points in the air, not only on surfaces.
+
 ```ts
 import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
 import { Vector3 } from 'three'

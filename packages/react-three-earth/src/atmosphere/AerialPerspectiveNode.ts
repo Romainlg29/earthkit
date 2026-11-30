@@ -1,7 +1,11 @@
 import { Matrix4, Vector2, type Camera, type PerspectiveCamera, type Vector3 } from 'three'
 import {
+  exp,
   float,
   Fn,
+  fract,
+  Loop,
+  screenCoordinate,
   fwidth,
   max,
   pow,
@@ -24,6 +28,7 @@ import {
 } from 'three/tsl'
 import { Node, NodeUpdateType, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
+import type { SunShadowRegistry } from '../plugins/sunShadows.js'
 import type { AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
 import { AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS } from './AerialPerspectiveVolume.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
@@ -42,6 +47,12 @@ function limbDarkeningExponents(wavelengthsNanometers: Vector3): Node<'vec3'> {
 
 /** What `nearestNeighbourKilometers` returns when no pixel beside has geometry. */
 const NO_NEIGHBOUR_KILOMETERS = 1e9
+/** How far along a ray the haze is tested against the sun shadows for light shafts. */
+const LIGHT_SHAFT_RANGE_KILOMETERS = 40
+/** Samples per pixel of the light shafts. */
+const LIGHT_SHAFT_SAMPLES = 12
+/** Share of the haze's light that comes straight from the sun (single scattering), the part a shadow takes away. */
+const LIGHT_SHAFT_SINGLE_SCATTERING_SHARE = 0.75
 /** The sky's distance for the height fog: past any fog, which `HeightFog.getFog` cuts to its own shell and the ground. */
 const BACKGROUND_FOG_DISTANCE_KILOMETERS = 1e5
 
@@ -75,16 +86,27 @@ export class AerialPerspectiveNode extends Node {
   readonly volume: boolean
   /** Whether this node holds a reference on its camera's volume, released by `dispose`. */
   protected retainsVolume = false
+  /** Whether the haze is shadowed by the sun shadows (light shafts under clouds). Fixed at build. */
+  readonly lightShafts: boolean
+  /** The sun shadows the light shafts read, looked up when the shader is built (`earth.sunShadows`). */
+  protected readonly sunShadows: () => SunShadowRegistry | null
 
   constructor(
     context: AtmosphereContext,
     colorNode: Node<'vec4'>,
     depthNode: Node<'vec4'>,
     camera: Camera,
-    { showSun = true, volume = false }: { showSun?: boolean; volume?: boolean } = {},
+    {
+      showSun = true,
+      volume = false,
+      lightShafts = false,
+      sunShadows = () => null,
+    }: { showSun?: boolean; volume?: boolean; lightShafts?: boolean; sunShadows?: () => SunShadowRegistry | null } = {},
   ) {
     super('vec4')
     this.volume = volume
+    this.lightShafts = lightShafts
+    this.sunShadows = sunShadows
     // Fills the volume before the pass draws.
     if (volume) this.updateBeforeType = NodeUpdateType.FRAME
     this.context = context
@@ -114,6 +136,8 @@ export class AerialPerspectiveNode extends Node {
     const cameraNodes = this.context.createCameraNodes(camera)
     const skyLuminanceFactor = this.context.skyLuminanceFactor
     const volume = this.volume ? this.context.getAerialPerspectiveVolume(camera) : null
+    const shadows = this.lightShafts ? this.sunShadows() : null
+    const shafts = shadows !== null && shadows.size > 0 ? shadows : null
     if (volume !== null && !this.retainsVolume) {
       this.context.retainAerialPerspectiveVolume(camera)
       this.retainsVolume = true
@@ -143,7 +167,11 @@ export class AerialPerspectiveNode extends Node {
       }).ElseIf(isBackgroundDepth(depth), () => {
         const sky = model.getSkyRadiance(textures, cameraPosition, viewDirectionModel, sunDirectionModel)
         const sun = sky.transmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk)
-        const skyRadiance = sky.radiance.add(this.context.getMoonlitSkyRadiance(cameraPosition, viewDirectionModel, directionRotation)).mul(skyLuminanceFactor).toConst()
+        const skyRadiance = sky.radiance
+          .add(this.context.getMoonlitSkyRadiance(cameraPosition, viewDirectionModel, directionRotation))
+          .mul(skyLuminanceFactor)
+          .mul(this.hazeLitShare(shafts, cameraNodes, worldDirection, float(BACKGROUND_FOG_DISTANCE_KILOMETERS)))
+          .toConst()
         // The Moon and the stars, seen through the air.
         const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
         const nightSky = this.context.nightSky
@@ -170,18 +198,19 @@ export class AerialPerspectiveNode extends Node {
         const distanceKilometers = viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS).toConst()
         // The fog sits within the scene: it covers the geometry, and the air between it and the camera covers both.
         const scene = this.fogged(colorNode.rgb, cameraNodes, worldDirection, distanceKilometers)
+        const litShare = this.hazeLitShare(shafts, cameraNodes, worldDirection, distanceKilometers)
         if (volume === null) {
           const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
-          luminance.assign(scene.mul(between.transmittance).add(between.radiance))
+          luminance.assign(scene.mul(between.transmittance).add(between.radiance.mul(litShare)))
         } else {
           // Within its range, the precomputed volume; beyond it, and whenever this frame did not fill it (a camera too
           // high for terrain to be in range), the exact lookup.
           If(distanceKilometers.lessThan(AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS).and(volume.filled.greaterThan(0.5)), () => {
             const between = volume.sample(uv(), distanceKilometers)
-            luminance.assign(scene.mul(between.transmittance).add(between.radiance))
+            luminance.assign(scene.mul(between.transmittance).add(between.radiance.mul(litShare)))
           }).Else(() => {
             const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
-            luminance.assign(scene.mul(between.transmittance).add(between.radiance))
+            luminance.assign(scene.mul(between.transmittance).add(between.radiance.mul(litShare)))
           })
         }
       })
@@ -189,6 +218,47 @@ export class AerialPerspectiveNode extends Node {
       // alpha (0) would show the page behind the canvas where the sky should be.
       return vec4(mix(colorNode.rgb, luminance, opacity), 1)
     })()
+  }
+
+  /**
+   * The share of the haze's light that the sun shadows leave (light shafts): the haze along the ray within
+   * `LIGHT_SHAFT_RANGE_KILOMETERS`, sampled at `LIGHT_SHAFT_SAMPLES` jittered points weighted by its density, sees the sun
+   * through the shadows (under clouds: dark bands between bright ones, converging on the sun). The haze beyond the range
+   * counts as in the sun. Only the single scattering is shadowed (`LIGHT_SHAFT_SINGLE_SCATTERING_SHARE`): the light the
+   * sky scatters again still reaches the shade. 1 without shadows.
+   */
+  protected hazeLitShare(shadows: SunShadowRegistry | null, cameraNodes: AtmosphereCameraNodes, worldDirection: Node<'vec3'>, distanceKilometers: Node<'float'>): Node<'float'> {
+    if (shadows === null) return float(1)
+    const { model, sunDirection } = this.context
+    const hazeScaleHeight = model.parameters.mieScaleHeightMeters / 1000
+    const range = min(distanceKilometers, LIGHT_SHAFT_RANGE_KILOMETERS).toConst()
+    const step = range.div(LIGHT_SHAFT_SAMPLES).toConst()
+    const up = this.context.ellipsoidNormal(cameraNodes.positionKilometers).toConst()
+    const cameraAltitude = cameraNodes.atmospherePosition.length().sub(model.bottomRadiusKilometers).toConst()
+    const climb = worldDirection.dot(up).toConst()
+    // Interleaved gradient noise (Jimenez 2014): a different offset per pixel turns the samples' banding into fine grain.
+    const jitter = fract(fract(screenCoordinate.xy.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189)).toConst()
+    const altitudeAt = (distance: Node<'float'>) => cameraAltitude.add(climb.mul(distance)).add(distance.mul(distance).div(2 * model.bottomRadiusKilometers))
+    const lit = float(0).toVar()
+    const total = float(0).toVar()
+    Loop(LIGHT_SHAFT_SAMPLES, ({ i }) => {
+      const distance = float(i).add(jitter).mul(step).toConst()
+      const weight = exp(max(altitudeAt(distance), 0).div(-hazeScaleHeight)).toConst()
+      const transmittance = shadows.transmittance({
+        positionKilometers: cameraNodes.positionKilometers.add(worldDirection.mul(distance)),
+        lightDirection: sunDirection,
+        // Spacing of the samples: finer detail than it would only add noise.
+        pixelSizeKilometers: step,
+      }) ?? float(1)
+      lit.addAssign(weight.mul(transmittance))
+      total.addAssign(weight)
+    })
+    // The haze beyond the range, in the sun: as dense as at its end, over a scale height's climb (or the rest of the ray).
+    const beyond = max(distanceKilometers.sub(range), 0)
+    const tailLength = min(beyond, float(hazeScaleHeight).div(max(climb, 0.02)))
+    const tail = exp(max(altitudeAt(range), 0).div(-hazeScaleHeight)).mul(tailLength).div(max(step, 1e-6))
+    const visibility = lit.add(tail).div(max(total.add(tail), 1e-6))
+    return mix(float(1), visibility, LIGHT_SHAFT_SINGLE_SCATTERING_SHARE)
   }
 
   /**

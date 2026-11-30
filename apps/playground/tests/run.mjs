@@ -145,6 +145,39 @@ async function heightFog() {
   results.push({ check: 'map with fixtures, height fog', ...stats, errors })
 }
 
+/**
+ * Light shafts (`?shafts`): under the clouds at sunset, looking towards the sun, the haze is shadowed by the clouds. Turns
+ * the clouds off, then on, on the same page: the haze in the lower half darkens where they shade it.
+ */
+async function lightShafts() {
+  const { page, errors } = await open('/?fixtures&example=clouds&shafts&atmosphereBudget=Infinity&date=2026-06-21T22:20:00Z&camera=-75,-3,0,400,293,6')
+  await page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    const terrain = inspection?.terrain
+    if (window.clouds?.state.windMetersPerSecond) window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0 })
+    return window.clouds && inspection?.atmosphere?.ready && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
+  }, null, { timeout: 480_000, polling: 500 })
+  const lowerLuminance = async name => {
+    await page.waitForTimeout(3000)
+    const png = await page.screenshot({ timeout: 240_000 })
+    writeFileSync(new URL(`light-shafts-${name}.png`, OUT), png)
+    return analyse(page, png, `
+      let sum = 0, count = 0, black = 0
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i] + px[i + 1] + px[i + 2] < 15) black++
+        if (i / 4 / width > height * 0.6) { sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; count++ }
+      }
+      return { luminance: sum / count, blackShare: black / (px.length / 4) }
+    `)
+  }
+  await page.evaluate(() => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 0 }))
+  const clear = await lowerLuminance('clear')
+  await page.evaluate(() => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 0.5 }))
+  const cloudy = await lowerLuminance('cloudy')
+  await page.close()
+  results.push({ check: 'light shafts under the clouds', clearLuminance: +clear.luminance.toFixed(1), cloudyLuminance: +cloudy.luminance.toFixed(1), blackShare: +cloudy.blackShare.toFixed(3), errors })
+}
+
 /** A MapLibre style (synthetic vector tiles: water, roads, places) draped through the GPU compositor. */
 async function vectorMap(name, query) {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector${query}`)
@@ -3221,6 +3254,7 @@ const CHECKS = [
   // WebGL2 without the atmosphere, whose lookup textures can take over ten minutes on a CPU rasteriser: the unlit path.
   ['clouds/webgl2', () => cloudLayer('webgl2', '&webgl&atmosphere=0')],
   ['clouds/ultra', () => cloudVolume()],
+  ['clouds/light-shafts', () => lightShafts()],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],
   ['exaggeration/quantized-mesh', () => terrainExaggeration('quantized-mesh', '&exaggeration=2')],
   ['exaggeration/2d', () => terrainExaggeration('2d', '&terrain=dem&exaggeration=2&view=2d')],
