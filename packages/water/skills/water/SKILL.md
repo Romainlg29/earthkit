@@ -24,6 +24,7 @@ sources:
   - 'Romainlg29/earthkit:packages/water/src/waves/foam.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveMesh.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/caustics.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveProbe.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveDepthCache.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/surfRefraction.ts'
@@ -114,6 +115,11 @@ Settings override the preset: `<Water preset="calm" windSpeedMetersPerSecond={3}
 - Sun shadows (`earth.sunShadows`, such as `@earthkit/clouds`'s) dim the wave mesh's glow through the crests, its
   glitter and the light under the waves per pixel, as they dim the sun's own light on the sea: no glint inside a
   cloud's shadow. With a cloud layer installed, leave `cloudCover` at 0, or it dims the sun a second time everywhere.
+- Sky layers (`earth.skyLayers`, such as `@earthkit/clouds`'s) show in the sea's reflection, on the wave mesh and the
+  terrain's sea alike: the atmosphere's light composes them over the mirrored sky (`sky * a + rgb`), so broken cloud
+  mirrors in the water instead of a clear blue. Nothing to set: install both plugins, in either order. It costs one
+  cloud lookup (a few noise reads) per glossy pixel, none where the mirror ray points into the ground. The sun's glint
+  is already dimmed by the sun shadow at the sea point, which is the same path (from the sea towards the sun).
 
 The wind shapes a storm beyond the whitecap share: from 8 m/s the waves steepen (choppiness from 1 to 1.3 by 20 m/s,
 `choppinessForWind`), the foam left behind is blown into streaks along the wind (longer with it,

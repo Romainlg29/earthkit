@@ -1,8 +1,10 @@
-import { PerspectiveCamera } from 'three'
+import { DirectionalLight, PerspectiveCamera } from 'three'
 import { vec3, vec4 } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
+import { skyThroughLayers } from '../src/atmosphere/AtmosphereLight.js'
+import type { Atmosphere } from '../src/core/Atmosphere.js'
 import { Earth } from '../src/core/Earth.js'
 import { PLUGIN_API_VERSION, type PluginContext } from '../src/plugins/plugin.js'
 import { SkyLayerRegistry, type SkyLayerDefinition, type SkyLayerInputs } from '../src/plugins/skyLayers.js'
@@ -76,5 +78,38 @@ describe('Earth.skyLayers', () => {
     expect(earth.skyLayers.size).toBe(0)
     earth.update(camera, renderer)
     expect(contextNode.version).toBe(2)
+  })
+})
+
+describe('skyThroughLayers', () => {
+  const sky = vec3(1, 2, 3) as unknown as Node<'vec3'>
+  const positionKilometers = vec3(6378, 0, 0) as unknown as Node<'vec3'>
+  const direction = vec3(0, 0, 1) as unknown as Node<'vec3'>
+
+  it('leaves the sky as it is without a registry or without layers', () => {
+    expect(skyThroughLayers(sky, null, positionKilometers, direction)).toBe(sky)
+    expect(skyThroughLayers(sky, new SkyLayerRegistry(), positionKilometers, direction)).toBe(sky)
+  })
+
+  it('reads the layers once, from the point along the direction (ECEF), and composes them over the sky', () => {
+    const registry = new SkyLayerRegistry()
+    const radiance = vi.fn((_inputs: SkyLayerInputs) => vec4(0.1, 0.1, 0.1, 0.5) as unknown as Node<'vec4'>)
+    registry.register({ name: 'veil', radiance })
+    const seen = skyThroughLayers(sky, registry, positionKilometers, direction)
+    expect(seen).not.toBe(sky)
+    expect(radiance).toHaveBeenCalledTimes(1)
+    expect(radiance.mock.calls[0]![0]).toEqual({ positionKilometers, direction })
+  })
+})
+
+describe('Earth hands the sky layers to the atmosphere light', () => {
+  it('sets them on the light it adds, and takes them back', () => {
+    const earth = new Earth()
+    const light = Object.assign(new DirectionalLight(), { sunShadows: null, skyLayers: null as SkyLayerRegistry | null })
+    const atmosphere = { light, opacity: 1, update: () => {}, dispose: () => {} } as unknown as Atmosphere
+    earth.setAtmosphere(atmosphere)
+    expect(light.skyLayers).toBe(earth.skyLayers)
+    earth.setAtmosphere(null)
+    expect(light.skyLayers).toBeNull()
   })
 })

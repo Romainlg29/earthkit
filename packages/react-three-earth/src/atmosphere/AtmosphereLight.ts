@@ -1,10 +1,11 @@
 import { DirectionalLight } from 'three'
-import { cameraViewMatrix, cameraWorldMatrix, dFdx, dFdy, If, luminance, max, mix, normalWorld, positionView, reflect, roughness, select, smoothstep, vec4 } from 'three/tsl'
+import { cameraViewMatrix, cameraWorldMatrix, dFdx, dFdy, dot, Fn, If, luminance, max, mix, normalWorld, positionView, reflect, roughness, select, smoothstep, vec3, vec4 } from 'three/tsl'
 import { AnalyticLightNode, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu'
 import type { DirectLightData } from 'three/src/nodes/lighting/LightsNode.js'
 
 import type { AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
+import type { SkyLayerRegistry } from '../plugins/skyLayers.js'
 import type { SunShadowRegistry } from '../plugins/sunShadows.js'
 
 /**
@@ -34,7 +35,7 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
   protected camera: AtmosphereCameraNodes | null = null
 
   protected skyReflection(positionKilometers: Node<'vec3'>, offsetWorld: Node<'vec3'>, skyIrradiance: Node<'vec3'>): Node<'vec3'> {
-    return skyReflectionNode(this.light!.atmosphere, this.camera!, positionKilometers, offsetWorld, skyIrradiance)
+    return skyReflectionNode(this.light!.atmosphere, this.camera!, positionKilometers, offsetWorld, skyIrradiance, this.light!.skyLayers)
   }
 
   override setupDirect(builder: NodeBuilder): DirectLightData | undefined {
@@ -93,7 +94,11 @@ export const SKY_REFLECTION_MAXIMUM_ROUGHNESS = 0.6
  * The sky light the surface reflects, for the lighting model's indirect specular term (which applies the Fresnel and
  * roughness weighting, as for an environment map). A matte surface sees the whole sky: the irradiance spread over the
  * hemisphere (divided by π). A glossy one sees the sky along its mirror direction: water turns orange at sunset and pale
- * towards the horizon. The sun's disc is left out, the light's direct term draws its glint.
+ * towards the horizon. The sun's disc is left out, the light's direct term draws its glint (dimmed by the sun shadows,
+ * which are the clouds on the same path: from the fragment towards the sun).
+ *
+ * What stands in the sky (`earth.skyLayers`: clouds) shows in the mirror direction over the atmosphere's sky
+ * (`skyThroughLayers`), so a sea under broken cloud mirrors the clouds rather than a clear blue.
  */
 function skyReflectionNode(
   context: AtmosphereContext,
@@ -101,15 +106,44 @@ function skyReflectionNode(
   positionKilometers: Node<'vec3'>,
   offsetWorld: Node<'vec3'>,
   skyIrradiance: Node<'vec3'>,
+  skyLayers: SkyLayerRegistry | null,
 ): Node<'vec3'> {
   const evenSky = skyIrradiance.div(Math.PI).toVar()
   const reflected = evenSky.toVar()
   If(roughness.lessThan(SKY_REFLECTION_MAXIMUM_ROUGHNESS), () => {
-    const mirror = reflect(offsetWorld.normalize(), normalWorld)
-    const sky = context.getSkyRadiance(camera, positionKilometers, mirror)
+    const mirror = reflect(offsetWorld.normalize(), normalWorld).toConst()
+    const sky = skyThroughLayers(context.getSkyRadiance(camera, positionKilometers, mirror), skyLayers, positionKilometers, mirror)
     reflected.assign(mix(sky, evenSky, smoothstep(0, SKY_REFLECTION_MAXIMUM_ROUGHNESS, roughness)))
   })
   return reflected as unknown as Node<'vec3'>
+}
+
+/**
+ * Below this sine of the elevation over the point's horizon a mirror ray skips the sky layers: it meets the ground first
+ * from up to about 8 km above it (the horizon's dip there, √(2h / R)), and the layers would give nothing.
+ */
+export const SKY_LAYER_LOWEST_ELEVATION_SINE = -0.05
+
+/**
+ * The sky seen from a point along a direction through the sky layers (`earth.skyLayers`: clouds) in front of it:
+ * `sky × transmittance + light`, with one lookup, skipped for rays into the ground (below
+ * `SKY_LAYER_LOWEST_ELEVATION_SINE`). `sky` itself without a layer. Read when the shader is built, which the earth redoes
+ * when a layer is registered or removed. The layers use no derivatives, so this may run inside a branch.
+ *
+ * @param positionKilometers The point, ECEF, kilometres.
+ * @param direction Unit, ECEF (world) axes.
+ */
+export function skyThroughLayers(sky: Node<'vec3'>, skyLayers: SkyLayerRegistry | null, positionKilometers: Node<'vec3'>, direction: Node<'vec3'>): Node<'vec3'> {
+  const layers = skyLayers?.radiance({ positionKilometers, direction }) ?? null
+  if (layers === null) return sky
+  return Fn(() => {
+    const seen = vec3(sky).toVar()
+    // The layers' node is emitted where it is first used: inside the branch, so rays into the ground skip it.
+    If(dot(direction, positionKilometers.normalize()).greaterThan(SKY_LAYER_LOWEST_ELEVATION_SINE), () => {
+      seen.assign(seen.mul(layers.w).add(layers.xyz))
+    })
+    return seen
+  })() as unknown as Node<'vec3'>
 }
 
 /**
@@ -129,6 +163,11 @@ export class AtmosphereLight extends DirectionalLight {
    * when the lit materials rebuild, which the earth does.
    */
   sunShadows: SunShadowRegistry | null = null
+  /**
+   * What stands in the sky (clouds) and shows in its reflection on glossy materials (a sea), set by the `Earth` it lights
+   * (`earth.skyLayers`). Changing it only takes effect when the lit materials rebuild, which the earth does.
+   */
+  skyLayers: SkyLayerRegistry | null = null
 
   constructor(atmosphere: AtmosphereContext) {
     super(0xffffff, 1)

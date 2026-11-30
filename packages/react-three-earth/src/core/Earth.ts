@@ -594,10 +594,12 @@ export class Earth extends Group<EarthEventMap> {
     if (this.atmosphere !== null) {
       this.remove(this.atmosphere.light)
       this.atmosphere.light.sunShadows = null
+      this.atmosphere.light.skyLayers = null
     }
     this.atmosphere = atmosphere
     if (atmosphere !== null) {
       atmosphere.light.sunShadows = this.sunShadows
+      atmosphere.light.skyLayers = this.skyLayers
       this.add(atmosphere.light)
     }
     // An aerial perspective with light shafts reads the shadows from the light: rebuild one built before.
