@@ -1,11 +1,15 @@
+import { Vector2, Vector3 } from 'three'
+import { float } from 'three/tsl'
 import { describe, expect, it } from 'vitest'
+
+import { WaveSurfRefraction } from '../src/waves/WaveSurfRefraction.js'
 
 import { deepWavenumber } from '../src/waves/surf.js'
 import {
   dispersionWavenumberOf,
   solveSurfRefraction,
   SURF_REFRACTION_ITERATIONS_PER_FRAME,
-  surfRefractionGhosts,
+  surfRefractionOpenEdges,
   surfRefractionIterations,
   type SurfRefractionGrid,
 } from '../src/waves/surfRefraction.js'
@@ -53,11 +57,13 @@ describe('surf refraction', () => {
     expect(surfRefractionIterations(192)).toBeGreaterThanOrEqual(384)
   })
 
-  it('opens the edges the swell comes in over or runs along, closes those it leaves by', () => {
-    const { phase, lit } = surfRefractionGhosts(1, 0)
+  it('opens the edges the swell comes in over or runs along, closes those it leaves by, whatever the rounding', () => {
     // West: entering; east: leaving; south and north: along.
-    expect(phase).toEqual([0, 1e9, 0, 0])
-    expect(lit).toEqual([1, 0, 1, 1])
+    expect(surfRefractionOpenEdges(1, 0)).toEqual([true, false, true, true])
+    // 270° turned to radians leaves 2e-16 north: still along the south and north edges.
+    const radians = Math.PI / 2 - ((270 + 180) * Math.PI) / 180
+    expect(surfRefractionOpenEdges(Math.cos(radians), Math.sin(radians))).toEqual([true, false, true, true])
+    expect(surfRefractionOpenEdges(Math.cos(radians), -Math.sin(radians))).toEqual([true, false, true, true])
   })
 
   it('keeps the plane wave k₀ d·x over a deep flat bottom, at any angle', () => {
@@ -92,14 +98,15 @@ describe('surf refraction', () => {
     for (const column of [10, 40, 70, 100, 120, 135, 145]) {
       const depth = slope * (shoreColumn - column) * sampleMeters
       const expected = Math.asin(invariant / dispersionWavenumberOf(deep, depth))
-      // Away from the south edge, whose plane wave is the swell's in deep water, not over the beach.
-      for (const row of [300, 360]) {
+      // Near the south edge too, where the beach runs out past it: its ghosts carry the refracted phase.
+      for (const row of [2, 20, 100, 300, 360]) {
         const at = row * columns + column
         const angle = Math.atan2(solution.directionY[at]!, solution.directionX[at]!)
         expect(Math.abs(angle - expected)).toBeLessThan((1.5 * Math.PI) / 180)
         // Along the shore the phase runs as the swell's: k sin θ = k₀ sin θ₀.
         const alongShore = (solution.phase[at + columns]! - solution.phase[at - columns]!) / (2 * sampleMeters) + invariant
-        expect(Math.abs(alongShore / invariant - 1)).toBeLessThan(0.01)
+        // Within 2 % in the edge's first rows (0.0005 rad/m off), where its ghosts' differences from the solver's show.
+        expect(Math.abs(alongShore / invariant - 1)).toBeLessThan(row < 30 ? 0.02 : 0.01)
         expect(solution.lit[at]).toBeGreaterThan(0.99)
       }
       const at = 330 * columns + column
@@ -109,6 +116,27 @@ describe('surf refraction', () => {
     }
     // Nearly head-on at the shore.
     expect(previousAngle).toBeLessThan((12 * Math.PI) / 180)
+  })
+
+  it('meets a beach running out past the open edges head-on, right up to them', () => {
+    // A north–south beach 1 in 50 at 8 m samples, a 10 s swell from the west (270°, rounded): the south and north edges
+    // run along the swell and cross the beach.
+    const samples = 192
+    const sampleMeters = 8
+    const shoreColumn = 180
+    const radians = Math.PI / 2 - ((270 + 180) * Math.PI) / 180
+    const depthMeters = new Float64Array(samples * samples)
+    for (let row = 0; row < samples; row++) for (let column = 0; column < samples; column++) depthMeters[row * samples + column] = 0.02 * (shoreColumn - column) * sampleMeters
+    const solution = solveSurfRefraction({ columns: samples, rows: samples, sampleMeters, depthMeters, deepWavenumber: deepWavenumber(10), directionX: Math.cos(radians), directionY: Math.sin(radians) }, { iterations: 200 })
+    for (const row of [0, 2, 20, 60, 96, 170, 189, 191]) {
+      for (const column of [20, 100, 170, 178]) {
+        const at = row * samples + column
+        const angle = Math.abs(Math.atan2(solution.directionY[at]!, solution.directionX[at]!))
+        expect(angle).toBeLessThan((0.5 * Math.PI) / 180)
+        // The same phase along the shore: as in the map's middle row.
+        expect(Math.abs(solution.phase[at]! - solution.phase[96 * samples + column]!)).toBeLessThan(5e-3)
+      }
+    }
   })
 
   it('leaves the water behind an island in deep water unreached, and the open sea beside it reached', () => {
@@ -148,5 +176,68 @@ describe('surf refraction', () => {
     }
     expect(largestPhase).toBeLessThan(0.05)
     expect(largestLit).toBeLessThan(0.05)
+  })
+})
+
+describe('WaveSurfRefraction', () => {
+  /** A plane laid with its anchor `anchorX` metres east of the first one (no turn): enough to follow a re-anchor. */
+  function fakeSurface() {
+    const surface = {
+      anchorVersion: 1,
+      anchorX: 0,
+      planeOrigin: (target: Vector3) => target.set(surface.anchorX, 0, 0),
+      planePosition: (earth: Vector3, target: Vector2) => target.set(earth.x - surface.anchorX, earth.y),
+      planeDirectionToEarth: (direction: Vector3) => direction,
+    }
+    return surface
+  }
+
+  it('keeps the crests on the Earth when the plane is laid again: the published solve moves along, the next agrees', () => {
+    const surface = fakeSurface()
+    const cache = { texels: 32, version: 0, valid: { value: 1 }, halfSizeMeters: { value: 1000 }, centre: { value: new Vector2(300, -200) } }
+    const refraction = new WaveSurfRefraction(cache as never, surface as never, () => ({ depthMeters: float(10) as never, water: float(1) as never })) as unknown as {
+      publish(now: number): void
+      reproject(): void
+      solveCornerX: number
+      solveCornerY: number
+      solveSize: number
+      solveDeep: number
+      solveAnchorVersion: number
+      solveDirection: { value: Vector2 }
+      corner: { value: Vector2 }
+      cornerPhase: { value: number }
+      deepWavenumber: { value: number }
+      direction: { value: Vector2 }
+      valid: { value: number }
+    }
+    const deep = deepWavenumber(10)
+    const lay = (cornerX: number, cornerY: number) => {
+      refraction.solveCornerX = cornerX
+      refraction.solveCornerY = cornerY
+      refraction.solveSize = 2000
+      refraction.solveDeep = deep
+      refraction.solveAnchorVersion = surface.anchorVersion
+      refraction.solveDirection.value.set(Math.cos(0.6), Math.sin(0.6))
+      refraction.publish(0)
+    }
+    // The plane wave's phase at a point of the Earth (east, north of the first anchor), as the mesh reconstructs it.
+    const phaseAt = (earthX: number, earthY: number) => {
+      const planeX = earthX - surface.anchorX
+      const local = new Vector2(planeX, earthY).sub(refraction.corner.value)
+      return refraction.cornerPhase.value + refraction.deepWavenumber.value * local.dot(refraction.direction.value)
+    }
+    const turns = (value: number) => value - 2 * Math.PI * Math.round(value / (2 * Math.PI))
+    lay(-700, -1200)
+    const before = phaseAt(450, 80)
+    // The plane is laid again 20 km east (its x shrinks by 20 000 m).
+    surface.anchorX = 20_000
+    surface.anchorVersion++
+    refraction.reproject()
+    expect(refraction.valid.value).toBe(1)
+    expect(refraction.corner.value.x).toBeCloseTo(-20_700, 6)
+    expect(turns(phaseAt(450, 80) - before)).toBeCloseTo(0, 6)
+    // A solve over the new plane's square puts the crests in the same places.
+    lay(-20_300, -1100)
+    expect(turns(phaseAt(450, 80) - before)).toBeCloseTo(0, 6)
   })
 })

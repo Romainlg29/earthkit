@@ -266,10 +266,12 @@ mesh (`waveMesh.mesh`, a reflection or a shadow pass) sees only what the main ca
   relation (`dispersionWavenumber`), solved over the depth cache's map at a quarter of its resolution (192 samples a
   side) after each redraw: 384 GPU iterations (`surfRefractionIterations`), 32 a frame
   (`SURF_REFRACTION_ITERATIONS_PER_FRAME`, about 1.2 million sample updates a frame for 12 frames), nothing between
-  redraws; the last solve stays in use meanwhile, anchored to the plane so the crests hold still as the map scrolls.
-  The map knows nothing beyond its edges: the swell is taken to come in from open water over the edges it runs in by
-  (tens of kilometres from the camera). Until the first solve (and outside its square) the surf runs straight at the
-  nearest shore, as on a beach.
+  redraws; the last solve stays in use meanwhile, anchored to the Earth so the crests hold still as the map scrolls and
+  the plane is laid again, and a new one takes over in 1.5 s (`SURF_REFRACTION_TRANSITION_SECONDS`), handing over by
+  height, never by phase. The map knows nothing beyond its edges (about 1.5 km from the mesh's centre at 10 m camera
+  height, 25 km at 100 m and above): the swell comes in over the edges it runs in by as over open water, its phase
+  refracted along each edge where a coast or shoal crosses it (as a beach running on past it would). Until the first
+  solve, and over the last 12 samples to its square's edge, the surf runs straight at the nearest shore, as on a beach.
   `solveSurfRefraction` is the same solver on the CPU, for tests and tools. It costs three texture reads a vertex and
   two a pixel.
 

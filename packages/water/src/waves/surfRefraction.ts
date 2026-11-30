@@ -234,19 +234,97 @@ export interface SurfRefractionSolution {
   iterations: number
 }
 
+/** How far the swell may run away from an edge (`d·n` below 0, `n` its inward normal) and the edge still count as open. */
+export const SURF_REFRACTION_EDGE_TOLERANCE = 1e-6
+
 /**
- * What lies beyond each edge of the map, for the solver: the swell's own plane wave beyond an edge it comes in over or
- * runs along (open water assumed there), nothing (land) beyond the ones it leaves by, whose values would otherwise run
- * back against it. West, east, south, north; phase deviation (0 or unreached) and lit (1 or 0).
+ * Which edges of the map the swell comes in over or runs along (west, east, south, north): open, open water assumed
+ * beyond them. Those it leaves by are closed (nothing beyond), whose values would otherwise run back against it. Within
+ * `SURF_REFRACTION_EDGE_TOLERANCE` of running along an edge counts as along it, so a direction's rounding (2e-16 off
+ * east) never closes one.
  */
-export function surfRefractionGhosts(directionX: number, directionY: number): { phase: [number, number, number, number]; lit: [number, number, number, number] } {
-  // The inward normals: east, west, north, south. The swell enters where it runs along one.
-  const open = [directionX >= 0, directionX <= 0, directionY >= 0, directionY <= 0]
+export function surfRefractionOpenEdges(directionX: number, directionY: number): [boolean, boolean, boolean, boolean] {
+  const tolerance = -SURF_REFRACTION_EDGE_TOLERANCE
+  return [directionX >= tolerance, -directionX >= tolerance, directionY >= tolerance, -directionY >= tolerance]
+}
+
+/**
+ * The waves' wavevector at a sample on an open edge (times the sample's size), along the edge and inwards, as a plane
+ * wave refracted over straight depth contours would have it there (Snell: the wavenumber along the contours is the
+ * swell's own, `k₀ d·c`; the rest of `k` runs across them, the way the swell does). The contours run across the
+ * gradient of `k h` (`alongGradient`, `inwardGradient`: its differences along the edge and inwards); where the depth is
+ * even, as along the edge, so the swell keeps its wavenumber along the edge. In deep water it is the swell's own, `k₀ h d`.
+ */
+export function surfRefractionEdgeWave<T, B>(step: T, alongGradient: T, inwardGradient: T, planeStepAlong: T | number, planeStepInward: T | number, arithmetic: SurfRefractionArithmetic<T, B>): { along: T; inward: T } {
+  const { add, subtract, multiply, divide, maximum, squareRoot, atLeast, select } = arithmetic
+  // Even depth leans the gradient inwards: the contours then run along the edge.
+  const gradientAlong = alongGradient
+  const gradientInward = add(inwardGradient, multiply(step, 1e-4))
+  const length = maximum(squareRoot(add(multiply(gradientAlong, gradientAlong), multiply(gradientInward, gradientInward))), 1e-12)
+  const acrossAlong = divide(gradientAlong, length)
+  const acrossInward = divide(gradientInward, length)
+  // Along the contours: (−across inward, across along).
+  const contour = add(multiply(multiply(acrossInward, -1), planeStepAlong), multiply(acrossAlong, planeStepInward))
+  const remaining = squareRoot(maximum(subtract(multiply(step, step), multiply(contour, contour)), 0))
+  const swellAcross = add(multiply(acrossAlong, planeStepAlong), multiply(acrossInward, planeStepInward))
+  const across = select(atLeast(swellAcross, 0), remaining, multiply(remaining, -1))
   return {
-    phase: open.map(entering => (entering ? 0 : SURF_REFRACTION_UNREACHED)) as [number, number, number, number],
-    lit: open.map(entering => (entering ? 1 : 0)) as [number, number, number, number],
+    along: add(multiply(multiply(acrossInward, -1), contour), multiply(acrossAlong, across)),
+    inward: add(multiply(acrossAlong, contour), multiply(acrossInward, across)),
   }
 }
+
+/**
+ * The phase deviations beyond one open edge, the solver's ghosts, from its samples in order along it (`step` per sample,
+ * 0 on land; the inner neighbour's `inwardStep`): the phase along the edge integrated from where the swell comes along
+ * it (`planeStepAlong` its plane wave's step along the edge, `planeStepInward` inwards), by the wavevector
+ * `surfRefractionEdgeWave` gives, back to the plane wave's at each sample of deep water; then a sample outwards. So a
+ * coast or a shoal crossing the edge carries its refracted phase out past it, where the plane wave of deep water would
+ * be too early and run back in along the shallows. Unreached past land along the edge, until deep water again.
+ * `deepStep` is `k₀ h`. Writes `phase` and `lit` (1 or 0) for each sample.
+ */
+export function surfRefractionEdgeGhosts(
+  step: ArrayLike<number>,
+  inwardStep: ArrayLike<number>,
+  deepStep: number,
+  planeStepAlong: number,
+  planeStepInward: number,
+  phase: { [index: number]: number },
+  lit: { [index: number]: number },
+): void {
+  const count = step.length
+  const forward = planeStepAlong >= 0
+  const arithmetic = numberSurfRefractionArithmetic
+  let line = 0
+  let blocked = false
+  let first = true
+  for (let order = 0; order < count; order++) {
+    const at = forward ? order : count - 1 - order
+    const here = step[at]!
+    if (!(here > 0)) {
+      phase[at] = SURF_REFRACTION_UNREACHED
+      lit[at] = 0
+      blocked = true
+      continue
+    }
+    const before = at > 0 && step[at - 1]! > 0 ? step[at - 1]! : here
+    const after = at < count - 1 && step[at + 1]! > 0 ? step[at + 1]! : here
+    const inner = inwardStep[at]! > 0 ? inwardStep[at]! : here
+    const wave = surfRefractionEdgeWave(here, (after - before) / 2, inner - here, planeStepAlong, planeStepInward, arithmetic)
+    if (here <= deepStep * (1 + SURF_REFRACTION_DEEP_SHARE)) {
+      line = 0
+      blocked = false
+    } else if (!first) {
+      line += (forward ? 1 : -1) * (wave.along - planeStepAlong)
+    }
+    first = false
+    phase[at] = blocked ? SURF_REFRACTION_UNREACHED : line - (wave.inward - planeStepInward)
+    lit[at] = blocked ? 0 : 1
+  }
+}
+
+/** A sample is deep water, its edge ghost the plane wave's, where its `k h` exceeds `k₀ h` by at most this share. */
+export const SURF_REFRACTION_DEEP_SHARE = 1e-3
 
 /**
  * The CPU's reference solve on a small map: the same update as the GPU's (`surfRefractionUpdate`), in place. `'sweeps'`
@@ -270,20 +348,38 @@ export function solveSurfRefraction(grid: SurfRefractionGrid, { ordering = 'swee
     shallowness[index] = surfRefractionShallowness(deepWavenumber, depth, arithmetic)
     phase[index] = water[index] ? 0 : SURF_REFRACTION_UNREACHED
   }
-  const ghosts = surfRefractionGhosts(directionX, directionY)
   const planeStepX = deepWavenumber * sampleMeters * directionX
   const planeStepY = deepWavenumber * sampleMeters * directionY
+  // Beyond the west, east, south and north edges, per sample along each (rows for west and east, columns for the others).
+  const open = surfRefractionOpenEdges(directionX, directionY)
+  const edgeLength = [rows, rows, columns, columns]
+  const ghostPhase = edgeLength.map(length => new Float64Array(length).fill(SURF_REFRACTION_UNREACHED))
+  const ghostLit = edgeLength.map(length => new Float64Array(length))
+  const waterStep = (column: number, row: number) => (water[row * columns + column] ? step[row * columns + column]! : 0)
+  const edges: Array<[(along: number) => number, (along: number) => number, number, number]> = [
+    [along => waterStep(0, along), along => waterStep(Math.min(1, columns - 1), along), planeStepY, planeStepX],
+    [along => waterStep(columns - 1, along), along => waterStep(Math.max(columns - 2, 0), along), planeStepY, -planeStepX],
+    [along => waterStep(along, 0), along => waterStep(along, Math.min(1, rows - 1)), planeStepX, planeStepY],
+    [along => waterStep(along, rows - 1), along => waterStep(along, Math.max(rows - 2, 0)), planeStepX, -planeStepY],
+  ]
+  edges.forEach(([edgeStep, innerStep, along, inward], side) => {
+    if (!open[side]) return
+    const length = edgeLength[side]!
+    const steps = Array.from({ length }, (_, index) => edgeStep(index))
+    const inner = Array.from({ length }, (_, index) => innerStep(index))
+    surfRefractionEdgeGhosts(steps, inner, deepWavenumber * sampleMeters, along, inward, ghostPhase[side]!, ghostLit[side]!)
+  })
   const neighbours: SurfRefractionNeighbours<number> = { west: 0, east: 0, south: 0, north: 0, westLit: 0, eastLit: 0, southLit: 0, northLit: 0 }
   const gather = (source: Float64Array, sourceLit: Float64Array, column: number, row: number) => {
     const at = row * columns + column
-    neighbours.west = column > 0 ? source[at - 1]! : ghosts.phase[0]
-    neighbours.east = column < columns - 1 ? source[at + 1]! : ghosts.phase[1]
-    neighbours.south = row > 0 ? source[at - columns]! : ghosts.phase[2]
-    neighbours.north = row < rows - 1 ? source[at + columns]! : ghosts.phase[3]
-    neighbours.westLit = column > 0 ? sourceLit[at - 1]! : ghosts.lit[0]
-    neighbours.eastLit = column < columns - 1 ? sourceLit[at + 1]! : ghosts.lit[1]
-    neighbours.southLit = row > 0 ? sourceLit[at - columns]! : ghosts.lit[2]
-    neighbours.northLit = row < rows - 1 ? sourceLit[at + columns]! : ghosts.lit[3]
+    neighbours.west = column > 0 ? source[at - 1]! : ghostPhase[0]![row]!
+    neighbours.east = column < columns - 1 ? source[at + 1]! : ghostPhase[1]![row]!
+    neighbours.south = row > 0 ? source[at - columns]! : ghostPhase[2]![column]!
+    neighbours.north = row < rows - 1 ? source[at + columns]! : ghostPhase[3]![column]!
+    neighbours.westLit = column > 0 ? sourceLit[at - 1]! : ghostLit[0]![row]!
+    neighbours.eastLit = column < columns - 1 ? sourceLit[at + 1]! : ghostLit[1]![row]!
+    neighbours.southLit = row > 0 ? sourceLit[at - columns]! : ghostLit[2]![column]!
+    neighbours.northLit = row < rows - 1 ? sourceLit[at + columns]! : ghostLit[3]![column]!
     return neighbours
   }
   const sample: SurfRefractionSample<number> = { step: 0, shallowness: 0, planeStepX, planeStepY, directionX, directionY }

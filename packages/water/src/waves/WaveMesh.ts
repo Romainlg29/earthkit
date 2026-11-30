@@ -399,9 +399,9 @@ export class WaveMesh {
   setSurf(heightMeters: number, periodSeconds: number, directionDegrees = 270): void {
     if (!(heightMeters >= 0) || !Number.isFinite(heightMeters)) throw new Error(`WaveMesh: the surf's height must be a finite number of metres of at least 0, got ${heightMeters}.`)
     if (!(periodSeconds > 0) || !Number.isFinite(periodSeconds)) throw new Error(`WaveMesh: the surf's period must be a positive number of seconds, got ${periodSeconds}.`)
+    if (!Number.isFinite(directionDegrees)) throw new Error(`WaveMesh: the surf's direction must be a finite number of degrees (270: from the west), got ${directionDegrees}.`)
     this.surfHeightMeters.value = heightMeters
     this.surfDeepWavenumber.value = deepWavenumber(periodSeconds)
-    if (!Number.isFinite(directionDegrees)) throw new Error(`WaveMesh: the surf's direction must be a finite number of degrees (270: from the west), got ${directionDegrees}.`)
     this.surfAngularFrequency = (2 * Math.PI) / periodSeconds
     this.surfDirectionRadians = directionTowards(directionDegrees)
   }
@@ -514,18 +514,21 @@ export class WaveMesh {
   /**
    * Where the surf's crests lie and which way they run at a point of the plane. Refracted (`refraction`, once solved over
    * the point): the swell's phase from offshore, its crests bent towards the shallows, round headlands and into bays, and
-   * faded where no ray reaches (`reach`, behind an island). Else, as a fallback, a train running straight at the nearest
-   * shore, its phase following a beach's slope from it (`surfPhase`) so its crests keep their spacing. The phase falls
-   * along the way the waves run (`towards`): crests are where `phase + ω t` is a whole number of turns.
+   * faded where no ray reaches (behind an island). Else, as a fallback, a train running straight at the nearest shore,
+   * its phase following a beach's slope from it (`surfPhase`) so its crests keep their spacing. The two hand over by
+   * height, never by phase: `reach` dips to 0 where the refraction's `presence` crosses one half (near its square's edge,
+   * and through the crossfade when a solve is published). The phase falls along the way the waves run (`towards`):
+   * crests are where `phase + ω t` is a whole number of turns.
    */
   protected surfCourse(plane: Node<'vec2'>, shore: WaveShore): { phase: Node<'float'>; towards: Node<'vec2'>; reach: Node<'float'> } {
     const refracted = this.refraction.sample(plane)
     const fromShore = surfPhaseNode(this.surfDeepWavenumber as unknown as Node<'float'>, max(shore.distanceMeters, 0) as unknown as Node<'float'>, this.seafloorSlope as unknown as Node<'float'>)
-    const solved = refracted.known.greaterThan(0.5)
+    const solved = refracted.presence.greaterThan(0.5)
+    const handOver = abs(refracted.presence.mul(2).sub(1))
     return {
       phase: select(solved, refracted.phase.negate(), fromShore) as unknown as Node<'float'>,
       towards: select(solved, refracted.towards, shore.towardsShore) as unknown as Node<'vec2'>,
-      reach: mix(float(1), smoothstep(0.1, 0.6, refracted.lit), refracted.known) as unknown as Node<'float'>,
+      reach: select(solved, smoothstep(0.1, 0.6, refracted.lit), float(1)).mul(handOver) as unknown as Node<'float'>,
     }
   }
 
