@@ -150,6 +150,7 @@ export class CloudCoverageMap {
     this.abort.abort()
     this.texture?.dispose()
     this.texture = null
+    this.coverageSamples = null
   }
 
   protected async build(): Promise<Texture> {

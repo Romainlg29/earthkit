@@ -356,10 +356,11 @@ export class Clouds implements EarthPlugin {
   protected readonly volumeExtinction = uniform(1)
   /** Frames still to draw so that the clouds rebuilt from the frames before converge (at a resolution scale under 1). */
   protected settleFrames = 0
-  /** The camera's position in the last frame drawn, ECEF metres: the clouds over it set the atmosphere's overcast. */
+  /** The camera's position in the frame being drawn, ECEF metres: the clouds over it set the atmosphere's overcast. */
   protected readonly cameraPositionMeters = new Vector3()
-  /** The atmosphere whose `sunOcclusion` and `overcastTopMeters` the clouds set while installed: reset on uninstall. */
+  /** The atmosphere whose `sunOcclusion` and `overcastTopMeters` the clouds set while installed, and its values before. */
   protected overcastAtmosphere: Atmosphere | null = null
+  protected overcastBefore = { sunOcclusion: 0, overcastTopMeters: ATMOSPHERE_OVERCAST_TOP_METERS }
   /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
   protected drawingSettleFrame = false
 
@@ -463,14 +464,17 @@ export class Clouds implements EarthPlugin {
   /**
    * Sets the atmosphere's overcast from the clouds over the camera: under them its sky, haze and skylight dim, and above
    * their top they clear. The cover is the coverage map's over the camera once loaded, else `coverage` (the procedural
-   * weather's mean). Passing null, or another atmosphere, puts the last one back to clear.
+   * weather's mean). Passing null, or another atmosphere, puts the last one back as it was before.
    */
   protected followOvercast(atmosphere: Atmosphere | null): void {
-    if (this.overcastAtmosphere !== null && this.overcastAtmosphere !== atmosphere) {
-      this.overcastAtmosphere.sunOcclusion = 0
-      this.overcastAtmosphere.overcastTopMeters = ATMOSPHERE_OVERCAST_TOP_METERS
+    if (this.overcastAtmosphere !== atmosphere) {
+      if (this.overcastAtmosphere !== null) {
+        this.overcastAtmosphere.sunOcclusion = this.overcastBefore.sunOcclusion
+        this.overcastAtmosphere.overcastTopMeters = this.overcastBefore.overcastTopMeters
+      }
+      if (atmosphere !== null) this.overcastBefore = { sunOcclusion: atmosphere.sunOcclusion, overcastTopMeters: atmosphere.overcastTopMeters }
+      this.overcastAtmosphere = atmosphere
     }
-    this.overcastAtmosphere = atmosphere
     if (atmosphere === null) return
     const { coverage, densityScale, altitudeMeters, thicknessMeters } = this.stateValue
     const topMeters = altitudeMeters + thicknessMeters
@@ -479,7 +483,10 @@ export class Clouds implements EarthPlugin {
     const position = this.cameraPositionMeters
     const metersAboveTop = position.lengthSq() === 0 ? 0 : heightAboveEllipsoid(position) - topMeters
     const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
-    atmosphere.sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), densityScale) * this.morphVisibility * nearness
+    const sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), densityScale) * this.morphVisibility * nearness
+    // Set before this frame's render, but a change (a jump, the map loading) asks for one more to settle on it.
+    if (Math.abs(sunOcclusion - atmosphere.sunOcclusion) > 1e-3) this.earth?.requestFrame()
+    atmosphere.sunOcclusion = sunOcclusion
   }
 
   /** The share of the sky the clouds cover over the camera, 0 to 1. */
@@ -534,7 +541,7 @@ export class Clouds implements EarthPlugin {
       )
     }
     this.followShadowSetting(context)
-    context.onUpdate(({ deltaSeconds, morph }) => {
+    context.onUpdate(({ deltaSeconds, morph, camera }) => {
       const { windMetersPerSecond, cloudSizeMeters } = this.stateValue
       const seconds = deltaSeconds > 0 && deltaSeconds < 1 ? deltaSeconds : 0
       this.windAngleRadians = (this.windAngleRadians + (windMetersPerSecond * seconds) / WGS84_EQUATORIAL_RADIUS_METERS) % (2 * Math.PI)
@@ -551,6 +558,8 @@ export class Clouds implements EarthPlugin {
         if (!scratchSun.equals(this.sunDirection.value)) this.settleFrames = SETTLE_FRAMES
         this.sunDirection.value.copy(scratchSun)
       }
+      camera.updateMatrixWorld()
+      this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
       this.followOvercast(atmosphere)
       const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
       const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
@@ -612,7 +621,6 @@ export class Clouds implements EarthPlugin {
         this.settleFrames = SETTLE_FRAMES
       }
       const position = scratchPosition.setFromMatrixPosition(camera.matrixWorld)
-      this.cameraPositionMeters.copy(position)
       nodes.cameraKilometers.value.copy(position).divideScalar(1000)
       nodes.scaledOffset.value = scale(nodes.scaledCamera.value, position, this.inverseRadii.value)
       nodes.scaledOffsetBase.value = scale(nodes.scaledCameraBase.value, position, this.inverseBaseRadii.value)
@@ -1014,7 +1022,8 @@ export class Clouds implements EarthPlugin {
         MULTIPLE_SCATTERING_OCTAVES.forEach(({ share, depthScale }, index) => {
           sum = sum.add(exp(opticalDepth.mul(-depthScale)).mul(phases[index]!.mul(share))) as unknown as Node<'float'>
         })
-        return sum
+        // The orders past the octaves, together: about isotropic, and deep into the cloud.
+        return sum.add(exp(opticalDepth.mul(-REMAINING_SCATTERING_DEPTH_SCALE)).mul(REMAINING_SCATTERING_SHARE / (4 * Math.PI))) as unknown as Node<'float'>
       }
 
       // The steps spread over the ray, shorter near the camera: at a share u of them, the distance is
@@ -1091,7 +1100,7 @@ export class Clouds implements EarthPlugin {
                 const moonDepth = min(aboveKilometers.div(moonCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).mul(meanExtinction)
                 // The sky lights the tops more than the bases, and less deep inside the cloud.
                 const skyShare = mix(float(VOLUME_BASE_SKY_SHARE), float(1), saturate(height.div(column))).mul(exp(aboveKilometers.mul(meanExtinction).mul(-VOLUME_SKY_DEPTH_SCALE)))
-                const inScattered = sun.mul(scattered(sunDepth, sunPhases)).add(sky.mul(skyShare.mul(1 / (2 * Math.PI)))).toVar()
+                const inScattered = sun.mul(scattered(sunDepth, sunPhases)).add(sky.mul(skyShare.mul(1 / Math.PI))).toVar()
                 If(moonLit, () => {
                   inScattered.addAssign(moon.mul(scattered(moonDepth, moonPhases)))
                 })
@@ -1374,6 +1383,25 @@ const MULTIPLE_SCATTERING_OCTAVES: readonly { share: number; depthScale: number;
 const FORWARD_LOBE_ASYMMETRY = 0.75
 const BACKWARD_LOBE_ASYMMETRY = -0.25
 const FORWARD_LOBE_SHARE = 0.7
+/** How much of the optical depth dims the light scattered past the octaves: it reaches deep into the cloud. */
+const REMAINING_SCATTERING_DEPTH_SCALE = 1 / 16
+/**
+ * The share of that light, isotropic: what the octaves leave out of a thick cloud's reflection. Set so that a thick cloud
+ * seen from straight above under an overhead sun reflects as the far layer does (a white diffuser, `CLOUD_ALBEDO / π`
+ * of the irradiance): the four octaves alone give under a third of that, and the volume drew grey against the layer.
+ */
+const REMAINING_SCATTERING_SHARE = remainingScatteringShare()
+
+function remainingScatteringShare(): number {
+  const phase = (cosine: number, asymmetry: number): number => (1 - asymmetry * asymmetry) / (4 * Math.PI * (1 + asymmetry * asymmetry - 2 * asymmetry * cosine) ** 1.5)
+  // Straight down, against an overhead sun: the view and the light cross the same optical depth t, so each octave adds
+  // its share and phase times the integral of e^-t e^(-depthScale t), 1 / (1 + depthScale).
+  const octaves = MULTIPLE_SCATTERING_OCTAVES.reduce((sum, { share, depthScale, asymmetryScale }) => {
+    const backPhase = FORWARD_LOBE_SHARE * phase(-1, FORWARD_LOBE_ASYMMETRY * asymmetryScale) + (1 - FORWARD_LOBE_SHARE) * phase(-1, BACKWARD_LOBE_ASYMMETRY * asymmetryScale)
+    return sum + (share * backPhase) / (1 + depthScale)
+  }, 0)
+  return Math.max(1 / Math.PI - octaves, 0) * (1 + REMAINING_SCATTERING_DEPTH_SCALE) * 4 * Math.PI
+}
 
 /**
  * A share from 0 to 1 per pixel, evenly spread between neighbours (interleaved gradient noise), moved by `frameShare`

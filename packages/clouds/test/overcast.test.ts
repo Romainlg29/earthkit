@@ -1,5 +1,5 @@
 import type { PluginContext } from '@earthkit/globe'
-import { Vector3 } from 'three'
+import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { CloudCoverageMap, cloudSunOcclusion, Clouds } from '../src/index.js'
@@ -13,13 +13,17 @@ interface FakeAtmosphere {
 function install(clouds: Clouds, atmosphere: FakeAtmosphere): { update: () => void; dispose: () => void } {
   let update = (): void => {}
   let dispose = (): void => {}
+  // On the ground at the equator, under the clouds.
+  const camera = new PerspectiveCamera()
+  camera.position.set(6_378_237, 0, 0)
   const context = {
     earth: { requestFrame: () => {}, atmosphere },
     apiVersion: 1,
     registerSunShadow: () => () => {},
     trackLoading: () => {},
     registerRenderPass: () => () => {},
-    onUpdate: (callback: (frame: { deltaSeconds: number; morph: number }) => boolean) => void (update = () => void callback({ deltaSeconds: 0, morph: 0 })),
+    onUpdate: (callback: (frame: { deltaSeconds: number; morph: number; camera: PerspectiveCamera }) => boolean) =>
+      void (update = () => void callback({ deltaSeconds: 0, morph: 0, camera })),
     onDispose: (callback: () => void) => void (dispose = callback),
   } as unknown as PluginContext
   clouds.install(context)
@@ -34,8 +38,8 @@ describe('Clouds overcast', () => {
     expect(cloudSunOcclusion(2, 1)).toBeCloseTo(1, 3)
   })
 
-  it('sets the atmosphere from the clouds while installed, and clears it on uninstall', () => {
-    const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 8000, sunDirectionECEF: new Vector3(1, 0, 0) }
+  it('sets the atmosphere from the clouds while installed, and puts it back on uninstall', () => {
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0.4, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
     const clouds = new Clouds({ coverage: 0.7, altitudeMeters: 1500, thicknessMeters: 2500 })
     const { update, dispose } = install(clouds, atmosphere)
     update()
@@ -45,8 +49,8 @@ describe('Clouds overcast', () => {
     update()
     expect(atmosphere.sunOcclusion).toBeCloseTo(0.2, 3)
     dispose()
-    expect(atmosphere.sunOcclusion).toBe(0)
-    expect(atmosphere.overcastTopMeters).toBe(8000)
+    expect(atmosphere.sunOcclusion).toBe(0.4)
+    expect(atmosphere.overcastTopMeters).toBe(6000)
   })
 })
 
