@@ -1,4 +1,4 @@
-import { Color, Group, type Camera, type Material, type Object3D, type RenderTarget, type Scene } from 'three'
+import { Color, Group, Scene, type Camera, type Material, type Object3D, type RenderTarget } from 'three'
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu'
 
 import type { DrapedLayerRegistry } from '../plugins/drapedLayers.js'
@@ -72,6 +72,8 @@ export class Terrain implements AttributionProvider {
   /** Buildings (`fill-extrusion` layers) of its map style sources standing in 3D. `Earth.setTerrain` adds it to the earth. */
   readonly extrusions = new Group()
   protected readonly imagery = new Set<Imagery>()
+  /** `renderTiles`' scene: empty but while it draws. The tiles' world matrices are brought up to date before, not by it. */
+  protected readonly tilesScene = createTilesScene()
   protected readonly source: TerrainSource
   /** Set when the tiles ask for another `update` (a tile finished loading), cleared by `update`. */
   protected updateRequested = false
@@ -233,16 +235,17 @@ export class Terrain implements AttributionProvider {
    * map of the water and the seafloor around the camera. Returns false, drawing nothing, while the tiles are in no scene.
    */
   renderTiles(renderer: WebGPURenderer, camera: Camera, target: RenderTarget, material: NodeMaterial, clearColor: Color, clearAlpha = 1): boolean {
-    let root: Object3D = this.tiles.group
+    const group = this.tiles.group
+    let root: Object3D = group
     while (root.parent !== null) root = root.parent
     if ((root as Scene).isScene !== true) return false
-    const scene = root as Scene & { backgroundNode?: unknown; fogNode?: unknown }
+    // Drawn through a scene of its own that lends the tiles' group as its only child (its parent stays the app's): three
+    // walks only the tiles to build the render list, not every label, building and marker of the app's scene.
+    const scene = this.tilesScene
+    scene.overrideMaterial = material
+    scene.children = [group]
+    group.updateWorldMatrix(true, true)
     const saved = {
-      overrideMaterial: scene.overrideMaterial,
-      background: scene.background,
-      backgroundNode: scene.backgroundNode,
-      fog: scene.fog,
-      fogNode: scene.fogNode,
       layers: camera.layers.mask,
       target: renderer.getRenderTarget(),
       mrt: renderer.getMRT(),
@@ -250,11 +253,6 @@ export class Terrain implements AttributionProvider {
       clearAlpha: renderer.getClearAlpha(),
     }
     renderer.getClearColor(scratchClearColor)
-    scene.overrideMaterial = material
-    scene.background = null
-    scene.backgroundNode = null
-    scene.fog = null
-    scene.fogNode = null
     camera.layers.set(TERRAIN_LAYER)
     try {
       renderer.setMRT(null)
@@ -264,11 +262,8 @@ export class Terrain implements AttributionProvider {
       renderer.autoClear = false
       renderer.render(scene, camera)
     } finally {
-      scene.overrideMaterial = saved.overrideMaterial
-      scene.background = saved.background
-      scene.backgroundNode = saved.backgroundNode
-      scene.fog = saved.fog
-      scene.fogNode = saved.fogNode
+      scene.children = []
+      scene.overrideMaterial = null
       camera.layers.mask = saved.layers
       renderer.setRenderTarget(saved.target)
       renderer.setMRT(saved.mrt)
@@ -457,3 +452,10 @@ function screenSymbolsOf(overlay: unknown): ScreenSymbols | null {
 }
 
 const scratchClearColor = new Color()
+
+function createTilesScene(): Scene {
+  const scene = new Scene()
+  scene.matrixAutoUpdate = false
+  scene.matrixWorldAutoUpdate = false
+  return scene
+}

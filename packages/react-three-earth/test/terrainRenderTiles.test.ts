@@ -1,4 +1,4 @@
-import { Color, Mesh, OrthographicCamera, RenderTarget, Scene } from 'three'
+import { Color, Group, Mesh, OrthographicCamera, RenderTarget, Scene } from 'three'
 import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -6,7 +6,7 @@ import { QuantizedMeshSource } from '../src/core/sources.js'
 import { Terrain, TERRAIN_LAYER } from '../src/core/Terrain.js'
 
 describe('Terrain.renderTiles', () => {
-  it('draws the tiles alone with the material given, then puts the scene and renderer back', () => {
+  it('draws the tiles alone with the material given, without walking or changing the app scene, then puts the renderer back', () => {
     const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://t.test/' })] })
     const camera = new OrthographicCamera()
     const target = new RenderTarget(4, 4)
@@ -21,17 +21,27 @@ describe('Terrain.renderTiles', () => {
       setRenderTarget: vi.fn(),
       setClearColor: vi.fn(),
       clear: vi.fn(),
-      render: vi.fn((scene: Scene, seen: OrthographicCamera) => {
-        expect(scene.overrideMaterial).toBe(material)
-        expect(scene.background).toBeNull()
+      render: vi.fn((drawn: Scene, seen: OrthographicCamera) => {
+        expect(drawn).not.toBe(scene)
+        expect(drawn.overrideMaterial).toBe(material)
+        expect(drawn.background).toBeNull()
+        expect(drawn.children).toEqual([terrain.object])
+        // The tiles keep their place in the app's scene.
+        expect(terrain.object.parent).toBe(earth)
         expect(seen.layers.mask).toBe(1 << TERRAIN_LAYER)
       }),
     }
+    const scene = new Scene()
+    const earth = new Group()
+    const marker = new Mesh()
     // Not in a scene yet: nothing drawn.
     expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, material, new Color(1, 0, 0), 0)).toBe(false)
-    const scene = new Scene()
     scene.background = new Color('white')
-    scene.add(terrain.object)
+    earth.position.set(1, 2, 3)
+    earth.add(terrain.object)
+    scene.add(earth)
+    marker.name = 'marker'
+    scene.add(marker)
     expect(terrain.renderTiles(renderer as unknown as WebGPURenderer, camera, target, material, new Color(1, 0, 0), 0)).toBe(true)
     expect(renderer.render).toHaveBeenCalledTimes(1)
     expect(renderer.setRenderTarget).toHaveBeenNthCalledWith(1, target)
@@ -41,6 +51,9 @@ describe('Terrain.renderTiles', () => {
     expect(renderer.setClearColor.mock.lastCall![1]).toBe(0.5)
     expect(scene.overrideMaterial).toBeNull()
     expect(scene.background).toEqual(new Color('white'))
+    expect(scene.children).toEqual([earth, marker])
+    // The tiles' world matrices follow their real parents.
+    expect(terrain.object.matrixWorld.elements.slice(12, 15)).toEqual([1, 2, 3])
     expect(camera.layers.mask).toBe(1)
   })
 
