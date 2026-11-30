@@ -1,0 +1,18 @@
+{
+  "mode": "pre",
+  "tag": "alpha",
+  "initialVersions": {
+    "docs": "0.0.0",
+    "@earthkit/clouds": "0.0.0",
+    "@earthkit/compare": "0.0.0",
+    "@earthkit/draw": "0.0.0",
+    "@earthkit/geocoder": "0.0.0",
+    "@earthkit/measure": "0.0.0",
+    "@earthkit/globe": "0.0.0",
+    "@earthkit/scatter": "0.0.0",
+    "@earthkit/terrain-style": "0.0.0",
+    "@earthkit/water": "0.0.0",
+    "@earthkit/weather": "0.0.0"
+  },
+  "changesets": []
+}

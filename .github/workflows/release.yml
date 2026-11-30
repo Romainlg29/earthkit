@@ -1,55 +1,116 @@
 name: Release
 
-# Pushes to master open or update the "Version packages" pull request from the pending changesets.
-# Publishing to npm happens only when this workflow is run by hand (workflow_dispatch) with no changeset pending,
-# and needs the NPM_TOKEN repository secret. See .changeset/README.md.
+# Two jobs, after the release process of Romainlg29/aeronautic:
+#
+# - version (every push to master): opens or updates the "Version packages" pull request from the pending changesets.
+#   It can write to the repository and never touches npm.
+# - publish (run by hand: Actions → Release → Run workflow, on master): publishes every @earthkit package whose version
+#   is not on npm yet, then tags the commit and creates the GitHub release. It never writes to the repository itself.
+#
+# The guards, from GitHub's side to npm's:
+# - publish only runs for the maintainer's own dispatch, and waits in the `npm` environment for the maintainer's approval
+# - npm trusted publishing (OIDC) publishes with provenance, so no npm token is stored anywhere
+#
+# See .changeset/README.md, "Releasing", for the steps and the one-time setup.
 on:
   push:
     branches: [master]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
-permissions:
-  contents: write # version commits and release tags
-  pull-requests: write # the "Version packages" pull request
-  id-token: write # npm provenance
-
 jobs:
-  release:
-    name: Version or publish
-    if: github.repository == 'Romainlg29/earthkit' && github.ref == 'refs/heads/master'
+  version:
+    name: Version packages pull request
+    if: github.event_name == 'push' && github.repository == 'Romainlg29/earthkit'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    permissions:
+      contents: write # the version commit on the changeset-release/master branch
+      pull-requests: write # the "Version packages" pull request
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4 # version from package.json's packageManager
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0, version from packageManager
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
-          registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
-      - name: Check the npm token before publishing
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -z "$NPM_TOKEN" ]; then
-            echo "::error::Add the NPM_TOKEN repository secret (Settings → Secrets and variables → Actions) before publishing."
-            exit 1
-          fi
-      - uses: changesets/action@v1
+      - uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
         with:
           title: Version packages
           commit: Version packages
           version: pnpm changeset version
-          # Only a manual run publishes; a push to master only versions.
-          publish: ${{ github.event_name == 'workflow_dispatch' && 'pnpm release' || '' }}
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_PROVENANCE: 'true'
+          GITHUB_TOKEN: ${{ github.token }}
+
+  publish:
+    name: Publish to npm
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' &&
+      github.repository == 'Romainlg29/earthkit' && github.actor == 'Romainlg29' && github.triggering_actor == 'Romainlg29'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: npm
+      url: https://www.npmjs.com/org/earthkit
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and provenance
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+      version: ${{ steps.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - name: Refuse while changesets are pending
+        # In pre mode, changesets stay in the folder once released; pre.json lists those
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pre = fs.existsSync(".changeset/pre.json") ? JSON.parse(fs.readFileSync(".changeset/pre.json", "utf8")) : { changesets: [] };
+            const pending = fs.readdirSync(".changeset").filter((f) => f.endsWith(".md") && f !== "README.md")
+              .map((f) => f.slice(0, -3)).filter((id) => !pre.changesets.includes(id));
+            if (pending.length) {
+              console.log(`::error::${pending.length} changesets are pending: merge the "Version packages" pull request first.`);
+              process.exit(1);
+            }'
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      # Trusted publishing needs npm 11.5.1 or later
+      - run: npm install --global npm@^11.5.1
+      - id: publish
+        run: node scripts/publish.mjs --provenance
+
+  github-release:
+    name: Tag and GitHub release
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # the tag and the release
+    steps:
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          prerelease=false
+          case "$VERSION" in *-*) prerelease=true ;; esac
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "earthkit $VERSION" --generate-notes "--prerelease=$prerelease" "--latest=$([ $prerelease = true ] && echo false || echo true)"
