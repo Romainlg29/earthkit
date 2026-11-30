@@ -130,7 +130,7 @@ and `open-ocean` carry one; `swell: null` removes it.
 <Water preset="breeze" swell={{ heightMeters: 1.2, periodSeconds: 14, directionDegrees: 300 }} />
 ```
 
- Four tiles of 800 m, 110 m, 15 m and 2.1 m are
+Four tiles of 800 m, 110 m, 15 m and 2.1 m are
 simulated by FFT (256 texels a side on the GPU at quality high, whose tiles then repeat far less; a quarter of that on the CPU) and tilt the surface's normal; each fades out where a pixel covers several of its texels, and the
 roughness takes back the slopes it carried, so the sea is sharp near the camera and the glint stays right at a distance. The
 ripples finer than the smallest tile (the rest of Cox & Munk's slopes) are drawn as detail within a few metres of the

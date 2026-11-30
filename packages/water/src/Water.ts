@@ -738,7 +738,8 @@ function resolveSwell(swell: WaterSwell | null, windDirectionDegrees: number): S
   const periodSeconds = swell.periodSeconds ?? DEFAULT_SWELL_PERIOD_SECONDS
   const directionDegrees = swell.directionDegrees ?? windDirectionDegrees
   if (!inRange(swell.heightMeters, 0, 15)) throw new Error(`Water: swell.heightMeters must be between 0 and 15 (null for no swell), got ${swell.heightMeters}.`)
-  // The longest cascade (800 m) holds waves up to about 22 s: a longer swell would fall outside the simulation.
+  // The longest cascade (800 m) samples long waves coarsely (its longest are 22.6 s, then about 19 s and 16 s): past
+  // 20 s a swell would hardly be drawn at its own period.
   if (!inRange(periodSeconds, 4, 20)) throw new Error(`Water: swell.periodSeconds must be between 4 and 20, got ${periodSeconds}.`)
   if (!Number.isFinite(directionDegrees)) throw new Error(`Water: swell.directionDegrees must be a finite number (270: from the west), got ${directionDegrees}.`)
   if (swell.heightMeters === 0) return null
