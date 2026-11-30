@@ -7,10 +7,25 @@
   --font-mono: var(--font-mono), ui-monospace, monospace;
 }
 
-/* Monochrome: the map imagery carries the colour. Neutral greys from Fumadocs, a deeper black in dark mode */
+/* Monochrome, the playground's tokens (shadcn's neutral dark theme): the map imagery carries the colour */
 .dark {
-  --color-fd-background: oklch(0.13 0 0);
-  --color-fd-card: oklch(0.16 0 0);
+  --color-fd-background: oklch(0.145 0 0);
+  --color-fd-foreground: oklch(0.985 0 0);
+  --color-fd-card: oklch(0.205 0 0);
+  --color-fd-popover: oklch(0.205 0 0);
+  --color-fd-muted: oklch(0.269 0 0);
+  --color-fd-accent: oklch(0.269 0 0);
+  --color-fd-muted-foreground: oklch(0.708 0 0);
+  --color-fd-primary: oklch(0.95 0 0);
+  --color-fd-primary-foreground: oklch(0.18 0 0);
+  --color-fd-border: oklch(1 0 0 / 10%);
+  --color-fd-ring: oklch(0.556 0 0);
+}
+
+:root {
+  --radius: 0.625rem;
+  /* Panels over the map, as in the playground */
+  --panel: oklch(0.18 0 0 / 0.88);
 }
 
 html {
@@ -53,7 +68,7 @@ html {
   bottom: 0;
   max-width: 100%;
   padding: 0.15rem 0.45rem;
-  background: rgb(12 12 12 / 0.65);
+  background: var(--panel);
   color: #d4d4d4;
   font: 11px var(--font-sans);
 }
@@ -73,10 +88,10 @@ html {
   gap: 0.35rem;
   max-width: calc(100% - 1.2rem);
   padding: 0.4rem;
-  border-radius: 0.5rem;
-  border: 1px solid rgb(255 255 255 / 0.08);
-  background: rgb(12 12 12 / 0.72);
-  backdrop-filter: blur(8px);
+  border-radius: var(--radius);
+  border: 1px solid oklch(1 0 0 / 10%);
+  background: var(--panel);
+  backdrop-filter: blur(24px);
   color: #ededed;
   font: 12px var(--font-sans);
 }
@@ -90,8 +105,8 @@ html {
 
 .example-panel button:hover,
 .example-panel button[aria-pressed='true'] {
-  background: #f2f2f2;
-  color: #0d0d0d;
+  background: oklch(0.95 0 0);
+  color: oklch(0.18 0 0);
 }
 
 /* The landing's hero: the Earth's limb at dawn along the top, night below, the title over the night */
