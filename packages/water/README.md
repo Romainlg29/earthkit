@@ -39,6 +39,8 @@ function App() {
   `chlorophyllMilligramsPerCubicMeter`, `salinityPartsPerThousand`,
   `depthFromElevation`, `seafloorFromShore`, `seafloorSlope`, `seafloorColor`, `imageryOpacity`, `flatMapColor`, and `color` / `roughness` for a stylised sea. Changing them
   updates uniforms only.
+- Optional `bathymetry`: the seafloor's depth on the wave mesh from elevation tiles of its own (a `RasterDemSource`'s
+  options, such as GEBCO or Terrarium), loaded only near the camera. Changing it rebuilds its tiles.
 - Vanilla: `earth.addPlugin(new Water({ preset: 'calm' }))`, `water.setSettings(...)`.
 - The terrain source must say where the water is: a quantized-mesh server with the water mask, or `RasterDemSource`
   (heights at or below sea level).
