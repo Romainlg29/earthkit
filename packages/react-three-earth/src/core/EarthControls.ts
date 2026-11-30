@@ -70,10 +70,27 @@ function createPivotMaterial(): Material {
  * with its pivot marker drawn by a node material so it shows on `WebGPURenderer`.
  */
 export class EarthControls extends GlobeControls {
+  /** Called when a mouse or one-finger drag starts panning the globe. */
+  onDragStart: (() => void) | null = null
+
   constructor(...args: ConstructorParameters<typeof GlobeControls>) {
     super(...args)
     replacePivotMaterial(this)
   }
+
+  override setState(state?: number, fireEvent?: boolean): void {
+    const dragging = isDragState(this)
+    super.setState(state, fireEvent)
+    if (!dragging && isDragState(this)) this.onDragStart?.()
+  }
+}
+
+/** `EnvironmentControls`' `DRAG` state: 3d-tiles-renderer does not export its state constants (pinned to 0.5.x). */
+const DRAG_STATE = 1
+
+/** True while the controls drag the map (a mouse or one-finger pan). */
+function isDragState(controls: object): boolean {
+  return (controls as { state?: number }).state === DRAG_STATE
 }
 
 function replacePivotMaterial(controls: object): void {
@@ -98,6 +115,8 @@ export class FlatMapControls extends EnvironmentControls {
    */
   terrainHeightMeters = 0
   protected view: ViewMorph | null = null
+  /** Called when a mouse or one-finger drag starts panning the map. */
+  onDragStart: (() => void) | null = null
 
   constructor(camera: Camera | null = null, domElement: HTMLElement | null = null) {
     // The map is not raycast: drags and zooms land on the map plane (the fallback plane).
@@ -106,6 +125,12 @@ export class FlatMapControls extends EnvironmentControls {
     this.minAltitude = 0
     this.minDistance = 10
     replacePivotMaterial(this)
+  }
+
+  override setState(state?: number, fireEvent?: boolean): void {
+    const dragging = isDragState(this)
+    super.setState(state, fireEvent)
+    if (!dragging && isDragState(this)) this.onDragStart?.()
   }
 
   /** Takes the map plane and its up direction from the view morph. */
@@ -190,8 +215,12 @@ export class EarthViewControls {
     this.globe.setScene(earth)
     this.keyboard = new KeyboardControls(earth)
     this.boxZoom = new BoxZoom(earth)
-    // User input takes over from a running camera animation (`earth.camera.flyTo` and the rest).
-    const stopAnimation = () => earth.camera.stop()
+    // User input takes over from a running camera animation (`earth.camera.flyTo` and the rest) and an orbit; a
+    // follow keeps going until a drag pans the map (`update`).
+    const stopAnimation = () => earth.camera.handleUserInput()
+    const stopFollow = () => earth.camera.handleUserInput('pan')
+    this.globe.onDragStart = stopFollow
+    this.flatMap.onDragStart = stopFollow
     this.globe.addEventListener('start', stopAnimation)
     this.flatMap.addEventListener('start', stopAnimation)
     this.touchGestures.onStart = () => {
@@ -311,6 +340,7 @@ export class EarthViewControls {
     // Taken every frame, so finger travel during a view transition is dropped rather than applied after it.
     const frame = this.touchGestures.takeFrame()
     const gesture = onGlobe || onFlatMap ? frame : null
+    // A one-finger or mouse drag pans the followed target away: the follow ends. Zooming and turning keep it.
     if (onGlobe) {
       const tiles = earth.terrain?.tiles
       if (tiles !== undefined && globe.ellipsoidGroup !== tiles.group) globe.setEllipsoid(tiles.ellipsoid, tiles.group)
