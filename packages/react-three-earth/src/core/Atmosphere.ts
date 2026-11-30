@@ -39,6 +39,12 @@ export interface AtmosphereOptions {
    * turns it off. Changeable at run time (`moonlightIntensity`).
    */
   moonlightIntensity?: number
+  /**
+   * Whether the aerial perspective reads nearby haze from a small precomputed volume instead of evaluating the model
+   * per pixel (see `AerialPerspectiveOptions.volume`), for every pass this atmosphere builds without saying otherwise
+   * (`EarthRenderPipeline` and `<Atmosphere>` included). Read when the passes are built. Default: false.
+   */
+  aerialPerspectiveVolume?: boolean
 }
 
 let sharedCache: AtmosphereTextureCache | null = null
@@ -49,6 +55,13 @@ const cameraPositionScratch = /*#__PURE__*/ new Vector3()
 export interface AerialPerspectiveOptions {
   /** Whether the sky shows the sun disk. Default: true. */
   showSun?: boolean
+  /**
+   * Whether geometry within 256 km reads the haze from a small precomputed volume (`AerialPerspectiveVolume`, refilled
+   * once per frame) instead of evaluating the model per pixel: the same result within about 1/255, for a fraction of
+   * the cost (to be confirmed on GPUs). False keeps the exact lookup everywhere. Default: the atmosphere's
+   * `aerialPerspectiveVolume` (false unless set).
+   */
+  volume?: boolean
 }
 
 /**
@@ -96,9 +109,13 @@ export class Atmosphere {
   /** Where the lookup textures are cached between page loads, or null when they are always generated. */
   readonly cache: AtmosphereTextureCache | null
 
+  /** The default of `AerialPerspectiveOptions.volume` (see `AtmosphereOptions.aerialPerspectiveVolume`). */
+  aerialPerspectiveVolume: boolean
+
   protected generation: AbortController | null = null
 
-  constructor({ parameters = new AtmosphereParameters(), cache = true, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity }: AtmosphereOptions = {}) {
+  constructor({ parameters = new AtmosphereParameters(), cache = true, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false }: AtmosphereOptions = {}) {
+    this.aerialPerspectiveVolume = aerialPerspectiveVolume
     this.context = new AtmosphereContext(parameters, { nightSky: new NightSky({ ...stars, moonlightIntensity }) })
     if (generationBudgetMillisecondsPerFrame !== undefined && generationBudgetMillisecondsPerFrame > 0) {
       this.context.textures.budgetMillisecondsPerFrame = generationBudgetMillisecondsPerFrame
@@ -241,7 +258,8 @@ export class Atmosphere {
    * renderer's own camera is the full-screen quad's, which would point every sky ray the wrong way.
    */
   createAerialPerspective(colorNode: Node, depthNode: Node, camera: Camera, options: AerialPerspectiveOptions = {}): Node {
-    return new AerialPerspectiveNode(this.context, colorNode as Node<'vec4'>, depthNode as Node<'vec4'>, camera, options)
+    const { volume = this.aerialPerspectiveVolume, ...rest } = options
+    return new AerialPerspectiveNode(this.context, colorNode as Node<'vec4'>, depthNode as Node<'vec4'>, camera, { ...rest, volume })
   }
 
   /**

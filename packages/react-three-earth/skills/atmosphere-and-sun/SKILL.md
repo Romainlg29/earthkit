@@ -38,7 +38,10 @@ atmospheric scattering (2017). It provides three things:
   its reflected direction (a smooth sea turns blue overhead, pale towards the horizon, orange at sunset), fading to the
   even sky above. A draw whose roughness is 0.6 or more everywhere (the default terrain, roughness 1) skips that
   lookup; where glossy and matte pixels meet (a coast), the GPU pays for it on both,
-- a post-processing node that draws the sky and sun and hazes distant geometry (aerial perspective),
+- a post-processing node that draws the sky and sun and hazes distant geometry (aerial perspective). With
+  `aerialPerspectiveVolume` (`<Atmosphere aerialPerspectiveVolume />`, read at mount; off by default), geometry within
+  256 km reads its haze from a 32 × 32 × 32 volume refilled once per frame (Hillaire 2020) instead of the full model per
+  pixel, within about 1/255 of the exact result: try it where the atmosphere pass is the bottleneck,
 - a solar ephemeris: the sun's direction is computed from `<Earth date>`.
 
 Lookup textures are generated on the GPU at startup, within a GPU-time budget per frame
