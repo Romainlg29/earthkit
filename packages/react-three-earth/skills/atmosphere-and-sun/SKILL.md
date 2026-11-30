@@ -21,6 +21,7 @@ sources:
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/plugins/sunShadows.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/refraction.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/TranslucentPass.ts'
   - 'Romainlg29/react-three-earth:docs/spike/SPIKE.md'
@@ -42,7 +43,10 @@ atmospheric scattering (2017). It provides three things:
   `aerialPerspectiveVolume` (`<Atmosphere aerialPerspectiveVolume />`, read at mount; off by default), geometry within
   256 km reads its haze from a 32 × 32 × 32 volume refilled once per frame (Hillaire 2020) instead of the full model per
   pixel, within about 1/255 of the exact result: try it where the atmosphere pass is the bottleneck,
-- a solar ephemeris: the sun's direction is computed from `<Earth date>`.
+- a solar ephemeris: the sun's direction is computed from `<Earth date>`. The disk is drawn with limb darkening (darker
+  and redder towards its edge), and the sun, the Moon and the stars are lifted by refraction near the horizon (about half
+  a degree there, flattening the setting sun): they show slightly before they rise and after they set by the ephemeris.
+  The sunlight on the ground follows the true sun.
 
 Lookup textures are generated on the GPU at startup, within a GPU-time budget per frame
 (`generationBudgetMillisecondsPerFrame`, default 4 ms), and cached in IndexedDB so later page loads with
