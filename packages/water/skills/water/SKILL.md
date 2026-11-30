@@ -229,9 +229,10 @@ mesh (`waveMesh.mesh`, a reflection or a shadow pass) sees only what the main ca
   never rises into a plateau; a river too narrow to have flat water keeps its own level. The level follows the terrain's
   `exaggeration`. A quantized mesh that draws its seafloor under the water mask (bathymetry) puts the mesh on that
   seafloor: use a `RasterDemSource` for such data, or a quantized mesh whose water lies at its surface. The terrain's sea gives way under the mesh by the same map, with no gap; its land always
-  stays. The map covers the mesh (768 texels a side, half floats, about 17 MB of GPU memory with its buffers) and is drawn
-  again only when the mesh moves (every two of its outer cells) or tiles change (at most once a second,
-  `WAVE_DEPTH_CACHE_REFRESH_SECONDS`): a draw of the tiles with a trivial shader and twenty-two compute dispatches.
+  stays. The map covers the mesh (768 texels a side) and scrolls with it like a clipmap: when the mesh moves (every two of
+  its outer cells) only the strips it uncovered are drawn (about 2 % of the map for a move along one axis), and the whole
+  map only when tiles change (at most once a second, `WAVE_DEPTH_CACHE_REFRESH_SECONDS`), the camera jumps further than
+  the map or the cells change size. Each draw is of the tiles with a trivial shader, then twenty-two compute dispatches.
 - The waves flatten over the last texels of the shore. Where the depth is known (`depthFromElevation`, or the
   `bathymetry`), it shapes each cascade by its own wavelength, as a wave feels the bottom only where the water is
   shallower than about half its wavelength: the wind's sea follows the TMA spectrum (Kitaigorodskii's depth function,

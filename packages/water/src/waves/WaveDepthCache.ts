@@ -1,6 +1,6 @@
 import { terrainElevationMeters, terrainWaterLevelMeters, terrainWaterMask, type Terrain } from '@earthkit/globe'
-import { Color, FloatType, HalfFloatType, LinearFilter, Matrix4, OrthographicCamera, RenderTarget, RGBAFormat, Vector2, type Object3D } from 'three'
-import { abs, clamp, float, Fn, If, instancedArray, instanceIndex, int, ivec2, max, min, select, smoothstep, storageTexture, texture, uint, uniform, vec2, vec4 } from 'three/tsl'
+import { Color, FloatType, HalfFloatType, LinearFilter, Matrix4, OrthographicCamera, RenderTarget, RepeatWrapping, RGBAFormat, Vector2, type Object3D } from 'three'
+import { abs, clamp, float, Fn, fract, If, instancedArray, instanceIndex, int, ivec2, max, min, select, smoothstep, storageTexture, texture, uint, uniform, vec2, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, NoBlending, StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
 
 import type { WaveBathymetry } from './WaveBathymetry.js'
@@ -66,14 +66,23 @@ export interface WaveShore {
  * triangles climb into the land under the mask, so the water near a coast takes the level of the nearest flat water
  * instead, and the land near the water takes it too, so the mesh does not climb the beach.
  *
- * It covers the mesh's outer ring and is drawn again only when that ring moves (the camera crosses two of its cells),
- * the cells change size, the plane is laid again, or tiles change (at most every `WAVE_DEPTH_CACHE_REFRESH_SECONDS`):
- * one small draw of the tiles with a trivial shader and twenty-two compute dispatches, now and then. Half floats, filtered:
- * two samples a vertex (the ground and the shore). It also keeps the distance and way to the nearest shore, for the surf.
+ * It covers the mesh's outer ring and scrolls with it, as a clipmap (Crest's LOD data): its textures wrap round a fixed
+ * extent of the plane (a point's texel is `fract(plane / extent)`), so when the ring moves (the camera crosses two of its
+ * cells) only the strips it uncovered are drawn, at most two (an L), each from a camera over it alone, and the rest stays
+ * where it is. The whole square is drawn again when the cells change size, the plane is laid again, the move is longer
+ * than the square or tiles change (at most every `WAVE_DEPTH_CACHE_REFRESH_SECONDS`). Either way the shore pass runs
+ * over the whole square after: twenty-two compute dispatches. Half floats, filtered: two samples a vertex (the ground and
+ * the shore). It also keeps the distance and way to the nearest shore, for the surf.
  */
 export class WaveDepthCache {
-  /** The tiles as drawn from above: water mask, the water's level and the elevation over sea level, 1 where drawn. */
+  /**
+   * Where the strips are drawn from above (into its top-left corner, `viewport`), the terrain's and then the bathymetry's
+   * tiles, before each is copied into the wrapping square: water mask, the water's level and the elevation over sea level
+   * (or the bathymetry's elevation), 1 where drawn.
+   */
   readonly target: RenderTarget
+  /** The terrain's tiles as drawn, wrapping round the square (row `y mod texels`, column `x mod texels` of the plane's texel). */
+  protected readonly tiles: StorageBufferNode<'vec4'>
   /** What the mesh samples: water, the water's level over sea level (times `known`), `known` (1 where it is), depth. */
   readonly ground: StorageTexture
   /**
@@ -83,14 +92,17 @@ export class WaveDepthCache {
   readonly shore: StorageTexture
   /**
    * The bathymetry's tiles as drawn from above, which the mesh samples: the elevation over its sea level (x, 0 where
-   * nothing was drawn, so filtering blends it as weighted by `w`), 1 where a tile was drawn (w).
+   * nothing was drawn, so filtering blends it as weighted by `w`), 1 where a tile was drawn (w). Wraps as the others.
    */
-  readonly bathymetryTarget: RenderTarget
+  readonly seafloor: StorageTexture
   /** 1 once the bathymetry was drawn for the current place, 0 without one. */
   readonly bathymetryValid = uniform(0)
   readonly texels: number
-  /** The cache's centre on the wave plane, metres east and north of the anchor. */
+  /** The cache's centre on the wave plane, metres east and north of the anchor: its edges on whole texels. */
   readonly centre = uniform(new Vector2())
+  /** The texel of the wrapping textures that holds the square's south-west corner (`west mod texels`, `south mod texels`). */
+  readonly originColumn = uniform(0, 'int')
+  readonly originRow = uniform(0, 'int')
   /** Half its side, metres. */
   readonly halfSizeMeters = uniform(1)
   /** 1 once drawn for the current place; 0 when nothing could be drawn (no terrain): every point is then unknown. */
@@ -112,7 +124,28 @@ export class WaveDepthCache {
   /** The level of the nearest flat water (`WATER_LEVEL_STEPS` reach it), before and between its passes. */
   protected readonly shoreLevels: StorageBufferNode<'float'>[]
   protected readonly kernels: ComputeNode[]
-  protected laidKey = ''
+  /** Copy a strip drawn into `target` to the wrapping `tiles`, or to the `seafloor`. */
+  protected readonly copyTiles: ComputeNode
+  protected readonly copySeafloor: ComputeNode
+  /** The strip being copied: its size in texels and the wrapping textures' texel of its south-west corner. */
+  protected readonly stripWidth = uniform(1, 'int')
+  protected readonly stripHeight = uniform(1, 'int')
+  protected readonly stripColumn = uniform(0, 'int')
+  protected readonly stripRow = uniform(0, 'int')
+  /** The strips to draw, as `planStrips` laid them: texels of the plane (west, south) and their size. */
+  protected readonly strips: WaveDepthCacheStrip[] = [
+    { west: 0, south: 0, width: 0, height: 0 },
+    { west: 0, south: 0, width: 0, height: 0 },
+  ]
+  protected stripCount = 0
+  /** The square's south-west corner as last laid, in texels of the plane (`Infinity`: never). */
+  protected laidWest = Infinity
+  protected laidSouth = Infinity
+  protected laidHalfSizeMeters = -1
+  protected laidAnchorVersion = -1
+  protected laidSeaLevelMeters = Number.NaN
+  protected laidBathymetrySeaLevelMeters = Number.NaN
+  protected laidExaggeration = Number.NaN
   protected laidTilesVersion = -1
   protected laidTerrain: Terrain | null = null
   protected laidAtMilliseconds = -Infinity
@@ -126,21 +159,11 @@ export class WaveDepthCache {
     // Full floats: the shores' heights keep their centimetres up a mountain lake (only loaded, never filtered).
     this.target = new RenderTarget(size, size, { type: FloatType, format: RGBAFormat, generateMipmaps: false, depthBuffer: true })
     this.target.texture.name = 'WaveDepthCacheTiles'
-    this.ground = new StorageTexture(size, size)
-    this.ground.type = HalfFloatType
-    this.ground.minFilter = LinearFilter
-    this.ground.magFilter = LinearFilter
-    this.ground.generateMipmaps = false
-    this.ground.name = 'WaveDepthCache'
-    this.shore = new StorageTexture(size, size)
-    this.shore.type = HalfFloatType
-    this.shore.minFilter = LinearFilter
-    this.shore.magFilter = LinearFilter
-    this.shore.generateMipmaps = false
-    this.shore.name = 'WaveDepthCacheShore'
+    this.ground = createWrappingTexture(size, 'WaveDepthCache')
+    this.shore = createWrappingTexture(size, 'WaveDepthCacheShore')
     // Half floats: depths to a few metres at most (bathymetry is rarely finer than 100 m), and filterable.
-    this.bathymetryTarget = new RenderTarget(size, size, { type: HalfFloatType, format: RGBAFormat, generateMipmaps: false, depthBuffer: true, minFilter: LinearFilter, magFilter: LinearFilter })
-    this.bathymetryTarget.texture.name = 'WaveDepthCacheBathymetry'
+    this.seafloor = createWrappingTexture(size, 'WaveDepthCacheBathymetry')
+    this.tiles = instancedArray(size * size, 'vec4')
     this.camera.matrixAutoUpdate = false
     this.camera.matrixWorldAutoUpdate = false
     this.material.name = 'WaveDepthCache'
@@ -149,13 +172,37 @@ export class WaveDepthCache {
     this.bathymetryMaterial.name = 'WaveDepthCacheBathymetry'
     this.bathymetryMaterial.blending = NoBlending
     this.bathymetryMaterial.outputNode = vec4(terrainElevationMeters.sub(this.bathymetrySeaLevel), 0, 0, 1)
-    this.seafloorSampler = texture(this.bathymetryTarget.texture)
+    this.seafloorSampler = texture(this.seafloor)
     this.sampler = texture(this.ground)
     this.shoreSampler = texture(this.shore)
     this.seeds = [instancedArray(size * size, 'uint'), instancedArray(size * size, 'uint')]
     this.shoreBuffers = [instancedArray(size * size, 'vec4'), instancedArray(size * size, 'vec4')]
     this.shoreLevels = [instancedArray(size * size, 'float'), instancedArray(size * size, 'float')]
     this.kernels = this.createKernels(size)
+    this.copyTiles = this.createCopyKernel(size, (column, row, texel) => {
+      this.tiles.element(row.mul(size).add(column)).assign(texel)
+    })
+    this.copySeafloor = this.createCopyKernel(size, (column, row, texel) => {
+      storageTexture(this.seafloor, ivec2(column, row), texel).toStack()
+    })
+  }
+
+  /**
+   * A copy of the strip drawn into `target`'s top-left corner (its north edge in the first row, as WebGPU rasterises the
+   * top of the view there) to the wrapping textures, rows counted from the south. One thread a texel of the strip.
+   */
+  protected createCopyKernel(size: number, write: (column: Node<'int'>, row: Node<'int'>, texel: Node<'vec4'>) => void): ComputeNode {
+    const drawn = texture(this.target.texture)
+    const index = instanceIndex.toInt()
+    const x = index.mod(this.stripWidth)
+    const y = index.div(this.stripWidth)
+    return Fn(() => {
+      // The last workgroup runs past the strip.
+      If(y.lessThan(this.stripHeight), () => {
+        const texel = drawn.load(ivec2(x, this.stripHeight.sub(1).sub(y))) as unknown as Node<'vec4'>
+        write(this.stripColumn.add(x).mod(size) as unknown as Node<'int'>, this.stripRow.add(y).mod(size) as unknown as Node<'int'>, texel)
+      })
+    })().compute(size * size)
   }
 
   /**
@@ -164,14 +211,17 @@ export class WaveDepthCache {
    */
   protected createKernels(size: number): ComputeNode[] {
     const count = size * size
-    const tiles = texture(this.target.texture)
     const index = instanceIndex.toInt()
+    // The pass works on the square, from its south-west corner (rows from the south, as the ground texture's, sampled with
+    // v northwards); the wrapping tiles and textures hold that corner at the origin's texel.
     const column = index.mod(size)
     const row = index.div(size)
-    // Rows count from the south here, as the ground texture's (sampled with v northwards). The tiles' render target holds
-    // the north edge in its first row (WebGPU rasterises the top of the view there): read it upside down.
+    const wrappedColumn = (x: Node<'int'>) => this.originColumn.add(x).mod(size) as unknown as Node<'int'>
+    const wrappedRow = (y: Node<'int'>) => this.originRow.add(y).mod(size) as unknown as Node<'int'>
     const load = (x: Node<'int'>, y: Node<'int'>) =>
-      tiles.load(ivec2(clamp(x as never, 0, size - 1) as never, int(size - 1).sub(clamp(y as never, 0, size - 1) as never) as never)) as unknown as Node<'vec4'>
+      this.tiles.element(wrappedRow(clamp(y as never, 0, size - 1) as never).mul(size).add(wrappedColumn(clamp(x as never, 0, size - 1) as never))) as unknown as Node<'vec4'>
+    // Where this texel of the square lies in the wrapping textures.
+    const wrappedTexel = ivec2(wrappedColumn(column as never), wrappedRow(row as never))
     // The tiles, with the cracks between them filled (`fill`). Lent by the blur, which only writes after the resolve.
     const filled = this.shoreBuffers[1]!
     const read = (x: Node<'int'>, y: Node<'int'>) =>
@@ -335,7 +385,7 @@ export class WaveDepthCache {
         levelWeight,
         select(drawn, max(here.z.negate(), 0), float(UNKNOWN_DEPTH_METERS)),
       )
-      storageTexture(this.ground, ivec2(column, row), value).toStack()
+      storageTexture(this.ground, wrappedTexel, value).toStack()
       shoreRaw.element(index).assign(vec4(towards.mul(shoreWeight), distance.mul(shoreWeight), shoreWeight))
     })().compute(count)
 
@@ -352,67 +402,165 @@ export class WaveDepthCache {
         write(sum)
       })().compute(count)
     const across = blur(shoreRaw, [1, 0], value => shoreBlurred.element(index).assign(value))
-    const down = blur(shoreBlurred, [0, 1], value => storageTexture(this.shore, ivec2(column, row), value).toStack())
+    const down = blur(shoreBlurred, [0, 1], value => storageTexture(this.shore, wrappedTexel, value).toStack())
 
     return [fill, seed, levelInit, ...levelSteps, ...steps, resolve, across, down]
   }
 
   /**
-   * Draws the cache again if the mesh moved (`centre`, `halfSizeMeters`, given in plane metres) or the tiles changed.
-   * `earth` is the object whose frame is ECEF.
+   * Draws the cache again if the mesh moved (`centre`, `halfSizeMeters`, given in plane metres) or the tiles changed: the
+   * strips the move uncovered, or the whole square. `earth` is the object whose frame is ECEF.
    */
   update(renderer: WebGPURenderer | undefined, terrain: Terrain | null, earth: Object3D, centre: Vector2, halfSizeMeters: number, bathymetry: WaveBathymetry | null = null): void {
-    const { surface } = this
-    const key = `${centre.x},${centre.y},${halfSizeMeters},${surface.anchorVersion},${surface.seaLevelMeters},${bathymetry?.seaLevelMeters}`
+    const { surface, texels } = this
+    const texelMeters = (2 * halfSizeMeters) / texels
+    // On whole texels, so the strips drawn at different times line up texel for texel.
+    const west = Math.round((centre.x - halfSizeMeters) / texelMeters)
+    const south = Math.round((centre.y - halfSizeMeters) / texelMeters)
+    const exaggeration = terrain?.exaggeration ?? 1
+    const bathymetrySeaLevelMeters = bathymetry?.seaLevelMeters ?? 0
+    const reframed =
+      halfSizeMeters !== this.laidHalfSizeMeters ||
+      surface.anchorVersion !== this.laidAnchorVersion ||
+      surface.seaLevelMeters !== this.laidSeaLevelMeters ||
+      bathymetrySeaLevelMeters !== this.laidBathymetrySeaLevelMeters ||
+      exaggeration !== this.laidExaggeration ||
+      terrain !== this.laidTerrain ||
+      bathymetry !== this.laidBathymetry
+    const moved = west !== this.laidWest || south !== this.laidSouth
     const now = performance.now()
-    const moved = key !== this.laidKey || terrain !== this.laidTerrain || bathymetry !== this.laidBathymetry
     const settled = now - this.laidAtMilliseconds >= WAVE_DEPTH_CACHE_REFRESH_SECONDS * 1000
     const tilesChanged = terrain !== null && terrain.visibleTilesVersion !== this.laidTilesVersion && settled
     const bathymetryChanged = bathymetry !== null && bathymetry.terrain.visibleTilesVersion !== this.laidBathymetryVersion && settled
-    if (!moved && !tilesChanged && !bathymetryChanged) return
-    this.laidKey = key
+    if (!reframed && !moved && !tilesChanged && !bathymetryChanged) return
+    // Nothing kept to scroll (never drawn, or nothing could be), or nothing of it still in place.
+    const far = Math.abs(west - this.laidWest) >= texels || Math.abs(south - this.laidSouth) >= texels
+    const whole = reframed || tilesChanged || bathymetryChanged || far || this.valid.value === 0
+    this.planStrips(whole, west, south)
+    this.laidWest = west
+    this.laidSouth = south
+    this.laidHalfSizeMeters = halfSizeMeters
+    this.laidAnchorVersion = surface.anchorVersion
+    this.laidSeaLevelMeters = surface.seaLevelMeters
+    this.laidBathymetrySeaLevelMeters = bathymetrySeaLevelMeters
+    this.laidExaggeration = exaggeration
     this.laidTerrain = terrain
     this.laidBathymetry = bathymetry
-    this.laidAtMilliseconds = now
-    this.centre.value.copy(centre)
+    this.centre.value.set(west * texelMeters + halfSizeMeters, south * texelMeters + halfSizeMeters)
     this.halfSizeMeters.value = halfSizeMeters
+    this.originColumn.value = wrap(west, texels)
+    this.originRow.value = wrap(south, texels)
     if (renderer === undefined || terrain === null) {
       this.valid.value = 0
       this.bathymetryValid.value = 0
       return
     }
-    this.laidTilesVersion = terrain.visibleTilesVersion
+    // A refresh of the whole square is what the tiles' interval waits for; a strip refreshes only itself.
+    if (whole) {
+      this.laidAtMilliseconds = now
+      this.laidTilesVersion = terrain.visibleTilesVersion
+      if (bathymetry !== null) this.laidBathymetryVersion = bathymetry.terrain.visibleTilesVersion
+    }
     this.seaLevel.value = surface.seaLevelMeters
-    this.exaggeration.value = terrain.exaggeration
+    this.exaggeration.value = exaggeration
+    this.bathymetrySeaLevel.value = bathymetrySeaLevelMeters
+    // The bathymetry's strips only add to a square drawn whole before.
+    let bathymetryDrawn = bathymetry !== null && (whole || this.bathymetryValid.value === 1)
+    let drawn = true
+    for (let index = 0; index < this.stripCount && drawn; index++) {
+      const strip = this.strips[index]!
+      this.layCamera(earth, strip, texelMeters)
+      this.target.viewport.set(0, 0, strip.width, strip.height)
+      // Cleared to nothing drawn (alpha 0).
+      drawn = terrain.renderTiles(renderer, this.camera, this.target, this.material, CLEAR_COLOR, 0)
+      if (drawn) this.copyStrip(renderer, this.copyTiles, strip)
+      if (drawn && bathymetryDrawn) {
+        // Cleared to nothing drawn, elevation 0: filtered, the elevation blends weighted by whether drawn.
+        bathymetryDrawn = bathymetry!.terrain.renderTiles(renderer, this.camera, this.target, this.bathymetryMaterial, BATHYMETRY_CLEAR_COLOR, 0)
+        if (bathymetryDrawn) this.copyStrip(renderer, this.copySeafloor, strip)
+      }
+    }
+    this.target.viewport.set(0, 0, texels, texels)
+    if (drawn) void renderer.compute(this.kernels)
+    this.valid.value = drawn ? 1 : 0
+    this.bathymetryValid.value = drawn && bathymetryDrawn ? 1 : 0
+  }
+
+  /**
+   * Lays `strips` for a square whose south-west corner moves to `west`, `south` (texels of the plane): the whole square,
+   * or the columns and then the rows the move uncovered (an L, without overlap).
+   */
+  protected planStrips(whole: boolean, west: number, south: number): void {
+    const { texels, strips } = this
+    if (whole) {
+      setStrip(strips[0]!, west, south, texels, texels)
+      this.stripCount = 1
+      return
+    }
+    const eastward = west - this.laidWest
+    const northward = south - this.laidSouth
+    let count = 0
+    if (eastward !== 0) setStrip(strips[count++]!, eastward > 0 ? this.laidWest + texels : west, south, Math.abs(eastward), texels)
+    if (northward !== 0) setStrip(strips[count++]!, Math.max(west, this.laidWest), northward > 0 ? this.laidSouth + texels : south, texels - Math.abs(eastward), Math.abs(northward))
+    this.stripCount = count
+  }
+
+  /** Lays the camera over `strip`, looking down: its view fills the strip's texels in `target`'s top-left corner. */
+  protected layCamera(earth: Object3D, strip: WaveDepthCacheStrip, texelMeters: number): void {
     const { camera } = this
-    camera.left = -halfSizeMeters
-    camera.right = halfSizeMeters
-    camera.top = halfSizeMeters
-    camera.bottom = -halfSizeMeters
+    const halfWidthMeters = (strip.width * texelMeters) / 2
+    const halfHeightMeters = (strip.height * texelMeters) / 2
+    camera.left = -halfWidthMeters
+    camera.right = halfWidthMeters
+    camera.top = halfHeightMeters
+    camera.bottom = -halfHeightMeters
     camera.near = 1
     camera.far = 2 * CAMERA_HEIGHT_METERS
     camera.updateProjectionMatrix()
-    // Over the centre, axes along the plane's (x east, y north, z up): it looks down.
-    camera.matrixWorld.multiplyMatrices(earth.matrixWorld, surface.planeFrame).multiply(scratchMatrix.makeTranslation(centre.x, centre.y, CAMERA_HEIGHT_METERS))
+    // Over the strip's centre, axes along the plane's (x east, y north, z up).
+    const x = strip.west * texelMeters + halfWidthMeters
+    const y = strip.south * texelMeters + halfHeightMeters
+    camera.matrixWorld.multiplyMatrices(earth.matrixWorld, this.surface.planeFrame).multiply(scratchMatrix.makeTranslation(x, y, CAMERA_HEIGHT_METERS))
     camera.matrixWorldInverse.copy(camera.matrixWorld).invert()
-    // Cleared to nothing drawn (alpha 0).
-    const drawn = terrain.renderTiles(renderer, camera, this.target, this.material, CLEAR_COLOR, 0)
-    if (drawn) void renderer.compute(this.kernels)
-    this.valid.value = drawn ? 1 : 0
-    this.updateBathymetry(renderer, bathymetry)
   }
 
-  /** Draws the bathymetry's tiles from the cache's camera, as laid by `update`, and reads their depths. */
-  protected updateBathymetry(renderer: WebGPURenderer, bathymetry: WaveBathymetry | null): void {
-    if (bathymetry === null) {
-      this.bathymetryValid.value = 0
-      return
-    }
-    this.laidBathymetryVersion = bathymetry.terrain.visibleTilesVersion
-    this.bathymetrySeaLevel.value = bathymetry.seaLevelMeters
-    // Cleared to nothing drawn, elevation 0: filtered, the elevation blends weighted by whether drawn.
-    const drawn = bathymetry.terrain.renderTiles(renderer, this.camera, this.bathymetryTarget, this.bathymetryMaterial, BATHYMETRY_CLEAR_COLOR, 0)
-    this.bathymetryValid.value = drawn ? 1 : 0
+  /** Copies the strip just drawn into `target` to its place in the wrapping textures, with `kernel`. */
+  protected copyStrip(renderer: WebGPURenderer, kernel: ComputeNode, strip: WaveDepthCacheStrip): void {
+    this.stripWidth.value = strip.width
+    this.stripHeight.value = strip.height
+    this.stripColumn.value = wrap(strip.west, this.texels)
+    this.stripRow.value = wrap(strip.south, this.texels)
+    kernel.count = strip.width * strip.height
+    void renderer.compute(kernel)
+  }
+
+  /**
+   * The texel of the wrapping textures (column, row from the south) that holds a point of the plane, as the samplers
+   * read it there (the nearest); false outside the square.
+   */
+  texelOf(plane: Vector2, target: Vector2): boolean {
+    const halfSizeMeters = this.halfSizeMeters.value
+    const texelMeters = (2 * halfSizeMeters) / this.texels
+    const x = Math.floor((plane.x - this.centre.value.x + halfSizeMeters) / texelMeters)
+    const y = Math.floor((plane.y - this.centre.value.y + halfSizeMeters) / texelMeters)
+    if (x < 0 || y < 0 || x >= this.texels || y >= this.texels) return false
+    target.set(wrap(this.originColumn.value + x, this.texels), wrap(this.originRow.value + y, this.texels))
+    return true
+  }
+
+  /**
+   * Where a point of the plane lies in the wrapping textures (`uv`), held half a texel inside the square so its edge
+   * texels clamp as at a texture's edge, and whether it lies inside the square.
+   */
+  protected wrappedUv(plane: Node<'vec2'>): { uv: Node<'vec2'>; inside: Node<'bool'> } {
+    const extent = this.halfSizeMeters.mul(2)
+    // From the square's south-west corner, metres: small numbers, so the float keeps its precision.
+    const local = plane.sub(this.centre).add(this.halfSizeMeters)
+    const inside = local.x.greaterThan(0).and(local.x.lessThan(extent)).and(local.y.greaterThan(0)).and(local.y.lessThan(extent))
+    const halfTexel = this.halfSizeMeters.div(this.texels)
+    const held = clamp(local, halfTexel, extent.sub(halfTexel))
+    const origin = vec2(float(this.originColumn), float(this.originRow)).div(this.texels)
+    return { uv: fract(held.div(extent).add(origin)) as unknown as Node<'vec2'>, inside: inside as unknown as Node<'bool'> }
   }
 
   /**
@@ -420,10 +568,8 @@ export class WaveDepthCache {
    * known blend across the edge of the tiles loaded.
    */
   sampleSeafloor(plane: Node<'vec2'>): WaveSeafloorDepth {
-    const uv = plane.sub(this.centre).div(this.halfSizeMeters.mul(2)).add(0.5)
-    // The target holds the north edge in its first row, where a texture's v is 0 (three flips WebGL's to match).
-    const texel = this.seafloorSampler.sample(vec2(uv.x, uv.y.oneMinus())).level(float(0))
-    const inside = uv.x.greaterThan(0).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1))
+    const { uv, inside } = this.wrappedUv(plane)
+    const texel = this.seafloorSampler.sample(uv).level(float(0))
     const known = texel.w.mul(this.bathymetryValid).mul(select(inside, float(1), float(0)))
     return {
       elevationMeters: texel.x.div(max(texel.w, 1e-4)) as unknown as Node<'float'>,
@@ -436,9 +582,8 @@ export class WaveDepthCache {
    * plane there (it curves away from it with the Earth): the water's level is that, raised by the cache's.
    */
   sample(plane: Node<'vec2'>, seaLevelOverPlaneMeters: Node<'float'>): WaveGround {
-    const uv = plane.sub(this.centre).div(this.halfSizeMeters.mul(2)).add(0.5)
-    const texel = this.sampler.sample(vec2(uv)).level(float(0))
-    const inside = uv.x.greaterThan(0).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1))
+    const { uv, inside } = this.wrappedUv(plane)
+    const texel = this.sampler.sample(uv).level(float(0))
     const trusted = this.valid.mul(select(inside, float(1), float(0)))
     // Levels come weighted by whether they are known, so filtering blends towards sea level where they are not.
     return {
@@ -454,9 +599,8 @@ export class WaveDepthCache {
    * turn smoothly round a headland or into a bay. Unknown (`known` 0) where no shore is in reach.
    */
   sampleShore(plane: Node<'vec2'>): WaveShore {
-    const uv = plane.sub(this.centre).div(this.halfSizeMeters.mul(2)).add(0.5)
-    const texel = this.shoreSampler.sample(vec2(uv)).level(float(0))
-    const inside = uv.x.greaterThan(0).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1))
+    const { uv, inside } = this.wrappedUv(plane)
+    const texel = this.shoreSampler.sample(uv).level(float(0))
     const found = texel.w.mul(this.valid).mul(select(inside, float(1), float(0)))
     const towards = texel.xy
     return {
@@ -473,16 +617,52 @@ export class WaveDepthCache {
 
   dispose(): void {
     for (const kernel of this.kernels) kernel.dispose()
+    this.copyTiles.dispose()
+    this.copySeafloor.dispose()
+    this.tiles.value.dispose()
     for (const seeds of this.seeds) seeds.value.dispose()
     for (const buffer of this.shoreBuffers) buffer.value.dispose()
     for (const levels of this.shoreLevels) levels.value.dispose()
     this.target.dispose()
-    this.bathymetryTarget.dispose()
     this.ground.dispose()
     this.shore.dispose()
+    this.seafloor.dispose()
     this.material.dispose()
     this.bathymetryMaterial.dispose()
   }
+}
+
+/** A rectangle of the plane's texels the cache draws: its south-west corner (column, row) and its size. */
+export interface WaveDepthCacheStrip {
+  west: number
+  south: number
+  width: number
+  height: number
+}
+
+function setStrip(strip: WaveDepthCacheStrip, west: number, south: number, width: number, height: number): void {
+  strip.west = west
+  strip.south = south
+  strip.width = width
+  strip.height = height
+}
+
+/** `value` modulo `size`, from 0 to `size` - 1 for negative values too. */
+function wrap(value: number, size: number): number {
+  return ((value % size) + size) % size
+}
+
+/** A half float texture the shore pass writes, filtered and wrapping round the square. */
+function createWrappingTexture(size: number, name: string): StorageTexture {
+  const created = new StorageTexture(size, size)
+  created.type = HalfFloatType
+  created.minFilter = LinearFilter
+  created.magFilter = LinearFilter
+  created.wrapS = RepeatWrapping
+  created.wrapT = RepeatWrapping
+  created.generateMipmaps = false
+  created.name = name
+  return created
 }
 
 const CLEAR_COLOR = new Color(1, 0, 0)
