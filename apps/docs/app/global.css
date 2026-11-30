@@ -202,8 +202,8 @@ html {
 .hero {
   position: relative;
   display: flex;
-  /* The whole screen under the top bar, and no more: the landing does not scroll */
-  height: calc(100svh - 3.5rem);
+  /* The whole screen under the top bar: the landing does not scroll unless the screen is too short for its content */
+  min-height: calc(100svh - 3.5rem);
   overflow: hidden;
   background:
     radial-gradient(120% 60% at 50% -18%, rgb(255 190 140 / 0.22), transparent 60%),
@@ -337,4 +337,11 @@ html {
 /* The landing is one screen: no page scroll behind the hero */
 html:has(.hero) {
   overflow: hidden;
+}
+
+/* Except on a screen too short for the title and the buttons (a phone held sideways): there the page scrolls to them */
+@media (max-height: 34rem) {
+  html:has(.hero) {
+    overflow: auto;
+  }
 }
