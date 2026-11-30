@@ -1,8 +1,9 @@
 // Measures what the atmosphere costs on the GPU: the frame's GPU time with the atmosphere and without it, in a
-// few views, while the globe redraws every frame. Prints JSON. Needs `pnpm dev` running.
-// Usage: node tests/atmosphere-cost.mjs [--live] [--seconds=8]
+// few views, frame by frame from the renderer's timestamp queries. Prints JSON. Needs `pnpm dev` running.
+// Usage: node tests/atmosphere-cost.mjs [--live] [--frames=20]
 //   --live      real tiles instead of `?fixtures` (needs network access to the tile hosts)
-//   --seconds   how long each view redraws before it is read, 8 by default
+//   --frames    frames timed per view and setting, 20 by default
+// The atmosphere's share includes FXAA and the dithering, which the pipeline runs only with an atmosphere.
 // On SwiftShader (the default without BROWSER_CHECKS_GPU=1) the numbers show proportions, not a device's frame
 // times: run it with BROWSER_CHECKS_GPU=1 on a machine with a GPU for those.
 import { createRequire } from 'node:module'
@@ -11,7 +12,7 @@ const { chromium } = createRequire(import.meta.url)('playwright')
 const BASE = process.env.PLAYGROUND_URL ?? 'http://localhost:5173'
 const gpu = process.env.BROWSER_CHECKS_GPU === '1'
 const live = process.argv.includes('--live')
-const seconds = Number(process.argv.find(argument => argument.startsWith('--seconds='))?.split('=')[1] ?? 8)
+const frames = Number(process.argv.find(argument => argument.startsWith('--frames='))?.split('=')[1] ?? 20)
 
 // `?camera=longitude,latitude,height,distance,heading,pitch`. The haze covers most pixels in the first two.
 const VIEWS = [
@@ -34,46 +35,46 @@ async function measure(camera, atmosphere) {
   const errors = []
   page.on('pageerror', error => errors.push(String(error)))
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
-  // `stats` creates the renderer with timestamp queries and shows the overlay this reads.
-  await page.goto(`${BASE}/?${live ? '' : 'fixtures&'}stats&atmosphere=${atmosphere ? 1 : 0}&atmosphereBudget=Infinity&camera=${camera}`)
+  await page.goto(`${BASE}/?${live ? '' : 'fixtures&'}stats=0&timestamps&atmosphere=${atmosphere ? 1 : 0}&atmosphereBudget=Infinity&camera=${camera}`)
   await page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
     return inspection?.loaded === true && (inspection.atmosphere?.ready ?? true)
   }, null, { timeout: 600_000, polling: 500 })
-  // Redraw every frame, as while the camera moves: `frameloop="demand"` draws nothing on an idle globe.
-  await page.evaluate(() => {
-    const redraw = () => {
+  // Draw one frame at a time and read its GPU time (three returns the last resolved frame's).
+  const times = await page.evaluate(async count => {
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
+    const result = []
+    for (let frame = 0; frame < count + 3; frame++) {
       window.earth.requestFrame()
-      requestAnimationFrame(redraw)
+      await nextFrame()
+      await nextFrame()
+      const milliseconds = await window.renderer.resolveTimestampsAsync('render')
+      // The first frames compile pipelines.
+      if (frame >= 3 && typeof milliseconds === 'number' && milliseconds > 0) result.push(milliseconds)
     }
-    redraw()
-  })
-  const readings = []
-  const deadline = Date.now() + seconds * 1000
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(500)
-    const text = await page.evaluate(() => document.querySelector('pre')?.textContent ?? '')
-    const match = /GPU ([\d.]+) ms/.exec(text)
-    if (match) readings.push(Number(match[1]))
-  }
+    return result
+  }, frames)
   await page.close()
-  // The first readings can predate the view settling: keep the second half.
-  const settled = readings.slice(readings.length >> 1).sort((a, b) => a - b)
-  return { gpuMillisecondsMedian: settled.length === 0 ? null : settled[settled.length >> 1], readings: settled.length, errors }
+  times.sort((a, b) => a - b)
+  return { gpuMillisecondsMedian: times.length === 0 ? null : times[(times.length - 1) >> 1], frames: times.length, errors }
 }
 
+const round = value => (value === null ? null : Math.round(value * 100) / 100)
 const results = []
-for (const view of VIEWS) {
-  const withAtmosphere = await measure(view.camera, true)
-  const without = await measure(view.camera, false)
+for (const [index, view] of VIEWS.entries()) {
+  // Alternate which setting goes first, so that warming up does not favour one.
+  const first = await measure(view.camera, index % 2 === 0)
+  const second = await measure(view.camera, index % 2 !== 0)
+  const [withAtmosphere, without] = index % 2 === 0 ? [first, second] : [second, first]
   const cost = withAtmosphere.gpuMillisecondsMedian !== null && without.gpuMillisecondsMedian !== null ? withAtmosphere.gpuMillisecondsMedian - without.gpuMillisecondsMedian : null
   results.push({
     view: view.name,
     camera: view.camera,
-    gpuMillisecondsWithAtmosphere: withAtmosphere.gpuMillisecondsMedian,
-    gpuMillisecondsWithout: without.gpuMillisecondsMedian,
-    atmosphereMilliseconds: cost,
-    atmosphereShare: cost === null ? null : Math.round((cost / withAtmosphere.gpuMillisecondsMedian) * 100) / 100,
+    gpuMillisecondsWithAtmosphere: round(withAtmosphere.gpuMillisecondsMedian),
+    gpuMillisecondsWithout: round(without.gpuMillisecondsMedian),
+    atmosphereMilliseconds: round(cost),
+    atmosphereShare: cost === null ? null : round(cost / withAtmosphere.gpuMillisecondsMedian),
+    framesTimed: [withAtmosphere.frames, without.frames],
     errors: [...withAtmosphere.errors, ...without.errors],
   })
 }

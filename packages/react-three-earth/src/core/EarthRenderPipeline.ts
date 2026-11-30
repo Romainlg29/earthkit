@@ -54,7 +54,7 @@ export interface EarthRenderPipelineInputs {
 /** The output `buildOutput` returns: set both on a three `RenderPipeline`. */
 export interface EarthRenderPipelineOutput {
   outputNode: Node
-  /** False once a `display` pass ran: the colour is already tone-mapped and in the output colour space. */
+  /** False once a `display` pass or the dithering ran: the colour is already tone-mapped and in the output colour space. */
   outputColorTransform: boolean
 }
 
@@ -88,7 +88,8 @@ function dither(color: Node): Node {
  * Builds a three `RenderPipeline`'s output from the scene pass, in three stages:
  *
  * `scene` (the scene's colour) → `radiance` (after aerial perspective and the sky, linear HDR; the scene
- * colour without an atmosphere) → `display` (after tone mapping; FXAA runs last here).
+ * colour without an atmosphere) → `display` (after tone mapping and the dithering, so display passes receive dithered
+ * colour; FXAA runs last here).
  *
  * Passes come from `earth.renderPasses` (plugins register them with `context.registerRenderPass`). The output
  * node is rebuilt once when passes, the atmosphere or the antialiasing change, never per frame. `<Atmosphere>`
