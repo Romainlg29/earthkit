@@ -326,8 +326,8 @@ export class Water implements EarthPlugin {
   protected readonly crestColor = uniform(new Color())
   /** Towards the sun, in the wave plane's frame (x east, y north, z up). */
   protected readonly sunInPlane = uniform(new Vector3(0, 0, 1))
-  /** The wave plane's frame in ECEF, kilometres for the anchor, for the sun shadows (`earth.sunShadows`) on the mesh. */
-  protected readonly planeAnchorKilometers = uniform(new Vector3())
+  /** The wave plane's frame in ECEF, kilometres for its origin (at sea level), for the sun shadows (`earth.sunShadows`) on the mesh. */
+  protected readonly planeOriginKilometers = uniform(new Vector3())
   protected readonly planeEast = uniform(new Vector3(1, 0, 0))
   protected readonly planeNorth = uniform(new Vector3(0, 1, 0))
   /** Towards the sun, unit, in ECEF axes. */
@@ -535,6 +535,7 @@ export class Water implements EarthPlugin {
       this.adaptQuality(deltaSeconds, renderer, this.waveMesh.mesh.visible || (this.wavesAnimated && this.waveSurface.compute === null && this.waveMesh.cameraNearSurface))
       this.followSun(earth)
       const animating = this.stateValue.waves && morph < 1 && this.waveSurface.update(deltaSeconds, camera, earth, renderer)
+      this.followPlane()
       this.wavesAnimated = animating
       this.glitterTime.value = this.waveSurface.timeSeconds % GLITTER_PERIOD_SECONDS
       // The mesh only on the globe: on the way to the flat map the terrain bends away from its plane.
@@ -634,6 +635,15 @@ export class Water implements EarthPlugin {
     this.bathymetry = null
   }
 
+  /** Places the wave plane in ECEF for the sun shadows, after the surface laid (or moved) it this frame. */
+  protected followPlane(): void {
+    const surface = this.waveSurface
+    if (surface.planeOrigin(this.planeOriginKilometers.value) === null) return
+    this.planeOriginKilometers.value.multiplyScalar(1 / 1000)
+    surface.planeDirectionToEarth(this.planeEast.value.set(1, 0, 0))
+    surface.planeDirectionToEarth(this.planeNorth.value.set(0, 1, 0))
+  }
+
   /** Points the light scattered through the crests at the atmosphere's sun, with its light where the camera is. */
   protected followSun(earth: Earth): void {
     const { atmosphere } = earth
@@ -644,11 +654,6 @@ export class Water implements EarthPlugin {
     }
     surface.directionToPlane(atmosphere.sunDirectionECEF, this.sunInPlane.value)
     this.sunDirection.value.copy(atmosphere.sunDirectionECEF)
-    if (surface.anchorPosition(this.planeAnchorKilometers.value) !== null) {
-      this.planeAnchorKilometers.value.multiplyScalar(1 / 1000)
-      surface.planeDirectionToEarth(this.planeEast.value.set(1, 0, 0))
-      surface.planeDirectionToEarth(this.planeNorth.value.set(0, 1, 0))
-    }
     const position = earthCenteredFromGeographic((surface.cameraLongitudeRadians * 180) / Math.PI, (surface.cameraLatitudeRadians * 180) / Math.PI, surface.seaLevelMeters, scratchPosition)
     const { sun } = atmosphere.getSunAndSkyIlluminance(position, scratchIlluminance)
     this.sunIlluminance.value.copy(sun).multiplyScalar(atmosphere.opacity * this.sunThroughClouds)
@@ -732,7 +737,7 @@ export class Water implements EarthPlugin {
     return Fn(() => {
       const shadows = this.earth?.sunShadows
       if (shadows === undefined || shadows.size === 0) return float(1)
-      const positionKilometers = (this.planeAnchorKilometers as unknown as Node<'vec3'>)
+      const positionKilometers = (this.planeOriginKilometers as unknown as Node<'vec3'>)
         .add((this.planeEast as unknown as Node<'vec3'>).mul(plane.x.div(1000)))
         .add((this.planeNorth as unknown as Node<'vec3'>).mul(plane.y.div(1000))) as unknown as Node<'vec3'>
       return shadows.transmittance({ positionKilometers, lightDirection: this.sunDirection as unknown as Node<'vec3'>, pixelSizeKilometers }) ?? float(1)
