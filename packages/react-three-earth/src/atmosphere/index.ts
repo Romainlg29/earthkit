@@ -56,6 +56,7 @@ export { GenerationPacer } from './GenerationPacer.js'
 export {
   AtmosphereContext,
   FALLBACK_SKY_SHARE,
+  DEFAULT_OVERCAST_TOP_METERS,
   OVERCAST_DIFFUSE_TRANSMITTANCE,
   getOvercastSkyIlluminance,
   correctPositionForEllipsoid,
@@ -63,6 +64,7 @@ export {
   type AtmosphereCameraNodes,
   type AerialPerspectiveNodes,
   type SunAndSkyIlluminanceNodes,
+  type SunAndSkyIlluminanceOptions,
 } from './AtmosphereContext.js'
 export { AtmosphereLight, AtmosphereLightNode } from './AtmosphereLight.js'
 export { AerialPerspectiveNode } from './AerialPerspectiveNode.js'

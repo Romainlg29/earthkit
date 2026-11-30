@@ -211,20 +211,26 @@ light for an effect of your own.
 ### Overcast and storms
 
 `atmosphere.sunOcclusion` (0 clear, the default, to 1 an unbroken overcast) tells the atmosphere how much of the sky
-clouds cover. The covered share of the sky shows a deck's grey underside, the haze and the skylight on surfaces drop to
-the deck's diffuse light (`OVERCAST_DIFFUSE_TRANSMITTANCE`, a quarter of the light above it), and the sun's disc, the
-Moon, the stars and the moonlight fade. The sun's direct light on surfaces is left to the sun shadows, which know where
-the clouds are. `@earthkit/clouds` sets it from its cover while installed; without it, set it yourself (a uniform, so
-any time), and give the ground a sun shadow too or it stays sunlit:
+clouds cover. The covered share of the sky shows the deck's underside, the haze and the sky reflections take the deck's
+light, the skylight on surfaces drops to the deck's diffuse light (`OVERCAST_DIFFUSE_TRANSMITTANCE`, a quarter of the
+sun, Moon and sky light above it), and the sun's disc, the Moon, the stars and the moonlight fade. The sun's direct
+light on surfaces is left to the sun shadows, which know where the clouds are. A camera above the deck's top
+(`atmosphere.overcastTopMeters`, default 8000) sees the sky clear again, while the ground under it stays overcast.
+
+`@earthkit/clouds` sets both from its cover while installed: leave the prop unset then. Without it, set it yourself (a
+uniform, so any time), and give the ground a sun shadow too or it stays sunlit:
 
 ```tsx
 import { Atmosphere } from '@earthkit/globe/react'
 
 export function GreyDay() {
-  // Set, the prop wins over the clouds' own value.
+  // Unsetting the prop later returns the sky to clear.
   return <Atmosphere sunOcclusion={0.9} />
 }
 ```
+
+Effects drawn above the clouds (the clouds' own tops) light themselves with
+`atmosphere.getSunAndSkyIlluminanceNode(position, normal, { overcast: false })`, which the overcast leaves alone.
 
 ### Wait for the atmosphere
 

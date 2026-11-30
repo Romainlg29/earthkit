@@ -14,8 +14,8 @@ export interface AtmosphereProps extends AtmosphereOptions {
   /** Camera exposure applied before AgX tone mapping. Default: 10. */
   exposure?: number
   /**
-   * How much of the sky clouds cover, 0 to 1 (see `Atmosphere.sunOcclusion`). Left unset, the atmosphere leaves it to
-   * whatever drives it (`@earthkit/clouds` while installed); set, the prop wins.
+   * How much of the sky clouds cover, 0 to 1 (see `Atmosphere.sunOcclusion`), for an app that draws no clouds or its own.
+   * Leave it unset while `@earthkit/clouds` is installed: the clouds drive it. Unsetting it returns it to 0.
    */
   sunOcclusion?: number
   /**
@@ -95,6 +95,10 @@ export function Atmosphere({
     if (sunOcclusion === undefined) return
     atmosphere.sunOcclusion = sunOcclusion
     invalidate()
+    return () => {
+      atmosphere.sunOcclusion = 0
+      invalidate()
+    }
   }, [atmosphere, sunOcclusion, invalidate])
   const { visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters } = heightFog ?? {}
   useLayoutEffect(() => {

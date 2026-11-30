@@ -9,6 +9,7 @@ import {
   type AerialPerspectiveNodes,
   type AtmosphereCameraNodes,
   type SunAndSkyIlluminanceNodes,
+  type SunAndSkyIlluminanceOptions,
 } from '../atmosphere/AtmosphereContext.js'
 import { AtmosphereIlluminance, type SunAndSkyIlluminance } from '../atmosphere/AtmosphereIlluminance.js'
 import { LENGTH_UNIT_METERS } from '../atmosphere/AtmosphereModel.js'
@@ -197,6 +198,19 @@ export class Atmosphere {
 
   set sunOcclusion(value: number) {
     this.context.sunOcclusion.value = Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 0
+  }
+
+  /**
+   * The top of that cloud deck above the ellipsoid, metres. Default: 8000. A camera above it sees the sky, the sun, the
+   * stars and the haze clear (fading over the last 500 m), while the ground under it stays in the overcast's light.
+   */
+  get overcastTopMeters(): number {
+    return this.context.overcastTopKilometers.value * 1000
+  }
+
+  set overcastTopMeters(value: number) {
+    if (!Number.isFinite(value)) throw new Error(`Atmosphere: overcastTopMeters must be a finite number of metres, got ${String(value)}.`)
+    this.context.overcastTopKilometers.value = value / 1000
   }
 
   /** The height fog: its settings change at any time (`atmosphere.heightFog.set({ visibilityMeters: 500 })`). */
@@ -389,9 +403,10 @@ export class Atmosphere {
    *
    * @param positionKilometers ECEF position in kilometres.
    * @param normal World normal of the lit surface. Default: facing up.
+   * @param options `{ overcast: false }` for what lies above the clouds (their own tops): no dimming by `sunOcclusion`.
    */
-  getSunAndSkyIlluminanceNode(positionKilometers: Node<'vec3'>, normal?: Node<'vec3'>): SunAndSkyIlluminanceNodes {
-    return this.context.getSunAndSkyIlluminance(positionKilometers, normal)
+  getSunAndSkyIlluminanceNode(positionKilometers: Node<'vec3'>, normal?: Node<'vec3'>, options?: SunAndSkyIlluminanceOptions): SunAndSkyIlluminanceNodes {
+    return this.context.getSunAndSkyIlluminance(positionKilometers, normal, options)
   }
 
   /** Cancels a pending generation and releases the GPU textures. A later `install` generates them again. */

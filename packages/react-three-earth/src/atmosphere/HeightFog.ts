@@ -181,13 +181,14 @@ export class HeightFog {
     const light = context.getSunAndSkyIlluminance(lightingPoint)
     const up = context.ellipsoidNormal(lightingPoint).toConst()
     const moonDirection = context.nightSky.moonDirection
+    // Under an overcast (`sunOcclusion`), the sun neither lights the fog nor the ground below it: the deck's light is in `sky`.
+    const sun = light.sun.mul(context.uncovered).toConst()
     const groundLight = light.sky
-      .add(light.sun.mul(max(up.dot(context.sunDirection), 0)))
+      .add(sun.mul(max(up.dot(context.sunDirection), 0)))
       .add(light.moon.mul(max(up.dot(moonDirection), 0)))
       .mul(context.model.groundAlbedo)
     const ambient = light.sky.add(groundLight).div(2 * Math.PI)
-    // The sun's direct light on the fog fades under an overcast (`sunOcclusion`); the moonlight already does.
-    const direct = light.sun.mul(context.uncovered).mul(henyeyGreenstein(worldDirection.dot(context.sunDirection))).add(light.moon.mul(henyeyGreenstein(worldDirection.dot(moonDirection))))
+    const direct = sun.mul(henyeyGreenstein(worldDirection.dot(context.sunDirection))).add(light.moon.mul(henyeyGreenstein(worldDirection.dot(moonDirection))))
     return { transmittance, radiance: direct.add(ambient).mul(opacity) }
   }
 }
