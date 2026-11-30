@@ -144,9 +144,13 @@ const sunOcclusion = params.has('overcast') ? Number(params.get('overcast')) : u
 // `?airglow=<brightness>` sets the airglow's brightness (1 by default, 0 off).
 const stars = params.has('airglow') ? { airglowIntensity: Number(params.get('airglow')) } : undefined
 // `?aerosol=<type>` sets a measured kind of haze (urban, maritimeClean, desert...), `&visibility=<meters>` its amount.
+// `?approximated` precomputes the multiple scattering with Hillaire's table (`multipleScattering: 'approximated'`).
+const multipleScattering = params.has('approximated') ? 'approximated' : 'iterated'
 const atmosphereParameters = params.has('aerosol')
-  ? AtmosphereParameters.fromAerosol(params.get('aerosol') as AerosolType, Number(params.get('visibility')) || undefined)
-  : undefined
+  ? AtmosphereParameters.fromAerosol(params.get('aerosol') as AerosolType, Number(params.get('visibility')) || undefined, { multipleScattering })
+  : params.has('approximated')
+    ? AtmosphereParameters.create({ multipleScattering })
+    : undefined
 // `?timestamps` records GPU timestamps without the overlay, for tests/atmosphere-cost.mjs.
 // `?markers` adds markers and popups (on the fixture terrain's highest hill with `?fixtures`).
 const showMarkers = params.has('markers')
