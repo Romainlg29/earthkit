@@ -3,5 +3,6 @@ out
 next-env.d.ts
 .source
 *.tsbuildinfo
-# Written from the packages' skills by scripts/guides.ts
+# Written by scripts/guides.ts (from the skills) and scripts/reference.ts (from the entry points)
 content/docs/*/guides/
+content/docs/*/reference/
