@@ -125,6 +125,9 @@ const atmosphereCache = !params.has('nocache')
 // `?atmosphereBudget=<milliseconds>` (or Infinity) sets the GPU time per frame spent generating them.
 const atmosphereBudget = params.has('atmosphereBudget') ? Number(params.get('atmosphereBudget')) : undefined
 const showStatistics = params.get('stats') !== '0'
+// `?antialiasing=none` and `?dithering=0` turn off the pipeline's FXAA and dithering (for measuring their cost).
+const atmosphereAntialiasing = params.get('antialiasing') === 'none' ? 'none' : 'fxaa'
+const atmosphereDithering = params.get('dithering') !== '0'
 // `?timestamps` records GPU timestamps without the overlay, for tests/atmosphere-cost.mjs.
 // `?markers` adds markers and popups (on the fixture terrain's highest hill with `?fixtures`).
 const showMarkers = params.has('markers')
@@ -403,7 +406,7 @@ export function MapDemo() {
             </Imagery>
           ) : null}
           {withAtmosphere ? (
-            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} />
+            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} />
           ) : (
             <PlainLights />
           )}

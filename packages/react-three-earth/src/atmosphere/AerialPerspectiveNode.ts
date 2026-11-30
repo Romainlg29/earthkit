@@ -1,4 +1,4 @@
-import { Matrix4, type Camera, type PerspectiveCamera } from 'three'
+import { Matrix4, Vector2, type Camera, type PerspectiveCamera } from 'three'
 import {
   float,
   Fn,
@@ -7,6 +7,7 @@ import {
   If,
   isBackgroundDepth,
   logarithmicDepthToViewZ,
+  luminance as relativeLuminance,
   mix,
   min,
   perspectiveDepthToViewZ,
@@ -22,6 +23,8 @@ import { Node, type NodeBuilder, type TextureNode } from 'three/webgpu'
 
 import type { AtmosphereContext } from './AtmosphereContext.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
+
+const drawingBufferScratch = /*#__PURE__*/ new Vector2()
 
 /** What `nearestNeighbourKilometers` returns when no pixel beside has geometry. */
 const NO_NEIGHBOUR_KILOMETERS = 1e9
@@ -75,6 +78,11 @@ export class AerialPerspectiveNode extends Node {
     const projectionMatrixInverse = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.projectionMatrixInverse))
     const cameraWorldMatrix = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.matrixWorld))
     const near = uniform(1).onRenderUpdate(() => camera.near)
+    // The angle one pixel covers at the centre of the view, for the Moon's edge and the stars' size.
+    const pixelAngle = uniform(1e-3).onRenderUpdate(({ renderer }) => {
+      const height = renderer?.getDrawingBufferSize(drawingBufferScratch).height ?? 1
+      return (2 * Math.tan(((camera.fov * Math.PI) / 180) / 2)) / Math.max(height, 1) / camera.zoom
+    })
     const far = uniform(1).onRenderUpdate(() => camera.far)
     this.context.prepare(renderer)
     const cameraNodes = this.context.createCameraNodes(camera)
@@ -100,7 +108,14 @@ export class AerialPerspectiveNode extends Node {
       }).ElseIf(isBackgroundDepth(depth), () => {
         const sky = model.getSkyRadiance(textures, cameraPosition, viewDirectionModel, sunDirectionModel)
         const sun = sky.transmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk)
-        const behind = sky.radiance.mul(skyLuminanceFactor).add(sun)
+        const skyRadiance = sky.radiance.mul(skyLuminanceFactor).toConst()
+        // The Moon and the stars, seen through the air.
+        const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
+        const nightSky = this.context.nightSky
+        const moon = nightSky.getMoonRadiance(cameraNodes.positionKilometers, worldDirection, this.context.sunDirection, sunIrradiance, pixelAngle)
+        const stars = nightSky.getStarRadiance(worldDirection, sunIrradiance, relativeLuminance(skyRadiance), pixelAngle)
+        const uncovered = float(1).sub(moon.coverage)
+        const behind = skyRadiance.add(sun.mul(uncovered)).add(moon.radiance.add(stars.mul(uncovered)).mul(sky.transmittance))
         // Geometry that writes no depth (transparent faces, screen labels) leaves premultiplied colour over the
         // cleared background (alpha 0), with its coverage in alpha: it goes over the sky, not under it. So do the
         // multisampled edges of opaque geometry, such as the planet's limb: hazed as far away as the nearest

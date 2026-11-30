@@ -5,6 +5,7 @@ import type { Node, NodeFrame, Renderer, UniformNode } from 'three/webgpu'
 import { AtmosphereModel, LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 import type { AtmosphereParameters } from './AtmosphereParameters.js'
 import { AtmosphereTextures } from './AtmosphereTextures.js'
+import { NightSky } from './NightSky.js'
 
 /**
  * Moves an Earth-centred position radially so that its distance from the centre minus
@@ -111,9 +112,13 @@ export class AtmosphereContext {
   /** 0 to 1: how much of the sky and haze the aerial perspective applies (faded out on the flat map). */
   readonly opacity: UniformNode<'float', number> = uniform(1)
 
-  constructor(parameters: AtmosphereParameters) {
+  /** The stars and the Moon behind the atmosphere. */
+  readonly nightSky: NightSky
+
+  constructor(parameters: AtmosphereParameters, { nightSky = new NightSky() }: { nightSky?: NightSky } = {}) {
     this.model = new AtmosphereModel(parameters)
     this.textures = new AtmosphereTextures(this.model)
+    this.nightSky = nightSky
   }
 
   get parameters(): AtmosphereParameters {

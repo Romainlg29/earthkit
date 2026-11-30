@@ -17,6 +17,7 @@ sources:
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/react/RenderPipeline.tsx'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/ephemeris.ts'
+  - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/NightSky.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
   - 'Romainlg29/react-three-earth:packages/react-three-earth/src/core/TranslucentPass.ts'
@@ -75,6 +76,31 @@ export function FastClock() {
   return null
 }
 ```
+
+### Stars and the Moon
+
+The sky behind the atmosphere holds the Moon and stars, placed for `date` with no setup. The Moon (low-precision
+ephemeris, about 0.3°, with its parallax seen from the camera) is lit by the sun with its phase (Lommel–Seeliger
+reflectance, so the full Moon has no dark limb) at its physical brightness: faint by day, clear at night. Stars are
+drawn as a dark-adapted eye sees them (far brighter than their physical light, which would not show at a daylight
+exposure) and fade out as the sky behind them brightens. They are procedural by default; pass a star map to draw a
+real sky instead: an equirectangular texture in right ascension and declination, loaded by the app, in the NASA SVS
+star map orientation (right ascension 0 at the centre, increasing to the left, north at the top).
+
+```tsx
+import { Atmosphere } from '@earthkit/globe/react'
+import type { Texture } from 'three'
+
+export function StarrySky({ starMap }: { starMap: Texture | undefined }) {
+  // The map is read once, at mount: mount the atmosphere after the texture has loaded, or remount it with a key.
+  // starIntensity: 1 by default, 0 hides the stars; changeable at any time.
+  return <Atmosphere key={starMap?.uuid ?? 'procedural'} stars={{ starIntensity: 1.5, starMap }} />
+}
+```
+
+Vanilla: `new Atmosphere({ stars: { starIntensity, starMap } })`, then `atmosphere.starIntensity = value` at run time.
+The Moon's position and lit fraction are on the CPU too: `getMoonPositionECEF(date)` (kilometres) and
+`getMoonIlluminatedFraction(date)`.
 
 ### Adjust brightness
 
