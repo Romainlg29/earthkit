@@ -1,5 +1,5 @@
 import { PLUGIN_API_VERSION, type Atmosphere, type Earth, type EarthPlugin, type PluginContext, type RenderPassInputs, type SunShadowInputs } from '@earthkit/globe'
-import { DataTexture, HalfFloatType, LinearFilter, Matrix4, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
+import { DataTexture, HalfFloatType, LinearFilter, MathUtils, Matrix4, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
 import {
   abs,
   asin,
@@ -152,6 +152,16 @@ export interface CloudState {
 
 /** The optical depth of the thickest cloud at `densityScale` 1: a cumulus a kilometre or two thick. */
 export const CLOUD_MAXIMUM_OPTICAL_DEPTH = 32
+/**
+ * How much of the sky clouds at `coverage` (the share of the sky they cover, 0 to 1) and `densityScale` hide, for
+ * `Atmosphere.sunOcclusion`: their cover, less the light the thin ones let through (their mean optical depth is about half
+ * the thickest's).
+ */
+export function cloudSunOcclusion(coverage: number, densityScale: number): number {
+  const opacity = 1 - Math.exp(-0.5 * CLOUD_MAXIMUM_OPTICAL_DEPTH * Math.max(densityScale, 0))
+  return Math.min(Math.max(coverage, 0), 1) * opacity
+}
+
 /** The single-scattering albedo of cloud droplets in visible light: almost no absorption. */
 const CLOUD_ALBEDO = 0.95
 /** The forward lobe's asymmetry for the light through thin cloud seen against the sun (its silver lining). */
@@ -346,6 +356,10 @@ export class Clouds implements EarthPlugin {
   protected readonly volumeExtinction = uniform(1)
   /** Frames still to draw so that the clouds rebuilt from the frames before converge (at a resolution scale under 1). */
   protected settleFrames = 0
+  /** The camera's position in the last frame drawn, ECEF metres: the clouds over it set the atmosphere's overcast. */
+  protected readonly cameraPositionMeters = new Vector3()
+  /** The atmosphere whose `sunOcclusion` and `overcastTopMeters` the clouds set while installed: reset on uninstall. */
+  protected overcastAtmosphere: Atmosphere | null = null
   /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
   protected drawingSettleFrame = false
 
@@ -446,6 +460,41 @@ export class Clouds implements EarthPlugin {
     this.earth?.requestFrame()
   }
 
+  /**
+   * Sets the atmosphere's overcast from the clouds over the camera: under them its sky, haze and skylight dim, and above
+   * their top they clear. The cover is the coverage map's over the camera once loaded, else `coverage` (the procedural
+   * weather's mean). Passing null, or another atmosphere, puts the last one back to clear.
+   */
+  protected followOvercast(atmosphere: Atmosphere | null): void {
+    if (this.overcastAtmosphere !== null && this.overcastAtmosphere !== atmosphere) {
+      this.overcastAtmosphere.sunOcclusion = 0
+      this.overcastAtmosphere.overcastTopMeters = ATMOSPHERE_OVERCAST_TOP_METERS
+    }
+    this.overcastAtmosphere = atmosphere
+    if (atmosphere === null) return
+    const { coverage, densityScale, altitudeMeters, thicknessMeters } = this.stateValue
+    const topMeters = altitudeMeters + thicknessMeters
+    atmosphere.overcastTopMeters = topMeters
+    // The cover over the camera says little of the ground seen from space: it fades out on the way there.
+    const position = this.cameraPositionMeters
+    const metersAboveTop = position.lengthSq() === 0 ? 0 : heightAboveEllipsoid(position) - topMeters
+    const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
+    atmosphere.sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), densityScale) * this.morphVisibility * nearness
+  }
+
+  /** The share of the sky the clouds cover over the camera, 0 to 1. */
+  protected coverAboveCamera(coverage: number): number {
+    const map = this.coverageMapValue
+    if (map === null || this.mapWeight.value < 0.5) return coverage
+    const position = this.cameraPositionMeters
+    if (position.lengthSq() === 0) return coverage
+    // As the shader reads the map: drifted by the wind since it loaded, at the geocentric latitude.
+    const longitudeDegrees = ((Math.atan2(position.y, position.x) - (this.windAngleRadians - this.mapLoadAngleRadians)) * 180) / Math.PI
+    const latitudeDegrees = (Math.asin(position.z / position.length()) * 180) / Math.PI
+    const mapped = map.coverageAt(latitudeDegrees, longitudeDegrees)
+    return mapped === null ? coverage : Math.min(Math.max(mapped + (coverage - 0.5) * 2, 0), 1)
+  }
+
   /** Loads `map` and shows it, unless another map (or none) was set meanwhile. */
   protected loadCoverageMap(map: CloudCoverageMap, context: PluginContext): void {
     const loading = map.load().then(
@@ -502,6 +551,7 @@ export class Clouds implements EarthPlugin {
         if (!scratchSun.equals(this.sunDirection.value)) this.settleFrames = SETTLE_FRAMES
         this.sunDirection.value.copy(scratchSun)
       }
+      this.followOvercast(atmosphere)
       const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
       const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
       this.drawingSettleFrame = settling
@@ -509,6 +559,7 @@ export class Clouds implements EarthPlugin {
       return showing && (windMetersPerSecond !== 0 || settling)
     })
     context.onDispose(() => {
+      this.followOvercast(null)
       if (this.earth === earth) this.earth = null
       if (this.context === context) {
         this.context = null
@@ -561,6 +612,7 @@ export class Clouds implements EarthPlugin {
         this.settleFrames = SETTLE_FRAMES
       }
       const position = scratchPosition.setFromMatrixPosition(camera.matrixWorld)
+      this.cameraPositionMeters.copy(position)
       nodes.cameraKilometers.value.copy(position).divideScalar(1000)
       nodes.scaledOffset.value = scale(nodes.scaledCamera.value, position, this.inverseRadii.value)
       nodes.scaledOffsetBase.value = scale(nodes.scaledCameraBase.value, position, this.inverseBaseRadii.value)
@@ -936,7 +988,7 @@ export class Clouds implements EarthPlugin {
       const up = middle.mul(this.inverseSquaredRadii).normalize().toConst()
       let sun: Node<'vec3'>, sky: Node<'vec3'>, moon: Node<'vec3'>, sunDirection: Node<'vec3'>, moonDirection: Node<'vec3'>
       if (atmosphere !== null) {
-        ;({ sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(middle, up))
+        ;({ sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(middle, up, { overcast: false }))
         sunDirection = this.sunDirection
         moonDirection = atmosphere.context.nightSky.moonDirection
       } else {
@@ -1208,7 +1260,7 @@ export class Clouds implements EarthPlugin {
       const shade = mix(float(UNLIT_BASE).add(transmitted.mul(UNLIT_TOP - UNLIT_BASE)), float(UNLIT_TOP), fromAbove)
       return vec3(shade).mul(alpha) as unknown as Node<'vec3'>
     }
-    const { sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(point, up)
+    const { sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(point, up, { overcast: false })
     const sunCosine = dot(up, this.sunDirection).toConst()
     // The Moon lights the tops as a faint sun from its own direction (0 by day), so night clouds stand out against the moonlit sky.
     const irradiance = sun.mul(lightOnTop(sunCosine)).add(moon.mul(lightOnTop(dot(up, atmosphere.context.nightSky.moonDirection)))).add(sky)
@@ -1230,6 +1282,13 @@ function setInverseRadii(target: Vector3, altitudeKilometers: number, power: num
   const polar = WGS84_POLAR_RADIUS_METERS / 1000 + altitudeKilometers
   target.set(1 / equatorial ** power, 1 / equatorial ** power, 1 / polar ** power)
 }
+
+/** Heights above the clouds' top over which the overcast they set fades out, metres: gone by a low orbit's view. */
+const OVERCAST_FADE_START_METERS = 20_000
+const OVERCAST_FADE_END_METERS = 200_000
+
+/** `Atmosphere.overcastTopMeters`' default, put back when the clouds stop setting it. */
+const ATMOSPHERE_OVERCAST_TOP_METERS = 8000
 
 /**
  * Frames drawn after the view, the settings or the scene change, for the clouds rebuilt from the frames before to

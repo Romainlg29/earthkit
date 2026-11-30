@@ -96,6 +96,10 @@ export class CloudCoverageMap {
   readonly options: Readonly<CloudCoverageMapOptions>
   /** The stitched map, once `load` has settled; null before. */
   texture: Texture | null = null
+  /** The cover on a coarser grid for `coverageAt`, 0 to 255, rows from north to south. */
+  protected coverageSamples: Uint8Array | null = null
+  protected coverageSampleWidth = 0
+  protected coverageSampleHeight = 0
   protected loading: Promise<Texture> | null = null
   protected disposed = false
   /** Cancels the fetches still running when the map is disposed. */
@@ -119,6 +123,27 @@ export class CloudCoverageMap {
     return this.loading
   }
 
+  /**
+   * The map's cover at a place, 0 to 1, on the CPU (bilinear on a grid of `COVERAGE_SAMPLE_WIDTH` columns); null until
+   * the map has loaded.
+   */
+  coverageAt(latitudeDegrees: number, longitudeDegrees: number): number | null {
+    const samples = this.coverageSamples
+    if (samples === null) return null
+    const width = this.coverageSampleWidth
+    const height = this.coverageSampleHeight
+    const column = ((((longitudeDegrees + 180) / 360) % 1) + 1) % 1 * width - 0.5
+    const row = Math.min(Math.max(((90 - latitudeDegrees) / 180) * height - 0.5, 0), height - 1)
+    const left = Math.floor(column)
+    const top = Math.floor(row)
+    const across = column - left
+    const down = row - top
+    const at = (x: number, y: number): number => samples[Math.min(y, height - 1) * width + (((x % width) + width) % width)]!
+    const upper = at(left, top) * (1 - across) + at(left + 1, top) * across
+    const lower = at(left, top + 1) * (1 - across) + at(left + 1, top + 1) * across
+    return (upper * (1 - down) + lower * down) / 255
+  }
+
   /** Frees the texture. The map can not load again. */
   dispose(): void {
     this.disposed = true
@@ -140,6 +165,7 @@ export class CloudCoverageMap {
     }
     this.toCoverage(canvas)
     if (url === undefined && (tiles!.projection ?? 'EPSG:3857') === 'EPSG:3857') clearBeyondMercator(canvas)
+    this.keepCoverageSamples(canvas)
     const texture = new CanvasTexture(canvas as HTMLCanvasElement)
     texture.colorSpace = NoColorSpace
     texture.wrapS = RepeatWrapping
@@ -199,6 +225,24 @@ export class CloudCoverageMap {
     }
   }
 
+  /** Keeps the cover on a coarser grid, for `coverageAt`. */
+  protected keepCoverageSamples(canvas: Canvas2D): void {
+    const image = context2D(canvas).getImageData(0, 0, canvas.width, canvas.height)
+    const width = Math.min(COVERAGE_SAMPLE_WIDTH, canvas.width)
+    const height = Math.max(1, Math.round((width * canvas.height) / canvas.width))
+    const samples = new Uint8Array(width * height)
+    for (let y = 0; y < height; y++) {
+      const sourceRow = Math.min(canvas.height - 1, Math.floor(((y + 0.5) * canvas.height) / height))
+      for (let x = 0; x < width; x++) {
+        const sourceColumn = Math.min(canvas.width - 1, Math.floor(((x + 0.5) * canvas.width) / width))
+        samples[y * width + x] = image.data[(sourceRow * canvas.width + sourceColumn) * 4]!
+      }
+    }
+    this.coverageSamples = samples
+    this.coverageSampleWidth = width
+    this.coverageSampleHeight = height
+  }
+
   /** Replaces each pixel with its coverage in red (and the rest alike), from the chosen channel. */
   protected toCoverage(canvas: Canvas2D): void {
     const { channel = 'luminance', clearValue = 0, overcastValue = 1 } = this.options
@@ -220,6 +264,9 @@ export class CloudCoverageMap {
     context.putImageData(image, 0, 0)
   }
 }
+
+/** Columns of the grid `coverageAt` reads: about 80 km apart at the equator. */
+const COVERAGE_SAMPLE_WIDTH = 512
 
 /** Red, green and blue weights of each colour channel (luminance: Rec. 709). */
 const CHANNEL_WEIGHTS: Readonly<Record<CloudCoverageChannel, readonly [number, number, number]>> = {
