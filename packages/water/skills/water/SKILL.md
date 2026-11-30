@@ -205,7 +205,7 @@ often as the level says, so low costs about an eighth of high there.
 
 `adaptiveQuality` (default true, read once) lowers high to low while the wave mesh is drawn (on WebGL2, while the CPU
 simulates the waves and the camera is as close as the mesh needs) and frames average slower
-than `WATER_SLOW_FRAME_SECONDS` (30 a second) for `WATER_SLOW_SECONDS` (5 s, after 10 s to settle), and logs it. It
+than `WATER_SLOW_FRAME_SECONDS` (50 a second) for `WATER_SLOW_SECONDS` (5 s, after 10 s to settle), and logs it. It
 never raises the level again and never drops to minimal, which would take the mesh's waves away. `water.quality` says
 the level drawn now; `water.setQuality(level)` changes it yourself, for a quality picker: everything at once (the
 simulation, the mesh and its resolution, the close-up detail, with no new shaders), and the level picked stays, as it

@@ -147,8 +147,11 @@ export const WATER_QUALITY_LEVELS: Readonly<Record<WaterQuality, Readonly<WaterQ
  */
 const ADAPTIVE_QUALITY_ORDER: readonly WaterQuality[] = ['high', 'low']
 
-/** A frame slower than this on average, seconds, counts as slow for `adaptiveQuality`: under 30 frames a second. */
-export const WATER_SLOW_FRAME_SECONDS = 1 / 30
+/**
+ * A frame slower than this on average, seconds, counts as slow for `adaptiveQuality`: under 50 frames a second. The
+ * library's floor is 60 on a phone; the margin keeps a display's jitter and an odd slow frame from counting.
+ */
+export const WATER_SLOW_FRAME_SECONDS = 1 / 50
 /** How long frames must stay slow before `adaptiveQuality` lowers the quality, seconds. */
 export const WATER_SLOW_SECONDS = 5
 /** Seconds after a start or a change of quality that `adaptiveQuality` does not judge: shaders compile, tiles stream. */
