@@ -15,6 +15,7 @@ import { AtmosphereLight } from '../atmosphere/AtmosphereLight.js'
 import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
 import { AtmosphereTextureCache } from '../atmosphere/AtmosphereTextureCache.js'
 import { getSunDirectionECEF } from '../atmosphere/ephemeris.js'
+import { NightSky, type NightSkyOptions } from '../atmosphere/NightSky.js'
 
 export interface AtmosphereOptions {
   /** The physical atmosphere and lookup texture sizes. Default: Earth's (`new AtmosphereParameters()`). */
@@ -31,6 +32,8 @@ export interface AtmosphereOptions {
    * `AtmosphereTextures.budgetMillisecondsPerFrame`). Default: 4. Infinity generates them in one frame.
    */
   generationBudgetMillisecondsPerFrame?: number
+  /** The stars: their brightness, or a star map instead of the procedural ones (see `NightSkyOptions`). */
+  stars?: NightSkyOptions
 }
 
 let sharedCache: AtmosphereTextureCache | null = null
@@ -88,8 +91,8 @@ export class Atmosphere {
 
   protected generation: AbortController | null = null
 
-  constructor({ parameters = new AtmosphereParameters(), cache = true, generationBudgetMillisecondsPerFrame }: AtmosphereOptions = {}) {
-    this.context = new AtmosphereContext(parameters)
+  constructor({ parameters = new AtmosphereParameters(), cache = true, generationBudgetMillisecondsPerFrame, stars }: AtmosphereOptions = {}) {
+    this.context = new AtmosphereContext(parameters, { nightSky: new NightSky(stars) })
     if (generationBudgetMillisecondsPerFrame !== undefined && generationBudgetMillisecondsPerFrame > 0) {
       this.context.textures.budgetMillisecondsPerFrame = generationBudgetMillisecondsPerFrame
     }
@@ -114,6 +117,15 @@ export class Atmosphere {
   set opacity(value: number) {
     this.context.opacity.value = value
     this.light.intensity = value
+  }
+
+  /** Brightness of the stars: 1 as a dark-adapted eye sees them, 0 hides them. Costs nothing to change. */
+  get starIntensity(): number {
+    return this.context.nightSky.starIntensity.value
+  }
+
+  set starIntensity(value: number) {
+    this.context.nightSky.starIntensity.value = value
   }
 
   /** Unit vector towards the sun in ECEF, as of the last `update`. Read-only. */
@@ -195,6 +207,7 @@ export class Atmosphere {
 
   /** Points the sun and its light for this date. Cheap. The camera is not needed (kept for API stability). */
   update(_camera: Camera, date: Date): void {
+    this.context.nightSky.update(date)
     const sunDirection = getSunDirectionECEF(date, this.context.sunDirection.value)
     this.light.position.copy(sunDirection)
     this.light.updateMatrixWorld()
