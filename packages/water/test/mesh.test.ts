@@ -1,4 +1,4 @@
-import { DoubleSide, Group, PerspectiveCamera, Vector2, Vector3 } from 'three'
+import { Color, DoubleSide, Group, PerspectiveCamera, Vector2, Vector3 } from 'three'
 import { vec3 } from 'three/tsl'
 import type { MeshPhysicalNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
@@ -272,6 +272,39 @@ describe('WaveDepthCache', () => {
     // Without a terrain nothing is known: the mesh lies at sea level over everything.
     mesh.update(true, { renderer, terrain: null, earth })
     expect(mesh.ground.valid.value).toBe(0)
+    now.mockRestore()
+  })
+
+  it('draws the bathymetry with the ground, and again now and then when its tiles change', () => {
+    const renderer = webgpu()
+    const surface = laidSurface(30, renderer)
+    const mesh = new WaveMesh(surface, shade)
+    const terrain = fakeTerrain()
+    const bathymetry = { terrain: fakeTerrain(), seaLevelMeters: 0 }
+    const earth = new Group()
+    const source = { renderer, terrain: terrain as never, earth, bathymetry: bathymetry as never }
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+    mesh.update(true, source)
+    expect(bathymetry.terrain.renderTiles).toHaveBeenCalledTimes(1)
+    expect(mesh.ground.bathymetryValid.value).toBe(1)
+    // Drawn at the cache's size, cleared to nothing known with elevation 0, so it filters weighted by what was drawn.
+    expect(mesh.ground.bathymetryTarget.width).toBe(mesh.ground.texels)
+    const call = bathymetry.terrain.renderTiles.mock.lastCall as unknown as [unknown, unknown, unknown, unknown, Color, number]
+    expect(call[2]).toBe(mesh.ground.bathymetryTarget)
+    expect(call[4].getHex()).toBe(0)
+    expect(call[5]).toBe(0)
+    bathymetry.terrain.visibleTilesVersion++
+    now.mockReturnValue(1500)
+    mesh.update(true, source)
+    expect(bathymetry.terrain.renderTiles).toHaveBeenCalledTimes(1)
+    now.mockReturnValue(2100)
+    mesh.update(true, source)
+    expect(bathymetry.terrain.renderTiles).toHaveBeenCalledTimes(2)
+    // Its tiles alone changing draw the terrain's again too (one view of the place for both).
+    expect(terrain.renderTiles).toHaveBeenCalledTimes(2)
+    // Without it, nothing is known of it.
+    mesh.update(true, { renderer, terrain: terrain as never, earth })
+    expect(mesh.ground.bathymetryValid.value).toBe(0)
     now.mockRestore()
   })
 
