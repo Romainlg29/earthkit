@@ -232,7 +232,9 @@ mesh (`waveMesh.mesh`, a reflection or a shadow pass) sees only what the main ca
   stays. The map covers the mesh (768 texels a side) and scrolls with it like a clipmap: when the mesh moves (every two of
   its outer cells) only the strips it uncovered are drawn (about 2 % of the map for a move along one axis), and the whole
   map only when tiles change (at most once a second, `WAVE_DEPTH_CACHE_REFRESH_SECONDS`), the camera jumps further than
-  the map or the cells change size. Each draw is of the tiles with a trivial shader, then twenty-two compute dispatches.
+  the map or the cells change size. Each draw is of the tiles with a trivial shader, a copy of each strip into the map, then the shore pass over the whole
+  map (twenty-two compute dispatches): the strips save the tile draws, not the shore pass. It holds a 768² float scratch
+  target the strips are drawn into, the wrapping map and seafloor, and the shore's buffers.
 - The waves flatten over the last texels of the shore. Where the depth is known (`depthFromElevation`, or the
   `bathymetry`), it shapes each cascade by its own wavelength, as a wave feels the bottom only where the water is
   shallower than about half its wavelength: the wind's sea follows the TMA spectrum (Kitaigorodskii's depth function,

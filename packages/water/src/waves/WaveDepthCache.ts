@@ -71,7 +71,8 @@ export interface WaveShore {
  * cells) only the strips it uncovered are drawn, at most two (an L), each from a camera over it alone, and the rest stays
  * where it is. The whole square is drawn again when the cells change size, the plane is laid again, the move is longer
  * than the square or tiles change (at most every `WAVE_DEPTH_CACHE_REFRESH_SECONDS`). Either way the shore pass runs
- * over the whole square after: twenty-two compute dispatches. Half floats, filtered: two samples a vertex (the ground and
+ * over the whole square after: twenty-two compute dispatches, after one or two copies of the strips drawn (four with the
+ * bathymetry; outside `computeNodes`, so outside `gpuTimes`). Half floats, filtered: two samples a vertex (the ground and
  * the shore). It also keeps the distance and way to the nearest shore, for the surf.
  */
 export class WaveDepthCache {
