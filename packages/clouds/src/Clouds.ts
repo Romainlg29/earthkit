@@ -807,10 +807,10 @@ export class Clouds implements EarthPlugin {
       const shade = mix(float(UNLIT_BASE).add(transmitted.mul(UNLIT_TOP - UNLIT_BASE)), float(UNLIT_TOP), fromAbove)
       return vec3(shade).mul(alpha) as unknown as Node<'vec3'>
     }
-    const { sun, sky } = atmosphere.getSunAndSkyIlluminanceNode(point, up)
+    const { sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(point, up)
     const sunCosine = dot(up, this.sunDirection).toConst()
-    const sunOnTop = max(sunCosine, 0).mul(1 - LUMP_LIGHT_SHARE).add(smoothstep(-0.05, 0.15, sunCosine).mul(LUMP_LIGHT_SHARE))
-    const irradiance = sun.mul(sunOnTop).add(sky)
+    // The Moon lights the tops as a faint sun from its own direction (0 by day), so night clouds stand out against the moonlit sky.
+    const irradiance = sun.mul(lightOnTop(sunCosine)).add(moon.mul(lightOnTop(dot(up, atmosphere.context.nightSky.moonDirection)))).add(sky)
     // From above, a white diffuse reflector over what it hides; from below, the share the layer lets through.
     const diffuse = irradiance.mul(mix(transmitted, float(1), fromAbove).mul(CLOUD_ALBEDO / Math.PI)).mul(alpha)
     // Henyey-Greenstein's forward lobe, single scattered through the layer (τ e^-τ), only from beneath a sunlit cloud.
@@ -832,6 +832,14 @@ function setInverseRadii(target: Vector3, altitudeKilometers: number, power: num
 
 /** How much of a cloud's dome is lit as its top, by its density there: over 1 / this, all of it. */
 const DOME_TOP_LIGHT_GAIN = 1.5
+/**
+ * The share of a light from `cosine` (against the vertical) that a cloud's top catches: its flat share, plus what its
+ * lumps facing the light catch at a low angle (`LUMP_LIGHT_SHARE`).
+ */
+function lightOnTop(cosine: Node<'float'>): Node<'float'> {
+  return max(cosine, 0).mul(1 - LUMP_LIGHT_SHARE).add(smoothstep(-0.05, 0.15, cosine).mul(LUMP_LIGHT_SHARE)) as unknown as Node<'float'>
+}
+
 /** Below this density the steps through the thickness see clear air: no cloud rises from it. */
 const MARCH_SMALLEST_DENSITY = 0.01
 

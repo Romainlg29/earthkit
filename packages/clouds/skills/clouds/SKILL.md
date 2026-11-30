@@ -37,7 +37,7 @@ The layer sits on a base at `altitudeMeters` above the ellipsoid, `thicknessMete
 reads it once, as a sheet at mid-height (its top from above, its base from below); at a slant (towards the horizon,
 from a plane, from the ground) the pixel steps through the thickness, so dense clouds stand up from the layer and hide
 the gaps behind them. Under
-`<Atmosphere>` the clouds are lit by its sun and sky at their own height, so they redden at sunset and go dark at night,
+`<Atmosphere>` the clouds are lit by its sun and sky at their own height, so they redden at sunset and are moonlit at night,
 are white on top and grey underneath when thick, show a silver lining against the sun, and are hazed by the air between
 them and the camera. Without an atmosphere they are drawn white, as on a map.
 
