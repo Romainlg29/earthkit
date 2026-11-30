@@ -1,8 +1,11 @@
-import { Matrix4, Vector2, type Camera, type PerspectiveCamera } from 'three'
+import { Matrix4, Vector2, type Camera, type PerspectiveCamera, type Vector3 } from 'three'
 import {
   float,
   Fn,
   fwidth,
+  max,
+  pow,
+  sqrt,
   getViewPosition,
   If,
   isBackgroundDepth,
@@ -24,8 +27,18 @@ import { Node, NodeUpdateType, type NodeBuilder, type NodeFrame, type TextureNod
 import type { AtmosphereContext } from './AtmosphereContext.js'
 import { AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS } from './AerialPerspectiveVolume.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
+import { removeRefraction } from './refraction.js'
 
 const drawingBufferScratch = /*#__PURE__*/ new Vector2()
+
+/**
+ * The exponents α of the sun's limb darkening, I(μ) = μ^α, at the channels' wavelengths: Hestroffer and Magnan's fit
+ * (1998), α = -0.023 + 0.292 / λ in micrometres (0.41 at 680 nm, 0.51 at 550 nm, 0.64 at 440 nm).
+ */
+function limbDarkeningExponents(wavelengthsNanometers: Vector3): Node<'vec3'> {
+  const exponent = (nanometers: number) => -0.023 + 0.292 / (nanometers / 1000)
+  return vec3(exponent(wavelengthsNanometers.x), exponent(wavelengthsNanometers.y), exponent(wavelengthsNanometers.z))
+}
 
 /** What `nearestNeighbourKilometers` returns when no pixel beside has geometry. */
 const NO_NEIGHBOUR_KILOMETERS = 1e9
@@ -110,7 +123,11 @@ export class AerialPerspectiveNode extends Node {
       // Any point along the pixel's ray gives its direction; mid-range depth is defined for all depth modes.
       const viewDirection = getViewPosition(uv(), float(0.5), projectionMatrixInverse).normalize().toConst()
       const worldDirection = cameraWorldMatrix.mul(vec4(viewDirection, 0)).xyz.normalize().toConst()
-      const sunDisk = this.showSun ? this.sunDiskMask(worldDirection) : float(0)
+      // What the sun, the Moon and the stars are seen through: the air lifts them near the horizon.
+      const up = this.context.ellipsoidNormal(cameraNodes.positionKilometers)
+      const altitudeKilometers = cameraNodes.atmospherePosition.length().sub(model.bottomRadiusKilometers)
+      const celestialDirection = removeRefraction(worldDirection, up, altitudeKilometers).toConst()
+      const sunDisk = this.showSun ? this.sunDisk(celestialDirection) : vec3(0)
 
       // The model's frame tilts the vertical by up to 0.19° (see correctPositionForEllipsoid): directions are
       // rotated to match at the camera, so the sky's horizon meets the terrain's and the sun sets on time.
@@ -128,8 +145,8 @@ export class AerialPerspectiveNode extends Node {
         // The Moon and the stars, seen through the air.
         const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
         const nightSky = this.context.nightSky
-        const moon = nightSky.getMoonRadiance(cameraNodes.positionKilometers, worldDirection, this.context.sunDirection, sunIrradiance, pixelAngle)
-        const stars = nightSky.getStarRadiance(worldDirection, sunIrradiance, relativeLuminance(skyRadiance), pixelAngle)
+        const moon = nightSky.getMoonRadiance(cameraNodes.positionKilometers, celestialDirection, this.context.sunDirection, sunIrradiance, pixelAngle)
+        const stars = nightSky.getStarRadiance(celestialDirection, sunIrradiance, relativeLuminance(skyRadiance), pixelAngle)
         const uncovered = float(1).sub(moon.coverage)
         const behind = skyRadiance.add(sun.mul(uncovered)).add(moon.radiance.add(stars.mul(uncovered)).mul(sky.transmittance))
         // Geometry that writes no depth (transparent faces, screen labels) leaves premultiplied colour over the
@@ -204,12 +221,25 @@ export class AerialPerspectiveNode extends Node {
     return nearest
   }
 
-  /** 1 inside the sun disk, 0 outside, with a one-pixel soft edge. Uses derivatives: call in uniform control flow. */
-  protected sunDiskMask(worldDirection: Node<'vec3'>): Node<'float'> {
+  /**
+   * The sun's disk: 0 outside, inside its brightness relative to the disk's average, darker and redder towards the edge
+   * (limb darkening: I(μ) = μ^α, α from Hestroffer and Magnan 1998 at each channel's wavelength, scaled by (α + 2) / 2 so
+   * that the disk's light is unchanged), with a one-pixel soft edge. Uses derivatives: call in uniform control flow.
+   *
+   * @param celestialDirection The view ray's true direction (`removeRefraction`), world axes.
+   */
+  protected sunDisk(celestialDirection: Node<'vec3'>): Node<'vec3'> {
     const angularRadius = this.context.parameters.sunAngularRadiusRadians
     const threshold = 1 - Math.cos(angularRadius)
-    const distanceFromCenter = float(1).sub(worldDirection.dot(this.context.sunDirection)).toConst()
+    const distanceFromCenter = float(1).sub(celestialDirection.dot(this.context.sunDirection)).toConst()
     const edgeWidth = fwidth(distanceFromCenter)
-    return float(1).sub(smoothstep(float(threshold).sub(edgeWidth), edgeWidth.add(threshold), distanceFromCenter))
+    const mask = float(1).sub(smoothstep(float(threshold).sub(edgeWidth), edgeWidth.add(threshold), distanceFromCenter))
+    // μ, the cosine of the angle at the sun's surface: 1 at the centre, 0 at the edge (1 - cos θ grows as θ²).
+    // Measured against the outer edge of the soft blend, so that the blend's outer half still carries light.
+    const mu = sqrt(max(float(1).sub(distanceFromCenter.div(edgeWidth.add(threshold))), 0))
+    const exponents = limbDarkeningExponents(this.context.parameters.wavelengthsNanometers)
+    const limb = vec3(pow(mu, exponents.x), pow(mu, exponents.y), pow(mu, exponents.z)).mul(exponents.add(2).mul(0.5))
+    return limb.mul(mask)
   }
+
 }
