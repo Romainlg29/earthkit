@@ -27,6 +27,12 @@ export type AtmosphereParametersOverrides = Partial<{
   [Key in keyof AtmosphereParameters as AtmosphereParameters[Key] extends Function ? never : Key]: AtmosphereParameters[Key]
 }>
 
+/**
+ * How the light scattered more than once is precomputed: `'iterated'`, Bruneton's orders one by one, or `'approximated'`,
+ * Hillaire's table of all the orders at once (see `AtmosphereParameters.multipleScattering`).
+ */
+export type MultipleScatteringMethod = 'iterated' | 'approximated'
+
 /** How the density of air molecules falls with altitude. */
 export type RayleighDensityProfile = 'standardAtmosphere' | 'exponential'
 
@@ -168,6 +174,16 @@ export class AtmosphereParameters {
 
   /** Number of scattering orders precomputed: 1 is single scattering only. Four is visually converged. */
   scatteringOrders = 4
+
+  /**
+   * How the light scattered more than once is precomputed. `'iterated'` (the default): Bruneton's orders one by one, up
+   * to `scatteringOrders`, which is most of the first generation's time. `'approximated'`: Hillaire's (2020) table of all
+   * the orders at once, built in a small pass and folded into the single-scattering pass, which makes the first
+   * generation about six times faster (the IndexedDB cache makes later loads fast either way). Measured against the
+   * iterated sky: luminance +0.5% at noon and +0.7% at sunset on average (1.6% and 3.2% at the 95th percentile), and about
+   * a fifth brighter in deep twilight (sun 5° below the horizon), where the sky is some fifty times dimmer. `scatteringOrders` and the angular samples are then unused.
+   */
+  multipleScattering: MultipleScatteringMethod = 'iterated'
 
   /**
    * Zenith directions sampled when integrating the light scattered at each point for order 2, and for the higher

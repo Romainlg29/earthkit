@@ -1538,6 +1538,14 @@ twice in one page saves only 0.5 s. `higherOrderScatteringDensityAngularSamples`
 relative to the density (its 3D lookups are filtered by hand there); the pacer measures milliseconds per weight, so this
 only skews the batch sizes, and GPU numbers should decide any change.
 
+`AtmosphereParameters.multipleScattering: 'approximated'` (opt-in) skips the iterated orders, which are about 90% of that
+time: Hillaire's 2020 multiple-scattering table (32 × 32 texels, 64 directions × 21 steps each) is built first, and the
+single-scattering pass adds `∫ T σs Ψms` along each ray to Rayleigh's texture (divided by its phase function, as the
+orders are stored), then one indirect-irradiance pass reads the result. WebGPU on SwiftShader: 21.3 s and 237 frames
+down to 3.6 s and 39 frames. Against the iterated sky in the map scene: luminance +0.5% at noon (1.6% at the 95th
+percentile), +0.7% at sunset (3.2%), +23% with the sun 5° below the horizon (a sky about 50 times dimmer). The default
+`'iterated'` textures are bit-identical to before.
+
 ### On devices
 
 The playground is published to GitHub Pages by `.github/workflows/playground-pages.yml` once Pages is enabled
