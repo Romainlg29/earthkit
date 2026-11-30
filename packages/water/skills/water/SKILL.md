@@ -106,6 +106,9 @@ Settings override the preset: `<Water preset="calm" windSpeedMetersPerSecond={3}
   glitter and the light under the waves. The sky and the sun's light on the sea are the atmosphere's, so a storm also
   wants a dim one: `<Atmosphere exposure={4}>` (live), or haze, `AtmosphereParameters.fromVisibility(12_000)` (read once
   when it mounts; under about 10 km the haze washes the sea out).
+- Sun shadows (`earth.sunShadows`, such as `@earthkit/clouds`'s) dim the wave mesh's glow through the crests, its
+  glitter and the light under the waves per pixel, as they dim the sun's own light on the sea: no glint inside a
+  cloud's shadow. With a cloud layer installed, leave `cloudCover` at 0, or it dims the sun a second time everywhere.
 
 The wind shapes a storm beyond the whitecap share: from 8 m/s the waves steepen (choppiness from 1 to 1.3 by 20 m/s,
 `choppinessForWind`), the foam left behind is blown into streaks along the wind (longer with it,
