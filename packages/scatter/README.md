@@ -21,7 +21,7 @@ your object (trees, rocks, anything) standing on the terrain.
 - Several geometries in one scatter (a few kinds of tree), picked per object by an expression (`variant`).
 - On the terrain, or on your own meshes: a model, photogrammetry, a 3D Tiles group (`surface`).
 - The same objects at every zoom and every load: placement is hashed from a seeded grid over the globe.
-- Placed in a worker, per terrain tile; drawn instanced, one draw per tile, culled with the terrain.
+- Placed in a worker, per terrain tile; drawn instanced, one draw per tile (and per variant), culled with the terrain.
 - Thinned with distance at a constant density on screen, each object fading at its own distance.
 - Lit by the atmosphere, follows the terrain's exaggeration.
 

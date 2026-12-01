@@ -174,7 +174,7 @@ export interface ScatterOptions extends Partial<ScatterSettings> {
 export interface ScatterInspection {
   /** Terrain tiles that hold placed objects (drawn or kept for when they show again). */
   tiles: number
-  /** Tiles drawn this frame: one draw call each. */
+  /** Tiles drawn this frame: one draw call each, and one more per variant beyond the first that it holds. */
   tilesDrawn: number
   /** Tiles near enough that wait for their objects, being placed or queued. */
   tilesPending: number
@@ -343,7 +343,7 @@ export function createScatterWorker(): Worker {
  *
  * Every terrain tile near enough places its objects, in a worker, from a seeded grid over the globe (see
  * `placement.ts`), so a place keeps the same objects at every level of detail and across sessions. A tile is one draw
- * call; the objects it draws are those its distance calls for (more near the camera, fewer far), each fading out at its
+ * call per variant; the objects it draws are those its distance calls for (more near the camera, fewer far), each fading out at its
  * own distance. Tiles out of view are culled with the terrain. Objects follow the terrain's exaggeration, and are hidden
  * on the flat map.
  *
