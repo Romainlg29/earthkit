@@ -1,7 +1,7 @@
 import { InstancedMesh, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { resolveScatterSettings, Scatter, SCATTER_PRESETS } from '../src/index.js'
+import { resolveScatterSettings, Scatter } from '../src/index.js'
 import { createHarness, createTile, geometry, up } from './harness.js'
 
 describe('Scatter', () => {
@@ -53,7 +53,7 @@ describe('Scatter', () => {
     expect(scatter.inspect().instancesDrawn).toBe(0)
   })
 
-  it('keeps the forest rules off steep ground and the boulder rules on it', () => {
+  it('keeps the default slopes off steep ground, and slopes of the app\'s own on it', () => {
     const tile = createTile(300, 50)
     const camera = tile.center.clone().add(up(0.1, 0.7).multiplyScalar(100))
     const trees = createHarness([tile])
@@ -62,7 +62,7 @@ describe('Scatter', () => {
     trees.settle(camera)
     expect(conifers.inspect().instances).toBe(0)
     const boulders = createHarness([tile])
-    const rocks = new Scatter({ geometry, createWorker: null, name: 'rocks', preset: 'boulders', patchCoverage: 1 })
+    const rocks = new Scatter({ geometry, createWorker: null, name: 'rocks', spacingMeters: 12, density: 0.35, slopeDegrees: [12, 65], alignToSurface: 1, patchCoverage: 1 })
     rocks.install(boulders.context)
     boulders.settle(camera)
     expect(rocks.inspect().instances).toBeGreaterThan(1000)
@@ -119,17 +119,17 @@ describe('Scatter', () => {
 })
 
 describe('resolveScatterSettings', () => {
-  it('overrides the preset with what is passed, and ignores undefined', () => {
-    const settings = resolveScatterSettings('boulders', { density: 0.9, seed: undefined })
+  it('overrides the defaults with what is passed, and ignores undefined', () => {
+    const settings = resolveScatterSettings({ density: 0.9, seed: undefined })
     expect(settings.density).toBe(0.9)
-    expect(settings.seed).toBe(SCATTER_PRESETS.boulders.seed)
+    expect(settings.seed).toBe(1)
+    expect(settings.spacingMeters).toBe(7)
   })
 
   it('names the setting and the fix in its errors', () => {
-    expect(() => resolveScatterSettings('forest', { density: 2 })).toThrow('density must be between 0 and 1')
-    expect(() => resolveScatterSettings('forest', { slopeDegrees: [40, 10] })).toThrow('slopeDegrees must be [minimum, maximum]')
-    expect(() => resolveScatterSettings('forest', { spacingMeters: 0 })).toThrow('spacingMeters must be a number above 0')
-    expect(() => new Scatter({ geometry, createWorker: null, preset: 'palms' as 'boulders' })).toThrow('unknown preset "palms"')
+    expect(() => resolveScatterSettings({ density: 2 })).toThrow('density must be between 0 and 1')
+    expect(() => resolveScatterSettings({ slopeDegrees: [40, 10] })).toThrow('slopeDegrees must be [minimum, maximum]')
+    expect(() => resolveScatterSettings({ spacingMeters: 0 })).toThrow('spacingMeters must be a number above 0')
     expect(() => new Scatter({} as never)).toThrow('geometry is required')
   })
 })

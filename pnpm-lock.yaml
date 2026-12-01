@@ -17,9 +17,33 @@ importers:
       '@earthkit/clouds':
         specifier: workspace:*
         version: link:../../packages/clouds
+      '@earthkit/compare':
+        specifier: workspace:*
+        version: link:../../packages/compare
+      '@earthkit/draw':
+        specifier: workspace:*
+        version: link:../../packages/draw
+      '@earthkit/geocoder':
+        specifier: workspace:*
+        version: link:../../packages/geocoder
       '@earthkit/globe':
         specifier: workspace:*
         version: link:../../packages/react-three-earth
+      '@earthkit/measure':
+        specifier: workspace:*
+        version: link:../../packages/measure
+      '@earthkit/scatter':
+        specifier: workspace:*
+        version: link:../../packages/scatter
+      '@earthkit/terrain-style':
+        specifier: workspace:*
+        version: link:../../packages/terrain-style
+      '@earthkit/water':
+        specifier: workspace:*
+        version: link:../../packages/water
+      '@earthkit/weather':
+        specifier: workspace:*
+        version: link:../../packages/weather
       '@react-three/fiber':
         specifier: 10.0.0-alpha.6
         version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)

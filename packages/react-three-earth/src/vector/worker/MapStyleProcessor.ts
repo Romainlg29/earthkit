@@ -1607,7 +1607,8 @@ export class MapStyleProcessor {
     const features: SourceFeature[] = []
     if (!this.isVectorSource(query.sourceId)) return features // raster tiles hold no features
     for (const { x, y, z } of query.tiles) {
-      const tile = await this.getRawTile(query.sourceId, x, y, z)
+      // A tile that fails to load holds no features: the others still answer.
+      const tile = await this.getRawTile(query.sourceId, x, y, z).catch(() => null)
       if (tile === null) continue
       const names = query.sourceLayer === null ? Object.keys(tile.layers) : [query.sourceLayer]
       for (const name of names) {

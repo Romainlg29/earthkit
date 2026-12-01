@@ -8,6 +8,19 @@ const basePath = (process.env.BASE_PATH ?? '/').replace(/\/$/, '')
 /** A package's source, so the live examples always run the code in the tree, not a build. */
 const library = (path: string) => fileURLToPath(new URL(`../../packages/${path}`, import.meta.url))
 
+/** The plugin packages the examples import, by folder under packages/ (the npm name is @earthkit/<folder>). */
+const PLUGINS = [
+  { name: 'clouds', react: 'tsx' },
+  { name: 'draw', react: 'ts' },
+  { name: 'measure', react: 'ts' },
+  { name: 'geocoder', react: 'ts' },
+  { name: 'compare', react: 'ts' },
+  { name: 'terrain-style', react: 'ts' },
+  { name: 'water', react: 'tsx' },
+  { name: 'scatter', react: 'tsx' },
+  { name: 'weather', react: 'ts' },
+]
+
 const config: NextConfig = {
   output: 'export',
   basePath,
@@ -28,8 +41,12 @@ const config: NextConfig = {
       ...webpackConfig.resolve.alias,
       '@earthkit/globe/react$': library('react-three-earth/src/react/index.tsx'),
       '@earthkit/globe$': library('react-three-earth/src/index.ts'),
-      '@earthkit/clouds/react$': library('clouds/src/react/index.tsx'),
-      '@earthkit/clouds$': library('clouds/src/index.ts'),
+      ...Object.fromEntries(
+        PLUGINS.flatMap(({ name, react }) => [
+          [`@earthkit/${name}/react$`, library(`${name}/src/react/index.${react}`)],
+          [`@earthkit/${name}$`, library(`${name}/src/index.ts`)],
+        ]),
+      ),
     }
     return webpackConfig
   },

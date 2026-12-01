@@ -1,15 +1,22 @@
 # earthkit
 
+[![npm](https://img.shields.io/npm/v/@earthkit/globe/alpha?label=%40earthkit%2Fglobe&color=cb3837)](https://www.npmjs.com/package/@earthkit/globe)
+![status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![CI](https://github.com/Romainlg29/earthkit/actions/workflows/ci.yml/badge.svg)](https://github.com/Romainlg29/earthkit/actions/workflows/ci.yml)
+[![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
+[![license: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/Romainlg29/earthkit/blob/master/LICENSE)
+
 A WebGPU map engine for three.js and React Three Fiber v10: a 3D globe with streaming terrain, raster
 imagery composed on the GPU, and a physically based atmosphere. Built to be extended, and built for
 coding agents: it ships its own agent skills, units are in every name, and `earth.inspect()` returns
 JSON.
 
-> **Status: early.** The 3D globe works (terrain, imagery, atmosphere, controls, centimetre precision).
-> The 2D map view, vector map styles and on-device numbers are in progress. See
-> [SPIKE.md](docs/spike/SPIKE.md) for what was measured.
+> **Alpha.** `0.1.0-alpha.0` is the first public release. The 3D globe, the flat map, vector map styles and the
+> plugins are usable today, but APIs, defaults and behaviour may still change between `0.1.0-alpha.*` releases without a
+> deprecation period. Pin an exact version, read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading, and
+> [open an issue](https://github.com/Romainlg29/earthkit/issues) when something breaks or feels wrong. See [SPIKE.md](docs/spike/SPIKE.md) for what was measured.
 
-**[Read the docs](https://romainlg29.github.io/earthkit/)**, with live examples, or [try the playground](https://romainlg29.github.io/earthkit/playground/) (needs a WebGPU browser; it also runs on phones) and its [examples gallery](https://romainlg29.github.io/earthkit/playground/examples.html).
+**[Read the docs](https://romainlg29.github.io/earthkit/)**, with live examples, or [try the playground](https://romainlg29.github.io/earthkit/playground/), every example in one page (needs a WebGPU browser; it also runs on phones).
 
 ![Mount Fuji with atmosphere](docs/spike/map-atmosphere-on.png)
 
@@ -25,19 +32,46 @@ JSON.
   and a solar ephemeris, with lookup textures generated on the device. No network requests.
 - **Centimetre precision anywhere on Earth**: the scene is ECEF metres and model-view matrices are computed
   in 64-bit on the CPU.
+- **Vector map styles**: MapLibre styles (vector tiles, XYZ, TileJSON, PMTiles, GeoJSON with clusters) draped on the
+  terrain, with labels that collide and fade, 3D buildings from `fill-extrusion` layers, heatmaps, hillshade and colour
+  relief, and `queryRenderedFeatures` with layer events.
+- **Globe and flat map**: a flat 2D Web Mercator map like MapLibre's, a transition between globe and map, and MapLibre's
+  camera API (`jumpTo`, `easeTo`, `flyTo`, `fitBounds`) with headless map controls.
 - **Markers and popups**: HTML pins and popups on the globe and the flat map, like MapLibre's, that sit on the terrain,
   hide behind the horizon and fade behind ridges.
 - **React and vanilla are equal**: every component has a three.js class of the same name.
 - **Agent-first**: [skills](#agent-skills) shipped in the package, JSON `inspect()`, errors that say the fix.
 
+## Packages
+
+All packages are versioned together: the same version of each works with the others.
+
+| Package | Version | What it does |
+| --- | --- | --- |
+| [`@earthkit/globe`](packages/react-three-earth) | [![npm](https://img.shields.io/npm/v/@earthkit/globe/alpha?label=)](https://www.npmjs.com/package/@earthkit/globe) | The engine: globe and flat map, terrain, imagery, atmosphere, map styles, markers, controls, React components |
+| [`@earthkit/draw`](packages/draw) | [![npm](https://img.shields.io/npm/v/@earthkit/draw/alpha?label=)](https://www.npmjs.com/package/@earthkit/draw) | Headless drawing and editing of points, lines, polygons and shapes, as GeoJSON |
+| [`@earthkit/measure`](packages/measure) | [![npm](https://img.shields.io/npm/v/@earthkit/measure/alpha?label=)](https://www.npmjs.com/package/@earthkit/measure) | Headless measuring: geodesic distances, areas and elevation profiles |
+| [`@earthkit/geocoder`](packages/geocoder) | [![npm](https://img.shields.io/npm/v/@earthkit/geocoder/alpha?label=)](https://www.npmjs.com/package/@earthkit/geocoder) | Headless place search: an accessible combobox hook, Nominatim, Photon, Pelias, MapTiler or your own GeoJSON |
+| [`@earthkit/compare`](packages/compare) | [![npm](https://img.shields.io/npm/v/@earthkit/compare/alpha?label=)](https://www.npmjs.com/package/@earthkit/compare) | Headless swipe comparison of two imagery layers or map styles |
+| [`@earthkit/terrain-style`](packages/terrain-style) | [![npm](https://img.shields.io/npm/v/@earthkit/terrain-style/alpha?label=)](https://www.npmjs.com/package/@earthkit/terrain-style) | Stylised terrain: colour by elevation, slope and aspect with MapLibre-style expressions or presets |
+| [`@earthkit/water`](packages/water) | [![npm](https://img.shields.io/npm/v/@earthkit/water/alpha?label=)](https://www.npmjs.com/package/@earthkit/water) | A physically based sea: optics, FFT waves, foam, surf and shallows |
+| [`@earthkit/clouds`](packages/clouds) | [![npm](https://img.shields.io/npm/v/@earthkit/clouds/alpha?label=)](https://www.npmjs.com/package/@earthkit/clouds) | A global cloud layer lit and hazed by the atmosphere, procedural or from your coverage data |
+| [`@earthkit/scatter`](packages/scatter) | [![npm](https://img.shields.io/npm/v/@earthkit/scatter/alpha?label=)](https://www.npmjs.com/package/@earthkit/scatter) | Ground scattering: forests, rocks or any instanced object placed on the terrain |
+| [`@earthkit/weather`](packages/weather) | [![npm](https://img.shields.io/npm/v/@earthkit/weather/alpha?label=)](https://www.npmjs.com/package/@earthkit/weather) | One weather setting (clear to storm) driving the clouds, the sea and the haze together |
+
+Each package's README has its own quick start, and each ships [agent skills](#agent-skills).
+
 ## Install
 
 ```sh
-pnpm add @earthkit/globe three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
+pnpm add -E @earthkit/globe@alpha three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
 ```
 
 three is pinned to r187 and React Three Fiber to v10. Vanilla three.js only needs `@earthkit/globe`
 and `three@0.187.0`.
+
+The `alpha` tag installs the latest alpha, and `-E` saves its exact version (`"@earthkit/globe": "0.1.0-alpha.0"`)
+rather than a range: APIs can still change between alphas. Keep every `@earthkit/*` package on the same version.
 
 ## Quick start (React Three Fiber)
 
@@ -227,29 +261,20 @@ The weather package, `@earthkit/weather`, ships its own skill:
 
 Without Intent, point your agent at `node_modules/@earthkit/globe/skills/<name>/SKILL.md`.
 
-## Develop
+## Contributing
+
+Contributions are welcome, from people and from coding agents alike. Every pull request is reviewed before it is
+merged. Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to set up, run the checks and add a changeset, and
+[AGENTS.md](AGENTS.md) for the repository's layout and rules. Bugs and ideas go in
+[issues](https://github.com/Romainlg29/earthkit/issues).
 
 ```sh
 pnpm install
-pnpm dev                     # playground on http://localhost:5173 (?fixtures for offline synthetic tiles)
+pnpm dev          # playground on http://localhost:5173 (?fixtures for offline synthetic tiles)
 pnpm typecheck
-pnpm test                    # unit tests (vitest)
-pnpm --filter @earthkit/globe validate:skills   # skills: frontmatter, links, examples typechecked
+pnpm test         # unit tests (vitest); pnpm test:changed runs only those your branch reaches
 pnpm build
-xvfb-run -a node apps/playground/tests/run.mjs    # WebGPU browser checks a change reaches (needs pnpm dev running; --list shows which, --all runs every one)
-node apps/playground/tests/assert-results.mjs     # fail if the browser checks are out of range
 ```
-
-The browser checks load Playwright through `NODE_PATH` (it is not a workspace dependency): once, run
-`npm i -g playwright@1.63.0 && npx playwright@1.63.0 install chromium`, then prefix the command with
-`NODE_PATH="$(npm root -g)"`.
-
-Copy `apps/playground/.env.example` to `.env` to point the playground at your own terrain, imagery or
-map style. `.env` is git-ignored.
-
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs typecheck, unit tests, the skill checks
-and the build on every pull request. The WebGPU browser checks are local only: run them before pushing
-rendering changes. Contributors and coding agents: read [AGENTS.md](AGENTS.md) first.
 
 ## License
 

@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'A global cloud layer.'
+---
+
+A global cloud layer as a plugin. A render pass meets a shell over the ellipsoid for each pixel. The coverage is procedural fractal noise by default, and the clouds are lit by the sun and hazed by the atmosphere.
+
+## Installation
+
+```sh
+pnpm add @earthkit/clouds
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/clouds` | The core, for vanilla three.js and React alike. |
+| `@earthkit/clouds/react` | The React components and hooks. |
+
+## Next
+
+- [Clouds](./guides/clouds.md): the setup and the patterns, from the skill an agent reads.
+- [Cloud layer](./examples/cloud-layer.mdx): a live example to copy.
+- [Reference](./reference/core.md): every export.

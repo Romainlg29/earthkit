@@ -2,7 +2,7 @@
 
 import { AtmosphereParameters, prefersWebGLBackend, toCartesian } from '@earthkit/globe'
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useEarth } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarth } from '@earthkit/globe/react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
@@ -58,13 +58,13 @@ function placeCamera(camera: { position: Vector3; up: Vector3; lookAt: (target: 
  * Runs the sun's clock fast from dawn, and starts over behind a fade to black. Still for readers who asked for less
  * motion.
  */
-function TimeLapse() {
+function TimeLapse({ running }: { running: boolean }) {
   const earth = useEarth()
   const canvas = useThree(state => state.renderer.domElement)
   const elapsedMilliseconds = useRef(0)
   const [stillness] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   useFrame((_, deltaSeconds) => {
-    if (stillness) return
+    if (stillness || !running) return
     elapsedMilliseconds.current += Math.min(deltaSeconds, 0.1) * 1000 * TIME_SCALE
     const fadeMilliseconds = FADE_SECONDS * 1000 * TIME_SCALE
     if (elapsedMilliseconds.current > LOOP_MILLISECONDS + fadeMilliseconds) elapsedMilliseconds.current = 0
@@ -75,13 +75,42 @@ function TimeLapse() {
   return null
 }
 
+// Frames to wait after the clouds mount before showing the globe: their shaders compile on the first ones
+const SETTLE_FRAMES = 12
+
+/**
+ * Brings the scene up in stages so no single frame does all the work: the atmosphere's lookup textures first (a few
+ * milliseconds of GPU per frame, or a read from IndexedDB on later visits), then the clouds, then a fade in once their shaders have compiled.
+ */
+function Stages({ onReady }: { onReady: () => void }) {
+  const atmosphere = useAtmosphere()
+  const [stage, setStage] = useState<'atmosphere' | 'clouds' | 'ready'>('atmosphere')
+  const framesSinceClouds = useRef(0)
+  useFrame(() => {
+    // The textures are in once their generation time is known, before `ready` settles (it also reads the skylight
+    // back to the CPU, which the hero does not need); a failed generation moves on too, without a sky
+    const texturesDone = atmosphere.generationTimeMilliseconds !== null || (atmosphere.ready !== null && !atmosphere.generating)
+    if (stage === 'atmosphere' && texturesDone) setStage('clouds')
+    else if (stage === 'clouds' && ++framesSinceClouds.current > SETTLE_FRAMES) {
+      setStage('ready')
+      onReady()
+    }
+  })
+  return (
+    <>
+      {stage !== 'atmosphere' && <Clouds coverage={0.35} />}
+      <TimeLapse running={stage === 'ready'} />
+    </>
+  )
+}
+
 /** The landing's background: a sliver of the Earth from orbit, dawn along its rim, night below. */
-export default function HeroGlobe() {
+export default function HeroGlobe({ onReady }: { onReady: () => void }) {
   return (
     <Canvas
       renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }}
       camera={{ fov: FIELD_OF_VIEW_DEGREES, near: 10, far: 1e8 }}
-      dpr={[1, 1.5]}
+      dpr={[1, 1.25]}
       onCreated={state => placeCamera(state.camera, LONGITUDE_DEGREES)}
     >
       <Earth date={START_DATE}>
@@ -96,9 +125,9 @@ export default function HeroGlobe() {
           />
         </Imagery>
         {/* Under the default exposure: a darker, moodier morning that keeps the title readable */}
-        <Atmosphere parameters={ATMOSPHERE_PARAMETERS} exposure={5} />
-        <Clouds coverage={0.35} />
-        <TimeLapse />
+        <Atmosphere parameters={ATMOSPHERE_PARAMETERS} exposure={5}>
+          <Stages onReady={onReady} />
+        </Atmosphere>
         {/* Draggable, but the page keeps the wheel and one finger: Ctrl + wheel zooms, two fingers move the globe */}
         <EarthControls cooperativeGestures keyboard={false} label="The Earth at dawn" />
       </Earth>

@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useState, type ComponentProps, type ReactNo
 
 import { MapControls } from '../controls/MapControls'
 import { cameraFromParams, forceWebGL, terrainAttribution, terrainUrl, withAtmosphere } from './data'
-import { ExampleSidebar, sidebarMemory, useMediaQuery } from './ExampleSidebar'
+import { ExampleSidebar, useMediaQuery } from './ExampleSidebar'
 import { cameraLongitude, dateAtLocalSolarHours, parseTimeOfDay, TimeOfDay } from './TimeOfDay'
 import './examples.css'
 
@@ -26,6 +26,15 @@ const requestedTimeOfDay = parseTimeOfDay(searchParams.get('time'))
 export const trackTimestamp = searchParams.has('timings')
 /** `?shafts`: the sun shadows (clouds) shadow the haze too, for light shafts. */
 const lightShafts = searchParams.has('shafts')
+/** `?details=0`: no sidebar or time bar, for the browser checks that read the map's pixels. */
+const hideDetails = searchParams.get('details') === '0'
+
+declare global {
+  interface Window {
+    /** Hides or shows the sidebar and the time bar, for the browser checks. */
+    setExampleDetailsHidden?: (hidden: boolean) => void
+  }
+}
 
 function initialDate(view: CameraView): Date {
   const startView = cameraFromParams(view)
@@ -86,6 +95,8 @@ export interface ExampleShellProps {
   date?: Date
   /** Show the globe / flat map button in the map controls. Default: false. */
   viewSwitch?: boolean
+  /** GPU timestamps for frame and pass times (read when the canvas mounts). Default: `?timings`. */
+  gpuTimings?: boolean
 }
 
 /**
@@ -93,15 +104,15 @@ export interface ExampleShellProps {
  * the sidebar listing every example with this one's description and controls, and the time-of-day bar. The sidebar
  * collapses to its title on narrow screens so the map stays usable on a phone.
  */
-export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereKey, atmosphereSunOcclusion, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false }: ExampleShellProps) {
+export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereKey, atmosphereSunOcclusion, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) {
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).longitudeDegrees)
-  const [collapsed, setCollapsedState] = useState(() => sidebarMemory.collapsed ?? matchMedia('(max-width: 600px)').matches)
-  const setCollapsed = (value: boolean) => {
-    sidebarMemory.collapsed = value
-    setCollapsedState(value)
-  }
+  // The browser checks clear the map of the sidebar and the time bar (`?details=0`, or `setExampleDetailsHidden`).
+  const [detailsHidden, setDetailsHidden] = useState(hideDetails)
+  useEffect(() => {
+    window.setExampleDetailsHidden = setDetailsHidden
+  }, [])
   useEffect(() => {
     if (showCard) document.title = `${title} · earthkit playground`
   }, [title, showCard])
@@ -121,7 +132,7 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
   }, [earth])
   return (
     <div className={className}>
-      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: gpuTimings }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth plugins={plugins} date={dateOverride ?? sunDate}>
           <InitialView view={camera} onEarth={handleEarth} />
           <Terrain exaggeration={exaggeration} createMaterial={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>
@@ -132,9 +143,8 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
         </Earth>
       </Canvas>
       {overlay}
-      {showCard ? <ExampleSidebar title={title} description={description} panel={panel} footer={timeBarInMap ? null : timeOfDay('row')} collapsed={collapsed} onCollapsedChange={setCollapsed} /> : null}
-      {/* "Hide details" clears the map of both */}
-      {showCard && timeBarInMap && !collapsed ? timeOfDay('bar') : null}
+      {showCard && !detailsHidden ? <ExampleSidebar title={title} description={description} panel={panel} footer={timeBarInMap ? null : timeOfDay('row')} /> : null}
+      {showCard && !detailsHidden && timeBarInMap ? timeOfDay('bar') : null}
     </div>
   )
 }

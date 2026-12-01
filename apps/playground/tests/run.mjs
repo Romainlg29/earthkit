@@ -152,7 +152,7 @@ async function heightFog() {
  */
 async function lightShafts() {
   const shot = async (name, query) => {
-    const { page, errors } = await open(`/?fixtures&example=clouds&atmosphereBudget=Infinity&date=2026-06-21T22:20:00Z&camera=-75,-3,300,100,293,2&cloudQuality=high${query}`, { width: 480, height: 300 })
+    const { page, errors } = await open(`/?fixtures&example=clouds&atmosphereBudget=Infinity&date=2026-06-21T22:20:00Z&camera=-75,-3,300,100,293,2&cloudQuality=high&details=0${query}`, { width: 480, height: 300 })
     await page.waitForFunction(() => {
       const inspection = window.earth?.inspect()
       const terrain = inspection?.terrain
@@ -2109,7 +2109,7 @@ async function transforming(name, { touch = false, flat = false } = {}) {
   result.selected = await page.evaluate(() => window.draw.getState().selectedIds.includes('box'))
   result.gizmoShown = await page.evaluate(() => !window.draw.getState().editingVertices && window.draw.getMode().gizmoHandles().length > 0)
   // The panel folded to its title, so the gizmo's handles are never under it.
-  await page.getByRole('button', { name: 'Hide details' }).click()
+  await page.evaluate(() => window.setExampleDetailsHidden(true))
   // Closer, seen from the south-west so every arc shows on the globe (the flat map is seen from above).
   await page.evaluate(({ longitudeDegrees, latitudeDegrees }) => window.earth.camera.jumpTo({ longitudeDegrees, latitudeDegrees, distanceMeters: 14_000, headingDegrees: 35, pitchDegrees: -40 }), top)
   await page.waitForTimeout(500)
@@ -2221,7 +2221,7 @@ async function meshEditing(name, { touch = false } = {}) {
     window.draw.addEventListener('update', () => window.drawUpdates++)
     window.draw.setMode('select')
   })
-  await page.getByRole('button', { name: 'Hide details' }).click()
+  await page.evaluate(() => window.setExampleDetailsHidden(true))
   // Closer, seen from the south-west, then the middle of the box's top (its first face) where it is drawn.
   await page.evaluate(() => {
     const positions = window.draw.getFeature('box').geometry.coordinates.flat(2)
@@ -2259,9 +2259,9 @@ async function meshEditing(name, { touch = false } = {}) {
     await page.evaluate(() => window.draw.extrude())
   } else {
     // The toolbar's Extrude button, built on `state.canExtrude` and `draw.extrude()`.
-    await page.getByRole('button', { name: 'Show details' }).click()
+    await page.evaluate(() => window.setExampleDetailsHidden(false))
     await page.getByRole('button', { name: 'Extrude' }).click()
-    await page.getByRole('button', { name: 'Hide details' }).click()
+    await page.evaluate(() => window.setExampleDetailsHidden(true))
   }
   await page.waitForTimeout(500)
   const extruded = await measure()
@@ -2514,7 +2514,7 @@ async function scatterLayer(name, query) {
     `)
   }
   await settled()
-  await page.getByRole('button', { name: 'Hide details' }).click()
+  await page.evaluate(() => window.setExampleDetailsHidden(true))
   const near = await inspect()
   const settings = await page.evaluate(() => window.scatters.conifers.settings)
   await setInstalled(false)
@@ -2585,6 +2585,64 @@ async function scatterDensity() {
   })
   const conifers = await page.evaluate(() => window.scatters.conifers.inspect())
   results.push({ check: 'scatter, density map', located, conifers, errors })
+  await page.close()
+}
+
+/**
+ * The scatter plugin placing its woods inside tagged map features (`?example=scatter&features`): land use polygons of a
+ * GeoJSON source of the style, read per terrain tile through the vector tile worker (`querySourceFeatures` with bounds)
+ * and picked by a MapLibre filter (`landuse == forest`). Each conifer placed is located against the polygons: inside the
+ * forests (a square with a clearing, a MultiPolygon of two strips), hardly in the clearing or on the farmland.
+ */
+async function scatterFeatures() {
+  const { page, errors } = await open('/?fixtures&example=scatter&features&webgl&atmosphere=0&date=2026-06-21T10:00:00Z')
+  await page.waitForFunction(() => {
+    const terrain = window.earth?.inspect().terrain
+    const scatters = Object.values(window.scatters ?? {})
+    const ready = scatters.length === 3 && scatters[0].densityMap !== null && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0 && scatters.every(scatter => scatter.inspect().tilesPending === 0) && scatters[0].inspect().instances > 0
+    const key = ready ? JSON.stringify([terrain.tilesLoaded, ...scatters.map(scatter => scatter.inspect().instances)]) : null
+    window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
+    return window.scatterSettled.polls >= 5
+  }, null, { timeout: 480_000, polling: 500 })
+  const located = await page.evaluate(() => {
+    const a = 6_378_137, f = 1 / 298.257223563, b = a * (1 - f), e2 = f * (2 - f), ep2 = e2 / (1 - e2)
+    // Even-odd over a polygon's rings.
+    const inside = (rings, longitude, latitude) => {
+      let odd = false
+      for (const ring of rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i], [xj, yj] = ring[j]
+        if (yi > latitude !== yj > latitude && longitude < ((xj - xi) * (latitude - yi)) / (yj - yi) + xi) odd = !odd
+      }
+      return odd
+    }
+    const polygons = landuse => window.scatterLanduse.features.filter(feature => feature.properties.landuse === landuse).flatMap(feature => (feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates))
+    const forests = polygons('forest')
+    const farmland = polygons('farmland')
+    const clearing = [[forests[0][1]]]
+    const counts = { forest: 0, clearing: 0, farmland: 0, elsewhere: 0 }
+    const matrix = new window.earth.matrixWorld.constructor()
+    window.earth.updateWorldMatrix(true, false)
+    const toEarth = window.earth.matrixWorld.clone().invert()
+    window.earth.traverse(object => {
+      if (object.name !== 'conifers tile' || !object.isInstancedMesh) return
+      object.updateWorldMatrix(true, false)
+      const array = object.instanceMatrix.array
+      for (let index = 0; index < array.length / 16; index++) {
+        matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toEarth)
+        const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
+        const p = Math.hypot(x, y), theta = Math.atan2(z * a, p * b)
+        const longitude = (Math.atan2(y, x) * 180) / Math.PI
+        const latitude = (Math.atan2(z + ep2 * b * Math.sin(theta) ** 3, p - e2 * a * Math.cos(theta) ** 3) * 180) / Math.PI
+        if (forests.some(rings => inside(rings, longitude, latitude))) counts.forest++
+        else if (clearing.some(rings => inside(rings, longitude, latitude))) counts.clearing++
+        else if (farmland.some(rings => inside(rings, longitude, latitude))) counts.farmland++
+        else counts.elsewhere++
+      }
+    })
+    return counts
+  })
+  const conifers = await page.evaluate(() => window.scatters.conifers.inspect())
+  results.push({ check: 'scatter, map features', located, conifers, errors })
   await page.close()
 }
 
@@ -2668,7 +2726,7 @@ async function cloudLayer(name, query) {
   }
   const orbit = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&cloudQuality=high${query}`)
   await ready(orbit.page)
-  await orbit.page.getByRole('button', { name: 'Hide details' }).click()
+  await orbit.page.evaluate(() => window.setExampleDetailsHidden(true))
   await setInstalled(orbit.page, false)
   await changedShare(orbit.page, 'orbit-none', { base: true })
   await setInstalled(orbit.page, true)
@@ -2724,7 +2782,7 @@ async function cloudLayer(name, query) {
   // Under the clouds, looking at the horizon: their bases change the sky over a clear one.
   const under = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&camera=-75,-3,0,400,250,8&cloudQuality=high${query}`)
   await ready(under.page)
-  await under.page.getByRole('button', { name: 'Hide details' }).click()
+  await under.page.evaluate(() => window.setExampleDetailsHidden(true))
   await setCoverage(under.page, 0)
   await changedShare(under.page, 'under-clear', { base: true })
   await setCoverage(under.page, 0.5)
@@ -2735,7 +2793,7 @@ async function cloudLayer(name, query) {
   // between them that a flat sheet leaves open.
   const above = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,40000,250,-8&cloudQuality=high${query}`)
   await ready(above.page)
-  await above.page.getByRole('button', { name: 'Hide details' }).click()
+  await above.page.evaluate(() => window.setExampleDetailsHidden(true))
   const setThickness = thicknessMeters => above.page.evaluate(thicknessMeters => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 0.5, thicknessMeters }), thicknessMeters)
   await setThickness(0)
   await changedShare(above.page, 'above-sheet', { base: true })
@@ -2750,7 +2808,7 @@ async function cloudLayer(name, query) {
   if (!query.includes('atmosphere=0')) {
     const ground = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,1500,0,-60&cloudQuality=high${query}`)
     await ready(ground.page)
-    await ground.page.getByRole('button', { name: 'Hide details' }).click()
+    await ground.page.evaluate(() => window.setExampleDetailsHidden(true))
     const setShadows = (shadows, coverage) => ground.page.evaluate(([shadows, coverage]) => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, shadows, coverage }), [shadows, coverage])
     const meanLuminance = async label => {
       await ground.page.waitForTimeout(1500)
@@ -2815,7 +2873,7 @@ async function cloudVolume() {
   const measure = async (camera, label, bands) => {
     const { page, errors } = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=${camera}&cloudQuality=ultra`)
     await ready(page)
-    await page.getByRole('button', { name: 'Hide details' }).click()
+    await page.evaluate(() => window.setExampleDetailsHidden(true))
     await setInstalled(page, false)
     await changedShare(page, `${label}-none`, { base: true })
     await setInstalled(page, true)
@@ -3432,6 +3490,7 @@ const CHECKS = [
   ['scatter/webgpu', () => scatterLayer('webgpu', '')],
   ['scatter/webgl2', () => scatterLayer('webgl2', '&webgl&atmosphere=0')],
   ['scatter/density', () => scatterDensity()],
+  ['scatter/features', () => scatterFeatures()],
   ['scatter/surface', () => scatterSurface()],
   ['clouds/ultra', () => cloudVolume()],
   ['clouds/light-shafts', () => lightShafts()],
@@ -3456,6 +3515,13 @@ const CHECKS = [
   ['draw/mesh-editing-globe-touch', () => meshEditing('globe, touch', { touch: true })],
   ['measure/measuring-globe-mouse', () => measuring('globe, mouse')],
   ['measure/measuring-flat-touch', () => measuring('flat map, touch', { touch: true, flat: true })],
+  ['examples/earth', () => galleryExample('earth')],
+  ['examples/performance', () => galleryExample('performance', '', async page => {
+    await page.waitForFunction(() => window.performanceSample?.framesPerSecond > 0 && window.performanceSample.drawCalls > 0, null, { timeout: 60_000, polling: 250 })
+    const sample = await page.evaluate(() => window.performanceSample)
+    const panel = await page.locator('.example-detail').innerText()
+    return { sample, panel }
+  })],
   ['examples/city', () => galleryExample('city')],
   ['examples/labels', () => galleryExample('labels', '', async (page, idle) => {
     await page.getByRole('button', { name: 'Vertical Japanese and Chinese' }).click()

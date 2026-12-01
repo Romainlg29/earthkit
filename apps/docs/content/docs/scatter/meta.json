@@ -1,0 +1,15 @@
+{
+  "title": "Scatter",
+  "description": "@earthkit/scatter: ground scattering",
+  "icon": "Trees",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

@@ -1,3 +1,14 @@
 {
-  "pages": ["globe"]
+  "pages": [
+    "globe",
+    "draw",
+    "measure",
+    "geocoder",
+    "compare",
+    "terrain-style",
+    "water",
+    "clouds",
+    "scatter",
+    "weather"
+  ]
 }

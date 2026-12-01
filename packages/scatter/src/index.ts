@@ -1,5 +1,4 @@
-export { createScatterWorker, resolveScatterSettings, Scatter, type ScatterInspection, type ScatterOptions, type ScatterSettings } from './Scatter.js'
-export { SCATTER_PRESETS, type ScatterPresetName } from './presets.js'
+export { createScatterWorker, resolveScatterSettings, Scatter, scatterAttribute, scatterAttributeName, type ScatterDensitySample, type ScatterDensitySampler, type ScatterInspection, type ScatterOptions, type ScatterSettings } from './Scatter.js'
 export {
   cellLevel,
   cellRandom,
@@ -15,7 +14,15 @@ export {
   visibleCount,
   type ScatterCandidate,
 } from './placement.js'
-export { runPlacement, sampleGrid, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult, type PlacementSettings } from './placementTask.js'
+export {
+  compileScatterExpression,
+  SCATTER_INPUTS,
+  type CompiledScatterExpression,
+  type ScatterExpression,
+  type ScatterExpressionContext,
+  type ScatterInput,
+} from './expression.js'
+export { MAXIMUM_SCATTER_ATTRIBUTES, runPlacement, sampleGrid, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult, type PlacementSettings } from './placementTask.js'
 export {
   fetchPixels,
   mercatorFromGeographic,
@@ -31,3 +38,15 @@ export {
   type ScatterPixelLoader,
   type ScatterPixels,
 } from './ScatterDensityMap.js'
+export {
+  fillPolygon,
+  polygonsOf,
+  ScatterFeatureMap,
+  toFeatures,
+  validateScatterFeatureMapOptions,
+  type ScatterFeature,
+  type ScatterFeatureData,
+  type ScatterFeatureGeometry,
+  type ScatterFeatureMapOptions,
+  type ScatterFeatureSource,
+} from './ScatterFeatureMap.js'

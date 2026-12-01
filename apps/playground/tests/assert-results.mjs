@@ -166,7 +166,7 @@ const expectations = {
       : []),
   ]])),
   ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`scatter, ${name}`, r => [
-    ['procedural by default: the conifers draw with only a geometry and a preset (the forest rules)', r.settings?.spacingMeters === 7 && r.settings?.seed === 1],
+    ['procedural by default: the conifers draw with only a geometry (the default rules)', r.settings?.spacingMeters === 7 && r.settings?.seed === 1],
     ['woods placed in the worker on the fixture hills (over 10,000 conifers)', r.near?.conifers?.instances > 10_000 && r.near?.conifers?.placement === 'worker'],
     ['no boulders on the gentle fixture hills (their slopes are under 12°)', r.near?.rocks?.instances === 0],
     ['the objects show on the ground (over 3 % of the lower half changes)', r.drawn > 0.03],
@@ -178,6 +178,11 @@ const expectations = {
     ['woods placed from the mask, decoded in the browser (over 2,000 conifers on it)', r.located?.woods > 2000 && r.conifers?.placement === 'worker'],
     ['they stand on its woods squares: under 10 % as many on the open ones (bilinear edges)', r.located?.open < r.located?.woods * 0.1],
     ['none outside the mask (its outsideWeight is 0; a few on its edge)', r.located?.outside < r.located?.woods * 0.02],
+  ],
+  'scatter, map features': r => [
+    ['woods placed inside the land use polygons tagged forest, read through the vector tile worker (over 2,000 conifers)', r.located?.forest > 2000 && r.conifers?.placement === 'worker'],
+    ['hardly any in the clearing, a hole of the forest (under 2 % as many; a few on its edge)', r.located?.clearing < r.located?.forest * 0.02],
+    ['hardly any on the farmland or anywhere else (under 5 % as many; a few on the edges)', r.located?.farmland + r.located?.elsewhere < r.located?.forest * 0.05],
   ],
   'scatter, surface': r => [
     ["woods placed on the app's model instead of the terrain, in the worker (over 500 conifers)", r.located?.onTops > 500 && r.conifers?.placement === 'worker'],
@@ -510,6 +515,11 @@ expectations['3d buildings, draped'] = r => [
 ]
 
 // Gallery examples (`?example=<name>`, src/examples/) on the fixtures.
+expectations['gallery example, earth'] = r => [['the road trip stops from the GeoJSON source show', ['Geneva', 'Chamonix', 'Zermatt'].every(name => r.labels.includes(name))]]
+expectations['gallery example, performance'] = r => [
+  ['usePerformanceSample reports frames and draw calls', r.sample.framesPerSecond > 0 && r.sample.drawCalls > 0 && r.sample.triangles > 0],
+  ['the panel shows them', /fps/.test(r.panel) && /Draw calls/.test(r.panel)],
+]
 expectations['gallery example, city'] = r => [['buildings stand in 3D', r.buildings > 10]]
 expectations['gallery example, labels'] = r => [
   ['names in Arabic, Hebrew, Hindi and Thai show', ['القاهرة', 'תל אביב', 'नई दिल्ली', 'ถนนสุขุมวิท'].every(name => r.labels.includes(name))],

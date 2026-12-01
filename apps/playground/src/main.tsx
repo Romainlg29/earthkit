@@ -13,6 +13,7 @@ import { WeatherExample } from './examples/WeatherExample'
 import { ScatterExample } from './examples/ScatterExample'
 import { SeaExample } from './examples/SeaExample'
 import { DrawExample } from './examples/DrawExample'
+import { EarthExample } from './examples/EarthExample'
 import { GeocoderExample } from './examples/GeocoderExample'
 import { EmbeddedExample } from './examples/EmbeddedExample'
 import { HeatmapExample } from './examples/HeatmapExample'
@@ -20,8 +21,8 @@ import { MeasureExample } from './examples/MeasureExample'
 import { NightCityExample } from './examples/NightCityExample'
 import { OverlayExample } from './examples/OverlayExample'
 import { PeaksExample } from './examples/PeaksExample'
+import { PerformanceExample } from './examples/PerformanceExample'
 import { ShapesExample } from './examples/ShapesExample'
-import { ShowcaseExample } from './examples/ShowcaseExample'
 import { TerrainExample } from './examples/TerrainExample'
 import { WorldLabelsExample } from './examples/WorldLabelsExample'
 import { MapDemo } from './MapDemo'
@@ -34,9 +35,15 @@ const test = params.get('test')
 
 const scenes = { precision: PrecisionTest, afterburner: AfterburnerDemo, atmosphere: AtmosphereTest, water: WaterTest }
 // `?example=<name>`: the gallery's focused examples (src/examples/), on live data or `?fixtures`.
-const examples = { camera: CameraExample, city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, night: NightCityExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, sea: SeaExample, clouds: CloudsExample, scatter: ScatterExample, weather: WeatherExample, showcase: ShowcaseExample }
+const examples = { earth: EarthExample, camera: CameraExample, city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, night: NightCityExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, sea: SeaExample, clouds: CloudsExample, scatter: ScatterExample, weather: WeatherExample, performance: PerformanceExample }
 type ExampleName = keyof typeof examples
 const isExample = (name: string | null): name is ExampleName => name !== null && name !== 'embedded' && Object.hasOwn(examples, name)
+/** The gallery example an address opens: `?example=<name>`, or the first one for the bare address. */
+const galleryExample = (search: string): ExampleName | null => {
+  if (search === '' || search === '?') return 'earth'
+  const name = new URLSearchParams(search).get('example')
+  return isExample(name) ? name : null
+}
 
 /**
  * The gallery as one page: the sidebar opens another example in place (a new address, the back button returns), and
@@ -46,8 +53,8 @@ function Gallery({ initial }: { initial: ExampleName }) {
   const [current, setCurrent] = useState(initial)
   useEffect(() => {
     const follow = () => {
-      const name = new URLSearchParams(location.search).get('example')
-      if (isExample(name)) setCurrent(name)
+      const name = galleryExample(location.search)
+      if (name !== null) setCurrent(name)
       else location.reload()
     }
     addEventListener('popstate', follow)
@@ -69,9 +76,11 @@ function Gallery({ initial }: { initial: ExampleName }) {
   )
 }
 
+// The bare address opens the gallery; `?globe` (or any other parameters) the full demo map.
 const requestedExample = params.get('example')
-const Scene: ComponentType = isExample(requestedExample)
-  ? () => <Gallery initial={requestedExample} />
+const initialExample = galleryExample(location.search)
+const Scene: ComponentType = initialExample !== null
+  ? () => <Gallery initial={initialExample} />
   : (examples[requestedExample as ExampleName] ?? scenes[test as keyof typeof scenes] ?? MapDemo)
 
 // `?strict` renders under React's StrictMode, which runs every effect twice.
