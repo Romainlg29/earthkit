@@ -17,6 +17,8 @@ export interface PlacementSettings {
   heightOffsetMeters: ScatterExpression
   /** Which variant (geometry) each object is, from 0; null picks one at random, each as likely. */
   variant: ScatterExpression | null
+  /** Numbers per object for the material, by name (at most `MAXIMUM_SCATTER_ATTRIBUTES`). */
+  attributes?: Readonly<Record<string, ScatterExpression>>
   seed: number
 }
 
@@ -36,6 +38,23 @@ export const VARIANT_RANDOM_KEY = 14
 /** Compiles `variant` (null: none, a random pick), throwing an error that names the fix. */
 export function compileVariant(variant: ScatterExpression | null): CompiledScatterExpression | null {
   return variant === null ? null : compileScatterExpression(variant, 'variant', VARIANT_RANDOM_KEY)
+}
+
+/** The most numbers per object a scatter gives its material (`attributes`): each is one more vertex buffer. */
+export const MAXIMUM_SCATTER_ATTRIBUTES = 4
+/** The salt of the first attribute's `['random']` and ranges; the next ones count up from it. */
+export const ATTRIBUTE_RANDOM_KEY = 100
+
+/** Compiles the per-object attributes in their order, throwing an error that names the attribute and the fix. */
+export function compileAttributes(attributes: Readonly<Record<string, ScatterExpression>> | undefined): CompiledScatterExpression[] {
+  const entries = Object.entries(attributes ?? {})
+  if (entries.length > MAXIMUM_SCATTER_ATTRIBUTES) {
+    throw new Error(`Scatter: attributes holds ${entries.length} numbers, at most ${MAXIMUM_SCATTER_ATTRIBUTES}: each is a vertex buffer of its own. Combine some in one expression, or drop those the material does not read.`)
+  }
+  return entries.map(([name, expression], index) => {
+    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) throw new Error(`Scatter: the attribute name "${name}" must be letters and digits, starting with a letter (such as "hue").`)
+    return compileScatterExpression(expression, `attributes.${name}`, ATTRIBUTE_RANDOM_KEY + index)
+  })
 }
 
 /** The salt `density`'s `['random']` and ranges read (not 4, which decides whether a cell holds an object against it). */
@@ -109,6 +128,8 @@ export interface PlacementResult {
   ranks: Float32Array
   /** How many objects of each variant, in order. */
   variantCounts: Uint32Array
+  /** Per object: its `attributes`, in their order (as many per object as there are attributes). */
+  attributes: Float32Array
   /** The candidates the tile walked. */
   candidates: number
   /** The largest scale of the objects placed (1 with none), for how far they reach beyond the tile. */
@@ -136,6 +157,8 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
   const object = compileObjectSettings(settings)
   const densityOf = compileDensity(density)
   const variantOf = compileVariant(settings.variant ?? null)
+  const attributesOf = compileAttributes(settings.attributes)
+  const attributeValues: number[] = []
   // A number is tested before the ground is looked up; an expression reads the ground, so it is tested after.
   const constantDensity = typeof density === 'number' ? density : null
   let u = 0
@@ -273,8 +296,9 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
       level + cellRandom(column, row, seed, 8),
       variantOf === null ? Math.floor(cellRandom(column, row, seed, VARIANT_RANDOM_KEY) * variantCount) : Math.floor(variantOf(context)),
     )
+    for (const attribute of attributesOf) attributeValues.push(attribute(context))
   }
-  return writeResult(request.id, placed, exaggeration, maximumInstances, candidates, inverse, maximumHeightOffset, variantCount)
+  return writeResult(request.id, placed, exaggeration, maximumInstances, candidates, inverse, maximumHeightOffset, variantCount, attributeValues, attributesOf.length)
 }
 
 /**
@@ -328,7 +352,7 @@ export function sampleGrid(grid: Float32Array, size: number, u: number, v: numbe
 const STRIDE = 15
 
 /** Sorts placed objects by rank, keeps the first `maximumInstances` and writes their matrices. */
-function writeResult(id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number, inverse: number[], maximumHeightOffset: number, variantCount: number): PlacementResult {
+function writeResult(id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number, inverse: number[], maximumHeightOffset: number, variantCount: number, attributeValues: number[] = [], attributeCount = 0): PlacementResult {
   const total = placed.length / STRIDE
   const count = Math.min(total, maximumInstances)
   const variantOf = (at: number): number => Math.min(variantCount - 1, Math.max(0, placed[at * STRIDE + 14]!))
@@ -339,6 +363,7 @@ function writeResult(id: number, placed: number[], exaggeration: number, maximum
     .sort((first, second) => variantOf(first) - variantOf(second))
   const variantCounts = new Uint32Array(variantCount)
   for (const at of order) variantCounts[variantOf(at)]!++
+  const attributes = new Float32Array(count * attributeCount)
   const matrices = new Float32Array(count * 16)
   const instances = new Float32Array(count * 4)
   const lifts = new Float32Array(count * 3)
@@ -389,8 +414,9 @@ function writeResult(id: number, placed: number[], exaggeration: number, maximum
     lifts[at * 3 + 1] = placed[from + 4]!
     lifts[at * 3 + 2] = placed[from + 5]!
     ranks[at] = placed[from + 13]!
+    for (let attribute = 0; attribute < attributeCount; attribute++) attributes[at * attributeCount + attribute] = attributeValues[order[at]! * attributeCount + attribute]!
   }
-  return { id, matrices, instances, lifts, ranks, candidates, maximumScale: count === 0 ? 1 : maximumScale, maximumHeightOffsetMeters: maximumHeightOffset, variantCounts, exaggeration }
+  return { id, matrices, instances, lifts, ranks, candidates, maximumScale: count === 0 ? 1 : maximumScale, maximumHeightOffsetMeters: maximumHeightOffset, variantCounts, attributes, exaggeration }
 }
 
 /** Triangles bucketed in a grid over longitude and latitude, skirts left out (as the terrain's own height sampler). */
@@ -617,5 +643,5 @@ export function placementRequestTransferables(request: PlacementRequest): Transf
 
 /** The buffers a result transfers. */
 export function placementTransferables(result: PlacementResult): Transferable[] {
-  return [result.matrices.buffer, result.instances.buffer, result.lifts.buffer, result.ranks.buffer] as Transferable[]
+  return [result.matrices.buffer, result.instances.buffer, result.lifts.buffer, result.ranks.buffer, result.attributes.buffer] as Transferable[]
 }

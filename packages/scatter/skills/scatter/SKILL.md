@@ -111,6 +111,7 @@ console.log(trees.inspect()) // tiles, tilesDrawn, tilesPending, instances, inst
 | `tiltDirectionDegrees` | which way it leans, clockwise from north (expression) | [0, 360] |
 | `heightOffsetMeters` | raises each object along the vertical; below 0 sinks it (expression) | 0 |
 | `variant` | which geometry each object is, when `geometry` is an array: its index (expression); null picks at random | null |
+| `attributes` | numbers per object for the material, by name, each an expression (at most 4) | {} |
 | `seed` | changes every random choice | 1 |
 | `fullDensityDistanceMeters` | every object shows within it | 400 |
 | `maximumDistanceMeters` | nothing beyond it | 6000 |
@@ -220,6 +221,28 @@ Pass a node material (`MeshStandardNodeMaterial` from `three/webgpu`): it is clo
 terrain. Its `positionNode` is kept and the scatter applies its fade after it, but three runs it after instancing:
 `positionLocal` there is in the terrain tile's frame (axes along the globe, not the object). For wind sway, read the
 object's own vertex from `positionGeometry` (its height above the base is `positionGeometry.y`) and keep the offset small.
+
+Numbers per object for the material: `attributes` names up to four expressions, evaluated per object where it is placed,
+and the material reads each as a float with `scatterAttribute(name)` (the instanced attribute `scatterHue` for `hue`):
+
+```ts
+import { Scatter, scatterAttribute } from '@earthkit/scatter'
+import { ConeGeometry } from 'three'
+import { color, mix, vertexColor } from 'three/tsl'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+
+const leaves = new MeshStandardNodeMaterial({ roughness: 0.9 })
+// Each tree's own autumn, more of it higher up.
+leaves.colorNode = mix(vertexColor(), color('#c8792a'), scatterAttribute('autumn'))
+const trees = new Scatter({
+  geometry: new ConeGeometry(3, 8, 7).translate(0, 4, 0),
+  material: leaves,
+  attributes: { autumn: ['*', [0, 0.6], ['interpolate', ['linear'], ['elevation'], 400, 0.3, 1500, 1]] },
+})
+```
+
+Each attribute is one more vertex buffer (see below). A material reading `scatterAttribute(name)` needs a scatter giving
+that name: share it only between scatters that all do.
 
 Geometries with many attributes (position, normal, uv, uv1, tangent, color…) cost more: three shares one shader across
 tiles only while the geometry's attributes plus the instance buffers stay within 8. Drop the attributes your material
@@ -445,6 +468,8 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
   0 everywhere, so a `density` of `['get', name]` places nothing. Name it in `<ScatterFeatureSource properties>`.
 - Two scatters for two kinds of the same object (two trees) with the same rules: their objects stand on each other. Pass
   both geometries to one scatter and pick with `variant`.
+- More than four `attributes`, or a name with other than letters and digits: rejected with the fix. Pack several values
+  into one expression when the material can unpack them.
 - A new geometry array on each render (`geometry={[a, b]}` inline): each makes a new plugin. Create the array once.
 - Reaching for `['random']` in two settings to tie them (a bigger rock also deeper): each setting draws its own number.
   Use `['random', key]` with the same key in both.

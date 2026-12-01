@@ -1,10 +1,11 @@
 import type { Earth as EarthImpl, GeographicAnchor, MapStyleSource as MapStyleSourceImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { ScatterDensityMap, type Scatter as ScatterImpl } from '@earthkit/scatter'
+import { scatterAttribute, ScatterDensityMap, type Scatter as ScatterImpl } from '@earthkit/scatter'
 import { Scatter, ScatterFeatureSource } from '@earthkit/scatter/react'
 import { useEffect, useMemo, useState } from 'react'
 import { BoxGeometry, Mesh } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { vertexColor } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
 import { rasterBasemapStyle } from './data'
@@ -41,6 +42,9 @@ const OBJECTS = {
   rock: createExampleGeometry('rock'),
 }
 const MATERIAL = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9 })
+/** The broadleaves' material: each tree's colour shaded by its own number (`attributes.shade`), read per object. */
+const BROADLEAF_MATERIAL = new MeshStandardNodeMaterial({ roughness: 0.9 })
+BROADLEAF_MATERIAL.colorNode = vertexColor().mul(scatterAttribute('shade'))
 
 /**
  * The example's own placement rules (the package has no presets: every rule is a setting). Conifers keep the defaults;
@@ -53,6 +57,8 @@ const BROADLEAF_RULES = {
   elevationMeters: [1, 1500],
   // Per-object expressions: smaller higher up, still varied per tree.
   scale: ['*', ['interpolate', ['linear'], ['elevation'], 200, 1.1, 1500, 0.7], [0.8, 1.15]],
+  // A number per tree for its material: darker or lighter at random, darker still on north-facing slopes.
+  attributes: { shade: ['*', [0.8, 1.15], ['case', ['all', ['>', ['slope'], 8], ['any', ['<', ['aspect'], 45], ['>', ['aspect'], 315]]], 0.85, 1]] },
   seed: 2,
 } as const
 /** Two variants of rock: flat slabs, and the boulder itself. */
@@ -262,7 +268,7 @@ export function ScatterExample() {
           <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? { scale: CANOPY_SCALE } : { densityMap })}>
             {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} properties={FOREST_PROPERTIES} /> : null}
           </Scatter>
-          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={MATERIAL} {...BROADLEAF_RULES} density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
+          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={BROADLEAF_MATERIAL} {...BROADLEAF_RULES} density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
             {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} weight={0.6} /> : null}
           </Scatter>
         </>

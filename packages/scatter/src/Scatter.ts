@@ -32,6 +32,7 @@ import {
   compileDensity,
   compileObjectSettings,
   compileVariant,
+  compileAttributes,
   OBJECT_SETTINGS,
   placementRequestTransferables,
   runPlacement,
@@ -111,6 +112,12 @@ export interface ScatterSettings {
    * Default: null.
    */
   variant: ScatterExpression | null
+  /**
+   * Numbers per object for the material, by name, each an expression evaluated per object (at most 4): a colour shift, an
+   * age, a wind phase. The material reads each with `scatterAttribute(name)` (a float). Default: none.
+   * @example { hue: ['random'], dryness: ['interpolate', ['linear'], ['slope'], 0, 0, 35, 1] }
+   */
+  attributes: Readonly<Record<string, ScatterExpression>>
   /** Changes every random choice: two scatters with the same settings and different seeds place different objects. Default: 1. */
   seed: number
   /**
@@ -233,6 +240,19 @@ interface TerrainTile {
 interface TileEventDispatcher {
   addEventListener(type: 'dispose-model', listener: (event: { tile: TerrainTile }) => void): void
   removeEventListener(type: 'dispose-model', listener: (event: { tile: TerrainTile }) => void): void
+}
+
+/** The name of the per-instance attribute holding the scatter's number `name` (`attributes`): `hue` is `scatterHue`. */
+export function scatterAttributeName(name: string): string {
+  return `scatter${name.charAt(0).toUpperCase()}${name.slice(1)}`
+}
+
+/**
+ * Reads the scatter's number `name` per object (`attributes`) in a material's nodes, as a float: such as
+ * `material.colorNode = mix(leaves, autumn, scatterAttribute('hue'))`. Each object's value is fixed where it stands.
+ */
+export function scatterAttribute(name: string): Node<'float'> {
+  return attribute(scatterAttributeName(name), 'float') as unknown as Node<'float'>
 }
 
 /** A tile's objects of one variant: one instance per object, sorted by rank from high to low. */
@@ -751,7 +771,7 @@ export class Scatter implements EarthPlugin {
     const index = geometry.index === null ? sequence(positions.length / 3) : (geometry.index.array as Uint16Array | Uint32Array).slice()
     terrainMesh.updateWorldMatrix(true, false)
     const { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, seed } = this.settingsValue
-    const { scale, rotationDegrees, alignToSurface, tiltDegrees, tiltDirectionDegrees, heightOffsetMeters, variant } = this.settingsValue
+    const { scale, rotationDegrees, alignToSurface, tiltDegrees, tiltDirectionDegrees, heightOffsetMeters, variant, attributes } = this.settingsValue
     return {
       id: nextRequestId++,
       region: [region[0] ?? 0, region[1] ?? 0, region[2] ?? 0, region[3] ?? 0],
@@ -765,7 +785,7 @@ export class Scatter implements EarthPlugin {
       densityGrid,
       densitySize: densityGrid === null ? 0 : Math.round(Math.sqrt(densityGrid.length)),
       propertyGrids,
-      settings: { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, seed, scale, rotationDegrees, alignToSurface, tiltDegrees, tiltDirectionDegrees, heightOffsetMeters, variant },
+      settings: { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, seed, scale, rotationDegrees, alignToSurface, tiltDegrees, tiltDirectionDegrees, heightOffsetMeters, variant, attributes },
       exaggeration,
       maximumInstances: this.maximumInstancesPerTile,
       variantCount: this.geometries.length,
@@ -781,6 +801,7 @@ export class Scatter implements EarthPlugin {
     state.maximumHeightOffsetMeters = result.maximumHeightOffsetMeters
     state.exaggeration = result.exaggeration
     state.meshes = []
+    const attributeNames = Object.keys(this.settingsValue.attributes)
     const counts = result.variantCounts ?? new Uint32Array([result.ranks.length])
     let first = 0
     for (let variant = 0; variant < counts.length && variant < this.geometries.length; variant++) {
@@ -797,6 +818,12 @@ export class Scatter implements EarthPlugin {
       geometry.setIndex(geometrySource.index)
       for (const [name, value] of Object.entries(geometrySource.attributes)) geometry.setAttribute(name, value)
       geometry.setAttribute(INSTANCE_ATTRIBUTE, new InstancedBufferAttribute(part(result.instances, 4), 4))
+      // The app's numbers per object, one float attribute each.
+      attributeNames.forEach((name, index) => {
+        const values = new Float32Array(count)
+        for (let at = 0; at < count; at++) values[at] = result.attributes[(start + at) * attributeNames.length + index]!
+        geometry.setAttribute(scatterAttributeName(name), new InstancedBufferAttribute(values, 1))
+      })
       // Made empty, then given the worker's matrices (the constructor would fill a buffer of its own).
       const mesh = new InstancedMesh(geometry, this.materials[variant]!, 0)
       mesh.instanceMatrix = new InstancedBufferAttribute(part(result.matrices, 16), 16)
@@ -848,7 +875,9 @@ export class Scatter implements EarthPlugin {
       this.group.remove(mesh)
       // The wrapper geometry is not disposed: that would free the object's attributes, which the other tiles (and the app)
       // share. Only the tile's own buffers are freed; the wrapper is garbage collected.
-      ;(mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE) as { dispose?: () => void }).dispose?.()
+      // The tile's own: its instance attribute and the app's numbers, not the object's attributes.
+      const shared = new Set(this.geometries.flatMap(geometry => Object.values(geometry.attributes)))
+      for (const value of Object.values(mesh.geometry.attributes)) if (!shared.has(value)) (value as { dispose?: () => void }).dispose?.()
       mesh.dispose()
     }
   }
@@ -868,6 +897,7 @@ const PLACEMENT_KEYS = [
   'elevationMeters',
   'seed',
   'variant',
+  'attributes',
   ...(Object.keys(OBJECT_SETTINGS) as ObjectSettingName[]),
 ] as const
 
@@ -886,6 +916,7 @@ const DEFAULT_SETTINGS: Readonly<ScatterSettings> = {
   tiltDirectionDegrees: [0, 360],
   heightOffsetMeters: 0,
   variant: null,
+  attributes: {},
   seed: 1,
   fullDensityDistanceMeters: 400,
   maximumDistanceMeters: 6000,
@@ -916,6 +947,7 @@ export function resolveScatterSettings(settings: Partial<ScatterSettings>): Scat
   positive('maximumDistanceMeters')
   compileDensity(resolved.density)
   compileVariant(resolved.variant)
+  compileAttributes(resolved.attributes)
   share('patchCoverage')
   share('thinningCompensation')
   range('slopeDegrees')
@@ -1053,7 +1085,7 @@ function copyGrids(grids: Record<string, Float32Array> | null): Record<string, F
 }
 
 function emptyResult(exaggeration: number): PlacementResult {
-  return { id: -1, matrices: new Float32Array(0), instances: new Float32Array(0), lifts: new Float32Array(0), ranks: new Float32Array(0), candidates: 0, maximumScale: 1, maximumHeightOffsetMeters: 0, variantCounts: new Uint32Array(0), exaggeration }
+  return { id: -1, matrices: new Float32Array(0), instances: new Float32Array(0), lifts: new Float32Array(0), ranks: new Float32Array(0), candidates: 0, maximumScale: 1, maximumHeightOffsetMeters: 0, variantCounts: new Uint32Array(0), attributes: new Float32Array(0), exaggeration }
 }
 
 /** The ellipsoid's smallest radius of curvature, b² / a: the meridian's at the equator. */
