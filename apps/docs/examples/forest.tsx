@@ -36,11 +36,14 @@ export default function Forest() {
           material={rockMaterial}
           spacingMeters={12}
           density={0.35}
+          patchCoverage={0.6}
+          patchSizeMeters={300}
           slopeDegrees={[12, 65]}
           scale={[0.5, 2.2]}
           alignToSurface={1}
           fullDensityDistanceMeters={150}
           maximumDistanceMeters={1500}
+          thinningCompensation={0.3}
           seed={3}
         />
         <EarthControls />

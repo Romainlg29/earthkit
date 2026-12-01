@@ -225,7 +225,7 @@ export function TreesInForests({ styleUrl }: { styleUrl: string }) {
         {source !== undefined ? <ScatterFeatureSource source={source} filter={forestFilter} /> : null}
       </Scatter>
       {/* The app's GeoJSON, weight 0 inside and 1 outside: everywhere but the lakes. */}
-      <Scatter name="rocks" geometry={rock} spacingMeters={12} alignToSurface={1}>
+      <Scatter name="rocks" geometry={rock} spacingMeters={12} slopeDegrees={[12, 65]} alignToSurface={1}>
         <ScatterFeatureSource data={lakes} weight={0} outsideWeight={1} />
       </Scatter>
     </>
