@@ -682,7 +682,7 @@ export class Clouds implements EarthPlugin {
     // Throws on a name already taken (a second layer without its own `name`): before joining the earth's layers.
     this.registerPass(context)
     layersOf(earth).add(this)
-    if (CLOUD_QUALITY_LEVELS[this.qualityValue].volumetricSteps > 0 && !this.volumeNoiseReady && this.stateValue.cloudType !== 'cirrus') {
+    if (CLOUD_QUALITY_LEVELS[this.qualityValue].volumetricSteps > 0 && !this.volumeNoiseReady) {
       // Until the noise is ready (under a second), the clouds are drawn as at the high quality.
       context.trackLoading(
         generateCloudNoise().then(() => {
