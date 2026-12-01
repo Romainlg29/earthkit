@@ -1,4 +1,4 @@
-export { createScatterWorker, resolveScatterSettings, Scatter, type ScatterDensitySample, type ScatterDensitySampler, type ScatterInspection, type ScatterOptions, type ScatterSettings } from './Scatter.js'
+export { createScatterWorker, resolveScatterSettings, Scatter, scatterAttribute, scatterAttributeName, type ScatterDensitySample, type ScatterDensitySampler, type ScatterInspection, type ScatterOptions, type ScatterSettings } from './Scatter.js'
 export {
   cellLevel,
   cellRandom,
@@ -22,7 +22,7 @@ export {
   type ScatterExpressionContext,
   type ScatterInput,
 } from './expression.js'
-export { runPlacement, sampleGrid, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult, type PlacementSettings } from './placementTask.js'
+export { MAXIMUM_SCATTER_ATTRIBUTES, runPlacement, sampleGrid, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult, type PlacementSettings } from './placementTask.js'
 export {
   fetchPixels,
   mercatorFromGeographic,
