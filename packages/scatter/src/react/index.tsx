@@ -101,7 +101,8 @@ export type ScatterFeatureSourceProps = ScatterFeatureMapOptions
  * the app's GeoJSON (`data`), or of a map style's source (`source`: vector tiles, PMTiles, GeoJSON), such as those tagged
  * `landuse=forest`. Their `weight` multiplies the scatter's `density` in place of the procedural patches; slope and
  * elevation still apply. A new map is made when the options change (`data` and `source` by identity, so keep them stable
- * with `useMemo`; a `weight` function too).
+ * with `useMemo`; a `weight` function too, and the functions of `properties`, whose names and property names count by
+ * value).
  *
  * ```tsx
  * <Scatter name="trees" geometry={treeGeometry}>
@@ -109,13 +110,14 @@ export type ScatterFeatureSourceProps = ScatterFeatureMapOptions
  * </Scatter>
  * ```
  */
-export function ScatterFeatureSource({ data, source, filter, weight, outsideWeight }: ScatterFeatureSourceProps) {
+export function ScatterFeatureSource({ data, source, filter, weight, outsideWeight, properties }: ScatterFeatureSourceProps) {
   const scatter = use(ScatterContext)
   if (scatter === null) throw new Error('<ScatterFeatureSource> must sit inside <Scatter>.')
-  const options = { data, source, filter, weight, outsideWeight }
+  const options = { data, source, filter, weight, outsideWeight, properties }
   // Checked here, so a mistake fails the render with the fix rather than an effect.
   validateScatterFeatureMapOptions(options)
   const filterKey = JSON.stringify(filter ?? null)
+  const propertiesKey = properties === undefined ? '' : JSON.stringify(Object.entries(properties).map(([name, property]) => [name, typeof property === 'string' ? property : identity(property)]))
   const { mapStyleSource, sourceId, sourceLayer, maximumZoom } = source ?? {}
   useLayoutEffect(() => {
     const featureMap = new ScatterFeatureMap({
@@ -124,6 +126,7 @@ export function ScatterFeatureSource({ data, source, filter, weight, outsideWeig
       ...(filter !== undefined ? { filter } : {}),
       ...(weight !== undefined ? { weight } : {}),
       ...(outsideWeight !== undefined ? { outsideWeight } : {}),
+      ...(properties !== undefined ? { properties } : {}),
     })
     scatter.setDensityMap(featureMap)
     return () => {
@@ -132,6 +135,15 @@ export function ScatterFeatureSource({ data, source, filter, weight, outsideWeig
     }
     // The filter by value, the rest by identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scatter, data, mapStyleSource, sourceId, sourceLayer, maximumZoom, filterKey, weight, outsideWeight])
+  }, [scatter, data, mapStyleSource, sourceId, sourceLayer, maximumZoom, filterKey, weight, outsideWeight, propertiesKey])
   return null
+}
+
+/** A number per function, so that a key holds functions by identity. */
+const identities = new WeakMap<object, number>()
+let nextIdentity = 0
+function identity(value: object): number {
+  let id = identities.get(value)
+  if (id === undefined) identities.set(value, (id = nextIdentity++))
+  return id
 }

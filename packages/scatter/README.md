@@ -15,7 +15,7 @@ your object (trees, rocks, anything) standing on the terrain.
   (slope, elevation, spacing, density), each with a default. No presets and no objects: the geometry and the rules are yours.
 - Or from your data: a forest mask or land cover, as one image over bounds or raster tiles (`<ScatterDensitySource>`).
 - Or inside map features a MapLibre filter picks: polygons tagged `landuse=forest` in vector tiles, PMTiles or GeoJSON
-  (`<ScatterFeatureSource>`).
+  (`<ScatterFeatureSource>`), with their properties in the expressions (`density={['get', 'canopy']}`).
 - Every object's scale, heading, tilt and height from MapLibre-style expressions over elevation, slope, aspect and
   random numbers, evaluated in the worker (`scale={['interpolate', ['linear'], ['elevation'], 500, 1.2, 2000, 0.6]}`).
 - On the terrain, or on your own meshes: a model, photogrammetry, a 3D Tiles group (`surface`).

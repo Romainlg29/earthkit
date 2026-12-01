@@ -53,7 +53,7 @@ describe('ScatterFeatureMap', () => {
       features: [square(0, 0, 4, 8, { landuse: 'forest' }), square(4, 0, 8, 4, { landuse: 'meadow' }), { type: 'Feature' as const, properties: { landuse: 'forest' }, geometry: { type: 'Point' as const, coordinates: [6, 6] } }],
     }
     const map = new ScatterFeatureMap({ data, filter: ['==', ['get', 'landuse'], 'forest'], outsideWeight: 0.2 })
-    const grid = await map.sample(region, 4)
+    const grid = (await map.sample(region, 4)).weights
     // The west half is forest; the meadow is not picked, and a point holds no objects.
     expect(picture(grid, 4)).toEqual(['9922', '9922', '9922', '9922'])
   })
@@ -61,9 +61,28 @@ describe('ScatterFeatureMap', () => {
   it('gives each feature its weight from a function, the highest where they overlap, and 0 can carve features out', async () => {
     const data = { type: 'FeatureCollection' as const, features: [square(0, 0, 8, 8, { class: 'scrub' }), square(0, 0, 4, 4, { class: 'wood' })] }
     const map = new ScatterFeatureMap({ data, weight: feature => (feature.properties?.class === 'wood' ? 1 : 1 / 3) })
-    expect(picture(await map.sample(region, 2), 2)).toEqual(['33', '93'])
+    expect(picture((await map.sample(region, 2)).weights, 2)).toEqual(['33', '93'])
     const lakes = new ScatterFeatureMap({ data: square(0, 0, 4, 4, {}).geometry!, weight: 0, outsideWeight: 1 })
-    expect(picture(await lakes.sample(region, 2), 2)).toEqual(['99', '09'])
+    expect(picture((await lakes.sample(region, 2)).weights, 2)).toEqual(['99', '09'])
+  })
+
+  it("gives each feature's properties on the same grid, from the feature weighing most, 0 outside", async () => {
+    const data = {
+      type: 'FeatureCollection' as const,
+      features: [square(0, 0, 8, 4, { height: 20, leaf: 'needle' }), square(0, 0, 4, 8, { height: 'tall', leaf: 'broad' }), square(4, 4, 8, 8, { height: 5 })],
+    }
+    const map = new ScatterFeatureMap({
+      data,
+      weight: feature => (feature.properties?.leaf === 'broad' ? 1 : 0.5),
+      properties: { height: 'height', broadleaf: feature => (feature.properties?.leaf === 'broad' ? 1 : 0) },
+    })
+    const { weights, properties } = await map.sample(region, 2)
+    expect(picture(weights, 2)).toEqual(['95', '95'])
+    // The broadleaf square weighs most on the west; its height is not a number, so 0. The east half takes the needle
+    // square's 20 below, the last feature's 5 above (an equal weight: the last read gives them).
+    expect([...properties.height!]).toEqual([0, 20, 0, 5])
+    expect([...properties.broadleaf!]).toEqual([1, 0, 1, 0])
+    expect(() => new ScatterFeatureMap({ data, properties: { height: 3 as never } })).toThrow("`properties.height` must be a feature property's name")
   })
 
   it('reads a map style source over each region, filtered in the worker, at a zoom fitting the region', async () => {
@@ -71,7 +90,7 @@ describe('ScatterFeatureMap', () => {
     const mapStyleSource = { querySourceFeatures } as unknown as MapStyleSource
     const filter = ['==', ['get', 'class'], 'wood']
     const map = new ScatterFeatureMap({ source: { mapStyleSource, sourceId: 'base', sourceLayer: 'landcover', maximumZoom: 12 }, filter })
-    expect(picture(await map.sample(region, 2), 2)).toEqual(['90', '90'])
+    expect(picture((await map.sample(region, 2)).weights, 2)).toEqual(['90', '90'])
     const [sourceId, options] = querySourceFeatures.mock.calls[0]!
     expect(sourceId).toBe('base')
     expect(options).toMatchObject({ sourceLayer: 'landcover', filter, bounds: { westDegrees: 0, southDegrees: 0 } })
@@ -86,7 +105,7 @@ describe('ScatterFeatureMap', () => {
     const map = new ScatterFeatureMap({ source: { mapStyleSource, sourceId: 'base' }, outsideWeight: 0.5 })
     await expect(map.sample(region, 2)).rejects.toThrow(/could not read "base": the style has no source/)
     failure = new Error('MapStyleSource.querySourceFeatures: these bounds cover more than 64 tiles at zoom 6; pass a lower `zoom` or smaller bounds.')
-    expect([...(await map.sample(region, 2))]).toEqual([0.5, 0.5, 0.5, 0.5])
+    expect([...((await map.sample(region, 2)).weights)]).toEqual([0.5, 0.5, 0.5, 0.5])
   })
 
   it('gives up on a reading that never answers, saying where the source must be, and at once when disposed', async () => {
@@ -162,6 +181,32 @@ describe('Scatter on a ScatterFeatureMap', () => {
     expect(calls).toBe(2)
     expect(scatter.inspect().instances).toBeGreaterThan(5000)
     expect(warn).toHaveBeenCalledTimes(1)
+    harness.dispose()
+  })
+
+  it("sets density and object settings from the features' properties, per object", async () => {
+    const tile = createTile(300, 0)
+    const [west, south, east, north] = (tile.tile.boundingVolume.region as number[]).map(value => value / RADIANS) as [number, number, number, number]
+    const middle = (west + east) / 2
+    // Woods everywhere: dense and tall on the west, none on the east (canopy 0).
+    const data = { type: 'FeatureCollection' as const, features: [square(west - 1, south - 1, middle, north + 1, { canopy: 1, height: 2 }), square(middle, south - 1, east + 1, north + 1, { canopy: 0, height: 9 })] }
+    const densityMap = new ScatterFeatureMap({ data, properties: { canopy: 'canopy', height: 'height' } })
+    const harness = createHarness([tile])
+    const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', density: ['get', 'canopy'], scale: ['get', 'height'], spacingMeters: 20, densityMap })
+    scatter.install(harness.context)
+    const camera = tile.center.clone().add(up(0.1, 0.7).multiplyScalar(200))
+    harness.run(camera)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    harness.settle(camera)
+    expect(scatter.inspect().instances).toBeGreaterThan(3000)
+    const [mesh] = harness.meshes()
+    const array = mesh!.instanceMatrix.array
+    const cell = (east - west) / 128
+    for (let index = 0; index < mesh!.count; index++) {
+      const origin = new Vector3(array[index * 16 + 12]!, array[index * 16 + 13]!, array[index * 16 + 14]!).applyMatrix4(mesh!.matrix)
+      expect(Math.atan2(origin.y, origin.x) / RADIANS).toBeLessThan(middle + cell)
+      expect(new Vector3(array[index * 16 + 4], array[index * 16 + 5], array[index * 16 + 6]).length()).toBeCloseTo(2, 4)
+    }
     harness.dispose()
   })
 })
