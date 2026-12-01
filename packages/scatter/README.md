@@ -16,6 +16,8 @@ your object (trees, rocks, anything) standing on the terrain.
 - Or from your data: a forest mask or land cover, as one image over bounds or raster tiles (`<ScatterDensitySource>`).
 - Or inside map features a MapLibre filter picks: polygons tagged `landuse=forest` in vector tiles, PMTiles or GeoJSON
   (`<ScatterFeatureSource>`).
+- Every object's scale, heading, tilt and height from MapLibre-style expressions over elevation, slope, aspect and
+  random numbers, evaluated in the worker (`scale={['interpolate', ['linear'], ['elevation'], 500, 1.2, 2000, 0.6]}`).
 - On the terrain, or on your own meshes: a model, photogrammetry, a 3D Tiles group (`surface`).
 - The same objects at every zoom and every load: placement is hashed from a seeded grid over the globe.
 - Placed in a worker, per terrain tile; drawn instanced, one draw per tile, culled with the terrain.

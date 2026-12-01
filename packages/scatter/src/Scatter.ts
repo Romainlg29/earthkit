@@ -27,7 +27,18 @@ import { attribute, exp2, float, max, min, modelViewMatrix, positionLocal, pow, 
 import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
 
 import { visibleCount } from './placement.js'
-import { placementRequestTransferables, runPlacement, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult } from './placementTask.js'
+import type { ScatterExpression } from './expression.js'
+import {
+  compileObjectSettings,
+  OBJECT_SETTINGS,
+  placementRequestTransferables,
+  runPlacement,
+  toGeodetic,
+  type ObjectSettingName,
+  type PlacementRequest,
+  type PlacementResponse,
+  type PlacementResult,
+} from './placementTask.js'
 
 /**
  * Where objects may stand, as weights over a terrain tile's region: a `ScatterDensityMap` (raster data), a
@@ -61,10 +72,25 @@ export interface ScatterSettings {
    * out of the sea. Default: [1, 2200].
    */
   elevationMeters: readonly [number, number]
-  /** The range objects are scaled in, picked at random per object, as [minimum, maximum]. Default: [0.7, 1.3]. */
-  scale: readonly [number, number]
-  /** How much objects tilt with the ground: 0 stands them upright (trees), 1 lays them along it (rocks). Default: 0. */
-  alignToSurface: number
+  /**
+   * Each object's scale (below 0 places as 0), as an expression evaluated per object (see `ScatterExpression`): a number, a `[minimum, maximum]`
+   * range picked at random per object, or an expression over the ground, such as
+   * `['interpolate', ['linear'], ['elevation'], 0, 1.2, 2000, 0.6]`. Default: [0.7, 1.3].
+   */
+  scale: ScatterExpression
+  /** Each object's heading in degrees, clockwise from north: 0 turns its +z to the north, 90 to the east. Default: [0, 360]. */
+  rotationDegrees: ScatterExpression
+  /**
+   * How much each object tilts with the ground: 0 stands it upright (trees), 1 lays it along it (rocks), clamped to 0 to
+   * 1. Default: 0.
+   */
+  alignToSurface: ScatterExpression
+  /** How far each object leans from where `alignToSurface` stands it, in degrees. Default: 0. */
+  tiltDegrees: ScatterExpression
+  /** Which way each object leans (`tiltDegrees`), in degrees clockwise from north. Default: [0, 360]. */
+  tiltDirectionDegrees: ScatterExpression
+  /** How far each object is raised along the vertical, in metres; below 0 sinks it into the ground. Default: 0. */
+  heightOffsetMeters: ScatterExpression
   /** Changes every random choice: two scatters with the same settings and different seeds place different objects. Default: 1. */
   seed: number
   /**
@@ -163,6 +189,10 @@ interface TileScatter {
   /** Per object: its height as a vector, which exaggeration scales. */
   lifts: Float32Array | null
   ranks: Float32Array | null
+  /** The largest scale among the tile's objects (1 until placed), for culling a surface's mesh with them. */
+  maximumScale: number
+  /** The largest height offset among the tile's objects, in metres (0 until placed). */
+  maximumHeightOffsetMeters: number
   /** The exaggeration its matrices are written for. */
   exaggeration: number
   /** The tile's distance from the camera this frame (to its bounding sphere), in metres. */
@@ -497,7 +527,7 @@ export class Scatter implements EarthPlugin {
 
   /** Holds a terrain tile or a surface mesh seen this frame: draws its objects, or queues it to be placed. */
   protected visit(key: object, terrainMesh: Mesh, region: readonly number[] | null, surface: boolean, exaggeration: number, frame: number, waiting: TileScatter[]): void {
-    const { fullDensityDistanceMeters, maximumDistanceMeters, scale, thinningCompensation } = this.settingsValue
+    const { fullDensityDistanceMeters, maximumDistanceMeters, thinningCompensation } = this.settingsValue
     // A surface's mesh may move: its sphere is measured each frame (a terrain tile's once).
     const distanceMeters = surface ? distanceToSphere(surfaceSphere(terrainMesh, sphere), cameraPosition) : distanceToMesh(terrainMesh, cameraPosition, region?.[5] ?? 0, exaggeration)
     if (distanceMeters > maximumDistanceMeters) return
@@ -517,6 +547,8 @@ export class Scatter implements EarthPlugin {
         mesh: null,
         lifts: null,
         ranks: null,
+        maximumScale: 1,
+        maximumHeightOffsetMeters: 0,
         exaggeration,
         distanceMeters,
         seenFrame: frame,
@@ -535,7 +567,7 @@ export class Scatter implements EarthPlugin {
     state.mesh.count = count
     // A surface's mesh is walked in view or not: culled here with its sphere, grown by the objects at their largest.
     const growth = Math.max(1, distanceMeters / fullDensityDistanceMeters) ** thinningCompensation
-    if (surface) sphere.radius += this.objectRadius * scale[1] * growth
+    if (surface) sphere.radius += this.objectRadius * state.maximumScale * growth + state.maximumHeightOffsetMeters
     const inView = !surface || frustum.intersectsSphere(sphere)
     state.mesh.visible = count > 0 && inView
     if (!state.mesh.visible) return
@@ -654,7 +686,8 @@ export class Scatter implements EarthPlugin {
     if (positions === null) return null
     const index = geometry.index === null ? sequence(positions.length / 3) : (geometry.index.array as Uint16Array | Uint32Array).slice()
     terrainMesh.updateWorldMatrix(true, false)
-    const { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, scale, alignToSurface, seed } = this.settingsValue
+    const { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, seed } = this.settingsValue
+    const { scale, rotationDegrees, alignToSurface, tiltDegrees, tiltDirectionDegrees, heightOffsetMeters } = this.settingsValue
     return {
       id: nextRequestId++,
       region: [region[0] ?? 0, region[1] ?? 0, region[2] ?? 0, region[3] ?? 0],
@@ -667,7 +700,7 @@ export class Scatter implements EarthPlugin {
       topmost: state.surface,
       densityGrid,
       densitySize: densityGrid === null ? 0 : Math.round(Math.sqrt(densityGrid.length)),
-      settings: { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, scale, alignToSurface, seed },
+      settings: { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, seed, scale, rotationDegrees, alignToSurface, tiltDegrees, tiltDirectionDegrees, heightOffsetMeters },
       exaggeration,
       maximumInstances: this.maximumInstancesPerTile,
     }
@@ -679,6 +712,8 @@ export class Scatter implements EarthPlugin {
     state.densityGrid = null
     state.ranks = result.ranks
     state.lifts = result.lifts
+    state.maximumScale = result.maximumScale
+    state.maximumHeightOffsetMeters = result.maximumHeightOffsetMeters
     state.exaggeration = result.exaggeration
     // A geometry per tile, sharing the object's attributes, for the tile's own per-instance attribute.
     const geometry = new BufferGeometry()
@@ -744,7 +779,16 @@ export class Scatter implements EarthPlugin {
 }
 
 /** The settings keys that change where objects stand or their transforms: a change places them again. */
-const PLACEMENT_KEYS = ['spacingMeters', 'density', 'patchCoverage', 'patchSizeMeters', 'slopeDegrees', 'elevationMeters', 'scale', 'alignToSurface', 'seed'] as const
+const PLACEMENT_KEYS = [
+  'spacingMeters',
+  'density',
+  'patchCoverage',
+  'patchSizeMeters',
+  'slopeDegrees',
+  'elevationMeters',
+  'seed',
+  ...(Object.keys(OBJECT_SETTINGS) as ObjectSettingName[]),
+] as const
 
 /** Each setting's default (`ScatterSettings` documents them). */
 const DEFAULT_SETTINGS: Readonly<ScatterSettings> = {
@@ -755,7 +799,11 @@ const DEFAULT_SETTINGS: Readonly<ScatterSettings> = {
   slopeDegrees: [0, 35],
   elevationMeters: [1, 2200],
   scale: [0.7, 1.3],
+  rotationDegrees: [0, 360],
   alignToSurface: 0,
+  tiltDegrees: 0,
+  tiltDirectionDegrees: [0, 360],
+  heightOffsetMeters: 0,
   seed: 1,
   fullDensityDistanceMeters: 400,
   maximumDistanceMeters: 6000,
@@ -786,11 +834,11 @@ export function resolveScatterSettings(settings: Partial<ScatterSettings>): Scat
   positive('maximumDistanceMeters')
   share('density')
   share('patchCoverage')
-  share('alignToSurface')
   share('thinningCompensation')
   range('slopeDegrees')
   range('elevationMeters')
-  range('scale')
+  // Each object setting compiles here, so a mistake throws when set, not in the worker.
+  compileObjectSettings(resolved)
   if (!Number.isInteger(resolved.seed)) throw new Error(`Scatter: seed must be an integer, got ${resolved.seed}.`)
   return resolved
 }
@@ -917,7 +965,7 @@ function sequence(count: number): Uint32Array {
 }
 
 function emptyResult(exaggeration: number): PlacementResult {
-  return { id: -1, matrices: new Float32Array(0), instances: new Float32Array(0), lifts: new Float32Array(0), ranks: new Float32Array(0), candidates: 0, exaggeration }
+  return { id: -1, matrices: new Float32Array(0), instances: new Float32Array(0), lifts: new Float32Array(0), ranks: new Float32Array(0), candidates: 0, maximumScale: 1, maximumHeightOffsetMeters: 0, exaggeration }
 }
 
 /** The ellipsoid's smallest radius of curvature, b² / a: the meridian's at the equator. */

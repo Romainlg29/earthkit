@@ -14,6 +14,14 @@ export {
   visibleCount,
   type ScatterCandidate,
 } from './placement.js'
+export {
+  compileScatterExpression,
+  SCATTER_INPUTS,
+  type CompiledScatterExpression,
+  type ScatterExpression,
+  type ScatterExpressionContext,
+  type ScatterInput,
+} from './expression.js'
 export { runPlacement, sampleGrid, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult, type PlacementSettings } from './placementTask.js'
 export {
   fetchPixels,
