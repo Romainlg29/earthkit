@@ -1,7 +1,7 @@
 import { Color, DoubleSide, Frustum, Group, Matrix4, OrthographicCamera, PerspectiveCamera, RenderTarget, Vector2, Vector3 } from 'three'
 import { vec3 } from 'three/tsl'
 import type { WebGPURenderer } from 'three/webgpu'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { Water } from '../src/Water.js'
 import type { SeaStateOptions } from '../src/waves/spectrum.js'
@@ -9,11 +9,14 @@ import { WaveField } from '../src/waves/WaveField.js'
 import {
   createRings,
   lookAhead,
+  shallowsWeightAt,
   WATER_INDEX_OF_REFRACTION,
   WAVE_MESH_LOOK_AHEAD_HEIGHTS,
   WAVE_MESH_LOOK_AHEAD_SHARE,
   WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS,
   WAVE_MESH_MINIMUM_CELL_METERS,
+  WAVE_MESH_SHALLOWS_FADE_SECONDS,
+  WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS,
   WaveMesh,
   type WaveMeshBlock,
 } from '../src/waves/WaveMesh.js'
@@ -96,6 +99,40 @@ describe('WaveMesh', () => {
     expect(() => new WaveMesh(surface, shade, { resolution: 10 })).toThrow(/multiple of 4/)
     expect(() => new WaveMesh(surface, shade, { resolution: 16 })).toThrow(/at least 24/)
     expect(() => new WaveMesh(surface, shade, { levels: 0 })).toThrow(/levels/)
+  })
+
+  it('fades the shallows it alone knows in with the height and over time, never at once', () => {
+    expect(shallowsWeightAt(WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS)).toBe(1)
+    expect(shallowsWeightAt(10)).toBe(1)
+    expect(shallowsWeightAt(WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS)).toBe(0)
+    const middle = shallowsWeightAt((WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS + WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS) / 2)
+    expect(middle).toBeCloseTo(0.5, 6)
+
+    let now = 1000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    onTestFinished(() => clock.mockRestore())
+    const surface = laidSurface(30)
+    const mesh = new WaveMesh(surface, shade)
+    // Shown: from nothing, eased in rather than all at once.
+    mesh.update(true)
+    expect(mesh.shallowsWeight.value).toBe(0)
+    now += WAVE_MESH_SHALLOWS_FADE_SECONDS * 1000 * 0.5
+    mesh.update(true)
+    expect(mesh.shallowsWeight.value).toBeGreaterThan(0.2)
+    expect(mesh.shallowsWeight.value).toBeLessThan(0.6)
+    for (let frame = 0; frame < 240; frame++) {
+      now += 16
+      mesh.update(true)
+    }
+    expect(mesh.shallowsWeight.value).toBe(1)
+    // A long pause (a hidden tab) jumps no further than a quarter second's easing.
+    surface.cameraHeightAboveSeaMeters = WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS - 1
+    now += 60_000
+    mesh.update(true)
+    expect(mesh.shallowsWeight.value).toBeGreaterThan(0.4)
+    // Hidden: gone, and the next showing fades in again.
+    mesh.update(false)
+    expect(mesh.shallowsWeight.value).toBe(0)
   })
 
   it('shows only on the GPU path, low over the sea, with finer cells nearer the water', () => {

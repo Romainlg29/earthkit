@@ -190,7 +190,8 @@ it runs on the CPU (64 texels a side at high, about 1.5 ms a frame on a desktop;
   slopes down from the nearest shore at `seafloorSlope` (default 0.03, `SURF_BEACH_SLOPE`, a sandy beach; 0.1 a steep
   shingle one; from 0.002 to 0.5), so clear water turns turquoise over the shallows and deepens to the water's own
   colour offshore, with no tiles. The same slope gives the surf its depth. It fades out with the mesh's outer ring, as
-  the terrain's sea beyond knows no shore, and it is not drawn on WebGL2 (no mesh there). Where `depthFromElevation`
+  the terrain's sea beyond knows no shore, and with the camera's height (in full below 1000 m, gone at 1500 m, where the
+  mesh stops, eased over a fraction of a second), so zooming never snaps it in; it is not drawn on WebGL2 (no mesh there). Where `depthFromElevation`
   knows the depth, that wins. `seafloorFromShore: false` for a coast whose seafloor drops away (cliffs, fjords).
 
   ```tsx
