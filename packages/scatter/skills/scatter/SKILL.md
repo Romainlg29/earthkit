@@ -11,7 +11,7 @@ description: >
   the terrain tiles, following the terrain's exaggeration, lit by the atmosphere. The package ships no objects: the
   app passes its geometry and material.
 metadata:
-  purpose: 'Documents @earthkit/scatter: the Scatter plugin and <Scatter> component, its settings and placement presets, how it places objects (a seeded block hierarchy over the globe, in a worker) and how it thins and draws them.'
+  purpose: 'Documents @earthkit/scatter: the Scatter plugin and <Scatter> component, its settings, how it places objects (a seeded block hierarchy over the globe, in a worker) and how it thins and draws them.'
   type: framework
   framework: 'react'
   library: '@earthkit/scatter'
@@ -20,7 +20,6 @@ sources:
   - 'Romainlg29/earthkit:packages/scatter/src/Scatter.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/placement.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/placementTask.ts'
-  - 'Romainlg29/earthkit:packages/scatter/src/presets.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/ScatterDensityMap.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/ScatterFeatureMap.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/react/index.tsx'
@@ -33,7 +32,8 @@ requires:
 Read `@earthkit/globe#getting-started` first. `@earthkit/scatter` scatters your object (a `BufferGeometry`, standing on
 y = 0 with +y up, in metres) over the terrain, as a plugin. It ships no objects: the geometry, and the material if you
 want one, are always the app's. Where they stand needs no data: procedural patches, the ground's slope and elevation
-decide it, from a preset of rules (`forest`, `woodland`, `boulders`) that any setting overrides.
+decide it, by rules the app sets (`slopeDegrees`, `density`, `spacingMeters`…); each has a default. There are no presets:
+the app chooses every rule for its own objects.
 
 How it works, in short:
 
@@ -70,7 +70,7 @@ export function App() {
         <QuantizedMeshSource url="https://example.com/terrain/" />
       </Terrain>
       <Atmosphere />
-      <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} preset="forest" />
+      <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} />
     </Earth>
   )
 }
@@ -84,7 +84,7 @@ import { Scatter } from '@earthkit/scatter'
 import { ConeGeometry } from 'three'
 
 declare const earth: Earth
-const trees = new Scatter({ geometry: new ConeGeometry(2, 8, 6).translate(0, 4, 0), preset: 'forest', density: 0.9 })
+const trees = new Scatter({ geometry: new ConeGeometry(2, 8, 6).translate(0, 4, 0), density: 0.9 })
 earth.addPlugin(trees)
 trees.setSettings({ density: 0.5 }) // placement rules place the tiles again; distances apply at once
 console.log(trees.inspect()) // tiles, tilesDrawn, tilesPending, instances, instancesDrawn, placement
@@ -94,7 +94,7 @@ console.log(trees.inspect()) // tiles, tilesDrawn, tilesPending, instances, inst
 
 ### Settings
 
-| Setting | Meaning | `forest` |
+| Setting | Meaning | Default |
 | --- | --- | --- |
 | `spacingMeters` | grid cell size: at most one object per cell | 7 |
 | `density` | share of cells inside patches that hold an object (0 to 1) | 0.75 |
@@ -109,8 +109,7 @@ console.log(trees.inspect()) // tiles, tilesDrawn, tilesPending, instances, inst
 | `maximumDistanceMeters` | nothing beyond it | 6000 |
 | `thinningCompensation` | growth of thinned objects with distance (0 none, 1 keeps ground cover) | 0.5 |
 
-Presets: `forest` (above), `woodland` (sparser, lower, more open), `boulders` (steep ground only, tilted, seen up close).
-Settings left out of `setSettings` go back to the preset's. Changing `spacingMeters`, `density`, the patches, slope,
+The defaults suit trees about 10 m high. Settings left out of `setSettings` go back to their defaults. Changing `spacingMeters`, `density`, the patches, slope,
 elevation, scale, alignment or seed places every tile again; the three distances are uniforms.
 
 ### Several kinds of objects
@@ -119,9 +118,10 @@ One `Scatter` per geometry, each with its own `name` (plugin names are unique on
 standing in the same places, its own `seed`:
 
 ```tsx no-check
-<Scatter name="spruce" geometry={spruce} material={leaves} preset="forest" seed={1} />
-<Scatter name="birch" geometry={birch} material={leaves} preset="woodland" seed={7} />
-<Scatter name="rocks" geometry={rock} material={stone} preset="boulders" />
+<Scatter name="spruce" geometry={spruce} material={leaves} seed={1} />
+<Scatter name="birch" geometry={birch} material={leaves} spacingMeters={9} density={0.6} patchCoverage={0.35} elevationMeters={[1, 1500]} seed={7} />
+{/* Boulders: steep ground only, tilted with it, seen up close. */}
+<Scatter name="rocks" geometry={rock} material={stone} spacingMeters={12} density={0.35} slopeDegrees={[12, 65]} elevationMeters={[1, 9000]} alignToSurface={1} fullDensityDistanceMeters={150} maximumDistanceMeters={1500} seed={3} />
 ```
 
 ### Materials
@@ -153,11 +153,11 @@ export function Woods() {
   return (
     <>
       {/* One image in plate carrée over bounds (degrees), white where trees stand. */}
-      <Scatter name="trees" geometry={tree} preset="forest">
+      <Scatter name="trees" geometry={tree}>
         <ScatterDensitySource url="/forest-mask.png" bounds={{ west: 5.9, south: 45.8, east: 10.5, north: 47.8 }} />
       </Scatter>
       {/* Raster tiles (XYZ, Web Mercator) weighed by class colour, such as a land cover map. */}
-      <Scatter name="conifers" geometry={tree} preset="forest" density={1} seed={5}>
+      <Scatter name="conifers" geometry={tree} density={1} seed={5}>
         <ScatterDensitySource
           tiles={{ url: 'https://example.com/landcover/{z}/{x}/{y}.png', zoom: 13, minimumZoom: 9 }}
           colors={{ '#006400': 1, '#4c7300': 0.6 }}
@@ -221,11 +221,11 @@ export function TreesInForests({ styleUrl }: { styleUrl: string }) {
       <Imagery>
         <MapStyleSource ref={setMapStyleSource} url={styleUrl} />
       </Imagery>
-      <Scatter name="trees" geometry={tree} preset="forest">
+      <Scatter name="trees" geometry={tree}>
         {source !== undefined ? <ScatterFeatureSource source={source} filter={forestFilter} /> : null}
       </Scatter>
       {/* The app's GeoJSON, weight 0 inside and 1 outside: everywhere but the lakes. */}
-      <Scatter name="rocks" geometry={rock} preset="boulders">
+      <Scatter name="rocks" geometry={rock} spacingMeters={12} alignToSurface={1}>
         <ScatterFeatureSource data={lakes} weight={0} outsideWeight={1} />
       </Scatter>
     </>
@@ -275,7 +275,7 @@ export function TreesOnAModel({ earth }: { earth: Earth }) {
       anchor.dispose()
     }
   }, [earth])
-  return <Scatter name="trees" geometry={tree} preset="forest" patchCoverage={1} surface={surface} />
+  return <Scatter name="trees" geometry={tree} patchCoverage={1} surface={surface} />
 }
 ```
 

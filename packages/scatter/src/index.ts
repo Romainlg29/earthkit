@@ -1,5 +1,4 @@
 export { createScatterWorker, resolveScatterSettings, Scatter, type ScatterDensitySampler, type ScatterInspection, type ScatterOptions, type ScatterSettings } from './Scatter.js'
-export { SCATTER_PRESETS, type ScatterPresetName } from './presets.js'
 export {
   cellLevel,
   cellRandom,

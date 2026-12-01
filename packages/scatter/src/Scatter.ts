@@ -28,7 +28,6 @@ import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/we
 
 import { visibleCount } from './placement.js'
 import { placementRequestTransferables, runPlacement, toGeodetic, type PlacementRequest, type PlacementResponse, type PlacementResult } from './placementTask.js'
-import { SCATTER_PRESETS, type ScatterPresetName } from './presets.js'
 
 /**
  * Where objects may stand, as weights over a terrain tile's region: a `ScatterDensityMap` (raster data), a
@@ -46,34 +45,34 @@ export interface ScatterDensitySampler {
 export interface ScatterSettings {
   /**
    * The spacing of the grid objects are placed on, in metres: at most one object per cell of this size, so at `density`
-   * 1 they stand about this far apart. Default (forest): 7.
+   * 1 they stand about this far apart. Default: 7.
    */
   spacingMeters: number
-  /** The share of cells, inside patches, that hold an object, from 0 to 1. Default (forest): 0.75. */
+  /** The share of cells, inside patches, that hold an object, from 0 to 1. Default: 0.75. */
   density: number
-  /** About the share of the ground covered by patches (woods, scree), from 0 to 1; 1 fills everywhere. Default (forest): 0.5. */
+  /** About the share of the ground covered by patches (woods, scree), from 0 to 1; 1 fills everywhere. Default: 0.5. */
   patchCoverage: number
-  /** About how wide patches are, in metres. Default (forest): 700. */
+  /** About how wide patches are, in metres. Default: 700. */
   patchSizeMeters: number
-  /** The slopes objects stand on, in degrees from 0 (flat) to 90, as [minimum, maximum], with a soft edge of ±2.5°. Default (forest): [0, 35]. */
+  /** The slopes objects stand on, in degrees from 0 (flat) to 90, as [minimum, maximum], with a soft edge of ±2.5°. Default: [0, 35]. */
   slopeDegrees: readonly [number, number]
   /**
    * The elevations objects stand at, in metres above the ellipsoid, as [minimum, maximum]. The minimum above 0 keeps them
-   * out of the sea. Default (forest): [1, 2200].
+   * out of the sea. Default: [1, 2200].
    */
   elevationMeters: readonly [number, number]
-  /** The range objects are scaled in, picked at random per object, as [minimum, maximum]. Default (forest): [0.7, 1.3]. */
+  /** The range objects are scaled in, picked at random per object, as [minimum, maximum]. Default: [0.7, 1.3]. */
   scale: readonly [number, number]
-  /** How much objects tilt with the ground: 0 stands them upright (trees), 1 lays them along it (rocks). Default (forest): 0. */
+  /** How much objects tilt with the ground: 0 stands them upright (trees), 1 lays them along it (rocks). Default: 0. */
   alignToSurface: number
-  /** Changes every random choice: two scatters with the same settings and different seeds place different objects. Default: per preset. */
+  /** Changes every random choice: two scatters with the same settings and different seeds place different objects. Default: 1. */
   seed: number
   /**
    * Out to this distance from the camera, in metres, every object shows; beyond it four times fewer show each time the
-   * distance doubles, which keeps their density on screen constant. Default (forest): 400.
+   * distance doubles, which keeps their density on screen constant. Default: 400.
    */
   fullDensityDistanceMeters: number
-  /** No object shows beyond this distance from the camera, in metres. Default (forest): 6000. */
+  /** No object shows beyond this distance from the camera, in metres. Default: 6000. */
   maximumDistanceMeters: number
   /**
    * How much objects grow past `fullDensityDistanceMeters`, where they are thinned, so woods still read as woods from
@@ -90,8 +89,6 @@ export interface ScatterOptions extends Partial<ScatterSettings> {
    * shared by every tile, not copied; the scatter does not dispose it.
    */
   geometry: BufferGeometry
-  /** The placement rules to start from (`SCATTER_PRESETS`). Settings passed alongside override its own. Default: `'forest'`. */
-  preset?: ScatterPresetName
   /**
    * A node material (WebGPU first) to draw `geometry` with, lit by the atmosphere like the terrain when it is a
    * `MeshStandardNodeMaterial`. It is cloned, so yours is left as it is. A `positionNode` of yours is kept, but three
@@ -290,14 +287,13 @@ export function createScatterWorker(): Worker {
  * on the flat map.
  *
  * ```ts
- * const trees = new Scatter({ geometry: treeGeometry, material: treeMaterial, preset: 'forest', density: 0.9 })
+ * const trees = new Scatter({ geometry: treeGeometry, material: treeMaterial, density: 0.9, slopeDegrees: [0, 30] })
  * earth.addPlugin(trees)
  * ```
  */
 export class Scatter implements EarthPlugin {
   readonly name: string
   readonly apiVersion = PLUGIN_API_VERSION
-  readonly preset: ScatterPresetName
   readonly geometry: BufferGeometry
   /** The material objects are drawn with (a clone of the one passed, with the fade with distance). */
   readonly material: NodeMaterial
@@ -331,19 +327,15 @@ export class Scatter implements EarthPlugin {
   /** The object's reach from its base, in metres, at scale 1: how far beyond a surface's sphere it may stand out. */
   protected readonly objectRadius: number
 
-  constructor({ name, preset = 'forest', geometry, material, maximumInstancesPerTile = 16_384, createWorker = createScatterWorker, densityMap = null, surface = null, ...settings }: ScatterOptions) {
+  constructor({ name, geometry, material, maximumInstancesPerTile = 16_384, createWorker = createScatterWorker, densityMap = null, surface = null, ...settings }: ScatterOptions) {
     if ((geometry as Partial<BufferGeometry> | undefined)?.isBufferGeometry !== true) {
       throw new Error('Scatter: geometry is required: pass the object to scatter, a BufferGeometry standing on y = 0 with +y up, in metres (the package ships none).')
-    }
-    if (!(preset in SCATTER_PRESETS)) {
-      throw new Error(`Scatter: unknown preset "${preset}": use one of ${Object.keys(SCATTER_PRESETS).join(', ')}, or pass settings of your own.`)
     }
     if (!(maximumInstancesPerTile >= 1)) throw new Error(`Scatter: maximumInstancesPerTile must be 1 or more, got ${maximumInstancesPerTile}.`)
     if (material !== undefined && (material as Partial<NodeMaterial>).isNodeMaterial !== true) {
       throw new Error('Scatter: material must be a node material (MeshStandardNodeMaterial from three/webgpu), not a classic one such as MeshStandardMaterial.')
     }
     this.name = name ?? (++defaultNameCount === 1 ? '@earthkit/scatter' : `@earthkit/scatter-${defaultNameCount}`)
-    this.preset = preset
     this.geometry = geometry
     this.material = createFadingMaterial(material as NodeMaterial | undefined, geometry.hasAttribute('color'), this.fullDensityDistance, this.maximumDistance, this.thinningCompensation)
     this.maximumInstancesPerTile = Math.floor(maximumInstancesPerTile)
@@ -352,22 +344,22 @@ export class Scatter implements EarthPlugin {
     this.surfaceValue = surface
     geometry.boundingSphere ?? geometry.computeBoundingSphere()
     this.objectRadius = (geometry.boundingSphere?.center.length() ?? 0) + (geometry.boundingSphere?.radius ?? 0)
-    this.settingsValue = resolveScatterSettings(preset, settings)
+    this.settingsValue = resolveScatterSettings(settings)
     this.applyDistances()
     this.group.name = this.name
   }
 
-  /** The settings in effect: the preset's, overridden by those passed. */
+  /** The settings in effect: the defaults, overridden by those passed. */
   get settings(): Readonly<ScatterSettings> {
     return this.settingsValue
   }
 
   /**
-   * Changes the settings: the preset's, overridden by `settings` (settings left out go back to the preset's). Distances
+   * Changes the settings: the defaults, overridden by `settings` (settings left out go back to their defaults). Distances
    * apply at once; placement rules place every tile's objects again.
    */
   setSettings(settings: Partial<ScatterSettings>): void {
-    const next = resolveScatterSettings(this.preset, settings)
+    const next = resolveScatterSettings(settings)
     const replace = PLACEMENT_KEYS.some(key => JSON.stringify(next[key]) !== JSON.stringify(this.settingsValue[key]))
     this.settingsValue = next
     this.applyDistances()
@@ -754,10 +746,26 @@ export class Scatter implements EarthPlugin {
 /** The settings keys that change where objects stand or their transforms: a change places them again. */
 const PLACEMENT_KEYS = ['spacingMeters', 'density', 'patchCoverage', 'patchSizeMeters', 'slopeDegrees', 'elevationMeters', 'scale', 'alignToSurface', 'seed'] as const
 
-/** A preset's settings overridden by `settings`, checked: errors name the setting and the fix. */
-export function resolveScatterSettings(preset: ScatterPresetName, settings: Partial<ScatterSettings>): ScatterSettings {
+/** Each setting's default (`ScatterSettings` documents them). */
+const DEFAULT_SETTINGS: Readonly<ScatterSettings> = {
+  spacingMeters: 7,
+  density: 0.75,
+  patchCoverage: 0.5,
+  patchSizeMeters: 700,
+  slopeDegrees: [0, 35],
+  elevationMeters: [1, 2200],
+  scale: [0.7, 1.3],
+  alignToSurface: 0,
+  seed: 1,
+  fullDensityDistanceMeters: 400,
+  maximumDistanceMeters: 6000,
+  thinningCompensation: 0.5,
+}
+
+/** The defaults overridden by `settings`, checked: errors name the setting and the fix. */
+export function resolveScatterSettings(settings: Partial<ScatterSettings>): ScatterSettings {
   const defined = Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)) as Partial<ScatterSettings>
-  const resolved: ScatterSettings = { ...SCATTER_PRESETS[preset], ...defined }
+  const resolved: ScatterSettings = { ...DEFAULT_SETTINGS, ...defined }
   const positive = (key: keyof ScatterSettings): void => {
     const value = resolved[key] as number
     if (!(Number.isFinite(value) && value > 0)) throw new Error(`Scatter: ${key} must be a number above 0, got ${value}.`)
