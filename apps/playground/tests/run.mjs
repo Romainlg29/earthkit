@@ -2791,10 +2791,11 @@ async function cloudLayer(name, query) {
 
   // From a plane above the clouds (about 5.6 km up, 40 km from the point looked at), towards the horizon: their thickness stands them up from the layer, hiding the gaps
   // between them that a flat sheet leaves open.
+  // Cumulus, so that the clouds rise through the whole thickness (the default 'varied' makes flatter types here).
   const above = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,40000,250,-8&cloudQuality=high${query}`)
   await ready(above.page)
   await above.page.evaluate(() => window.setExampleDetailsHidden(true))
-  const setThickness = thicknessMeters => above.page.evaluate(thicknessMeters => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 0.5, thicknessMeters }), thicknessMeters)
+  const setThickness = thicknessMeters => above.page.evaluate(thicknessMeters => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 0.5, cloudType: 'cumulus', thicknessMeters }), thicknessMeters)
   await setThickness(0)
   await changedShare(above.page, 'above-sheet', { base: true })
   await setThickness(1500)
