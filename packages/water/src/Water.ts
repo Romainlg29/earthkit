@@ -883,7 +883,8 @@ export class Water implements EarthPlugin {
           const curvature = surface.sampleCurvature(entry as unknown as Node<'vec2'>, baseline, focusing)
           const intensity = causticIntensityNode(curvature, seen as unknown as Node<'float'>, this.causticFocusing as unknown as Node<'float'>)
           const fade = float(1).sub(smoothstep(CAUSTIC_FADE_START_METERS, CAUSTIC_FADE_END_METERS, seen))
-          const weight = this.causticStrength.mul(this.directSunShare).mul(shadow).mul(fade)
+          // Faded in with the mesh's shallows (`shallowsWeight`): the terrain's sea it gives way to draws none.
+          const weight = this.causticStrength.mul(this.directSunShare).mul(shadow).mul(fade).mul(this.waveMesh.shallowsWeight)
           result.y.assign(max(intensity.sub(1).mul(weight).add(1), 0))
         })
       })

@@ -28,6 +28,14 @@ export const WAVE_MESH_LOOK_AHEAD_HEIGHTS = 4
  * waves (normals only) are enough.
  */
 export const WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS = 1500
+/**
+ * Below this height over the sea the mesh's shallows (the seafloor and surf it alone knows) show in full, metres: from
+ * here up to `WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS` they fade out, so the terrain's sea, which knows neither, takes
+ * over with no step.
+ */
+export const WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS = 1000
+/** How quickly the mesh's shallows follow the camera's height, seconds (exponential): a jump in height still eases. */
+export const WAVE_MESH_SHALLOWS_FADE_SECONDS = 0.4
 
 /** What the sea looks like on the mesh, from the waves at the fragment: the plugin's own shading. */
 export interface WaveMeshShading {
@@ -187,6 +195,14 @@ export class WaveMesh {
   readonly centre = uniform(new Vector2())
   /** 1 while drawn: the terrain's sea under it gives way (`coverage`). */
   readonly active = uniform(0)
+  /**
+   * How much of the shallows only the mesh knows it shows, 0 to 1: the seafloor from the bathymetry or the shore's slope,
+   * and the surf. Fades in from 0 as the camera comes down from `WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS` to
+   * `WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS`, eased over `WAVE_MESH_SHALLOWS_FADE_SECONDS`.
+   */
+  readonly shallowsWeight = uniform(0)
+  /** When `shallowsWeight` was last eased, milliseconds (`performance.now`), or null while the mesh is hidden. */
+  protected shallowsEasedAtMilliseconds: number | null = null
   protected readonly curvature = uniform(0)
   /** 1 when the terrain's elevation holds the seafloor's depth (`Water.depthFromElevation`): the shallows calm the waves. */
   readonly depthWeight = uniform(0)
@@ -271,6 +287,7 @@ export class WaveMesh {
     const shown = this.cameraNearSurface && surface.compute !== null
     this.mesh.visible = shown
     this.active.value = shown ? 1 : 0
+    this.easeShallows(shown, height)
     if (!shown) return
     this.surfTimePhase.value = (this.surfAngularFrequency * surface.timeSeconds) % (2 * Math.PI)
     // Finer near the sea (the innermost ring reaches about half the height), a power of two so the rings keep their places.
@@ -293,6 +310,27 @@ export class WaveMesh {
       // Solved only while there is surf to draw: after each redraw of the map, over a few frames.
       if (source.renderer !== undefined && this.surfHeightMeters.value > 0) this.refraction.update(source.renderer, this.surfDeepWavenumber.value, this.surfDirectionRadians)
     }
+  }
+
+  /**
+   * Eases `shallowsWeight` towards what the camera's height asks for (`WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS`), over
+   * `WAVE_MESH_SHALLOWS_FADE_SECONDS`: the mesh appearing, a zoom across its height or a jump down all fade them in.
+   * Back to 0 while hidden, so the next showing fades in again.
+   */
+  protected easeShallows(shown: boolean, heightMeters: number): void {
+    if (!shown) {
+      this.shallowsWeight.value = 0
+      this.shallowsEasedAtMilliseconds = null
+      return
+    }
+    const now = performance.now()
+    const elapsedSeconds = this.shallowsEasedAtMilliseconds === null ? 0 : Math.min((now - this.shallowsEasedAtMilliseconds) / 1000, 0.25)
+    this.shallowsEasedAtMilliseconds = now
+    const target = shallowsWeightAt(heightMeters)
+    const kept = Math.exp(-elapsedSeconds / WAVE_MESH_SHALLOWS_FADE_SECONDS)
+    const eased = target + (this.shallowsWeight.value - target) * kept
+    // Settled once within a thousandth, so a still camera reaches exactly what its height asks for.
+    this.shallowsWeight.value = Math.abs(eased - target) < 1e-3 ? target : eased
   }
 
   /** Draws every block: one group over the whole index buffer. */
@@ -452,7 +490,7 @@ export class WaveMesh {
       .mul(this.active)
       .mul(ground.calm)
     const spacing = cell.mul(morph.add(1)) as unknown as Node<'float'>
-    const fade = select(level.greaterThan(levels - 1.5), float(1).sub(smoothstep(resolution.mul(0.5), resolution.mul(0.85), cells)), float(1)).mul(this.active)
+    const fade = select(level.greaterThan(levels - 1.5), float(1).sub(smoothstep(resolution.mul(0.5), resolution.mul(0.85), cells)), float(1)).mul(this.active).mul(this.shallowsWeight)
     const surf = this.surfAt(plane, ground, spacing, fade as unknown as Node<'float'>)
     const displacement = this.surface.sampleDisplacement(plane, spacing, ground.depthWeights).mul(amplitude).add(surf.displacement)
     const displacementHeight = displacement.z
@@ -493,8 +531,13 @@ export class WaveMesh {
     // The seafloor shown through the water: the bathymetry's or the terrain's where they hold the depth, else the shore's
     // slope. Its depth stays the slope's where the shore is half known, so the weights alone fade it. The terrain's sea
     // beyond the mesh shows the terrain's depth too, but neither the bathymetry nor the slope: those fade with the mesh.
+    // Its depth takes the bathymetry's with the camera's height too (`shallowsWeight`): high up, where the mesh is about
+    // to give way to the terrain's sea, it shows the terrain's depth that sea shows.
+    const bathymetryShown = bathymetryKnown.mul(this.shallowsWeight)
+    const shownKnown = max(elevationKnown, bathymetryShown)
+    const shownMeters = mix(ground.depthMeters, bathymetryDepth, bathymetryShown.div(max(shownKnown, 1e-4)))
     const seafloor: WaveSeafloor = {
-      depthMeters: mix(max(shore.distanceMeters, 0).mul(this.seafloorSlope), measuredMeters, depthKnown) as unknown as Node<'float'>,
+      depthMeters: mix(max(shore.distanceMeters, 0).mul(this.seafloorSlope), shownMeters, shownKnown) as unknown as Node<'float'>,
       elevationWeight: elevationKnown as unknown as Node<'float'>,
       shoreWeight: max(bathymetryKnown, shore.known.mul(this.seafloorFromShore)) as unknown as Node<'float'>,
     }
@@ -630,7 +673,10 @@ export class WaveMesh {
     const amplitude = select(outer, float(1).sub(smoothstep(resolution.mul(0.5), resolution.mul(0.85), cells)), float(1))
     const ground = this.groundAt(plane as unknown as Node<'vec2'>)
     const spacing = cell.mul(morph.add(1)) as unknown as Node<'float'>
-    const surf = this.surfAt(plane as unknown as Node<'vec2'>, ground, spacing, amplitude as unknown as Node<'float'>)
+    // The shallows only the mesh knows (the surf, and below the seafloor from the bathymetry or the shore) fade with the
+    // camera's height as well as with the outer ring: the terrain's sea, which knows neither, takes over with no step.
+    const shallows = amplitude.mul(this.shallowsWeight)
+    const surf = this.surfAt(plane as unknown as Node<'vec2'>, ground, spacing, shallows as unknown as Node<'float'>)
     const displacement = surface.sampleDisplacement(plane as unknown as Node<'vec2'>, spacing, ground.depthWeights).mul(amplitude.mul(ground.calm)).add(surf.displacement)
     // On the water's own level: sea level with the Earth's curvature, or what the terrain draws (a lake, a geoid).
     const moved = plane.add(displacement.xy)
@@ -642,7 +688,7 @@ export class WaveMesh {
     // The seafloor's depth, and how much it is known: the shore's slope fades out with the outer ring's waves, where the
     // terrain's sea (which knows no shore) takes over; the terrain's own depth, which that sea shows too, stays.
     const depthMeters = varying(ground.seafloor.depthMeters, 'waveDepth') as unknown as Node<'float'>
-    const seafloorWeight = varying(max(ground.seafloor.elevationWeight, ground.seafloor.shoreWeight.mul(amplitude)), 'waveSeafloorWeight') as unknown as Node<'float'>
+    const seafloorWeight = varying(max(ground.seafloor.elevationWeight, ground.seafloor.shoreWeight.mul(shallows)), 'waveSeafloorWeight') as unknown as Node<'float'>
     const waveHeightMeters = varying(displacement.z, 'waveHeight') as unknown as Node<'float'>
     const waterLevel = varying(ground.surfaceMeters, 'waveLevel') as unknown as Node<'float'>
     // The surf: its height, wavenumber, lean and breaking vary slowly, from the vertices; its phase and way to the shore
@@ -688,6 +734,15 @@ export class WaveMesh {
     this.mesh.geometry.dispose()
     this.material.dispose()
   }
+}
+
+/**
+ * How much of the shallows only the mesh knows shows with the camera this high over the sea, metres: all of them up to
+ * `WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS`, none from `WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS`, smoothly between.
+ */
+export function shallowsWeightAt(heightMeters: number): number {
+  const t = Math.min(Math.max((heightMeters - WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS) / (WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS - WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS), 0), 1)
+  return 1 - t * t * (3 - 2 * t)
 }
 
 /**
