@@ -115,6 +115,52 @@ describe('stacked cloud layers', () => {
     expect(atmosphere.overcastTopMeters).toBe(6000)
   })
 
+  it('between two decks, only the upper one greys the sky', () => {
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const earth = { requestFrame: () => {}, atmosphere }
+    const camera = groundCamera()
+    camera.position.set(6_378_137 + 5000, 0, 0)
+    const low = new Clouds({ coverage: 0.8, altitudeMeters: 1000, thicknessMeters: 300, cloudType: 'stratus' })
+    const high = new Clouds({ name: 'cirrus', coverage: 1, altitudeMeters: 9000, thicknessMeters: 0, cloudType: 'cirrus' })
+    const first = install(low, atmosphere, { earth, camera })
+    const second = install(high, atmosphere, { earth, camera })
+    first.update()
+    second.update()
+    expect(atmosphere.sunOcclusion).toBeCloseTo(cloudSunOcclusion(1, CIRRUS_OPTICAL_DEPTH_SHARE), 3)
+    expect(atmosphere.overcastTopMeters).toBe(9000)
+    // Disposed in install order, the second puts back the values from before.
+    first.dispose()
+    second.update()
+    second.dispose()
+    expect(atmosphere.sunOcclusion).toBe(0)
+    expect(atmosphere.overcastTopMeters).toBe(6000)
+  })
+
+  it('leave no trace when a second layer without its own name fails to install', () => {
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const earth = { requestFrame: () => {}, atmosphere }
+    const registrations: Registrations = { passes: new Map(), skyLayers: [] }
+    const first = new Clouds()
+    install(first, atmosphere, { earth, registrations })
+    const passes = registrations.passes
+    const failing = new Clouds()
+    const strictRegistrations = { ...registrations, passes: new Map(passes) }
+    expect(() =>
+      install(failing, atmosphere, {
+        earth,
+        registrations: Object.assign(strictRegistrations, {
+          passes: Object.assign(strictRegistrations.passes, {
+            set: () => {
+              throw new Error('Render pass "clouds" is already registered.')
+            },
+          }),
+        }),
+      }),
+    ).toThrow(/already registered/)
+    expect(() => first.setSettings({ coverage: 0.3 })).not.toThrow()
+    expect(registrations.skyLayers).toEqual(['clouds'])
+  })
+
   it('draw the layer farthest from the camera first, and reflect the lowest in front', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 8000, sunDirectionECEF: new Vector3(1, 0, 0) }
     const earth = { requestFrame: () => {}, atmosphere }

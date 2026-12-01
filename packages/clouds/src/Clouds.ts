@@ -577,7 +577,7 @@ export class Clouds implements EarthPlugin {
     const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
     const sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), typeDensityScale(densityScale, cloudType)) * this.morphVisibility * nearness
     const before = atmosphere.sunOcclusion
-    joinOvercast(atmosphere, this, sunOcclusion, topMeters)
+    joinOvercast(atmosphere, this, sunOcclusion, topMeters, metersAboveTop + topMeters)
     // Set before this frame's render, but a change (a jump, the map loading) asks for one more to settle on it.
     if (Math.abs(atmosphere.sunOcclusion - before) > 1e-3) this.earth?.requestFrame()
   }
@@ -600,13 +600,16 @@ export class Clouds implements EarthPlugin {
     const distance = (layer: Clouds): number => Math.abs(cameraHeight - layer.layerMiddleMeters())
     const mine = distance(this)
     let nearer = 0
+    let undecided = false
     for (const layer of layersOf(earth)) {
       if (layer === this) continue
       const theirs = distance(layer)
       if (theirs < mine || (theirs === mine && layer.name < this.name)) nearer++
+      if (Math.abs(theirs - mine) < LAYER_ORDER_MARGIN_METERS && theirs !== mine) undecided = true
     }
     const order = CLOUD_PASS_ORDER - nearer
-    if (order === this.passOrder) return
+    // Near the middle between two layers the order holds, so a camera hovering there does not rebuild the pipeline each frame.
+    if (order === this.passOrder || undecided) return
     this.passOrder = order
     this.removePass()
     this.registerPass(context)
@@ -675,10 +678,11 @@ export class Clouds implements EarthPlugin {
     this.earth = earth
     this.context = context
     if (this.coverageMapValue !== null && this.mapWeight.value === 0 && !this.coverageMapFailed) this.loadCoverageMap(this.coverageMapValue, context)
-    layersOf(earth).add(this)
     this.passOrder = CLOUD_PASS_ORDER
+    // Throws on a name already taken (a second layer without its own `name`): before joining the earth's layers.
     this.registerPass(context)
-    if (CLOUD_QUALITY_LEVELS[this.qualityValue].volumetricSteps > 0 && !this.volumeNoiseReady) {
+    layersOf(earth).add(this)
+    if (CLOUD_QUALITY_LEVELS[this.qualityValue].volumetricSteps > 0 && !this.volumeNoiseReady && this.stateValue.cloudType !== 'cirrus') {
       // Until the noise is ready (under a second), the clouds are drawn as at the high quality.
       context.trackLoading(
         generateCloudNoise().then(() => {
@@ -1537,7 +1541,9 @@ export class Clouds implements EarthPlugin {
   ): { value: Node<'float'>; threshold: Node<'float'>; shown: Node<'float'> } {
     // Cirrus' noise squeezed north to south (along the polar axis), so its streaks run east to west away from the poles.
     const streaked = vec3(drifted.x, drifted.y, drifted.z.mul(this.streaks.mul(CIRRUS_STRETCH - 1).add(1)))
-    const cloud = this.fractalNoise(streaked.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, footprintKilometers, octaves, 100, 1, CLOUD_PERSISTENCE, CLOUD_QUALITY_LEVELS[this.qualityValue].cloudOctaves)
+    // Octaves are culled at their narrowest, north to south, so the squeeze does not alias.
+    const streakedFootprint = footprintKilometers.mul(this.streaks.mul(CIRRUS_STRETCH - 1).add(1))
+    const cloud = this.fractalNoise(streaked.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, streakedFootprint, octaves, 100, 1, CLOUD_PERSISTENCE, CLOUD_QUALITY_LEVELS[this.qualityValue].cloudOctaves)
     const threshold = float(0.5).add(float(0.5).sub(localCoverage).mul(2 * COVERAGE_NOISE_SPREAD)).toConst() as unknown as Node<'float'>
     return { value: cloud.value, threshold, shown: cloud.shown }
   }
@@ -1644,6 +1650,8 @@ function setInverseRadii(target: Vector3, altitudeKilometers: number, power: num
 
 /** Heights above the clouds' top over which the overcast they set fades out, metres: gone by a low orbit's view. */
 const OVERCAST_FADE_START_METERS = 20_000
+/** How far past the middle between two cloud layers the camera goes before their draw order flips. */
+const LAYER_ORDER_MARGIN_METERS = 50
 const OVERCAST_FADE_END_METERS = 200_000
 
 
@@ -1930,20 +1938,27 @@ function orderSkyLayers(earth: Earth): void {
 const skyLayerOrderByEarth = new WeakMap<Earth, string[]>()
 
 /** The cloud layers setting each atmosphere's overcast, with what each asks for and the atmosphere's values before. */
-const overcastByAtmosphere = new WeakMap<Atmosphere, { before: { sunOcclusion: number; overcastTopMeters: number }; layers: Map<Clouds, { sunOcclusion: number; topMeters: number }> }>()
+interface OvercastEntry {
+  before: { sunOcclusion: number; overcastTopMeters: number }
+  layers: Map<Clouds, { sunOcclusion: number; topMeters: number }>
+  /** The camera's height when a layer last joined, metres above the ellipsoid. */
+  cameraHeightMeters: number
+}
+const overcastByAtmosphere = new WeakMap<Atmosphere, OvercastEntry>()
 
 /**
  * Sets an atmosphere's overcast from every cloud layer over it: the light they let through together (each layer's share
  * multiplied), up to the highest top of those that shade the camera.
  */
-function joinOvercast(atmosphere: Atmosphere, layer: Clouds, sunOcclusion: number, topMeters: number): void {
+function joinOvercast(atmosphere: Atmosphere, layer: Clouds, sunOcclusion: number, topMeters: number, cameraHeightMeters: number): void {
   let entry = overcastByAtmosphere.get(atmosphere)
   if (entry === undefined) {
-    entry = { before: { sunOcclusion: atmosphere.sunOcclusion, overcastTopMeters: atmosphere.overcastTopMeters }, layers: new Map() }
+    entry = { before: { sunOcclusion: atmosphere.sunOcclusion, overcastTopMeters: atmosphere.overcastTopMeters }, layers: new Map(), cameraHeightMeters }
     overcastByAtmosphere.set(atmosphere, entry)
   }
+  entry.cameraHeightMeters = cameraHeightMeters
   entry.layers.set(layer, { sunOcclusion, topMeters })
-  applyOvercast(atmosphere, entry.layers)
+  applyOvercast(atmosphere, entry)
 }
 
 /** Takes a layer out of an atmosphere's overcast; the last one out puts back the values from before. */
@@ -1951,7 +1966,7 @@ function leaveOvercast(atmosphere: Atmosphere, layer: Clouds): void {
   const entry = overcastByAtmosphere.get(atmosphere)
   if (entry === undefined || !entry.layers.delete(layer)) return
   if (entry.layers.size > 0) {
-    applyOvercast(atmosphere, entry.layers)
+    applyOvercast(atmosphere, entry)
     return
   }
   atmosphere.sunOcclusion = entry.before.sunOcclusion
@@ -1959,11 +1974,18 @@ function leaveOvercast(atmosphere: Atmosphere, layer: Clouds): void {
   overcastByAtmosphere.delete(atmosphere)
 }
 
-function applyOvercast(atmosphere: Atmosphere, layers: Map<Clouds, { sunOcclusion: number; topMeters: number }>): void {
+/**
+ * Under at least one layer's top, only the layers over the camera shade its sky (one between two decks sees the upper
+ * one's grey, not the lower one's); above them all, every layer does, fading out towards space.
+ */
+function applyOvercast(atmosphere: Atmosphere, { layers, cameraHeightMeters }: OvercastEntry): void {
+  let under = false
+  for (const { topMeters } of layers.values()) if (topMeters > cameraHeightMeters) under = true
   let through = 1
   let topMeters = -Infinity
   let anyTop = -Infinity
   for (const { sunOcclusion, topMeters: top } of layers.values()) {
+    if (under && top <= cameraHeightMeters) continue
     through *= 1 - sunOcclusion
     anyTop = Math.max(anyTop, top)
     if (sunOcclusion > 1e-4) topMeters = Math.max(topMeters, top)
