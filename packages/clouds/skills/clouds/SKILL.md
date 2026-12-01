@@ -105,7 +105,10 @@ export function Weather() {
   into one another), or one of `CLOUD_TYPES`: `'stratus'` (a flat, smooth sheet a fifth of `thicknessMeters` thick),
   `'stratocumulus'` (lumpy sheets about two fifths of it) or `'cumulus'` (heaped clouds up to the full thickness). It
   shapes the clouds seen at a slant and the volume at `'ultra'`; the coverage, shadows and the `'low'` sheet are the
-  same for every type. For a low grey overcast, `cloudType: 'stratus'` with a high `coverage`.
+  same for every type. For a low grey overcast, `cloudType: 'stratus'` with a high `coverage`. `'cirrus'` is the
+  odd one: thin ice streaks drawn out east to west, a flat sheet with a small share of the others' optical depth
+  (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light), never volumetric. Use it for
+  a second, high layer (`altitudeMeters` 8000 to 12 000, `thicknessMeters={0}`); `'varied'` never forms it.
 - `shadows`: whether the clouds shade the ground from the sun (see below). Default true.
 
 Changing the settings updates uniforms only. Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
@@ -193,6 +196,35 @@ the sky is clear; from space it fades out. Uninstalling puts both back as they w
 the clouds are installed: they are set again every frame. To set them yourself (or from `@earthkit/weather`), pass
 `overcast={false}`, which puts back the values from before.
 
+### Two layers, stacked
+
+Real skies often hold two decks at once: low cumulus under a high sheet. Install a second `Clouds` with its own `name`
+and a different `altitudeMeters`:
+
+```tsx
+import { Clouds } from '@earthkit/clouds/react'
+
+export function TwoDecks() {
+  return (
+    <>
+      <Clouds cloudType="cumulus" coverage={0.4} altitudeMeters={1200} thicknessMeters={1500} />
+      <Clouds name="high" cloudType="stratocumulus" coverage={0.6} altitudeMeters={5500} thicknessMeters={1200} />
+    </>
+  )
+}
+```
+
+The layers sort themselves each frame by distance from the camera's height, so the one nearer the camera is drawn
+over the other: from the ground the low layer hides the high one, from a plane between them each is seen on its own
+side, from space the high one covers the low one. The draw order changes only when the camera crosses a layer's middle
+(the render pipeline is rebuilt then, once). They share the overcast: the atmosphere's `sunOcclusion` is the light both
+let through (`1 - (1 - a) * (1 - b)`), `overcastTopMeters` the higher top, and the last layer uninstalled puts back the
+values from before. Sea reflections show the lowest layer in front.
+
+For fair weather with high cirrus, add `<Clouds name="cirrus" cloudType="cirrus" coverage={0.6} altitudeMeters={9000}
+thicknessMeters={0} />` over a cumulus layer; give it its own `seed` and a stronger `windMetersPerSecond` (jet-stream
+winds) so it drifts apart from the clouds below.
+
 ### Quality on phones, and volumetric clouds
 
 `quality` is read once: `'high'` (more octaves of noise, clouds down to about 600 m, up to 12 steps through the
@@ -259,7 +291,8 @@ the weather stays procedural.
 ### MEDIUM: Two cloud plugins
 
 The name (`'clouds'`) is unique on an earth: a second `Clouds` throws. Give each its own `name` (and a different
-`altitudeMeters`) to layer two.
+`altitudeMeters`) to layer two (see "Two layers, stacked"). Two layers overlapping in height are each drawn whole, one
+over the other, not mixed in one volume.
 
 ## Completion
 

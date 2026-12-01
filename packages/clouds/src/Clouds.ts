@@ -76,8 +76,10 @@ export interface CloudSettings {
   /**
    * The kind of cloud the layer forms (`CLOUD_TYPES`): `'stratus'` (a low, flat, smooth sheet a fifth of `thicknessMeters`
    * thick), `'stratocumulus'` (lumpy sheets about two fifths of it), `'cumulus'` (heaped clouds rising up to the full
-   * thickness), or `'varied'`: each over regions about half `weatherSizeMeters` across, blending into one another. Seen at
-   * a slant and at the `'ultra'` quality. Default: `'varied'`.
+   * thickness), or `'varied'`: each of those three over regions about half `weatherSizeMeters` across, blending into one
+   * another. Seen at a slant and at the `'ultra'` quality. `'cirrus'` draws thin ice streaks drawn out east to west, a
+   * flat sheet that lets most light through (`CIRRUS_OPTICAL_DEPTH_SHARE`), never volumetric: for a high layer
+   * (`altitudeMeters` 8000 to 12 000) over another. Default: `'varied'`.
    */
   cloudType?: CloudType | 'varied'
 
@@ -107,10 +109,16 @@ export interface CloudOptions extends CloudSettings {
   quality?: CloudQuality | 'auto'
 }
 
-/** The kinds of cloud the layer forms, from the flattest to the most heaped. */
-export const CLOUD_TYPES = ['stratus', 'stratocumulus', 'cumulus'] as const
-/** A kind of cloud: `'stratus'`, `'stratocumulus'` or `'cumulus'`. */
+/** The kinds of cloud the layer forms: thin high ice streaks, then from the flattest to the most heaped. */
+export const CLOUD_TYPES = ['cirrus', 'stratus', 'stratocumulus', 'cumulus'] as const
+/** A kind of cloud: `'cirrus'`, `'stratus'`, `'stratocumulus'` or `'cumulus'`. */
 export type CloudType = (typeof CLOUD_TYPES)[number]
+/** How heaped each type's clouds are, 0 (a flat sheet) to 1 (towering): the share of the thickness they rise to follows. */
+const CLOUD_TYPE_HEAPING: Record<CloudType, number> = { cirrus: 0, stratus: 0, stratocumulus: 0.5, cumulus: 1 }
+/** Cirrus' optical depth against the other types' at the same `densityScale`: thin ice that lets most light through. */
+export const CIRRUS_OPTICAL_DEPTH_SHARE = 0.06
+/** How much narrower cirrus' noise is north to south than east to west: streaks along the high winds. */
+const CIRRUS_STRETCH = 5
 
 /** What the clouds cost: `'ultra'` for volumetric clouds near the camera (opt-in), `'high'` on desktops, `'low'` on phones. */
 export type CloudQuality = 'ultra' | 'high' | 'low'
@@ -181,6 +189,11 @@ export const CLOUD_MAXIMUM_OPTICAL_DEPTH = 32
 export function cloudSunOcclusion(coverage: number, densityScale: number): number {
   const opacity = 1 - Math.exp(-0.5 * CLOUD_MAXIMUM_OPTICAL_DEPTH * Math.max(densityScale, 0))
   return Math.min(Math.max(coverage, 0), 1) * opacity
+}
+
+/** `densityScale` as the optical depth it gives `cloudType`'s clouds: cirrus' a share of the others'. */
+function typeDensityScale(densityScale: number, cloudType: CloudType | 'varied'): number {
+  return cloudType === 'cirrus' ? densityScale * CIRRUS_OPTICAL_DEPTH_SHARE : densityScale
 }
 
 /** The single-scattering albedo of cloud droplets in visible light: almost no absorption. */
@@ -374,6 +387,11 @@ export class Clouds implements EarthPlugin {
   protected coverageMapFailed = false
   /** Removes the sun shadow registered while `shadows` is on and the clouds are installed. */
   protected removeShadow: (() => void) | null = null
+  /** The render pass's registration and its order among the earth's cloud layers (`followLayerOrder`). */
+  protected removePass: (() => void) | null = null
+  protected passOrder = CLOUD_PASS_ORDER
+  /** The sky layer's registration (`orderSkyLayers`). */
+  protected removeSkyLayer: (() => void) | null = null
   /** The wind's angle when the map loaded: the map drifts by the angle since. */
   protected mapLoadAngleRadians = 0
   protected readonly mapWindCosine = uniform(1)
@@ -404,6 +422,8 @@ export class Clouds implements EarthPlugin {
   /** The clouds' heaping, 0 (stratus) to 1 (cumulus), when one type is set, and whether it varies over the globe instead (1). */
   protected readonly fixedHeaping = uniform(1)
   protected readonly heapingVaries = uniform(1)
+  /** 1 for cirrus' streaks, 0 for the other types. */
+  protected readonly streaks = uniform(0)
   protected readonly seedOffset = uniform(new Vector3())
   /** The wind's drift, as the cosine and sine of a turn about the polar axis. */
   protected readonly windCosine = uniform(1)
@@ -424,9 +444,8 @@ export class Clouds implements EarthPlugin {
   protected settleFrames = 0
   /** The camera's position in the frame being drawn, ECEF metres: the clouds over it set the atmosphere's overcast. */
   protected readonly cameraPositionMeters = new Vector3()
-  /** The atmosphere whose `sunOcclusion` and `overcastTopMeters` the clouds set while installed, and its values before. */
+  /** The atmosphere whose `sunOcclusion` and `overcastTopMeters` the clouds set while installed, with the earth's other layers. */
   protected overcastAtmosphere: Atmosphere | null = null
-  protected overcastBefore = { sunOcclusion: 0, overcastTopMeters: ATMOSPHERE_OVERCAST_TOP_METERS }
   /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
   protected drawingSettleFrame = false
 
@@ -472,26 +491,31 @@ export class Clouds implements EarthPlugin {
     this.thicknessKilometers.value = thicknessKilometers
     this.coverage.value = state.coverage
     this.weatherCoverage.value = weatherCoverageMean(state.coverage)
-    this.maximumOpticalDepth.value = CLOUD_MAXIMUM_OPTICAL_DEPTH * state.densityScale
+    this.maximumOpticalDepth.value = CLOUD_MAXIMUM_OPTICAL_DEPTH * typeDensityScale(state.densityScale, state.cloudType)
     this.volumeExtinction.value = this.maximumOpticalDepth.value / Math.max(thicknessKilometers, VOLUME_SMALLEST_THICKNESS_KILOMETERS)
-    this.powderMean.value = cloudPowderMean(state.densityScale)
+    this.powderMean.value = cloudPowderMean(typeDensityScale(state.densityScale, state.cloudType))
     this.followVolumeRange()
     this.settleFrames = SETTLE_FRAMES
     this.weatherSizeKilometers.value = state.weatherSizeMeters / 1000
     this.cloudSizeKilometers.value = state.cloudSizeMeters / 1000
     this.heapingVaries.value = state.cloudType === 'varied' ? 1 : 0
-    this.fixedHeaping.value = state.cloudType === 'varied' ? 1 : CLOUD_TYPES.indexOf(state.cloudType) / (CLOUD_TYPES.length - 1)
+    this.fixedHeaping.value = state.cloudType === 'varied' ? 1 : CLOUD_TYPE_HEAPING[state.cloudType]
+    this.streaks.value = state.cloudType === 'cirrus' ? 1 : 0
     // Far apart in the noise for neighbouring seeds; small enough to keep float32 precision.
     const seed = state.seed
     this.seedOffset.value.set(fractional(seed * 0.618034) * 97, fractional(seed * 0.414214) * 89, fractional(seed * 0.732051) * 83)
     if (this.context !== null) this.followShadowSetting(this.context)
+    if (this.earth !== null) orderSkyLayers(this.earth)
     this.earth?.requestFrame()
   }
 
-  /** Turns the volume on once its noise is ready, at the `'ultra'` quality, unless the layer is a flat sheet. */
+  /** Turns the volume on once its noise is ready, at the `'ultra'` quality, unless the layer is a flat sheet or cirrus. */
   protected followVolumeRange(): void {
     const volumetric =
-      CLOUD_QUALITY_LEVELS[this.qualityValue].volumetricSteps > 0 && this.volumeNoiseReady && this.stateValue.thicknessMeters / 1000 >= VOLUME_SMALLEST_THICKNESS_KILOMETERS
+      CLOUD_QUALITY_LEVELS[this.qualityValue].volumetricSteps > 0 &&
+      this.volumeNoiseReady &&
+      this.stateValue.cloudType !== 'cirrus' &&
+      this.stateValue.thicknessMeters / 1000 >= VOLUME_SMALLEST_THICKNESS_KILOMETERS
     this.volumeRangeKilometers.value = volumetric ? CLOUD_VOLUME_RANGE_METERS / 1000 : 0
   }
 
@@ -540,26 +564,77 @@ export class Clouds implements EarthPlugin {
    */
   protected followOvercast(atmosphere: Atmosphere | null): void {
     if (this.overcastAtmosphere !== atmosphere) {
-      if (this.overcastAtmosphere !== null) {
-        this.overcastAtmosphere.sunOcclusion = this.overcastBefore.sunOcclusion
-        this.overcastAtmosphere.overcastTopMeters = this.overcastBefore.overcastTopMeters
-      }
-      if (atmosphere !== null) this.overcastBefore = { sunOcclusion: atmosphere.sunOcclusion, overcastTopMeters: atmosphere.overcastTopMeters }
+      if (this.overcastAtmosphere !== null) leaveOvercast(this.overcastAtmosphere, this)
       this.overcastAtmosphere = atmosphere
     }
     if (atmosphere === null) return
     const { coverage, densityScale, altitudeMeters, thicknessMeters, cloudType } = this.stateValue
     // A set type's clouds stop at its top; varied ones may reach the layer's.
-    const topMeters = altitudeMeters + thicknessMeters * (cloudType === 'varied' ? 1 : heapedTopShare(CLOUD_TYPES.indexOf(cloudType) / (CLOUD_TYPES.length - 1)))
-    atmosphere.overcastTopMeters = topMeters
+    const topMeters = altitudeMeters + thicknessMeters * (cloudType === 'varied' ? 1 : heapedTopShare(CLOUD_TYPE_HEAPING[cloudType]))
     // The cover over the camera says little of the ground seen from space: it fades out on the way there.
     const position = this.cameraPositionMeters
     const metersAboveTop = position.lengthSq() === 0 ? 0 : heightAboveEllipsoid(position) - topMeters
     const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
-    const sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), densityScale) * this.morphVisibility * nearness
+    const sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), typeDensityScale(densityScale, cloudType)) * this.morphVisibility * nearness
+    const before = atmosphere.sunOcclusion
+    joinOvercast(atmosphere, this, sunOcclusion, topMeters)
     // Set before this frame's render, but a change (a jump, the map loading) asks for one more to settle on it.
-    if (Math.abs(sunOcclusion - atmosphere.sunOcclusion) > 1e-3) this.earth?.requestFrame()
-    atmosphere.sunOcclusion = sunOcclusion
+    if (Math.abs(atmosphere.sunOcclusion - before) > 1e-3) this.earth?.requestFrame()
+  }
+
+  /** Registers the render pass at `passOrder`. */
+  protected registerPass(context: PluginContext): void {
+    this.removePass = context.registerRenderPass({ name: this.name, stage: 'radiance', order: this.passOrder, build: inputs => this.build(inputs) })
+  }
+
+  /**
+   * With several cloud layers on the earth (each a `Clouds` with its own `name` and altitude), draws the farthest from the
+   * camera's height first, so that the nearer ones cover it: from below, the high layer behind the low one; from above,
+   * the other way. The order changes only when the camera passes the middle between two layers, and then rebuilds the
+   * render pipeline once. With one layer, it never changes.
+   */
+  protected followLayerOrder(context: PluginContext): void {
+    const earth = this.earth
+    if (earth === null || this.removePass === null) return
+    const cameraHeight = heightAboveEllipsoid(this.cameraPositionMeters)
+    const distance = (layer: Clouds): number => Math.abs(cameraHeight - layer.layerMiddleMeters())
+    const mine = distance(this)
+    let nearer = 0
+    for (const layer of layersOf(earth)) {
+      if (layer === this) continue
+      const theirs = distance(layer)
+      if (theirs < mine || (theirs === mine && layer.name < this.name)) nearer++
+    }
+    const order = CLOUD_PASS_ORDER - nearer
+    if (order === this.passOrder) return
+    this.passOrder = order
+    this.removePass()
+    this.registerPass(context)
+  }
+
+  /** Whether the clouds are installed on an earth. */
+  get isInstalled(): boolean {
+    return this.context !== null
+  }
+
+  /** The middle of the layer's height, metres above the ellipsoid. */
+  layerMiddleMeters(): number {
+    return this.stateValue.altitudeMeters + this.stateValue.thicknessMeters / 2
+  }
+
+  /** Whether the sky layer (reflections) is registered. */
+  get hasSkyLayer(): boolean {
+    return this.removeSkyLayer !== null
+  }
+
+  /** Registers the sky layer (reflections), or takes it out, for `orderSkyLayers`. */
+  setSkyLayerRegistered(registered: boolean): void {
+    if (!registered) {
+      this.removeSkyLayer?.()
+      this.removeSkyLayer = null
+    } else if (this.removeSkyLayer === null && this.context !== null) {
+      this.removeSkyLayer = this.context.registerSkyLayer({ name: this.name, radiance: inputs => this.reflectionRadiance(inputs) })
+    }
   }
 
   /** The share of the sky the clouds cover over the camera, 0 to 1. */
@@ -600,7 +675,9 @@ export class Clouds implements EarthPlugin {
     this.earth = earth
     this.context = context
     if (this.coverageMapValue !== null && this.mapWeight.value === 0 && !this.coverageMapFailed) this.loadCoverageMap(this.coverageMapValue, context)
-    context.registerRenderPass({ name: this.name, stage: 'radiance', order: -100, build: inputs => this.build(inputs) })
+    layersOf(earth).add(this)
+    this.passOrder = CLOUD_PASS_ORDER
+    this.registerPass(context)
     if (CLOUD_QUALITY_LEVELS[this.qualityValue].volumetricSteps > 0 && !this.volumeNoiseReady) {
       // Until the noise is ready (under a second), the clouds are drawn as at the high quality.
       context.trackLoading(
@@ -613,7 +690,7 @@ export class Clouds implements EarthPlugin {
         }),
       )
     }
-    context.registerSkyLayer({ name: this.name, radiance: inputs => this.reflectionRadiance(inputs) })
+    orderSkyLayers(earth)
     this.followShadowSetting(context)
     context.onUpdate(({ deltaSeconds, morph, camera }) => {
       const { windMetersPerSecond, cloudSizeMeters } = this.stateValue
@@ -635,6 +712,7 @@ export class Clouds implements EarthPlugin {
       camera.updateMatrixWorld()
       this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
       this.followOvercast(this.stateValue.overcast ? atmosphere : null)
+      this.followLayerOrder(context)
       const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
       // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles
       // loading later, as the camera moves, are counted: they may never stop while it does.)
@@ -647,6 +725,10 @@ export class Clouds implements EarthPlugin {
     })
     context.onDispose(() => {
       this.followOvercast(null)
+      layersOf(earth).delete(this)
+      // The context removes this layer's own registrations; the others' sky layers keep their order.
+      this.removePass = null
+      this.removeSkyLayer = null
       this.askedForFrame = false
       if (this.earth === earth) this.earth = null
       if (this.context === context) {
@@ -1453,7 +1535,9 @@ export class Clouds implements EarthPlugin {
     footprintKilometers: Node<'float'>,
     octaves: number,
   ): { value: Node<'float'>; threshold: Node<'float'>; shown: Node<'float'> } {
-    const cloud = this.fractalNoise(drifted.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, footprintKilometers, octaves, 100, 1, CLOUD_PERSISTENCE, CLOUD_QUALITY_LEVELS[this.qualityValue].cloudOctaves)
+    // Cirrus' noise squeezed north to south (along the polar axis), so its streaks run east to west away from the poles.
+    const streaked = vec3(drifted.x, drifted.y, drifted.z.mul(this.streaks.mul(CIRRUS_STRETCH - 1).add(1)))
+    const cloud = this.fractalNoise(streaked.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, footprintKilometers, octaves, 100, 1, CLOUD_PERSISTENCE, CLOUD_QUALITY_LEVELS[this.qualityValue].cloudOctaves)
     const threshold = float(0.5).add(float(0.5).sub(localCoverage).mul(2 * COVERAGE_NOISE_SPREAD)).toConst() as unknown as Node<'float'>
     return { value: cloud.value, threshold, shown: cloud.shown }
   }
@@ -1562,8 +1646,6 @@ function setInverseRadii(target: Vector3, altitudeKilometers: number, power: num
 const OVERCAST_FADE_START_METERS = 20_000
 const OVERCAST_FADE_END_METERS = 200_000
 
-/** `Atmosphere.overcastTopMeters`' default, put back when the clouds stop setting it. */
-const ATMOSPHERE_OVERCAST_TOP_METERS = 8000
 
 /**
  * Frames drawn after the view, the settings or the scene change, for the clouds rebuilt from the frames before to
@@ -1814,4 +1896,78 @@ function heightAboveEllipsoid(position: Vector3): number {
   const a = WGS84_EQUATORIAL_RADIUS_METERS
   const b = WGS84_POLAR_RADIUS_METERS
   return radius - 1 / Math.sqrt((x * x + y * y) / (a * a) + (z * z) / (b * b))
+}
+
+/** The render pass's order among the radiance passes, for the cloud layer nearest the camera's height (the others run before). */
+const CLOUD_PASS_ORDER = -100
+
+/** The cloud layers installed on each earth. */
+const layersByEarth = new WeakMap<Earth, Set<Clouds>>()
+
+function layersOf(earth: Earth): Set<Clouds> {
+  let layers = layersByEarth.get(earth)
+  if (layers === undefined) layersByEarth.set(earth, (layers = new Set()))
+  return layers
+}
+
+/**
+ * Registers the earth's cloud layers' sky layers lowest first: a reflecting sea sees them from below, so the low layer
+ * is in front (`SkyLayerRegistry` composes the first in front). Re-registers only when the order changed.
+ */
+function orderSkyLayers(earth: Earth): void {
+  const layers = [...layersOf(earth)].filter(layer => layer.isInstalled).sort((a, b) => a.state.altitudeMeters - b.state.altitudeMeters || (a.name < b.name ? -1 : 1))
+  const wanted = layers.map(layer => layer.name)
+  const registered = skyLayerOrderByEarth.get(earth) ?? []
+  // The layers registered in that order, without the ones uninstalled since (their context removed theirs).
+  const current = registered.filter(name => wanted.includes(name))
+  if (layers.every(layer => layer.hasSkyLayer) && current.length === wanted.length && current.every((name, index) => name === wanted[index])) return
+  for (const layer of layers) layer.setSkyLayerRegistered(false)
+  for (const layer of layers) layer.setSkyLayerRegistered(true)
+  skyLayerOrderByEarth.set(earth, wanted)
+}
+
+/** The names of each earth's cloud layers in the order their sky layers were registered. */
+const skyLayerOrderByEarth = new WeakMap<Earth, string[]>()
+
+/** The cloud layers setting each atmosphere's overcast, with what each asks for and the atmosphere's values before. */
+const overcastByAtmosphere = new WeakMap<Atmosphere, { before: { sunOcclusion: number; overcastTopMeters: number }; layers: Map<Clouds, { sunOcclusion: number; topMeters: number }> }>()
+
+/**
+ * Sets an atmosphere's overcast from every cloud layer over it: the light they let through together (each layer's share
+ * multiplied), up to the highest top of those that shade the camera.
+ */
+function joinOvercast(atmosphere: Atmosphere, layer: Clouds, sunOcclusion: number, topMeters: number): void {
+  let entry = overcastByAtmosphere.get(atmosphere)
+  if (entry === undefined) {
+    entry = { before: { sunOcclusion: atmosphere.sunOcclusion, overcastTopMeters: atmosphere.overcastTopMeters }, layers: new Map() }
+    overcastByAtmosphere.set(atmosphere, entry)
+  }
+  entry.layers.set(layer, { sunOcclusion, topMeters })
+  applyOvercast(atmosphere, entry.layers)
+}
+
+/** Takes a layer out of an atmosphere's overcast; the last one out puts back the values from before. */
+function leaveOvercast(atmosphere: Atmosphere, layer: Clouds): void {
+  const entry = overcastByAtmosphere.get(atmosphere)
+  if (entry === undefined || !entry.layers.delete(layer)) return
+  if (entry.layers.size > 0) {
+    applyOvercast(atmosphere, entry.layers)
+    return
+  }
+  atmosphere.sunOcclusion = entry.before.sunOcclusion
+  atmosphere.overcastTopMeters = entry.before.overcastTopMeters
+  overcastByAtmosphere.delete(atmosphere)
+}
+
+function applyOvercast(atmosphere: Atmosphere, layers: Map<Clouds, { sunOcclusion: number; topMeters: number }>): void {
+  let through = 1
+  let topMeters = -Infinity
+  let anyTop = -Infinity
+  for (const { sunOcclusion, topMeters: top } of layers.values()) {
+    through *= 1 - sunOcclusion
+    anyTop = Math.max(anyTop, top)
+    if (sunOcclusion > 1e-4) topMeters = Math.max(topMeters, top)
+  }
+  atmosphere.sunOcclusion = 1 - through
+  atmosphere.overcastTopMeters = Number.isFinite(topMeters) ? topMeters : anyTop
 }

@@ -93,7 +93,7 @@ describe('settings', () => {
     expect(() => resolveCloudState({ densityScale: -1 })).toThrow(/densityScale must be 0 or more/)
     expect(() => resolveCloudState({ seed: 1.5 })).toThrow(/seed must be an integer from 0/)
     expect(() => resolveCloudState({ seed: MAXIMUM_SEED + 1 })).toThrow(/seed must be an integer from 0/)
-    expect(() => resolveCloudState({ cloudType: 'cirrus' as unknown as 'stratus' })).toThrow(/cloudType must be 'varied' or one of 'stratus', 'stratocumulus', 'cumulus'/)
+    expect(() => resolveCloudState({ cloudType: 'nimbus' as unknown as 'stratus' })).toThrow(/cloudType must be 'varied' or one of 'cirrus', 'stratus', 'stratocumulus', 'cumulus'/)
     expect(resolveCloudState({ cloudType: 'stratus' }).cloudType).toBe('stratus')
     expect(() => resolveCloudState({ shadows: 'yes' as unknown as boolean })).toThrow(/shadows must be true or false/)
     expect(() => resolveCloudState({ thicknessMeters: -1 })).toThrow(/thicknessMeters must be between 0 \(a flat sheet\) and 10000/)

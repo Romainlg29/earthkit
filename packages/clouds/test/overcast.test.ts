@@ -2,7 +2,7 @@ import type { PluginContext } from '@earthkit/globe'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { CloudCoverageMap, cloudSunOcclusion, Clouds, meanClampedCoverage, weatherCoverageMean } from '../src/index.js'
+import { CIRRUS_OPTICAL_DEPTH_SHARE, CloudCoverageMap, cloudSunOcclusion, Clouds, meanClampedCoverage, weatherCoverageMean } from '../src/index.js'
 
 interface FakeAtmosphere {
   sunOcclusion: number
@@ -10,25 +10,44 @@ interface FakeAtmosphere {
   sunDirectionECEF: Vector3
 }
 
-function install(clouds: Clouds, atmosphere: FakeAtmosphere): { update: () => void; dispose: () => void } {
+interface Registrations {
+  passes: Map<string, number>
+  skyLayers: string[]
+}
+
+function install(
+  clouds: Clouds,
+  atmosphere: FakeAtmosphere,
+  { earth = { requestFrame: () => {}, atmosphere }, camera = groundCamera(), registrations = { passes: new Map(), skyLayers: [] } as Registrations } = {},
+): { update: () => void; dispose: () => void } {
   let update = (): void => {}
   let dispose = (): void => {}
-  // On the ground at the equator, under the clouds.
-  const camera = new PerspectiveCamera()
-  camera.position.set(6_378_237, 0, 0)
   const context = {
-    earth: { requestFrame: () => {}, atmosphere },
+    earth,
     apiVersion: 1,
     registerSunShadow: () => () => {},
-    registerSkyLayer: () => () => {},
+    registerSkyLayer: ({ name }: { name: string }) => {
+      registrations.skyLayers.push(name)
+      return () => registrations.skyLayers.splice(registrations.skyLayers.indexOf(name), 1)
+    },
     trackLoading: () => {},
-    registerRenderPass: () => () => {},
+    registerRenderPass: ({ name, order }: { name: string; order: number }) => {
+      registrations.passes.set(name, order)
+      return () => registrations.passes.delete(name)
+    },
     onUpdate: (callback: (frame: { deltaSeconds: number; morph: number; camera: PerspectiveCamera }) => boolean) =>
       void (update = () => void callback({ deltaSeconds: 0, morph: 0, camera })),
     onDispose: (callback: () => void) => void (dispose = callback),
   } as unknown as PluginContext
   clouds.install(context)
   return { update: () => update(), dispose: () => dispose() }
+}
+
+/** On the ground at the equator, under the clouds. */
+function groundCamera(): PerspectiveCamera {
+  const camera = new PerspectiveCamera()
+  camera.position.set(6_378_237, 0, 0)
+  return camera
 }
 
 describe('Clouds overcast', () => {
@@ -59,6 +78,62 @@ describe('Clouds overcast', () => {
     dispose()
     expect(atmosphere.sunOcclusion).toBe(0.4)
     expect(atmosphere.overcastTopMeters).toBe(6000)
+  })
+})
+
+describe('cirrus', () => {
+  it('hides little of the sun, and is never volumetric', () => {
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const cirrus = new Clouds({ cloudType: 'cirrus', coverage: 1, altitudeMeters: 9000, quality: 'ultra' })
+    const { update } = install(cirrus, atmosphere)
+    update()
+    expect(atmosphere.sunOcclusion).toBeCloseTo(cloudSunOcclusion(1, CIRRUS_OPTICAL_DEPTH_SHARE), 3)
+    expect(atmosphere.sunOcclusion).toBeLessThan(0.7)
+    expect(atmosphere.sunOcclusion).toBeGreaterThan(0.3)
+    expect(cirrus.inspect().volume).not.toBe('on')
+  })
+})
+
+describe('stacked cloud layers', () => {
+  it('share the overcast: the light both let through, up to the higher top; the last out puts it back', () => {
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0.1, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const earth = { requestFrame: () => {}, atmosphere }
+    const low = new Clouds({ coverage: 0.5, altitudeMeters: 1000, thicknessMeters: 1000, cloudType: 'cumulus' })
+    const high = new Clouds({ name: 'high', coverage: 0.4, altitudeMeters: 6000, thicknessMeters: 1000, cloudType: 'cumulus' })
+    const first = install(low, atmosphere, { earth })
+    const second = install(high, atmosphere, { earth })
+    first.update()
+    second.update()
+    expect(atmosphere.sunOcclusion).toBeCloseTo(1 - 0.5 * 0.6, 3)
+    expect(atmosphere.overcastTopMeters).toBe(7000)
+    second.dispose()
+    first.update()
+    expect(atmosphere.sunOcclusion).toBeCloseTo(0.5, 3)
+    expect(atmosphere.overcastTopMeters).toBe(2000)
+    first.dispose()
+    expect(atmosphere.sunOcclusion).toBe(0.1)
+    expect(atmosphere.overcastTopMeters).toBe(6000)
+  })
+
+  it('draw the layer farthest from the camera first, and reflect the lowest in front', () => {
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 8000, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const earth = { requestFrame: () => {}, atmosphere }
+    const camera = groundCamera()
+    const registrations: Registrations = { passes: new Map(), skyLayers: [] }
+    const high = new Clouds({ name: 'high', altitudeMeters: 6000, thicknessMeters: 1000 })
+    const low = new Clouds({ altitudeMeters: 1000, thicknessMeters: 1000 })
+    const a = install(high, atmosphere, { earth, camera, registrations })
+    const b = install(low, atmosphere, { earth, camera, registrations })
+    expect(registrations.skyLayers).toEqual(['clouds', 'high'])
+    a.update()
+    b.update()
+    // From the ground, the high layer runs first and the low one covers it.
+    expect(registrations.passes.get('high')!).toBeLessThan(registrations.passes.get('clouds')!)
+    // From above both, the other way.
+    camera.position.set(6_378_137 + 20_000, 0, 0)
+    a.update()
+    b.update()
+    expect(registrations.passes.get('clouds')!).toBeLessThan(registrations.passes.get('high')!)
   })
 })
 
