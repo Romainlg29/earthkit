@@ -202,9 +202,10 @@ change (or tiles load in front of them), the earth draws about 32 more frames fo
 a cloud for a few frames; `'low'` draws every pixel every frame.
 
 `'ultra'` is what `'auto'` picks on desktops: within `CLOUD_VOLUME_RANGE_METERS`
-(50 km) of the camera the clouds are a 3D volume, the layer's own clouds as columns rising from the base, rounded and
-carved into lumps by 3D noise, lit by the sun, the Moon and the sky with light scattered many times (bright tops, grey
-bases, a silver lining against the sun). Once the noise is ready, the camera can fly into them: they no longer fade near the layer. Farther
+(50 km) of the camera the clouds are a 3D volume: the layer's clouds set how much of the sky 3D noise covers and how
+high it rises, so single cumulus heads stand up from a flat base, narrowing towards rounded tops and eroded into wisps,
+lit by the sun, the Moon, the sky and the ground below with light scattered many times (bright sunlit tops, shaded
+creases, grey bases, a silver lining against the sun). Once the noise is ready, the camera can fly into them: they no longer fade near the layer. Farther
 away they cross-fade into the layer drawn as at `'high'`. The 3D noise is generated on the CPU when the plugin installs
 (under a second, in slices; the earth counts as loading meanwhile, and the clouds draw as at `'high'`). It costs
 several times `'high'` wherever clouds are near the camera. So with `'auto'`, the clouds measure the first

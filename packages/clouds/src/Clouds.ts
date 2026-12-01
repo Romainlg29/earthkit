@@ -1052,9 +1052,9 @@ export class Clouds implements EarthPlugin {
   /**
    * The volumetric clouds along a pixel's ray from `enter` to `leave` (kilometres, within the volume's range), at the
    * `'ultra'` quality: steps that lengthen with the distance, each reading the clouds' density in 3D, the layer's own
-   * clouds (the same weather and the same coarse noise, so the volume and the far layer draw the same clouds) as columns
-   * rising from the base, rounded and carved by the 3D noise. Each step is lit by the sun and the Moon through the cloud
-   * above it, with the light scattered many times approximated in octaves, and by the sky; it writes the light gathered,
+   * clouds (the same weather and the same coarse noise, so the volume and the far layer draw the same clouds) setting the
+   * cover and height of single clouds that the 3D noise forms. Each step is lit by the sun and the Moon through the cloud
+   * above it, with the light scattered many times approximated in octaves, by the sky and by the ground; it writes the light gathered,
    * the share let through and its mean distance to `volume`.
    */
   protected marchVolume(
@@ -1119,13 +1119,14 @@ export class Clouds implements EarthPlugin {
       // The light's direction in the drifted noise, and how fast a path towards it climbs through the layer, per kilometre.
       const sunDrifted = this.driftedPoint(sunDirection).toConst()
       const sunRise = dot(up, sunDirection).div(this.thicknessKilometers).toConst()
-      // The lumps' density at a point of the noise, at a height in the layer under a column: a flat base and a rounded top,
-      // the shape noise showing through as much of the cloud as that profile covers (lumps everywhere inside, only the
-      // noise's peaks towards its edges).
-      const lumpsAt = (noisePoint: Node<'vec3'>, height: Node<'float'>, column: Node<'float'>): Node<'float'> => {
-        const profile = saturate(height.div(VOLUME_BASE_SOFTNESS)).mul(saturate(column.sub(height).div(column.mul(VOLUME_TOP_SOFTNESS).add(0.02))))
+      // The clouds' density at a point of the noise, at a height in the layer, before erosion (Schneider 2015, 2017): the
+      // layer's own clouds set how much of the sky the 3D shape noise covers here and how high it may rise, and single
+      // cumulus heads come out of the noise where it beats that coverage. Under a height profile that is flat at the base
+      // and narrows towards the top, only the noise's strongest lumps reach up: towers with rounded heads, not domes.
+      const cloudAt = (noisePoint: Node<'vec3'>, height: Node<'float'>, envelope: CloudEnvelope): Node<'float'> => {
+        const profile = saturate(height.div(VOLUME_BASE_SOFTNESS)).mul(float(1).sub(smoothstep(envelope.top.mul(VOLUME_TOP_NARROWING), envelope.top, height)))
         const shape = texture3D(textures.shape, noisePoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(vec3(0, 0, this.evolution.mul(0.5)))).r
-        return saturate(shape.add(profile).sub(1).mul(VOLUME_DENSITY_CONTRAST)) as unknown as Node<'float'>
+        return saturate(shape.mul(profile).sub(float(1).sub(envelope.coverage)).mul(VOLUME_DENSITY_CONTRAST)) as unknown as Node<'float'>
       }
       const transmittance = float(1).toVar()
       const radiance = vec3(0).toVar()
@@ -1145,15 +1146,15 @@ export class Clouds implements EarthPlugin {
           const drifted = this.driftedPoint(point)
           const footprintKilometers = max(distance.mul(pixelPerKilometer), step.div(SMALLEST_OCTAVE_PIXELS)).toConst()
           const coverage = coverageAlong(distance)
-          // The cloud's column here: it rises to this share of the thickness, as the layer's clouds do.
-          const column = this.cloudField(drifted, coverage, footprintKilometers, VOLUME_CLOUD_OCTAVES).toConst()
-          If(column.greaterThan(height), () => {
+          // The layer's clouds here: how much of the sky the 3D noise covers, and how high it may rise.
+          const envelope = this.volumeEnvelope(drifted, coverage, footprintKilometers)
+          If(envelope.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE).and(envelope.top.greaterThan(height)), () => {
             const noisePoint = drifted.add(this.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
-            const lumps = lumpsAt(noisePoint, height, column).toConst()
+            const lumps = cloudAt(noisePoint, height, envelope).toConst()
             If(lumps.greaterThan(0), () => {
               const noise = texture3D(textures.detail, noisePoint.div(VOLUME_DETAIL_TILE_KILOMETERS).add(vec3(0, this.evolution, 0))).r
               // Wisps at the base, billows above (Schneider 2015): the detail noise eats the base as it is, the top inverted.
-              const detail = mix(noise, float(1).sub(noise), saturate(height.div(column).mul(VOLUME_BILLOW_RISE)))
+              const detail = mix(noise, float(1).sub(noise), saturate(height.div(envelope.top).mul(VOLUME_BILLOW_RISE)))
               // Detail finer than the pixel or the step would only shimmer: it fades out.
               const erosion = detail.mul(VOLUME_DETAIL_EROSION).mul(saturate(float(VOLUME_DETAIL_TILE_KILOMETERS * 0.15).div(footprintKilometers).sub(1))).toConst()
               const density = saturate(lumps.sub(erosion).div(float(1).sub(erosion)))
@@ -1162,8 +1163,8 @@ export class Clouds implements EarthPlugin {
                 const stepTransmittance = exp(extinction.mul(step).negate()).toConst()
                 // Each step's share of the light, integrated over the step: exact for a constant density.
                 const absorbed = transmittance.mul(float(1).sub(stepTransmittance)).toConst()
-                // The cloud between the point and the sun: a few steps towards it through the lumps (in the same column: its
-                // coarse noise barely changes over them), then the rest of the column above, at the cloud's mean density.
+                // The cloud between the point and the sun: a few steps towards it through the lumps (under the same envelope:
+                // its coarse noise barely changes over them), then the rest of the way to the top, at the clouds' mean density.
                 // Skipped by night and for steps too faint to show; each step stops once the cloud in between is opaque.
                 const sunDepth = float(0).toVar()
                 let marched = 0
@@ -1173,20 +1174,21 @@ export class Clouds implements EarthPlugin {
                     const far = VOLUME_LIGHT_MARCH_KILOMETERS * ((index + 1) / LIGHT_STEPS) ** 2
                     const middleKilometers = (near + far) / 2
                     const lightHeight = height.add(sunRise.mul(middleKilometers)).toConst()
-                    If(lightHeight.greaterThan(0).and(lightHeight.lessThan(column)).and(sunDepth.mul(this.volumeExtinction).lessThan(VOLUME_OPAQUE_LIGHT_DEPTH)), () => {
-                      sunDepth.addAssign(lumpsAt(noisePoint.add(sunDrifted.mul(middleKilometers)), lightHeight, column).mul(far - near))
+                    If(lightHeight.greaterThan(0).and(lightHeight.lessThan(envelope.top)).and(sunDepth.mul(this.volumeExtinction).lessThan(VOLUME_OPAQUE_LIGHT_DEPTH)), () => {
+                      sunDepth.addAssign(cloudAt(noisePoint.add(sunDrifted.mul(middleKilometers)), lightHeight, envelope).mul(far - near))
                     })
                     marched = far
                   }
                 })
                 sunDepth.mulAssign(this.volumeExtinction)
-                const aboveKilometers = column.sub(height).mul(this.thicknessKilometers)
-                const meanExtinction = this.volumeExtinction.mul(VOLUME_MEAN_DENSITY)
+                const aboveKilometers = envelope.top.sub(height).mul(this.thicknessKilometers)
+                // Past the steps, the clouds' mean density under their cover: a low light crosses the gaps between them.
+                const meanExtinction = this.volumeExtinction.mul(envelope.coverage.mul(envelope.coverage).mul(VOLUME_MEAN_DENSITY))
                 const rest = max(min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).sub(marched), 0)
                 sunDepth.addAssign(rest.mul(meanExtinction))
                 const moonDepth = min(aboveKilometers.div(moonCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).mul(meanExtinction)
                 // The sky lights the tops more than the bases, and less deep inside the cloud.
-                const skyShare = mix(float(VOLUME_BASE_SKY_SHARE), float(1), saturate(height.div(column))).mul(exp(aboveKilometers.mul(meanExtinction).mul(-VOLUME_SKY_DEPTH_SCALE)))
+                const skyShare = mix(float(VOLUME_BASE_SKY_SHARE), float(1), saturate(height.div(envelope.top))).mul(exp(aboveKilometers.mul(meanExtinction).mul(-VOLUME_SKY_DEPTH_SCALE)))
                 // Beer-powder, after Schneider 2015: a cloud's thin edges have had little light scattered into them yet, so
                 // its creases and rims turned from the light read darker; seen towards the light, the forward lobe hides it.
                 // From the local density alone (not faded with the far layer, and the same at any thickness), and divided by
@@ -1195,7 +1197,14 @@ export class Clouds implements EarthPlugin {
                 const powder = float(1).sub(exp(density.mul(-VOLUME_POWDER_DENSITY_SCALE))).div(this.powderMean).toConst()
                 const powderFor = (scatteringCosine: Node<'float'>): Node<'float'> =>
                   mix(float(1), powder, saturate(scatteringCosine.mul(-0.5).add(0.5))) as unknown as Node<'float'>
-                const inScattered = sun.mul(scattered(sunDepth, sunPhases).mul(powderFor(sunScatteringCosine))).add(sky.mul(skyShare.mul(1 / Math.PI))).toVar()
+                // The ground lights the bases from below with the sun and sky it reflects (Hillaire 2016), dimmed by the cloud
+                // under the point: what keeps a thick cloud's base grey rather than the sky's blue.
+                const groundShare = exp(height.mul(this.thicknessKilometers).mul(meanExtinction).mul(-VOLUME_SKY_DEPTH_SCALE)).mul(VOLUME_GROUND_ALBEDO / Math.PI)
+                const inScattered = sun
+                  .mul(scattered(sunDepth, sunPhases).mul(powderFor(sunScatteringCosine)))
+                  .add(sky.mul(skyShare.mul(1 / Math.PI)))
+                  .add(sun.mul(max(dot(up, sunDirection), 0)).add(sky).mul(groundShare))
+                  .toVar()
                 If(moonLit, () => {
                   inScattered.addAssign(moon.mul(scattered(moonDepth, moonPhases).mul(powderFor(moonScatteringCosine))))
                 })
@@ -1351,15 +1360,42 @@ export class Clouds implements EarthPlugin {
    * thresholded by it: cores thicker than edges.
    */
   protected cloudField(drifted: Node<'vec3'>, localCoverage: Node<'float'>, footprintKilometers: Node<'float'>, octaves: number): Node<'float'> {
-    const cloud = this.fractalNoise(drifted.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, footprintKilometers, octaves, 100, 1, CLOUD_PERSISTENCE, CLOUD_QUALITY_LEVELS[this.qualityValue].cloudOctaves)
-    // `coverageThreshold`, per pixel. Where the clouds' octaves are too fine to draw, the noise is its mean, 0.5, and
-    // the threshold alone would cut the weather's coverage into hard blobs: the edge widens instead, so far clouds
-    // thin out over the weather's partly cloudy areas.
-    const threshold = float(0.5).add(float(0.5).sub(localCoverage).mul(2 * COVERAGE_NOISE_SPREAD)).toConst()
-    const edgeWidth = mix(float(UNRESOLVED_EDGE_WIDTH), float(RESOLVED_EDGE_WIDTH), cloud.shown).toConst()
-    const edge = smoothstep(threshold.sub(edgeWidth), threshold.add(edgeWidth), cloud.value)
-    const core = saturate(cloud.value.sub(threshold).div(COVERAGE_NOISE_SPREAD)).mul(0.6).add(0.4)
+    const { value, threshold, shown } = this.cloudNoise(drifted, localCoverage, footprintKilometers, octaves)
+    // Where the clouds' octaves are too fine to draw, the noise is its mean, 0.5, and the threshold alone would cut the
+    // weather's coverage into hard blobs: the edge widens instead, so far clouds thin out over the weather's partly cloudy areas.
+    const edgeWidth = mix(float(UNRESOLVED_EDGE_WIDTH), float(RESOLVED_EDGE_WIDTH), shown).toConst()
+    const edge = smoothstep(threshold.sub(edgeWidth), threshold.add(edgeWidth), value)
+    const core = saturate(value.sub(threshold).div(COVERAGE_NOISE_SPREAD)).mul(0.6).add(0.4)
     return edge.mul(core).mul(saturate(this.coverage.mul(50))) as unknown as Node<'float'>
+  }
+
+  /**
+   * The clouds' noise at a drifted point and its threshold for `localCoverage` (`coverageThreshold`, per pixel): the
+   * clouds are where the value is over the threshold, thicker the further over.
+   */
+  protected cloudNoise(
+    drifted: Node<'vec3'>,
+    localCoverage: Node<'float'>,
+    footprintKilometers: Node<'float'>,
+    octaves: number,
+  ): { value: Node<'float'>; threshold: Node<'float'>; shown: Node<'float'> } {
+    const cloud = this.fractalNoise(drifted.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, footprintKilometers, octaves, 100, 1, CLOUD_PERSISTENCE, CLOUD_QUALITY_LEVELS[this.qualityValue].cloudOctaves)
+    const threshold = float(0.5).add(float(0.5).sub(localCoverage).mul(2 * COVERAGE_NOISE_SPREAD)).toConst() as unknown as Node<'float'>
+    return { value: cloud.value, threshold, shown: cloud.shown }
+  }
+
+  /**
+   * The layer's clouds over a drifted point, for the volume (`CloudEnvelope`): its share of cover rises from none a little
+   * outside the layer's cloud edge to all of it inside, so single clouds stray past the edge and thin out towards it, and
+   * the cover averages the layer's; the tops rise from `VOLUME_LOWEST_TOP` outside the edge (two thirds of the thickness at it) to the full thickness in the cores.
+   */
+  protected volumeEnvelope(drifted: Node<'vec3'>, localCoverage: Node<'float'>, footprintKilometers: Node<'float'>): CloudEnvelope {
+    const { value, threshold } = this.cloudNoise(drifted, localCoverage, footprintKilometers, VOLUME_CLOUD_OCTAVES)
+    const margin = value.sub(threshold).div(COVERAGE_NOISE_SPREAD).toConst()
+    return {
+      coverage: saturate(margin.mul(VOLUME_COVERAGE_GAIN).add(VOLUME_EDGE_COVERAGE)).mul(saturate(this.coverage.mul(50))).toConst() as unknown as Node<'float'>,
+      top: mix(float(VOLUME_LOWEST_TOP), float(1), saturate(margin.mul(VOLUME_TOP_GAIN).add(0.5))).toConst() as unknown as Node<'float'>,
+    }
   }
 
   /**
@@ -1479,6 +1515,14 @@ interface CloudVolume {
   distanceKilometers: Node<'float'>
 }
 
+/** The layer's clouds over a point of the volume (`Clouds.volumeEnvelope`): shader values. */
+interface CloudEnvelope {
+  /** The share of the sky the 3D shape noise covers, 0 to 1. */
+  coverage: Node<'float'>
+  /** How high the clouds may rise, as a share of the thickness. */
+  top: Node<'float'>
+}
+
 /** Under this thickness the layer is a sheet, never a volume, kilometres. */
 const VOLUME_SMALLEST_THICKNESS_KILOMETERS = 0.1
 /** The volume's first steps against its mean step: the steps lengthen from there to 2 - this at the far end. */
@@ -1490,33 +1534,52 @@ const VOLUME_NEAR_STEP_SHARE = 0.3
 const VOLUME_REPROJECTION_DEPTH_KILOMETERS = 1.5
 /** The march ends once this little of the light from behind gets through. */
 const VOLUME_OPAQUE_TRANSMITTANCE = 0.01
-/** Octaves of the clouds' noise that shape the volume's columns (20 to 5 km with the default size); the 3D noise does the rest. */
+/** Octaves of the clouds' noise that set the volume's envelope (20 to 5 km with the default size); the 3D noise does the rest. */
 const VOLUME_CLOUD_OCTAVES = 3
-/** The tiles of the shape noise (lumps of about 2 km down to 500 m) and of the detail noise (500 m down to 125 m), kilometres. */
-const VOLUME_SHAPE_TILE_KILOMETERS = 8
-const VOLUME_DETAIL_TILE_KILOMETERS = 2
+/** The tiles of the shape noise (lumps of about 1.5 km down to 375 m) and of the detail noise (375 m down to 90 m), kilometres. */
+const VOLUME_SHAPE_TILE_KILOMETERS = 6
+const VOLUME_DETAIL_TILE_KILOMETERS = 1.5
 /** How fast the density rises from the shape noise's threshold to the densest cloud. */
-const VOLUME_DENSITY_CONTRAST = 2.5
+const VOLUME_DENSITY_CONTRAST = 4
 /** How far the detail noise eats into the clouds' edges, 0 to 1. */
-const VOLUME_DETAIL_EROSION = 0.35
-/** The detail noise turns from wisps at a column's base to billows by one over this share of its height. */
+const VOLUME_DETAIL_EROSION = 0.45
+/** The detail noise turns from wisps at a cloud's base to billows by one over this share of its top's height. */
 const VOLUME_BILLOW_RISE = 3
 /** How fast Beer-powder fades with the cloud's local density: 1 - e^(-scale × density) at a step. */
 const VOLUME_POWDER_DENSITY_SCALE = 4.3
 
 /**
  * The mean of the Beer-powder over the light a thick cloud reflects from its rounded top (seen from above under an
- * overhead sun, where it applies in full), for a `densityScale`: modelled by a slab march of the volume's profile (0.89
- * at 0.5, 0.82 at 1, 0.73 at 2), within 3 %.
+ * overhead sun, where it applies in full), for a `densityScale`: modelled by a march down columns of the volume under a
+ * full cover, over the shape noise (0.78 at 0.5, 0.67 at 1, 0.54 at 2), within 3 %. Its thin, wispy top weighs more than
+ * its saturated core.
  */
 function cloudPowderMean(densityScale: number): number {
-  return 0.82 * Math.max(densityScale, 0.05) ** -0.12
+  return 0.67 * Math.max(densityScale, 0.05) ** -0.26
 }
-/** Shares of the thickness over which a cloud's base fades in, and of its column's height over which its top rounds off. */
-const VOLUME_BASE_SOFTNESS = 0.08
-const VOLUME_TOP_SOFTNESS = 0.35
-/** The cloud's mean density through its column, against its densest: what light crosses on its way down. */
-const VOLUME_MEAN_DENSITY = 0.5
+/**
+ * The share of the thickness over which a cloud's base fades in, and the share of its top's height from which the
+ * profile narrows to none at the top: only the strongest lumps of the shape noise rise past it.
+ */
+const VOLUME_BASE_SOFTNESS = 0.06
+const VOLUME_TOP_NARROWING = 0.25
+/**
+ * The volume's cover at the layer's cloud edge, and how fast it grows inwards (and shrinks outwards) per
+ * `COVERAGE_NOISE_SPREAD` of the clouds' noise over its threshold.
+ */
+const VOLUME_EDGE_COVERAGE = 0.45
+/** Under this cover, the shape noise would have to beat 0.9 to draw anything (a few texels in a hundred): the step is skipped. */
+const VOLUME_SMALLEST_COVERAGE = 0.1
+const VOLUME_COVERAGE_GAIN = 1
+/** The clouds' lowest tops, a third of `COVERAGE_NOISE_SPREAD` outside the layer's cloud edge, as a share of the thickness, and how fast they rise inwards. */
+const VOLUME_LOWEST_TOP = 0.35
+const VOLUME_TOP_GAIN = 1.5
+/**
+ * The clouds' mean density below their top under a full cover, against their densest: what light crosses on its way
+ * down. It goes about as the square of the cover (measured over the shape noise: 0.76 at a full cover, 0.39 at 0.7,
+ * 0.14 at 0.45).
+ */
+const VOLUME_MEAN_DENSITY = 0.75
 /**
  * The longest path the light takes through a cloud to a point in it, kilometres: at a low light, it comes in through the
  * cloud's flank rather than down its column.
@@ -1529,6 +1592,11 @@ const VOLUME_LIGHT_MARCH_KILOMETERS = 1.2
 /** The light march stops past this optical depth towards the sun (under 2 % gets through), and skips steps that add under this share of the light. */
 const VOLUME_OPAQUE_LIGHT_DEPTH = 4
 const VOLUME_FAINTEST_STEP = 1e-3
+/**
+ * The share of the sunlight and skylight the ground reflects up into the clouds' bases: a mean over land and sea (0.06
+ * to 0.25), halved for the ground the clouds shade.
+ */
+const VOLUME_GROUND_ALBEDO = 0.08
 /** The skylight a cloud's base gets against its top. */
 const VOLUME_BASE_SKY_SHARE = 0.35
 /** How much of the cloud's optical depth above a point dims the skylight there (it comes from all around, not only from above). */
@@ -1550,8 +1618,8 @@ const MULTIPLE_SCATTERING_OCTAVES: readonly { share: number; depthScale: number;
 const FORWARD_LOBE_ASYMMETRY = 0.75
 const BACKWARD_LOBE_ASYMMETRY = -0.25
 const FORWARD_LOBE_SHARE = 0.7
-/** How much of the optical depth dims the light scattered past the octaves: it reaches deep into the cloud. */
-const REMAINING_SCATTERING_DEPTH_SCALE = 1 / 16
+/** How much of the optical depth dims the light scattered past the octaves: it reaches deeper than the last octave, not as deep as light through clear air, so cores shade themselves. */
+const REMAINING_SCATTERING_DEPTH_SCALE = 1 / 8
 /**
  * The share of that light, isotropic: what the octaves leave out of a thick cloud's reflection. Set so that a thick cloud
  * seen from straight above under an overhead sun reflects as the far layer does (a white diffuser, `CLOUD_ALBEDO / π`
