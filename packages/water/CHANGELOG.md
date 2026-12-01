@@ -1,5 +1,11 @@
 # @earthkit/water
 
+## 0.1.0-alpha.2
+
+### Patch Changes
+
+- 8af833c: The shallows only the wave mesh draws (the seafloor from the shore's slope or the bathymetry, and the surf) fade in as the camera comes down from 1500 m to 1000 m, eased over a fraction of a second, instead of appearing all at once when the mesh turns on.
+
 ## 0.1.0-alpha.1
 
 ## 0.1.0-alpha.0

@@ -1,5 +1,18 @@
 # @earthkit/clouds
 
+## 0.1.0-alpha.2
+
+### Minor Changes
+
+- 3477773: Cirrus: `cloudType: 'cirrus'` draws thin, high ice streaks drawn out east to west, a flat sheet that lets most light through (`CIRRUS_OPTICAL_DEPTH_SHARE`), for a second layer over the clouds below. The playground's clouds example has a cirrus layer switch (`?cirrus`).
+- 3477773: The volumetric clouds (`quality: 'ultra'`) look like cumulus rather than domes: the layer's clouds set the cover of the 3D noise, which forms single clouds with flat bases and tops that narrow into rounded heads, at smaller scales. They shade themselves more (the light scattered many times fades faster into the cloud), and the ground lights their bases.
+- 3477773: Stacked cloud layers: two `Clouds` with their own `name` now draw in the right order from any camera height (the layer nearer the camera on top), share the atmosphere's overcast (the light both let through, up to the higher top), and reflect in the sea lowest first.
+- 3477773: Cloud types: `cloudType` sets `'stratus'` (a flat, smooth sheet), `'stratocumulus'` (lumpy sheets) or `'cumulus'` (heaped clouds), or `'varied'` (the default) for regions of each over the globe. It shapes the volume at `quality: 'ultra'` and the clouds' heights seen at a slant. `CLOUD_TYPES` and `CloudType` are exported.
+
+### Patch Changes
+
+- f5960bd: Faster volumetric clouds up close (`'ultra'`): the march strides three steps at a time through clear air and steps back into a cloud it lands in, short rays (up or down through the layer) take fewer steps (about one per 80 m, at least 24), and the light march towards the sun takes 2 steps instead of 5 past 12 km from the camera.
+
 ## 0.1.0-alpha.1
 
 ## 0.1.0-alpha.0
