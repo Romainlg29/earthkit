@@ -99,7 +99,7 @@ console.log(trees.inspect()) // tiles, tilesDrawn, tilesPending, instances, inst
 | Setting | Meaning | Default |
 | --- | --- | --- |
 | `spacingMeters` | grid cell size: at most one object per cell | 7 |
-| `density` | share of cells inside patches that hold an object (0 to 1) | 0.75 |
+| `density` | share of cells inside patches that hold an object (0 to 1, or an expression) | 0.75 |
 | `patchCoverage` | about the share of ground in patches (1 everywhere) | 0.5 |
 | `patchSizeMeters` | about how wide patches are | 700 |
 | `slopeDegrees` | [minimum, maximum] slope, soft edge of ±2.5° | [0, 35] |
@@ -120,7 +120,7 @@ elevation, seed or any object setting places every tile again; the three distanc
 
 ### Per-object expressions
 
-The six object settings take a MapLibre-style expression evaluated per object in the placement worker (plain JSON, no
+The six object settings and `density` take a MapLibre-style expression evaluated per object in the placement worker (plain JSON, no
 callback): a number, a `[minimum, maximum]` range picked at random per object, or an operator array. It reads the place
 of each object:
 
@@ -133,6 +133,7 @@ of each object:
 | `['weight']` | the density map's weight there, 0 to 1 (the procedural patches' without a map) |
 | `['random']` | 0 to 1, fixed per object, different for each setting |
 | `['random', key]` | 0 to 1, the same in every setting with the same whole-number key |
+| `['get', name]` | a number the density map gives there: a map feature's property (`properties` below); 0 elsewhere |
 
 Operators: `+ - * / % ^ min max abs sqrt sin cos floor ceil round ln`, `< <= > >= == !=`, `all any !`, `case`,
 `match`, `step`, `interpolate` (`['linear']` or `['exponential', base]`), as in MapLibre. A result that is not a finite
@@ -296,7 +297,44 @@ export function TreesInForests({ styleUrl }: { styleUrl: string }) {
   where features overlap the highest weighs; cells covered by none take `outsideWeight` (default 0).
 - The filter is a MapLibre expression, legacy syntax too (`['in', 'class', 'wood', 'forest']`).
 
-Vanilla: `new ScatterFeatureMap({ source | data, filter, weight, outsideWeight })` passed as `densityMap` or to
+#### Feature properties in expressions
+
+`properties` names numbers to read from each picked feature, for the scatter's expressions as `['get', name]`: a
+property's name (its value as a number, 0 when not a number), or a function of the feature for strings and anything
+else. Where features overlap, the one weighing most gives them; outside every feature they are 0.
+
+```tsx
+import { Scatter, ScatterFeatureSource, type ScatterFeatureSourceProps } from '@earthkit/scatter/react'
+import { ConeGeometry } from 'three'
+
+const tree = new ConeGeometry(2, 8, 6).translate(0, 4, 0)
+// Defined once, outside the component: a new function each render makes a new map.
+const properties: ScatterFeatureSourceProps['properties'] = {
+  heightMeters: 'height',
+  broadleaf: feature => (feature.properties?.leaf_type === 'broadleaved' ? 1 : 0),
+}
+
+export function Woods({ forests }: { forests: ScatterFeatureSourceProps['data'] }) {
+  return (
+    <Scatter
+      name="trees"
+      geometry={tree}
+      // Denser in broadleaf woods; each tree as tall as the wood's tagged height (the cone is 8 m).
+      density={['case', ['==', ['get', 'broadleaf'], 1], 0.9, 0.5]}
+      scale={['*', ['/', ['max', ['get', 'heightMeters'], 8], 8], [0.85, 1.15]]}
+    >
+      {forests !== undefined ? <ScatterFeatureSource data={forests} filter={['==', ['get', 'landuse'], 'forest']} properties={properties} /> : null}
+    </Scatter>
+  )
+}
+```
+
+- A `density` expression is tested once the ground under the object is known, so a tile walks every candidate (a number
+  is tested first, more cheaply), and a tile is sized as if the density were 1.
+- An app's own `ScatterDensitySampler` gives numbers for `['get', name]` by returning `{ weights, properties }` from
+  `sample` (each a `Float32Array` on the same grid) instead of the weights alone.
+
+Vanilla: `new ScatterFeatureMap({ source | data, filter, weight, outsideWeight, properties })` passed as `densityMap` or to
 `scatter.setDensityMap(map)`; any object with `sample(region, size)` works there too (`ScatterDensitySampler`).
 
 ### Scattering on your own meshes
@@ -365,6 +403,8 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
 - A `colors` map read from a JPEG, or a tile server without CORS: nothing matches or nothing loads (a warning names the
   URL), and the scatter places nothing there.
 - A per-object callback (`scale: (place) => …`): settings run in a worker, so they take expressions, not functions.
+- `['get', name]` with no `properties` of that name on the feature map (or with a raster `ScatterDensityMap`): it reads
+  0 everywhere, so a `density` of `['get', name]` places nothing. Name it in `<ScatterFeatureSource properties>`.
 - Reaching for `['random']` in two settings to tie them (a bigger rock also deeper): each setting draws its own number.
   Use `['random', key]` with the same key in both.
 - A tiny `spacingMeters` over a huge `maximumDistanceMeters`: tiles cap at `maximumInstancesPerTile` (16384) and thin, so

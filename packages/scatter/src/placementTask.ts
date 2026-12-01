@@ -4,7 +4,7 @@ import { cellRandom, patchWeight, regionCandidates, startLevelForRegion } from '
 /** The settings placing reads (a subset of `ScatterSettings`). */
 export interface PlacementSettings {
   spacingMeters: number
-  density: number
+  density: ScatterExpression
   patchCoverage: number
   patchSizeMeters: number
   slopeDegrees: readonly [number, number]
@@ -28,6 +28,14 @@ export const OBJECT_SETTINGS = {
   heightOffsetMeters: 12,
 } as const satisfies Record<string, number>
 export type ObjectSettingName = keyof typeof OBJECT_SETTINGS
+/** The salt `density`'s `['random']` and ranges read (not 4, which decides whether a cell holds an object against it). */
+export const DENSITY_RANDOM_KEY = 13
+
+/** Compiles `density`, which a number or an expression gives, throwing an error that names the fix. */
+export function compileDensity(density: ScatterExpression): CompiledScatterExpression {
+  if (typeof density === 'number' && !(density >= 0 && density <= 1)) throw new Error(`Scatter: density must be between 0 and 1, or an expression, got ${density}.`)
+  return compileScatterExpression(density, 'density', DENSITY_RANDOM_KEY)
+}
 
 /** Compiles the per-object settings, throwing an error that names the setting and the fix. */
 export function compileObjectSettings(settings: Pick<PlacementSettings, ObjectSettingName>): Record<ObjectSettingName, CompiledScatterExpression> {
@@ -60,6 +68,8 @@ export interface PlacementRequest {
    */
   densityGrid: Float32Array | null
   densitySize: number
+  /** Numbers from the density map on the same grid, by name, for `['get', name]`; null without any. */
+  propertyGrids: Record<string, Float32Array> | null
   /**
    * Where triangles overlap at a point (a mesh that is not a height field: roofs over ground, bridges), stand on the
    * highest. Terrain tiles leave it off: their only overlap is skirts, which are left out.
@@ -102,11 +112,34 @@ const NEAREST_TOLERANCE = 1e-4
 
 /** Places a tile's objects. Pure: the scatter worker and the main-thread path both run it. */
 export function runPlacement(request: PlacementRequest): PlacementResult {
-  const { region, matrixWorld: m, positions, index, normals, surfaces, lifts, densityGrid, densitySize, topmost, settings, exaggeration, maximumInstances } = request
+  const { region, matrixWorld: m, positions, index, normals, surfaces, lifts, densityGrid, densitySize, propertyGrids, topmost, settings, exaggeration, maximumInstances } = request
   const [west, south, east, north] = region
   const { seed, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, spacingMeters } = settings
   const object = compileObjectSettings(settings)
-  const context: ScatterExpressionContext = { elevation: 0, slope: 0, aspect: 0, longitude: 0, latitude: 0, weight: 1, random: () => 0 }
+  const densityOf = compileDensity(density)
+  // A number is tested before the ground is looked up; an expression reads the ground, so it is tested after.
+  const constantDensity = typeof density === 'number' ? density : null
+  let u = 0
+  let v = 0
+  const get = (name: string): number => {
+    const values = propertyGrids?.[name]
+    if (values === undefined || densitySize === 0) return 0
+    // The nearest cell: a property belongs to one feature, not a blend across its edge. An object near the edge, standing
+    // on the blended weight of a cell outside, reads the weightiest cell around it instead.
+    const column = Math.min(densitySize - 1, Math.max(0, Math.floor(u * densitySize)))
+    const row = Math.min(densitySize - 1, Math.max(0, Math.floor(v * densitySize)))
+    let at = row * densitySize + column
+    if (densityGrid !== null && densityGrid[at]! <= 0) {
+      for (let neighbourRow = Math.max(0, row - 1); neighbourRow <= Math.min(densitySize - 1, row + 1); neighbourRow++) {
+        for (let neighbourColumn = Math.max(0, column - 1); neighbourColumn <= Math.min(densitySize - 1, column + 1); neighbourColumn++) {
+          const neighbour = neighbourRow * densitySize + neighbourColumn
+          if (densityGrid[neighbour]! > densityGrid[at]!) at = neighbour
+        }
+      }
+    }
+    return values[at]!
+  }
+  const context: ScatterExpressionContext = { elevation: 0, slope: 0, aspect: 0, longitude: 0, latitude: 0, weight: 1, random: () => 0, get }
   const grid = buildGrid(positions, index, m, west, east)
   // Directions are worked out in the world (ECEF), where slopes and sizes are true however the mesh is scaled; each
   // object's matrix is then taken into the mesh's frame by this inverse.
@@ -114,7 +147,8 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
   const world = [0, 0, 0]
   // The share of the ground the patches (or the density map) leave, to start at a level that fills the tile.
   const coverage = densityGrid === null ? patchCoverage : mean(densityGrid)
-  const startLevel = startLevelForRegion(west, south, east, north, spacingMeters, maximumInstances / Math.max(0.05, density * coverage))
+  // An expression's density is unknown here: the tile is sized as if it were 1, never walking more cells than it can hold.
+  const startLevel = startLevelForRegion(west, south, east, north, spacingMeters, maximumInstances / Math.max(0.05, (constantDensity ?? 1) * coverage))
   const weights = [0, 0, 0]
   const vertices = [0, 0, 0]
   const placed: number[] = []
@@ -122,11 +156,11 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
   let candidates = 0
   for (const { longitudeRadians, latitudeRadians, column, row, level } of regionCandidates(west, south, east, north, spacingMeters, startLevel, seed)) {
     candidates++
-    const weight =
-      densityGrid === null
-        ? patchWeight(longitudeRadians, latitudeRadians, patchCoverage, patchSizeMeters, seed ^ PATCH_SEED_SALT)
-        : sampleGrid(densityGrid, densitySize, (longitudeRadians - west) / (east - west), (latitudeRadians - south) / (north - south))
-    if (cellRandom(column, row, seed, 4) >= density * weight) continue
+    u = (longitudeRadians - west) / (east - west)
+    v = (latitudeRadians - south) / (north - south)
+    const weight = densityGrid === null ? patchWeight(longitudeRadians, latitudeRadians, patchCoverage, patchSizeMeters, seed ^ PATCH_SEED_SALT) : sampleGrid(densityGrid, densitySize, u, v)
+    const threshold = cellRandom(column, row, seed, 4)
+    if (constantDensity !== null && threshold >= constantDensity * weight) continue
     if (grid === null || !locate(grid, index, longitudeRadians, latitudeRadians, vertices, weights, topmost ? { positions, m } : null)) continue
     const interpolate = (values: Float32Array, size: number, component: number): number =>
       values[vertices[0]! * size + component]! * weights[0]! + values[vertices[1]! * size + component]! * weights[1]! + values[vertices[2]! * size + component]! * weights[2]!
@@ -181,6 +215,7 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
     context.latitude = (latitudeRadians * 180) / Math.PI
     context.weight = weight
     context.random = salt => cellRandom(column, row, seed, salt)
+    if (constantDensity === null && threshold >= Math.min(1, Math.max(0, densityOf(context))) * weight) continue
 
     const align = Math.min(1, Math.max(0, object.alignToSurface(context)))
     let direction = normalize([upX + (normalX - upX) * align, upY + (normalY - upY) * align, upZ + (normalZ - upZ) * align])
@@ -550,7 +585,7 @@ function normalize([x, y, z]: readonly number[]): [number, number, number] {
 
 /** The buffers a request transfers (its copies of the mesh's attributes). */
 export function placementRequestTransferables(request: PlacementRequest): Transferable[] {
-  return [request.positions.buffer, request.index.buffer, request.normals?.buffer, request.surfaces?.buffer, request.lifts?.buffer, request.densityGrid?.buffer].filter(buffer => buffer !== undefined) as Transferable[]
+  return [request.positions.buffer, request.index.buffer, request.normals?.buffer, request.surfaces?.buffer, request.lifts?.buffer, request.densityGrid?.buffer, ...Object.values(request.propertyGrids ?? {}).map(grid => grid.buffer)].filter(buffer => buffer !== undefined) as Transferable[]
 }
 
 /** The buffers a result transfers. */

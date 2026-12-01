@@ -87,7 +87,8 @@ const MASK = (() => {
 /**
  * Tagged map features, for "Woods from map features": land use polygons around the first place, as a GeoJSON source of
  * the map style (an app reads its vector tiles or PMTiles the same way). Forests are a square with a clearing (a hole)
- * and a MultiPolygon of two strips; farmland fills between them. Trees stand only in polygons tagged `landuse=forest`.
+ * and a MultiPolygon of two strips; farmland fills between them. Trees stand only in polygons tagged `landuse=forest`,
+ * as tall as their `canopyHeight` (read with `properties` and `["get", "canopyHeight"]`).
  */
 const LANDUSE = (() => {
   const { longitudeDegrees: x, latitudeDegrees: y } = VIEWS[0]!.view
@@ -101,14 +102,18 @@ const LANDUSE = (() => {
   return {
     type: 'FeatureCollection' as const,
     features: [
-      { type: 'Feature' as const, properties: { landuse: 'forest' }, geometry: { type: 'Polygon' as const, coordinates: [box(-0.03, -0.01, 0, 0.02), box(-0.02, 0, -0.01, 0.01)] } },
-      { type: 'Feature' as const, properties: { landuse: 'forest' }, geometry: { type: 'MultiPolygon' as const, coordinates: [[box(0.005, -0.01, 0.012, 0.02)], [box(0.02, -0.01, 0.027, 0.02)]] } },
+      { type: 'Feature' as const, properties: { landuse: 'forest', canopyHeight: 14 }, geometry: { type: 'Polygon' as const, coordinates: [box(-0.03, -0.01, 0, 0.02), box(-0.02, 0, -0.01, 0.01)] } },
+      { type: 'Feature' as const, properties: { landuse: 'forest', canopyHeight: 7 }, geometry: { type: 'MultiPolygon' as const, coordinates: [[box(0.005, -0.01, 0.012, 0.02)], [box(0.02, -0.01, 0.027, 0.02)]] } },
       { type: 'Feature' as const, properties: { landuse: 'farmland' }, geometry: { type: 'Polygon' as const, coordinates: [box(0, -0.03, 0.03, -0.01)] } },
     ],
   }
 })()
 /** The MapLibre filter picking the forests. */
 const FOREST_FILTER = ['==', ['get', 'landuse'], 'forest']
+/** The forests' tagged canopy height, for the conifers' `scale` there (`['get', 'canopyHeight']`). */
+const FOREST_PROPERTIES = { canopyHeight: 'canopyHeight' }
+/** Conifers as tall as their wood's canopy (the example's conifer is about 10 m), still varied per tree. */
+const CANOPY_SCALE = ['*', ['/', ['max', ['get', 'canopyHeight'], 5], 10], [0.85, 1.15]] as const
 
 /**
  * The app's own model, for "On a model": three stepped terraces 600, 400 and 200 m wide, tops at 30, 60 and 90 m above
@@ -250,8 +255,8 @@ export function ScatterExample() {
       </Imagery>
       {showTrees ? (
         <>
-          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
-            {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} /> : null}
+          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? { scale: CANOPY_SCALE } : { densityMap })}>
+            {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} properties={FOREST_PROPERTIES} /> : null}
           </Scatter>
           <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={MATERIAL} {...BROADLEAF_RULES} density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
             {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} weight={0.6} /> : null}

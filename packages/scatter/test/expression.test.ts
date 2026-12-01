@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { compileScatterExpression, resolveScatterSettings, Scatter, type ScatterExpression, type ScatterExpressionContext } from '../src/index.js'
 import { createHarness, createTile, geometry, up } from './harness.js'
 
-const place: ScatterExpressionContext = { elevation: 800, slope: 20, aspect: 90, longitude: 6, latitude: 45, weight: 0.5, random: salt => (salt % 10) / 10 }
+const place: ScatterExpressionContext = { elevation: 800, slope: 20, aspect: 90, longitude: 6, latitude: 45, weight: 0.5, random: salt => (salt % 10) / 10, get: name => (name === 'height' ? 12 : 0) }
 const evaluate = (expression: ScatterExpression, context = place): number => compileScatterExpression(expression, 'scale', 7)(context)
 
 describe('compileScatterExpression', () => {
@@ -16,6 +16,8 @@ describe('compileScatterExpression', () => {
     // A keyed random is shared by every setting using the key, apart from the setting's own.
     expect(compileScatterExpression(['random', 3], 'scale', 7)(place)).toBe(compileScatterExpression(['random', 3], 'tiltDegrees', 10)(place))
     expect(evaluate(['elevation'])).toBe(800)
+    expect(evaluate(['*', 2, ['get', 'height']])).toBe(24)
+    expect(evaluate(['get', 'missing'])).toBe(0)
     expect(evaluate(['+', ['slope'], 1, 2])).toBe(23)
     expect(evaluate(['-', 5])).toBe(-5)
     expect(evaluate(['*', ['weight'], ['/', ['aspect'], 9]])).toBe(5)
@@ -50,6 +52,7 @@ describe('compileScatterExpression', () => {
     expect(() => evaluate(['>', 1])).toThrow('takes 2 arguments')
     expect(() => evaluate(['case', ['>', ['slope'], 1], 'tall', 1])).toThrow()
     expect(() => evaluate(true)).toThrow('number')
+    expect(() => evaluate(['get', 3])).toThrow('the name of "get" must be a literal string')
   })
 })
 
@@ -150,6 +153,20 @@ describe('Scatter object settings', () => {
     const negative = objects({ geometry, scale: ['-', 1, 2] })
     expect(axis(negative.matrices[0]!, 1).length()).toBe(0)
     negative.harness.dispose()
+  })
+
+  it('takes density as an expression over the ground, tested per object', () => {
+    // The test tile's surface holds a 30° slope: none where density falls to 0 past 20°, all at a number.
+    const steep = objects({ geometry, density: ['case', ['>', ['slope'], 20], 0, 1], slopeDegrees: [0, 90] }, 300, 30)
+    expect(steep.matrices.length).toBe(0)
+    steep.harness.dispose()
+    const gentle = objects({ geometry, density: ['case', ['>', ['slope'], 40], 0, 1], slopeDegrees: [0, 90] }, 300, 30)
+    const constant = objects({ geometry, density: 1, slopeDegrees: [0, 90] }, 300, 30)
+    expect(gentle.matrices.length).toBe(constant.matrices.length)
+    gentle.harness.dispose()
+    constant.harness.dispose()
+    expect(() => resolveScatterSettings({ density: 2 })).toThrow('density must be between 0 and 1, or an expression')
+    expect(() => resolveScatterSettings({ density: ['slope', 1] })).toThrow('`density`')
   })
 
   it('checks expressions when they are set, naming the setting', () => {

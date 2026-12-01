@@ -1,5 +1,6 @@
 import { createFeatureFilter, type FeatureFilterTest, type MapStyleSource } from '@earthkit/globe'
 
+import type { ScatterDensitySample } from './Scatter.js'
 import { zoomForRegion } from './ScatterDensityMap.js'
 
 /** A GeoJSON geometry, in longitude and latitude degrees: only polygons hold objects. */
@@ -57,6 +58,14 @@ export interface ScatterFeatureMapOptions {
   weight?: number | ((feature: ScatterFeature) => number)
   /** The weight outside every picked feature, 0 to 1. Default: 0. */
   outsideWeight?: number
+  /**
+   * Numbers from each picked feature for the scatter's expressions, read there as `['get', name]`: a property's name (its
+   * value as a number, 0 when it is not one), or a function of the feature. Where features overlap, the one with the
+   * highest weight gives them (the last read when equal); outside every feature they are 0.
+   * @example { height: 'height', broadleaf: feature => (feature.properties?.leaf_type === 'broadleaved' ? 1 : 0) }
+   * Default: none.
+   */
+  properties?: Record<string, string | ((feature: ScatterFeature) => number)>
 }
 
 /** `source.maximumZoom` by default. */
@@ -70,6 +79,8 @@ const READ_TIMEOUT_MILLISECONDS = 15_000
 interface WeightedPolygon {
   rings: readonly (readonly number[])[][]
   weight: number
+  /** The feature's numbers, in the order of `properties`' names. */
+  values: number[]
   west: number
   south: number
   east: number
@@ -91,6 +102,11 @@ export function validateScatterFeatureMapOptions(options: ScatterFeatureMapOptio
   }
   if (typeof weight !== 'function' && !(weight >= 0 && weight <= 1)) throw new Error(`ScatterFeatureMap: \`weight\` must be from 0 to 1, or a function of the feature, got ${String(weight)}.`)
   if (!(outsideWeight >= 0 && outsideWeight <= 1)) throw new Error(`ScatterFeatureMap: \`outsideWeight\` must be from 0 to 1, got ${String(outsideWeight)}.`)
+  for (const [name, property] of Object.entries(options.properties ?? {})) {
+    if (typeof property !== 'string' && typeof property !== 'function') {
+      throw new Error(`ScatterFeatureMap: \`properties.${name}\` must be a feature property's name or a function of the feature, got ${String(property)}.`)
+    }
+  }
 }
 
 /**
@@ -120,22 +136,24 @@ export class ScatterFeatureMap {
 
   /**
    * The weights over a region (radians: west, south, east, north) on a `size` × `size` grid at cell centres, rows from
-   * the south and columns from the west, 0 to 1.
+   * the south and columns from the west, 0 to 1; with the picked features' `properties` on the same grid.
    */
-  async sample(region: readonly [number, number, number, number], size: number): Promise<Float32Array> {
+  async sample(region: readonly [number, number, number, number], size: number): Promise<ScatterDensitySample> {
     if (this.disposed) throw new Error('ScatterFeatureMap: sample() after dispose(); call scatter.setDensityMap(null) before featureMap.dispose().')
     const toDegrees = 180 / Math.PI
     const [west, south, east, north] = region.map(radians => radians * toDegrees) as [number, number, number, number]
     const polygons = this.polygons ?? (await this.read(region))
     // Cells no polygon covers stay below 0 until they take the weight outside.
     const grid = new Float32Array(size * size).fill(-1)
+    const names = Object.keys(this.options.properties ?? {})
+    const properties = names.map(() => new Float32Array(size * size))
     for (const polygon of polygons) {
       if (polygon.east < west || polygon.west > east || polygon.north < south || polygon.south > north) continue
-      fillPolygon(grid, size, polygon.rings, polygon.weight, west, south, east, north)
+      fillPolygon(grid, size, polygon.rings, polygon.weight, west, south, east, north, names.length === 0 ? undefined : { grids: properties, values: polygon.values })
     }
     const outside = this.options.outsideWeight ?? 0
     for (let index = 0; index < grid.length; index++) if (grid[index]! < 0) grid[index] = outside
-    return grid
+    return { weights: grid, properties: Object.fromEntries(names.map((name, index) => [name, properties[index]!])) }
   }
 
   /** Stops reading: readings still out fail at once. */
@@ -173,10 +191,15 @@ export class ScatterFeatureMap {
   protected pick(features: readonly ScatterFeature[], filter = true): WeightedPolygon[] {
     const polygons: WeightedPolygon[] = []
     const { weight = 1 } = this.options
+    const properties = Object.values(this.options.properties ?? {})
     for (const feature of features) {
       if (feature.geometry === null) continue
       if (filter && this.test !== null && !this.test(feature)) continue
       const value = typeof weight === 'function' ? Math.min(1, Math.max(0, Number(weight(feature)) || 0)) : weight
+      const values = properties.map(property => {
+        const number = Number(typeof property === 'function' ? property(feature) : feature.properties?.[property])
+        return Number.isFinite(number) ? number : 0
+      })
       for (const rings of polygonsOf(feature.geometry)) {
         let polygonWest = Infinity
         let polygonSouth = Infinity
@@ -190,7 +213,7 @@ export class ScatterFeatureMap {
             polygonNorth = Math.max(polygonNorth, latitude)
           }
         }
-        if (polygonWest <= polygonEast) polygons.push({ rings, weight: value, west: polygonWest, south: polygonSouth, east: polygonEast, north: polygonNorth })
+        if (polygonWest <= polygonEast) polygons.push({ rings, weight: value, values, west: polygonWest, south: polygonSouth, east: polygonEast, north: polygonNorth })
       }
     }
     return polygons
@@ -239,7 +262,17 @@ export function polygonsOf(geometry: ScatterFeatureGeometry): number[][][][] {
  * Raises the cells of a grid over west, south, east, north (degrees; rows from the south, columns from the west) whose
  * centres lie inside a polygon to `weight`, by scanlines with the even-odd rule (holes stay out).
  */
-export function fillPolygon(grid: Float32Array, size: number, rings: readonly (readonly (readonly number[])[])[], weight: number, west: number, south: number, east: number, north: number): void {
+export function fillPolygon(
+  grid: Float32Array,
+  size: number,
+  rings: readonly (readonly (readonly number[])[])[],
+  weight: number,
+  west: number,
+  south: number,
+  east: number,
+  north: number,
+  values?: { grids: readonly Float32Array[]; values: readonly number[] },
+): void {
   const columnsPerDegree = size / (east - west)
   const rowsPerDegree = size / (north - south)
   const crossings: number[] = []
@@ -276,7 +309,10 @@ export function fillPolygon(grid: Float32Array, size: number, rings: readonly (r
       const lastColumn = Math.min(size - 1, Math.ceil(crossings[pair + 1]! - 0.5) - 1)
       for (let column = firstColumn; column <= lastColumn; column++) {
         const at = row * size + column
-        if (grid[at]! < weight) grid[at] = weight
+        if (grid[at]! > weight) continue
+        grid[at] = weight
+        // The feature weighing most there (the last at an equal weight) gives the numbers.
+        if (values !== undefined) for (let index = 0; index < values.grids.length; index++) values.grids[index]![at] = values.values[index]!
       }
     }
   }

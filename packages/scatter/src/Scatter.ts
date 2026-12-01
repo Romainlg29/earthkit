@@ -29,6 +29,7 @@ import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/we
 import { visibleCount } from './placement.js'
 import type { ScatterExpression } from './expression.js'
 import {
+  compileDensity,
   compileObjectSettings,
   OBJECT_SETTINGS,
   placementRequestTransferables,
@@ -47,9 +48,16 @@ import {
 export interface ScatterDensitySampler {
   /**
    * The weights over a region (radians: west, south, east, north) on a `size` × `size` grid at cell centres, rows from
-   * the south and columns from the west, 0 to 1.
+   * the south and columns from the west, 0 to 1; or those with numbers by name on the same grid, which the scatter's
+   * expressions read as `['get', name]`.
    */
-  sample(region: readonly [number, number, number, number], size: number): Promise<Float32Array>
+  sample(region: readonly [number, number, number, number], size: number): Promise<Float32Array | ScatterDensitySample>
+}
+
+/** A density map's reading over a region: its weights, and numbers by name on the same grid for `['get', name]`. */
+export interface ScatterDensitySample {
+  weights: Float32Array
+  properties: Record<string, Float32Array>
 }
 
 /** What decides where objects stand and how they look. Every one can change at run time (`setSettings`). */
@@ -59,8 +67,12 @@ export interface ScatterSettings {
    * 1 they stand about this far apart. Default: 7.
    */
   spacingMeters: number
-  /** The share of cells, inside patches, that hold an object, from 0 to 1. Default: 0.75. */
-  density: number
+  /**
+   * The share of cells, inside patches (or weighed by the density map), that hold an object, from 0 to 1: a number, or an
+   * expression evaluated per object (see `ScatterExpression`), such as `['interpolate', ['linear'], ['slope'], 0, 1, 30, 0.2]`
+   * or a map feature's property, `['get', 'canopy']`. Default: 0.75.
+   */
+  density: ScatterExpression
   /** About the share of the ground covered by patches (woods, scree), from 0 to 1; 1 fills everywhere. Default: 0.5. */
   patchCoverage: number
   /** About how wide patches are, in metres. Default: 700. */
@@ -180,6 +192,8 @@ interface TileScatter {
   requestId: number | null
   /** The density map's weights over its region, once read (with a map); dropped once placed. */
   densityGrid: Float32Array | null
+  /** The density map's numbers by name over its region, read with the weights (null without any). */
+  propertyGrids: Record<string, Float32Array> | null
   /** The reading of the density map out for it, while one is. */
   samplingId: number | null
   /** When a failed reading of the density map may be tried again (`performance.now()`, milliseconds). */
@@ -542,6 +556,7 @@ export class Scatter implements EarthPlugin {
         matrixWorld: [...terrainMesh.matrixWorld.elements],
         requestId: null,
         densityGrid: null,
+        propertyGrids: null,
         samplingId: null,
         densityRetryAt: 0,
         mesh: null,
@@ -594,7 +609,10 @@ export class Scatter implements EarthPlugin {
         this.sampling--
         if (!current()) return
         state.samplingId = null
-        state.densityGrid = grid
+        // The weights alone (any array of numbers), or with numbers by name.
+        const sample = ArrayBuffer.isView(grid) || Array.isArray(grid) ? { weights: grid, properties: null } : grid
+        state.densityGrid = Float32Array.from(sample.weights as ArrayLike<number>)
+        state.propertyGrids = sample.properties ?? null
         this.earth?.requestFrame()
       },
       (error: unknown) => {
@@ -615,7 +633,7 @@ export class Scatter implements EarthPlugin {
   /** Sends a tile to the worker (started on first use), or places it now on the main thread. */
   protected requestPlacement(state: TileScatter, exaggeration: number): void {
     // A copy of the grid, which the request transfers: the tile is asked again if the worker fails.
-    this.sendRequest(state, this.createRequest(state, exaggeration, state.densityGrid?.slice() ?? null), exaggeration)
+    this.sendRequest(state, this.createRequest(state, exaggeration, state.densityGrid?.slice() ?? null, copyGrids(state.propertyGrids)), exaggeration)
   }
 
   /** Whether a request is still the one a held tile waits for. */
@@ -679,7 +697,7 @@ export class Scatter implements EarthPlugin {
   }
 
   /** The request for a tile: copies of its mesh's attributes, its matrix, region, the settings and the density map's grid. */
-  protected createRequest(state: TileScatter, exaggeration: number, densityGrid: Float32Array | null): PlacementRequest | null {
+  protected createRequest(state: TileScatter, exaggeration: number, densityGrid: Float32Array | null, propertyGrids: Record<string, Float32Array> | null = null): PlacementRequest | null {
     const { terrainMesh, region } = state
     const geometry = terrainMesh.geometry
     const positions = copyAttribute(geometry.getAttribute('position'))
@@ -700,6 +718,7 @@ export class Scatter implements EarthPlugin {
       topmost: state.surface,
       densityGrid,
       densitySize: densityGrid === null ? 0 : Math.round(Math.sqrt(densityGrid.length)),
+      propertyGrids,
       settings: { spacingMeters, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, seed, scale, rotationDegrees, alignToSurface, tiltDegrees, tiltDirectionDegrees, heightOffsetMeters },
       exaggeration,
       maximumInstances: this.maximumInstancesPerTile,
@@ -710,6 +729,7 @@ export class Scatter implements EarthPlugin {
   protected receive(result: PlacementResult, state: TileScatter): void {
     const count = result.ranks.length
     state.densityGrid = null
+    state.propertyGrids = null
     state.ranks = result.ranks
     state.lifts = result.lifts
     state.maximumScale = result.maximumScale
@@ -832,7 +852,7 @@ export function resolveScatterSettings(settings: Partial<ScatterSettings>): Scat
   positive('patchSizeMeters')
   positive('fullDensityDistanceMeters')
   positive('maximumDistanceMeters')
-  share('density')
+  compileDensity(resolved.density)
   share('patchCoverage')
   share('thinningCompensation')
   range('slopeDegrees')
@@ -962,6 +982,11 @@ function copyAttribute(values: BufferAttribute | InterleavedBufferAttribute | un
 
 function sequence(count: number): Uint32Array {
   return Uint32Array.from({ length: count }, (_, index) => index)
+}
+
+/** Copies of a density map's numbers, which a request transfers (the tile is asked again if the worker fails). */
+function copyGrids(grids: Record<string, Float32Array> | null): Record<string, Float32Array> | null {
+  return grids === null ? null : Object.fromEntries(Object.entries(grids).map(([name, grid]) => [name, grid.slice()]))
 }
 
 function emptyResult(exaggeration: number): PlacementResult {

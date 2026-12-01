@@ -15,6 +15,8 @@ export type ScatterExpression = number | boolean | string | readonly ScatterExpr
  * - `['weight']`: the density map's weight at the object, 0 to 1 (the procedural patches' without a map).
  * - `['random']`: 0 to 1, fixed per object and different for each setting; `['random', key]` gives the same value
  *   wherever the same whole-number key is used, to tie settings together (a taller object also wider).
+ * - `['get', name]`: a number the density map gives at the object, such as a property of the map feature it stands in
+ *   (`ScatterFeatureMap`'s `properties`); 0 where the map gives none, or without a map.
  */
 export const SCATTER_INPUTS = ['elevation', 'slope', 'aspect', 'longitude', 'latitude', 'weight'] as const
 export type ScatterInput = (typeof SCATTER_INPUTS)[number]
@@ -28,6 +30,8 @@ export interface ScatterExpressionContext {
   latitude: number
   weight: number
   random: (salt: number) => number
+  /** The density map's number `name` at the object (0 where it gives none). */
+  get: (name: string) => number
 }
 
 /** An expression compiled to a function of the context. */
@@ -66,7 +70,7 @@ const COMPARISONS: Record<string, (a: Value, b: Value) => boolean> = {
   '!=': (a, b) => a !== b,
 }
 
-const SUPPORTED = `a number, [minimum, maximum], inputs ${SCATTER_INPUTS.map(name => `["${name}"]`).join(', ')}, ["random"], ["random", key]; operators + - * / % ^ min max ${Object.keys(MATH_UNARY).join(' ')} ${Object.keys(COMPARISONS).join(' ')} all any ! case match step interpolate`
+const SUPPORTED = `a number, [minimum, maximum], inputs ${SCATTER_INPUTS.map(name => `["${name}"]`).join(', ')}, ["random"], ["random", key], ["get", name]; operators + - * / % ^ min max ${Object.keys(MATH_UNARY).join(' ')} ${Object.keys(COMPARISONS).join(' ')} all any ! case match step interpolate`
 
 /** Added to the key of `['random', key]`, so an app's keys never meet the random numbers placement draws itself. */
 export const APP_RANDOM_SALT = 1_000_000
@@ -133,6 +137,12 @@ export function compileScatterExpression(expression: ScatterExpression, setting:
       arity(0)
       const name = operator as ScatterInput
       return { type: 'number', evaluate: context => context[name] }
+    }
+    if (operator === 'get') {
+      arity(1)
+      const name = operands[0]
+      if (typeof name !== 'string') return fail('the name of "get" must be a literal string, such as ["get", "height"]', `${path}[1]`)
+      return { type: 'number', evaluate: context => context.get(name) }
     }
     if (operator === 'random') {
       if (operands.length > 1) fail('"random" takes no argument, or one whole-number key', path)
