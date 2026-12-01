@@ -83,7 +83,7 @@ describe('wind', () => {
 describe('settings', () => {
   it('fills in the defaults with no input', () => {
     const state = resolveCloudState({})
-    expect(state).toMatchObject({ altitudeMeters: 3000, coverage: 0.5, densityScale: 1, windMetersPerSecond: 0, seed: 1, shadows: true, thicknessMeters: 1500 })
+    expect(state).toMatchObject({ altitudeMeters: 3000, coverage: 0.5, densityScale: 1, windMetersPerSecond: 0, seed: 1, cloudType: 'varied', shadows: true, thicknessMeters: 1500 })
     expect(new Clouds({ quality: 'low' }).inspect()).toMatchObject({ coverage: 0.5, quality: 'low' })
   })
 
@@ -93,6 +93,8 @@ describe('settings', () => {
     expect(() => resolveCloudState({ densityScale: -1 })).toThrow(/densityScale must be 0 or more/)
     expect(() => resolveCloudState({ seed: 1.5 })).toThrow(/seed must be an integer from 0/)
     expect(() => resolveCloudState({ seed: MAXIMUM_SEED + 1 })).toThrow(/seed must be an integer from 0/)
+    expect(() => resolveCloudState({ cloudType: 'cirrus' as unknown as 'stratus' })).toThrow(/cloudType must be 'varied' or one of 'stratus', 'stratocumulus', 'cumulus'/)
+    expect(resolveCloudState({ cloudType: 'stratus' }).cloudType).toBe('stratus')
     expect(() => resolveCloudState({ shadows: 'yes' as unknown as boolean })).toThrow(/shadows must be true or false/)
     expect(() => resolveCloudState({ thicknessMeters: -1 })).toThrow(/thicknessMeters must be between 0 \(a flat sheet\) and 10000/)
     expect(() => resolveCloudState({ cloudSizeMeters: 100 })).toThrow(/cloudSizeMeters must be at least 500/)

@@ -74,6 +74,14 @@ export interface CloudSettings {
   /** Seeds the coverage noise (an integer from 0 to `MAXIMUM_SEED`): the same seed draws the same clouds. Default: 1. */
   seed?: number
   /**
+   * The kind of cloud the layer forms (`CLOUD_TYPES`): `'stratus'` (a low, flat, smooth sheet a fifth of `thicknessMeters`
+   * thick), `'stratocumulus'` (lumpy sheets about two fifths of it), `'cumulus'` (heaped clouds rising up to the full
+   * thickness), or `'varied'`: each over regions about half `weatherSizeMeters` across, blending into one another. Seen at
+   * a slant and at the `'ultra'` quality. Default: `'varied'`.
+   */
+  cloudType?: CloudType | 'varied'
+
+  /**
    * Whether the clouds shade the ground, the sea and models from the sun (`registerSunShadow`): about as many noise reads
    * per lit pixel as the clouds take per sky pixel. Needs an atmosphere. Turning it on or off rebuilds the lit shaders
    * once. Default: true.
@@ -98,6 +106,11 @@ export interface CloudOptions extends CloudSettings {
    */
   quality?: CloudQuality | 'auto'
 }
+
+/** The kinds of cloud the layer forms, from the flattest to the most heaped. */
+export const CLOUD_TYPES = ['stratus', 'stratocumulus', 'cumulus'] as const
+/** A kind of cloud: `'stratus'`, `'stratocumulus'` or `'cumulus'`. */
+export type CloudType = (typeof CLOUD_TYPES)[number]
 
 /** What the clouds cost: `'ultra'` for volumetric clouds near the camera (opt-in), `'high'` on desktops, `'low'` on phones. */
 export type CloudQuality = 'ultra' | 'high' | 'low'
@@ -153,6 +166,7 @@ export interface CloudState {
   readonly weatherSizeMeters: number
   readonly cloudSizeMeters: number
   readonly seed: number
+  readonly cloudType: CloudType | 'varied'
   readonly shadows: boolean
   readonly overcast: boolean
 }
@@ -209,6 +223,7 @@ const DEFAULTS: CloudState = {
   weatherSizeMeters: 1_000_000,
   cloudSizeMeters: 20_000,
   seed: 1,
+  cloudType: 'varied',
   shadows: true,
   overcast: true,
 }
@@ -274,6 +289,9 @@ function checkCloudState(state: CloudState): CloudState {
   if (typeof state.shadows !== 'boolean') throw new Error(`Clouds: shadows must be true or false, got ${String(state.shadows)}.`)
   if (typeof state.overcast !== 'boolean') throw new Error(`Clouds: overcast must be true or false, got ${String(state.overcast)}.`)
   if (!Number.isInteger(seed) || seed < 0 || seed > MAXIMUM_SEED) throw new Error(`Clouds: seed must be an integer from 0 to ${MAXIMUM_SEED}, got ${String(seed)}.`)
+  if (state.cloudType !== 'varied' && !(CLOUD_TYPES as readonly string[]).includes(state.cloudType)) {
+    throw new Error(`Clouds: cloudType must be 'varied' or one of ${CLOUD_TYPES.map(type => `'${type}'`).join(', ')}, got ${String(state.cloudType)}.`)
+  }
   return state
 }
 
@@ -383,6 +401,9 @@ export class Clouds implements EarthPlugin {
   protected readonly maximumOpticalDepth = uniform(CLOUD_MAXIMUM_OPTICAL_DEPTH)
   protected readonly weatherSizeKilometers = uniform(DEFAULTS.weatherSizeMeters / 1000)
   protected readonly cloudSizeKilometers = uniform(DEFAULTS.cloudSizeMeters / 1000)
+  /** The clouds' heaping, 0 (stratus) to 1 (cumulus), when one type is set, and whether it varies over the globe instead (1). */
+  protected readonly fixedHeaping = uniform(1)
+  protected readonly heapingVaries = uniform(1)
   protected readonly seedOffset = uniform(new Vector3())
   /** The wind's drift, as the cosine and sine of a turn about the polar axis. */
   protected readonly windCosine = uniform(1)
@@ -458,6 +479,8 @@ export class Clouds implements EarthPlugin {
     this.settleFrames = SETTLE_FRAMES
     this.weatherSizeKilometers.value = state.weatherSizeMeters / 1000
     this.cloudSizeKilometers.value = state.cloudSizeMeters / 1000
+    this.heapingVaries.value = state.cloudType === 'varied' ? 1 : 0
+    this.fixedHeaping.value = state.cloudType === 'varied' ? 1 : CLOUD_TYPES.indexOf(state.cloudType) / (CLOUD_TYPES.length - 1)
     // Far apart in the noise for neighbouring seeds; small enough to keep float32 precision.
     const seed = state.seed
     this.seedOffset.value.set(fractional(seed * 0.618034) * 97, fractional(seed * 0.414214) * 89, fractional(seed * 0.732051) * 83)
@@ -525,8 +548,9 @@ export class Clouds implements EarthPlugin {
       this.overcastAtmosphere = atmosphere
     }
     if (atmosphere === null) return
-    const { coverage, densityScale, altitudeMeters, thicknessMeters } = this.stateValue
-    const topMeters = altitudeMeters + thicknessMeters
+    const { coverage, densityScale, altitudeMeters, thicknessMeters, cloudType } = this.stateValue
+    // A set type's clouds stop at its top; varied ones may reach the layer's.
+    const topMeters = altitudeMeters + thicknessMeters * (cloudType === 'varied' ? 1 : heapedTopShare(CLOUD_TYPES.indexOf(cloudType) / (CLOUD_TYPES.length - 1)))
     atmosphere.overcastTopMeters = topMeters
     // The cover over the camera says little of the ground seen from space: it fades out on the way there.
     const position = this.cameraPositionMeters
@@ -934,6 +958,7 @@ export class Clouds implements EarthPlugin {
     If(slab.hits.and(leave.greaterThan(enter)).and(leave.greaterThan(0)), () => {
       const steps = clamp(ceil(thicknessPixels.div(3)), 3, maximumSteps).toConst()
       const stepKilometers = leave.sub(enter).div(steps).toConst()
+      const heapingAlong = this.heapingAlongRay(cameraKilometers, direction, max(enter, 0), max(leave, 0), pixelPerKilometer)
       const hitDistance = float(-1).toVar()
       const hitDensity = float(0).toVar()
       const previousGap = float(0).toVar()
@@ -958,7 +983,7 @@ export class Clouds implements EarthPlugin {
         const drifted = this.driftedPoint(point)
         const density = this.cloudField(drifted, this.localCoverage(point, drifted, footprintKilometers), footprintKilometers, MARCH_SEARCH_OCTAVES).toConst()
         // How far above the cloud's top the step is: inside it when not positive.
-        const gap = heightKilometers.sub(density.mul(this.thicknessKilometers)).toConst()
+        const gap = heightKilometers.sub(density.mul(this.thicknessKilometers).mul(heapedTop(heapingAlong(distanceKilometers)))).toConst()
         // At the ultra quality, in the fade band, only the pixels where the far layer has taken over from the volume see it.
         const counts = farJitter === null ? density.greaterThan(MARCH_SMALLEST_DENSITY) : density.greaterThan(MARCH_SMALLEST_DENSITY).and(this.farWeight(distanceKilometers).greaterThan(farJitter))
         If(gap.lessThanEqual(0).and(counts), () => {
@@ -1004,19 +1029,61 @@ export class Clouds implements EarthPlugin {
     end: Node<'float'>,
     pixelPerKilometer: Node<'float'>,
   ): (distanceKilometers: Node<'float'>) => Node<'float'> {
-    const coverageAt = (distanceKilometers: Node<'float'>): Node<'float'> => {
+    return this.alongRay(cameraKilometers, direction, start, end, pixelPerKilometer, (point, drifted, footprintKilometers) => this.localCoverage(point, drifted, footprintKilometers))
+  }
+
+  /**
+   * The clouds' heaping (`heaping`) along a pixel's ray, read as `weatherAlongRay` reads the coverage: it changes over
+   * regions hundreds of kilometres across.
+   */
+  protected heapingAlongRay(
+    cameraKilometers: Node<'vec3'>,
+    direction: Node<'vec3'>,
+    start: Node<'float'>,
+    end: Node<'float'>,
+    pixelPerKilometer: Node<'float'>,
+  ): (distanceKilometers: Node<'float'>) => Node<'float'> {
+    return this.alongRay(cameraKilometers, direction, start, end, pixelPerKilometer, (_point, drifted, footprintKilometers) => this.heaping(drifted, footprintKilometers))
+  }
+
+  /** A field that changes slowly over the globe along a ray from `start` to `end`: read at both ends and halfway, and mixed between. */
+  protected alongRay(
+    cameraKilometers: Node<'vec3'>,
+    direction: Node<'vec3'>,
+    start: Node<'float'>,
+    end: Node<'float'>,
+    pixelPerKilometer: Node<'float'>,
+    sample: (point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>) => Node<'float'>,
+  ): (distanceKilometers: Node<'float'>) => Node<'float'> {
+    const sampleAt = (distanceKilometers: Node<'float'>): Node<'float'> => {
       const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
-      return this.localCoverage(point, this.driftedPoint(point), distanceKilometers.mul(pixelPerKilometer)).toConst() as unknown as Node<'float'>
+      return sample(point, this.driftedPoint(point), distanceKilometers.mul(pixelPerKilometer)).toConst() as unknown as Node<'float'>
     }
-    const first = coverageAt(start)
-    const middle = coverageAt(start.add(end).mul(0.5))
-    const last = coverageAt(end)
+    const first = sampleAt(start)
+    const middle = sampleAt(start.add(end).mul(0.5))
+    const last = sampleAt(end)
     const inverseLength = float(1).div(max(end.sub(start), 1e-6)).toConst()
     return distanceKilometers => {
       // 0 to 2 along the ray: the first half mixes the first two reads, the second half the last two.
       const along = saturate(distanceKilometers.sub(start).mul(inverseLength)).mul(2).toConst()
       return select(along.lessThan(1), mix(first, middle, along), mix(middle, last, along.sub(1))) as unknown as Node<'float'>
     }
+  }
+
+  /**
+   * How heaped the clouds are over a drifted point, 0 (stratus) to 1 (cumulus), stratocumulus at a half: the set
+   * `cloudType`, or with `'varied'` two octaves of noise over regions about half `weatherSizeMeters` across.
+   */
+  protected heaping(drifted: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
+    const heaping = float(0).toVar()
+    heaping.assign(this.fixedHeaping)
+    // Free with a set type: the noise is read only when the type varies.
+    If(this.heapingVaries.greaterThan(0.5), () => {
+      const sizeKilometers = this.weatherSizeKilometers.mul(HEAPING_REGION_SHARE).toConst()
+      const noise = this.fractalNoise(drifted.div(sizeKilometers).add(this.seedOffset.zyx), sizeKilometers, footprintKilometers, 2, 300, 0, 0.5)
+      heaping.assign(saturate(noise.value.sub(0.5).mul(HEAPING_CONTRAST).add(0.5)))
+    })
+    return heaping as unknown as Node<'float'>
   }
 
   /**
@@ -1075,6 +1142,7 @@ export class Clouds implements EarthPlugin {
     If(end.greaterThan(start), () => {
       const textures = cloudNoiseTextures()
       const coverageAlong = this.weatherAlongRay(cameraKilometers, direction, start, end, pixelPerKilometer)
+      const heapingAlong = this.heapingAlongRay(cameraKilometers, direction, start, end, pixelPerKilometer)
       const halfway = start.add(end).mul(0.5).toConst()
       // The light at the ray's middle, at mid-height: the same over the volume.
       const middle = cameraKilometers.add(direction.mul(halfway)).toConst()
@@ -1123,9 +1191,13 @@ export class Clouds implements EarthPlugin {
       // layer's own clouds set how much of the sky the 3D shape noise covers here and how high it may rise, and single
       // cumulus heads come out of the noise where it beats that coverage. Under a height profile that is flat at the base
       // and narrows towards the top, only the noise's strongest lumps reach up: towers with rounded heads, not domes.
+      // Stratus flattens it all: a profile that narrows only near its top, and the shape noise pressed towards its high
+      // values, so the layer fills in as a sheet with soft swells.
       const cloudAt = (noisePoint: Node<'vec3'>, height: Node<'float'>, envelope: CloudEnvelope): Node<'float'> => {
-        const profile = saturate(height.div(VOLUME_BASE_SOFTNESS)).mul(float(1).sub(smoothstep(envelope.top.mul(VOLUME_TOP_NARROWING), envelope.top, height)))
-        const shape = texture3D(textures.shape, noisePoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(vec3(0, 0, this.evolution.mul(0.5)))).r
+        const narrowing = mix(float(STRATUS_TOP_NARROWING), float(VOLUME_TOP_NARROWING), envelope.lumpiness)
+        const profile = saturate(height.div(VOLUME_BASE_SOFTNESS)).mul(float(1).sub(smoothstep(envelope.top.mul(narrowing), envelope.top, height)))
+        const noise = texture3D(textures.shape, noisePoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(vec3(0, 0, this.evolution.mul(0.5)))).r
+        const shape = mix(noise.mul(1 - STRATUS_SHAPE_FLOOR).add(STRATUS_SHAPE_FLOOR), noise, envelope.lumpiness)
         return saturate(shape.mul(profile).sub(float(1).sub(envelope.coverage)).mul(VOLUME_DENSITY_CONTRAST)) as unknown as Node<'float'>
       }
       const transmittance = float(1).toVar()
@@ -1147,7 +1219,9 @@ export class Clouds implements EarthPlugin {
           const footprintKilometers = max(distance.mul(pixelPerKilometer), step.div(SMALLEST_OCTAVE_PIXELS)).toConst()
           const coverage = coverageAlong(distance)
           // The layer's clouds here: how much of the sky the 3D noise covers, and how high it may rise.
-          const envelope = this.volumeEnvelope(drifted, coverage, footprintKilometers)
+          const envelope = this.volumeEnvelope(drifted, coverage, heapingAlong(distance).toConst() as unknown as Node<'float'>, footprintKilometers)
+          // Flatter clouds rise a share of the thickness only, as dense: the layer's optical depth, as the far layer draws it, packed into their height.
+          const columnExtinction = this.volumeExtinction.div(heapedTop(envelope.heaping)).toConst()
           If(envelope.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE).and(envelope.top.greaterThan(height)), () => {
             const noisePoint = drifted.add(this.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
             const lumps = cloudAt(noisePoint, height, envelope).toConst()
@@ -1156,9 +1230,9 @@ export class Clouds implements EarthPlugin {
               // Wisps at the base, billows above (Schneider 2015): the detail noise eats the base as it is, the top inverted.
               const detail = mix(noise, float(1).sub(noise), saturate(height.div(envelope.top).mul(VOLUME_BILLOW_RISE)))
               // Detail finer than the pixel or the step would only shimmer: it fades out.
-              const erosion = detail.mul(VOLUME_DETAIL_EROSION).mul(saturate(float(VOLUME_DETAIL_TILE_KILOMETERS * 0.15).div(footprintKilometers).sub(1))).toConst()
+              const erosion = detail.mul(mix(float(VOLUME_DETAIL_EROSION * STRATUS_EROSION_SHARE), float(VOLUME_DETAIL_EROSION), envelope.lumpiness)).mul(saturate(float(VOLUME_DETAIL_TILE_KILOMETERS * 0.15).div(footprintKilometers).sub(1))).toConst()
               const density = saturate(lumps.sub(erosion).div(float(1).sub(erosion)))
-              const extinction = density.mul(this.volumeExtinction).mul(float(1).sub(this.farWeight(distance))).toConst()
+              const extinction = density.mul(columnExtinction).mul(float(1).sub(this.farWeight(distance))).toConst()
               If(extinction.greaterThan(0), () => {
                 const stepTransmittance = exp(extinction.mul(step).negate()).toConst()
                 // Each step's share of the light, integrated over the step: exact for a constant density.
@@ -1174,16 +1248,16 @@ export class Clouds implements EarthPlugin {
                     const far = VOLUME_LIGHT_MARCH_KILOMETERS * ((index + 1) / LIGHT_STEPS) ** 2
                     const middleKilometers = (near + far) / 2
                     const lightHeight = height.add(sunRise.mul(middleKilometers)).toConst()
-                    If(lightHeight.greaterThan(0).and(lightHeight.lessThan(envelope.top)).and(sunDepth.mul(this.volumeExtinction).lessThan(VOLUME_OPAQUE_LIGHT_DEPTH)), () => {
+                    If(lightHeight.greaterThan(0).and(lightHeight.lessThan(envelope.top)).and(sunDepth.mul(columnExtinction).lessThan(VOLUME_OPAQUE_LIGHT_DEPTH)), () => {
                       sunDepth.addAssign(cloudAt(noisePoint.add(sunDrifted.mul(middleKilometers)), lightHeight, envelope).mul(far - near))
                     })
                     marched = far
                   }
                 })
-                sunDepth.mulAssign(this.volumeExtinction)
+                sunDepth.mulAssign(columnExtinction)
                 const aboveKilometers = envelope.top.sub(height).mul(this.thicknessKilometers)
                 // Past the steps, the clouds' mean density under their cover: a low light crosses the gaps between them.
-                const meanExtinction = this.volumeExtinction.mul(envelope.coverage.mul(envelope.coverage).mul(VOLUME_MEAN_DENSITY))
+                const meanExtinction = columnExtinction.mul(envelope.coverage.mul(envelope.coverage).mul(VOLUME_MEAN_DENSITY))
                 const rest = max(min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).sub(marched), 0)
                 sunDepth.addAssign(rest.mul(meanExtinction))
                 const moonDepth = min(aboveKilometers.div(moonCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).mul(meanExtinction)
@@ -1389,12 +1463,18 @@ export class Clouds implements EarthPlugin {
    * outside the layer's cloud edge to all of it inside, so single clouds stray past the edge and thin out towards it, and
    * the cover averages the layer's; the tops rise from `VOLUME_LOWEST_TOP` outside the edge (two thirds of the thickness at it) to the full thickness in the cores.
    */
-  protected volumeEnvelope(drifted: Node<'vec3'>, localCoverage: Node<'float'>, footprintKilometers: Node<'float'>): CloudEnvelope {
+  protected volumeEnvelope(drifted: Node<'vec3'>, localCoverage: Node<'float'>, heaping: Node<'float'>, footprintKilometers: Node<'float'>): CloudEnvelope {
     const { value, threshold } = this.cloudNoise(drifted, localCoverage, footprintKilometers, VOLUME_CLOUD_OCTAVES)
     const margin = value.sub(threshold).div(COVERAGE_NOISE_SPREAD).toConst()
+    // Stratus covers its area in full, with a sharper edge about the same place; from stratocumulus up, the clouds are lumps.
+    const lumpiness = smoothstep(0, 0.5, heaping).toConst() as unknown as Node<'float'>
+    const coverageGain = mix(float(STRATUS_COVERAGE_GAIN), float(VOLUME_COVERAGE_GAIN), lumpiness)
+    const edgeCoverage = mix(float(0.5), float(VOLUME_EDGE_COVERAGE), lumpiness)
     return {
-      coverage: saturate(margin.mul(VOLUME_COVERAGE_GAIN).add(VOLUME_EDGE_COVERAGE)).mul(saturate(this.coverage.mul(50))).toConst() as unknown as Node<'float'>,
-      top: mix(float(VOLUME_LOWEST_TOP), float(1), saturate(margin.mul(VOLUME_TOP_GAIN).add(0.5))).toConst() as unknown as Node<'float'>,
+      coverage: saturate(margin.mul(coverageGain).add(edgeCoverage)).mul(saturate(this.coverage.mul(50))).toConst() as unknown as Node<'float'>,
+      top: mix(float(VOLUME_LOWEST_TOP), float(1), saturate(margin.mul(VOLUME_TOP_GAIN).add(0.5))).mul(heapedTop(heaping)).toConst() as unknown as Node<'float'>,
+      heaping,
+      lumpiness,
     }
   }
 
@@ -1521,6 +1601,10 @@ interface CloudEnvelope {
   coverage: Node<'float'>
   /** How high the clouds may rise, as a share of the thickness. */
   top: Node<'float'>
+  /** How heaped they are, 0 (stratus) to 1 (cumulus). */
+  heaping: Node<'float'>
+  /** How lumpy rather than smooth: 0 for stratus, 1 from stratocumulus up. */
+  lumpiness: Node<'float'>
 }
 
 /** Under this thickness the layer is a sheet, never a volume, kilometres. */
@@ -1571,6 +1655,26 @@ const VOLUME_EDGE_COVERAGE = 0.45
 /** Under this cover, the shape noise would have to beat 0.9 to draw anything (a few texels in a hundred): the step is skipped. */
 const VOLUME_SMALLEST_COVERAGE = 0.1
 const VOLUME_COVERAGE_GAIN = 1
+/**
+ * The share of the thickness the clouds' tops reach at a heaping (0 stratus, 0.5 stratocumulus, 1 cumulus): a fifth for
+ * stratus, about two fifths for stratocumulus, all of it for cumulus.
+ */
+function heapedTop(heaping: Node<'float'>): Node<'float'> {
+  return heaping.mul(heaping).mul(1 - STRATUS_TOP_SHARE).add(STRATUS_TOP_SHARE) as unknown as Node<'float'>
+}
+/** `heapedTop` on the CPU. */
+function heapedTopShare(heaping: number): number {
+  return STRATUS_TOP_SHARE + (1 - STRATUS_TOP_SHARE) * heaping * heaping
+}
+const STRATUS_TOP_SHARE = 0.2
+/** With `cloudType: 'varied'`, the regions of one type against `weatherSizeMeters`, and how sharply the types part. */
+const HEAPING_REGION_SHARE = 0.5
+const HEAPING_CONTRAST = 3
+/** Stratus: the share of its top from which its profile narrows, the floor its shape noise is pressed to, its cover's gain, and its erosion against cumulus'. */
+const STRATUS_TOP_NARROWING = 0.7
+const STRATUS_SHAPE_FLOOR = 0.6
+const STRATUS_COVERAGE_GAIN = 3
+const STRATUS_EROSION_SHARE = 0.5
 /** The clouds' lowest tops, a third of `COVERAGE_NOISE_SPREAD` outside the layer's cloud edge, as a share of the thickness, and how fast they rise inwards. */
 const VOLUME_LOWEST_TOP = 0.35
 const VOLUME_TOP_GAIN = 1.5

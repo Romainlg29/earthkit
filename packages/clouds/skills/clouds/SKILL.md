@@ -101,6 +101,11 @@ export function Weather() {
 - `weatherSizeMeters` (default 1 000 000) and `cloudSizeMeters` (default 20 000): the coarsest scales of the two noises.
   Smaller `cloudSizeMeters` makes smaller, more scattered clouds.
 - `seed`: an integer from 0 to `MAXIMUM_SEED` (2³¹ - 1); the same seed draws the same clouds. Default 1.
+- `cloudType`: `'varied'` (default: regions about half `weatherSizeMeters` across each form one kind, blending
+  into one another), or one of `CLOUD_TYPES`: `'stratus'` (a flat, smooth sheet a fifth of `thicknessMeters` thick),
+  `'stratocumulus'` (lumpy sheets about two fifths of it) or `'cumulus'` (heaped clouds up to the full thickness). It
+  shapes the clouds seen at a slant and the volume at `'ultra'`; the coverage, shadows and the `'low'` sheet are the
+  same for every type. For a low grey overcast, `cloudType: 'stratus'` with a high `coverage`.
 - `shadows`: whether the clouds shade the ground from the sun (see below). Default true.
 
 Changing the settings updates uniforms only. Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;

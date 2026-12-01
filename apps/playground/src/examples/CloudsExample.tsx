@@ -1,6 +1,6 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { CloudCoverageMap, type CloudQuality, type Clouds as CloudsImpl } from '@earthkit/clouds'
+import { CloudCoverageMap, type CloudQuality, type CloudType, type Clouds as CloudsImpl } from '@earthkit/clouds'
 import { CloudCoverageSource, Clouds } from '@earthkit/clouds/react'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -70,6 +70,8 @@ export function CloudsExample() {
   const [windMetersPerSecond, setWindMetersPerSecond] = useState(20)
   const [mapped, setMapped] = useState(false)
   const [shadows, setShadows] = useState(true)
+  // `?cloudType=stratus` (or stratocumulus, cumulus) starts on one type.
+  const [cloudType, setCloudType] = useState<CloudType | 'varied'>(() => (new URLSearchParams(location.search).get('cloudType') as CloudType | null) ?? 'varied')
   // `?cloudQuality=high` (or ultra, low) sets the quality; it is read once, so changing it remounts the clouds.
   const [quality, setQuality] = useState<CloudQuality | 'auto'>(() => (new URLSearchParams(location.search).get('cloudQuality') as CloudQuality | null) ?? 'auto')
   // 'auto' resolves to ultra on desktops (dropping to high if too slow) and to low on phones.
@@ -110,6 +112,17 @@ export function CloudsExample() {
             ]}
             onValueChange={value => setMapped(value === 'map')}
           />
+          <SelectControl
+            label="Cloud type"
+            value={cloudType}
+            options={[
+              { value: 'varied', label: 'Varied' },
+              { value: 'stratus', label: 'Stratus' },
+              { value: 'stratocumulus', label: 'Stratocumulus' },
+              { value: 'cumulus', label: 'Cumulus' },
+            ]}
+            onValueChange={value => setCloudType(value as CloudType | 'varied')}
+          />
           <SwitchControl label="Shadows on the ground" checked={shadows} onCheckedChange={setShadows} />
           <SwitchControl label="Volumetric (ultra)" checked={volumetric} onCheckedChange={checked => setQuality(checked ? 'ultra' : 'high')} />
           <SliderControl label="Coverage" value={coverage} min={0} max={1} step={0.05} onValueChange={setCoverage} format={value => `${Math.round(value * 100)} %`} />
@@ -123,7 +136,7 @@ export function CloudsExample() {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <Clouds key={quality} ref={setClouds} quality={quality} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} thicknessMeters={thicknessMeters} windMetersPerSecond={windMetersPerSecond} shadows={shadows}>
+      <Clouds key={quality} ref={setClouds} quality={quality} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} thicknessMeters={thicknessMeters} windMetersPerSecond={windMetersPerSecond} shadows={shadows} cloudType={cloudType}>
         {coverageUrl === null ? null : <CloudCoverageSource url={coverageUrl} />}
       </Clouds>
     </ExampleShell>
