@@ -46,7 +46,15 @@ const MATERIAL = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0
  * The example's own placement rules (the package has no presets: every rule is a setting). Conifers keep the defaults;
  * broadleaves are sparser and lower; boulders stand only on steep ground, tilted with it, and are seen only up close.
  */
-const BROADLEAF_RULES = { spacingMeters: 9, patchSizeMeters: 500, slopeDegrees: [0, 30], elevationMeters: [1, 1500], scale: [0.7, 1.25], seed: 2 } as const
+const BROADLEAF_RULES = {
+  spacingMeters: 9,
+  patchSizeMeters: 500,
+  slopeDegrees: [0, 30],
+  elevationMeters: [1, 1500],
+  // Per-object expressions: smaller higher up, still varied per tree.
+  scale: ['*', ['interpolate', ['linear'], ['elevation'], 200, 1.1, 1500, 0.7], [0.8, 1.15]],
+  seed: 2,
+} as const
 const ROCK_RULES = {
   spacingMeters: 12,
   density: 0.35,
@@ -54,8 +62,11 @@ const ROCK_RULES = {
   patchSizeMeters: 300,
   slopeDegrees: [12, 65],
   elevationMeters: [1, 9000],
-  scale: [0.5, 2.2],
+  // The bigger the boulder, the deeper it sits: both read the same random number (key 1).
+  scale: ['+', 0.5, ['*', 1.7, ['random', 1]]],
+  heightOffsetMeters: ['*', -0.4, ['random', 1]],
   alignToSurface: 1,
+  tiltDegrees: [0, 12],
   seed: 3,
   fullDensityDistanceMeters: 150,
   maximumDistanceMeters: 1500,

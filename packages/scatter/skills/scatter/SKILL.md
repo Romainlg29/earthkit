@@ -7,7 +7,8 @@ description: >
   or inside map features picked by a MapLibre filter, such as polygons tagged landuse=forest in vector tiles, PMTiles or
   GeoJSON, ScatterFeatureSource),
   on the terrain or on the app's own meshes (a model, photogrammetry, a 3D Tiles group: the surface option),
-  the same objects at every zoom and every load (seed), thinned with distance to keep a steady frame rate, culled with
+  each object's scale, heading, tilt and height set by MapLibre-style expressions over elevation, slope, aspect and
+  random numbers, the same objects at every zoom and every load (seed), thinned with distance to keep a steady frame rate, culled with
   the terrain tiles, following the terrain's exaggeration, lit by the atmosphere. The package ships no objects: the
   app passes its geometry and material.
 metadata:
@@ -20,6 +21,7 @@ sources:
   - 'Romainlg29/earthkit:packages/scatter/src/Scatter.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/placement.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/placementTask.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/expression.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/ScatterDensityMap.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/ScatterFeatureMap.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/react/index.tsx'
@@ -102,15 +104,64 @@ console.log(trees.inspect()) // tiles, tilesDrawn, tilesPending, instances, inst
 | `patchSizeMeters` | about how wide patches are | 700 |
 | `slopeDegrees` | [minimum, maximum] slope, soft edge of ±2.5° | [0, 35] |
 | `elevationMeters` | [minimum, maximum] above the ellipsoid; a minimum over 0 keeps out of the sea | [1, 2200] |
-| `scale` | random scale range per object | [0.7, 1.3] |
-| `alignToSurface` | 0 upright (trees), 1 tilted with the ground (rocks) | 0 |
+| `scale` | each object's scale (expression) | [0.7, 1.3] |
+| `rotationDegrees` | each object's heading, clockwise from north: 0 turns its +z north (expression) | [0, 360] |
+| `alignToSurface` | 0 upright (trees), 1 tilted with the ground (rocks), clamped to 0 to 1 (expression) | 0 |
+| `tiltDegrees` | how far each object leans past `alignToSurface` (expression) | 0 |
+| `tiltDirectionDegrees` | which way it leans, clockwise from north (expression) | [0, 360] |
+| `heightOffsetMeters` | raises each object along the vertical; below 0 sinks it (expression) | 0 |
 | `seed` | changes every random choice | 1 |
 | `fullDensityDistanceMeters` | every object shows within it | 400 |
 | `maximumDistanceMeters` | nothing beyond it | 6000 |
 | `thinningCompensation` | growth of thinned objects with distance (0 none, 1 keeps ground cover) | 0.5 |
 
 The defaults suit trees about 10 m high. Settings left out of `setSettings` go back to their defaults. Changing `spacingMeters`, `density`, the patches, slope,
-elevation, scale, alignment or seed places every tile again; the three distances are uniforms.
+elevation, seed or any object setting places every tile again; the three distances are uniforms.
+
+### Per-object expressions
+
+The six object settings take a MapLibre-style expression evaluated per object in the placement worker (plain JSON, no
+callback): a number, a `[minimum, maximum]` range picked at random per object, or an operator array. It reads the place
+of each object:
+
+| Input | Value |
+| --- | --- |
+| `['elevation']` | metres above the ellipsoid |
+| `['slope']` | degrees, 0 flat to 90 |
+| `['aspect']` | the compass direction the ground faces downhill, 0 to 360 (0 on flat ground) |
+| `['longitude']`, `['latitude']` | degrees |
+| `['weight']` | the density map's weight there, 0 to 1 (the procedural patches' without a map) |
+| `['random']` | 0 to 1, fixed per object, different for each setting |
+| `['random', key]` | 0 to 1, the same in every setting with the same whole-number key |
+
+Operators: `+ - * / % ^ min max abs sqrt sin cos floor ceil round ln`, `< <= > >= == !=`, `all any !`, `case`,
+`match`, `step`, `interpolate` (`['linear']` or `['exponential', base]`), as in MapLibre. A result that is not a finite
+number places as 0.
+
+```ts
+import type { ScatterSettings } from '@earthkit/scatter'
+
+const pines: Partial<ScatterSettings> = {
+  // Smaller higher up, still varied per tree.
+  scale: ['*', ['interpolate', ['linear'], ['elevation'], 500, 1.2, 2000, 0.6], [0.8, 1.2]],
+  // Leaning a little downhill on steep ground.
+  tiltDegrees: ['interpolate', ['linear'], ['slope'], 10, 0, 40, 8],
+  tiltDirectionDegrees: ['aspect'],
+}
+
+const boulders: Partial<ScatterSettings> = {
+  // The bigger the boulder, the deeper it sits: both read the same random number (key 1).
+  scale: ['+', 0.5, ['*', 1.7, ['random', 1]]],
+  heightOffsetMeters: ['*', -0.4, ['random', 1]],
+  alignToSurface: 1,
+  // Facing the way the ground falls.
+  rotationDegrees: ['aspect'],
+}
+```
+
+An expression is checked when it is set: a mistake throws an error naming the setting, the place in the expression and
+what it takes (starting `Scatter: `). In React, pass it as a prop (`scale={['*', 2, ['random']]}`); a new array with the
+same content does not place again.
 
 ### Several kinds of objects
 
@@ -313,6 +364,9 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
   the map's weights (`highValue`, `colors`).
 - A `colors` map read from a JPEG, or a tile server without CORS: nothing matches or nothing loads (a warning names the
   URL), and the scatter places nothing there.
+- A per-object callback (`scale: (place) => …`): settings run in a worker, so they take expressions, not functions.
+- Reaching for `['random']` in two settings to tie them (a bigger rock also deeper): each setting draws its own number.
+  Use `['random', key]` with the same key in both.
 - A tiny `spacingMeters` over a huge `maximumDistanceMeters`: tiles cap at `maximumInstancesPerTile` (16384) and thin, so
   raise `fullDensityDistanceMeters` rather than shrinking the spacing to fill the distance.
 
@@ -321,5 +375,7 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
 - `scatter.inspect().instances` is above 0 once tiles near the camera loaded, and `tilesPending` returns to 0.
 - With a density source, objects stand only where the map weighs them; `scatter.densityMap` is set.
 - With a feature source, objects stand only inside the picked polygons; no warning `ScatterFeatureMap: could not read`.
+- Object settings set as expressions throw no error on `setSettings`, and objects turn, scale and lean as the
+  expressions say (rotation 0 faces north).
 - `inspect().placement` is `'worker'` (otherwise check the console warning and `createWorker`).
 - `earth.inspect().plugins[name]` shows the same, and no warning about the plugin's per-frame time.
