@@ -3,6 +3,8 @@ export {
   CLOUD_MAXIMUM_OPTICAL_DEPTH,
   CLOUD_QUALITY_LEVELS,
   CLOUD_SLOWEST_FRAME_SECONDS,
+  CIRRUS_OPTICAL_DEPTH_SHARE,
+  CLOUD_TYPES,
   CLOUD_VOLUME_FADE_SHARE,
   CLOUD_VOLUME_RANGE_METERS,
   Clouds,
@@ -17,6 +19,7 @@ export {
   type CloudQualityLevel,
   type CloudSettings,
   type CloudState,
+  type CloudType,
 } from './Clouds.js'
 export {
   CLOUD_ASYMMETRY,
