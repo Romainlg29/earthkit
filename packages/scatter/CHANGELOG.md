@@ -1,5 +1,16 @@
 # @earthkit/scatter
 
+## 0.1.0-alpha.1
+
+### Minor Changes
+
+- 3ba940f: Numbers per object for the material: the `attributes` setting names up to four expressions evaluated per object, which a material reads as floats with `scatterAttribute(name)` (instanced attributes named by `scatterAttributeName(name)`), for a colour per tree, an age or a wind phase.
+- de49dec: Per-object control with MapLibre-style expressions: `scale`, `rotationDegrees`, `alignToSurface`, `tiltDegrees`, `tiltDirectionDegrees` and `heightOffsetMeters` take a number, a `[minimum, maximum]` random range or an expression over `elevation`, `slope`, `aspect`, `longitude`, `latitude`, `weight` and `random`, evaluated per object in the placement worker. Rotation 0 now turns each object's +z to the north (the heading was random with no setting); `['random', key]` ties settings together.
+- 55a21b8: Scatter inside tagged map features: `ScatterFeatureMap` and `<ScatterFeatureSource>` weigh the polygons a MapLibre filter expression picks, from a map style's source (vector tiles, PMTiles or GeoJSON, read near the camera through the map's vector tile worker) or from the app's own GeoJSON, such as trees inside `landuse=forest`. `weight` per feature (a number or a function) and `outsideWeight` (0 inside and 1 outside keeps objects out of lakes). `densityMap` takes any `ScatterDensitySampler`.
+- 39d8fdf: `density` takes an expression, evaluated per object, and expressions read numbers from the density map with `['get', name]`: `ScatterFeatureMap`'s new `properties` option (and `<ScatterFeatureSource properties>`) names the feature properties to read, such as a forest's canopy height or leaf type. `ScatterFeatureMap.sample` now resolves to `{ weights, properties }`; an app's own `ScatterDensitySampler` may return either that or the weights alone.
+- c2f200c: No presets: `SCATTER_PRESETS`, `ScatterPresetName`, the `preset` option and `scatter.preset` are removed. Every placement rule is a setting the app passes, each with a default (the former `forest` values); `resolveScatterSettings(settings)` no longer takes a preset. For rocks, pass their rules yourself, such as `slopeDegrees: [12, 65]` and `alignToSurface: 1`.
+- 6f4a9f2: Variants: `geometry` takes an array of geometries (and `material` one material or one per geometry), and the new `variant` setting picks one per object, as an expression giving its index (null, the default, picks at random). Variants share one placement, so they never stand on each other; each draws once per tile. `PlacementResult` gains `variantCounts` (objects are grouped by variant), and a tile holding no object has no mesh.
+
 ## 0.1.0-alpha.0
 
 ### Minor Changes
