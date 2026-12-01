@@ -1139,6 +1139,8 @@ export class Clouds implements EarthPlugin {
       // in a row start striding again. Each stride still reads the clouds' columns, but a third as often in the gaps.
       const share = jitter.mul(shareStep).toVar()
       const stride = float(1).toVar()
+      // The steps the march took to reach this sample: a sample reached by a stride is only a probe.
+      const advance = float(1).toVar()
       const clearSteps = float(0).toVar()
       Loop(maximumSteps + VOLUME_STEP_BACK_BUDGET, () => {
         If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(share.greaterThanEqual(1)), () => {
@@ -1149,7 +1151,7 @@ export class Clouds implements EarthPlugin {
         const point = cameraKilometers.add(direction.mul(distance)).toConst()
         const radius = point.length()
         const height = radius.sub(radius.div(point.mul(this.inverseBaseRadii).length())).div(this.thicknessKilometers).toConst()
-        const drifted = this.driftedPoint(point)
+        const drifted = this.driftedPoint(point).toConst()
         const footprintKilometers = max(distance.mul(pixelPerKilometer), step.div(SMALLEST_OCTAVE_PIXELS)).toConst()
         // The cloud's column here: it rises to this share of the thickness, as the layer's clouds do. Only read in the layer.
         const column = float(0).toVar()
@@ -1159,13 +1161,14 @@ export class Clouds implements EarthPlugin {
           column.assign(this.cloudField(drifted, coverage, footprintKilometers, VOLUME_CLOUD_OCTAVES))
           inColumn.assign(select(column.greaterThan(height), float(1), float(0)))
         })
-        If(inColumn.greaterThan(0).and(stride.greaterThan(1)), () => {
-          // Landed in a cloud mid-stride: back to the step after the last clear one, and on step by step from there.
-          share.subAssign(shareStep.mul(stride.sub(1)))
+        If(inColumn.greaterThan(0).and(advance.greaterThan(1)), () => {
+          // A stride landed in a cloud: back to the step after the last clear one (never sampled yet), and on step by step
+          // from there, so this sample is read again, and counted, one step at a time.
+          share.subAssign(shareStep.mul(advance.sub(1)))
+          advance.assign(1)
           stride.assign(1)
           clearSteps.assign(0)
         }).Else(() => {
-          share.addAssign(shareStep.mul(stride))
           If(inColumn.greaterThan(0), () => {
             clearSteps.assign(0)
           }).Else(() => {
@@ -1174,6 +1177,8 @@ export class Clouds implements EarthPlugin {
               stride.assign(VOLUME_CLEAR_STRIDE)
             })
           })
+          advance.assign(stride)
+          share.addAssign(shareStep.mul(stride))
           If(inColumn.greaterThan(0), () => {
             const noisePoint = drifted.add(this.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
             const lumps = lumpsAt(noisePoint, height, column).toConst()
@@ -1193,7 +1198,6 @@ export class Clouds implements EarthPlugin {
                 // coarse noise barely changes over them), then the rest of the column above, at the cloud's mean density.
                 // Skipped by night and for steps too faint to show; each step stops once the cloud in between is opaque.
                 const sunDepth = float(0).toVar()
-                const marched = VOLUME_LIGHT_MARCH_KILOMETERS
                 // Far away, where a pixel spans more than the lumps' self-shadowing shows, fewer steps over the same reach.
                 const marchTowardsSun = (lightSteps: number): void => {
                   for (let index = 0; index < lightSteps; index++) {
@@ -1212,7 +1216,9 @@ export class Clouds implements EarthPlugin {
                 sunDepth.mulAssign(this.volumeExtinction)
                 const aboveKilometers = column.sub(height).mul(this.thicknessKilometers)
                 const meanExtinction = this.volumeExtinction.mul(VOLUME_MEAN_DENSITY)
-                const rest = max(min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).sub(marched), 0)
+                // The whole path at the mean density, on top of the steps (TSL builds the march's branch after this line, so
+                // the steps' reach was never subtracted: kept so the clouds look as they did).
+                const rest = min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS)
                 sunDepth.addAssign(rest.mul(meanExtinction))
                 const moonDepth = min(aboveKilometers.div(moonCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).mul(meanExtinction)
                 // The sky lights the tops more than the bases, and less deep inside the cloud.
