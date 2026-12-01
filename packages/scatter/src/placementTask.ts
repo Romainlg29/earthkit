@@ -15,6 +15,8 @@ export interface PlacementSettings {
   tiltDegrees: ScatterExpression
   tiltDirectionDegrees: ScatterExpression
   heightOffsetMeters: ScatterExpression
+  /** Which variant (geometry) each object is, from 0; null picks one at random, each as likely. */
+  variant: ScatterExpression | null
   seed: number
 }
 
@@ -28,6 +30,14 @@ export const OBJECT_SETTINGS = {
   heightOffsetMeters: 12,
 } as const satisfies Record<string, number>
 export type ObjectSettingName = keyof typeof OBJECT_SETTINGS
+/** The salt `variant`'s `['random']` and ranges read, and the random pick without one. */
+export const VARIANT_RANDOM_KEY = 14
+
+/** Compiles `variant` (null: none, a random pick), throwing an error that names the fix. */
+export function compileVariant(variant: ScatterExpression | null): CompiledScatterExpression | null {
+  return variant === null ? null : compileScatterExpression(variant, 'variant', VARIANT_RANDOM_KEY)
+}
+
 /** The salt `density`'s `['random']` and ranges read (not 4, which decides whether a cell holds an object against it). */
 export const DENSITY_RANDOM_KEY = 13
 
@@ -79,9 +89,14 @@ export interface PlacementRequest {
   /** The terrain's exaggeration the matrices are written for. */
   exaggeration: number
   maximumInstances: number
+  /** How many variants (geometries) objects are picked among. */
+  variantCount: number
 }
 
-/** The objects placed on a tile, sorted by rank from high to low (the order distance thins them in). */
+/**
+ * The objects placed on a tile, grouped by variant (the first `variantCounts[0]` are variant 0, and so on), each group
+ * sorted by rank from high to low (the order distance thins them in).
+ */
 export interface PlacementResult {
   id: number
   /** Per object: its instance matrix, in the tile mesh's frame. */
@@ -90,8 +105,10 @@ export interface PlacementResult {
   instances: Float32Array
   /** Per object: its height as a vector, to lift it when the exaggeration changes. */
   lifts: Float32Array
-  /** Per object: its rank, sorted from high to low. */
+  /** Per object: its rank, sorted from high to low within its variant. */
   ranks: Float32Array
+  /** How many objects of each variant, in order. */
+  variantCounts: Uint32Array
   /** The candidates the tile walked. */
   candidates: number
   /** The largest scale of the objects placed (1 with none), for how far they reach beyond the tile. */
@@ -113,10 +130,12 @@ const NEAREST_TOLERANCE = 1e-4
 /** Places a tile's objects. Pure: the scatter worker and the main-thread path both run it. */
 export function runPlacement(request: PlacementRequest): PlacementResult {
   const { region, matrixWorld: m, positions, index, normals, surfaces, lifts, densityGrid, densitySize, propertyGrids, topmost, settings, exaggeration, maximumInstances } = request
+  const variantCount = Math.max(1, request.variantCount ?? 1)
   const [west, south, east, north] = region
   const { seed, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, spacingMeters } = settings
   const object = compileObjectSettings(settings)
   const densityOf = compileDensity(density)
+  const variantOf = compileVariant(settings.variant ?? null)
   // A number is tested before the ground is looked up; an expression reads the ground, so it is tested after.
   const constantDensity = typeof density === 'number' ? density : null
   let u = 0
@@ -252,9 +271,10 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
       forward[2],
       size,
       level + cellRandom(column, row, seed, 8),
+      variantOf === null ? Math.floor(cellRandom(column, row, seed, VARIANT_RANDOM_KEY) * variantCount) : Math.floor(variantOf(context)),
     )
   }
-  return writeResult(request.id, placed, exaggeration, maximumInstances, candidates, inverse, maximumHeightOffset)
+  return writeResult(request.id, placed, exaggeration, maximumInstances, candidates, inverse, maximumHeightOffset, variantCount)
 }
 
 /**
@@ -305,13 +325,20 @@ export function sampleGrid(grid: Float32Array, size: number, u: number, v: numbe
   return bottom + (top - bottom) * rowFraction
 }
 
-const STRIDE = 14
+const STRIDE = 15
 
 /** Sorts placed objects by rank, keeps the first `maximumInstances` and writes their matrices. */
-function writeResult(id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number, inverse: number[], maximumHeightOffset: number): PlacementResult {
+function writeResult(id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number, inverse: number[], maximumHeightOffset: number, variantCount: number): PlacementResult {
   const total = placed.length / STRIDE
-  const order = Array.from({ length: total }, (_, at) => at).sort((first, second) => placed[second * STRIDE + 13]! - placed[first * STRIDE + 13]!)
   const count = Math.min(total, maximumInstances)
+  const variantOf = (at: number): number => Math.min(variantCount - 1, Math.max(0, placed[at * STRIDE + 14]!))
+  // The highest ranks kept, then grouped by variant (a stable sort keeps each group's ranks in order).
+  const order = Array.from({ length: total }, (_, at) => at)
+    .sort((first, second) => placed[second * STRIDE + 13]! - placed[first * STRIDE + 13]!)
+    .slice(0, count)
+    .sort((first, second) => variantOf(first) - variantOf(second))
+  const variantCounts = new Uint32Array(variantCount)
+  for (const at of order) variantCounts[variantOf(at)]!++
   const matrices = new Float32Array(count * 16)
   const instances = new Float32Array(count * 4)
   const lifts = new Float32Array(count * 3)
@@ -363,7 +390,7 @@ function writeResult(id: number, placed: number[], exaggeration: number, maximum
     lifts[at * 3 + 2] = placed[from + 5]!
     ranks[at] = placed[from + 13]!
   }
-  return { id, matrices, instances, lifts, ranks, candidates, maximumScale: count === 0 ? 1 : maximumScale, maximumHeightOffsetMeters: maximumHeightOffset, exaggeration }
+  return { id, matrices, instances, lifts, ranks, candidates, maximumScale: count === 0 ? 1 : maximumScale, maximumHeightOffsetMeters: maximumHeightOffset, variantCounts, exaggeration }
 }
 
 /** Triangles bucketed in a grid over longitude and latitude, skirts left out (as the terrain's own height sampler). */

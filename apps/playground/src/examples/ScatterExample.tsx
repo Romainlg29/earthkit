@@ -55,6 +55,8 @@ const BROADLEAF_RULES = {
   scale: ['*', ['interpolate', ['linear'], ['elevation'], 200, 1.1, 1500, 0.7], [0.8, 1.15]],
   seed: 2,
 } as const
+/** Two variants of rock: flat slabs, and the boulder itself. */
+const ROCKS = [createExampleGeometry('rock').scale(1.5, 0.45, 1.2), OBJECTS.rock]
 const ROCK_RULES = {
   spacingMeters: 12,
   density: 0.35,
@@ -67,6 +69,8 @@ const ROCK_RULES = {
   heightOffsetMeters: ['*', -0.4, ['random', 1]],
   alignToSurface: 1,
   tiltDegrees: [0, 12],
+  // Variants by slope: slabs up to 35°, boulders steeper.
+  variant: ['step', ['slope'], 0, 35, 1],
   seed: 3,
   fullDensityDistanceMeters: 150,
   maximumDistanceMeters: 1500,
@@ -263,7 +267,7 @@ export function ScatterExample() {
           </Scatter>
         </>
       ) : null}
-      {showRocks ? <Scatter ref={setRocks} name="rocks" geometry={OBJECTS.rock} material={MATERIAL} {...ROCK_RULES} /> : null}
+      {showRocks ? <Scatter ref={setRocks} name="rocks" geometry={ROCKS} material={MATERIAL} {...ROCK_RULES} /> : null}
     </ExampleShell>
   )
 }

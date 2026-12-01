@@ -63,7 +63,9 @@ function objects(settings: ConstructorParameters<typeof Scatter>[0], heightMeter
   const scatter = new Scatter({ createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 40, ...settings })
   scatter.install(harness.context)
   harness.settle(tile.center.clone().add(up(0.1, 0.7).multiplyScalar(200)))
-  const mesh = harness.meshes()[0] as InstancedMesh
+  // A tile holding no object has no mesh.
+  const mesh = harness.meshes()[0] as InstancedMesh | undefined
+  if (mesh === undefined) return { tile, matrices: [] as Matrix4[], scatter, harness }
   const matrices = Array.from({ length: mesh.count }, (_, index) => new Matrix4().fromArray(mesh.instanceMatrix.array, index * 16).premultiply(mesh.matrix))
   return { tile, matrices, scatter, harness }
 }

@@ -110,6 +110,7 @@ console.log(trees.inspect()) // tiles, tilesDrawn, tilesPending, instances, inst
 | `tiltDegrees` | how far each object leans past `alignToSurface` (expression) | 0 |
 | `tiltDirectionDegrees` | which way it leans, clockwise from north (expression) | [0, 360] |
 | `heightOffsetMeters` | raises each object along the vertical; below 0 sinks it (expression) | 0 |
+| `variant` | which geometry each object is, when `geometry` is an array: its index (expression); null picks at random | null |
 | `seed` | changes every random choice | 1 |
 | `fullDensityDistanceMeters` | every object shows within it | 400 |
 | `maximumDistanceMeters` | nothing beyond it | 6000 |
@@ -175,6 +176,43 @@ standing in the same places, its own `seed`:
 {/* Boulders: steep ground only, tilted with it, seen up close. */}
 <Scatter name="rocks" geometry={rock} material={stone} spacingMeters={12} density={0.35} slopeDegrees={[12, 65]} elevationMeters={[1, 9000]} alignToSurface={1} fullDensityDistanceMeters={150} maximumDistanceMeters={1500} seed={3} />
 ```
+
+### Variants
+
+Pass several geometries, the variants (a few kinds of tree, slabs and boulders), and `variant` picks one per object: an
+expression giving its index, rounded down and clamped to the geometries. Left out (null), each is as likely. They share
+placement (one set of objects, then split), so they never stand on each other; each variant draws once per tile.
+
+```tsx
+import { Scatter } from '@earthkit/scatter/react'
+import { ConeGeometry, DodecahedronGeometry, IcosahedronGeometry } from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+
+// Created once, outside the component: a new array makes a new plugin.
+const rocks = [new DodecahedronGeometry(1.2).scale(1.5, 0.45, 1.2).translate(0, 0.3, 0), new IcosahedronGeometry(1.5).translate(0, 1, 0)]
+const trees = [new ConeGeometry(2, 9, 6).translate(0, 4.5, 0), new ConeGeometry(3, 6, 7).translate(0, 3, 0)]
+const needles = new MeshStandardNodeMaterial({ color: '#2d5a27' })
+const leaves = new MeshStandardNodeMaterial({ color: '#4f8a3a' })
+
+export function Ground() {
+  return (
+    <>
+      {/* Slabs on gentler slopes, boulders steeper. */}
+      <Scatter name="rocks" geometry={rocks} slopeDegrees={[12, 65]} alignToSurface={1} variant={['step', ['slope'], 0, 35, 1]} seed={3} />
+      {/* One material per geometry; conifers 40 % at 300 m up to 90 % at 1200 m, broadleaves the rest. */}
+      <Scatter
+        name="trees"
+        geometry={trees}
+        material={[needles, leaves]}
+        variant={['case', ['<', ['random'], ['interpolate', ['linear'], ['elevation'], 300, 0.4, 1200, 0.9]], 0, 1]}
+      />
+    </>
+  )
+}
+```
+
+- `material` is one material for every geometry, or an array with one per geometry (`scatter.materials` holds the clones).
+- `['step', ['random'], 0, 0.7, 1]` weighs the pick (70 % the first); `['get', name]` picks from map feature properties.
 
 ### Materials
 
@@ -405,6 +443,9 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
 - A per-object callback (`scale: (place) => …`): settings run in a worker, so they take expressions, not functions.
 - `['get', name]` with no `properties` of that name on the feature map (or with a raster `ScatterDensityMap`): it reads
   0 everywhere, so a `density` of `['get', name]` places nothing. Name it in `<ScatterFeatureSource properties>`.
+- Two scatters for two kinds of the same object (two trees) with the same rules: their objects stand on each other. Pass
+  both geometries to one scatter and pick with `variant`.
+- A new geometry array on each render (`geometry={[a, b]}` inline): each makes a new plugin. Create the array once.
 - Reaching for `['random']` in two settings to tie them (a bigger rock also deeper): each setting draws its own number.
   Use `['random', key]` with the same key in both.
 - A tiny `spacingMeters` over a huge `maximumDistanceMeters`: tiles cap at `maximumInstancesPerTile` (16384) and thin, so
