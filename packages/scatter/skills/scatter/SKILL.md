@@ -104,7 +104,7 @@ console.log(trees.inspect()) // tiles, tilesDrawn, tilesPending, instances, inst
 | `patchSizeMeters` | about how wide patches are | 700 |
 | `slopeDegrees` | [minimum, maximum] slope, soft edge of ±2.5° | [0, 35] |
 | `elevationMeters` | [minimum, maximum] above the ellipsoid; a minimum over 0 keeps out of the sea | [1, 2200] |
-| `scale` | each object's scale (expression) | [0.7, 1.3] |
+| `scale` | each object's scale, below 0 as 0 (expression) | [0.7, 1.3] |
 | `rotationDegrees` | each object's heading, clockwise from north: 0 turns its +z north (expression) | [0, 360] |
 | `alignToSurface` | 0 upright (trees), 1 tilted with the ground (rocks), clamped to 0 to 1 (expression) | 0 |
 | `tiltDegrees` | how far each object leans past `alignToSurface` (expression) | 0 |

@@ -31,6 +31,16 @@ describe('compileScatterExpression', () => {
     expect(evaluate(['interpolate', ['linear'], ['elevation'], 0, 1, 1000, 2])).toBeCloseTo(1.8)
     expect(evaluate(['interpolate', ['linear'], ['elevation'], 0, 1, 1000, 2], { ...place, elevation: 5000 })).toBe(2)
     expect(evaluate(['interpolate', ['exponential', 2], ['slope'], 0, 0, 20, 1])).toBe(1)
+    // Over metres, where the powers of the base would overflow: still between the stops, and monotonic.
+    const exponential = (elevation: number, base: number) => evaluate(['interpolate', ['exponential', base], ['elevation'], 0, 1, 2000, 3], { ...place, elevation })
+    for (const base of [2, 1.5, 0.5]) {
+      const values = [0, 500, 1000, 1500, 1999, 2000, 3000].map(elevation => exponential(elevation, base))
+      expect(values.every(Number.isFinite)).toBe(true)
+      expect(values[0]).toBe(1)
+      expect(values.at(-1)).toBe(3)
+      for (let index = 1; index < values.length; index++) expect(values[index]!).toBeGreaterThanOrEqual(values[index - 1]!)
+    }
+    expect(exponential(1000, 1.001)).toBeCloseTo(1 + (2 * (1.001 ** 1000 - 1)) / (1.001 ** 2000 - 1), 6)
   })
 
   it('names the setting, the place and the fix in its errors', () => {
@@ -125,6 +135,21 @@ describe('Scatter object settings', () => {
     }
     tied.harness.dispose()
     grounded.harness.dispose()
+  })
+
+  it('keeps the heading steady as an object leans flat towards the north, and clamps scales below 0', () => {
+    const forwards = [89.999, 90].map(tiltDegrees => {
+      const { matrices, harness } = objects({ geometry, tiltDegrees, tiltDirectionDegrees: 0, rotationDegrees: 0, scale: 1 })
+      harness.dispose()
+      return matrices[0]!
+    })
+    expect(axis(forwards[0]!, 2).normalize().dot(axis(forwards[1]!, 2).normalize())).toBeGreaterThan(0.999)
+    // Leaning north and facing north: +z points down into the ground.
+    expect(axis(forwards[1]!, 2).normalize().dot(origin(forwards[1]!).normalize())).toBeLessThan(-0.999)
+    // A scale of -1 places as 0, never mirrored.
+    const negative = objects({ geometry, scale: ['-', 1, 2] })
+    expect(axis(negative.matrices[0]!, 1).length()).toBe(0)
+    negative.harness.dispose()
   })
 
   it('checks expressions when they are set, naming the setting', () => {

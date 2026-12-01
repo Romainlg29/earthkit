@@ -12,7 +12,7 @@ export type ScatterExpression = number | boolean | string | readonly ScatterExpr
  * - `['slope']`: degrees, 0 flat to 90 vertical.
  * - `['aspect']`: the compass direction the ground faces downhill, degrees clockwise from north (0 to 360); 0 on flat ground.
  * - `['longitude']`, `['latitude']`: degrees.
- * - `['weight']`: the density map's weight at the object, 0 to 1 (1 without a map, the procedural patches' otherwise).
+ * - `['weight']`: the density map's weight at the object, 0 to 1 (the procedural patches' without a map).
  * - `['random']`: 0 to 1, fixed per object and different for each setting; `['random', key]` gives the same value
  *   wherever the same whole-number key is used, to tie settings together (a taller object also wider).
  */
@@ -82,8 +82,15 @@ class ScatterExpressionError extends Error {
 function interpolationFactor(x: number, low: number, high: number, exponentialBase: number): number {
   const difference = high - low
   if (difference === 0) return 0
-  const progress = x - low
-  const t = exponentialBase === 1 ? progress / difference : (exponentialBase ** progress - 1) / (exponentialBase ** difference - 1)
+  // Clamped first (the factor is monotonic), so metres of input cannot overflow the powers.
+  const progress = Math.min(Math.max(x - low, Math.min(0, difference)), Math.max(0, difference))
+  if (exponentialBase === 1) return Math.min(1, Math.max(0, progress / difference))
+  const logarithm = Math.log(exponentialBase)
+  // (b^p - 1) / (b^d - 1), written so that no power exceeds 1.
+  const t =
+    difference * logarithm > 0
+      ? (Math.exp((progress - difference) * logarithm) - Math.exp(-difference * logarithm)) / -Math.expm1(-difference * logarithm)
+      : Math.expm1(progress * logarithm) / Math.expm1(difference * logarithm)
   return Math.min(1, Math.max(0, t))
 }
 

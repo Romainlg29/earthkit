@@ -73,7 +73,7 @@ export interface ScatterSettings {
    */
   elevationMeters: readonly [number, number]
   /**
-   * Each object's scale, as an expression evaluated per object (see `ScatterExpression`): a number, a `[minimum, maximum]`
+   * Each object's scale (below 0 places as 0), as an expression evaluated per object (see `ScatterExpression`): a number, a `[minimum, maximum]`
    * range picked at random per object, or an expression over the ground, such as
    * `['interpolate', ['linear'], ['elevation'], 0, 1.2, 2000, 0.6]`. Default: [0.7, 1.3].
    */
@@ -191,6 +191,8 @@ interface TileScatter {
   ranks: Float32Array | null
   /** The largest scale among the tile's objects (1 until placed), for culling a surface's mesh with them. */
   maximumScale: number
+  /** The largest height offset among the tile's objects, in metres (0 until placed). */
+  maximumHeightOffsetMeters: number
   /** The exaggeration its matrices are written for. */
   exaggeration: number
   /** The tile's distance from the camera this frame (to its bounding sphere), in metres. */
@@ -546,6 +548,7 @@ export class Scatter implements EarthPlugin {
         lifts: null,
         ranks: null,
         maximumScale: 1,
+        maximumHeightOffsetMeters: 0,
         exaggeration,
         distanceMeters,
         seenFrame: frame,
@@ -564,7 +567,7 @@ export class Scatter implements EarthPlugin {
     state.mesh.count = count
     // A surface's mesh is walked in view or not: culled here with its sphere, grown by the objects at their largest.
     const growth = Math.max(1, distanceMeters / fullDensityDistanceMeters) ** thinningCompensation
-    if (surface) sphere.radius += this.objectRadius * state.maximumScale * growth
+    if (surface) sphere.radius += this.objectRadius * state.maximumScale * growth + state.maximumHeightOffsetMeters
     const inView = !surface || frustum.intersectsSphere(sphere)
     state.mesh.visible = count > 0 && inView
     if (!state.mesh.visible) return
@@ -710,6 +713,7 @@ export class Scatter implements EarthPlugin {
     state.ranks = result.ranks
     state.lifts = result.lifts
     state.maximumScale = result.maximumScale
+    state.maximumHeightOffsetMeters = result.maximumHeightOffsetMeters
     state.exaggeration = result.exaggeration
     // A geometry per tile, sharing the object's attributes, for the tile's own per-instance attribute.
     const geometry = new BufferGeometry()
@@ -961,7 +965,7 @@ function sequence(count: number): Uint32Array {
 }
 
 function emptyResult(exaggeration: number): PlacementResult {
-  return { id: -1, matrices: new Float32Array(0), instances: new Float32Array(0), lifts: new Float32Array(0), ranks: new Float32Array(0), candidates: 0, maximumScale: 1, exaggeration }
+  return { id: -1, matrices: new Float32Array(0), instances: new Float32Array(0), lifts: new Float32Array(0), ranks: new Float32Array(0), candidates: 0, maximumScale: 1, maximumHeightOffsetMeters: 0, exaggeration }
 }
 
 /** The ellipsoid's smallest radius of curvature, b² / a: the meridian's at the equator. */

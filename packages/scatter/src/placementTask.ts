@@ -86,6 +86,8 @@ export interface PlacementResult {
   candidates: number
   /** The largest scale of the objects placed (1 with none), for how far they reach beyond the tile. */
   maximumScale: number
+  /** The largest height offset among the objects, in metres (absolute), for culling with them. */
+  maximumHeightOffsetMeters: number
   /** The terrain's exaggeration the matrices are written for (the request's). */
   exaggeration: number
 }
@@ -116,6 +118,7 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
   const weights = [0, 0, 0]
   const vertices = [0, 0, 0]
   const placed: number[] = []
+  let maximumHeightOffset = 0
   let candidates = 0
   for (const { longitudeRadians, latitudeRadians, column, row, level } of regionCandidates(west, south, east, north, spacingMeters, startLevel, seed)) {
     candidates++
@@ -184,7 +187,7 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
     const tilt = (object.tiltDegrees(context) * Math.PI) / 180
     if (tilt !== 0) {
       // Leaning towards a compass direction, measured on the ground the object stands square to.
-      const towards = headingVector(direction, northX, northY, northZ, eastX, eastY, (object.tiltDirectionDegrees(context) * Math.PI) / 180)
+      const towards = headingVector(direction, [upX, upY, upZ], northX, northY, northZ, (object.tiltDirectionDegrees(context) * Math.PI) / 180)
       direction = normalize([
         direction[0]! * Math.cos(tilt) + towards[0]! * Math.sin(tilt),
         direction[1]! * Math.cos(tilt) + towards[1]! * Math.sin(tilt),
@@ -192,10 +195,12 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
       ])
     }
     // The object's +z faces this compass direction (0 north, 90 east).
-    const forward = headingVector(direction, northX, northY, northZ, eastX, eastY, (object.rotationDegrees(context) * Math.PI) / 180)
-    const size = object.scale(context)
+    const forward = headingVector(direction, [upX, upY, upZ], northX, northY, northZ, (object.rotationDegrees(context) * Math.PI) / 180)
+    // Below 0 would turn the object inside out.
+    const size = Math.max(0, object.scale(context))
     // Raised (or sunk) along the ground's up, taken into the mesh's frame.
     const offset = object.heightOffsetMeters(context)
+    maximumHeightOffset = Math.max(maximumHeightOffset, Math.abs(offset))
     const [offsetX, offsetY, offsetZ] = offset === 0 ? [0, 0, 0] : rotate(inverse, upX * offset, upY * offset, upZ * offset)
     placed.push(
       interpolate(positions, 3, 0) + offsetX,
@@ -214,23 +219,23 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
       level + cellRandom(column, row, seed, 8),
     )
   }
-  return writeResult(request.id, placed, exaggeration, maximumInstances, candidates, inverse)
+  return writeResult(request.id, placed, exaggeration, maximumInstances, candidates, inverse, maximumHeightOffset)
 }
 
 /**
  * The unit vector at a compass heading (radians clockwise from north) on the plane square to `up` (unit): the ground's
  * north taken onto that plane, turned towards east.
  */
-function headingVector(up: number[], northX: number, northY: number, northZ: number, eastX: number, eastY: number, heading: number): [number, number, number] {
+function headingVector(up: number[], groundUp: readonly [number, number, number], northX: number, northY: number, northZ: number, heading: number): [number, number, number] {
   const [upX, upY, upZ] = up as [number, number, number]
   const along = northX * upX + northY * upY + northZ * upZ
   let [x, y, z] = [northX - upX * along, northY - upY * along, northZ - upZ * along]
   let length = Math.hypot(x, y, z)
   if (length < 1e-6) {
-    // Up along north (lain flat towards a pole): east stands in for it, turned back a quarter.
-    const alongEast = eastX * upX + eastY * upY
-    ;[x, y, z] = [-(eastX - upX * alongEast), -(eastY - upY * alongEast), upZ * alongEast]
-    length = Math.hypot(x, y, z)
+    // Up along north (laid flat towards a pole): north's limit on the plane is the ground's down (leaning north) or up.
+    const sign = along > 0 ? -1 : 1
+    ;[x, y, z] = [groundUp[0] * sign, groundUp[1] * sign, groundUp[2] * sign]
+    length = 1
   }
   x /= length
   y /= length
@@ -268,7 +273,7 @@ export function sampleGrid(grid: Float32Array, size: number, u: number, v: numbe
 const STRIDE = 14
 
 /** Sorts placed objects by rank, keeps the first `maximumInstances` and writes their matrices. */
-function writeResult(id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number, inverse: number[]): PlacementResult {
+function writeResult(id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number, inverse: number[], maximumHeightOffset: number): PlacementResult {
   const total = placed.length / STRIDE
   const order = Array.from({ length: total }, (_, at) => at).sort((first, second) => placed[second * STRIDE + 13]! - placed[first * STRIDE + 13]!)
   const count = Math.min(total, maximumInstances)
@@ -323,7 +328,7 @@ function writeResult(id: number, placed: number[], exaggeration: number, maximum
     lifts[at * 3 + 2] = placed[from + 5]!
     ranks[at] = placed[from + 13]!
   }
-  return { id, matrices, instances, lifts, ranks, candidates, maximumScale: count === 0 ? 1 : maximumScale, exaggeration }
+  return { id, matrices, instances, lifts, ranks, candidates, maximumScale: count === 0 ? 1 : maximumScale, maximumHeightOffsetMeters: maximumHeightOffset, exaggeration }
 }
 
 /** Triangles bucketed in a grid over longitude and latitude, skirts left out (as the terrain's own height sampler). */
