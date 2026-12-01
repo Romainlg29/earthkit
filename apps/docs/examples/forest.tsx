@@ -28,9 +28,24 @@ export default function Forest() {
           />
         </Imagery>
         <Atmosphere />
-        {/* Presets are placement rules: density, patches, slope and height limits, scale and tilt */}
-        <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} preset="forest" />
-        <Scatter name="rocks" geometry={rockGeometry} material={rockMaterial} preset="boulders" />
+        {/* Placement rules are settings: density, patches, slope and height limits, scale and tilt */}
+        <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} />
+        <Scatter
+          name="rocks"
+          geometry={rockGeometry}
+          material={rockMaterial}
+          spacingMeters={12}
+          density={0.35}
+          patchCoverage={0.6}
+          patchSizeMeters={300}
+          slopeDegrees={[12, 65]}
+          scale={[0.5, 2.2]}
+          alignToSurface={1}
+          fullDensityDistanceMeters={150}
+          maximumDistanceMeters={1500}
+          thinningCompensation={0.3}
+          seed={3}
+        />
         <EarthControls />
         <AttributionControl className="example-credits" />
       </Earth>

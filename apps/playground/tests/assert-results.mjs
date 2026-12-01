@@ -166,7 +166,7 @@ const expectations = {
       : []),
   ]])),
   ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`scatter, ${name}`, r => [
-    ['procedural by default: the conifers draw with only a geometry and a preset (the forest rules)', r.settings?.spacingMeters === 7 && r.settings?.seed === 1],
+    ['procedural by default: the conifers draw with only a geometry (the default rules)', r.settings?.spacingMeters === 7 && r.settings?.seed === 1],
     ['woods placed in the worker on the fixture hills (over 10,000 conifers)', r.near?.conifers?.instances > 10_000 && r.near?.conifers?.placement === 'worker'],
     ['no boulders on the gentle fixture hills (their slopes are under 12°)', r.near?.rocks?.instances === 0],
     ['the objects show on the ground (over 3 % of the lower half changes)', r.drawn > 0.03],

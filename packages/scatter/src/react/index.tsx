@@ -19,9 +19,9 @@ export interface ScatterProps extends ScatterOptions {
 
 /**
  * Objects scattered on the terrain inside `<Earth>`: installs a `Scatter` plugin while mounted and applies its settings
- * as they change. `name`, `preset`, `geometry`, `material`, `maximumInstancesPerTile` and `createWorker`
- * make a new plugin when they change. `geometry` is required (the package ships no objects); the placement rules default
- * to the `forest` preset. Give each scatter its own `name` when you use several, and create geometries and materials
+ * as they change. `name`, `geometry`, `material`, `maximumInstancesPerTile` and `createWorker`
+ * make a new plugin when they change. `geometry` is required (the package ships no objects); every placement rule is a
+ * setting with a default (`ScatterSettings`). Give each scatter its own `name` when you use several, and create geometries and materials
  * once (outside render or with `useMemo`), or each render makes a new plugin. To scatter on your own meshes instead of the
  * terrain, pass the object holding them as `surface` (a `<group ref={setSurface}>` around them).
  *
@@ -29,17 +29,17 @@ export interface ScatterProps extends ScatterOptions {
  * <Earth>
  *   <Terrain><QuantizedMeshSource url={url} /></Terrain>
  *   <Atmosphere />
- *   <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} preset="forest" />
- *   <Scatter name="rocks" geometry={rockGeometry} preset="boulders" />
+ *   <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} slopeDegrees={[0, 35]} />
+ *   <Scatter name="rocks" geometry={rockGeometry} spacingMeters={12} slopeDegrees={[12, 65]} alignToSurface={1} seed={3} />
  * </Earth>
  * ```
  */
-export function Scatter({ ref, children, name, preset, geometry, material, maximumInstancesPerTile, createWorker, densityMap, surface, ...settings }: ScatterProps) {
+export function Scatter({ ref, children, name, geometry, material, maximumInstancesPerTile, createWorker, densityMap, surface, ...settings }: ScatterProps) {
   const scatter = useMemo(
-    () => new ScatterImpl({ name, preset, geometry, material, maximumInstancesPerTile, createWorker, ...settings }),
+    () => new ScatterImpl({ name, geometry, material, maximumInstancesPerTile, createWorker, ...settings }),
     // Settings, the density map and the surface apply below without a new plugin.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [name, preset, geometry, material, maximumInstancesPerTile, createWorker],
+    [name, geometry, material, maximumInstancesPerTile, createWorker],
   )
   usePlugin(scatter)
   const key = JSON.stringify(settings)
@@ -70,7 +70,7 @@ export type ScatterDensitySourceProps = ScatterDensityMapOptions
  * own map: for several scatters on the same data, share one `ScatterDensityMap` through their `densityMap` prop.
  *
  * ```tsx
- * <Scatter name="trees" geometry={treeGeometry} preset="forest">
+ * <Scatter name="trees" geometry={treeGeometry}>
  *   <ScatterDensitySource tiles={{ url: 'https://example.com/landcover/{z}/{x}/{y}.png', zoom: 13 }} colors={{ '#006400': 1 }} />
  * </Scatter>
  * ```
@@ -104,7 +104,7 @@ export type ScatterFeatureSourceProps = ScatterFeatureMapOptions
  * with `useMemo`; a `weight` function too).
  *
  * ```tsx
- * <Scatter name="trees" geometry={treeGeometry} preset="forest">
+ * <Scatter name="trees" geometry={treeGeometry}>
  *   <ScatterFeatureSource source={{ mapStyleSource, sourceId: 'openmaptiles', sourceLayer: 'landcover' }} filter={['==', ['get', 'class'], 'wood']} />
  * </Scatter>
  * ```

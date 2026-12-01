@@ -43,6 +43,26 @@ const OBJECTS = {
 const MATERIAL = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9 })
 
 /**
+ * The example's own placement rules (the package has no presets: every rule is a setting). Conifers keep the defaults;
+ * broadleaves are sparser and lower; boulders stand only on steep ground, tilted with it, and are seen only up close.
+ */
+const BROADLEAF_RULES = { spacingMeters: 9, patchSizeMeters: 500, slopeDegrees: [0, 30], elevationMeters: [1, 1500], scale: [0.7, 1.25], seed: 2 } as const
+const ROCK_RULES = {
+  spacingMeters: 12,
+  density: 0.35,
+  patchCoverage: 0.6,
+  patchSizeMeters: 300,
+  slopeDegrees: [12, 65],
+  elevationMeters: [1, 9000],
+  scale: [0.5, 2.2],
+  alignToSurface: 1,
+  seed: 3,
+  fullDensityDistanceMeters: 150,
+  maximumDistanceMeters: 1500,
+  thinningCompensation: 0.3,
+} as const
+
+/**
  * The app's own data, for "Woods from a map": a forest mask, here a checkerboard of 8 × 8 squares about 1 km wide around
  * the first place, white where woods stand. An app passes its land cover instead (an image over bounds, or raster tiles).
  */
@@ -117,8 +137,7 @@ function createMaskUrl(): string {
 
 /**
  * `?example=scatter`: `@earthkit/scatter` with the app's own objects and no data: conifer and broadleaf woods in patches
- * and boulders on steep ground, placed on the terrain by slope, elevation and procedural patches (the `forest`,
- * `woodland` and `boulders` rules), the same at every zoom, thinned with distance. "Woods from a map" (or `&density`)
+ * and boulders on steep ground, placed on the terrain by slope, elevation and procedural patches (the example's own rules), the same at every zoom, thinned with distance. "Woods from a map" (or `&density`)
  * places the trees from a forest mask instead of the patches; "Woods from map features" (or `&features`) inside the land
  * use polygons tagged `landuse=forest` of a GeoJSON source of the style, picked by a MapLibre filter; "On a model" (or `&surface`) on the app's own model, stepped
  * terraces anchored at the first place, instead of the terrain.
@@ -220,15 +239,15 @@ export function ScatterExample() {
       </Imagery>
       {showTrees ? (
         <>
-          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} preset="forest" density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
+          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
             {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} /> : null}
           </Scatter>
-          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={MATERIAL} preset="woodland" density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
+          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={MATERIAL} {...BROADLEAF_RULES} density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
             {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} weight={0.6} /> : null}
           </Scatter>
         </>
       ) : null}
-      {showRocks ? <Scatter ref={setRocks} name="rocks" geometry={OBJECTS.rock} material={MATERIAL} preset="boulders" /> : null}
+      {showRocks ? <Scatter ref={setRocks} name="rocks" geometry={OBJECTS.rock} material={MATERIAL} {...ROCK_RULES} /> : null}
     </ExampleShell>
   )
 }
