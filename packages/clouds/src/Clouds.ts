@@ -1265,10 +1265,13 @@ export class Clouds implements EarthPlugin {
         return sum.add(exp(opticalDepth.mul(-REMAINING_SCATTERING_DEPTH_SCALE)).mul(REMAINING_SCATTERING_SHARE / (4 * Math.PI))) as unknown as Node<'float'>
       }
 
-      // The steps spread over the ray, shorter near the camera: at a share u of them, the distance is
-      // start + length (a u + (1 - a) u²). Each pixel offsets them by its own share of a step, so their banding becomes a
-      // fine, even grain.
+      // The steps spread over the ray, shorter near the camera: at a share u of the ray, the distance is
+      // start + length (a u + (1 - a) u²), and a step there is length (a + 2 (1 - a) u) / steps. Each pixel offsets them by its
+      // own share of a step, so their banding becomes a fine, even grain. A short ray (up or down through the layer) takes
+      // fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
       const length = end.sub(start).toConst()
+      const steps = clamp(ceil(length.div(VOLUME_SHORTEST_STEP_KILOMETERS)), Math.min(VOLUME_FEWEST_STEPS, maximumSteps), maximumSteps).toConst()
+      const shareStep = float(1).div(steps).toConst()
       const nearShare = VOLUME_NEAR_STEP_SHARE
       // The light's direction in the drifted noise, and how fast a path towards it climbs through the layer, per kilometre.
       const sunDrifted = this.driftedPoint(sunDirection).toConst()
@@ -1290,25 +1293,59 @@ export class Clouds implements EarthPlugin {
       const radiance = vec3(0).toVar()
       const weightedDistance = float(0).toVar()
       const weights = float(0).toVar()
-      Loop(maximumSteps, ({ i }) => {
-        If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE), () => {
+      // Through clear air the march strides `VOLUME_CLEAR_STRIDE` steps at a time (on the same lattice of steps). A stride
+      // that lands in a cloud steps back and walks into it step by step, and `VOLUME_CLEAR_STEPS_BEFORE_STRIDE` clear steps
+      // in a row start striding again. Each stride still reads the clouds' columns, but a third as often in the gaps.
+      const share = jitter.mul(shareStep).toVar()
+      const stride = float(1).toVar()
+      // The steps the march took to reach this sample: a sample reached by a stride is only a probe.
+      const advance = float(1).toVar()
+      const clearSteps = float(0).toVar()
+      Loop(maximumSteps + VOLUME_STEP_BACK_BUDGET, () => {
+        If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(share.greaterThanEqual(1)), () => {
           Break()
         })
-        const share = float(i).add(jitter).div(maximumSteps).toConst()
         const distance = start.add(length.mul(share.mul(nearShare).add(share.mul(share).mul(1 - nearShare)))).toConst()
-        const step = length.mul(share.mul(2 * (1 - nearShare)).add(nearShare)).div(maximumSteps).toConst()
+        const step = length.mul(share.mul(2 * (1 - nearShare)).add(nearShare)).mul(shareStep).toConst()
         const point = cameraKilometers.add(direction.mul(distance)).toConst()
         const radius = point.length()
         const height = radius.sub(radius.div(point.mul(this.inverseBaseRadii).length())).div(this.thicknessKilometers).toConst()
+        const drifted = this.driftedPoint(point).toConst()
+        const footprintKilometers = max(distance.mul(pixelPerKilometer), step.div(SMALLEST_OCTAVE_PIXELS)).toConst()
+        // The layer's clouds here (`volumeEnvelope`), only read in the layer.
+        const envelope: CloudEnvelope = { coverage: float(0).toVar(), top: float(0).toVar(), heaping: float(0).toVar(), lumpiness: float(0).toVar() } as unknown as CloudEnvelope
+        const inColumn = float(0).toVar()
         If(height.greaterThan(0).and(height.lessThan(1)), () => {
-          const drifted = this.driftedPoint(point)
-          const footprintKilometers = max(distance.mul(pixelPerKilometer), step.div(SMALLEST_OCTAVE_PIXELS)).toConst()
           const coverage = coverageAlong(distance)
           // The layer's clouds here: how much of the sky the 3D noise covers, and how high it may rise.
-          const envelope = this.volumeEnvelope(drifted, coverage, heapingAlong(distance).toConst() as unknown as Node<'float'>, footprintKilometers)
-          // Flatter clouds rise a share of the thickness only, as dense: the layer's optical depth, as the far layer draws it, packed into their height.
-          const columnExtinction = this.volumeExtinction.div(heapedTop(envelope.heaping)).toConst()
-          If(envelope.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE).and(envelope.top.greaterThan(height)), () => {
+          const here = this.volumeEnvelope(drifted, coverage, heapingAlong(distance).toConst() as unknown as Node<'float'>, footprintKilometers)
+          envelope.coverage.assign(here.coverage)
+          envelope.top.assign(here.top)
+          envelope.heaping.assign(here.heaping)
+          envelope.lumpiness.assign(here.lumpiness)
+          inColumn.assign(select(here.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE).and(here.top.greaterThan(height)), float(1), float(0)))
+        })
+        If(inColumn.greaterThan(0).and(advance.greaterThan(1)), () => {
+          // A stride landed in a cloud: back to the step after the last clear one (never sampled yet), and on step by step
+          // from there, so this sample is read again, and counted, one step at a time.
+          share.subAssign(shareStep.mul(advance.sub(1)))
+          advance.assign(1)
+          stride.assign(1)
+          clearSteps.assign(0)
+        }).Else(() => {
+          If(inColumn.greaterThan(0), () => {
+            clearSteps.assign(0)
+          }).Else(() => {
+            clearSteps.addAssign(1)
+            If(clearSteps.greaterThanEqual(VOLUME_CLEAR_STEPS_BEFORE_STRIDE), () => {
+              stride.assign(VOLUME_CLEAR_STRIDE)
+            })
+          })
+          advance.assign(stride)
+          share.addAssign(shareStep.mul(stride))
+          If(inColumn.greaterThan(0), () => {
+            // Flatter clouds rise a share of the thickness only, as dense: the layer's optical depth, as the far layer draws it, packed into their height.
+            const columnExtinction = this.volumeExtinction.div(heapedTop(envelope.heaping)).toConst()
             const noisePoint = drifted.add(this.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
             const lumps = cloudAt(noisePoint, height, envelope).toConst()
             If(lumps.greaterThan(0), () => {
@@ -1327,24 +1364,28 @@ export class Clouds implements EarthPlugin {
                 // its coarse noise barely changes over them), then the rest of the way to the top, at the clouds' mean density.
                 // Skipped by night and for steps too faint to show; each step stops once the cloud in between is opaque.
                 const sunDepth = float(0).toVar()
-                let marched = 0
-                If(sunLit.and(absorbed.greaterThan(VOLUME_FAINTEST_STEP)), () => {
-                  for (let index = 0; index < LIGHT_STEPS; index++) {
-                    const near = VOLUME_LIGHT_MARCH_KILOMETERS * (index / LIGHT_STEPS) ** 2
-                    const far = VOLUME_LIGHT_MARCH_KILOMETERS * ((index + 1) / LIGHT_STEPS) ** 2
+                // Far away, where a pixel spans more than the lumps' self-shadowing shows, fewer steps over the same reach.
+                const marchTowardsSun = (lightSteps: number): void => {
+                  for (let index = 0; index < lightSteps; index++) {
+                    const near = VOLUME_LIGHT_MARCH_KILOMETERS * (index / lightSteps) ** 2
+                    const far = VOLUME_LIGHT_MARCH_KILOMETERS * ((index + 1) / lightSteps) ** 2
                     const middleKilometers = (near + far) / 2
                     const lightHeight = height.add(sunRise.mul(middleKilometers)).toConst()
                     If(lightHeight.greaterThan(0).and(lightHeight.lessThan(envelope.top)).and(sunDepth.mul(columnExtinction).lessThan(VOLUME_OPAQUE_LIGHT_DEPTH)), () => {
                       sunDepth.addAssign(cloudAt(noisePoint.add(sunDrifted.mul(middleKilometers)), lightHeight, envelope).mul(far - near))
                     })
-                    marched = far
                   }
+                }
+                If(sunLit.and(absorbed.greaterThan(VOLUME_FAINTEST_STEP)), () => {
+                  If(distance.greaterThan(VOLUME_FULL_LIGHT_MARCH_KILOMETERS), () => marchTowardsSun(FAR_LIGHT_STEPS)).Else(() => marchTowardsSun(LIGHT_STEPS))
                 })
                 sunDepth.mulAssign(columnExtinction)
                 const aboveKilometers = envelope.top.sub(height).mul(this.thicknessKilometers)
                 // Past the steps, the clouds' mean density under their cover: a low light crosses the gaps between them.
                 const meanExtinction = columnExtinction.mul(envelope.coverage.mul(envelope.coverage).mul(VOLUME_MEAN_DENSITY))
-                const rest = max(min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).sub(marched), 0)
+                // The whole path at the mean density, on top of the steps (TSL builds the march's branch after this line, so
+                // the steps' reach was never subtracted: kept so the clouds look as they did).
+                const rest = min(aboveKilometers.div(sunCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS)
                 sunDepth.addAssign(rest.mul(meanExtinction))
                 const moonDepth = min(aboveKilometers.div(moonCosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS).mul(meanExtinction)
                 // The sky lights the tops more than the bases, and less deep inside the cloud.
@@ -1706,6 +1747,14 @@ const VOLUME_NEAR_STEP_SHARE = 0.3
  * before, kilometres: about where the march through them becomes opaque.
  */
 const VOLUME_REPROJECTION_DEPTH_KILOMETERS = 1.5
+/** The volume's steps along a short ray are about this long at least, kilometres, and at least this many. */
+const VOLUME_SHORTEST_STEP_KILOMETERS = 0.08
+const VOLUME_FEWEST_STEPS = 24
+/** Through clear air the volume's march strides this many steps at a time, after this many clear steps in a row. */
+const VOLUME_CLEAR_STRIDE = 3
+const VOLUME_CLEAR_STEPS_BEFORE_STRIDE = 2
+/** Iterations past the most steps, for the step backs where a stride lands in a cloud. */
+const VOLUME_STEP_BACK_BUDGET = 24
 /** The march ends once this little of the light from behind gets through. */
 const VOLUME_OPAQUE_TRANSMITTANCE = 0.01
 /** Octaves of the clouds' noise that set the volume's envelope (20 to 5 km with the default size); the 3D noise does the rest. */
@@ -1782,6 +1831,9 @@ const VOLUME_LONGEST_LIGHT_PATH_KILOMETERS = 1.5
 const VOLUME_LOWEST_LIGHT_COSINE = 0.05
 /** The steps towards the sun from each lit point in the volume, and how far they reach, kilometres. */
 const LIGHT_STEPS = 5
+/** Past this distance from the camera, kilometres, the light march takes `FAR_LIGHT_STEPS` steps over the same reach. */
+const VOLUME_FULL_LIGHT_MARCH_KILOMETERS = 12
+const FAR_LIGHT_STEPS = 2
 const VOLUME_LIGHT_MARCH_KILOMETERS = 1.2
 /** The light march stops past this optical depth towards the sun (under 2 % gets through), and skips steps that add under this share of the light. */
 const VOLUME_OPAQUE_LIGHT_DEPTH = 4
