@@ -609,13 +609,10 @@ export class Scatter implements EarthPlugin {
         this.sampling--
         if (!current()) return
         state.samplingId = null
-        if (grid instanceof Float32Array) {
-          state.densityGrid = grid
-          state.propertyGrids = null
-        } else {
-          state.densityGrid = grid.weights
-          state.propertyGrids = grid.properties
-        }
+        // The weights alone (any array of numbers), or with numbers by name.
+        const sample = ArrayBuffer.isView(grid) || Array.isArray(grid) ? { weights: grid, properties: null } : grid
+        state.densityGrid = Float32Array.from(sample.weights as ArrayLike<number>)
+        state.propertyGrids = sample.properties ?? null
         this.earth?.requestFrame()
       },
       (error: unknown) => {

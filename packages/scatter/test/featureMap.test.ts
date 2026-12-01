@@ -209,4 +209,20 @@ describe('Scatter on a ScatterFeatureMap', () => {
     }
     harness.dispose()
   })
+
+  it("takes an app sampler's weights as any array of numbers, or as { weights } without properties", async () => {
+    for (const make of [(size: number) => Array.from({ length: size * size }, () => 1), (size: number) => ({ weights: new Float32Array(size * size).fill(1) })]) {
+      const tile = createTile(300, 0)
+      const harness = createHarness([tile])
+      const densityMap = { sample: async (_region: readonly [number, number, number, number], size: number) => make(size) as never }
+      const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 0, density: 1, spacingMeters: 20, densityMap })
+      scatter.install(harness.context)
+      const camera = tile.center.clone().add(up(0.1, 0.7).multiplyScalar(200))
+      harness.run(camera)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      harness.settle(camera)
+      expect(scatter.inspect().instances).toBeGreaterThan(5000)
+      harness.dispose()
+    }
+  })
 })
