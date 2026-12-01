@@ -42,6 +42,8 @@ describe('Scatter attributes', () => {
     expect(scatterAttribute('hue')).toBeDefined()
     expect(() => resolveScatterSettings({ attributes: { a: 1, b: 2, c: 3, d: 4, e: 5 } })).toThrow('at most 4')
     expect(() => resolveScatterSettings({ attributes: { 'wind-phase': 1 } })).toThrow('letters and digits')
+    expect(() => resolveScatterSettings({ attributes: { Hue: 1 } })).toThrow('starting with a lower-case letter')
+    expect(() => resolveScatterSettings({ attributes: { instance: 1 } })).toThrow('the scatter\'s own')
     expect(() => resolveScatterSettings({ attributes: { hue: ['colour'] } })).toThrow('`attributes.hue`')
     expect(resolveScatterSettings({}).attributes).toEqual({})
   })

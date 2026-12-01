@@ -468,7 +468,8 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
   0 everywhere, so a `density` of `['get', name]` places nothing. Name it in `<ScatterFeatureSource properties>`.
 - Two scatters for two kinds of the same object (two trees) with the same rules: their objects stand on each other. Pass
   both geometries to one scatter and pick with `variant`.
-- More than four `attributes`, or a name with other than letters and digits: rejected with the fix. Pack several values
+- More than four `attributes`, a name not starting with a lower-case letter or holding other than letters and digits,
+  or the name `instance` (the scatter's own): rejected with the fix. Pack several values
   into one expression when the material can unpack them.
 - A new geometry array on each render (`geometry={[a, b]}` inline): each makes a new plugin. Create the array once.
 - Reaching for `['random']` in two settings to tie them (a bigger rock also deeper): each setting draws its own number.

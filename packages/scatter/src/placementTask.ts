@@ -52,7 +52,9 @@ export function compileAttributes(attributes: Readonly<Record<string, ScatterExp
     throw new Error(`Scatter: attributes holds ${entries.length} numbers, at most ${MAXIMUM_SCATTER_ATTRIBUTES}: each is a vertex buffer of its own. Combine some in one expression, or drop those the material does not read.`)
   }
   return entries.map(([name, expression], index) => {
-    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) throw new Error(`Scatter: the attribute name "${name}" must be letters and digits, starting with a letter (such as "hue").`)
+    // Lower case first, so each name has its own attribute (`hue` is `scatterHue`, which `Hue` would be too).
+    if (!/^[a-z][A-Za-z0-9]*$/.test(name)) throw new Error(`Scatter: the attribute name "${name}" must be letters and digits, starting with a lower-case letter (such as "hue").`)
+    if (name === 'instance') throw new Error('Scatter: the attribute name "instance" is the scatter\'s own (`scatterInstance`); pick another, such as "variation".')
     return compileScatterExpression(expression, `attributes.${name}`, ATTRIBUTE_RANDOM_KEY + index)
   })
 }
