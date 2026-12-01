@@ -116,9 +116,11 @@ export type CloudType = (typeof CLOUD_TYPES)[number]
 /** How heaped each type's clouds are, 0 (a flat sheet) to 1 (towering): the share of the thickness they rise to follows. */
 const CLOUD_TYPE_HEAPING: Record<CloudType, number> = { cirrus: 0, stratus: 0, stratocumulus: 0.5, cumulus: 1 }
 /** Cirrus' optical depth against the other types' at the same `densityScale`: thin ice that lets most light through. */
-export const CIRRUS_OPTICAL_DEPTH_SHARE = 0.06
+export const CIRRUS_OPTICAL_DEPTH_SHARE = 0.025
 /** How much narrower cirrus' noise is north to south than east to west: streaks along the high winds. */
-const CIRRUS_STRETCH = 5
+const CIRRUS_STRETCH = 4
+/** Evens out cirrus' folded noise (its median, about a third of the spread, to a half) so its cover matches `coverage`. */
+const RIDGE_EVENING_POWER = 0.64
 
 /** What the clouds cost: `'ultra'` for volumetric clouds near the camera (opt-in), `'high'` on desktops, `'low'` on phones. */
 export type CloudQuality = 'ultra' | 'high' | 'low'
@@ -1582,11 +1584,18 @@ export class Clouds implements EarthPlugin {
   ): { value: Node<'float'>; threshold: Node<'float'>; shown: Node<'float'> } {
     // Cirrus' noise squeezed north to south (along the polar axis), so its streaks run east to west away from the poles.
     const streaked = vec3(drifted.x, drifted.y, drifted.z.mul(this.streaks.mul(CIRRUS_STRETCH - 1).add(1)))
-    // Octaves are culled at their narrowest, north to south, so the squeeze does not alias.
-    const streakedFootprint = footprintKilometers.mul(this.streaks.mul(CIRRUS_STRETCH - 1).add(1))
+    // Octaves are culled between their widths east to west and north to south: fine fibres, with the shimmer of the
+    // narrowest left to the octaves' fade.
+    const streakedFootprint = footprintKilometers.mul(this.streaks.mul(Math.sqrt(CIRRUS_STRETCH) - 1).add(1))
     const cloud = this.fractalNoise(streaked.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, streakedFootprint, octaves, 100, 1, CLOUD_PERSISTENCE, CLOUD_QUALITY_LEVELS[this.qualityValue].cloudOctaves)
     const threshold = float(0.5).add(float(0.5).sub(localCoverage).mul(2 * COVERAGE_NOISE_SPREAD)).toConst() as unknown as Node<'float'>
-    return { value: cloud.value, threshold, shown: cloud.shown }
+    // Cirrus' fibres: the noise folded about its mean (ridged), so the clouds are thin strands along its crossings. Spread
+    // back over the same range so the coverage holds: the folded noise crowds near 0 (about half of it within a third of
+    // the spread, for noise within the spread two thirds of the time), which the power evens out.
+    const folded = saturate(abs(cloud.value.sub(0.5)).div(COVERAGE_NOISE_SPREAD))
+    const ridged = float(0.5 + COVERAGE_NOISE_SPREAD).sub(pow(folded, RIDGE_EVENING_POWER).mul(2 * COVERAGE_NOISE_SPREAD))
+    const value = mix(cloud.value, ridged, this.streaks) as unknown as Node<'float'>
+    return { value, threshold, shown: cloud.shown }
   }
 
   /**

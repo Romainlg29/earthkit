@@ -142,7 +142,7 @@ export function CloudsExample() {
       <Clouds key={quality} ref={setClouds} quality={quality} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} thicknessMeters={thicknessMeters} windMetersPerSecond={windMetersPerSecond} shadows={shadows} cloudType={cloudType}>
         {coverageUrl === null ? null : <CloudCoverageSource url={coverageUrl} />}
       </Clouds>
-      {cirrusAbove ? <Clouds key={`cirrus-${quality}`} name="cirrus" cloudType="cirrus" quality={quality} coverage={0.6} altitudeMeters={9000} thicknessMeters={0} windMetersPerSecond={windMetersPerSecond * 2} seed={5} shadows={shadows} /> : null}
+      {cirrusAbove ? <Clouds key={`cirrus-${quality}`} name="cirrus" cloudType="cirrus" quality={quality} coverage={0.3} altitudeMeters={9000} thicknessMeters={0} windMetersPerSecond={windMetersPerSecond * 2} seed={5} shadows={shadows} /> : null}
     </ExampleShell>
   )
 }
