@@ -18,6 +18,7 @@ your object (trees, rocks, anything) standing on the terrain.
   (`<ScatterFeatureSource>`), with their properties in the expressions (`density={['get', 'canopy']}`).
 - Every object's scale, heading, tilt and height from MapLibre-style expressions over elevation, slope, aspect and
   random numbers, evaluated in the worker (`scale={['interpolate', ['linear'], ['elevation'], 500, 1.2, 2000, 0.6]}`).
+- Several geometries in one scatter (a few kinds of tree), picked per object by an expression (`variant`).
 - On the terrain, or on your own meshes: a model, photogrammetry, a 3D Tiles group (`surface`).
 - The same objects at every zoom and every load: placement is hashed from a seeded grid over the globe.
 - Placed in a worker, per terrain tile; drawn instanced, one draw per tile, culled with the terrain.
