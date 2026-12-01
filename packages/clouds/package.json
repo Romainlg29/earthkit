@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/clouds",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.1",
   "description": "Clouds for @earthkit/globe: a global cloud layer lit by the atmosphere's sun and sky and hazed with its air, procedural by default",
   "keywords": [
     "earthkit",
