@@ -1,9 +1,9 @@
 import { usePlugin } from '@earthkit/globe/react'
 import { useImperativeHandle, useLayoutEffect, useState, type Ref } from 'react'
 
-import { Bloom as BloomImpl, type BloomOptions } from '../effects/Bloom.js'
-import { ColorGrading as ColorGradingImpl, type ColorGradingOptions } from '../effects/ColorGrading.js'
-import { Vignette as VignetteImpl, type VignetteOptions } from '../effects/Vignette.js'
+import { BLOOM_DEFAULTS, Bloom as BloomImpl, type BloomOptions } from '../effects/Bloom.js'
+import { COLOR_GRADING_DEFAULTS, ColorGrading as ColorGradingImpl, type ColorGradingOptions } from '../effects/ColorGrading.js'
+import { VIGNETTE_DEFAULTS, Vignette as VignetteImpl, type VignetteOptions } from '../effects/Vignette.js'
 import type { ScreenEffect } from '../ScreenEffect.js'
 
 export interface EffectProps {
@@ -31,9 +31,13 @@ export function Effect({ effect, enabled = true }: EffectProps) {
   return null
 }
 
-/** An effect made once from its options, with its settings and `enabled` applied as the props change (uniforms only). */
-function useScreenEffect<T extends ScreenEffect & { setSettings(settings: S): void }, S, O extends S & { enabled?: boolean }>(
+/**
+ * An effect made once from its options, with its settings and `enabled` applied as the props change (uniforms only). A
+ * prop left out goes back to the effect's default.
+ */
+function useScreenEffect<T extends ScreenEffect & { setSettings(settings: S): void }, S extends object, O extends S & { enabled?: boolean }>(
   create: () => T,
+  defaults: Readonly<Required<S>>,
   { enabled = true, ...settings }: O,
   ref: Ref<T> | undefined,
 ): T {
@@ -41,13 +45,17 @@ function useScreenEffect<T extends ScreenEffect & { setSettings(settings: S): vo
   usePlugin(effect)
   const key = JSON.stringify(settings)
   useLayoutEffect(() => {
-    effect.setSettings(settings as unknown as S)
+    effect.setSettings({ ...defaults, ...withoutUndefined(settings) } as S)
   }, [effect, key])
   useLayoutEffect(() => {
     effect.enabled = enabled
   }, [effect, enabled])
   useImperativeHandle(ref, () => effect, [effect])
   return effect
+}
+
+function withoutUndefined(settings: object): object {
+  return Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined))
 }
 
 export interface BloomProps extends BloomOptions {
@@ -65,7 +73,7 @@ export interface BloomProps extends BloomOptions {
  * ```
  */
 export function Bloom({ ref, name, order, ...settings }: BloomProps) {
-  useScreenEffect(() => new BloomImpl({ name, order, ...settings }), settings, ref)
+  useScreenEffect(() => new BloomImpl({ name, order, ...settings }), BLOOM_DEFAULTS, settings, ref)
   return null
 }
 
@@ -75,7 +83,7 @@ export interface ColorGradingProps extends ColorGradingOptions {
 
 /** Brightness, contrast and saturation, inside `<Earth>`: a `ColorGrading` plugin while mounted. `name` and `order` are read once. */
 export function ColorGrading({ ref, name, order, ...settings }: ColorGradingProps) {
-  useScreenEffect(() => new ColorGradingImpl({ name, order, ...settings }), settings, ref)
+  useScreenEffect(() => new ColorGradingImpl({ name, order, ...settings }), COLOR_GRADING_DEFAULTS, settings, ref)
   return null
 }
 
@@ -85,6 +93,6 @@ export interface VignetteProps extends VignetteOptions {
 
 /** Darkened corners, inside `<Earth>`: a `Vignette` plugin while mounted. `name` and `order` are read once. */
 export function Vignette({ ref, name, order, ...settings }: VignetteProps) {
-  useScreenEffect(() => new VignetteImpl({ name, order, ...settings }), settings, ref)
+  useScreenEffect(() => new VignetteImpl({ name, order, ...settings }), VIGNETTE_DEFAULTS, settings, ref)
   return null
 }

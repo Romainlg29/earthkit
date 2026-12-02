@@ -77,7 +77,12 @@ export abstract class ScreenEffect implements EarthPlugin {
 
   install(context: PluginContext): void {
     this.context = context
-    this.syncPass()
+    try {
+      this.syncPass()
+    } catch (error) {
+      this.context = null
+      throw error
+    }
   }
 
   uninstall(): void {
@@ -96,11 +101,15 @@ export abstract class ScreenEffect implements EarthPlugin {
    */
   protected abstract build(inputs: RenderPassInputs): Node
 
-  /** Registers the pass while installed and enabled, and removes it otherwise. */
+  /**
+   * Registers the pass while installed and enabled, and removes it otherwise. It goes through the earth's registry, not
+   * `context.registerRenderPass`, which would keep one clean-up step per registration until the plugin is removed: an
+   * effect toggled on every change of state would collect them. `uninstall` removes the pass.
+   */
   protected syncPass(): void {
     const wanted = this.context !== null && this._enabled
     if (wanted && this.removePass === null) {
-      this.removePass = this.context!.registerRenderPass({ name: this.name, stage: this.stage, order: this.order, build: inputs => this.build(inputs) })
+      this.removePass = this.context!.earth.renderPasses.register({ name: this.name, stage: this.stage, order: this.order, build: inputs => this.build(inputs) })
     } else if (!wanted && this.removePass !== null) {
       this.removePass()
       this.removePass = null

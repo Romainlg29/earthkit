@@ -50,6 +50,7 @@ const SECTIONS: Section[] = [
   { packageFolder: 'clouds', section: 'clouds', packageName: '@earthkit/clouds', order: ['clouds'] },
   { packageFolder: 'scatter', section: 'scatter', packageName: '@earthkit/scatter', order: ['scatter'] },
   { packageFolder: 'weather', section: 'weather', packageName: '@earthkit/weather', order: ['weather'] },
+  { packageFolder: 'postprocessing', section: 'postprocessing', packageName: '@earthkit/postprocessing', order: ['add-screen-effects'] },
 ]
 
 const root = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))

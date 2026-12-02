@@ -52,6 +52,16 @@ describe('ScreenEffect', () => {
     expect(earth.renderPasses.get('second-tint')?.order).toBe(-1)
   })
 
+  it('leaves no context behind when its pass cannot register', () => {
+    const earth = new Earth()
+    earth.renderPasses.register({ name: 'tint', stage: 'display', build: ({ color }) => color })
+    const tint = new Tint()
+    expect(() => earth.addPlugin(tint)).toThrow(/already registered/)
+    tint.enabled = false
+    expect(() => (tint.enabled = true)).not.toThrow()
+    expect(tint.inspect().active).toBe(false)
+  })
+
   it('builds into the pipeline when the pipeline rebuilds', () => {
     const earth = new Earth()
     const tint = new Tint()
@@ -85,6 +95,21 @@ describe('ready-made effects', () => {
     const bloom = new Bloom()
     bloom.setSettings({ threshold: 2 })
     expect([bloom.strength.value, bloom.radius.value, bloom.threshold.value]).toEqual([0.3, 0.4, 2])
+  })
+
+  it('build the bloom with its own targets, freed when the pipeline rebuilds without it', async () => {
+    const earth = new Earth()
+    const bloom = new Bloom()
+    earth.addPlugin(bloom)
+    const pipeline = attachedPipeline(earth)
+    expect(pipeline.inspect()).toContainEqual(expect.objectContaining({ name: 'bloom', stage: 'radiance', active: true, timing: 'unavailable' }))
+    const resources = (pipeline as unknown as { resources: Array<{ dispose(): void }> }).resources
+    expect(resources.length).toBe(2)
+    const disposals = resources.map(resource => vi.spyOn(resource, 'dispose'))
+    bloom.enabled = false
+    await Promise.resolve()
+    for (const disposal of disposals) expect(disposal).toHaveBeenCalled()
+    pipeline.dispose()
   })
 
   it('build pure nodes for grading and the vignette', () => {

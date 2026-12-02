@@ -15,6 +15,9 @@ export interface ColorGradingSettings {
 
 export interface ColorGradingOptions extends ScreenEffectOptions, ColorGradingSettings {}
 
+/** The settings a `ColorGrading` starts from: the picture as it is. */
+export const COLOR_GRADING_DEFAULTS: Readonly<Required<ColorGradingSettings>> = { brightness: 1, contrast: 1, saturation: 1 }
+
 /**
  * Brightness, contrast and saturation on the tone-mapped picture (`display` stage), so the look holds at every exposure.
  * Its settings are uniforms: changing them rebuilds nothing.
@@ -27,7 +30,12 @@ export class ColorGrading extends ScreenEffect {
   readonly contrast: UniformNode<'float', number>
   readonly saturation: UniformNode<'float', number>
 
-  constructor({ brightness = 1, contrast = 1, saturation = 1, ...options }: ColorGradingOptions = {}) {
+  constructor({
+    brightness = COLOR_GRADING_DEFAULTS.brightness,
+    contrast = COLOR_GRADING_DEFAULTS.contrast,
+    saturation = COLOR_GRADING_DEFAULTS.saturation,
+    ...options
+  }: ColorGradingOptions = {}) {
     super({ name: 'color-grading', stage: 'display' }, options)
     this.brightness = uniform(brightness)
     this.contrast = uniform(contrast)

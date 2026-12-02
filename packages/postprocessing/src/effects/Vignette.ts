@@ -13,6 +13,9 @@ export interface VignetteSettings {
 
 export interface VignetteOptions extends ScreenEffectOptions, VignetteSettings {}
 
+/** The settings a `Vignette` starts from. */
+export const VIGNETTE_DEFAULTS: Readonly<Required<VignetteSettings>> = { strength: 0.5, start: 0.35 }
+
 /**
  * Darkens the corners of the picture, in the `display` stage (tone-mapped colour, before FXAA). Its settings are uniforms:
  * changing them rebuilds nothing.
@@ -24,7 +27,7 @@ export class Vignette extends ScreenEffect {
   readonly strength: UniformNode<'float', number>
   readonly start: UniformNode<'float', number>
 
-  constructor({ strength = 0.5, start = 0.35, ...options }: VignetteOptions = {}) {
+  constructor({ strength = VIGNETTE_DEFAULTS.strength, start = VIGNETTE_DEFAULTS.start, ...options }: VignetteOptions = {}) {
     super({ name: 'vignette', stage: 'display' }, options)
     this.strength = uniform(strength)
     this.start = uniform(start)

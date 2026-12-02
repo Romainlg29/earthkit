@@ -9,6 +9,7 @@
     "water",
     "clouds",
     "scatter",
-    "weather"
+    "weather",
+    "postprocessing"
   ]
 }

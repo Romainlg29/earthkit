@@ -1,0 +1,10 @@
+---
+title: Screen effects
+description: 'Bloom, colour grading and a vignette over the Alps, each turned on and off on its own.'
+---
+
+<Example name="screen-effects" />
+
+Each effect is its own plugin: mounting `<Bloom>`, `<ColorGrading>` or `<Vignette>` adds its render pass, unmounting it (or `enabled={false}`) removes it. Their settings are uniforms, so a slider changes them without rebuilding the pipeline.
+
+See [Screen effects](../guides/add-screen-effects.md) for the stages, effects of your own and vanilla three.js.

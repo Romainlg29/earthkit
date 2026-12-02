@@ -1,5 +1,4 @@
 import type { RenderPassInputs } from '@earthkit/globe'
-import { HalfFloatType } from 'three'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { rtt, toneMappingExposure, uniform, vec4 } from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
@@ -20,6 +19,9 @@ export interface BloomSettings {
 
 export interface BloomOptions extends ScreenEffectOptions, BloomSettings {}
 
+/** The settings a `Bloom` starts from. */
+export const BLOOM_DEFAULTS: Readonly<Required<BloomSettings>> = { strength: 0.3, radius: 0.4, threshold: 1 }
+
 /**
  * Light spilling around bright pixels (the sun, its glints on the sea, lit windows at night), in the `radiance` stage on
  * linear HDR colour (three's `BloomNode`). It renders the stage's colour to a half-float target once, then blurs the bright
@@ -34,7 +36,7 @@ export class Bloom extends ScreenEffect {
   readonly radius: UniformNode<'float', number>
   readonly threshold: UniformNode<'float', number>
 
-  constructor({ strength = 0.3, radius = 0.4, threshold = 1, ...options }: BloomOptions = {}) {
+  constructor({ strength = BLOOM_DEFAULTS.strength, radius = BLOOM_DEFAULTS.radius, threshold = BLOOM_DEFAULTS.threshold, ...options }: BloomOptions = {}) {
     super({ name: 'bloom', stage: 'radiance' }, options)
     this.strength = uniform(strength)
     this.radius = uniform(radius)
@@ -50,8 +52,8 @@ export class Bloom extends ScreenEffect {
 
   protected build({ color, disposeOnRebuild }: RenderPassInputs): Node {
     // One texture for both the glow and the picture, so the stage before (the atmosphere) runs once per pixel, not once
-    // per read. Half float keeps the HDR highlights the glow comes from.
-    const scene = rtt(color, null, null, { type: HalfFloatType })
+    // per read. Its half-float target (rtt's default) keeps the HDR highlights the glow comes from.
+    const scene = rtt(color)
     disposeOnRebuild(scene)
     // In exposed units, so the threshold means the same at every exposure; back to scene units after.
     const exposure = toneMappingExposure as unknown as Node<'float'>

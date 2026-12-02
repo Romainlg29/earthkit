@@ -36,7 +36,9 @@
       "@earthkit/scatter": ["../../packages/scatter/src/index.ts"],
       "@earthkit/scatter/react": ["../../packages/scatter/src/react/index.tsx"],
       "@earthkit/weather": ["../../packages/weather/src/index.ts"],
-      "@earthkit/weather/react": ["../../packages/weather/src/react/index.ts"]
+      "@earthkit/weather/react": ["../../packages/weather/src/react/index.ts"],
+      "@earthkit/postprocessing": ["../../packages/postprocessing/src/index.ts"],
+      "@earthkit/postprocessing/react": ["../../packages/postprocessing/src/react/index.tsx"]
     },
     "plugins": [{ "name": "next" }]
   },
