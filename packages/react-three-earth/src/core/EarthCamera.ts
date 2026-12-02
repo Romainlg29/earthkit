@@ -33,6 +33,7 @@ import {
   type OrbitOptions,
 } from './cameraTracking.js'
 import type { Earth } from './Earth.js'
+import type { Terrain } from './Terrain.js'
 import { geographicBoundsOf, isGeographicBounds, type BoundsInput } from './geographicBounds.js'
 import {
   ellipsoidHorizonPoint,
@@ -137,6 +138,16 @@ interface Tracking {
   terrainHeight: { longitudeDegrees: number; latitudeDegrees: number; heightMeters: number; reads: number }
 }
 
+/** A terrain raycast kept for the next read of the same ray (`EarthCamera.raycastTerrain`). */
+interface TerrainRaycast {
+  terrain: Terrain
+  visibleTilesVersion: number
+  activeTilesVersion: number
+  origin: Vector3
+  direction: Vector3
+  hit: Vector3 | null
+}
+
 /** Reads of a still target's terrain height between two raycasts. */
 const TERRAIN_HEIGHT_REFRESH_READS = 30
 
@@ -230,6 +241,8 @@ export class EarthCamera {
   protected limitsChecked = false
   /** The view's distance at the last check, to tell a zoom step from a pan. */
   protected checkedDistanceMeters = 0
+  /** The last terrain raycast (`raycastTerrain`): its ray, the terrain and its tiles then, and the hit. */
+  protected lastTerrainRaycast: TerrainRaycast | null = null
 
   constructor(protected readonly earth: Earth) {}
 
@@ -1452,14 +1465,44 @@ export class EarthCamera {
     return this.raycastTerrain(target)
   }
 
+  /**
+   * The first hit of `raycaster`'s ray on the loaded terrain tiles, into `target`, or null. A raycast tests every
+   * triangle of the tiles the ray crosses (milliseconds with real terrain), and several readers ask for the same ray
+   * each frame (the scale bar, the compass, the limits, the app's `getView`): the last ray's hit is kept until the ray
+   * or the tiles it tests (active or visible) change.
+   */
   protected raycastTerrain(target: Vector3): Vector3 | null {
     const terrain = this.earth.terrain
-    if (terrain === null) return null
+    if (terrain === null) {
+      // Let go of a terrain the earth no longer holds.
+      this.lastTerrainRaycast = null
+      return null
+    }
+    const { origin, direction } = raycaster.ray
+    const last = this.lastTerrainRaycast
+    if (
+      last !== null &&
+      last.terrain === terrain &&
+      last.visibleTilesVersion === terrain.visibleTilesVersion &&
+      last.activeTilesVersion === terrain.activeTilesVersion &&
+      last.origin.equals(origin) &&
+      last.direction.equals(direction)
+    ) {
+      return last.hit === null ? null : target.copy(last.hit)
+    }
     hits.length = 0
     raycaster.intersectObject(terrain.object, true, hits)
     let closest: Intersection | null = null
     for (const hit of hits) if (closest === null || hit.distance < closest.distance) closest = hit
     hits.length = 0
+    const remembered = last ?? { terrain, visibleTilesVersion: 0, activeTilesVersion: 0, origin: new Vector3(), direction: new Vector3(), hit: null }
+    remembered.terrain = terrain
+    remembered.visibleTilesVersion = terrain.visibleTilesVersion
+    remembered.activeTilesVersion = terrain.activeTilesVersion
+    remembered.origin.copy(origin)
+    remembered.direction.copy(direction)
+    remembered.hit = closest === null ? null : (remembered.hit ?? new Vector3()).copy(closest.point)
+    this.lastTerrainRaycast = remembered
     return closest === null ? null : target.copy(closest.point)
   }
 
@@ -1486,10 +1529,11 @@ export class EarthCamera {
       flat.at(distance, target)
       if (iteration === iterations - 1) break
       const { longitudeRadians, latitudeRadians } = this.earth.view.flatToGeodetic(target)
-      const elevation = this.queryTerrainElevation({
-        longitudeDegrees: MathUtils.radToDeg(longitudeRadians),
-        latitudeDegrees: MathUtils.radToDeg(latitudeRadians),
-      })
+      // The tile's mesh under the guess, not a raycast: each step reads a new point, and a raycast through the tiles costs
+      // milliseconds where this tests a few triangles (both read the ground as drawn, exaggerated). Another copy of the
+      // world gives a longitude past ±180°: the tiles' regions are within it.
+      const longitude = MathUtils.degToRad(wrapLongitudeDegrees(MathUtils.radToDeg(longitudeRadians)))
+      const elevation = this.earth.terrain!.sampleElevation(longitude, latitudeRadians)
       heightFlat = (elevation ?? 0) * mercatorScaleFactor(latitudeRadians)
     }
     return target
