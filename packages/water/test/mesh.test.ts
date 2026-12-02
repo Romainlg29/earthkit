@@ -378,7 +378,7 @@ describe('WaveProbe', () => {
     probe.dispose()
   })
 
-  it('keeps reading points that move every frame (a moving boat), and starts afresh for a new number of points', async () => {
+  it('keeps reading points that move a little every frame (a moving boat), and starts afresh when they jump or change in number', async () => {
     const readings = new Float32Array([0.8, 0, 0, 1])
     let resolve: (buffer: ArrayBuffer) => void = () => {}
     const renderer = webgpu({ getArrayBufferAsync: vi.fn(() => new Promise<ArrayBuffer>(done => (resolve = done))) })
@@ -389,14 +389,17 @@ describe('WaveProbe', () => {
     probe.setPoints([{ longitudeDegrees: 0.001, latitudeDegrees: 0 }])
     probe.update(renderer)
     // Moved while its reading is in flight: the reading still lands.
-    probe.setPoints([{ longitudeDegrees: 0.0011, latitudeDegrees: 0 }])
+    probe.setPoints([{ longitudeDegrees: 0.00105, latitudeDegrees: 0 }])
     resolve(readings.buffer)
     await vi.waitFor(() => expect(probe.samples[0]!.ready).toBe(true))
     expect(probe.samples[0]!.waveHeightMeters).toBeCloseTo(0.8, 6)
     // Moved again: the last reading stays until the next.
-    probe.setPoints([{ longitudeDegrees: 0.0012, latitudeDegrees: 0 }])
+    probe.setPoints([{ longitudeDegrees: 0.0011, latitudeDegrees: 0 }])
     expect(probe.samples[0]!.ready).toBe(true)
-    probe.setPoints([{ longitudeDegrees: 0.0012, latitudeDegrees: 0 }, { longitudeDegrees: 0.002, latitudeDegrees: 0 }])
+    // Moved far (a teleport, about 1 km): no stale reading.
+    probe.setPoints([{ longitudeDegrees: 0.01, latitudeDegrees: 0 }])
+    expect(probe.samples[0]!.ready).toBe(false)
+    probe.setPoints([{ longitudeDegrees: 0.01, latitudeDegrees: 0 }, { longitudeDegrees: 0.002, latitudeDegrees: 0 }])
     expect(probe.samples.map(sample => sample.ready)).toEqual([false, false])
     probe.dispose()
   })

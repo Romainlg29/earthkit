@@ -156,7 +156,7 @@ export {
   type WaveBuoyancyOptions,
   type WaveBuoyancyState,
 } from './waves/WaveBuoyancy.js'
-export { WAVE_PROBE_CAPACITY, WAVE_PROBE_ITERATIONS, WaveProbe, type WaveProbeOptions, type WaveProbePoint, type WaveProbeSample } from './waves/WaveProbe.js'
+export { WAVE_PROBE_CAPACITY, WAVE_PROBE_ITERATIONS, WAVE_PROBE_KEPT_READING_METERS, WaveProbe, type WaveProbeOptions, type WaveProbePoint, type WaveProbeSample } from './waves/WaveProbe.js'
 export { fourierPass, createFourierTwiddles, type FourierLine, type FourierPassOptions } from './waves/fourierPass.js'
 export {
   createInteractionGrid,

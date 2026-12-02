@@ -1,4 +1,4 @@
-export { Boat, type BoatOptions, type BoatState } from './Boat.js'
+export { Boat, BOAT_UNREAD_WARNING_SECONDS, type BoatOptions, type BoatState } from './Boat.js'
 export {
   BOAT_BLOCK_COEFFICIENT,
   BOAT_BOW_BREAKING_FROUDE_NUMBERS,
@@ -7,6 +7,7 @@ export {
   BOAT_PLANING_WETTED_SHARE,
   BOAT_STERN_FOAM,
   BOAT_STERN_FOAM_SPEEDS,
+  boatResponseSeconds,
   bowFoamPatch,
   froudeNumber,
   hullPressurePatch,

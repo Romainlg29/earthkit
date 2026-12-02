@@ -92,13 +92,14 @@ import type { Boat } from '@earthkit/boats'
 export function steer(boat: Boat) {
   boat.setCourse({ speedMetersPerSecond: 9, rateOfTurnDegreesPerSecond: -3 }) // to port
   boat.setPosition({ longitudeDegrees: -1.3, latitudeDegrees: 50.8, headingDegrees: 45 }) // a track's fix: it moves on from there
-  boat.setShape({ wake: false }) // floats, presses and whitens nothing
+  boat.setShape({ wake: false }) // floats, holds none of the sea's pressures
 }
 ```
 
 In React the props do the same: speed, rate of turn and hull apply as they go, and a changed `longitudeDegrees`,
 `latitudeDegrees` or `headingDegrees` puts it there. For a track (AIS), give the last fix's position and its speed and
-course: it dead-reckons between fixes.
+course: it dead-reckons between fixes. Give it each fix with `setPosition`: on slow frames (and after a hidden tab) it
+falls behind true time, as below.
 
 On a frame slower than 50 ms the boat moves only as far as the waves step (they step at most 50 ms a frame), so it
 slows with a slow device rather than outrunning its wake.
@@ -113,7 +114,7 @@ frame callback, never in render: it changes every frame. `earth.inspect().plugin
 | `lengthMeters`, `beamMeters`, `draftMeters` | waterline length, beam, depth at rest | 12, 4, 0.6 (a motorboat); 22, 6.5, 2.2 (a trawler) |
 | `blockCoefficient` | the share of length × beam × draft below the waterline (default 0.5) | 0.4 planing, 0.5 yacht or trawler, 0.8 tanker |
 | `responseSeconds` | how long it takes to follow the sea (default 0.35 s at 11 m, × √(length / 11)) | larger for heavier |
-| `wake` | press and whiten the water (default true) | false for a boat out of view |
+| `wake` | press and whiten the water (default true); off, it holds none of the sea's pressures | false for a boat out of view |
 
 The hull presses an ellipse over its waterline whose pressure carries its displaced weight, ρ g × Cb × L × B × T, so a
 deep, full hull makes a taller wake than a light one of the same size. The Froude number `speed / √(g × length)` sets the
@@ -124,11 +125,14 @@ the patches for a speed, for a pressure of your own.
 ### Cost
 
 Each boat uses three of the sea's wave pressures (hull, stern foam, bow foam; 32 press at once on the square around the
-camera) and four probe points: about ten boats close by, any number farther off. Wakes are solved on the water's 384 m square around the camera, under WebGPU, below 1.5 km, at quality low or
+camera; a slow boat's foam patches, at 0, take none) and four probe points: about ten boats close by, any number
+farther off. Wakes are solved on the water's 384 m square around the camera, under WebGPU, below 1.5 km, at quality low or
 high: elsewhere the boat still floats and moves, and makes no wake.
 
 ## Common Mistakes
 
+- **A boat that never floats.** `floating` stays false and it warns after 10 s when its `water` is not installed on the
+  same earth.
 - **Creating the boat before the sea.** `<Boat water={null}>` renders nothing until the `<Water>`'s ref is set; vanilla,
   install the `Water` plugin first.
 - **A model off the keel.** Put the model's keel at z = 0 and its bow along +y, or it floats too high or sideways.

@@ -49,6 +49,11 @@ export const BOAT_BOW_FOAM = 0.35
 /** Speeds over which the propeller wash and the stern's turbulence start to whiten the water, m/s. */
 export const BOAT_STERN_FOAM_SPEEDS = [0.5, 2.5] as const
 
+/** How long a hull of a length takes to follow the sea unless told otherwise, seconds: 0.35 s at 11 m, as √(length / 11). */
+export function boatResponseSeconds(lengthMeters: number): number {
+  return 0.35 * Math.sqrt(lengthMeters / 11)
+}
+
 /** Speed over √(g × length): the hull's speed in units of its own wave's, which sets the wake's shape. */
 export function froudeNumber(speedMetersPerSecond: number, lengthMeters: number): number {
   return Math.abs(speedMetersPerSecond) / Math.sqrt(WAVE_INTERACTION_GRAVITY * lengthMeters)

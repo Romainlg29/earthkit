@@ -109,8 +109,8 @@ function fakeWater() {
 function fakeContext() {
   const updates: Array<(frame: { deltaSeconds: number }) => void> = []
   const disposers: Array<() => void> = []
-  const anchor = Object.assign(new Object3D(), { setPosition: vi.fn(), dispose: vi.fn() })
-  const earth = { createGeographicAnchor: vi.fn(() => anchor) } as unknown as Earth
+  const anchor = Object.assign(new Object3D(), { setPosition: vi.fn(), update: vi.fn(), dispose: vi.fn() })
+  const earth = { createGeographicAnchor: vi.fn(() => anchor), requestFrame: vi.fn(), view: {} } as unknown as Earth
   const context = {
     earth,
     addObject: vi.fn(),
@@ -120,7 +120,7 @@ function fakeContext() {
   const step = (deltaSeconds: number, count = 1) => {
     for (let index = 0; index < count; index++) for (const update of updates) update({ deltaSeconds })
   }
-  return { context, anchor, step, dispose: () => disposers.forEach(dispose => dispose()) }
+  return { context, earth, anchor, step, dispose: () => disposers.forEach(dispose => dispose()) }
 }
 
 describe('Boat', () => {
@@ -156,9 +156,12 @@ describe('Boat', () => {
     expect(stern!.pose!.latitudeDegrees).toBeLessThan(boat.state.latitudeDegrees)
     expect(bow!.pose!.latitudeDegrees).toBeGreaterThan(boat.state.latitudeDegrees)
     expect(hull!.pose!.headingDegrees).toBe(0)
+    // Without a wake it holds none of the sea's pressures; with it again, three new ones (pressing in anew).
     boat.setShape({ wake: false })
+    expect(pressures.every(pressure => pressure.dispose.mock.calls.length === 1)).toBe(true)
     step(1 / 60)
-    expect(pressures.every(pressure => pressure.options.pressurePascals === 0 && pressure.options.foamPerSecond === 0)).toBe(true)
+    boat.setShape({ wake: true })
+    expect(pressures).toHaveLength(6)
   })
 
   it('floats on the sea its buoyancy reads', () => {
@@ -175,6 +178,8 @@ describe('Boat', () => {
     expect(boat.hull.rotation.x).toBeCloseTo(0.05, 9)
     expect(boat.hull.rotation.y).toBeCloseTo(0.02, 9)
     expect(anchor.setPosition).toHaveBeenLastCalledWith({ longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: boat.state.heightMeters }, 0)
+    // Placed again after the earth placed its anchors, so the hull shows this frame.
+    expect(anchor.update).toHaveBeenCalled()
   })
 
   it('remakes its buoyancy only when the draft or the response changes', () => {
@@ -201,8 +206,23 @@ describe('Boat', () => {
     expect(boat.hull.parent).toBeNull()
   })
 
+  it('asks for a frame when steered, and warns once when its sea is never read', () => {
+    const { water } = fakeWater()
+    const boat = new Boat({ water, ...shape, longitudeDegrees: 0, latitudeDegrees: 0 })
+    const { context, earth, step } = fakeContext()
+    boat.install(context)
+    boat.setCourse({ speedMetersPerSecond: 3 })
+    expect(earth.requestFrame).toHaveBeenCalled()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    step(0.5, 30)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]![0]).toMatch(/Install its `water`/)
+    warn.mockRestore()
+  })
+
   it('states the fix for a bad hull', () => {
     const { water } = fakeWater()
+    expect(() => new Boat({ water, ...shape, responseSeconds: -1, longitudeDegrees: 0, latitudeDegrees: 0 })).toThrow(/responseSeconds must be a finite number of 0 or more/)
     expect(() => new Boat({ water, ...shape, beamMeters: 0, longitudeDegrees: 0, latitudeDegrees: 0 })).toThrow(/beamMeters must be a finite number above 0/)
     expect(() => new Boat({ water, ...shape, blockCoefficient: 1.5, longitudeDegrees: 0, latitudeDegrees: 0 })).toThrow(/blockCoefficient/)
   })

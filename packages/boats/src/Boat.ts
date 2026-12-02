@@ -1,8 +1,8 @@
-import { PLUGIN_API_VERSION, type EarthPlugin, type GeographicAnchor, type PluginContext } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type Earth, type EarthPlugin, type GeographicAnchor, type PluginContext } from '@earthkit/globe'
 import { WAVE_INTERACTION_MAXIMUM_STEP_SECONDS, type Water, type WaveBuoyancy, type WavePressure } from '@earthkit/water'
 import { Group } from 'three'
 
-import { bowFoamPatch, froudeNumber, hullPressurePatch, offsetGeographic, sternFoamPatch, type HullPatch, type HullShape } from './hull.js'
+import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds, bowFoamPatch, froudeNumber, hullPressurePatch, offsetGeographic, sternFoamPatch, type HullPatch, type HullShape } from './hull.js'
 
 export interface BoatOptions extends HullShape {
   /** The sea it floats on: an installed `Water` plugin (`<Water ref>` in React). */
@@ -19,7 +19,7 @@ export interface BoatOptions extends HullShape {
   rateOfTurnDegreesPerSecond?: number
   /**
    * How long the hull takes to follow the sea, seconds: a heavier boat lags and rides the swell rather than the chop.
-   * Default: from its length, 0.35 s at 11 m, growing as the square root of the length.
+   * Default: `boatResponseSeconds(lengthMeters)`, 0.35 s at 11 m, growing as the square root of the length.
    */
   responseSeconds?: number
   /** Press the water (the wake) and whiten it (the stern's trail, the bow's breaking). Default: true. */
@@ -46,6 +46,10 @@ export interface BoatState {
 }
 
 let boatCount = 0
+const scratchPose = { longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 0 }
+
+/** How long a boat may go installed without its sea being read before it warns that the `Water` is missing, seconds. */
+export const BOAT_UNREAD_WARNING_SECONDS = 10
 
 /**
  * A boat on an `@earthkit/water` sea, as a plugin: it moves on its own at its speed and rate of turn (or where
@@ -74,14 +78,19 @@ export class Boat implements EarthPlugin {
   /** Where the boat lies on Earth, turned to its heading; holds `hull`. Null while not installed. */
   protected anchorValue: GeographicAnchor | null = null
   protected buoyancy: WaveBuoyancy | null = null
+  /** Null while not installed or without `wake`: a boat that makes no wake holds none of the sea's pressures. */
   protected pressures: { hull: WavePressure; stern: WavePressure; bow: WavePressure } | null = null
+  protected earth: Earth | null = null
+  /** Seconds installed with the sea never read, for the warning that the `Water` is missing. */
+  protected secondsUnread = 0
+  protected warnedUnread = false
 
   constructor({ water, name, longitudeDegrees, latitudeDegrees, headingDegrees = 0, speedMetersPerSecond = 0, rateOfTurnDegreesPerSecond = 0, responseSeconds, wake = true, ...shape }: BoatOptions) {
     if (water === undefined || water === null) throw new Error('Boat: pass the `water` it floats on (a `Water` plugin from @earthkit/water, installed on the same earth).')
     this.water = water
     this.name = name ?? `boat-${++boatCount}`
-    this.shape = checkShape({ blockCoefficient: 0.5, ...shape })
-    this.responseSeconds = responseSeconds ?? 0.35 * Math.sqrt(this.shape.lengthMeters / 11)
+    this.shape = checkShape({ blockCoefficient: BOAT_BLOCK_COEFFICIENT, ...shape })
+    this.responseSeconds = checkResponse(responseSeconds ?? boatResponseSeconds(this.shape.lengthMeters))
     this.wake = wake
     this.state = {
       longitudeDegrees,
@@ -115,6 +124,7 @@ export class Boat implements EarthPlugin {
     if (rateOfTurnDegreesPerSecond !== undefined) state.rateOfTurnDegreesPerSecond = rateOfTurnDegreesPerSecond
     if (headingDegrees !== undefined) state.headingDegrees = headingDegrees
     checkFinite(state)
+    this.earth?.requestFrame()
   }
 
   /** Puts it somewhere (and turns it), as a ship's track or a network update does. It still moves at its speed after. */
@@ -124,6 +134,7 @@ export class Boat implements EarthPlugin {
     state.latitudeDegrees = latitudeDegrees
     if (headingDegrees !== undefined) state.headingDegrees = headingDegrees
     checkFinite(state)
+    this.earth?.requestFrame()
   }
 
   /** Changes the hull's size, its response or whether it makes a wake. */
@@ -132,34 +143,38 @@ export class Boat implements EarthPlugin {
     const previous = this.shape
     const previousResponse = this.responseSeconds
     this.shape = checkShape({ ...previous, ...hull })
-    if (responseSeconds !== undefined) this.responseSeconds = responseSeconds
+    if (responseSeconds !== undefined) this.responseSeconds = checkResponse(responseSeconds)
     if (wake !== undefined) this.wake = wake
     // The buoyancy reads the size every frame; only the draft and the response are set when it is made.
     if (this.buoyancy !== null && (this.shape.draftMeters !== previous.draftMeters || this.responseSeconds !== previousResponse)) this.recreateBuoyancy()
+    if (this.earth !== null) this.syncPressures()
+    this.earth?.requestFrame()
   }
 
   install(context: PluginContext): void {
     const { earth } = context
     const { state } = this
+    // The buoyancy first: it checks the options, before anything is made that would need undoing.
+    this.recreateBuoyancy()
     const anchor = earth.createGeographicAnchor({ longitudeDegrees: state.longitudeDegrees, latitudeDegrees: state.latitudeDegrees, heightMeters: 0 }, { headingDegrees: state.headingDegrees })
     anchor.name = `Boat ${this.name}`
     anchor.add(this.hull)
     this.anchorValue = anchor
+    this.earth = earth
+    this.secondsUnread = 0
     context.addObject(anchor)
-    const create = () => this.water.createWavePressure({ lengthMeters: this.shape.lengthMeters, widthMeters: this.shape.beamMeters })
-    this.pressures = { hull: create(), stern: create(), bow: create() }
-    this.recreateBuoyancy()
-    context.onUpdate(({ deltaSeconds }) => this.update(deltaSeconds))
     context.onDispose(() => {
       this.buoyancy?.dispose()
       this.buoyancy = null
-      if (this.pressures !== null) for (const pressure of Object.values(this.pressures)) pressure.dispose()
-      this.pressures = null
+      this.earth = null
+      this.syncPressures()
       anchor.remove(this.hull)
       anchor.dispose()
       this.anchorValue = null
       state.floating = false
     })
+    this.syncPressures()
+    context.onUpdate(({ deltaSeconds }) => this.update(deltaSeconds))
   }
 
   inspect(): BoatState & { hull: Required<HullShape> } {
@@ -184,6 +199,11 @@ export class Boat implements EarthPlugin {
     if (buoyancy !== null) {
       buoyancy.setHull({ longitudeDegrees: state.longitudeDegrees, latitudeDegrees: state.latitudeDegrees, headingDegrees: state.headingDegrees, lengthMeters: shape.lengthMeters, beamMeters: shape.beamMeters })
       const floated = buoyancy.state
+      this.secondsUnread = floated.ready ? 0 : this.secondsUnread + Math.max(deltaSeconds, 0)
+      if (this.secondsUnread > BOAT_UNREAD_WARNING_SECONDS && !this.warnedUnread) {
+        this.warnedUnread = true
+        console.warn(`Boat "${this.name}": the sea has not been read in ${BOAT_UNREAD_WARNING_SECONDS} s. Install its \`water\` (the Water plugin) on the same earth as the boat.`)
+      }
       if (floated.ready) {
         // The corners lie off the pressed ellipse, where a hull at rest leaves the water level (the static sink,
         // p / ρ g, is pointwise): they feel only its waves under way, as the hull rides its own bow and stern waves.
@@ -196,22 +216,38 @@ export class Boat implements EarthPlugin {
     const anchor = this.anchorValue
     if (anchor !== null) {
       anchor.setPosition({ longitudeDegrees: state.longitudeDegrees, latitudeDegrees: state.latitudeDegrees, heightMeters: state.heightMeters }, state.headingDegrees)
+      // The earth placed its anchors before the plugins ran: placed again, the hull shows this frame with its wake.
+      if (this.earth !== null) anchor.update(this.earth.view)
       // In the anchor's frame turned to the heading: x starboard, y forward, z up.
       this.hull.rotation.set(state.pitchRadians, -state.rollRadians, 0)
     }
     return state.speedMetersPerSecond !== 0 || state.rateOfTurnDegreesPerSecond !== 0
   }
 
-  /** Places a pressure at a patch of the boat's frame, pressing and whitening only with `wake`. */
+  /** Places a pressure at a patch of the boat's frame. */
   protected placePatch(pressure: WavePressure, patch: HullPatch): void {
     const { state } = this
-    pressure.setOptions({
-      lengthMeters: patch.lengthMeters,
-      widthMeters: patch.widthMeters,
-      pressurePascals: this.wake ? patch.pressurePascals : 0,
-      foamPerSecond: this.wake ? patch.foamPerSecond : 0,
-    })
-    pressure.setPose({ ...offsetGeographic(state.longitudeDegrees, state.latitudeDegrees, state.headingDegrees, patch.forwardMeters), headingDegrees: state.headingDegrees })
+    const { options } = pressure
+    if (options.lengthMeters !== patch.lengthMeters || options.widthMeters !== patch.widthMeters || options.pressurePascals !== patch.pressurePascals || options.foamPerSecond !== patch.foamPerSecond) {
+      pressure.setOptions({ lengthMeters: patch.lengthMeters, widthMeters: patch.widthMeters, pressurePascals: patch.pressurePascals, foamPerSecond: patch.foamPerSecond })
+    }
+    const { longitudeDegrees, latitudeDegrees } = offsetGeographic(state.longitudeDegrees, state.latitudeDegrees, state.headingDegrees, patch.forwardMeters)
+    scratchPose.longitudeDegrees = longitudeDegrees
+    scratchPose.latitudeDegrees = latitudeDegrees
+    scratchPose.headingDegrees = state.headingDegrees
+    pressure.setPose(scratchPose)
+  }
+
+  /** Holds the sea's three pressures while installed with `wake`, and none otherwise (each presses in anew). */
+  protected syncPressures(): void {
+    const wanted = this.earth !== null && this.wake
+    if (wanted && this.pressures === null) {
+      const create = () => this.water.createWavePressure({ lengthMeters: this.shape.lengthMeters, widthMeters: this.shape.beamMeters })
+      this.pressures = { hull: create(), stern: create(), bow: create() }
+    } else if (!wanted && this.pressures !== null) {
+      for (const pressure of Object.values(this.pressures)) pressure.dispose()
+      this.pressures = null
+    }
   }
 
   /** A buoyancy for the hull's current shape, sinking it to its draft. */
@@ -232,6 +268,11 @@ function checkShape(shape: Required<HullShape>): Required<HullShape> {
   }
   if (!(blockCoefficient > 0 && blockCoefficient <= 1)) throw new Error(`Boat: blockCoefficient must be above 0 and at most 1 (0.4 a motorboat, 0.8 a tanker), got ${blockCoefficient}.`)
   return { ...shape }
+}
+
+function checkResponse(responseSeconds: number): number {
+  if (!(responseSeconds >= 0) || !Number.isFinite(responseSeconds)) throw new Error(`Boat: responseSeconds must be a finite number of 0 or more (0.35 for an 11 m boat, more for a heavier one), got ${responseSeconds}.`)
+  return responseSeconds
 }
 
 function checkFinite(state: BoatState): void {

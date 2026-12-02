@@ -4,6 +4,7 @@ import { createPortal } from '@react-three/fiber'
 import { useImperativeHandle, useLayoutEffect, useMemo, type ReactNode, type Ref } from 'react'
 
 import { Boat as BoatImpl, type BoatOptions } from '../Boat.js'
+import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds } from '../hull.js'
 
 export interface BoatProps extends Omit<BoatOptions, 'water'> {
   /** The sea it floats on: the `<Water>`'s ref. Nothing shows until it is set. */
@@ -18,7 +19,7 @@ export interface BoatProps extends Omit<BoatOptions, 'water'> {
  * A boat on an `@earthkit/water` sea, inside `<Earth>`: installs a `Boat` plugin while mounted. It moves on its own at
  * `speedMetersPerSecond` and `rateOfTurnDegreesPerSecond`, floats on the waves and makes its wake and foam trail; its
  * children are its model. A change of `longitudeDegrees`, `latitudeDegrees` or `headingDegrees` puts it there; a change
- * of speed, rate of turn or hull applies as it goes. `name` is read once.
+ * of speed, rate of turn or hull applies as it goes, and a prop left out goes back to its default. `name` is read once.
  *
  * ```tsx
  * const [water, setWater] = useState<WaterImpl | null>(null)
@@ -49,7 +50,8 @@ function InstalledBoat({ water, ref, children, ...options }: BoatProps & { water
     boat.setCourse({ speedMetersPerSecond: speedMetersPerSecond ?? 0, rateOfTurnDegreesPerSecond: rateOfTurnDegreesPerSecond ?? 0 })
   }, [boat, speedMetersPerSecond, rateOfTurnDegreesPerSecond])
   useLayoutEffect(() => {
-    boat.setShape({ lengthMeters, beamMeters, draftMeters, ...(blockCoefficient === undefined ? {} : { blockCoefficient }), ...(responseSeconds === undefined ? {} : { responseSeconds }), wake: wake ?? true })
+    // A prop left out goes back to its default.
+    boat.setShape({ lengthMeters, beamMeters, draftMeters, blockCoefficient: blockCoefficient ?? BOAT_BLOCK_COEFFICIENT, responseSeconds: responseSeconds ?? boatResponseSeconds(lengthMeters), wake: wake ?? true })
   }, [boat, lengthMeters, beamMeters, draftMeters, blockCoefficient, responseSeconds, wake])
   useImperativeHandle(ref, () => boat, [boat])
   return createPortal(children, boat.hull)

@@ -12,6 +12,11 @@ export const WAVE_PROBE_CAPACITY = 16
  * error by about the waves' steepness, so three leave well under a millimetre on any sea that does not fold over.
  */
 export const WAVE_PROBE_ITERATIONS = 3
+/**
+ * How far a point may move in one `setPoints` and keep its last reading (marked ready) until the next lands, metres: a
+ * boat's travel in a frame or two, well under a wave's length. Farther, it starts afresh.
+ */
+export const WAVE_PROBE_KEPT_READING_METERS = 10
 
 /** A point on the sea to sample: WGS84 degrees. */
 export interface WaveProbePoint {
@@ -93,9 +98,9 @@ export class WaveProbe {
   }
 
   /**
-   * The points to sample, at most `capacity`. A new number of points starts their samples flat (`ready` false) until the
-   * next reading lands. The same number moves them (a moving boat, every frame): each sample keeps its last reading until
-   * one taken at the new place lands, a frame or two later.
+   * The points to sample, at most `capacity`. Points that moved under `WAVE_PROBE_KEPT_READING_METERS` each (a moving
+   * boat, every frame) keep their last reading until one taken at the new place lands, a frame or two later; otherwise
+   * (a new number of points, or one moved farther) their samples start flat (`ready` false) until the next reading lands.
    */
   setPoints(points: ReadonlyArray<WaveProbePoint>): void {
     if (this.disposed) throw new Error('WaveProbe: it was disposed; create another with `water.createProbe()`.')
@@ -103,20 +108,32 @@ export class WaveProbe {
     for (const { longitudeDegrees, latitudeDegrees } of points) {
       if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees)) throw new Error(`WaveProbe: points need finite longitudeDegrees and latitudeDegrees, got ${longitudeDegrees}, ${latitudeDegrees}.`)
     }
-    const moved = points.length === this.points.length
+    let moved = points.length === this.points.length
+    for (let index = 0; moved && index < points.length; index++) {
+      const { longitudeDegrees, latitudeDegrees } = points[index]!
+      moved = earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, scratchPoint).distanceTo(this.earthCentered[index]!) < WAVE_PROBE_KEPT_READING_METERS
+    }
+    if (moved) {
+      // In place: no allocation for a probe that moves every frame.
+      points.forEach(({ longitudeDegrees, latitudeDegrees }, index) => {
+        Object.assign(this.points[index]!, { longitudeDegrees, latitudeDegrees })
+        eastNorthAt(earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, this.earthCentered[index]!), this.frames[index])
+      })
+      // A reading in flight still lands: taken a few metres back, as late as any.
+      return
+    }
     this.points.length = 0
     this.frames.length = 0
     this.earthCentered.length = 0
-    if (!moved) this.samples.length = 0
+    this.samples.length = 0
     for (const { longitudeDegrees, latitudeDegrees } of points) {
       this.points.push({ longitudeDegrees, latitudeDegrees })
       const position = earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, new Vector3())
       this.earthCentered.push(position)
       this.frames.push(eastNorthAt(position))
-      if (!moved) this.samples.push({ heightMeters: this.surface.seaLevelMeters, waveHeightMeters: 0, onWater: true, normal: new Vector3(0, 0, 1), ready: false })
+      this.samples.push({ heightMeters: this.surface.seaLevelMeters, waveHeightMeters: 0, onWater: true, normal: new Vector3(0, 0, 1), ready: false })
     }
-    // A reading in flight for as many points still lands (on the samples it was taken for); a different count drops it.
-    if (!moved) this.pointsVersion++
+    this.pointsVersion++
   }
 
   /** Dispatches a reading and starts reading it back, unless one is still in flight. `Water` calls it every frame. */
@@ -197,4 +214,5 @@ function setFlat(sample: WaveProbeSample, seaLevelMeters: number): void {
 }
 
 const scratchPlane = new Vector2()
+const scratchPoint = new Vector3()
 const scratchNormal = new Vector3()
