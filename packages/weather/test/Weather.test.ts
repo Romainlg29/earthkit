@@ -8,6 +8,8 @@ import {
   atmosphereParametersForWeather,
   CLOUD_WIND_FACTOR,
   cloudSettingsForWeather,
+  heightFogForWeather,
+  precipitationSettingsForWeather,
   resolveWeatherState,
   sunOcclusionForWeather,
   waterSettingsForWeather,
@@ -42,7 +44,7 @@ describe('resolveWeatherState', () => {
     expect(() => resolveWeatherState({ cloudCover: 1.5 })).toThrow(/cloudCover must be between 0/)
     expect(() => resolveWeatherState({ windSpeedMetersPerSecond: -1 })).toThrow(/windSpeedMetersPerSecond/)
     expect(() => resolveWeatherState({ visibilityMeters: 10 })).toThrow(/visibilityMeters must be between 1000/)
-    expect(() => resolveWeatherState({ preset: 'rain' as WeatherPreset })).toThrow(/use one of clear, fair/)
+    expect(() => resolveWeatherState({ preset: 'drizzle' as WeatherPreset })).toThrow(/use one of clear, fair/)
     expect(() => resolveWeatherState({ aerosol: 'smoke' as never })).toThrow(/unknown aerosol 'smoke'/)
     expect(() => resolveWeatherState({ cloudThicknessMeters: 20_000 })).toThrow(/cloudThicknessMeters/)
   })
@@ -149,5 +151,43 @@ describe('Weather', () => {
     stop()
     weather.setSettings({ preset: 'overcast' })
     expect(atmosphere.sunOcclusion).toBe(WEATHER_PRESETS.clear.cloudCover)
+  })
+
+  it('drives an atmosphere’s height fog', () => {
+    const weather = new Weather({ preset: 'foggy' })
+    const fogs: unknown[] = []
+    const atmosphere = { heightFog: { set: (options: unknown) => void fogs.push(options) } }
+    const stop = weather.driveHeightFog(atmosphere)
+    expect(fogs.at(-1)).toEqual({ visibilityMeters: 300, altitudeMeters: 0, scaleHeightMeters: 100 })
+    weather.setSettings({ preset: 'foggy', fogAltitudeMeters: 450 })
+    expect(fogs.at(-1)).toMatchObject({ altitudeMeters: 450 })
+    stop()
+    weather.setSettings({ preset: 'fair' })
+    expect(fogs).toHaveLength(2)
+  })
+})
+
+describe('precipitation and fog', () => {
+  it('gives a kind the preset brings its rate, another kind its default rate, and none nothing', () => {
+    expect(resolveWeatherState({ preset: 'storm' })).toMatchObject({ precipitation: 'rain', precipitationMillimetersPerHour: 12 })
+    expect(resolveWeatherState({ preset: 'storm', precipitation: 'snow' }).precipitationMillimetersPerHour).toBe(1.5)
+    expect(resolveWeatherState({ preset: 'fair', precipitation: 'rain' }).precipitationMillimetersPerHour).toBe(4)
+    expect(resolveWeatherState({ preset: 'rain', precipitation: 'none', precipitationMillimetersPerHour: 0 }).precipitationMillimetersPerHour).toBe(0)
+    expect(() => resolveWeatherState({ precipitationMillimetersPerHour: 8 })).toThrow(/set precipitation: 'rain' or 'snow' too/)
+    expect(() => resolveWeatherState({ precipitationMillimetersPerHour: Number.NaN })).toThrow(/between 0 and 100/)
+    expect(resolveWeatherState({ preset: 'rain', precipitationMillimetersPerHour: 9 }).precipitationMillimetersPerHour).toBe(9)
+  })
+
+  it('maps the weather onto the precipitation effect, with the clouds’ base as its ceiling', () => {
+    expect(precipitationSettingsForWeather(resolveWeatherState({ preset: 'rain' }))).toEqual({ kind: 'rain', millimetersPerHour: 4, windSpeedMetersPerSecond: 7, windDirectionDegrees: 270, ceilingMeters: 700 })
+    expect(precipitationSettingsForWeather(resolveWeatherState({ preset: 'clear' })).millimetersPerHour).toBe(0)
+  })
+
+  it('has no fog but in the foggy preset, and rejects a fog out of range', () => {
+    expect(heightFogForWeather(resolveWeatherState({ preset: 'storm' })).visibilityMeters).toBe(Infinity)
+    expect(heightFogForWeather(resolveWeatherState({ preset: 'foggy' })).visibilityMeters).toBe(300)
+    expect(() => resolveWeatherState({ fogVisibilityMeters: 0 })).toThrow(/fogVisibilityMeters must be 10 or more/)
+    expect(() => resolveWeatherState({ precipitation: 'hail' as never })).toThrow(/'none', 'rain' or 'snow'/)
+    expect(() => resolveWeatherState({ precipitation: 'rain', precipitationMillimetersPerHour: 500 })).toThrow(/precipitationMillimetersPerHour/)
   })
 })

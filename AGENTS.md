@@ -34,8 +34,10 @@ instead.
 - `packages/scatter`: `@earthkit/scatter`, ground scattering as a plugin on the public API: the app's geometry placed per
   terrain tile (or per mesh of an app's `surface`) in a worker (`src/placementTask.ts`) from a seeded block hierarchy over the globe (`src/placement.ts`),
   drawn instanced per tile and thinned with distance. Ships no objects. Ships its skill in `packages/scatter/skills/`.
-- `packages/weather`: `@earthkit/weather`, one weather setting (cloud cover, wind, haze, from presets) mapped onto the
-  public settings of `@earthkit/clouds`, `@earthkit/water` and `AtmosphereParameters.fromAerosol`; installs nothing.
+- `packages/weather`: `@earthkit/weather`, one weather setting (cloud cover, wind, haze, fog, rain or snow, from presets)
+  mapped onto the public settings of `@earthkit/clouds`, `@earthkit/water`, `AtmosphereParameters.fromAerosol` and the
+  height fog; installs nothing. Its rain and snow, lightning and lens droplets are `ScreenEffect`s in `src/effects` (`@earthkit/weather/effects`,
+  `@earthkit/postprocessing` an optional peer).
   Ships its skill in `packages/weather/skills/`.
 - `packages/postprocessing`: `@earthkit/postprocessing`, screen effects as plugins on the public API: `ScreenEffect` (one
   effect, one render pass, off at no cost) and `Bloom`, `ColorGrading`, `Vignette` built on it. Other packages write their own

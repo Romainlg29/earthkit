@@ -1,5 +1,6 @@
 import {
   createScreenCameraNodes,
+  getHeightAboveEllipsoidMeters,
   henyeyGreenstein,
   interleavedGradientNoise,
   PLUGIN_API_VERSION,
@@ -585,7 +586,7 @@ export class Clouds implements EarthPlugin {
     const topMeters = altitudeMeters + thicknessMeters * (cloudType === 'varied' ? 1 : heapedTopShare(CLOUD_TYPE_HEAPING[cloudType]))
     // The cover over the camera says little of the ground seen from space: it fades out on the way there.
     const position = this.cameraPositionMeters
-    const metersAboveTop = position.lengthSq() === 0 ? 0 : heightAboveEllipsoid(position) - topMeters
+    const metersAboveTop = position.lengthSq() === 0 ? 0 : getHeightAboveEllipsoidMeters(position) - topMeters
     const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
     const sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), typeDensityScale(densityScale, cloudType)) * this.morphVisibility * nearness
     const before = atmosphere.sunOcclusion
@@ -608,7 +609,7 @@ export class Clouds implements EarthPlugin {
   protected followLayerOrder(context: PluginContext): void {
     const earth = this.earth
     if (earth === null || this.removePass === null) return
-    const cameraHeight = heightAboveEllipsoid(this.cameraPositionMeters)
+    const cameraHeight = getHeightAboveEllipsoidMeters(this.cameraPositionMeters)
     const distance = (layer: Clouds): number => Math.abs(cameraHeight - layer.layerMiddleMeters())
     const mine = distance(this)
     let nearer = 0
@@ -766,7 +767,7 @@ export class Clouds implements EarthPlugin {
   protected measureFrame(deltaSeconds: number): void {
     if (this.qualityValue !== 'ultra' || this.volumeRangeKilometers.value === 0) return
     const { altitudeMeters, thicknessMeters } = this.stateValue
-    if (heightAboveEllipsoid(this.cameraPositionMeters) - altitudeMeters - thicknessMeters > CLOUD_VOLUME_RANGE_METERS) return
+    if (getHeightAboveEllipsoidMeters(this.cameraPositionMeters) - altitudeMeters - thicknessMeters > CLOUD_VOLUME_RANGE_METERS) return
     if (!(deltaSeconds > 0 && deltaSeconds < MEASURED_FRAME_LONGEST_SECONDS)) return
     this.frameSamples.push(deltaSeconds)
     if (this.frameSamples.length < CLOUD_FRAME_SAMPLES) return
@@ -833,7 +834,7 @@ export class Clouds implements EarthPlugin {
       nodes.scaledOffsetBase.value = scale(nodes.scaledCameraBase.value, position, this.inverseBaseRadii.value)
       nodes.scaledOffsetTop.value = scale(nodes.scaledCameraTop.value, position, this.inverseTopRadii.value)
       // Fades within about a kilometre of the layer, above or below it, and inside it; volumetric clouds stay, to fly through.
-      const height = heightAboveEllipsoid(position)
+      const height = getHeightAboveEllipsoidMeters(position)
       const { altitudeMeters, thicknessMeters } = this.stateValue
       const metersFromLayer = Math.max(altitudeMeters - height, height - altitudeMeters - thicknessMeters, 0)
       nodes.visibility.value = this.morphVisibility * (this.volumeRangeKilometers.value > 0 ? 1 : cloudNearFade(metersFromLayer))
@@ -1943,18 +1944,6 @@ function shellCrossing(scaledCamera: Node<'vec3'>, scaledOffset: Node<'float'>, 
 
 function fractional(value: number): number {
   return value - Math.floor(value)
-}
-
-/** Height above the WGS84 ellipsoid along the radial direction: within metres of the geodetic height near the ground. */
-function heightAboveEllipsoid(position: Vector3): number {
-  const radius = position.length()
-  if (radius === 0) return -WGS84_POLAR_RADIUS_METERS
-  const x = position.x / radius
-  const y = position.y / radius
-  const z = position.z / radius
-  const a = WGS84_EQUATORIAL_RADIUS_METERS
-  const b = WGS84_POLAR_RADIUS_METERS
-  return radius - 1 / Math.sqrt((x * x + y * y) / (a * a) + (z * z) / (b * b))
 }
 
 /** The render pass's order among the radiance passes, for the cloud layer nearest the camera's height (the others run before). */

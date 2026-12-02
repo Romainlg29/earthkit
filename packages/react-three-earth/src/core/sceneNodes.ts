@@ -7,6 +7,42 @@ import type { ViewMorph } from '../view/ViewMorph.js'
 const inverseWorld = new Matrix4()
 const cameraWorld = new Vector3()
 
+const WGS84_EQUATORIAL_RADIUS_METERS = 6_378_137
+const WGS84_POLAR_RADIUS_METERS = 6_356_752.314245
+
+/**
+ * Height of an ECEF position above the WGS84 ellipsoid, metres, on the CPU: along the radius, within a few metres of the
+ * geodetic height near the ground and at flight altitudes. Cheap enough for every frame (a camera's height for an effect
+ * that fades with it).
+ */
+export function getHeightAboveEllipsoidMeters(positionMeters: Vector3): number {
+  const radius = positionMeters.length()
+  if (radius === 0) return -WGS84_POLAR_RADIUS_METERS
+  const x = positionMeters.x / radius
+  const y = positionMeters.y / radius
+  const z = positionMeters.z / radius
+  const a = WGS84_EQUATORIAL_RADIUS_METERS
+  const b = WGS84_POLAR_RADIUS_METERS
+  return radius - 1 / Math.sqrt((x * x + y * y) / (a * a) + (z * z) / (b * b))
+}
+
+/**
+ * The east, north and up directions at an ECEF position, on the CPU: up along the WGS84 ellipsoid's normal, east around
+ * the polar axis (any horizontal direction at a pole). For effects drawn in the axes around the camera (falling rain,
+ * a wind). Writes into the three vectors given.
+ */
+export function getEastNorthUpAxes(positionMeters: Vector3, east: Vector3, north: Vector3, up: Vector3): void {
+  const a2 = WGS84_EQUATORIAL_RADIUS_METERS * WGS84_EQUATORIAL_RADIUS_METERS
+  const b2 = WGS84_POLAR_RADIUS_METERS * WGS84_POLAR_RADIUS_METERS
+  up.set(positionMeters.x / a2, positionMeters.y / a2, positionMeters.z / b2)
+  if (up.lengthSq() === 0) up.set(0, 0, 1)
+  up.normalize()
+  east.set(-up.y, up.x, 0)
+  if (east.lengthSq() < 1e-24) east.set(1, 0, 0)
+  east.normalize()
+  north.crossVectors(up, east)
+}
+
 /** The camera's position in an object's local frame, computed in 64-bit on the CPU. */
 export function getLocalCameraPosition(object: Object3D, camera: Camera, target = new Vector3()): Vector3 {
   cameraWorld.setFromMatrixPosition(camera.matrixWorld)

@@ -42,6 +42,8 @@ const config: NextConfig = {
       ...webpackConfig.resolve.alias,
       '@earthkit/globe/react$': library('react-three-earth/src/react/index.tsx'),
       '@earthkit/globe$': library('react-three-earth/src/index.ts'),
+      '@earthkit/weather/effects/react$': library('weather/src/effects/react.tsx'),
+      '@earthkit/weather/effects$': library('weather/src/effects/index.ts'),
       ...Object.fromEntries(
         PLUGINS.flatMap(({ name, react }) => [
           [`@earthkit/${name}/react$`, library(`${name}/src/react/index.${react}`)],

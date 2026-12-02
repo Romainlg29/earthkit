@@ -33,9 +33,16 @@ export function Effect({ effect, enabled = true }: EffectProps) {
 
 /**
  * An effect made once from its options, with its settings and `enabled` applied as the props change (uniforms only). A
- * prop left out goes back to the effect's default.
+ * prop left out goes back to the effect's default. For a component of your own around an effect with `setSettings`:
+ *
+ * ```tsx
+ * function Underwater({ ref, ...props }: UnderwaterProps) {
+ *   useScreenEffect(() => new UnderwaterImpl(props), UNDERWATER_DEFAULTS, props, ref)
+ *   return null
+ * }
+ * ```
  */
-function useScreenEffect<T extends ScreenEffect & { setSettings(settings: S): void }, S extends object, O extends S & { enabled?: boolean }>(
+export function useScreenEffect<T extends ScreenEffect & { setSettings(settings: S): void }, S extends object, O extends S & { enabled?: boolean }>(
   create: () => T,
   defaults: Readonly<Required<S>>,
   { enabled = true, ...settings }: O,

@@ -6,7 +6,7 @@ description: >
   clearer air, another planet's atmosphere, combining the atmosphere with your own post-processing,
   shading the sunlight from a plugin (registerSunShadow: clouds, smoke), or waiting for the atmosphere to be ready.
 metadata:
-  purpose: 'Explains the physically based atmosphere (Bruneton 2017 precomputed scattering), its lifecycle, the sun ephemeris, exposure, parameters, render-pipeline ownership and the screen helpers for render passes (createScreenCameraNodes, screenViewDirection, viewToWorldDirection, viewZFromDepth, interleavedGradientNoise, henyeyGreenstein).'
+  purpose: 'Explains the physically based atmosphere (Bruneton 2017 precomputed scattering), its lifecycle, the sun ephemeris, exposure, parameters, render-pipeline ownership and the screen helpers for render passes (createScreenCameraNodes, screenViewDirection, viewToWorldDirection, viewZFromDepth, interleavedGradientNoise, henyeyGreenstein, getHeightAboveEllipsoidMeters, getEastNorthUpAxes).'
   type: core
   library: '@earthkit/globe'
   library_version: '0.0.0'
@@ -15,6 +15,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Atmosphere.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/EarthRenderPipeline.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/screenNodes.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sceneNodes.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/RenderPipeline.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/air.ts'
@@ -307,6 +308,8 @@ export const distanceTint: RenderPassDefinition = {
 `viewZFromDepth` follows the renderer's depth mode (logarithmic, reversed or standard), the counterpart of
 `depthFromViewZ`. `interleavedGradientNoise(offset?)` jitters samples per pixel without a texture, and
 `henyeyGreenstein(cosine, asymmetry)` is the droplets' phase function the height fog and the clouds share.
+On the CPU, `getHeightAboveEllipsoidMeters(position)` and `getEastNorthUpAxes(position, east, north, up)` give the
+camera's height and its local axes, for an effect that fades with height or moves with the wind.
 
 Vanilla, attach an `EarthRenderPipeline` to your own three `RenderPipeline`:
 

@@ -4,6 +4,12 @@ export {
   CLOUD_WIND_FACTOR,
   cloudDensityScaleForCover,
   cloudSettingsForWeather,
+  heightFogForWeather,
+  LENS_WETNESS_IN_DOWNPOUR,
+  lensDropletsSettingsForWeather,
+  lightningSettingsForWeather,
+  PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR,
+  precipitationSettingsForWeather,
   resolveWeatherState,
   sunOcclusionForWeather,
   waterSettingsForWeather,
@@ -11,6 +17,11 @@ export {
   WEATHER_PRESETS,
   type WeatherAtmosphereTarget,
   type WeatherCloudSettings,
+  type WeatherHeightFogTarget,
+  type WeatherLensDropletsSettings,
+  type WeatherLightningSettings,
+  type WeatherPrecipitation,
+  type WeatherPrecipitationSettings,
   type WeatherPreset,
   type WeatherPresetValues,
   type WeatherSettings,
@@ -19,3 +30,14 @@ export {
   type WeatherWaterOptions,
   type WeatherWaterSettings,
 } from './Weather.js'
+export {
+  PRECIPITATION_APPEARANCES,
+  PRECIPITATION_DEFAULTS,
+  precipitationDensity,
+  resolvePrecipitationSettings,
+  type PrecipitationAppearance,
+  type PrecipitationKind,
+  type PrecipitationSettings,
+} from './precipitation.js'
+export { LENS_DROPLETS_DEFAULTS, resolveLensDropletsSettings, type LensDropletsSettings } from './lensDroplets.js'
+export { LIGHTNING_DEFAULTS, lightningBrightness, LightningSchedule, resolveLightningSettings, type LightningFlash, type LightningSettings } from './lightning.js'

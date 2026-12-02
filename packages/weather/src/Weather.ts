@@ -1,10 +1,20 @@
-import { AEROSOL_TYPES, AtmosphereParameters, type AerosolType, type AtmosphereParametersOverrides } from '@earthkit/globe'
+import { AEROSOL_TYPES, AtmosphereParameters, type AerosolType, type AtmosphereParametersOverrides, type HeightFogOptions } from '@earthkit/globe'
+
+import type { LensDropletsSettings } from './lensDroplets.js'
+import type { LightningSettings } from './lightning.js'
+import { precipitationDensity, type PrecipitationKind, type PrecipitationSettings } from './precipitation.js'
 
 /** A ready-made weather: the starting point that the other settings override. */
-export type WeatherPreset = 'clear' | 'fair' | 'hazy' | 'overcast' | 'storm'
+export type WeatherPreset = 'clear' | 'fair' | 'hazy' | 'overcast' | 'storm' | 'rain' | 'snow' | 'foggy'
+
+/** What falls from the clouds, if anything. */
+export type WeatherPrecipitation = 'none' | PrecipitationKind
+
+/** The rate each kind of precipitation takes when a preset that has none is given one, mm/h: moderate. */
+export const PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR: Readonly<Record<PrecipitationKind, number>> = { rain: 4, snow: 1.5 }
 
 export interface WeatherSettings {
-  /** The starting point: `'clear'`, `'fair'`, `'hazy'`, `'overcast'` or `'storm'`. Default: `'fair'`. */
+  /** The starting point: `'clear'`, `'fair'`, `'hazy'`, `'overcast'`, `'storm'`, `'rain'`, `'snow'` or `'foggy'`. Default: `'fair'`. */
   preset?: WeatherPreset
   /**
    * The share of the sky under cloud, 0 (clear) to 1 (overcast): the clouds' coverage, and how thick and grey they are
@@ -36,6 +46,24 @@ export interface WeatherSettings {
   cloudThicknessMeters?: number
   /** Scales the clouds' optical depth: thicker, greyer clouds over 1. Default: `cloudDensityScaleForCover(cloudCover)`. */
   cloudDensityScale?: number
+  /** What falls: `'none'`, `'rain'` or `'snow'`, drawn by the `Precipitation` effect (`@earthkit/weather/effects`). Default: the preset's. */
+  precipitation?: WeatherPrecipitation
+  /**
+   * How hard it falls, millimetres of water per hour, 0 to 100: 1 light, 4 moderate, 10 or more heavy. Default: the
+   * preset's, or `PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR` for a kind the preset does not bring.
+   */
+  precipitationMillimetersPerHour?: number
+  /**
+   * Visibility in the ground fog, metres, 10 or more (the atmosphere's height fog, `HeightFogOptions.visibilityMeters`):
+   * under 1000 is fog, a few kilometres mist. Infinity turns it off. Default: the preset's.
+   */
+  fogVisibilityMeters?: number
+  /** Altitude above the ellipsoid where the fog has that visibility: a valley floor, the sea. Default: the preset's. */
+  fogAltitudeMeters?: number
+  /** Altitude over which the fog thins by a factor e, metres: 50 to 200 for a fog that pools in valleys. Default: the preset's. */
+  fogScaleHeightMeters?: number
+  /** Flashes of lightning per minute, 0 to 60, drawn by the `Lightning` effect: a few in a thunderstorm. Default: the preset's. */
+  lightningFlashesPerMinute?: number
 }
 
 /** The weather with every setting resolved: the preset's values where the settings left them out. */
@@ -49,27 +77,44 @@ export interface WeatherState {
   readonly cloudAltitudeMeters: number
   readonly cloudThicknessMeters: number
   readonly cloudDensityScale: number
+  readonly precipitation: WeatherPrecipitation
+  /** 0 when nothing falls. */
+  readonly precipitationMillimetersPerHour: number
+  readonly fogVisibilityMeters: number
+  readonly fogAltitudeMeters: number
+  readonly fogScaleHeightMeters: number
+  readonly lightningFlashesPerMinute: number
 }
 
 /** What a preset sets. */
 export type WeatherPresetValues = Omit<WeatherState, 'preset' | 'cloudDensityScale'>
 
+/** No ground fog: the fields a preset without fog sets. */
+const NO_FOG = { fogVisibilityMeters: Infinity, fogAltitudeMeters: 0, fogScaleHeightMeters: 100 } as const
+
 /**
  * The presets. The cloud heights follow the cloud types each weather brings (WMO cloud atlas): small fair-weather cumulus
  * about 1.5 km up, a stratocumulus deck about 1 km up, cumulonimbus from under 1 km up to the tropopause (shortened here
- * to 6 km). The haze's visibilities are typical days.
+ * to 6 km). The haze's visibilities are typical days. Rain and snow follow the usual rates (moderate rain 2.5 to 7.6 mm/h).
+ * The fog in `foggy` sits at the ellipsoid: set `fogAltitudeMeters` to the ground where it should lie.
  */
 export const WEATHER_PRESETS: Readonly<Record<WeatherPreset, Readonly<WeatherPresetValues>>> = {
   /** Clean air after a front: a few small clouds, a light breeze, the horizon sharp at 80 km. */
-  clear: { cloudCover: 0.05, windSpeedMetersPerSecond: 3, windDirectionDegrees: 270, visibilityMeters: 80_000, aerosol: 'continentalClean', cloudAltitudeMeters: 2000, cloudThicknessMeters: 800 },
+  clear: { cloudCover: 0.05, windSpeedMetersPerSecond: 3, windDirectionDegrees: 270, visibilityMeters: 80_000, aerosol: 'continentalClean', cloudAltitudeMeters: 2000, cloudThicknessMeters: 800, precipitation: 'none', precipitationMillimetersPerHour: 0, lightningFlashesPerMinute: 0, ...NO_FOG },
   /** A fine day: scattered cumulus, a gentle breeze, 40 km visibility. The default. */
-  fair: { cloudCover: 0.35, windSpeedMetersPerSecond: 5, windDirectionDegrees: 270, visibilityMeters: 40_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 1500, cloudThicknessMeters: 1500 },
+  fair: { cloudCover: 0.35, windSpeedMetersPerSecond: 5, windDirectionDegrees: 270, visibilityMeters: 40_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 1500, cloudThicknessMeters: 1500, precipitation: 'none', precipitationMillimetersPerHour: 0, lightningFlashesPerMinute: 0, ...NO_FOG },
   /** A still summer day under high pressure: little cloud, little wind, the distance lost in haze at 10 km. */
-  hazy: { cloudCover: 0.1, windSpeedMetersPerSecond: 2, windDirectionDegrees: 270, visibilityMeters: 10_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 2500, cloudThicknessMeters: 600 },
+  hazy: { cloudCover: 0.1, windSpeedMetersPerSecond: 2, windDirectionDegrees: 270, visibilityMeters: 10_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 2500, cloudThicknessMeters: 600, precipitation: 'none', precipitationMillimetersPerHour: 0, lightningFlashesPerMinute: 0, ...NO_FOG },
   /** A grey day: a low, nearly unbroken deck of cloud and a fresh wind. */
-  overcast: { cloudCover: 0.9, windSpeedMetersPerSecond: 8, windDirectionDegrees: 270, visibilityMeters: 20_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 1000, cloudThicknessMeters: 1000 },
+  overcast: { cloudCover: 0.9, windSpeedMetersPerSecond: 8, windDirectionDegrees: 270, visibilityMeters: 20_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 1000, cloudThicknessMeters: 1000, precipitation: 'none', precipitationMillimetersPerHour: 0, lightningFlashesPerMinute: 0, ...NO_FOG },
   /** A gale: towering, dark clouds, spray-laden air, breaking seas. */
-  storm: { cloudCover: 0.95, windSpeedMetersPerSecond: 20, windDirectionDegrees: 270, visibilityMeters: 6000, aerosol: 'maritimeClean', cloudAltitudeMeters: 800, cloudThicknessMeters: 6000 },
+  storm: { cloudCover: 0.95, windSpeedMetersPerSecond: 20, windDirectionDegrees: 270, visibilityMeters: 6000, aerosol: 'maritimeClean', cloudAltitudeMeters: 800, cloudThicknessMeters: 6000, precipitation: 'rain', precipitationMillimetersPerHour: 12, lightningFlashesPerMinute: 6, ...NO_FOG },
+  /** Steady rain from a low grey deck: a fresh wind, the distance greyed at 8 km. */
+  rain: { cloudCover: 0.9, windSpeedMetersPerSecond: 7, windDirectionDegrees: 270, visibilityMeters: 8000, aerosol: 'continentalAverage', cloudAltitudeMeters: 700, cloudThicknessMeters: 2500, precipitation: 'rain', precipitationMillimetersPerHour: 4, lightningFlashesPerMinute: 0, ...NO_FOG },
+  /** Snow falling from a low deck in light wind, the distance whitened at 4 km. */
+  snow: { cloudCover: 0.9, windSpeedMetersPerSecond: 4, windDirectionDegrees: 270, visibilityMeters: 4000, aerosol: 'continentalClean', cloudAltitudeMeters: 600, cloudThicknessMeters: 2000, precipitation: 'snow', precipitationMillimetersPerHour: 1.5, lightningFlashesPerMinute: 0, ...NO_FOG },
+  /** A still morning: fog of 300 m lying in the low ground, a clear sky above it. */
+  foggy: { cloudCover: 0.2, windSpeedMetersPerSecond: 1, windDirectionDegrees: 270, visibilityMeters: 15_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 1500, cloudThicknessMeters: 500, precipitation: 'none', precipitationMillimetersPerHour: 0, fogVisibilityMeters: 300, fogAltitudeMeters: 0, fogScaleHeightMeters: 100, lightningFlashesPerMinute: 0 },
 }
 
 /**
@@ -127,6 +172,8 @@ export function resolveWeatherState(settings: WeatherSettings = {}): WeatherStat
   }
   const values = WEATHER_PRESETS[preset]
   const cloudCover = settings.cloudCover ?? values.cloudCover
+  const precipitation = settings.precipitation ?? values.precipitation
+  if (!PRECIPITATIONS.includes(precipitation)) throw new Error(`Weather: unknown precipitation '${String(precipitation)}'; use 'none', 'rain' or 'snow'.`)
   const state: WeatherState = {
     preset,
     cloudCover,
@@ -137,6 +184,12 @@ export function resolveWeatherState(settings: WeatherSettings = {}): WeatherStat
     cloudAltitudeMeters: settings.cloudAltitudeMeters ?? values.cloudAltitudeMeters,
     cloudThicknessMeters: settings.cloudThicknessMeters ?? values.cloudThicknessMeters,
     cloudDensityScale: settings.cloudDensityScale ?? cloudDensityScaleForCover(cloudCover),
+    precipitation,
+    precipitationMillimetersPerHour: precipitationRate(precipitation, settings.precipitationMillimetersPerHour, values),
+    fogVisibilityMeters: settings.fogVisibilityMeters ?? values.fogVisibilityMeters,
+    fogAltitudeMeters: settings.fogAltitudeMeters ?? values.fogAltitudeMeters,
+    fogScaleHeightMeters: settings.fogScaleHeightMeters ?? values.fogScaleHeightMeters,
+    lightningFlashesPerMinute: settings.lightningFlashesPerMinute ?? values.lightningFlashesPerMinute,
   }
   if (!inRange(state.cloudCover, 0, 1)) throw new Error(`Weather: cloudCover must be between 0 (clear) and 1 (overcast), got ${String(state.cloudCover)}.`)
   if (!inRange(state.windSpeedMetersPerSecond, 0, 60)) throw new Error(`Weather: windSpeedMetersPerSecond must be between 0 and 60, got ${String(state.windSpeedMetersPerSecond)}.`)
@@ -146,7 +199,25 @@ export function resolveWeatherState(settings: WeatherSettings = {}): WeatherStat
   if (!inRange(state.cloudAltitudeMeters, 100, 20_000)) throw new Error(`Weather: cloudAltitudeMeters must be between 100 and 20000, got ${String(state.cloudAltitudeMeters)}.`)
   if (!inRange(state.cloudThicknessMeters, 0, 10_000)) throw new Error(`Weather: cloudThicknessMeters must be between 0 (a flat sheet) and 10000, got ${String(state.cloudThicknessMeters)}.`)
   if (!(Number.isFinite(state.cloudDensityScale) && state.cloudDensityScale >= 0)) throw new Error(`Weather: cloudDensityScale must be 0 or more (1 is the clouds' default), got ${String(state.cloudDensityScale)}.`)
+  if (!inRange(state.precipitationMillimetersPerHour, 0, 100)) throw new Error(`Weather: precipitationMillimetersPerHour must be between 0 and 100 (4 is moderate rain), got ${String(state.precipitationMillimetersPerHour)}.`)
+  if (!inRange(state.lightningFlashesPerMinute, 0, 60)) throw new Error(`Weather: lightningFlashesPerMinute must be between 0 (none) and 60, got ${String(state.lightningFlashesPerMinute)}.`)
+  if (!(state.fogVisibilityMeters >= 10)) throw new Error(`Weather: fogVisibilityMeters must be 10 or more (Infinity for no fog), got ${String(state.fogVisibilityMeters)}.`)
+  if (!inRange(state.fogAltitudeMeters, -1000, 10_000)) throw new Error(`Weather: fogAltitudeMeters must be between -1000 and 10000, got ${String(state.fogAltitudeMeters)}.`)
+  if (!inRange(state.fogScaleHeightMeters, 1, 10_000)) throw new Error(`Weather: fogScaleHeightMeters must be between 1 and 10000 (100 pools in valleys), got ${String(state.fogScaleHeightMeters)}.`)
   return state
+}
+
+const PRECIPITATIONS: readonly WeatherPrecipitation[] = ['none', 'rain', 'snow']
+
+/** The rate for a kind: none falls at 0; a kind the preset brings at its rate, another at its default rate. */
+function precipitationRate(precipitation: WeatherPrecipitation, rate: number | undefined, preset: Readonly<WeatherPresetValues>): number {
+  if (rate !== undefined && !inRange(rate, 0, 100)) throw new Error(`Weather: precipitationMillimetersPerHour must be between 0 and 100 (4 is moderate rain), got ${String(rate)}.`)
+  if (precipitation === 'none') {
+    if (rate !== undefined && rate > 0) throw new Error(`Weather: precipitationMillimetersPerHour is ${String(rate)} but nothing falls in this weather; set precipitation: 'rain' or 'snow' too.`)
+    return 0
+  }
+  if (rate !== undefined) return rate
+  return preset.precipitation === precipitation ? preset.precipitationMillimetersPerHour : PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR[precipitation]
 }
 
 /**
@@ -201,15 +272,63 @@ export function atmosphereParametersForWeather(state: WeatherState, overrides?: 
   return AtmosphereParameters.fromAerosol(state.aerosol, state.visibilityMeters, overrides)
 }
 
+/** The weather's settings for the `Precipitation` effect: what falls and how hard, the wind, and the clouds' base as its ceiling. */
+export type WeatherPrecipitationSettings = Required<Omit<PrecipitationSettings, 'intensity'>>
+
+/** The `Precipitation` effect's settings for a weather (a rate of 0 when nothing falls, which drops its pass). */
+export function precipitationSettingsForWeather(state: WeatherState): WeatherPrecipitationSettings {
+  return {
+    kind: state.precipitation === 'none' ? 'rain' : state.precipitation,
+    millimetersPerHour: state.precipitationMillimetersPerHour,
+    windSpeedMetersPerSecond: state.windSpeedMetersPerSecond,
+    windDirectionDegrees: state.windDirectionDegrees,
+    ceilingMeters: state.cloudAltitudeMeters,
+  }
+}
+
+/** The weather's settings for the `Lightning` effect. */
+export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashesPerMinute'>>
+
+/** The `Lightning` effect's settings for a weather (0 flashes when it has none, which drops its pass). */
+export function lightningSettingsForWeather(state: WeatherState): WeatherLightningSettings {
+  return { flashesPerMinute: state.lightningFlashesPerMinute }
+}
+
+/** The weather's settings for the `LensDroplets` effect. */
+export type WeatherLensDropletsSettings = Required<Pick<LensDropletsSettings, 'amount' | 'ceilingMeters'>>
+
+/** The share of the lens that rain wets at its densest: drops on a lens run off before they cover it. */
+export const LENS_WETNESS_IN_DOWNPOUR = 0.6
+
+/**
+ * The `LensDroplets` effect's settings for a weather: wetter as it rains harder (`precipitationDensity` times
+ * `LENS_WETNESS_IN_DOWNPOUR`), dry in snow and dry weather, under the clouds' base.
+ */
+export function lensDropletsSettingsForWeather(state: WeatherState): WeatherLensDropletsSettings {
+  const amount = state.precipitation === 'rain' ? precipitationDensity('rain', state.precipitationMillimetersPerHour) * LENS_WETNESS_IN_DOWNPOUR : 0
+  return { amount, ceilingMeters: state.cloudAltitudeMeters }
+}
+
+/** The atmosphere's height fog for a weather (`Atmosphere.heightFog.set`, or `<Atmosphere heightFog>`): off at an infinite visibility. */
+export function heightFogForWeather(state: WeatherState): Required<HeightFogOptions> {
+  return { visibilityMeters: state.fogVisibilityMeters, altitudeMeters: state.fogAltitudeMeters, scaleHeightMeters: state.fogScaleHeightMeters }
+}
+
+/** An atmosphere whose height fog the weather sets, as `Atmosphere` is. */
+export interface WeatherHeightFogTarget {
+  readonly heightFog: { set(options: HeightFogOptions): void }
+}
+
 /** Changes exactly when the weather's atmosphere does (its haze): a React `key` for `<Atmosphere>`. */
 export function atmosphereKeyForWeather(state: WeatherState): string {
   return `${state.aerosol}:${state.visibilityMeters}`
 }
 
 /**
- * One weather for the clouds, the sea and the atmosphere: a cloud cover, a wind and a haze, from a preset, applied to each
- * of them so that they agree. Holds no GPU resource and installs nothing: it drives the `Clouds` and `Water` plugins given
- * to `driveClouds` and `driveWater` (live, uniforms only), and makes the atmosphere's parameters
+ * One weather for the clouds, the sea, the atmosphere and what falls: a cloud cover, a wind, a haze, a ground fog and rain
+ * or snow, from a preset, applied to each of them so that they agree. Holds no GPU resource and installs nothing: it
+ * drives the `Clouds`, `Water` and `Precipitation` plugins given to `driveClouds`, `driveWater` and `drivePrecipitation`
+ * and an atmosphere's fog (`driveHeightFog`), live, uniforms only, and makes the atmosphere's parameters
  * (`createAtmosphereParameters`), which a new `Atmosphere` takes.
  *
  * ```ts
@@ -217,6 +336,7 @@ export function atmosphereKeyForWeather(state: WeatherState): string {
  * const atmosphere = new Atmosphere({ parameters: weather.createAtmosphereParameters() })
  * weather.driveClouds(clouds)
  * weather.driveWater(water)
+ * weather.driveHeightFog(atmosphere)
  * weather.setSettings({ ...weather.settings, windSpeedMetersPerSecond: 14 }) // the clouds and the sea follow
  * ```
  */
@@ -226,6 +346,10 @@ export class Weather {
   protected readonly clouds = new Set<WeatherTarget<Partial<WeatherCloudSettings>>>()
   protected readonly waters = new Map<WeatherTarget<Partial<WeatherWaterSettings>>, WeatherWaterOptions>()
   protected readonly atmospheres = new Set<WeatherAtmosphereTarget>()
+  protected readonly precipitations = new Set<WeatherTarget<Partial<WeatherPrecipitationSettings>>>()
+  protected readonly fogs = new Set<WeatherHeightFogTarget>()
+  protected readonly lightnings = new Set<WeatherTarget<Partial<WeatherLightningSettings>>>()
+  protected readonly lenses = new Set<WeatherTarget<Partial<WeatherLensDropletsSettings>>>()
 
   constructor(settings: WeatherSettings = {}) {
     this.stateValue = resolveWeatherState(settings)
@@ -274,6 +398,10 @@ export class Weather {
     for (const clouds of this.clouds) this.applyToClouds(clouds)
     for (const [water, options] of this.waters) this.applyToWater(water, options)
     for (const atmosphere of this.atmospheres) atmosphere.sunOcclusion = sunOcclusionForWeather(this.stateValue)
+    for (const precipitation of this.precipitations) this.applyToPrecipitation(precipitation)
+    for (const atmosphere of this.fogs) atmosphere.heightFog.set(this.getHeightFog())
+    for (const lightning of this.lightnings) lightning.setSettings({ ...lightning.settings, ...lightningSettingsForWeather(this.stateValue) })
+    for (const lens of this.lenses) lens.setSettings({ ...lens.settings, ...lensDropletsSettingsForWeather(this.stateValue) })
   }
 
   /**
@@ -312,6 +440,70 @@ export class Weather {
     return () => {
       this.atmospheres.delete(atmosphere)
     }
+  }
+
+  /**
+   * Applies the weather to a `Precipitation` effect (`@earthkit/weather/effects`) now and on every `setSettings`: what
+   * falls, how hard, the wind and the clouds' base. A dry weather sets a rate of 0, which drops the effect's pass. Returns a
+   * function that stops; the effect keeps the last weather.
+   */
+  drivePrecipitation(precipitation: WeatherTarget<Partial<WeatherPrecipitationSettings>>): () => void {
+    this.precipitations.add(precipitation)
+    this.applyToPrecipitation(precipitation)
+    return () => {
+      this.precipitations.delete(precipitation)
+    }
+  }
+
+  /**
+   * Sets an `Atmosphere`'s height fog to the weather's now and on every `setSettings` (uniforms only, nothing is remade).
+   * After swapping the atmosphere for a new haze, stop the old one and drive the new one. Returns a function that stops;
+   * the atmosphere keeps the last fog (`heightFog.set({})` clears it).
+   */
+  driveHeightFog(atmosphere: WeatherHeightFogTarget): () => void {
+    this.fogs.add(atmosphere)
+    atmosphere.heightFog.set(this.getHeightFog())
+    return () => {
+      this.fogs.delete(atmosphere)
+    }
+  }
+
+  /**
+   * Applies the weather's lightning to a `Lightning` effect (`@earthkit/weather/effects`) now and on every `setSettings`.
+   * A weather with none sets 0 flashes, which drops the effect's pass. Returns a function that stops.
+   */
+  driveLightning(lightning: WeatherTarget<Partial<WeatherLightningSettings>>): () => void {
+    return this.drive(this.lightnings, lightning, () => lightningSettingsForWeather(this.stateValue))
+  }
+
+  /**
+   * Wets a `LensDroplets` effect (`@earthkit/weather/effects`) with the weather's rain now and on every `setSettings`. Dry
+   * weather and snow set an amount of 0, which drops the effect's pass. Returns a function that stops.
+   */
+  driveLensDroplets(lens: WeatherTarget<Partial<WeatherLensDropletsSettings>>): () => void {
+    return this.drive(this.lenses, lens, () => lensDropletsSettingsForWeather(this.stateValue))
+  }
+
+  protected drive<Settings extends object>(targets: Set<WeatherTarget<Partial<Settings>>>, target: WeatherTarget<Partial<Settings>>, settings: () => Settings): () => void {
+    targets.add(target)
+    target.setSettings({ ...target.settings, ...settings() })
+    return () => {
+      targets.delete(target)
+    }
+  }
+
+  /** The settings the `Precipitation` effect takes for this weather. */
+  getPrecipitationSettings(): WeatherPrecipitationSettings {
+    return precipitationSettingsForWeather(this.stateValue)
+  }
+
+  /** The atmosphere's height fog for this weather. */
+  getHeightFog(): Required<HeightFogOptions> {
+    return heightFogForWeather(this.stateValue)
+  }
+
+  protected applyToPrecipitation(precipitation: WeatherTarget<Partial<WeatherPrecipitationSettings>>): void {
+    precipitation.setSettings({ ...precipitation.settings, ...this.getPrecipitationSettings() })
   }
 
   protected applyToClouds(clouds: WeatherTarget<Partial<WeatherCloudSettings>>): void {

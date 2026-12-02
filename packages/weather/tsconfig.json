@@ -13,6 +13,12 @@
       ],
       "@earthkit/water": [
         "../water/src/index.ts"
+      ],
+      "@earthkit/postprocessing": [
+        "../postprocessing/src/index.ts"
+      ],
+      "@earthkit/postprocessing/react": [
+        "../postprocessing/src/react/index.tsx"
       ]
     }
   },

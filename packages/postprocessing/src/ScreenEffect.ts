@@ -26,7 +26,7 @@ export interface ScreenEffectInspection {
   stage: RenderPassStage
   order: number
   enabled: boolean
-  /** True while the effect's pass is registered: installed and enabled. */
+  /** True while the effect's pass is registered: installed, enabled and with something to draw. */
   active: boolean
 }
 
@@ -102,12 +102,20 @@ export abstract class ScreenEffect implements EarthPlugin {
   protected abstract build(inputs: RenderPassInputs): Node
 
   /**
-   * Registers the pass while installed and enabled, and removes it otherwise. It goes through the earth's registry, not
+   * Whether the effect has anything to draw: `enabled` here. Override it to drop the pass while the settings make the
+   * effect invisible (no rain falling, a zero strength), and call `syncPass` when they change.
+   */
+  protected wantsPass(): boolean {
+    return this._enabled
+  }
+
+  /**
+   * Registers the pass while installed and wanted (`wantsPass`), and removes it otherwise. It goes through the earth's registry, not
    * `context.registerRenderPass`, which would keep one clean-up step per registration until the plugin is removed: an
    * effect toggled on every change of state would collect them. `uninstall` removes the pass.
    */
   protected syncPass(): void {
-    const wanted = this.context !== null && this._enabled
+    const wanted = this.context !== null && this.wantsPass()
     if (wanted && this.removePass === null) {
       this.removePass = this.context!.earth.renderPasses.register({ name: this.name, stage: this.stage, order: this.order, build: inputs => this.build(inputs) })
     } else if (!wanted && this.removePass !== null) {

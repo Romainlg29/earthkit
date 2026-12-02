@@ -56,9 +56,16 @@ const SECTIONS: Section[] = [
     { folder: 'water', title: 'Water', react: 'tsx' },
     { folder: 'clouds', title: 'Clouds', react: 'tsx' },
     { folder: 'scatter', title: 'Scatter', react: 'tsx' },
-    { folder: 'weather', title: 'Weather' },
+    {
+      folder: 'weather',
+      title: 'Weather',
+      extra: [
+        { importPath: '@earthkit/weather/effects', file: 'packages/weather/src/effects/index.ts', slug: 'effects', title: 'Effects', description: 'The rain and snow, lightning and lens droplet screen effects in @earthkit/weather/effects.' },
+        { importPath: '@earthkit/weather/effects/react', file: 'packages/weather/src/effects/react.tsx', slug: 'effects-react', title: 'Effects (React)', description: 'The weather effects\' components in @earthkit/weather/effects/react.' },
+      ],
+    },
     { folder: 'postprocessing', title: 'Postprocessing', react: 'tsx' },
-  ].map(({ folder, title, react = 'ts' }): Section => ({
+  ].map(({ folder, title, react = 'ts', extra = [] }: { folder: string; title: string; react?: string; extra?: Section['entryPoints'] }): Section => ({
     section: folder,
     repositoryPath: `packages/${folder}`,
     entryPoints: [
@@ -76,6 +83,7 @@ const SECTIONS: Section[] = [
         title,
         description: `Every class, function, constant and type in @earthkit/${folder}.`,
       },
+      ...extra,
     ],
   })),
 ]

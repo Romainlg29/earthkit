@@ -1,14 +1,21 @@
-import type { AtmosphereParameters, AtmosphereParametersOverrides } from '@earthkit/globe'
+import type { AtmosphereParameters, AtmosphereParametersOverrides, HeightFogOptions } from '@earthkit/globe'
 import { useMemo } from 'react'
 
 import {
   atmosphereKeyForWeather,
   atmosphereParametersForWeather,
   cloudSettingsForWeather,
+  heightFogForWeather,
+  lensDropletsSettingsForWeather,
+  lightningSettingsForWeather,
+  precipitationSettingsForWeather,
   resolveWeatherState,
   sunOcclusionForWeather,
   waterSettingsForWeather,
   type WeatherCloudSettings,
+  type WeatherLensDropletsSettings,
+  type WeatherLightningSettings,
+  type WeatherPrecipitationSettings,
   type WeatherSettings,
   type WeatherState,
   type WeatherWaterOptions,
@@ -41,10 +48,18 @@ export interface WeatherProps {
   sunOcclusion: number | undefined
   /** The `key` for `<Atmosphere>`: changes with the haze, which the atmosphere reads only when it mounts. */
   atmosphereKey: string
+  /** The `heightFog` for `<Atmosphere>`: the ground fog, live (off at an infinite visibility). */
+  heightFog: Required<HeightFogOptions>
+  /** Props for `<Precipitation>` (`@earthkit/weather/effects/react`): what falls and how hard (0 when dry), wind and ceiling. */
+  precipitation: WeatherPrecipitationSettings
+  /** Props for `<Lightning>` (`@earthkit/weather/effects/react`): flashes per minute (0 when there are none). */
+  lightning: WeatherLightningSettings
+  /** Props for `<LensDroplets>` (`@earthkit/weather/effects/react`): how wet the lens is (0 when dry or snowing), and the ceiling. */
+  lensDroplets: WeatherLensDropletsSettings
 }
 
 /**
- * One weather for the clouds, the sea and the atmosphere: spread its parts on each component, so they agree. Cloud cover
+ * One weather for the clouds, the sea, the atmosphere and the rain or snow: spread its parts on each component, so they agree. Cloud cover
  * and wind change live (uniforms only); the haze (`visibilityMeters`, `aerosol`) remounts the atmosphere through its key,
  * which generates its lookup textures again unless they are cached, so change it on a slider's release, not on every step.
  * With no cloud layer, pass `{ cloudLayer: false, cloudShadows: false }` and `sunOcclusion={weather.sunOcclusion}` on
@@ -53,9 +68,12 @@ export interface WeatherProps {
  * ```tsx
  * const weather = useWeather({ preset: 'storm' })
  * <Earth>
- *   <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} />
+ *   <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
  *   <Clouds {...weather.clouds} />
  *   <Water preset="open-ocean" {...weather.water} />
+ *   <Precipitation {...weather.precipitation} />
+ *   <Lightning {...weather.lightning} />
+ *   <LensDroplets {...weather.lensDroplets} />
  * </Earth>
  * ```
  */
@@ -71,5 +89,9 @@ export function useWeather(settings: WeatherSettings = {}, { cloudShadows = true
   const atmosphereParameters = useMemo(() => atmosphereParametersForWeather(state, atmosphereOverrides), [hazeKey, overridesKey])
   const atmosphereKey = atmosphereOverrides === undefined ? hazeKey : `${hazeKey}:${overridesKey}`
   const sunOcclusion = cloudLayer ? undefined : sunOcclusionForWeather(state)
-  return { state, clouds, water, sunOcclusion, atmosphereParameters, atmosphereKey }
+  const heightFog = useMemo(() => heightFogForWeather(state), [state])
+  const precipitation = useMemo(() => precipitationSettingsForWeather(state), [state])
+  const lightning = useMemo(() => lightningSettingsForWeather(state), [state])
+  const lensDroplets = useMemo(() => lensDropletsSettingsForWeather(state), [state])
+  return { state, clouds, water, sunOcclusion, atmosphereParameters, atmosphereKey, heightFog, precipitation, lightning, lensDroplets }
 }

@@ -1,5 +1,27 @@
 # @earthkit/weather
 
+## 0.1.0-alpha.3
+
+### Minor Changes
+
+- b7a40d8: Lightning and drops on the lens. `Lightning` flashes the sky and the clouds at random (`flashesPerMinute`, seeded),
+  flickering and lit from one side; `LensDroplets` puts refracting raindrops on the camera's lens. Both are screen effects
+  in `@earthkit/weather/effects` (`<Lightning>`, `<LensDroplets>` in `@earthkit/weather/effects/react`) that drop their pass
+  when idle. The weather gains `lightningFlashesPerMinute` (6 in `storm`), `driveLightning`, `driveLensDroplets`,
+  `lightningSettingsForWeather` and `lensDropletsSettingsForWeather`, and `useWeather` returns `lightning` and
+  `lensDroplets`.
+- 9c492cb: Rain, snow and fog in `@earthkit/weather`. New settings `precipitation`, `precipitationMillimetersPerHour` and
+  `fogVisibilityMeters` / `fogAltitudeMeters` / `fogScaleHeightMeters`, new `rain`, `snow` and `foggy` presets (the storm
+  now rains), `drivePrecipitation` and `driveHeightFog`, and `useWeather` returns `precipitation` and `heightFog`. The new
+  `Precipitation` screen effect (`@earthkit/weather/effects`, `<Precipitation>` in `@earthkit/weather/effects/react`) draws
+  the rain or snow around the camera; it needs `@earthkit/postprocessing`, an optional peer.
+
+  `@earthkit/postprocessing`: `ScreenEffect.wantsPass()` drops the pass while an effect has nothing to draw, and
+  `useScreenEffect` is exported for components around effects of other packages.
+
+  `@earthkit/globe`: `getHeightAboveEllipsoidMeters` and `getEastNorthUpAxes`, CPU helpers for effects around the camera.
+  `@earthkit/clouds` uses the first instead of its own copy.
+
 ## 0.1.0-alpha.2
 
 ## 0.1.0-alpha.1
