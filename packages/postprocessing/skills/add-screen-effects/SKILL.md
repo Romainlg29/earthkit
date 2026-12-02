@@ -115,9 +115,22 @@ const [underwater] = useState(() => new Underwater())
 return <Effect effect={underwater} enabled={diving} />
 ```
 
-A package does the same: it owns its effect classes and adds or removes them on the earth when its state changes (a
-weather package adds its rain when it starts raining). For the pixel's ray or the scene's distance, use the globe's
-screen helpers (`createScreenCameraNodes`, `screenViewDirection`, `viewZFromDepth`, see atmosphere-and-sun).
+For a component of its own with props that follow settings, give the effect a `setSettings` and wrap it with
+`useScreenEffect` (`@earthkit/postprocessing/react`): a prop left out goes back to its default.
+
+```tsx no-check
+function Underwater({ ref, name, order, ...settings }: UnderwaterProps) {
+  useScreenEffect(() => new UnderwaterImpl({ name, order, ...settings }), UNDERWATER_DEFAULTS, settings, ref)
+  return null
+}
+```
+
+A package does the same: it owns its effect classes (`@earthkit/weather/effects` has `Precipitation`, its rain and snow).
+When a setting makes the effect invisible (no rain falling), override `wantsPass()` to return false then and call
+`syncPass()` after each change: the pass goes as with `enabled = false`, while `enabled` stays the app's switch. For the
+pixel's ray or the scene's distance, use the globe's screen helpers (`createScreenCameraNodes`, `screenViewDirection`,
+`viewZFromDepth`, see atmosphere-and-sun), and `getEastNorthUpAxes` and `getHeightAboveEllipsoidMeters` for the axes and
+height around the camera.
 
 ### Bloom
 

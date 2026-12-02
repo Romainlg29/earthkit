@@ -143,6 +143,13 @@ const expectations = {
     ['below the horizon, the smooth sea mirrors the brighter horizon sky (10 levels over the matte sea; measured 204 against 185)', r.glossy?.horizonLuminance > r.matte?.horizonLuminance + 10],
     ['below the camera, the smooth sea shows the blue sky overhead (blue minus red 15 over the matte sea; measured 70 against 40)', r.glossy?.belowBlueness > r.matte?.belowBlueness + 15],
   ]])),
+  ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`precipitation, ${name}`, r => [
+    ['a dry weather registers no pass', r.dryPasses?.length === 0 && r.dryAgainPasses?.length === 0],
+    ['rain adds one fused radiance pass after the clouds', r.rainPasses?.join() === 'precipitation:radiance:-50:fused'],
+    ['the rain streaks the sky (over 0.5 % of its pixels beyond the noise, under 40 %)', r.rain > r.noise + 0.005 && r.rain < 0.4],
+    ['snow streaks it too, on the same pass (uniforms only)', r.snow > r.noise + 0.005 && r.snowKeptPass === true],
+    ['drying up restores the sky (within 0.1 % of the noise)', r.dryAgain < r.noise + 0.001],
+  ]])),
   'clouds, ultra': r => [
     ['inside the layer, the volumetric clouds surround the camera (over 20 % of pixels changed by the plugin)', r.inside > 0.2],
     ['from above, they change over 30 % of the ground below the horizon', r.below > 0.3],

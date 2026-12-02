@@ -2839,6 +2839,57 @@ async function cloudLayer(name, query) {
 }
 
 /**
+ * `@earthkit/weather`'s rain and snow (`?example=weather`, no cloud layer so it settles fast): a dry weather registers no
+ * pass; rain adds one fused radiance pass whose streaks change the picture; snow keeps the same pass (uniforms only); a
+ * dry weather again removes it. Shares are of sky pixels whose luminance moved over 2 levels from the dry picture
+ * (the sea's waves move between any two pictures), against the noise of a second dry picture.
+ */
+async function precipitation(name, query) {
+  const { page, errors } = await open(`/?fixtures&example=weather&details=0&weather=overcast&cloudLayer=0&date=2026-06-21T13:00:00Z${query}`)
+  await page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    const terrain = inspection?.terrain
+    return window.setWeatherSettings && (inspection?.atmosphere?.ready ?? true) && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
+  }, null, { timeout: 480_000, polling: 500 })
+  const passes = () => page.evaluate(() => window.earth.inspect().renderPasses.filter(pass => pass.name !== 'fxaa').map(pass => `${pass.name}:${pass.stage}:${pass.order}:${pass.timing}`))
+  const changedShare = async (label, { base = false } = {}) => {
+    await page.waitForTimeout(2000)
+    const png = await page.screenshot()
+    writeFileSync(new URL(`precipitation-${name}-${label}.png`, OUT), png)
+    return analyse(page, png, `
+      const luminance = (p, i) => 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]
+      if (${base}) { window.precipitationBase = px; return 0 }
+      let changed = 0, count = 0
+      // The sky above the horizon only: the sea's waves move between any two pictures.
+      for (let y = 0; y < height * 0.3; y++) for (let x = 0; x < width * 0.9; x++) {
+        const i = (y * width + x) * 4
+        count++
+        if (Math.abs(luminance(px, i) - luminance(window.precipitationBase, i)) > 2) changed++
+      }
+      return +(changed / count).toFixed(4)
+    `)
+  }
+  // The clouds' base (the rain's ceiling) well above the camera, so that it plays no part.
+  const setWeather = settings => page.evaluate(settings => window.setWeatherSettings(settings), settings)
+  const result = { check: `precipitation, ${name}`, errors }
+  await changedShare('dry', { base: true })
+  result.dryPasses = await passes()
+  result.noise = await changedShare('dry-again')
+  await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000, precipitation: 'rain', precipitationMillimetersPerHour: 10 })
+  result.rain = await changedShare('rain')
+  result.rainPasses = await passes()
+  await page.evaluate(() => { window.precipitationPass = window.earth.renderPasses.get('precipitation') })
+  await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000, precipitation: 'snow', precipitationMillimetersPerHour: 3 })
+  result.snow = await changedShare('snow')
+  result.snowKeptPass = await page.evaluate(() => window.earth.renderPasses.get('precipitation') === window.precipitationPass)
+  await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000 })
+  result.dryAgain = await changedShare('dry-after')
+  result.dryAgainPasses = await passes()
+  await page.close()
+  results.push(result)
+}
+
+/**
  * The clouds at the ultra quality (`?cloudQuality=ultra`): volumetric within 50 km of the camera. Inside the layer they
  * surround the camera (the other qualities hide them there); from above, they change the ground below the horizon and
  * nothing in the sky above it (rays going up meet the layer only behind the camera). Each frame takes seconds on a CPU
@@ -3488,6 +3539,9 @@ const CHECKS = [
   ['clouds/webgpu', () => cloudLayer('webgpu', '')],
   // WebGL2 without the atmosphere, whose lookup textures can take over ten minutes on a CPU rasteriser: the unlit path.
   ['clouds/webgl2', () => cloudLayer('webgl2', '&webgl&atmosphere=0')],
+  ['weather/precipitation', () => precipitation('webgpu', '')],
+  // WebGL2 without the atmosphere: the unlit path, and the drops' integer hash in GLSL.
+  ['weather/precipitation-webgl2', () => precipitation('webgl2', '&webgl&atmosphere=0')],
   ['scatter/webgpu', () => scatterLayer('webgpu', '')],
   ['scatter/webgl2', () => scatterLayer('webgl2', '&webgl&atmosphere=0')],
   ['scatter/density', () => scatterDensity()],

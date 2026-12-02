@@ -1,6 +1,6 @@
 {
   "title": "Weather",
-  "description": "@earthkit/weather: one setting for clouds, sea and haze",
+  "description": "@earthkit/weather: one setting for clouds, sea, haze, fog, rain and snow",
   "icon": "CloudSun",
   "root": true,
   "pages": [

@@ -3,8 +3,9 @@ import { Imagery, MapStyleSource, QuantizedMeshSource, RasterDemSource } from '@
 import { Clouds } from '@earthkit/clouds/react'
 import { Water } from '@earthkit/water/react'
 import { WEATHER_PRESETS, type WeatherPreset, type WeatherSettings } from '@earthkit/weather'
+import { Precipitation } from '@earthkit/weather/effects/react'
 import { useWeather } from '@earthkit/weather/react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { elevationAttribution, elevationTilesUrl, rasterBasemapStyle, useFixtures } from './data'
 import { ControlStatus, SelectControl, SliderControl, SwitchControl } from './controls'
@@ -30,9 +31,16 @@ const PRESETS = Object.keys(WEATHER_PRESETS) as WeatherPreset[]
 /** `?weather=storm` opens on a preset, for the browser checks and shared links. */
 const requestedPreset = new URLSearchParams(location.search).get('weather') as WeatherPreset | null
 
+declare global {
+  interface Window {
+    /** Replaces the example's weather settings, for the browser checks. */
+    setWeatherSettings?: (settings: WeatherSettings) => void
+  }
+}
+
 
 /**
- * `?example=weather`: `@earthkit/weather`'s one setting driving the clouds, the sea and the haze together. Pick a preset,
+ * `?example=weather`: `@earthkit/weather`'s one setting driving the clouds, the sea, the haze, the fog and the rain or snow together. Pick a preset,
  * or change the cover and the wind (live) and the visibility (remounts the atmosphere when the slider is released).
  */
 export function WeatherExample() {
@@ -52,11 +60,14 @@ export function WeatherExample() {
     setVisibilityDraft(null)
   }
   const visibility = visibilityDraft ?? state.visibilityMeters
+  useEffect(() => {
+    window.setWeatherSettings = setSettings
+  }, [])
 
   return (
     <ExampleShell
       title="Weather"
-      description="One weather drives the clouds, the wind on the sea and its foam, and the haze. Cover and wind change live; a new visibility rebuilds the sky."
+      description="One weather drives the clouds, the wind on the sea and its foam, the haze, the fog and the rain or snow. Cover and wind change live; a new visibility rebuilds the sky."
       camera={VIEWS[0]!.view}
       onEarth={setEarth}
       terrain={
@@ -69,6 +80,7 @@ export function WeatherExample() {
       atmosphereParameters={weather.atmosphereParameters}
       atmosphereKey={weather.atmosphereKey}
       atmosphereSunOcclusion={weather.sunOcclusion}
+      atmosphereHeightFog={weather.heightFog}
       panel={
         <>
           <SelectControl
@@ -99,6 +111,7 @@ export function WeatherExample() {
           <div onPointerUp={commitVisibility} onKeyUp={commitVisibility} onPointerCancel={commitVisibility} onBlur={commitVisibility}>
             <SliderControl label="Visibility" value={visibility} min={2000} max={100_000} step={1000} onValueChange={setVisibilityDraft} format={value => `${Math.round(value / 1000)} km`} />
           </div>
+          <SliderControl label="Rain or snow" value={state.precipitationMillimetersPerHour} min={0} max={30} step={0.5} onValueChange={precipitationMillimetersPerHour => setSettings({ ...settings, precipitation: state.precipitation === 'none' ? 'rain' : state.precipitation, precipitationMillimetersPerHour })} format={value => `${value} mm/h`} />
           <ControlStatus>
             Haze: {state.aerosol}. Clouds {(state.cloudAltitudeMeters / 1000).toFixed(1)} km up, {(state.cloudThicknessMeters / 1000).toFixed(1)} km deep.
           </ControlStatus>
@@ -110,6 +123,7 @@ export function WeatherExample() {
       </Imagery>
       {cloudLayer ? <Clouds {...weather.clouds} /> : null}
       <Water preset="open-ocean" {...weather.water} />
+      <Precipitation {...weather.precipitation} />
     </ExampleShell>
   )
 }

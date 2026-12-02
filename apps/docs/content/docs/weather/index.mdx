@@ -1,14 +1,16 @@
 ---
 title: Overview
-description: 'One setting for clouds, sea and haze.'
+description: 'One setting for clouds, sea, haze, fog, rain and snow.'
 ---
 
-One weather setting (cloud cover, wind, haze, from presets) mapped onto the public settings of `@earthkit/clouds`, `@earthkit/water` and the atmosphere's aerosols. It installs nothing itself: spread what `useWeather` returns onto the components.
+One weather setting (cloud cover, wind, haze, fog, rain or snow, from presets) mapped onto the public settings of `@earthkit/clouds`, `@earthkit/water`, the atmosphere's aerosols and height fog, and its own rain and snow effect. The weather installs nothing itself: spread what `useWeather` returns onto the components.
 
 ## Installation
 
 ```sh
 pnpm add @earthkit/weather @earthkit/clouds @earthkit/water
+# for the rain and snow
+pnpm add @earthkit/postprocessing
 ```
 
 It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
@@ -19,6 +21,8 @@ It needs `@earthkit/globe` and the same three.js and React Three Fiber versions:
 | --- | --- |
 | `@earthkit/weather` | The core, for vanilla three.js and React alike. |
 | `@earthkit/weather/react` | The React components and hooks. |
+| `@earthkit/weather/effects` | The `Precipitation` screen effect (rain and snow), on `@earthkit/postprocessing`. |
+| `@earthkit/weather/effects/react` | `<Precipitation>`. |
 
 ## Next
 

@@ -64,7 +64,7 @@ export {
   TranslucentPassNode,
 } from './core/TranslucentPass.js'
 export { GeographicAnchor, type GeographicAnchorOptions } from './core/GeographicAnchor.js'
-export { createFlatMapEmissionNode, createLocalCameraPositionNode, depthFromViewZ, getLocalCameraPosition } from './core/sceneNodes.js'
+export { createFlatMapEmissionNode, createLocalCameraPositionNode, depthFromViewZ, getEastNorthUpAxes, getHeightAboveEllipsoidMeters, getLocalCameraPosition } from './core/sceneNodes.js'
 export {
   createScreenCameraNodes,
   henyeyGreenstein,

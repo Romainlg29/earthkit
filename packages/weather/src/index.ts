@@ -4,6 +4,9 @@ export {
   CLOUD_WIND_FACTOR,
   cloudDensityScaleForCover,
   cloudSettingsForWeather,
+  heightFogForWeather,
+  PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR,
+  precipitationSettingsForWeather,
   resolveWeatherState,
   sunOcclusionForWeather,
   waterSettingsForWeather,
@@ -11,6 +14,9 @@ export {
   WEATHER_PRESETS,
   type WeatherAtmosphereTarget,
   type WeatherCloudSettings,
+  type WeatherHeightFogTarget,
+  type WeatherPrecipitation,
+  type WeatherPrecipitationSettings,
   type WeatherPreset,
   type WeatherPresetValues,
   type WeatherSettings,
@@ -19,3 +25,12 @@ export {
   type WeatherWaterOptions,
   type WeatherWaterSettings,
 } from './Weather.js'
+export {
+  PRECIPITATION_APPEARANCES,
+  PRECIPITATION_DEFAULTS,
+  precipitationDensity,
+  resolvePrecipitationSettings,
+  type PrecipitationAppearance,
+  type PrecipitationKind,
+  type PrecipitationSettings,
+} from './precipitation.js'
