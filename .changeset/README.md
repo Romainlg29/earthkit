@@ -59,7 +59,7 @@ joins the group by its name alone, and needs its own trusted publisher once its 
 A new package joins the lockstep group by its name alone (`@earthkit/*`), with a changeset for it like any change. Before
 the release that first publishes it, the package has to exist on npm, because npm sets a trusted publisher only on an
 existing package. Publish a placeholder from an empty folder (a `package.json` with the package's name, version
-`0.0.0-stage`, license and repository), then set the trusted publisher and two-factor authentication, here for
+`0.0.0`, license and repository), then set the trusted publisher and two-factor authentication, here for
 `@earthkit/<name>`:
 
 ```sh
