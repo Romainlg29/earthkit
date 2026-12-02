@@ -26,6 +26,7 @@ import {
 import { peakPeriodSeconds, significantWaveHeight, type SeaStateOptions, type SwellOptions } from './waves/spectrum.js'
 import { SURF_BEACH_SLOPE, SURF_HEIGHT_SHARE, SURF_MAXIMUM_PERIOD_SECONDS, SURF_MINIMUM_PERIOD_SECONDS } from './waves/surf.js'
 import { WAVE_UNKNOWN_DEPTH_METERS } from './waves/depth.js'
+import { WAVE_INTERACTION_GRID_SIZE, WaveInteraction, type WavePressure, type WavePressureOptions } from './waves/WaveInteraction.js'
 import { WATER_INDEX_OF_REFRACTION, WaveMesh, type WaveMeshGround, type WaveMeshShading, type WaveMeshView } from './waves/WaveMesh.js'
 import { WaveBathymetry, type WaterBathymetry } from './waves/WaveBathymetry.js'
 import { WaveBuoyancy, type WaveBuoyancyHull, type WaveBuoyancyOptions } from './waves/WaveBuoyancy.js'
@@ -185,6 +186,8 @@ export interface WaterQualityLevel {
   detail: boolean
   /** Draw the wave mesh near the camera (else the terrain's waves, normals only). */
   mesh: boolean
+  /** The interactive waves' texels a side (boats' wakes, `createWavePressure`), on the mesh. */
+  interactionGridSize: number
 }
 
 /**
@@ -192,11 +195,11 @@ export interface WaterQualityLevel {
  * the fragments draw the close-up ripples, the sun's glitter and foam broken into cells.
  */
 export const WATER_QUALITY_LEVELS: Readonly<Record<WaterQuality, Readonly<WaterQualityLevel>>> = {
-  high: { computeGridSize: 256, framesPerSimulationStep: 1, meshResolution: 48, detail: true, mesh: true },
+  high: { computeGridSize: 256, framesPerSimulationStep: 1, meshResolution: 48, detail: true, mesh: true, interactionGridSize: WAVE_INTERACTION_GRID_SIZE },
   // About a quarter of the simulation's work, steps every other frame, under half the mesh's triangles, plain shading.
-  low: { computeGridSize: 128, framesPerSimulationStep: 2, meshResolution: 32, detail: false, mesh: true },
+  low: { computeGridSize: 128, framesPerSimulationStep: 2, meshResolution: 32, detail: false, mesh: true, interactionGridSize: WAVE_INTERACTION_GRID_SIZE / 2 },
   // A sixteenth of the simulation, every third frame, and no mesh: the terrain's sea tilted by the waves, foam and all.
-  minimal: { computeGridSize: 64, framesPerSimulationStep: 3, meshResolution: 32, detail: false, mesh: false },
+  minimal: { computeGridSize: 64, framesPerSimulationStep: 3, meshResolution: 32, detail: false, mesh: false, interactionGridSize: WAVE_INTERACTION_GRID_SIZE / 4 },
 }
 
 /**
@@ -392,6 +395,8 @@ export class Water implements EarthPlugin {
   protected readonly meanSquareSlope = uniform(0)
   /** The sea near the camera as geometry moved by the waves (GPU path only). */
   readonly waveMesh: WaveMesh
+  /** The waves pressures make on the mesh (boats' wakes): see `createWavePressure`. */
+  readonly waveInteraction: WaveInteraction
   /** The waves, simulated on the GPU under WebGPU (with foam on the breaking crests), else on the CPU, and laid under the camera. */
   readonly waveSurface: WaveSurface
   protected qualityValue: WaterQuality
@@ -410,7 +415,7 @@ export class Water implements EarthPlugin {
 
   protected readonly probes = new Set<WaveProbe>()
   protected readonly buoyancies = new Set<WaveBuoyancy>()
-  protected readonly gpuTimesValue: WaterGpuTimes = { waveFieldMilliseconds: null, depthCacheMilliseconds: null, surfRefractionMilliseconds: null, probesMilliseconds: null }
+  protected readonly gpuTimesValue: WaterGpuTimes = { waveFieldMilliseconds: null, depthCacheMilliseconds: null, surfRefractionMilliseconds: null, probesMilliseconds: null, interactionMilliseconds: null }
   protected framesSinceGpuTimes = 0
   protected gpuTimesPending = false
 
@@ -425,7 +430,8 @@ export class Water implements EarthPlugin {
     this.meshAllowed = level.mesh
     this.waveSurface = new WaveSurface({ computeGridSize: level.computeGridSize, framesPerSimulationStep: level.framesPerSimulationStep, detail: level.detail })
     this.settingsValue = {}
-    this.waveMesh = new WaveMesh(this.waveSurface, (waves, ground, view) => this.meshShading(waves, ground, view), { resolution: level.meshResolution })
+    this.waveInteraction = new WaveInteraction(this.waveSurface, level.interactionGridSize)
+    this.waveMesh = new WaveMesh(this.waveSurface, (waves, ground, view) => this.meshShading(waves, ground, view), { resolution: level.meshResolution, interaction: this.waveInteraction })
     this.setSettings(settings)
   }
 
@@ -454,6 +460,7 @@ export class Water implements EarthPlugin {
     this.meshAllowed = level.mesh
     this.waveSurface.setLevel(level)
     this.waveMesh?.setResolution(level.meshResolution)
+    this.waveInteraction?.setGridSize(level.interactionGridSize)
     this.secondsSinceQualityChange = 0
     this.slowSeconds = 0
   }
@@ -595,6 +602,8 @@ export class Water implements EarthPlugin {
       // The bathymetry's tiles load only while the mesh, which alone reads them, may show (never on WebGL2).
       if (meshWanted && this.waveMesh.cameraNearSurface && this.waveSurface.compute !== null && renderer !== undefined) this.bathymetry?.update(camera, renderer)
       this.waveMesh.update(meshWanted, { renderer, terrain: earth.terrain, earth, bathymetry: this.bathymetry, camera })
+      // While the mesh may draw, even with none of its blocks in view this frame: a look at the sky keeps the wakes.
+      this.waveInteraction.update(deltaSeconds, renderer, this.waveMesh.cameraNearSurface && this.waveSurface.compute !== null, this.waveMesh.centre.value)
       for (const probe of this.probes) probe.update(renderer)
       for (const buoyancy of this.buoyancies) buoyancy.update(deltaSeconds)
       if (renderer !== undefined) this.measureGpuTimes(renderer)
@@ -629,6 +638,8 @@ export class Water implements EarthPlugin {
         if (field !== null) times.waveFieldMilliseconds = computeGroupMilliseconds(renderer, field.computeNodes) ?? times.waveFieldMilliseconds
         times.depthCacheMilliseconds = computeGroupMilliseconds(renderer, this.waveMesh.ground.computeNodes) ?? times.depthCacheMilliseconds
         times.surfRefractionMilliseconds = computeGroupMilliseconds(renderer, this.waveMesh.refraction.computeNodes) ?? times.surfRefractionMilliseconds
+        const interaction = this.waveInteraction.computeNodes
+        if (interaction.length > 0) times.interactionMilliseconds = computeGroupMilliseconds(renderer, interaction) ?? times.interactionMilliseconds
         let probes: number | null = null
         for (const probe of this.probes) {
           const milliseconds = computeGroupMilliseconds(renderer, probe.computeNode)
@@ -663,6 +674,15 @@ export class Water implements EarthPlugin {
     return buoyancy
   }
 
+  /**
+   * A pressure on the water that makes waves as it moves (a hull's wake, its Kelvin pattern from deep water's dispersion),
+   * drawn on the wave mesh and felt by probes and buoyancy: place and move it with `pressure.setPose(...)` every frame,
+   * `pressure.dispose()` to lift it. Its waves show only where the mesh does (WebGPU, below 1.5 km).
+   */
+  createWavePressure(options: WavePressureOptions): WavePressure {
+    return this.waveInteraction.createPressure(options)
+  }
+
   inspect(): WaterState {
     return this.stateValue
   }
@@ -684,6 +704,7 @@ export class Water implements EarthPlugin {
     for (const probe of [...this.probes]) probe.dispose()
     this.waveSurface.dispose()
     this.waveMesh.dispose()
+    this.waveInteraction.dispose()
     this.bathymetry?.dispose()
     this.bathymetry = null
   }

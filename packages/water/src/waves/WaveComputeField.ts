@@ -1,8 +1,8 @@
 import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Vector2 } from 'three'
-import { cos, float, floor, fract, Fn, instancedArray, instanceIndex, int, ivec2, max, sin, smoothstep, storageTexture, uniform, vec2, vec4, workgroupArray, workgroupBarrier } from 'three/tsl'
+import { cos, float, floor, fract, Fn, instancedArray, instanceIndex, int, ivec2, max, sin, smoothstep, storageTexture, uniform, vec2, vec4 } from 'three/tsl'
 import { StorageArrayTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
 
-import { createFourierPlan } from './fft.js'
+import { createFourierTwiddles, fourierPass } from './fourierPass.js'
 import { waveMipLevelCount, waveMipLevelSize } from './slopeFiltering.js'
 import {
   foamDiffusionWeight,
@@ -127,11 +127,7 @@ export class WaveComputeField {
     // [∂Dx/∂y + i height, Dx + i Dy].
     const surface = instancedArray(count, 'vec4')
     const fold = instancedArray(count, 'vec4')
-    const { twiddles } = createFourierPlan(size)
-    // e^(+2πi j / N) for j below N / 2.
-    const twiddleTable = instancedArray(Float32Array.from(twiddles), 'vec2')
-    const stages = createFourierStages(size)
-    const quarter = size / 4
+    const twiddleTable = createFourierTwiddles(size)
 
     // The spectrum at time t of the cell `index`, as the two lanes.
     const advance = (index: Node<'int'>): Lanes => {
@@ -222,85 +218,31 @@ export class WaveComputeField {
       storageTexture(this.foamTexture, texel, vec4(foam, folded.x, bubbles, value.x.mul(value.x).add(value.y.mul(value.y)))).depth(cascade).toStack()
     }
 
-    const multiply = (twiddle: Node<'vec2'>, value: Node<'vec2'>): Node<'vec2'> =>
-      vec2(twiddle.x.mul(value.x).sub(twiddle.y.mul(value.y)), twiddle.x.mul(value.y).add(twiddle.y.mul(value.x))) as unknown as Node<'vec2'>
-    const integerArithmetic: IndexArithmetic<Node<'int'>> = {
-      add: (value, other) => value.add(other) as unknown as Node<'int'>,
-      multiply: (value, factor) => value.mul(factor) as unknown as Node<'int'>,
-      divide: (value, divisor) => value.div(divisor) as unknown as Node<'int'>,
-      modulo: (value, divisor) => value.mod(divisor) as unknown as Node<'int'>,
-    }
-
-    // One dispatch per direction: each workgroup transforms one line (a row, then a column) of one cascade in its own
-    // memory, its `size / 4` invocations taking four elements each through two radix-2 stages at once (one alone first
-    // when log2(size) is odd), one barrier per pair of stages. The row pass advances the spectrum as it reads it, the
-    // column pass writes the textures and the foam from what its last stage leaves in registers. Two lanes of `size`
-    // vec4 each: 8 KiB at 256, 16 KiB (WebGPU's floor) at 512.
+    // One dispatch per direction (`fourierPass`): the row pass advances the spectrum as it reads it, the column pass
+    // writes the textures and the foam from what its last stage leaves in registers. Two lanes of `size` vec4 each in
+    // workgroup memory: 8 KiB at 256, 16 KiB (WebGPU's floor) at 512.
     const transform = (horizontal: boolean): ComputeNode =>
-      Fn(() => {
-        const index = instanceIndex.toInt()
-        const invocation = index.mod(quarter) as unknown as Node<'int'>
-        const line = index.div(quarter)
-        const cascade = line.div(size) as unknown as Node<'int'>
-        const base = cascade.mul(cells)
-        const across = line.mod(size) as unknown as Node<'int'>
-        const element = (along: Node<'int'>): Node<'int'> =>
-          (horizontal ? base.add(across.mul(size)).add(along) : base.add(along.mul(size)).add(across)) as unknown as Node<'int'>
-        const load = (along: Node<'int'>): Lanes => {
-          if (horizontal) return advance(element(along).toVar() as unknown as Node<'int'>)
-          const at = element(along)
-          return [surface.element(at).toVar() as unknown as Node<'vec4'>, fold.element(at).toVar() as unknown as Node<'vec4'>]
-        }
-        // The types leave out `element`, which the node has.
-        const surfaceLane = workgroupArray('vec4', size) as unknown as WorkgroupLane
-        const foldLane = workgroupArray('vec4', size) as unknown as WorkgroupLane
-        let values: Lanes[] = []
-        let positions: Node<'int'>[] = []
-        stages.forEach((stage, stageIndex) => {
-          const indices = fourierStageIndices(stage, size, invocation, integerArithmetic)
-          positions = indices.elements.map(position => position.toVar() as unknown as Node<'int'>)
-          // The first stage reads its inputs in bit-reversed order, straight from the buffers; the others what the
-          // previous stage left in workgroup memory.
-          values =
-            stageIndex === 0
-              ? positions.map(position => load(bitReversed(position, size, integerArithmetic)))
-              : positions.map(position => [surfaceLane.element(position).toVar() as unknown as Node<'vec4'>, foldLane.element(position).toVar() as unknown as Node<'vec4'>])
-          const twiddleValues = indices.twiddles.map(twiddle => (twiddle === 0 ? null : (twiddleTable.element(typeof twiddle === 'number' ? int(twiddle) : twiddle).toVar() as unknown as Node<'vec2'>)))
-          for (const step of FOURIER_STAGE_STEPS[stage.radix]) {
-            const next = values.slice()
-            for (const [top, bottom, twiddleIndex] of step) {
-              const twiddle = twiddleValues[twiddleIndex]!
-              const [a, aFold] = values[top]!
-              const [b, bFold] = values[bottom]!
-              const product = (value: Node<'vec4'>): Node<'vec4'> =>
-                (twiddle === null
-                  ? value
-                  : vec4(multiply(twiddle, value.xy as unknown as Node<'vec2'>), multiply(twiddle, value.zw as unknown as Node<'vec2'>)).toVar()) as unknown as Node<'vec4'>
-              const product0 = product(b)
-              const product1 = product(bFold)
-              next[top] = [a.add(product0).toVar() as unknown as Node<'vec4'>, aFold.add(product1).toVar() as unknown as Node<'vec4'>]
-              next[bottom] = [a.sub(product0).toVar() as unknown as Node<'vec4'>, aFold.sub(product1).toVar() as unknown as Node<'vec4'>]
-            }
-            values = next
-          }
-          if (stageIndex === stages.length - 1) return
-          // Each invocation writes back the elements it read, so one barrier keeps the stages apart.
-          positions.forEach((position, slot) => {
-            surfaceLane.element(position).assign(values[slot]![0])
-            foldLane.element(position).assign(values[slot]![1])
-          })
-          workgroupBarrier()
-        })
-        positions.forEach((position, slot) => {
-          const at = element(position)
+      fourierPass({
+        size,
+        layers,
+        horizontal,
+        twiddles: twiddleTable,
+        lanes: 2,
+        load: (along, line) => {
+          const at = line.element(along)
+          if (horizontal) return advance(at.toVar() as unknown as Node<'int'>)
+          return [surface.element(at) as unknown as Node<'vec4'>, fold.element(at) as unknown as Node<'vec4'>]
+        },
+        store: (position, values, line) => {
+          const at = line.element(position)
           if (horizontal) {
-            surface.element(at).assign(values[slot]![0])
-            fold.element(at).assign(values[slot]![1])
+            surface.element(at).assign(values[0]!)
+            fold.element(at).assign(values[1]!)
           } else {
-            resolve(at.toVar() as unknown as Node<'int'>, cascade, across, position, values[slot]!)
+            resolve(at.toVar() as unknown as Node<'int'>, line.layer, line.across, position, values as Lanes)
           }
-        })
-      })().compute(count / 4, [quarter])
+        },
+      })
 
     // The mip chains of the surface and foam textures, one dispatch a level: each invocation averages the 2 × 2 texels
     // above its own, of both textures, in every cascade. The level above is bound read-only on its own, so a dispatch
@@ -397,11 +339,6 @@ export class WaveComputeField {
 /** The two lanes of complex values of one cell, as two vec4. */
 type Lanes = [surface: Node<'vec4'>, fold: Node<'vec4'>]
 
-/** A workgroup array of vec4, by element. */
-interface WorkgroupLane {
-  element(index: Node): Node<'vec4'>
-}
-
 /**
  * What the foam keeps of itself over `deltaSeconds` of the waves' clock: exp(-Δt / lifetime). None on the first frame or
  * when the clock jumps back (the foam then is not this sea's); a jump forward of more than a second counts as one
@@ -431,102 +368,4 @@ function createStorageTexture(size: number, layers: number, mipmapped: boolean):
   return texture
 }
 
-/** One stage of the GPU's inverse FFT: two radix-2 stages at once (radix 4), or one, of butterflies `half` apart. */
-export interface FourierStage {
-  readonly radix: 2 | 4
-  /** How far apart the elements of the (first) radix-2 butterflies are. */
-  readonly half: number
-}
-
-/**
- * The stages of an inverse FFT of `size` on the GPU, a power of two of at least 4: radix 4 (two radix-2 stages per
- * workgroup barrier), with one radix-2 stage first when log2(size) is odd.
- */
-export function createFourierStages(size: number): FourierStage[] {
-  const bits = Math.log2(size)
-  if (!Number.isInteger(bits) || size < 4) throw new Error(`createFourierStages: the size must be a power of two of at least 4, got ${size}.`)
-  const stages: FourierStage[] = []
-  let half = 1
-  if (bits % 2 === 1) {
-    stages.push({ radix: 2, half })
-    half *= 2
-  }
-  for (; half < size; half *= 4) stages.push({ radix: 4, half })
-  return stages
-}
-
-/**
- * The butterflies of each step of a stage, over the four elements an invocation holds (`fourierStageIndices`):
- * `[top, bottom, twiddle]` makes top + w · bottom and top - w · bottom of the twiddle w at that slot.
- */
-export const FOURIER_STAGE_STEPS: Readonly<Record<2 | 4, ReadonlyArray<ReadonlyArray<readonly [number, number, number]>>>> = {
-  2: [
-    [
-      [0, 1, 0],
-      [2, 3, 1],
-    ],
-  ],
-  4: [
-    [
-      [0, 1, 0],
-      [2, 3, 0],
-    ],
-    [
-      [0, 2, 1],
-      [1, 3, 2],
-    ],
-  ],
-}
-
-/** Integer arithmetic on a value of type T: numbers on the CPU, shader nodes on the GPU. */
-export interface IndexArithmetic<T> {
-  add(value: T, other: number | T): T
-  multiply(value: T, factor: number): T
-  /** Integer division, rounding down (the values are never negative). */
-  divide(value: T, divisor: number): T
-  modulo(value: T, divisor: number): T
-}
-
-/**
- * What invocation `invocation` (of `size / 4` per line) of a stage reads and writes: four element positions, and the
- * twiddles of `FOURIER_STAGE_STEPS` as indices into e^(+2πi j / size), j below size / 2 (0, the number, is 1). The
- * invocations of a stage share out every position once, and those of the last stage are invocation + k · size / 4.
- */
-export function fourierStageIndices<T>(stage: FourierStage, size: number, invocation: T, arithmetic: IndexArithmetic<T>): { elements: T[]; twiddles: Array<T | number> } {
-  const { half } = stage
-  const { add, multiply, modulo } = arithmetic
-  // The pair's or group's place in its block: none when the butterflies are adjacent.
-  const place = (group: T): T | null => (half === 1 ? null : modulo(group, half))
-  const twiddle = (offset: T | null, extra: number, span: number): T | number => (offset === null ? extra * (size / span) : multiply(add(offset, extra), size / span))
-  if (stage.radix === 2) {
-    // Two pairs, `size / 4` apart: the first element of pair t is 2t - (t mod half).
-    const pairs = [invocation, add(invocation, size / 4)]
-    const elements: T[] = []
-    const twiddles: Array<T | number> = []
-    for (const pair of pairs) {
-      const offset = place(pair)
-      const first = offset === null ? multiply(pair, 2) : add(multiply(pair, 2), multiply(offset, -1))
-      elements.push(first, add(first, half))
-      twiddles.push(twiddle(offset, 0, half * 2))
-    }
-    return { elements, twiddles }
-  }
-  // Four elements `half` apart, from 4g - 3 (g mod half): stage half pairs (0, 1) and (2, 3), stage 2 half (0, 2), (1, 3).
-  const offset = place(invocation)
-  const first = offset === null ? multiply(invocation, 4) : add(multiply(invocation, 4), multiply(offset, -3))
-  return {
-    elements: [first, add(first, half), add(first, half * 2), add(first, half * 3)],
-    twiddles: [twiddle(offset, 0, half * 2), twiddle(offset, 0, half * 4), twiddle(offset, half, half * 4)],
-  }
-}
-
-/** `position` with its log2(size) bits reversed, from the arithmetic alone. */
-export function bitReversed<T>(position: T, size: number, arithmetic: IndexArithmetic<T>): T {
-  const bits = Math.log2(size)
-  let reversed: T | null = null
-  for (let bit = 0; bit < bits; bit++) {
-    const value = arithmetic.multiply(arithmetic.modulo(arithmetic.divide(position, 2 ** bit), 2), 2 ** (bits - 1 - bit))
-    reversed = reversed === null ? value : arithmetic.add(reversed, value)
-  }
-  return reversed!
-}
+export { bitReversed, createFourierStages, FOURIER_STAGE_STEPS, fourierStageIndices, type FourierStage, type IndexArithmetic } from './fourierPass.js'

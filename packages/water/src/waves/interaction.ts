@@ -1,0 +1,204 @@
+import { createFourierPlan, inverseTransform2D } from './fft.js'
+
+/**
+ * The math of the interactive waves (`WaveInteraction`), shared by the GPU and a CPU reference: Tessendorf's eWave (2014),
+ * the exact solution of linear deep-water waves on a grid, one step at a time in Fourier space, forced by moving pressure
+ * patches (Havelock's model of a ship, as Darmon, Benzaquen and Raphaël 2014 use it). Deep water's dispersion is what
+ * draws a wake's Kelvin pattern (its arms at 19.47° at low Froude numbers, narrower as the boat speeds up), so it comes
+ * out of the step itself, for any course, turns and crossing wakes included.
+ *
+ * The state is the surface's height h and its velocity potential φ at the surface, per texel. Per wavenumber k, with
+ * ω = √(g k), a step of Δt is exact whatever Δt:
+ *
+ *   h' = cos(ωΔt) h + (k / ω) sin(ωΔt) φ
+ *   φ' = cos(ωΔt) φ - (g / ω) sin(ωΔt) h
+ *
+ * and a pressure p on the surface lowers φ by Δt p / ρ beforehand (∂φ/∂t = -g h - p / ρ, linearised Bernoulli).
+ */
+
+/** Gravity at the surface, m/s². */
+export const WAVE_INTERACTION_GRAVITY = 9.81
+/** Seawater's density, kg/m³, which turns a pressure into the potential's forcing. */
+export const WAVE_INTERACTION_WATER_DENSITY = 1025
+/** The side of the interactive waves' square, metres: about 1.5 m a texel at 256, sharp for wakes from about 3 m/s. */
+export const WAVE_INTERACTION_LENGTH_METERS = 384
+/** The share of the square's side along each edge where the waves are absorbed (a sponge layer), so none wraps round. */
+export const WAVE_INTERACTION_SPONGE_SHARE = 0.125
+/** How fast the sponge absorbs at the very edge, per second (rising as the square of the depth into it). */
+export const WAVE_INTERACTION_SPONGE_RATE_PER_SECOND = 6
+/** How long the foam pressures leave on the water lasts, seconds (an exponential's time constant). */
+export const WAVE_INTERACTION_FOAM_LIFETIME_SECONDS = 25
+/** The steepness (slope) where the interactive waves start to break into foam, and where they all do. */
+export const WAVE_INTERACTION_BREAKING_SLOPES = [0.3, 0.5] as const
+/** The longest step, seconds: a slower frame steps this far (exact for the waves, the forcing splits more coarsely beyond). */
+export const WAVE_INTERACTION_MAXIMUM_STEP_SECONDS = 1 / 20
+/** How long a new pressure takes to press in full, seconds, so a boat that appears does not drop into the water. */
+export const WAVE_INTERACTION_RAMP_SECONDS = 1.5
+/** How long the waves run on with no pressure over them before they stop (and their cost), seconds. */
+export const WAVE_INTERACTION_SLEEP_SECONDS = 45
+
+/** Arithmetic on a value of type T: numbers on the CPU, shader nodes on the GPU. */
+export interface InteractionArithmetic<T> {
+  constant(value: number): T
+  add(value: T, other: T): T
+  subtract(value: T, other: T): T
+  multiply(value: T, other: T): T
+  divide(value: T, other: T): T
+  squareRoot(value: T): T
+  sine(value: T): T
+  cosine(value: T): T
+  exponential(value: T): T
+  maximum(value: T, other: T): T
+  minimum(value: T, other: T): T
+}
+
+/**
+ * The step's coefficients at wavenumber `k` (rad/m, above 0) over `deltaSeconds`: cos(ωΔt), (k / ω) sin(ωΔt), what
+ * φ adds to h, and (g / ω) sin(ωΔt), what h takes from φ.
+ */
+export function interactionStepCoefficients<T>(wavenumber: T, deltaSeconds: T, arithmetic: InteractionArithmetic<T>): { cosine: T; heightFromPotential: T; potentialFromHeight: T } {
+  const { constant, multiply, divide, squareRoot, sine, cosine, maximum } = arithmetic
+  const k = maximum(wavenumber, constant(1e-9))
+  const frequency = squareRoot(multiply(constant(WAVE_INTERACTION_GRAVITY), k))
+  const phase = multiply(frequency, deltaSeconds)
+  const sinePhase = sine(phase)
+  return {
+    cosine: cosine(phase),
+    heightFromPotential: multiply(divide(k, frequency), sinePhase),
+    potentialFromHeight: multiply(divide(constant(WAVE_INTERACTION_GRAVITY), frequency), sinePhase),
+  }
+}
+
+/**
+ * The weight of a pressure patch at a point `along` (metres ahead) and `across` (metres to starboard) of its centre, 0 to 1:
+ * (1 - r²)² over the ellipse of its half length and half width, smooth to its edge so it radiates no grid-scale ripples.
+ */
+export function pressureWeight<T>(along: T, across: T, halfLengthMeters: T, halfWidthMeters: T, arithmetic: InteractionArithmetic<T>): T {
+  const { constant, add, subtract, multiply, divide, maximum } = arithmetic
+  const u = divide(along, halfLengthMeters)
+  const v = divide(across, halfWidthMeters)
+  const inside = maximum(subtract(constant(1), add(multiply(u, u), multiply(v, v))), constant(0))
+  return multiply(inside, inside)
+}
+
+/**
+ * What the sponge keeps of the waves over a step at `distanceTexels` from the nearest edge of a square `size` texels a side:
+ * exp(-rate Δt s²), s the depth into the sponge (1 at the edge, 0 past `WAVE_INTERACTION_SPONGE_SHARE` of the side).
+ */
+export function spongeKept<T>(distanceTexels: T, size: number, deltaSeconds: T, arithmetic: InteractionArithmetic<T>): T {
+  const { constant, subtract, multiply, divide, maximum, minimum } = arithmetic
+  const width = size * WAVE_INTERACTION_SPONGE_SHARE
+  const depth = minimum(maximum(divide(subtract(constant(width), distanceTexels), constant(width)), constant(0)), constant(1))
+  const rate = multiply(multiply(depth, depth), multiply(constant(WAVE_INTERACTION_SPONGE_RATE_PER_SECOND), deltaSeconds))
+  return arithmetic.exponential(multiply(rate, constant(-1)))
+}
+
+/** The signed wavenumber of index `index` of `size` along a square `lengthMeters` a side, rad/m (negative past the middle). */
+export function interactionWavenumber(index: number, size: number, lengthMeters: number): number {
+  return ((2 * Math.PI) / lengthMeters) * (index < size / 2 ? index : index - size)
+}
+
+export const numberInteractionArithmetic: InteractionArithmetic<number> = {
+  constant: value => value,
+  add: (value, other) => value + other,
+  subtract: (value, other) => value - other,
+  multiply: (value, other) => value * other,
+  divide: (value, other) => value / other,
+  squareRoot: Math.sqrt,
+  sine: Math.sin,
+  cosine: Math.cos,
+  exponential: Math.exp,
+  maximum: Math.max,
+  minimum: Math.min,
+}
+
+/** A pressure patch on the grid, for the CPU reference: centre and axes in the grid's metres (x east, y north). */
+export interface InteractionPressure {
+  xMeters: number
+  yMeters: number
+  /** Where it heads, radians from east towards north. */
+  headingRadians: number
+  halfLengthMeters: number
+  halfWidthMeters: number
+  pressurePascals: number
+}
+
+/** The interactive waves on the CPU: the same step as the GPU's, in 64-bit, for tests and tools. */
+export interface InteractionGrid {
+  size: number
+  lengthMeters: number
+  /** Heights, metres, row after row from the south-west corner (texel centres at (i + 0.5) × the texel). */
+  height: Float64Array
+  potential: Float64Array
+}
+
+export function createInteractionGrid(size: number, lengthMeters = WAVE_INTERACTION_LENGTH_METERS): InteractionGrid {
+  return { size, lengthMeters, height: new Float64Array(size * size), potential: new Float64Array(size * size) }
+}
+
+/**
+ * Steps `grid` by `deltaSeconds` as the GPU does: the pressures lower the potential, the sponge absorbs at the edges, then
+ * one forward FFT of h + iφ, the exact step per wavenumber, and one inverse FFT.
+ */
+export function stepInteractionGrid(grid: InteractionGrid, deltaSeconds: number, pressures: ReadonlyArray<InteractionPressure>): void {
+  const { size, lengthMeters, height, potential } = grid
+  const arithmetic = numberInteractionArithmetic
+  const texel = lengthMeters / size
+  const plan = createFourierPlan(size)
+  const packed = new Float64Array(size * size * 2)
+  for (let row = 0; row < size; row++) {
+    for (let column = 0; column < size; column++) {
+      const index = row * size + column
+      const x = (column + 0.5) * texel
+      const y = (row + 0.5) * texel
+      let forcing = 0
+      for (const pressure of pressures) {
+        const dx = x - pressure.xMeters
+        const dy = y - pressure.yMeters
+        const along = dx * Math.cos(pressure.headingRadians) + dy * Math.sin(pressure.headingRadians)
+        const across = dx * Math.sin(pressure.headingRadians) - dy * Math.cos(pressure.headingRadians)
+        forcing += pressure.pressurePascals * pressureWeight(along, across, pressure.halfLengthMeters, pressure.halfWidthMeters, arithmetic)
+      }
+      const distance = Math.min(column + 0.5, row + 0.5, size - column - 0.5, size - row - 0.5)
+      const kept = spongeKept(distance, size, deltaSeconds, arithmetic)
+      // The conjugate of h + iφ: its inverse transform, conjugated, is the forward one.
+      packed[index * 2] = height[index]! * kept
+      packed[index * 2 + 1] = -(potential[index]! - (deltaSeconds * forcing) / WAVE_INTERACTION_WATER_DENSITY) * kept
+    }
+  }
+  inverseTransform2D(packed, plan)
+  const stepped = new Float64Array(size * size * 2)
+  const normalisation = 1 / (size * size)
+  for (let row = 0; row < size; row++) {
+    for (let column = 0; column < size; column++) {
+      const index = row * size + column
+      const mirror = ((size - row) % size) * size + ((size - column) % size)
+      // Z = conj(transform), and its mirror's conjugate is the transform at the mirror.
+      const real = packed[index * 2]!
+      const imaginary = -packed[index * 2 + 1]!
+      const mirrorReal = packed[mirror * 2]!
+      const mirrorImaginary = packed[mirror * 2 + 1]!
+      // H = (Z + conj(Z(-k))) / 2, Φ = (Z - conj(Z(-k))) / 2i.
+      const heightReal = ((real + mirrorReal) / 2) * normalisation
+      const heightImaginary = ((imaginary + mirrorImaginary) / 2) * normalisation
+      const potentialReal = ((imaginary - mirrorImaginary) / 2) * normalisation
+      const potentialImaginary = (-(real - mirrorReal) / 2) * normalisation
+      const kx = interactionWavenumber(column, size, lengthMeters)
+      const ky = interactionWavenumber(row, size, lengthMeters)
+      const k = Math.hypot(kx, ky)
+      if (k === 0) continue
+      const { cosine, heightFromPotential, potentialFromHeight } = interactionStepCoefficients(k, deltaSeconds, arithmetic)
+      const nextHeightReal = cosine * heightReal + heightFromPotential * potentialReal
+      const nextHeightImaginary = cosine * heightImaginary + heightFromPotential * potentialImaginary
+      const nextPotentialReal = cosine * potentialReal - potentialFromHeight * heightReal
+      const nextPotentialImaginary = cosine * potentialImaginary - potentialFromHeight * heightImaginary
+      stepped[index * 2] = nextHeightReal - nextPotentialImaginary
+      stepped[index * 2 + 1] = nextHeightImaginary + nextPotentialReal
+    }
+  }
+  inverseTransform2D(stepped, plan)
+  for (let index = 0; index < size * size; index++) {
+    height[index] = stepped[index * 2]!
+    potential[index] = stepped[index * 2 + 1]!
+  }
+}

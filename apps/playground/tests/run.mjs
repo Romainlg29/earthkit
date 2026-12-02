@@ -2478,6 +2478,60 @@ async function skyReflection(name, query) {
 }
 
 /**
+ * Interactive waves (`?test=interaction`, @earthkit/water's `WaveInteraction`): the GPU's eWave step, four FFT passes,
+ * matches its CPU reference (`stepInteractionGrid`) for a pressure patch running across the square.
+ */
+async function interactionExactness() {
+  const { page, errors } = await open('/?test=interaction')
+  await page.waitForFunction(() => window.interactionTest !== undefined, null, { timeout: 120_000, polling: 250 })
+  const result = await page.evaluate(() => window.interactionTest)
+  await page.close()
+  results.push({ check: 'water interaction, exactness', ...result, errors })
+}
+
+/**
+ * A boat's wake on the sea (`?test=water&shade=water`): a `WavePressure` driven east past the camera at 6 m/s on a
+ * windless sea wakes the interactive waves, sinks the water under it (a probe there against one far off) and draws its
+ * wake on the wave mesh (screenshot).
+ */
+async function wake() {
+  // A small viewport and quality low: the software rasteriser draws the mesh at a few frames a second. The fixture's sea
+  // lies at -692 m (its water mask over the ridges' basin), where the camera looks.
+  const { page, errors } = await open('/?fixtures&test=water&shade=water&preset=breeze&wind=0.5&quality=low&camera=-60,-7.5,-692,160,0,-40&date=2026-06-21T13:00:00Z', { width: 320, height: 240 })
+  await page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    const t = inspection?.terrain
+    return window.water && inspection?.atmosphere?.ready && t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
+  }, null, { timeout: 300_000, polling: 500 })
+  const metersPerDegreeLongitude = 111_320 * Math.cos((7.5 * Math.PI) / 180)
+  const measured = await page.evaluate(async metersPerDegreeLongitude => {
+    const water = window.water
+    const pressure = water.createWavePressure({ lengthMeters: 12, widthMeters: 4, pressurePascals: 5000, foamPerSecond: 2 })
+    let simulated = 0
+    let last = performance.now()
+    const at = seconds => -60 + (-20 + 6 * seconds) / metersPerDegreeLongitude
+    // Driven in the waves' own time (a slow frame steps at most 50 ms), for 6 s of it.
+    while (simulated < 6) {
+      const now = performance.now()
+      simulated += Math.min((now - last) / 1000, 0.05)
+      last = now
+      pressure.setPose({ longitudeDegrees: at(simulated), latitudeDegrees: -7.5, headingDegrees: 90 })
+      await new Promise(resolve => requestAnimationFrame(resolve))
+    }
+    const boat = at(simulated)
+    const probe = water.createProbe({ capacity: 2 })
+    probe.setPoints([{ longitudeDegrees: boat, latitudeDegrees: -7.5 }, { longitudeDegrees: boat - 0.002, latitudeDegrees: -7.5 + 0.0012 }])
+    for (let frame = 0; frame < 600 && !probe.samples.every(sample => sample.ready); frame++) await new Promise(resolve => requestAnimationFrame(resolve))
+    const [hull, far] = probe.samples.map(sample => ({ waveHeightMeters: sample.waveHeightMeters, ready: sample.ready }))
+    return { simulatedSeconds: simulated, staticDepthMeters: pressure.staticDepthMeters, awake: water.waveInteraction.weight.value, meshVisible: water.waveMesh.mesh.visible, hull, far }
+  }, metersPerDegreeLongitude)
+  const png = await page.screenshot()
+  writeFileSync(new URL('water-wake.png', OUT), png)
+  await page.close()
+  results.push({ check: 'water interaction, wake', ...measured, errors })
+}
+
+/**
  * The scatter plugin (`?example=scatter`, @earthkit/scatter) with no input: conifer and broadleaf woods placed in the
  * worker on the fixture hills, drawn on the ground (pixels change where they stand), thinned from farther away, the
  * same objects after a remount (seeded), and hidden on the flat map.
@@ -3542,6 +3596,8 @@ const CHECKS = [
   ['water/2d', () => waterMask('2d', '&view=2d')],
   ['water/sky-reflection', () => skyReflection('webgpu', '')],
   ['water/sky-reflection-webgl2', () => skyReflection('webgl2', '&webgl')],
+  ['water/interaction', () => interactionExactness()],
+  ['water/wake', () => wake()],
   ['clouds/webgpu', () => cloudLayer('webgpu', '')],
   // WebGL2 without the atmosphere, whose lookup textures can take over ten minutes on a CPU rasteriser: the unlit path.
   ['clouds/webgl2', () => cloudLayer('webgl2', '&webgl&atmosphere=0')],

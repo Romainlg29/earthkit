@@ -28,12 +28,13 @@ import { WorldLabelsExample } from './examples/WorldLabelsExample'
 import { MapDemo } from './MapDemo'
 import { PrecisionTest } from './PrecisionTest'
 import { WaterTest } from './WaterTest'
+import { InteractionTest } from './InteractionTest'
 import { ExampleNavigationContext, type ExampleNavigation } from './examples/navigation'
 
 const params = new URLSearchParams(location.search)
 const test = params.get('test')
 
-const scenes = { precision: PrecisionTest, afterburner: AfterburnerDemo, atmosphere: AtmosphereTest, water: WaterTest }
+const scenes = { precision: PrecisionTest, afterburner: AfterburnerDemo, atmosphere: AtmosphereTest, water: WaterTest, interaction: InteractionTest }
 // `?example=<name>`: the gallery's focused examples (src/examples/), on live data or `?fixtures`.
 const examples = { earth: EarthExample, camera: CameraExample, city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, night: NightCityExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, sea: SeaExample, clouds: CloudsExample, scatter: ScatterExample, weather: WeatherExample, performance: PerformanceExample }
 type ExampleName = keyof typeof examples
