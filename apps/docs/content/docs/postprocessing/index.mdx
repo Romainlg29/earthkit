@@ -1,0 +1,27 @@
+---
+title: Overview
+description: 'Screen effects as plugins.'
+---
+
+Screen effects composited with the atmosphere: `ScreenEffect`, a small base class (one effect, one render pass, off at no cost), and `Bloom`, `ColorGrading` and `Vignette` built on it, each its own plugin. Apps and other packages write their own effects on `ScreenEffect` and add them when they need them.
+
+## Installation
+
+```sh
+pnpm add @earthkit/postprocessing
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/postprocessing` | The core, for vanilla three.js and React alike. |
+| `@earthkit/postprocessing/react` | The React components. |
+
+## Next
+
+- [Screen effects](./guides/add-screen-effects.md): the setup and the patterns, from the skill an agent reads.
+- [Screen effects example](./examples/screen-effects.mdx): a live example to copy.
+- [Reference](./reference/core.md): every export.

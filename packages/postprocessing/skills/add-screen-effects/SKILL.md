@@ -1,0 +1,143 @@
+---
+name: add-screen-effects
+description: >
+  Use when an earthkit globe needs screen effects over the rendered picture: bloom (glow around the sun, glints and city
+  lights), colour grading (brightness, contrast, saturation), a vignette, or a custom full-screen effect of the app's own
+  or from another package (underwater tint, a rain or snow overlay, a damage flash) that is added and removed at runtime,
+  turned on and off without cost, and composited with the atmosphere in the right stage.
+metadata:
+  purpose: 'Documents @earthkit/postprocessing: the ScreenEffect base class, the Bloom, ColorGrading and Vignette effects, the <Effect>, <Bloom>, <ColorGrading> and <Vignette> components, stages, ordering and cost.'
+  type: framework
+  framework: 'react'
+  library: '@earthkit/postprocessing'
+  library_version: '0.0.0'
+sources:
+  - 'Romainlg29/earthkit:packages/postprocessing/src/ScreenEffect.ts'
+  - 'Romainlg29/earthkit:packages/postprocessing/src/effects/Bloom.ts'
+  - 'Romainlg29/earthkit:packages/postprocessing/src/effects/ColorGrading.ts'
+  - 'Romainlg29/earthkit:packages/postprocessing/src/effects/Vignette.ts'
+  - 'Romainlg29/earthkit:packages/postprocessing/src/react/index.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/renderPasses.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/screenNodes.ts'
+requires:
+  - '@earthkit/globe#atmosphere-and-sun'
+  - '@earthkit/globe#write-a-plugin'
+---
+
+# Screen effects
+
+Read `@earthkit/globe#atmosphere-and-sun` (the render pipeline and its stages) first.
+
+`@earthkit/postprocessing` is small on purpose: one base class, `ScreenEffect`, and a few optional effects built on it.
+Every effect is its own plugin that registers one render pass on the earth's `EarthRenderPipeline`. There is no
+all-in-one plugin: add only the effects you use, from the app or from another package, and remove them at any time.
+
+## Setup
+
+```sh
+pnpm add -E @earthkit/postprocessing@alpha @earthkit/globe@alpha three@0.187.0
+```
+
+```tsx no-check
+import { Atmosphere, Earth } from '@earthkit/globe/react'
+import { Bloom, ColorGrading, Vignette } from '@earthkit/postprocessing/react'
+
+export function Scene() {
+  return (
+    <Earth>
+      <Atmosphere />
+      <Bloom strength={0.4} />
+      <ColorGrading contrast={1.05} saturation={1.1} />
+      <Vignette strength={0.4} />
+    </Earth>
+  )
+}
+```
+
+Vanilla, each effect is a plugin:
+
+```ts
+import type { Earth } from '@earthkit/globe'
+import { Bloom, Vignette } from '@earthkit/postprocessing'
+
+export function addEffects(earth: Earth) {
+  const bloom = new Bloom({ strength: 0.4 })
+  earth.addPlugin(bloom)
+  earth.addPlugin(new Vignette())
+  bloom.setSettings({ threshold: 1.5 }) // a uniform: nothing rebuilds
+  bloom.enabled = false // its pass is removed: no cost until turned on again
+  return () => earth.removePlugin(bloom)
+}
+```
+
+## Core Patterns
+
+### Stages
+
+Each effect runs in one stage of the pipeline:
+
+| Stage | Colour it receives | Effects |
+| --- | --- | --- |
+| `scene` | the scene before the atmosphere | outlines, effects hazed like the ground |
+| `radiance` | linear HDR, after the sky and the haze | `Bloom`, weather overlays |
+| `display` | tone-mapped, before FXAA | `ColorGrading`, `Vignette` |
+
+Within a stage, lower `order` runs first, then the order the effects were added.
+
+### An effect of your own
+
+Subclass `ScreenEffect`, give it a name and a stage, and write `build`. Keep settings in uniforms.
+
+```ts
+import type { RenderPassInputs } from '@earthkit/globe'
+import { ScreenEffect, type ScreenEffectOptions } from '@earthkit/postprocessing'
+import { Color } from 'three'
+import { uniform, vec4 } from 'three/tsl'
+import type { Node } from 'three/webgpu'
+
+export class Underwater extends ScreenEffect {
+  readonly tint = uniform(new Color('#2a6f8f'))
+
+  constructor(options: ScreenEffectOptions = {}) {
+    super({ name: '@acme/underwater', stage: 'radiance' }, options)
+  }
+
+  protected build({ color }: RenderPassInputs): Node {
+    return vec4(color.rgb.mul(this.tint), color.a) as unknown as Node
+  }
+}
+```
+
+In React, mount any effect with `<Effect>`:
+
+```tsx no-check
+const [underwater] = useState(() => new Underwater())
+return <Effect effect={underwater} enabled={diving} />
+```
+
+A package does the same: it owns its effect classes and adds or removes them on the earth when its state changes (a
+weather package adds its rain when it starts raining). For the pixel's ray or the scene's distance, use the globe's
+screen helpers (`createScreenCameraNodes`, `screenViewDirection`, `viewZFromDepth`, see atmosphere-and-sun).
+
+### Bloom
+
+`Bloom` (`strength` 0.3, `radius` 0.4, `threshold` 1) glows pixels brighter than `threshold` after exposure, so the
+same pixels glow at noon and at dusk. It renders its stage to a half-float target and blurs at five sizes.
+
+## Common Mistakes
+
+- **Two effects with one name.** Names are unique on an earth: give a second `Vignette` its own `name`.
+- **Changing a setting by re-adding the effect.** Settings are uniforms: call `setSettings` or set `.value`. Re-adding
+  rebuilds the whole pipeline.
+- **Disabling by removing and re-creating.** Set `enabled = false`: the pass goes, the effect stays installed.
+- **Reading three's `cameraWorldMatrix` in `build`.** In a full-screen pass it is the pass's camera, not the scene's: use
+  `createScreenCameraNodes(inputs.camera)`.
+- **Grading in `radiance`.** Contrast and saturation belong on tone-mapped colour (`display`), or they change with the
+  exposure.
+
+## Completion
+
+- The effect is listed `active` in `earth.inspect().renderPasses`, and `earth.inspect().plugins` shows its
+  `{ stage, order, enabled, active }`.
+- It shows with and without `<Atmosphere>`, on WebGPU and with `forceWebGL`.
+- Changing a setting does not rebuild the pipeline; toggling `enabled` rebuilds it once.

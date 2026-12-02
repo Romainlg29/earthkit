@@ -1,0 +1,15 @@
+{
+  "title": "Postprocessing",
+  "description": "@earthkit/postprocessing: screen effects as plugins",
+  "icon": "Sparkles",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

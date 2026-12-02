@@ -19,6 +19,7 @@ const PLUGINS = [
   { name: 'water', react: 'tsx' },
   { name: 'scatter', react: 'tsx' },
   { name: 'weather', react: 'ts' },
+  { name: 'postprocessing', react: 'tsx' },
 ]
 
 const config: NextConfig = {

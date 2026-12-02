@@ -57,6 +57,7 @@ const SECTIONS: Section[] = [
     { folder: 'clouds', title: 'Clouds', react: 'tsx' },
     { folder: 'scatter', title: 'Scatter', react: 'tsx' },
     { folder: 'weather', title: 'Weather' },
+    { folder: 'postprocessing', title: 'Postprocessing', react: 'tsx' },
   ].map(({ folder, title, react = 'ts' }): Section => ({
     section: folder,
     repositoryPath: `packages/${folder}`,
