@@ -16,7 +16,8 @@ turned into the settings of each part so that they agree:
 - [`@earthkit/water`](https://github.com/Romainlg29/earthkit/tree/master/packages/water): the wind's speed and direction (waves, gloss, whitecaps and foam);
 - the atmosphere: its haze, from a measured kind of aerosol at the weather's visibility (`AtmosphereParameters.fromAerosol`),
   and its height fog;
-- the rain or snow around the camera: the `Precipitation` screen effect (`@earthkit/weather/effects`, on
+- the rain or snow around the camera, lightning and drops on the lens: the `Precipitation`, `Lightning` and
+  `LensDroplets` screen effects (`@earthkit/weather/effects`, on
   [`@earthkit/postprocessing`](https://github.com/Romainlg29/earthkit/tree/master/packages/postprocessing)).
 
 The weather itself installs nothing: a thin layer over the other packages' public settings.

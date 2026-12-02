@@ -3,7 +3,7 @@ import { prefersWebGLBackend } from '@earthkit/globe'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { Water } from '@earthkit/water/react'
 import type { WeatherPreset } from '@earthkit/weather'
-import { Precipitation } from '@earthkit/weather/effects/react'
+import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
 import { useWeather } from '@earthkit/weather/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
@@ -39,6 +39,8 @@ export default function WeatherPresets() {
         <Water preset="open-ocean" {...weather.water} />
         {/* Rain or snow around the camera: no pass at all while the weather is dry */}
         <Precipitation {...weather.precipitation} />
+        <Lightning {...weather.lightning} />
+        <LensDroplets {...weather.lensDroplets} />
         <EarthControls />
         <Controls className="example-panel">
           {PRESETS.map(name => (

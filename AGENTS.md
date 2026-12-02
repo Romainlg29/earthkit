@@ -36,7 +36,7 @@ instead.
   drawn instanced per tile and thinned with distance. Ships no objects. Ships its skill in `packages/scatter/skills/`.
 - `packages/weather`: `@earthkit/weather`, one weather setting (cloud cover, wind, haze, fog, rain or snow, from presets)
   mapped onto the public settings of `@earthkit/clouds`, `@earthkit/water`, `AtmosphereParameters.fromAerosol` and the
-  height fog; installs nothing. Its rain and snow are a `ScreenEffect` in `src/effects` (`@earthkit/weather/effects`,
+  height fog; installs nothing. Its rain and snow, lightning and lens droplets are `ScreenEffect`s in `src/effects` (`@earthkit/weather/effects`,
   `@earthkit/postprocessing` an optional peer).
   Ships its skill in `packages/weather/skills/`.
 - `packages/postprocessing`: `@earthkit/postprocessing`, screen effects as plugins on the public API: `ScreenEffect` (one

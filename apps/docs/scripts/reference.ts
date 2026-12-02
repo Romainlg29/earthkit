@@ -60,8 +60,8 @@ const SECTIONS: Section[] = [
       folder: 'weather',
       title: 'Weather',
       extra: [
-        { importPath: '@earthkit/weather/effects', file: 'packages/weather/src/effects/index.ts', slug: 'effects', title: 'Effects', description: 'The rain and snow screen effect in @earthkit/weather/effects.' },
-        { importPath: '@earthkit/weather/effects/react', file: 'packages/weather/src/effects/react.tsx', slug: 'effects-react', title: 'Effects (React)', description: 'The rain and snow component in @earthkit/weather/effects/react.' },
+        { importPath: '@earthkit/weather/effects', file: 'packages/weather/src/effects/index.ts', slug: 'effects', title: 'Effects', description: 'The rain and snow, lightning and lens droplet screen effects in @earthkit/weather/effects.' },
+        { importPath: '@earthkit/weather/effects/react', file: 'packages/weather/src/effects/react.tsx', slug: 'effects-react', title: 'Effects (React)', description: 'The weather effects\' components in @earthkit/weather/effects/react.' },
       ],
     },
     { folder: 'postprocessing', title: 'Postprocessing', react: 'tsx' },

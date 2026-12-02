@@ -145,10 +145,12 @@ const expectations = {
   ]])),
   ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`precipitation, ${name}`, r => [
     ['a dry weather registers no pass', r.dryPasses?.length === 0 && r.dryAgainPasses?.length === 0],
-    ['rain adds one fused radiance pass after the clouds', r.rainPasses?.join() === 'precipitation:radiance:-50:fused'],
+    ['rain adds one fused radiance pass after the clouds, and the drops on the lens last', r.rainPasses?.join() === 'precipitation:radiance:-50:fused,lens-droplets:radiance:50:unavailable'],
     ['the rain streaks the sky (over 0.5 % of its pixels beyond the noise, under 40 %)', r.rain > r.noise + 0.005 && r.rain < 0.4],
     ['snow streaks it too, on the same pass (uniforms only)', r.snow > r.noise + 0.005 && r.snowKeptPass === true],
     ['drying up restores the sky (within 0.1 % of the noise)', r.dryAgain < r.noise + 0.001],
+    ['a downpour with lightning adds the flashes and the wet lens, in order after the rain', r.stormPasses?.join() === 'precipitation:radiance:-50:fused,lightning:radiance:-40:fused,lens-droplets:radiance:50:unavailable'],
+    ['the lightning flashes (several in 4 s at 60 a minute) and the lens is wet', r.stormPlugins?.flashes > 0 && r.stormPlugins?.wetness > 0.3],
   ]])),
   'clouds, ultra': r => [
     ['inside the layer, the volumetric clouds surround the camera (over 20 % of pixels changed by the plugin)', r.inside > 0.2],

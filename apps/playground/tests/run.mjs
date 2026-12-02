@@ -2841,7 +2841,7 @@ async function cloudLayer(name, query) {
 /**
  * `@earthkit/weather`'s rain and snow (`?example=weather`, no cloud layer so it settles fast): a dry weather registers no
  * pass; rain adds one fused radiance pass whose streaks change the picture; snow keeps the same pass (uniforms only); a
- * dry weather again removes it. Shares are of sky pixels whose luminance moved over 2 levels from the dry picture
+ * downpour with lightning adds the flashes and the drops on the lens; a dry weather again removes them all. Shares are of sky pixels whose luminance moved over 2 levels from the dry picture
  * (the sea's waves move between any two pictures), against the noise of a second dry picture.
  */
 async function precipitation(name, query) {
@@ -2882,6 +2882,12 @@ async function precipitation(name, query) {
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000, precipitation: 'snow', precipitationMillimetersPerHour: 3 })
   result.snow = await changedShare('snow')
   result.snowKeptPass = await page.evaluate(() => window.earth.renderPasses.get('precipitation') === window.precipitationPass)
+  // A downpour with lightning: the lens gets wet, and the flashes come (60 a minute, so several within seconds).
+  await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000, precipitation: 'rain', precipitationMillimetersPerHour: 30, lightningFlashesPerMinute: 60 })
+  result.storm = await changedShare('storm')
+  await page.waitForTimeout(4000)
+  result.stormPasses = await passes()
+  result.stormPlugins = await page.evaluate(() => { const { lightning, 'lens-droplets': lens } = window.earth.inspect().plugins; return { flashes: lightning?.details.flashes, wetness: lens?.details.wetness } })
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000 })
   result.dryAgain = await changedShare('dry-after')
   result.dryAgainPasses = await passes()

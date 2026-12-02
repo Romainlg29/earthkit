@@ -6,11 +6,15 @@ import {
   atmosphereParametersForWeather,
   cloudSettingsForWeather,
   heightFogForWeather,
+  lensDropletsSettingsForWeather,
+  lightningSettingsForWeather,
   precipitationSettingsForWeather,
   resolveWeatherState,
   sunOcclusionForWeather,
   waterSettingsForWeather,
   type WeatherCloudSettings,
+  type WeatherLensDropletsSettings,
+  type WeatherLightningSettings,
   type WeatherPrecipitationSettings,
   type WeatherSettings,
   type WeatherState,
@@ -48,6 +52,10 @@ export interface WeatherProps {
   heightFog: Required<HeightFogOptions>
   /** Props for `<Precipitation>` (`@earthkit/weather/effects/react`): what falls and how hard (0 when dry), wind and ceiling. */
   precipitation: WeatherPrecipitationSettings
+  /** Props for `<Lightning>` (`@earthkit/weather/effects/react`): flashes per minute (0 when there are none). */
+  lightning: WeatherLightningSettings
+  /** Props for `<LensDroplets>` (`@earthkit/weather/effects/react`): how wet the lens is (0 when dry or snowing), and the ceiling. */
+  lensDroplets: WeatherLensDropletsSettings
 }
 
 /**
@@ -64,6 +72,8 @@ export interface WeatherProps {
  *   <Clouds {...weather.clouds} />
  *   <Water preset="open-ocean" {...weather.water} />
  *   <Precipitation {...weather.precipitation} />
+ *   <Lightning {...weather.lightning} />
+ *   <LensDroplets {...weather.lensDroplets} />
  * </Earth>
  * ```
  */
@@ -81,5 +91,7 @@ export function useWeather(settings: WeatherSettings = {}, { cloudShadows = true
   const sunOcclusion = cloudLayer ? undefined : sunOcclusionForWeather(state)
   const heightFog = useMemo(() => heightFogForWeather(state), [state])
   const precipitation = useMemo(() => precipitationSettingsForWeather(state), [state])
-  return { state, clouds, water, sunOcclusion, atmosphereParameters, atmosphereKey, heightFog, precipitation }
+  const lightning = useMemo(() => lightningSettingsForWeather(state), [state])
+  const lensDroplets = useMemo(() => lensDropletsSettingsForWeather(state), [state])
+  return { state, clouds, water, sunOcclusion, atmosphereParameters, atmosphereKey, heightFog, precipitation, lightning, lensDroplets }
 }
