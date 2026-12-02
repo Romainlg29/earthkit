@@ -135,6 +135,9 @@ importers:
       '@earthkit/measure':
         specifier: workspace:*
         version: link:../../packages/measure
+      '@earthkit/postprocessing':
+        specifier: workspace:*
+        version: link:../../packages/postprocessing
       '@earthkit/scatter':
         specifier: workspace:*
         version: link:../../packages/scatter
@@ -647,6 +650,9 @@ importers:
       '@earthkit/globe':
         specifier: workspace:*
         version: link:../react-three-earth
+      '@earthkit/postprocessing':
+        specifier: workspace:*
+        version: link:../postprocessing
       '@earthkit/water':
         specifier: workspace:*
         version: link:../water

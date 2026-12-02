@@ -11,6 +11,8 @@ export default defineConfig({
       { find: /^@earthkit\/globe$/, replacement: source('react-three-earth/src/index.ts') },
       { find: /^@earthkit\/clouds$/, replacement: source('clouds/src/index.ts') },
       { find: /^@earthkit\/water$/, replacement: source('water/src/index.ts') },
+      { find: /^@earthkit\/postprocessing\/react$/, replacement: source('postprocessing/src/react/index.tsx') },
+      { find: /^@earthkit\/postprocessing$/, replacement: source('postprocessing/src/index.ts') },
     ],
   },
   test: { environment: 'happy-dom' },

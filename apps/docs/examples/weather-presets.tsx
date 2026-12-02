@@ -3,13 +3,14 @@ import { prefersWebGLBackend } from '@earthkit/globe'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { Water } from '@earthkit/water/react'
 import type { WeatherPreset } from '@earthkit/weather'
+import { Precipitation } from '@earthkit/weather/effects/react'
 import { useWeather } from '@earthkit/weather/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
-const PRESETS: WeatherPreset[] = ['clear', 'fair', 'hazy', 'overcast', 'storm']
+const PRESETS: WeatherPreset[] = ['clear', 'fair', 'hazy', 'foggy', 'overcast', 'rain', 'snow', 'storm']
 
-/** One weather setting driving the clouds, the sea and the haze together, over the coast of Brittany. */
+/** One weather setting driving the clouds, the sea, the haze, the fog and the rain or snow together, over the coast of Brittany. */
 export default function WeatherPresets() {
   const [preset, setPreset] = useState<WeatherPreset>('fair')
   const weather = useWeather({ preset })
@@ -33,9 +34,11 @@ export default function WeatherPresets() {
           />
         </Imagery>
         {/* The haze changes the atmosphere's parameters, which are read at mount: the key remounts it when they do */}
-        <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} />
+        <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
         <Clouds {...weather.clouds} />
         <Water preset="open-ocean" {...weather.water} />
+        {/* Rain or snow around the camera: no pass at all while the weather is dry */}
+        <Precipitation {...weather.precipitation} />
         <EarthControls />
         <Controls className="example-panel">
           {PRESETS.map(name => (

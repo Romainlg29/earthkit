@@ -1,5 +1,5 @@
 import { Canvas, useThree } from '@react-three/fiber'
-import { setCameraView, type AtmosphereParameters, type CameraView, type Earth as EarthImpl, type EarthPlugin } from '@earthkit/globe'
+import { setCameraView, type AtmosphereParameters, type CameraView, type Earth as EarthImpl, type EarthPlugin, type HeightFogOptions } from '@earthkit/globe'
 import {
   Atmosphere,
   Earth,
@@ -81,6 +81,8 @@ export interface ExampleShellProps {
   atmosphereKey?: string
   /** `<Atmosphere sunOcclusion>`: the overcast's share of the sky, for a scene with no cloud layer. */
   atmosphereSunOcclusion?: number
+  /** `<Atmosphere heightFog>`: a ground fog, live. */
+  atmosphereHeightFog?: HeightFogOptions
   /** Props for `<EarthControls>`. */
   controls?: ComponentProps<typeof EarthControls>
   /** Receives the vanilla `Earth` once mounted: the panel's buttons drive `earth.camera`. */
@@ -104,7 +106,7 @@ export interface ExampleShellProps {
  * the sidebar listing every example with this one's description and controls, and the time-of-day bar. The sidebar
  * collapses to its title on narrow screens so the map stays usable on a phone.
  */
-export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereKey, atmosphereSunOcclusion, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) {
+export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereKey, atmosphereSunOcclusion, atmosphereHeightFog, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) {
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).longitudeDegrees)
@@ -137,7 +139,7 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
           <InitialView view={camera} onEarth={handleEarth} />
           <Terrain exaggeration={exaggeration} createMaterial={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>
           {children}
-          {atmosphere ? <Atmosphere key={atmosphereKey} exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} lightShafts={lightShafts} /> : <PlainLights />}
+          {atmosphere ? <Atmosphere key={atmosphereKey} exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} heightFog={atmosphereHeightFog} lightShafts={lightShafts} /> : <PlainLights />}
           <EarthControls {...controls} />
           <MapControls viewSwitch={viewSwitch} />
         </Earth>

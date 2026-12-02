@@ -17,6 +17,7 @@
     "@earthkit/geocoder": "workspace:*",
     "@earthkit/globe": "workspace:*",
     "@earthkit/measure": "workspace:*",
+    "@earthkit/postprocessing": "workspace:*",
     "@earthkit/scatter": "workspace:*",
     "@earthkit/terrain-style": "workspace:*",
     "@earthkit/water": "workspace:*",

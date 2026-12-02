@@ -15,6 +15,7 @@ const terrainStyleLibrary = (path: string) => fileURLToPath(new URL(`../../packa
 const cloudsLibrary = (path: string) => fileURLToPath(new URL(`../../packages/clouds/src/${path}`, import.meta.url))
 const scatterLibrary = (path: string) => fileURLToPath(new URL(`../../packages/scatter/src/${path}`, import.meta.url))
 const waterLibrary = (path: string) => fileURLToPath(new URL(`../../packages/water/src/${path}`, import.meta.url))
+const postprocessingLibrary = (path: string) => fileURLToPath(new URL(`../../packages/postprocessing/src/${path}`, import.meta.url))
 const weatherLibrary = (path: string) => fileURLToPath(new URL(`../../packages/weather/src/${path}`, import.meta.url))
 
 export default defineConfig({
@@ -45,6 +46,10 @@ export default defineConfig({
       { find: /^@earthkit\/scatter$/, replacement: scatterLibrary('index.ts') },
       { find: /^@earthkit\/water\/react$/, replacement: waterLibrary('react/index.tsx') },
       { find: /^@earthkit\/water$/, replacement: waterLibrary('index.ts') },
+      { find: /^@earthkit\/postprocessing\/react$/, replacement: postprocessingLibrary('react/index.tsx') },
+      { find: /^@earthkit\/postprocessing$/, replacement: postprocessingLibrary('index.ts') },
+      { find: /^@earthkit\/weather\/effects\/react$/, replacement: weatherLibrary('effects/react.tsx') },
+      { find: /^@earthkit\/weather\/effects$/, replacement: weatherLibrary('effects/index.ts') },
       { find: /^@earthkit\/weather\/react$/, replacement: weatherLibrary('react/index.ts') },
       { find: /^@earthkit\/weather$/, replacement: weatherLibrary('index.ts') },
     ],

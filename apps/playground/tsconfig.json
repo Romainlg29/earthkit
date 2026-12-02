@@ -25,7 +25,11 @@
       "@earthkit/water": ["../../packages/water/src/index.ts"],
       "@earthkit/water/react": ["../../packages/water/src/react/index.tsx"],
       "@earthkit/weather": ["../../packages/weather/src/index.ts"],
-      "@earthkit/weather/react": ["../../packages/weather/src/react/index.ts"]
+      "@earthkit/weather/react": ["../../packages/weather/src/react/index.ts"],
+      "@earthkit/weather/effects": ["../../packages/weather/src/effects/index.ts"],
+      "@earthkit/weather/effects/react": ["../../packages/weather/src/effects/react.tsx"],
+      "@earthkit/postprocessing": ["../../packages/postprocessing/src/index.ts"],
+      "@earthkit/postprocessing/react": ["../../packages/postprocessing/src/react/index.tsx"]
     }
   },
   "include": ["src", "fixtures", "vite.config.ts"]

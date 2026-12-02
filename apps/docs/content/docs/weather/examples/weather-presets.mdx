@@ -1,10 +1,10 @@
 ---
 title: Weather presets
-description: 'Clear, fair, hazy, overcast and stormy weather over the coast of Brittany.'
+description: 'Clear, fair, hazy, foggy, overcast, rainy, snowy and stormy weather over the coast of Brittany.'
 ---
 
 <Example name="weather-presets" />
 
-`useWeather` returns the props for `<Clouds>`, `<Water>` and `<Atmosphere>`. The haze changes the atmosphere's parameters, which are read at mount, so `atmosphereKey` remounts it when they change.
+`useWeather` returns the props for `<Clouds>`, `<Water>`, `<Atmosphere>` (its haze and its fog) and `<Precipitation>`. The haze changes the atmosphere's parameters, which are read at mount, so `atmosphereKey` remounts it when they change.
 
 See [Weather](../guides/weather.md) for the settings, live changes, darker skies under an overcast and vanilla three.js.

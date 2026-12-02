@@ -1,7 +1,7 @@
 {
   "name": "@earthkit/weather",
   "version": "0.1.0-alpha.2",
-  "description": "One weather setting for @earthkit/globe: cloud cover, wind and haze that drive the clouds, the sea and the atmosphere together",
+  "description": "One weather setting for @earthkit/globe: cloud cover, wind, haze, fog, rain and snow that drive the clouds, the sea, the atmosphere and the screen together",
   "keywords": [
     "earthkit",
     "three",
@@ -14,6 +14,9 @@
     "haze",
     "wind",
     "sea",
+    "rain",
+    "snow",
+    "fog",
     "tanstack-intent"
   ],
   "repository": {
@@ -38,6 +41,14 @@
     "./react": {
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
+    },
+    "./effects": {
+      "types": "./dist/effects.d.ts",
+      "default": "./dist/effects.js"
+    },
+    "./effects/react": {
+      "types": "./dist/effects-react.d.ts",
+      "default": "./dist/effects-react.js"
     },
     "./package.json": "./package.json"
   },
@@ -66,15 +77,20 @@
     "@types/react-dom": "^19.3.0",
     "@earthkit/clouds": "workspace:*",
     "@earthkit/water": "workspace:*",
-    "react-dom": "~19.3.1"
+    "react-dom": "~19.3.1",
+    "@earthkit/postprocessing": "workspace:*"
   },
   "peerDependencies": {
     "react": ">=19.0 <19.4",
     "@earthkit/globe": ">=0.1.0-alpha.0 <1.0.0",
-    "three": ">=0.187.0 <0.188.0"
+    "three": ">=0.187.0 <0.188.0",
+    "@earthkit/postprocessing": ">=0.1.0-alpha.0 <1.0.0"
   },
   "peerDependenciesMeta": {
     "react": {
+      "optional": true
+    },
+    "@earthkit/postprocessing": {
       "optional": true
     }
   }

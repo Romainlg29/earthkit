@@ -57,7 +57,7 @@ All packages are versioned together: the same version of each works with the oth
 | [`@earthkit/water`](packages/water) | [![npm](https://img.shields.io/npm/v/@earthkit/water/alpha?label=)](https://www.npmjs.com/package/@earthkit/water) | A physically based sea: optics, FFT waves, foam, surf and shallows |
 | [`@earthkit/clouds`](packages/clouds) | [![npm](https://img.shields.io/npm/v/@earthkit/clouds/alpha?label=)](https://www.npmjs.com/package/@earthkit/clouds) | A global cloud layer lit and hazed by the atmosphere, procedural or from your coverage data |
 | [`@earthkit/scatter`](packages/scatter) | [![npm](https://img.shields.io/npm/v/@earthkit/scatter/alpha?label=)](https://www.npmjs.com/package/@earthkit/scatter) | Ground scattering: forests, rocks or any instanced object placed on the terrain |
-| [`@earthkit/weather`](packages/weather) | [![npm](https://img.shields.io/npm/v/@earthkit/weather/alpha?label=)](https://www.npmjs.com/package/@earthkit/weather) | One weather setting (clear to storm) driving the clouds, the sea and the haze together |
+| [`@earthkit/weather`](packages/weather) | [![npm](https://img.shields.io/npm/v/@earthkit/weather/alpha?label=)](https://www.npmjs.com/package/@earthkit/weather) | One weather setting (clear to storm, rain, snow, fog) driving the clouds, the sea, the haze, the fog and the rain or snow together |
 | [`@earthkit/postprocessing`](packages/postprocessing) | [![npm](https://img.shields.io/npm/v/@earthkit/postprocessing/alpha?label=)](https://www.npmjs.com/package/@earthkit/postprocessing) | Screen effects as plugins: bloom, colour grading, vignette, and a base class for your own |
 
 Each package's README has its own quick start, and each ships [agent skills](#agent-skills).
@@ -258,7 +258,7 @@ The weather package, `@earthkit/weather`, ships its own skill:
 
 | Skill | Use when |
 | --- | --- |
-| `weather` | one weather setting (clear, fair, hazy, overcast, storm) driving the clouds, the sea's wind and foam, and the atmosphere's haze together |
+| `weather` | one weather setting (clear, fair, hazy, overcast, storm, rain, snow, foggy) driving the clouds, the sea's wind and foam, the atmosphere's haze and fog, and the rain or snow together |
 
 The postprocessing package, `@earthkit/postprocessing`, ships its own skill:
 
