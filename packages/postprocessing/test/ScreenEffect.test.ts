@@ -1,0 +1,102 @@
+import { Earth, EarthRenderPipeline, type RenderPassInputs } from '@earthkit/globe'
+import { PerspectiveCamera } from 'three'
+import { float, vec4 } from 'three/tsl'
+import type { Node, PassNode, RenderPipeline } from 'three/webgpu'
+import { describe, expect, it, vi } from 'vitest'
+
+import { Bloom, ColorGrading, ScreenEffect, Vignette, type ScreenEffectOptions } from '../src/index.js'
+
+class Tint extends ScreenEffect {
+  readonly build = vi.fn(({ color }: RenderPassInputs): Node => vec4(color.rgb.mul(0.5), color.a) as unknown as Node)
+  constructor(options: ScreenEffectOptions = {}) {
+    super({ name: 'tint', stage: 'radiance', order: 5 }, options)
+  }
+}
+
+function attachedPipeline(earth: Earth) {
+  const renderPipeline = { outputNode: null, outputColorTransform: true, needsUpdate: false } as unknown as RenderPipeline
+  const color = vec4(1, 1, 1, 1) as unknown as Node
+  const scenePass = { getTextureNode: (name: string) => (name === 'output' ? color : float(0.5)) } as unknown as PassNode
+  const pipeline = new EarthRenderPipeline(earth)
+  pipeline.attach(renderPipeline, scenePass, new PerspectiveCamera())
+  return pipeline
+}
+
+describe('ScreenEffect', () => {
+  it('registers its pass while installed and enabled, in its stage and order', () => {
+    const earth = new Earth()
+    const tint = new Tint()
+    earth.addPlugin(tint)
+    expect(earth.renderPasses.get('tint')).toMatchObject({ name: 'tint', stage: 'radiance', order: 5 })
+    expect(tint.inspect()).toEqual({ stage: 'radiance', order: 5, enabled: true, active: true })
+    earth.removePlugin(tint)
+    expect(earth.renderPasses.has('tint')).toBe(false)
+    expect(tint.inspect().active).toBe(false)
+  })
+
+  it('removes its pass when disabled and registers it again when enabled', () => {
+    const earth = new Earth()
+    const tint = new Tint({ enabled: false })
+    earth.addPlugin(tint)
+    expect(earth.renderPasses.has('tint')).toBe(false)
+    tint.enabled = true
+    expect(earth.renderPasses.has('tint')).toBe(true)
+    tint.enabled = false
+    expect(earth.renderPasses.has('tint')).toBe(false)
+  })
+
+  it('takes a name and an order from its options, so two of one effect can run together', () => {
+    const earth = new Earth()
+    earth.addPlugin(new Tint())
+    earth.addPlugin(new Tint({ name: 'second-tint', order: -1 }))
+    expect(earth.renderPasses.get('second-tint')?.order).toBe(-1)
+  })
+
+  it('builds into the pipeline when the pipeline rebuilds', () => {
+    const earth = new Earth()
+    const tint = new Tint()
+    earth.addPlugin(tint)
+    const pipeline = attachedPipeline(earth)
+    expect(tint.build).toHaveBeenCalledTimes(1)
+    expect(pipeline.inspect()).toContainEqual(expect.objectContaining({ name: 'tint', active: true }))
+    pipeline.dispose()
+  })
+})
+
+describe('ready-made effects', () => {
+  it('register in their stages under their names', () => {
+    const earth = new Earth()
+    earth.addPlugin(new Bloom())
+    earth.addPlugin(new ColorGrading())
+    earth.addPlugin(new Vignette())
+    expect(earth.renderPasses.get('bloom')?.stage).toBe('radiance')
+    expect(earth.renderPasses.get('color-grading')?.stage).toBe('display')
+    expect(earth.renderPasses.get('vignette')?.stage).toBe('display')
+  })
+
+  it('change settings through uniforms, leaving the others', () => {
+    const vignette = new Vignette({ strength: 0.2 })
+    vignette.setSettings({ start: 0.5 })
+    expect(vignette.strength.value).toBe(0.2)
+    expect(vignette.start.value).toBe(0.5)
+    const grading = new ColorGrading()
+    grading.setSettings({ saturation: 1.2 })
+    expect([grading.brightness.value, grading.contrast.value, grading.saturation.value]).toEqual([1, 1, 1.2])
+    const bloom = new Bloom()
+    bloom.setSettings({ threshold: 2 })
+    expect([bloom.strength.value, bloom.radius.value, bloom.threshold.value]).toEqual([0.3, 0.4, 2])
+  })
+
+  it('build pure nodes for grading and the vignette', () => {
+    const earth = new Earth()
+    earth.addPlugin(new ColorGrading({ contrast: 1.1 }))
+    earth.addPlugin(new Vignette())
+    const pipeline = attachedPipeline(earth)
+    const report = pipeline.inspect()
+    expect(report.filter(entry => entry.stage === 'display').map(entry => [entry.name, entry.active, entry.timing])).toEqual([
+      ['color-grading', true, 'fused'],
+      ['vignette', true, 'fused'],
+    ])
+    pipeline.dispose()
+  })
+})

@@ -1,0 +1,44 @@
+import type { RenderPassInputs } from '@earthkit/globe'
+import { screenUV, smoothstep, uniform, vec4 } from 'three/tsl'
+import type { Node, UniformNode } from 'three/webgpu'
+
+import { ScreenEffect, type ScreenEffectOptions } from '../ScreenEffect.js'
+
+export interface VignetteSettings {
+  /** How dark the corners get: 0 leaves them, 1 makes them black. Default: 0.5. */
+  strength?: number
+  /** Where the darkening starts, from the centre (0) to the corners (1). Default: 0.35. */
+  start?: number
+}
+
+export interface VignetteOptions extends ScreenEffectOptions, VignetteSettings {}
+
+/**
+ * Darkens the corners of the picture, in the `display` stage (tone-mapped colour, before FXAA). Its settings are uniforms:
+ * changing them rebuilds nothing.
+ *
+ * @example
+ * earth.addPlugin(new Vignette({ strength: 0.4 }))
+ */
+export class Vignette extends ScreenEffect {
+  readonly strength: UniformNode<'float', number>
+  readonly start: UniformNode<'float', number>
+
+  constructor({ strength = 0.5, start = 0.35, ...options }: VignetteOptions = {}) {
+    super({ name: 'vignette', stage: 'display' }, options)
+    this.strength = uniform(strength)
+    this.start = uniform(start)
+  }
+
+  /** Changes the settings given, leaving the others. */
+  setSettings({ strength, start }: VignetteSettings): void {
+    if (strength !== undefined) this.strength.value = strength
+    if (start !== undefined) this.start.value = start
+  }
+
+  protected build({ color }: RenderPassInputs): Node {
+    const distance = screenUV.sub(0.5).length().mul(Math.SQRT2) // 0 at the centre, 1 in the corners
+    const darkening = smoothstep(this.start, 1, distance).mul(this.strength).oneMinus()
+    return vec4(color.rgb.mul(darkening), color.a) as unknown as Node
+  }
+}
