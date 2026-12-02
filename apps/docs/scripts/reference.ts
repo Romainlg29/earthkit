@@ -54,6 +54,7 @@ const SECTIONS: Section[] = [
     { folder: 'compare', title: 'Compare' },
     { folder: 'terrain-style', title: 'Terrain style' },
     { folder: 'water', title: 'Water', react: 'tsx' },
+    { folder: 'boats', title: 'Boats', react: 'tsx' },
     { folder: 'clouds', title: 'Clouds', react: 'tsx' },
     { folder: 'scatter', title: 'Scatter', react: 'tsx' },
     {

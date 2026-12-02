@@ -29,7 +29,7 @@ export interface WaveProbeSample {
   onWater: boolean
   /** The surface's normal in the point's own east-north-up frame (x east, y north, z up), as a `GeographicAnchor`'s. */
   normal: Vector3
-  /** Whether the sample comes from the waves: false until the first reading after `setPoints` lands. */
+  /** Whether the sample comes from the waves: false until the first reading after `setPoints` with a new number of points lands. */
   ready: boolean
 }
 
@@ -92,23 +92,31 @@ export class WaveProbe {
     })().compute(capacity)
   }
 
-  /** The points to sample, at most `capacity`. Their samples start flat (`ready` false) until the next reading lands. */
+  /**
+   * The points to sample, at most `capacity`. A new number of points starts their samples flat (`ready` false) until the
+   * next reading lands. The same number moves them (a moving boat, every frame): each sample keeps its last reading until
+   * one taken at the new place lands, a frame or two later.
+   */
   setPoints(points: ReadonlyArray<WaveProbePoint>): void {
     if (this.disposed) throw new Error('WaveProbe: it was disposed; create another with `water.createProbe()`.')
     if (points.length > this.capacity) throw new Error(`WaveProbe: ${points.length} points given, but it holds ${this.capacity}; create it with a larger \`capacity\`.`)
-    this.points.length = 0
-    this.samples.length = 0
-    this.frames.length = 0
-    this.earthCentered.length = 0
     for (const { longitudeDegrees, latitudeDegrees } of points) {
       if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees)) throw new Error(`WaveProbe: points need finite longitudeDegrees and latitudeDegrees, got ${longitudeDegrees}, ${latitudeDegrees}.`)
+    }
+    const moved = points.length === this.points.length
+    this.points.length = 0
+    this.frames.length = 0
+    this.earthCentered.length = 0
+    if (!moved) this.samples.length = 0
+    for (const { longitudeDegrees, latitudeDegrees } of points) {
       this.points.push({ longitudeDegrees, latitudeDegrees })
       const position = earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, new Vector3())
       this.earthCentered.push(position)
       this.frames.push(eastNorthAt(position))
-      this.samples.push({ heightMeters: this.surface.seaLevelMeters, waveHeightMeters: 0, onWater: true, normal: new Vector3(0, 0, 1), ready: false })
+      if (!moved) this.samples.push({ heightMeters: this.surface.seaLevelMeters, waveHeightMeters: 0, onWater: true, normal: new Vector3(0, 0, 1), ready: false })
     }
-    this.pointsVersion++
+    // A reading in flight for as many points still lands (on the samples it was taken for); a different count drops it.
+    if (!moved) this.pointsVersion++
   }
 
   /** Dispatches a reading and starts reading it back, unless one is still in flight. `Water` calls it every frame. */

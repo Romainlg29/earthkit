@@ -154,6 +154,12 @@ const expectations = {
     ['both probes read the sea', r.hull?.ready === true && r.far?.ready === true],
     ['the water sinks under the hull (over 10 cm below the far probe)', r.hull?.waveHeightMeters < r.far?.waveHeightMeters - 0.1],
   ],
+  'boats, wake': r => [
+    ['the motorboat moves on its own along its course and turns (over 40 m, heading changed)', r.movedMeters > 40 && r.motorboat?.headingDegrees !== r.startHeadingDegrees],
+    ['both boats float, keels their draft below the water beside them (within 1 m)', Math.abs(r.motorboat?.heightMeters - (r.sea?.motorboat.sides - 0.5)) < 1 && Math.abs(r.trawler?.heightMeters - (r.sea?.trawler.sides - 2.2)) < 1],
+    ['the sea holds them level enough (pitch and roll under 0.3 rad)', [r.motorboat, r.trawler].every(boat => Math.abs(boat?.pitchRadians) < 0.3 && Math.abs(boat?.rollRadians) < 0.3)],
+    ['their wakes run and the water sinks under the slow, deep trawler (over 0.5 m below the water beside it: the fixture\'s probes read 0.25 m steps)', r.awake === 1 && r.sea?.trawler.under < r.sea?.trawler.sides - 0.5],
+  ],
   ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`precipitation, ${name}`, r => [
     ['a dry weather registers no pass', r.dryPasses?.length === 0 && r.dryAgainPasses?.length === 0],
     ['rain adds one fused radiance pass after the clouds, and the drops on the lens last', r.rainPasses?.join() === 'precipitation:radiance:-50:fused,lens-droplets:radiance:50:unavailable'],
