@@ -47,6 +47,7 @@ const SECTIONS: Section[] = [
   { packageFolder: 'compare', section: 'compare', packageName: '@earthkit/compare', order: ['compare-maps'] },
   { packageFolder: 'terrain-style', section: 'terrain-style', packageName: '@earthkit/terrain-style', order: ['style-terrain'] },
   { packageFolder: 'water', section: 'water', packageName: '@earthkit/water', order: ['water'] },
+  { packageFolder: 'boats', section: 'boats', packageName: '@earthkit/boats', order: ['boats'] },
   { packageFolder: 'clouds', section: 'clouds', packageName: '@earthkit/clouds', order: ['clouds'] },
   { packageFolder: 'scatter', section: 'scatter', packageName: '@earthkit/scatter', order: ['scatter'] },
   { packageFolder: 'weather', section: 'weather', packageName: '@earthkit/weather', order: ['weather'] },

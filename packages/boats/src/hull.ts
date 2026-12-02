@@ -1,0 +1,137 @@
+import { numberInteractionArithmetic, pressureWeight, WAVE_INTERACTION_GRAVITY, WAVE_INTERACTION_WATER_DENSITY } from '@earthkit/water'
+
+/** A hull's size: what it presses on the water and how it floats. */
+export interface HullShape {
+  /** Waterline length, stern to bow, metres. */
+  lengthMeters: number
+  /** Beam, port to starboard, metres. */
+  beamMeters: number
+  /** How deep it sits at rest, metres. */
+  draftMeters: number
+  /**
+   * The share of the box `length × beam × draft` its hull fills below the waterline: about 0.4 for a planing motorboat,
+   * 0.5 for a yacht or a trawler, 0.8 for a tanker. Sets how much water it displaces, so how tall its wake is. Default:
+   * `BOAT_BLOCK_COEFFICIENT`.
+   */
+  blockCoefficient?: number
+}
+
+/** A patch of the water a boat presses or whitens, in the boat's frame. */
+export interface HullPatch {
+  /** Where its centre lies ahead of the hull's centre, metres (negative: astern). */
+  forwardMeters: number
+  lengthMeters: number
+  widthMeters: number
+  /** At its centre, pascals. */
+  pressurePascals: number
+  /** At its centre, per second. */
+  foamPerSecond: number
+}
+
+/** A hull's block coefficient unless told otherwise: a yacht's or a trawler's. */
+export const BOAT_BLOCK_COEFFICIENT = 0.5
+/**
+ * The Froude number (speed over √(g × length)) where a hull starts to plane and where it planes in full: its wetted
+ * length shrinks aft to `BOAT_PLANING_WETTED_SHARE` of the waterline between the two, the weight it carries unchanged.
+ */
+export const BOAT_PLANING_FROUDE_NUMBERS = [0.5, 1.2] as const
+/** The share of its waterline a hull planing in full keeps in the water. */
+export const BOAT_PLANING_WETTED_SHARE = 0.45
+/**
+ * The Froude numbers over which a hull's bow wave starts to break and breaks in full (Baba's breaking bow waves begin
+ * around 0.25 for full hulls): foam on either bow, and spray.
+ */
+export const BOAT_BOW_BREAKING_FROUDE_NUMBERS = [0.25, 0.45] as const
+/** How white the turbulent wake behind the stern is where the boat just passed, 0 to 1 (before it fades). */
+export const BOAT_STERN_FOAM = 0.7
+/** How white the breaking bow wave leaves the water along the bows, 0 to 1, at full breaking. */
+export const BOAT_BOW_FOAM = 0.35
+/** Speeds over which the propeller wash and the stern's turbulence start to whiten the water, m/s. */
+export const BOAT_STERN_FOAM_SPEEDS = [0.5, 2.5] as const
+
+/** How long a hull of a length takes to follow the sea unless told otherwise, seconds: 0.35 s at 11 m, as √(length / 11). */
+export function boatResponseSeconds(lengthMeters: number): number {
+  return 0.35 * Math.sqrt(lengthMeters / 11)
+}
+
+/** Speed over √(g × length): the hull's speed in units of its own wave's, which sets the wake's shape. */
+export function froudeNumber(speedMetersPerSecond: number, lengthMeters: number): number {
+  return Math.abs(speedMetersPerSecond) / Math.sqrt(WAVE_INTERACTION_GRAVITY * lengthMeters)
+}
+
+/** How far a hull planes at a Froude number, 0 (displacement) to 1 (planing in full). */
+export function planingShare(froude: number): number {
+  return smoothstep(BOAT_PLANING_FROUDE_NUMBERS[0], BOAT_PLANING_FROUDE_NUMBERS[1], froude)
+}
+
+/**
+ * What the hull presses: an ellipse over its waterline whose pressure (peak at the centre, (1 - r²)² across, as the water
+ * package presses it) carries the weight of the water it displaces, ρ g × block coefficient × length × beam × draft.
+ * Planing, it rides on its aft part: the patch shortens aft and presses harder, the weight the same.
+ */
+export function hullPressurePatch(shape: HullShape, speedMetersPerSecond: number): HullPatch {
+  const { lengthMeters, beamMeters, draftMeters, blockCoefficient = BOAT_BLOCK_COEFFICIENT } = shape
+  const planing = planingShare(froudeNumber(speedMetersPerSecond, lengthMeters))
+  const wetted = 1 - (1 - BOAT_PLANING_WETTED_SHARE) * planing
+  const patchLength = lengthMeters * wetted
+  // ∫ (1 - r²)² over an ellipse of axes a and b is π a b / 3: the peak that carries the displaced weight.
+  const weight = WAVE_INTERACTION_WATER_DENSITY * WAVE_INTERACTION_GRAVITY * blockCoefficient * lengthMeters * beamMeters * draftMeters
+  const pressurePascals = (weight * 3) / ((Math.PI * patchLength * beamMeters) / 4)
+  return { forwardMeters: (patchLength - lengthMeters) / 2, lengthMeters: patchLength, widthMeters: beamMeters, pressurePascals, foamPerSecond: 0 }
+}
+
+/**
+ * The turbulent wake and propeller wash behind the stern: a patch a beam long right astern that whitens the water the
+ * boat leaves to `BOAT_STERN_FOAM` (as it passes, its foam per second times the time it takes to pass a point).
+ */
+export function sternFoamPatch(shape: HullShape, speedMetersPerSecond: number): HullPatch {
+  const { lengthMeters, beamMeters } = shape
+  const speed = Math.abs(speedMetersPerSecond)
+  const patchLength = beamMeters
+  const foam = BOAT_STERN_FOAM * smoothstep(BOAT_STERN_FOAM_SPEEDS[0], BOAT_STERN_FOAM_SPEEDS[1], speed)
+  return { forwardMeters: -(lengthMeters + patchLength) / 2, lengthMeters: patchLength, widthMeters: beamMeters * 0.8, pressurePascals: 0, foamPerSecond: (foam * speed) / patchLength }
+}
+
+/** The breaking bow wave: a patch along the bows, a little wider than the beam, whiter as the hull speeds up. */
+export function bowFoamPatch(shape: HullShape, speedMetersPerSecond: number): HullPatch {
+  const { lengthMeters, beamMeters } = shape
+  const speed = Math.abs(speedMetersPerSecond)
+  const breaking = smoothstep(BOAT_BOW_BREAKING_FROUDE_NUMBERS[0], BOAT_BOW_BREAKING_FROUDE_NUMBERS[1], froudeNumber(speed, lengthMeters))
+  const patchLength = lengthMeters * 0.3
+  return { forwardMeters: lengthMeters * 0.3, lengthMeters: patchLength, widthMeters: beamMeters * 1.4, pressurePascals: 0, foamPerSecond: (BOAT_BOW_FOAM * breaking * speed) / patchLength }
+}
+
+/**
+ * How far a patch presses the water down at a point `forwardMeters` ahead and `starboardMeters` to starboard of the
+ * hull's centre where it stands still, as a share of its peak: its weight there.
+ */
+export function patchWeightAt(patch: HullPatch, forwardMeters: number, starboardMeters: number): number {
+  return pressureWeight(forwardMeters - patch.forwardMeters, starboardMeters, patch.lengthMeters / 2, patch.widthMeters / 2, numberInteractionArithmetic)
+}
+
+const EQUATORIAL_RADIUS_METERS = 6378137
+const ECCENTRICITY_SQUARED = 0.00669437999014
+
+/**
+ * A point `forwardMeters` along a heading (degrees clockwise from north) and `starboardMeters` to its right of a
+ * geographic point, with the WGS84 ellipsoid's radii of curvature there: exact enough within a few kilometres.
+ */
+export function offsetGeographic(longitudeDegrees: number, latitudeDegrees: number, headingDegrees: number, forwardMeters: number, starboardMeters = 0): { longitudeDegrees: number; latitudeDegrees: number } {
+  const heading = (headingDegrees * Math.PI) / 180
+  const latitude = (latitudeDegrees * Math.PI) / 180
+  const sine = Math.sin(latitude)
+  const denominator = 1 - ECCENTRICITY_SQUARED * sine * sine
+  const meridianRadius = (EQUATORIAL_RADIUS_METERS * (1 - ECCENTRICITY_SQUARED)) / denominator ** 1.5
+  const parallelRadius = (EQUATORIAL_RADIUS_METERS / Math.sqrt(denominator)) * Math.cos(latitude)
+  const east = forwardMeters * Math.sin(heading) + starboardMeters * Math.cos(heading)
+  const north = forwardMeters * Math.cos(heading) - starboardMeters * Math.sin(heading)
+  return {
+    longitudeDegrees: longitudeDegrees + ((east / Math.max(parallelRadius, 1e-6)) * 180) / Math.PI,
+    latitudeDegrees: latitudeDegrees + ((north / meridianRadius) * 180) / Math.PI,
+  }
+}
+
+function smoothstep(edge0: number, edge1: number, value: number): number {
+  const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
+  return t * t * (3 - 2 * t)
+}

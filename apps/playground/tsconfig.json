@@ -24,6 +24,8 @@
       "@earthkit/scatter/react": ["../../packages/scatter/src/react/index.tsx"],
       "@earthkit/water": ["../../packages/water/src/index.ts"],
       "@earthkit/water/react": ["../../packages/water/src/react/index.tsx"],
+      "@earthkit/boats": ["../../packages/boats/src/index.ts"],
+      "@earthkit/boats/react": ["../../packages/boats/src/react/index.tsx"],
       "@earthkit/weather": ["../../packages/weather/src/index.ts"],
       "@earthkit/weather/react": ["../../packages/weather/src/react/index.ts"],
       "@earthkit/weather/effects": ["../../packages/weather/src/effects/index.ts"],

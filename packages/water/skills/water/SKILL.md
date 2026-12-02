@@ -432,7 +432,7 @@ them. A buoyancy under its own pressure feels that dip too: add `pressure.static
   wakes from about 3 m/s), 128 at low; on the mesh only (WebGPU, below 1.5 km, not minimal). A pressure presses in over
   1.5 s, makes no waves off the square, and none run 45 s after the last one left it (no cost then, nor before the first).
 - Four FFT dispatches a step and one texture read a vertex and a pixel (`gpuTimes.interactionMilliseconds`); up to 32
-  pressures. Linear waves: no bow wave curls over. `stepInteractionGrid` is the same step on the CPU.
+  pressures (one at 0 Pa and no foam takes no slot and wakes nothing). Linear waves: no bow wave curls over. `stepInteractionGrid` is the same step on the CPU.
 
 ### Change the weather at runtime
 

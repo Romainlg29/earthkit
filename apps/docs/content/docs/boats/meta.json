@@ -1,0 +1,13 @@
+{
+  "title": "Boats",
+  "description": "@earthkit/boats: boats that float and make wakes",
+  "icon": "Sailboat",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

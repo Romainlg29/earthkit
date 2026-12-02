@@ -55,6 +55,7 @@ All packages are versioned together: the same version of each works with the oth
 | [`@earthkit/compare`](packages/compare) | [![npm](https://img.shields.io/npm/v/@earthkit/compare/alpha?label=)](https://www.npmjs.com/package/@earthkit/compare) | Headless swipe comparison of two imagery layers or map styles |
 | [`@earthkit/terrain-style`](packages/terrain-style) | [![npm](https://img.shields.io/npm/v/@earthkit/terrain-style/alpha?label=)](https://www.npmjs.com/package/@earthkit/terrain-style) | Stylised terrain: colour by elevation, slope and aspect with MapLibre-style expressions or presets |
 | [`@earthkit/water`](packages/water) | [![npm](https://img.shields.io/npm/v/@earthkit/water/alpha?label=)](https://www.npmjs.com/package/@earthkit/water) | A physically based sea: optics, FFT waves, foam, surf and shallows |
+| [`@earthkit/boats`](packages/boats) | [![npm](https://img.shields.io/npm/v/@earthkit/boats/alpha?label=)](https://www.npmjs.com/package/@earthkit/boats) | Boats on the sea: hulls that float on the waves and make real wakes and foam trails |
 | [`@earthkit/clouds`](packages/clouds) | [![npm](https://img.shields.io/npm/v/@earthkit/clouds/alpha?label=)](https://www.npmjs.com/package/@earthkit/clouds) | A global cloud layer lit and hazed by the atmosphere, procedural or from your coverage data |
 | [`@earthkit/scatter`](packages/scatter) | [![npm](https://img.shields.io/npm/v/@earthkit/scatter/alpha?label=)](https://www.npmjs.com/package/@earthkit/scatter) | Ground scattering: forests, rocks or any instanced object placed on the terrain |
 | [`@earthkit/weather`](packages/weather) | [![npm](https://img.shields.io/npm/v/@earthkit/weather/alpha?label=)](https://www.npmjs.com/package/@earthkit/weather) | One weather setting (clear to storm, rain, snow, fog) driving the clouds, the sea, the haze, the fog and the rain or snow together |
@@ -241,6 +242,12 @@ The water package, `@earthkit/water`, ships its own skill:
 | Skill | Use when |
 | --- | --- |
 | `water` | a sea that looks real or like a map: colour from the water's optics, gloss and whitecaps from the wind, shallow water, presets |
+
+The boats package, `@earthkit/boats`, ships its own skill:
+
+| Skill | Use when |
+| --- | --- |
+| `boats` | boats or ships on the sea: hulls that float, move on their own or follow a track, and make a Kelvin wake, a foam trail and a breaking bow wave |
 
 The clouds package, `@earthkit/clouds`, ships its own skill:
 

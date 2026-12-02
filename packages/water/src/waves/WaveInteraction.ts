@@ -298,7 +298,8 @@ export class WaveInteraction {
     let anyOver = false
     for (const pressure of this.pressures) {
       if (count >= WAVE_INTERACTION_PRESSURE_CAPACITY) break
-      if (!pressure.placed || surface.planePosition(pressure.earthCentered, scratchPlane) === null) continue
+      // One that neither presses nor whitens (a slow hull's bow) takes no slot and keeps nothing awake.
+      if (!pressure.placed || (pressure.options.pressurePascals === 0 && pressure.options.foamPerSecond === 0) || surface.planePosition(pressure.earthCentered, scratchPlane) === null) continue
       const x = scratchPlane.x - origin.x
       const y = scratchPlane.y - origin.y
       const reach = Math.max(pressure.options.lengthMeters, pressure.options.widthMeters)

@@ -17,6 +17,7 @@ const PLUGINS = [
   { name: 'compare', react: 'ts' },
   { name: 'terrain-style', react: 'ts' },
   { name: 'water', react: 'tsx' },
+  { name: 'boats', react: 'tsx' },
   { name: 'scatter', react: 'tsx' },
   { name: 'weather', react: 'ts' },
   { name: 'postprocessing', react: 'tsx' },

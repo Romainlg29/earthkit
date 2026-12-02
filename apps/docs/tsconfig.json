@@ -33,6 +33,8 @@
       "@earthkit/terrain-style/react": ["../../packages/terrain-style/src/react/index.ts"],
       "@earthkit/water": ["../../packages/water/src/index.ts"],
       "@earthkit/water/react": ["../../packages/water/src/react/index.tsx"],
+      "@earthkit/boats": ["../../packages/boats/src/index.ts"],
+      "@earthkit/boats/react": ["../../packages/boats/src/react/index.tsx"],
       "@earthkit/scatter": ["../../packages/scatter/src/index.ts"],
       "@earthkit/scatter/react": ["../../packages/scatter/src/react/index.tsx"],
       "@earthkit/weather": ["../../packages/weather/src/index.ts"],

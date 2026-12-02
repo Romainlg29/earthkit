@@ -912,14 +912,18 @@ function isWebGPUBackend(renderer: WebGPURenderer): boolean {
 }
 
 /** The local east and north directions at a point given in ECEF metres, from the ellipsoid's normal there. */
-export function eastNorthAt(point: Vector3): { east: Vector3; north: Vector3; up: Vector3 } {
-  const up = new Vector3(point.x / EQUATORIAL_RADIUS_METERS ** 2, point.y / EQUATORIAL_RADIUS_METERS ** 2, point.z / POLAR_RADIUS_METERS ** 2).normalize()
-  const east = new Vector3(-point.y, point.x, 0)
+export function eastNorthAt(
+  point: Vector3,
+  target: { east: Vector3; north: Vector3; up: Vector3 } = { east: new Vector3(), north: new Vector3(), up: new Vector3() },
+): { east: Vector3; north: Vector3; up: Vector3 } {
+  const { east, north, up } = target
+  up.set(point.x / EQUATORIAL_RADIUS_METERS ** 2, point.y / EQUATORIAL_RADIUS_METERS ** 2, point.z / POLAR_RADIUS_METERS ** 2).normalize()
+  east.set(-point.y, point.x, 0)
   // At a pole every direction is south: pick one.
   if (east.lengthSq() < 1e-6) east.set(0, 1, 0)
   east.normalize()
-  const north = new Vector3().crossVectors(up, east).normalize()
-  return { east, north, up }
+  north.crossVectors(up, east).normalize()
+  return target
 }
 
 const scratchCamera = new Vector3()

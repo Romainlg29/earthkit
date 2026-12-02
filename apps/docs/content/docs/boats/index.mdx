@@ -1,0 +1,26 @@
+---
+title: Overview
+description: 'Boats that float on the sea and make their own wakes.'
+---
+
+Boats on an `@earthkit/water` sea: a `Boat` plugin floats a hull on the waves, moves it on its own at a speed and rate of turn, and presses the water with the weight it displaces, so its wake is solved by the sea's interactive waves rather than drawn. The Kelvin pattern comes out of deep water's dispersion (19.5° arms behind a slow hull, narrower once it planes), with a foam trail astern and a breaking bow wave at speed. It ships no model: the app's goes in `boat.hull`.
+
+## Installation
+
+```sh
+pnpm add @earthkit/boats @earthkit/water
+```
+
+It needs `@earthkit/globe`, `@earthkit/water` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/boats` | The core, for vanilla three.js and React alike. |
+| `@earthkit/boats/react` | The `<Boat>` component. |
+
+## Next
+
+- [Boats](./guides/boats.md): the setup and the patterns, from the skill an agent reads.
+- [Reference](./reference/core.md): every export.

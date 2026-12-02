@@ -28,6 +28,9 @@ instead.
 - `packages/water`: `@earthkit/water`, a physically based sea as a plugin on the public API (a terrain shading over
   `terrainWaterMask`): colour from the water's optics (`src/optics.ts`), gloss and whitecaps from the wind, presets. Ships
   its skill in `packages/water/skills/`.
+- `packages/boats`: `@earthkit/boats`, boats on an `@earthkit/water` sea as plugins on the public API: a hull that floats
+  (`WaveBuoyancy`), moves on its own, and presses the water with its displaced weight (`WavePressure`), so its wake comes
+  from the water's interactive waves (`src/hull.ts` for the hull model). Ships no model. Ships its skill in `packages/boats/skills/`.
 - `packages/clouds`: `@earthkit/clouds`, a global cloud layer as a plugin on the public API (a `radiance` render pass that
   meets a shell over the ellipsoid per pixel): procedural coverage from fractal noise by default, lit and hazed by the
   atmosphere. Ships its skill in `packages/clouds/skills/`.

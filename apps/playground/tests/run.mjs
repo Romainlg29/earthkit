@@ -2532,6 +2532,52 @@ async function wake() {
 }
 
 /**
+ * The boats example (`?example=boats`, @earthkit/boats) on the fixture's sea at quality low: both boats float (keels at
+ * the sea less their draft), the motorboat moves on its own along its course, its wake runs, and the sea dips under it.
+ */
+async function boatsWake() {
+  const { page, errors } = await open('/?fixtures&example=boats&details=0&quality=low&date=2026-06-21T13:00:00Z', { width: 320, height: 240 })
+  await page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    const t = inspection?.terrain
+    const boats = window.boats
+    return boats?.motorboat?.state.floating && boats.trawler?.state.floating && t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
+  }, null, { timeout: 300_000, polling: 500 })
+  const measured = await page.evaluate(async () => {
+    const { motorboat, trawler } = window.boats
+    const water = window.boatsWater
+    const start = { ...motorboat.state }
+    const metersPerDegree = 111_132
+    const moved = () => Math.hypot((motorboat.state.latitudeDegrees - start.latitudeDegrees) * metersPerDegree, (motorboat.state.longitudeDegrees - start.longitudeDegrees) * metersPerDegree * Math.cos((start.latitudeDegrees * Math.PI) / 180))
+    // At 9 m/s, 40 m is over 4 s of the boat's own time.
+    for (let frame = 0; frame < 3000 && moved() < 40; frame++) await new Promise(resolve => requestAnimationFrame(resolve))
+    // Under each boat and 40 m to either side of it, ahead of its wake's arms: the water's level drifts over the fixture
+    // (about 1 m per 100 m), so the sides' mean stands for the level the boat would sit in without its own weight.
+    const probe = water.createProbe({ capacity: 6 })
+    const around = ({ longitudeDegrees, latitudeDegrees, headingDegrees }) => {
+      const heading = (headingDegrees * Math.PI) / 180
+      const abeam = side => ({
+        longitudeDegrees: longitudeDegrees + (side * 40 * Math.cos(heading)) / (metersPerDegree * Math.cos((latitudeDegrees * Math.PI) / 180)),
+        latitudeDegrees: latitudeDegrees - (side * 40 * Math.sin(heading)) / metersPerDegree,
+      })
+      return [{ longitudeDegrees, latitudeDegrees }, abeam(1), abeam(-1)]
+    }
+    probe.setPoints([...around(motorboat.state), ...around(trawler.state)])
+    for (let frame = 0; frame < 600 && !probe.samples.every(sample => sample.ready); frame++) await new Promise(resolve => requestAnimationFrame(resolve))
+    const heights = probe.samples.map(sample => (sample.ready ? sample.heightMeters : null))
+    const level = (index) => ({ under: heights[index], sides: (heights[index + 1] + heights[index + 2]) / 2 })
+    const sea = { motorboat: level(0), trawler: level(3) }
+    probe.dispose()
+    const pick = ({ heightMeters, pitchRadians, rollRadians, headingDegrees, froudeNumber, floating }) => ({ heightMeters, pitchRadians, rollRadians, headingDegrees, froudeNumber, floating })
+    return { movedMeters: moved(), startHeadingDegrees: start.headingDegrees, motorboat: pick(motorboat.state), trawler: pick(trawler.state), awake: water.waveInteraction.weight.value, sea }
+  })
+  const png = await page.screenshot()
+  writeFileSync(new URL('boats-wake.png', OUT), png)
+  await page.close()
+  results.push({ check: 'boats, wake', ...measured, errors })
+}
+
+/**
  * The scatter plugin (`?example=scatter`, @earthkit/scatter) with no input: conifer and broadleaf woods placed in the
  * worker on the fixture hills, drawn on the ground (pixels change where they stand), thinned from farther away, the
  * same objects after a remount (seeded), and hidden on the flat map.
@@ -3598,6 +3644,7 @@ const CHECKS = [
   ['water/sky-reflection-webgl2', () => skyReflection('webgl2', '&webgl')],
   ['water/interaction', () => interactionExactness()],
   ['water/wake', () => wake()],
+  ['boats/wake', () => boatsWake()],
   ['clouds/webgpu', () => cloudLayer('webgpu', '')],
   // WebGL2 without the atmosphere, whose lookup textures can take over ten minutes on a CPU rasteriser: the unlit path.
   ['clouds/webgl2', () => cloudLayer('webgl2', '&webgl&atmosphere=0')],
