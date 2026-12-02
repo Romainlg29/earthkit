@@ -2495,7 +2495,8 @@ async function interactionExactness() {
  * wake on the wave mesh (screenshot).
  */
 async function wake() {
-  const { page, errors } = await open('/?fixtures&test=water&shade=water&preset=breeze&wind=0.5&quality=high&camera=-60,-7.5,0,160,0,-35&date=2026-06-21T13:00:00Z')
+  // A small viewport and quality low: the software rasteriser draws the mesh at a few frames a second.
+  const { page, errors } = await open('/?fixtures&test=water&shade=water&preset=breeze&wind=0.5&quality=low&camera=-60,-7.5,0,160,0,-35&date=2026-06-21T13:00:00Z', { width: 320, height: 240 })
   await page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
     const t = inspection?.terrain
@@ -2507,9 +2508,9 @@ async function wake() {
     const pressure = water.createWavePressure({ lengthMeters: 12, widthMeters: 4, pressurePascals: 5000, foamPerSecond: 2 })
     let simulated = 0
     let last = performance.now()
-    const at = seconds => -60 + (-70 + 6 * seconds) / metersPerDegreeLongitude
-    // Driven in the waves' own time (a slow frame steps at most 50 ms), for 18 s of it.
-    while (simulated < 18) {
+    const at = seconds => -60 + (-20 + 6 * seconds) / metersPerDegreeLongitude
+    // Driven in the waves' own time (a slow frame steps at most 50 ms), for 6 s of it.
+    while (simulated < 6) {
       const now = performance.now()
       simulated += Math.min((now - last) / 1000, 0.05)
       last = now
@@ -2521,7 +2522,7 @@ async function wake() {
     probe.setPoints([{ longitudeDegrees: boat, latitudeDegrees: -7.5 }, { longitudeDegrees: boat - 0.002, latitudeDegrees: -7.5 + 0.0012 }])
     for (let frame = 0; frame < 600 && !probe.samples.every(sample => sample.ready); frame++) await new Promise(resolve => requestAnimationFrame(resolve))
     const [hull, far] = probe.samples.map(sample => ({ waveHeightMeters: sample.waveHeightMeters, ready: sample.ready }))
-    return { simulatedSeconds: simulated, awake: water.waveInteraction.weight.value, meshVisible: water.waveMesh.mesh.visible, hull, far }
+    return { simulatedSeconds: simulated, staticDepthMeters: pressure.staticDepthMeters, awake: water.waveInteraction.weight.value, meshVisible: water.waveMesh.mesh.visible, hull, far }
   }, metersPerDegreeLongitude)
   const png = await page.screenshot()
   writeFileSync(new URL('water-wake.png', OUT), png)

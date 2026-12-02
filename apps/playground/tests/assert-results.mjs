@@ -145,7 +145,8 @@ const expectations = {
   ]])),
   'water interaction, exactness': r => [
     ['the GPU ran every step of the eWave solver (no error)', r.steps > 0 && r.error === undefined],
-    ['its heights match the CPU reference within 1 % of the tallest wave', r.relativeDifference < 0.01],
+    ['the square scrolled 16 texels west halfway, as the camera moved', r.scrolledTexels === -16],
+    ['its heights match the CPU reference within 1 % of the tallest wave, the scroll, heading, ramp and widened patch included', r.relativeDifference < 0.01],
     ['the pressure made waves at all (over 5 cm)', r.maximumHeightMeters > 0.05],
   ],
   'water interaction, wake': r => [

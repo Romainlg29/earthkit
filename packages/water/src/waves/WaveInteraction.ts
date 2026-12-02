@@ -9,6 +9,7 @@ import {
   spongeKept,
   WAVE_INTERACTION_BREAKING_SLOPES,
   WAVE_INTERACTION_FOAM_LIFETIME_SECONDS,
+  WAVE_INTERACTION_GRAVITY,
   WAVE_INTERACTION_LENGTH_METERS,
   WAVE_INTERACTION_MAXIMUM_STEP_SECONDS,
   WAVE_INTERACTION_RAMP_SECONDS,
@@ -67,6 +68,14 @@ export class WavePressure {
     this.onDispose = onDispose
   }
 
+  /**
+   * How far it presses the water down where it stands still, metres: p / (ρ g) at its centre, as pressed in so far. A hull
+   * floated by buoyancy sits in this dip already (its draft), so add it back to what the buoyancy reads under it.
+   */
+  get staticDepthMeters(): number {
+    return (this.placed ? pressureRamp(this.ageSeconds) : 0) * this.options.pressurePascals / (WAVE_INTERACTION_WATER_DENSITY * WAVE_INTERACTION_GRAVITY)
+  }
+
   /** Moves it: call it every frame for a moving hull. */
   setPose(pose: WavePressurePose): void {
     if (this.disposed) throw new Error('WavePressure: it was disposed; create another with `water.createWavePressure()`.')
@@ -110,12 +119,14 @@ export class WavePressure {
  * (`foamPerSecond`); the foam fades over `WAVE_INTERACTION_FOAM_LIFETIME_SECONDS`.
  */
 export class WaveInteraction {
-  /** 1 while the waves are drawn, 0 asleep: the shaders read nothing then. */
+  /** 1 while the waves run, 0 asleep: what the shaders read is multiplied by it. */
   readonly weight = uniform(0)
   /** Where the square's south-west corner lies on the wave plane, metres east and north of its anchor. */
   readonly origin = uniform(new Vector2())
   /** The square's side, metres. */
   readonly lengthMeters = WAVE_INTERACTION_LENGTH_METERS
+  /** A texel's side, metres. */
+  protected readonly texelMeters = uniform(WAVE_INTERACTION_LENGTH_METERS / WAVE_INTERACTION_GRID_SIZE)
   protected gridSizeValue: number
   protected readonly surface: WaveSurface
   protected readonly pressures: WavePressure[] = []
@@ -146,6 +157,7 @@ export class WaveInteraction {
     checkGridSize(gridSize)
     this.surface = surface
     this.gridSizeValue = gridSize
+    this.texelMeters.value = this.lengthMeters / gridSize
     this.emptyTexture = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat)
     this.emptyTexture.needsUpdate = true
     this.sampler = texture(this.emptyTexture)
@@ -161,6 +173,7 @@ export class WaveInteraction {
     checkGridSize(gridSize)
     if (gridSize === this.gridSizeValue) return
     this.gridSizeValue = gridSize
+    this.texelMeters.value = this.lengthMeters / gridSize
     this.releaseResources()
   }
 
@@ -180,8 +193,8 @@ export class WaveInteraction {
   }
 
   /**
-   * Steps the waves, on the GPU, while `visible` (the wave mesh is drawn) and a pressure was over the square lately; lays
-   * the square near the camera. `centre` is where the mesh centres on the plane: the square leans towards it.
+   * Steps the waves, on the GPU, while `visible` (the wave mesh may draw: the camera close enough, whether or not its
+   * blocks are in view this frame) and a pressure was over the square lately; lays the square near the camera. `centre` is where the mesh centres on the plane: the square leans towards it.
    */
   update(deltaSeconds: number, renderer: WebGPURenderer | undefined, visible: boolean, centre: Vector2): void {
     const surface = this.surface
@@ -200,6 +213,8 @@ export class WaveInteraction {
     if (leanLength > this.lengthMeters / 4) lean.multiplyScalar(this.lengthMeters / 4 / leanLength)
     const wanted = scratchWanted.copy(camera).add(lean).subScalar(this.lengthMeters / 2)
     const origin = this.origin.value
+    // The plane laid again: the corner stays where it was on Earth, the grid takes the new plane's axes (turned by the
+    // angle between the two frames, a fraction of a texel across the square for the plane's 20 km).
     if (this.awake && this.laidAnchorVersion !== surface.anchorVersion) surface.planePosition(this.originEarthCentered, origin)
     this.laidAnchorVersion = surface.anchorVersion
     const shift = this.shift.set(0, 0)
@@ -216,7 +231,7 @@ export class WaveInteraction {
     this.shiftColumns.value = shift.x
     this.shiftRows.value = shift.y
     const anyOver = this.writePressures(step)
-    this.secondsWithoutPressure = anyOver ? 0 : this.secondsWithoutPressure + step
+    this.secondsWithoutPressure = anyOver ? 0 : this.secondsWithoutPressure + Math.max(deltaSeconds, 0)
     if (!fresh && this.secondsWithoutPressure > WAVE_INTERACTION_SLEEP_SECONDS) {
       this.sleep()
       return
@@ -240,10 +255,13 @@ export class WaveInteraction {
    * The waves at a point of the plane, from the texture: height (metres), slope east and north, foam (0 to 1). 0 outside
    * the square and asleep. One read, at level 0: callable from vertices, fragments and compute.
    */
-  sample(plane: Node<'vec2'>): Node<'vec4'> {
+  sample(plane: Node<'vec2'>, spacingMeters?: Node<'float'>): Node<'vec4'> {
     const uv = plane.sub(this.origin).div(this.lengthMeters)
     const inside = smoothstep(0, 0.01, min(min(uv.x, uv.y), min(float(1).sub(uv.x), float(1).sub(uv.y))))
-    return this.sampler.sample(uv).level(float(0)).mul(inside.mul(this.weight)) as unknown as Node<'vec4'>
+    // Vertices spaced wider than a couple of texels would alias the waves: they fade out there, as the wind's cascades do.
+    const texel = this.texelMeters as unknown as Node<'float'>
+    const resolved = spacingMeters === undefined ? float(1) : float(1).sub(smoothstep(texel.mul(2), texel.mul(4), spacingMeters))
+    return this.sampler.sample(uv).level(float(0)).mul(inside.mul(this.weight).mul(resolved)) as unknown as Node<'vec4'>
   }
 
   /** The compute nodes of one step, as dispatched together: for GPU timings. Empty until first used. */
@@ -254,7 +272,7 @@ export class WaveInteraction {
   dispose(): void {
     this.releaseResources()
     this.emptyTexture.dispose()
-    this.pressures.length = 0
+    for (const pressure of [...this.pressures]) pressure.dispose()
   }
 
   protected sleep(): void {
@@ -289,7 +307,7 @@ export class WaveInteraction {
       // The heading in the plane's frame: clockwise from north there, as in the pressure's own (a turn of a fraction of
       // a degree within the plane's 20 km).
       const heading = ((90 - pressure.pose.headingDegrees) * Math.PI) / 180
-      const ramp = smootherStep(pressure.ageSeconds / WAVE_INTERACTION_RAMP_SECONDS)
+      const ramp = pressureRamp(pressure.ageSeconds)
       // At least about a texel and a half each way, its total force kept: a patch finer than the grid would alias as it moves.
       const texel = this.lengthMeters / this.gridSizeValue
       const halfLength = Math.max(pressure.options.lengthMeters / 2, 1.5 * texel)
@@ -476,9 +494,9 @@ function checkPressureOptions({ lengthMeters, widthMeters, pressurePascals, foam
   if (!(foamPerSecond >= 0) || !Number.isFinite(foamPerSecond)) throw new Error(`WavePressure: foamPerSecond must be finite and at least 0, got ${foamPerSecond}.`)
 }
 
-/** 0 to 1, eased at both ends (Perlin's smootherstep), clamped. */
-function smootherStep(value: number): number {
-  const t = Math.min(Math.max(value, 0), 1)
+/** How much of its pressure a pressure placed `ageSeconds` ago presses, 0 to 1: eased in over `WAVE_INTERACTION_RAMP_SECONDS` (smootherstep). */
+export function pressureRamp(ageSeconds: number): number {
+  const t = Math.min(Math.max(ageSeconds / WAVE_INTERACTION_RAMP_SECONDS, 0), 1)
   return t * t * t * (t * (t * 6 - 15) + 10)
 }
 

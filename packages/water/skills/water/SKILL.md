@@ -426,7 +426,7 @@ headingDegrees })` every frame, `setOptions` to change it, `dispose` to lift it.
 (4 kPa for 0.4 m). Its waves are solved exactly (Tessendorf's eWave, an FFT per step), so the Kelvin pattern comes out by
 itself: 19.5° arms behind a slow boat, narrower at speed, curved in a turn, crossing other wakes. The mesh draws them
 with foam where they break or the pressure leaves it (`foamPerSecond`, fading over 25 s), and probes and buoyancy feel
-them. `@earthkit/boats` builds boats on it.
+them. A buoyancy under its own pressure feels that dip too: add `pressure.staticDepthMeters` (p / ρ g, ramped) back.
 
 - They run on a square of `WAVE_INTERACTION_LENGTH_METERS` (384 m) following the camera, 256 texels at high (sharp
   wakes from about 3 m/s), 128 at low; on the mesh only (WebGPU, below 1.5 km, not minimal). A pressure presses in over

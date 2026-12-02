@@ -602,7 +602,8 @@ export class Water implements EarthPlugin {
       // The bathymetry's tiles load only while the mesh, which alone reads them, may show (never on WebGL2).
       if (meshWanted && this.waveMesh.cameraNearSurface && this.waveSurface.compute !== null && renderer !== undefined) this.bathymetry?.update(camera, renderer)
       this.waveMesh.update(meshWanted, { renderer, terrain: earth.terrain, earth, bathymetry: this.bathymetry, camera })
-      this.waveInteraction.update(deltaSeconds, renderer, this.waveMesh.mesh.visible, this.waveMesh.centre.value)
+      // While the mesh may draw, even with none of its blocks in view this frame: a look at the sky keeps the wakes.
+      this.waveInteraction.update(deltaSeconds, renderer, this.waveMesh.cameraNearSurface && this.waveSurface.compute !== null, this.waveMesh.centre.value)
       for (const probe of this.probes) probe.update(renderer)
       for (const buoyancy of this.buoyancies) buoyancy.update(deltaSeconds)
       if (renderer !== undefined) this.measureGpuTimes(renderer)

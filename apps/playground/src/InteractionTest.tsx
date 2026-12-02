@@ -1,18 +1,37 @@
 // Interactive waves test (`?test=interaction`): the GPU's eWave step (`WaveInteraction`, @earthkit/water) against its CPU
-// reference (`stepInteractionGrid`), with no globe: a pressure patch runs across a still square for a few seconds on both,
-// then the heights are compared. The result lands on `window.interactionTest`.
-import { createInteractionGrid, stepInteractionGrid, WAVE_INTERACTION_LENGTH_METERS, WAVE_INTERACTION_WATER_DENSITY, WaveInteraction, type InteractionPressure, type WaveSurface } from '@earthkit/water'
+// reference (`stepInteractionGrid`), with no globe: a pressure patch runs across the square for a few seconds on both, the
+// square scrolling once halfway, then the heights are compared. The pressure goes through the class's own upload (its
+// heading, its ramp and its widening to the grid) on a stub wave plane. The result lands on `window.interactionTest`.
+import {
+  createInteractionGrid,
+  pressureRamp,
+  stepInteractionGrid,
+  WAVE_INTERACTION_LENGTH_METERS,
+  WaveInteraction,
+  type InteractionGrid,
+  type WaveSurface,
+} from '@earthkit/water'
 import { useEffect, useState } from 'react'
 import { Vector2, Vector3 } from 'three'
 import { WebGPURenderer, type StorageBufferNode } from 'three/webgpu'
 
 const SIZE = 64
+const TEXEL_METERS = WAVE_INTERACTION_LENGTH_METERS / SIZE
 const STEP_SECONDS = 1 / 30
 const STEPS = 120
 const SPEED_METERS_PER_SECOND = 6
+const HEADING_RADIANS = 0.3
+const LENGTH_METERS = 24
+/** Narrower than three texels: widened to 1.5 texels each way, its force kept. */
+const WIDTH_METERS = 8
+const PRESSURE_PASCALS = 3000
+/** The square scrolls this many texels east at the step `SCROLL_STEP` (west: the pressure stays clear of the sponge). */
+const SCROLL_TEXELS = -16
+const SCROLL_STEP = 60
 
 interface InteractionTestResult {
   steps: number
+  scrolledTexels: number
   maximumHeightMeters: number
   maximumDifferenceMeters: number
   relativeDifference: number
@@ -25,50 +44,72 @@ declare global {
   }
 }
 
-/** The pressure at a step: east across the square's middle, pressing in over the first second. */
-function pressureAt(step: number): InteractionPressure {
+/** The pressure's centre on the plane at a step, metres east and north of the plane's anchor. */
+function pressurePlane(step: number): Vector2 {
   const time = step * STEP_SECONDS
-  return {
-    xMeters: 80 + SPEED_METERS_PER_SECOND * time,
-    yMeters: WAVE_INTERACTION_LENGTH_METERS / 2,
-    headingRadians: 0.3,
-    halfLengthMeters: 12,
-    halfWidthMeters: 6,
-    pressurePascals: 3000 * Math.min(time, 1),
+  return new Vector2(80 + SPEED_METERS_PER_SECOND * time * Math.cos(HEADING_RADIANS), WAVE_INTERACTION_LENGTH_METERS / 2 + SPEED_METERS_PER_SECOND * time * Math.sin(HEADING_RADIANS))
+}
+
+/** A `WaveInteraction` whose state buffer the test reads. */
+class TestInteraction extends WaveInteraction {
+  get stateBuffer(): StorageBufferNode<'vec4'> {
+    return this.resources!.buffers[0] as unknown as StorageBufferNode<'vec4'>
   }
 }
 
-/** A `WaveInteraction` fed one pressure in the square's own metres, its state buffer exposed. */
-class TestInteraction extends WaveInteraction {
-  step = 0
-
-  protected override writePressures(step: number): boolean {
-    const pressure = pressureAt(this.step)
-    this.pressureData.set([pressure.xMeters, pressure.yMeters, Math.cos(pressure.headingRadians), Math.sin(pressure.headingRadians), pressure.halfLengthMeters, pressure.halfWidthMeters, (step * pressure.pressurePascals) / WAVE_INTERACTION_WATER_DENSITY, 0])
-    this.pressureCount.value = 1
-    if (this.resources !== null) this.resources.pressures.value.needsUpdate = true
-    return true
-  }
-
-  get stateBuffer(): StorageBufferNode<'vec4'> {
-    return this.resources!.buffers[0] as unknown as StorageBufferNode<'vec4'>
+/** Scrolls the CPU grid as the GPU's square does: texel c takes what was at c + texels, still water past the old edge. */
+function scrollEast(grid: InteractionGrid, texels: number): void {
+  for (const field of [grid.height, grid.potential]) {
+    const copy = field.slice()
+    for (let row = 0; row < SIZE; row++) {
+      for (let column = 0; column < SIZE; column++) {
+        const source = column + texels
+        field[row * SIZE + column] = source >= 0 && source < SIZE ? copy[row * SIZE + source]! : 0
+      }
+    }
   }
 }
 
 async function run(): Promise<InteractionTestResult> {
   const renderer = new WebGPURenderer()
   await renderer.init()
-  const centre = new Vector2(WAVE_INTERACTION_LENGTH_METERS / 2, WAVE_INTERACTION_LENGTH_METERS / 2)
-  // Only what the square reads of the wave plane: the camera at its middle, a plane that never moves.
-  const surface = { cameraPlane: { value: centre }, anchorVersion: 0, planePosition: () => null, planeOrigin: () => null, planeDirectionToEarth: (direction: Vector3) => direction } as unknown as WaveSurface
+  const camera = new Vector2(WAVE_INTERACTION_LENGTH_METERS / 2, WAVE_INTERACTION_LENGTH_METERS / 2)
+  let pressureOnPlane = pressurePlane(0)
+  // Only what the square reads of the wave plane: the camera, where the pressure lies on it, a plane never laid again.
+  const surface = {
+    cameraPlane: { value: camera },
+    anchorVersion: 0,
+    planePosition: (_: Vector3, target: Vector2) => target.copy(pressureOnPlane),
+    planeOrigin: () => null,
+    planeDirectionToEarth: (direction: Vector3) => direction,
+  } as unknown as WaveSurface
   const interaction = new TestInteraction(surface, SIZE)
-  // A placed pressure, so it wakes; the test feeds its own.
-  interaction.createPressure({ lengthMeters: 1, widthMeters: 1 }).setPose({ longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 0 })
+  const pressure = interaction.createPressure({ lengthMeters: LENGTH_METERS, widthMeters: WIDTH_METERS, pressurePascals: PRESSURE_PASCALS })
+  // Clockwise from north, for HEADING_RADIANS from east.
+  pressure.setPose({ longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 90 - (HEADING_RADIANS * 180) / Math.PI })
   const grid = createInteractionGrid(SIZE)
+  const halfWidth = Math.max(WIDTH_METERS / 2, 1.5 * TEXEL_METERS)
+  const spread = (LENGTH_METERS * WIDTH_METERS) / (4 * (LENGTH_METERS / 2) * halfWidth)
+  let originX = 0
   for (let step = 0; step < STEPS; step++) {
-    interaction.step = step
-    interaction.update(STEP_SECONDS, renderer, true, centre)
-    stepInteractionGrid(grid, STEP_SECONDS, [pressureAt(step)])
+    if (step === SCROLL_STEP) {
+      camera.x += SCROLL_TEXELS * TEXEL_METERS
+      originX += SCROLL_TEXELS * TEXEL_METERS
+      scrollEast(grid, SCROLL_TEXELS)
+    }
+    pressureOnPlane = pressurePlane(step)
+    interaction.update(STEP_SECONDS, renderer, true, camera)
+    stepInteractionGrid(grid, STEP_SECONDS, [
+      {
+        xMeters: pressureOnPlane.x - originX,
+        yMeters: pressureOnPlane.y,
+        headingRadians: HEADING_RADIANS,
+        halfLengthMeters: LENGTH_METERS / 2,
+        halfWidthMeters: halfWidth,
+        // Aged by the step before it presses, as the class does.
+        pressurePascals: PRESSURE_PASCALS * spread * pressureRamp((step + 1) * STEP_SECONDS),
+      },
+    ])
   }
   const state = new Float32Array(await renderer.getArrayBufferAsync(interaction.stateBuffer.value))
   let maximumHeightMeters = 0
@@ -77,16 +118,17 @@ async function run(): Promise<InteractionTestResult> {
     maximumHeightMeters = Math.max(maximumHeightMeters, Math.abs(grid.height[index]!))
     maximumDifferenceMeters = Math.max(maximumDifferenceMeters, Math.abs(grid.height[index]! - state[index * 4]!))
   }
+  const scrolledTexels = Math.round(interaction.origin.value.x / TEXEL_METERS)
   interaction.dispose()
   renderer.dispose()
-  return { steps: STEPS, maximumHeightMeters, maximumDifferenceMeters, relativeDifference: maximumDifferenceMeters / maximumHeightMeters }
+  return { steps: STEPS, scrolledTexels, maximumHeightMeters, maximumDifferenceMeters, relativeDifference: maximumDifferenceMeters / maximumHeightMeters }
 }
 
 export function InteractionTest() {
   const [result, setResult] = useState<InteractionTestResult | null>(null)
   useEffect(() => {
     run()
-      .catch(error => ({ steps: 0, maximumHeightMeters: 0, maximumDifferenceMeters: Infinity, relativeDifference: Infinity, error: String(error) }))
+      .catch(error => ({ steps: 0, scrolledTexels: 0, maximumHeightMeters: 0, maximumDifferenceMeters: Infinity, relativeDifference: Infinity, error: String(error) }))
       .then(value => {
         window.interactionTest = value
         setResult(value)

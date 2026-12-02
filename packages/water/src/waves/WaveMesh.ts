@@ -501,7 +501,7 @@ export class WaveMesh {
     const fade = outerFade.mul(this.shallowsWeight)
     const surf = this.surfAt(plane, ground, spacing, fade as unknown as Node<'float'>)
     // As the vertices: the interactive waves fade with the outer ring only.
-    const wake = this.interactionAt(plane).mul(outerFade)
+    const wake = this.interactionAt(plane, spacing).mul(outerFade)
     const displacement = this.surface.sampleDisplacement(plane, spacing, ground.depthWeights).mul(amplitude).add(surf.displacement).add(vec3(0, 0, wake.x))
     const displacementHeight = displacement.z
     return {
@@ -688,7 +688,7 @@ export class WaveMesh {
     const shallows = amplitude.mul(this.shallowsWeight)
     const surf = this.surfAt(plane as unknown as Node<'vec2'>, ground, spacing, shallows as unknown as Node<'float'>)
     // The interactive waves (wakes) carry on over the shallows: a boat's wake reaches the beach.
-    const wakeHeight = this.interactionAt(plane as unknown as Node<'vec2'>).x.mul(amplitude)
+    const wakeHeight = this.interactionAt(plane as unknown as Node<'vec2'>, spacing).x.mul(amplitude)
     const displacement = surface.sampleDisplacement(plane as unknown as Node<'vec2'>, spacing, ground.depthWeights).mul(amplitude.mul(ground.calm)).add(surf.displacement).add(vec3(0, 0, wakeHeight))
     // On the water's own level: sea level with the Earth's curvature, or what the terrain draws (a lake, a geoid).
     const moved = plane.add(displacement.xy)
@@ -740,8 +740,8 @@ export class WaveMesh {
   }
 
   /** The interactive waves at a point of the plane (height, slope east and north, foam), or none without them. */
-  protected interactionAt(plane: Node<'vec2'>): Node<'vec4'> {
-    return (this.interaction?.sample(plane) ?? vec4(0)) as unknown as Node<'vec4'>
+  protected interactionAt(plane: Node<'vec2'>, spacingMeters?: Node<'float'>): Node<'vec4'> {
+    return (this.interaction?.sample(plane, spacingMeters) ?? vec4(0)) as unknown as Node<'vec4'>
   }
 
   /** Whether the terrain draws water at a point of the plane, by the ground map: the mesh draws there, the terrain gives way. */

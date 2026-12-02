@@ -183,6 +183,7 @@ export {
 export {
   WAVE_INTERACTION_GRID_SIZE,
   WAVE_INTERACTION_PRESSURE_CAPACITY,
+  pressureRamp,
   WaveInteraction,
   WavePressure,
   type WavePressureOptions,
