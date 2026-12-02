@@ -1,5 +1,6 @@
+import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection, type ScreenCameraNodes } from '@earthkit/globe'
 import { HalfFloatType, LinearFilter, Matrix3, Matrix4, RenderTarget, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
-import { Fn, float, int, getScreenPosition, getViewPosition, If, max, min, mix, screenUV, texture, uniform, vec2, vec4 } from 'three/tsl'
+import { Fn, float, int, getScreenPosition, If, max, min, mix, screenUV, texture, uniform, vec2, vec4 } from 'three/tsl'
 import { Node, NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
 /** The share of the history kept each frame where it is valid: about the last ten frames count. */
@@ -47,8 +48,7 @@ export class CloudTemporalNode extends Node {
   protected readonly cameraMotionKilometers = uniform(new Vector3())
   protected readonly previousViewRotation = uniform(new Matrix3())
   protected readonly previousProjection = uniform(new Matrix4())
-  protected readonly projectionMatrixInverse = uniform(new Matrix4())
-  protected readonly cameraWorldMatrix = uniform(new Matrix4())
+  protected readonly screenCamera: ScreenCameraNodes
   protected readonly previousPositionMeters = new Vector3()
   protected readonly previousMatrixWorldInverse = new Matrix4()
   protected readonly previousProjectionMatrix = new Matrix4()
@@ -62,6 +62,7 @@ export class CloudTemporalNode extends Node {
     this.camera = camera
     this.frameOffset = frameOffset
     this.reprojectionDistance = reprojectionDistance
+    this.screenCamera = createScreenCameraNodes(camera)
     const createTarget = (): RenderTarget => {
       const target = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false })
       target.texture.minFilter = LinearFilter
@@ -103,8 +104,8 @@ export class CloudTemporalNode extends Node {
       }
       const result = vec4(current).toVar()
       If(this.historyWeight.greaterThan(0), () => {
-        const viewDirection = getViewPosition(coordinates, float(0.5), this.projectionMatrixInverse).normalize()
-        const direction = this.cameraWorldMatrix.mul(vec4(viewDirection, 0)).xyz.normalize().toConst()
+        const { projectionMatrixInverse, worldMatrix } = this.screenCamera
+        const direction = viewToWorldDirection(screenViewDirection(coordinates, projectionMatrixInverse), worldMatrix).toConst()
         // The cloud's point, from the previous camera, in its view axes: then where it was on the screen.
         const fromPrevious = this.cameraMotionKilometers.add(direction.mul(this.reprojectionDistance(direction)))
         const previousView = this.previousViewRotation.mul(fromPrevious).toConst()
@@ -141,8 +142,6 @@ export class CloudTemporalNode extends Node {
     this.cameraMotionKilometers.value.subVectors(position, this.previousPositionMeters).divideScalar(1000)
     this.previousViewRotation.value.setFromMatrix4(this.previousMatrixWorldInverse)
     this.previousProjection.value.copy(this.previousProjectionMatrix)
-    this.projectionMatrixInverse.value.copy(camera.projectionMatrixInverse)
-    this.cameraWorldMatrix.value.copy(camera.matrixWorld)
     this.historyWeight.value = valid ? CLOUD_HISTORY_WEIGHT : 0
 
     const write = 1 - this.current

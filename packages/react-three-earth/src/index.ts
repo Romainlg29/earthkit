@@ -66,6 +66,15 @@ export {
 export { GeographicAnchor, type GeographicAnchorOptions } from './core/GeographicAnchor.js'
 export { createFlatMapEmissionNode, createLocalCameraPositionNode, depthFromViewZ, getLocalCameraPosition } from './core/sceneNodes.js'
 export {
+  createScreenCameraNodes,
+  henyeyGreenstein,
+  interleavedGradientNoise,
+  screenViewDirection,
+  viewToWorldDirection,
+  viewZFromDepth,
+  type ScreenCameraNodes,
+} from './core/screenNodes.js'
+export {
   AttributionTracker,
   attributionText,
   collectAttributions,

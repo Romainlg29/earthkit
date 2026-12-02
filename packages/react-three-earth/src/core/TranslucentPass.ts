@@ -1,18 +1,14 @@
-import { Color, DoubleSide, Layers, Matrix4, type Camera, type Light, type Object3D, type PerspectiveCamera, type Scene } from 'three'
+import { Color, DoubleSide, Layers, type Camera, type Light, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import {
   float,
   Fn,
-  getViewPosition,
   If,
   int,
   max,
   select,
   vec2,
   isBackgroundDepth,
-  logarithmicDepthToViewZ,
   mix,
-  perspectiveDepthToViewZ,
-  uniform,
   uv,
   vec4,
 } from 'three/tsl'
@@ -20,6 +16,7 @@ import { MeshBasicNodeMaterial, Node, PassNode, type NodeBuilder, type NodeFrame
 
 import type { RenderPassDefinition } from '../plugins/renderPasses.js'
 import type { Atmosphere } from './Atmosphere.js'
+import { createScreenCameraNodes, screenViewDirection, viewZFromDepth } from './screenNodes.js'
 
 /**
  * The layer of see-through geometry that the atmosphere hazes at its own distance (`object.layers.set(TRANSLUCENT_LAYER)`).
@@ -139,12 +136,8 @@ export class TranslucentCompositeNode extends Node {
 
   override setup(builder: NodeBuilder): Node<'vec4'> {
     const camera = this.camera as PerspectiveCamera
-    const renderer = builder.renderer
-    const logarithmicDepth = renderer.logarithmicDepthBuffer && !renderer.reversedDepthBuffer
-    const projectionMatrixInverse = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.projectionMatrixInverse))
-    const near = uniform(1).onRenderUpdate(() => camera.near)
-    const far = uniform(1).onRenderUpdate(() => camera.far)
-    const toViewZ = (depth: Node<'float'>) => (logarithmicDepth ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far))
+    const { projectionMatrixInverse, near, far } = createScreenCameraNodes(camera)
+    const toViewZ = (depth: Node<'float'>) => viewZFromDepth(depth, near, far)
     const atmosphere = this.atmosphere
     const alongRay = atmosphere?.createAerialPerspectiveAlongRay(camera) ?? null
     const { colorNode, depthNode, translucentColorNode, translucentDepthNode } = this
@@ -167,7 +160,7 @@ export class TranslucentCompositeNode extends Node {
           const light = front.rgb.toVar()
           if (alongRay !== null && atmosphere !== null) {
             If(frontHasDepth.and(atmosphere.context.opacity.greaterThan(0)), () => {
-              const viewDirection = getViewPosition(uv(), float(0.5), projectionMatrixInverse).normalize()
+              const viewDirection = screenViewDirection(uv(), projectionMatrixInverse)
               const air = alongRay(frontViewZ.div(viewDirection.z))
               light.assign(mix(front.rgb, front.rgb.mul(air.transmittance).add(air.radiance.mul(front.a)), atmosphere.context.opacity))
             })

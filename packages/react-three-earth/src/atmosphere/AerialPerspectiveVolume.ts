@@ -1,7 +1,8 @@
-import { HalfFloatType, LinearFilter, Matrix4, NoColorSpace, RenderTarget, RGBAFormat, Vector3, type Camera, type Texture } from 'three'
-import { clamp, float, floor, Fn, fract, getViewPosition, max, min, mix, mrt, screenUV, select, sqrt, struct, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { HalfFloatType, LinearFilter, NoColorSpace, RenderTarget, RGBAFormat, Vector3, type Camera, type Texture } from 'three'
+import { clamp, float, floor, Fn, fract, max, min, mix, mrt, screenUV, select, sqrt, struct, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { NodeMaterial, QuadMesh, type Node, type Renderer, type UniformNode } from 'three/webgpu'
 
+import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection } from '../core/screenNodes.js'
 import type { AerialPerspectiveNodes, AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
 
 /** Cells across and down the screen, and depth slices. Hillaire 2020 uses 32 × 32 × 32. */
@@ -136,16 +137,14 @@ export class AerialPerspectiveVolume {
   protected createFillMaterial(): NodeMaterial {
     const camera = this.camera
     const slices = AERIAL_PERSPECTIVE_VOLUME_SLICES
-    const projectionMatrixInverse = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.projectionMatrixInverse))
-    const cameraWorldMatrix = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.matrixWorld))
+    const { projectionMatrixInverse, worldMatrix } = createScreenCameraNodes(camera)
     // A multiple-render-target output must be the material's fragment node itself: the evaluation returns a struct,
     // held in a variable, read twice (as AtmosphereTextures does).
     const evaluation = Fn(() => {
       const slice = floor(screenUV.x.mul(slices)).toConst()
       const cell = vec2(fract(screenUV.x.mul(slices)), screenUV.y).toConst()
       const distance = float(AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS).mul(slice.add(1).div(slices).pow(2))
-      const viewDirection = getViewPosition(cell, float(0.5), projectionMatrixInverse).normalize()
-      const worldDirection = cameraWorldMatrix.mul(vec4(viewDirection, 0)).xyz.normalize()
+      const worldDirection = viewToWorldDirection(screenViewDirection(cell, projectionMatrixInverse), worldMatrix)
       const between = this.context.getAerialPerspective(this.cameraNodes, worldDirection, distance)
       return AerialPerspectiveStruct(between.radiance, between.transmittance)
     })() as unknown as { toVar(name: string): { get(member: 'radiance' | 'transmittance'): Node<'vec3'> } }

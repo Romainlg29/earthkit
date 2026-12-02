@@ -6,7 +6,7 @@ description: >
   clearer air, another planet's atmosphere, combining the atmosphere with your own post-processing,
   shading the sunlight from a plugin (registerSunShadow: clouds, smoke), or waiting for the atmosphere to be ready.
 metadata:
-  purpose: 'Explains the physically based atmosphere (Bruneton 2017 precomputed scattering), its lifecycle, the sun ephemeris, exposure, parameters and render-pipeline ownership.'
+  purpose: 'Explains the physically based atmosphere (Bruneton 2017 precomputed scattering), its lifecycle, the sun ephemeris, exposure, parameters, render-pipeline ownership and the screen helpers for render passes (createScreenCameraNodes, screenViewDirection, viewToWorldDirection, viewZFromDepth, interleavedGradientNoise, henyeyGreenstein).'
   type: core
   library: '@earthkit/globe'
   library_version: '0.0.0'
@@ -14,6 +14,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Atmosphere.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Atmosphere.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/EarthRenderPipeline.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/screenNodes.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/RenderPipeline.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/air.ts'
@@ -280,6 +281,32 @@ stages: `scene` (the scene colour) → `radiance` (after aerial perspective and 
 `display` (tone-mapped; the built-in FXAA runs last here). The easiest way to add an effect is a render
 pass in a plugin (`context.registerRenderPass`, see the write-a-plugin skill): it joins the atmosphere's
 pipeline, and the output is rebuilt once, not per frame.
+
+A pass that needs the pixel's ray or the scene's distance builds it from the shared screen helpers, the same ones
+the atmosphere, the translucent pass and `@earthkit/clouds` use, so it lines up with the sky and the haze exactly:
+
+```ts
+import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth, type RenderPassDefinition } from '@earthkit/globe'
+import { screenUV, vec4 } from 'three/tsl'
+
+export const distanceTint: RenderPassDefinition = {
+  name: 'distance-tint',
+  stage: 'radiance',
+  build: ({ color, depth, camera }) => {
+    // The scene camera's matrices: three's `cameraWorldMatrix` is the fullscreen pass's own camera here.
+    const screenCamera = createScreenCameraNodes(camera)
+    const viewDirection = screenViewDirection(screenUV, screenCamera.projectionMatrixInverse)
+    const worldDirection = viewToWorldDirection(viewDirection, screenCamera.worldMatrix) // ECEF axes, unit
+    const distanceMeters = viewZFromDepth(depth, screenCamera.near, screenCamera.far).div(viewDirection.z)
+    const tint = distanceMeters.div(50_000).clamp(0, 1).mul(worldDirection.z.abs()).add(interleavedGradientNoise().mul(0.01))
+    return vec4(color.rgb.mul(tint.oneMinus()), color.a)
+  },
+}
+```
+
+`viewZFromDepth` follows the renderer's depth mode (logarithmic, reversed or standard), the counterpart of
+`depthFromViewZ`. `interleavedGradientNoise(offset?)` jitters samples per pixel without a texture, and
+`henyeyGreenstein(cosine, asymmetry)` is the droplets' phase function the height fog and the clouds share.
 
 Vanilla, attach an `EarthRenderPipeline` to your own three `RenderPipeline`:
 

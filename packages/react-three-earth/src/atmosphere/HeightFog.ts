@@ -1,6 +1,7 @@
 import { abs, exp, float, max, min, select, uniform } from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 
+import { henyeyGreenstein } from '../core/screenNodes.js'
 import { KOSCHMIEDER_CONSTANT } from './air.js'
 import type { AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
 
@@ -188,14 +189,9 @@ export class HeightFog {
       .add(light.moon.mul(max(up.dot(moonDirection), 0)))
       .mul(context.model.groundAlbedo)
     const ambient = light.sky.add(groundLight).div(2 * Math.PI)
-    const direct = sun.mul(henyeyGreenstein(worldDirection.dot(context.sunDirection))).add(light.moon.mul(henyeyGreenstein(worldDirection.dot(moonDirection))))
+    const direct = sun
+      .mul(henyeyGreenstein(worldDirection.dot(context.sunDirection), FOG_PHASE_ASYMMETRY))
+      .add(light.moon.mul(henyeyGreenstein(worldDirection.dot(moonDirection), FOG_PHASE_ASYMMETRY)))
     return { transmittance, radiance: direct.add(ambient).mul(opacity) }
   }
-}
-
-/** Henyey-Greenstein phase function with `FOG_PHASE_ASYMMETRY`, per steradian. */
-function henyeyGreenstein(cosine: Node<'float'>): Node<'float'> {
-  const g = FOG_PHASE_ASYMMETRY
-  const denominator = float(1 + g * g).sub(cosine.mul(2 * g))
-  return float((1 - g * g) / (4 * Math.PI)).div(denominator.mul(denominator.sqrt()))
 }
