@@ -3,7 +3,7 @@ import { Imagery, MapStyleSource, QuantizedMeshSource, RasterDemSource } from '@
 import { Clouds } from '@earthkit/clouds/react'
 import { Water } from '@earthkit/water/react'
 import { WEATHER_PRESETS, type WeatherPreset, type WeatherSettings } from '@earthkit/weather'
-import { Precipitation } from '@earthkit/weather/effects/react'
+import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
 import { useWeather } from '@earthkit/weather/react'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -40,7 +40,7 @@ declare global {
 
 
 /**
- * `?example=weather`: `@earthkit/weather`'s one setting driving the clouds, the sea, the haze, the fog and the rain or snow together. Pick a preset,
+ * `?example=weather`: `@earthkit/weather`'s one setting driving the clouds, the sea, the haze, the fog, the rain or snow, lightning and drops on the lens together. Pick a preset,
  * or change the cover and the wind (live) and the visibility (remounts the atmosphere when the slider is released).
  */
 export function WeatherExample() {
@@ -67,7 +67,7 @@ export function WeatherExample() {
   return (
     <ExampleShell
       title="Weather"
-      description="One weather drives the clouds, the wind on the sea and its foam, the haze, the fog and the rain or snow. Cover and wind change live; a new visibility rebuilds the sky."
+      description="One weather drives the clouds, the wind on the sea and its foam, the haze, the fog, the rain or snow, lightning and drops on the lens. Cover and wind change live; a new visibility rebuilds the sky."
       camera={VIEWS[0]!.view}
       onEarth={setEarth}
       terrain={
@@ -112,6 +112,7 @@ export function WeatherExample() {
             <SliderControl label="Visibility" value={visibility} min={2000} max={100_000} step={1000} onValueChange={setVisibilityDraft} format={value => `${Math.round(value / 1000)} km`} />
           </div>
           <SliderControl label="Rain or snow" value={state.precipitationMillimetersPerHour} min={0} max={30} step={0.5} onValueChange={precipitationMillimetersPerHour => setSettings({ ...settings, precipitation: state.precipitation === 'none' ? 'rain' : state.precipitation, precipitationMillimetersPerHour })} format={value => `${value} mm/h`} />
+          <SliderControl label="Lightning" value={state.lightningFlashesPerMinute} min={0} max={30} step={1} onValueChange={lightningFlashesPerMinute => setSettings({ ...settings, lightningFlashesPerMinute })} format={value => `${value} / min`} />
           <ControlStatus>
             Haze: {state.aerosol}. Clouds {(state.cloudAltitudeMeters / 1000).toFixed(1)} km up, {(state.cloudThicknessMeters / 1000).toFixed(1)} km deep.
           </ControlStatus>
@@ -124,6 +125,8 @@ export function WeatherExample() {
       {cloudLayer ? <Clouds {...weather.clouds} /> : null}
       <Water preset="open-ocean" {...weather.water} />
       <Precipitation {...weather.precipitation} />
+      <Lightning {...weather.lightning} />
+      <LensDroplets {...weather.lensDroplets} />
     </ExampleShell>
   )
 }

@@ -15,6 +15,7 @@ import { Matrix3, Vector3, type PerspectiveCamera } from 'three'
 import { clamp, cos, dot, float, floor, Fn, hash, If, isBackgroundDepth, max, min, mix, select, screenSize, screenUV, sin, smoothstep, time, uint, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
+import { CEILING_FADE_METERS, effectiveCeilingMeters, PRECIPITATION_MAXIMUM_HEIGHT_METERS, shareBelowCeiling } from './ceiling.js'
 import { PRECIPITATION_APPEARANCES, precipitationDensity, resolvePrecipitationSettings, withoutUndefined, type PrecipitationSettings } from '../precipitation.js'
 
 export interface PrecipitationOptions extends ScreenEffectOptions, PrecipitationSettings {}
@@ -44,13 +45,6 @@ const CELL_ASPECT = 4
 const PATTERN_PERIOD_METERS = 512
 /** The render pass's order in the `radiance` stage: after the clouds (-100), before bloom. */
 export const PRECIPITATION_PASS_ORDER = -50
-/**
- * The highest the drops fall from, metres above the ellipsoid, whatever the ceiling: a camera above it (an aircraft, the
- * globe from orbit) sees none.
- */
-export const PRECIPITATION_MAXIMUM_HEIGHT_METERS = 10_000
-/** Over this height under the ceiling, metres, the drops fade out. */
-const CEILING_FADE_METERS = 30
 /** Light without an atmosphere, as on a map: white from above. */
 const UNLIT_SUN = 4
 const UNLIT_SKY = 2
@@ -144,7 +138,7 @@ export class Precipitation extends ScreenEffect {
     this.swayMeters.value = appearance.swayMeters
     this.albedo.value = appearance.albedo
     this.snowShare.value = kind === 'snow' ? 1 : 0
-    this.ceilingMeters.value = Math.min(ceilingMeters, PRECIPITATION_MAXIMUM_HEIGHT_METERS)
+    this.ceilingMeters.value = effectiveCeilingMeters(ceilingMeters)
     const [east, north] = this.windVelocity()
     this.halfStreak.value.set(east, north, -appearance.fallSpeedMetersPerSecond).multiplyScalar(appearance.streakSeconds / 2)
   }
@@ -166,7 +160,8 @@ export class Precipitation extends ScreenEffect {
     this.toLocal.value.set(scratchEast.x, scratchEast.y, scratchEast.z, scratchNorth.x, scratchNorth.y, scratchNorth.z, scratchUp.x, scratchUp.y, scratchUp.z)
 
     // A drop keeps its place in the world while the camera moves, and moves with the air.
-    const seconds = deltaSeconds > 0 && deltaSeconds < 0.25 ? deltaSeconds : 0
+    // A slow frame moves the drops a quarter of a second at most: a stall does not make them jump.
+    const seconds = Math.min(Math.max(deltaSeconds, 0), 0.25)
     const offset = this.patternOffset.value
     if (this.hasLastCameraPosition) {
       scratchDisplacement.subVectors(position, this.lastCameraPosition)
@@ -185,7 +180,7 @@ export class Precipitation extends ScreenEffect {
     this.cameraKilometers.value.copy(position).divideScalar(1000)
     const heightMeters = getHeightAboveEllipsoidMeters(position)
     this.cameraHeightMeters.value = heightMeters
-    const belowCeiling = Math.min(Math.max((this.ceilingMeters.value + CEILING_FADE_METERS - heightMeters) / CEILING_FADE_METERS, 0), 1)
+    const belowCeiling = shareBelowCeiling(heightMeters, this.settingsValue.ceilingMeters)
     this.visibility.value = (1 - morph) * belowCeiling * (this.density.value > 0 ? 1 : 0)
     const atmosphere = earth.atmosphere
     if (atmosphere !== null) this.sunDirection.value.copy(atmosphere.sunDirectionECEF).normalize()

@@ -5,10 +5,11 @@ description: >
   clear, fair, hazy, overcast or stormy weather from a preset, a weather picker or slider in the app's UI, cloud cover,
   wind speed and direction shared by the clouds and the waves, foam and whitecaps that follow the wind, visibility and
   the kind of haze (urban smog, sea spray, desert dust), a storm with low dark clouds, spray-laden air and breaking
-  seas, rain or snow falling around the camera, a ground fog lying in the valleys, or weather driven from the app's own
+  seas, rain or snow falling around the camera, lightning flashing in the clouds, raindrops on the lens, a ground fog
+  lying in the valleys, or weather driven from the app's own
   data (a forecast, a weather API).
 metadata:
-  purpose: 'Documents @earthkit/weather: the Weather class, the useWeather hook, the presets, the Precipitation effect and how one weather maps onto @earthkit/clouds, @earthkit/water, the atmosphere''s haze and height fog.'
+  purpose: 'Documents @earthkit/weather: the Weather class, the useWeather hook, the presets, the Precipitation, Lightning and LensDroplets effects and how one weather maps onto @earthkit/clouds, @earthkit/water, the atmosphere''s haze and height fog.'
   type: framework
   framework: 'react'
   library: '@earthkit/weather'
@@ -19,6 +20,11 @@ sources:
   - 'Romainlg29/earthkit:packages/weather/src/precipitation.ts'
   - 'Romainlg29/earthkit:packages/weather/src/effects/Precipitation.ts'
   - 'Romainlg29/earthkit:packages/weather/src/effects/react.tsx'
+  - 'Romainlg29/earthkit:packages/weather/src/effects/Lightning.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/effects/LensDroplets.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/lightning.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/lensDroplets.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/effects/ceiling.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/HeightFog.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/air.ts'
@@ -98,6 +104,7 @@ left out take the preset's.
 | `fogVisibilityMeters` | 10 and more, Infinity for none | the atmosphere's `heightFog.visibilityMeters` (live) |
 | `fogAltitudeMeters` | -1000 to 10 000 | `heightFog.altitudeMeters`: where the fog lies, above the ellipsoid |
 | `fogScaleHeightMeters` | 1 to 10 000 | `heightFog.scaleHeightMeters`: 50 to 200 pools in valleys |
+| `lightningFlashesPerMinute` | 0 to 60 | what `<Lightning>` flashes (`storm`: 6, others 0) |
 
 The presets (`WEATHER_PRESETS`):
 
@@ -219,10 +226,37 @@ function RainyScene({ settings }: { settings: WeatherSettings }) {
 }
 ```
 
+Lightning and drops on the lens come the same way, from the same entry: `<Lightning {...weather.lightning} />` flashes
+the sky and the clouds at `lightningFlashesPerMinute` (from one side, flickering, measured against the exposure so it
+reads by day and night), and `<LensDroplets {...weather.lensDroplets} />` wets the lens as it rains harder (none in snow
+or dry weather; `LENS_WETNESS_IN_DOWNPOUR` at most). Both fade on the flat map and above their ceiling (the lens above
+the clouds' base, the lightning above 10 km) and drop their pass when there is nothing to draw (a rate or amount of 0, or
+a lens that stays dry), so keep them mounted. Without a weather, `<Lightning>` takes `flashesPerMinute` (0 to 60),
+`intensity` (1) and `seed` (the same seed gives the same storm), and `<LensDroplets>` takes `amount` (0 to 1), `radius`
+(a large drop's, as a share of the screen's height, 0.025) and `ceilingMeters`. `LensDroplets` renders the stage to a texture to bend it, the one of the three with a real cost; leave it out on
+a phone if frames are tight.
+
+```tsx
+import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
+import { useWeather } from '@earthkit/weather/react'
+
+function StormEffects() {
+  const weather = useWeather({ preset: 'storm' })
+  return (
+    <>
+      <Precipitation {...weather.precipitation} />
+      <Lightning {...weather.lightning} />
+      <LensDroplets {...weather.lensDroplets} />
+    </>
+  )
+}
+```
+
 `<Precipitation>` also takes `intensity` (opacity, default 1), and works without a weather
 (`<Precipitation kind="snow" millimetersPerHour={2} />`). Its settings are uniforms: rain to snow, the rate and the wind
 change without rebuilding anything. Vanilla: `new Precipitation(settings)` from `@earthkit/weather/effects`, added with
-`earth.addPlugin`, then `weather.drivePrecipitation(precipitation)` and `weather.driveHeightFog(atmosphere)`.
+`earth.addPlugin`, then `weather.drivePrecipitation(precipitation)` and `weather.driveHeightFog(atmosphere)`; likewise
+`new Lightning()` with `weather.driveLightning` and `new LensDroplets()` with `weather.driveLensDroplets`.
 
 ### Vanilla three.js
 
@@ -327,6 +361,7 @@ should win.
 - The clouds, the sea and the haze follow one `useWeather` (or `Weather`), not separate values.
 - `<Atmosphere>` has `key={weather.atmosphereKey}` and `parameters={weather.atmosphereParameters}`.
 - The haze changes on commit, not on every slider step; cover and wind can change live.
-- Rain and snow come from `<Precipitation {...weather.precipitation} />`, the fog from `heightFog={weather.heightFog}`.
+- Rain and snow come from `<Precipitation {...weather.precipitation} />`, the fog from `heightFog={weather.heightFog}`,
+  lightning and a wet lens from `<Lightning {...weather.lightning} />` and `<LensDroplets {...weather.lensDroplets} />`.
 - `cloudShadows` matches whether a cloud layer shades the sea, and `cloudLayer` whether one is drawn (then the weather
   leaves `sunOcclusion` to the clouds).
