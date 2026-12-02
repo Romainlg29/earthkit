@@ -1,5 +1,26 @@
 # @earthkit/globe
 
+## 0.1.0-alpha.3
+
+### Minor Changes
+
+- 8a4b179: New shared shader helpers for render passes, the same ones the atmosphere, the translucent pass and `@earthkit/clouds` now use: `createScreenCameraNodes(camera)` (the scene camera's matrices and clip planes as uniforms), `screenViewDirection` and `viewToWorldDirection` (the ray through a pixel), `viewZFromDepth` (the depth buffer read in the renderer's depth mode, the counterpart of `depthFromViewZ`), `interleavedGradientNoise` and `henyeyGreenstein`. Rendering is unchanged.
+- 9c492cb: Rain, snow and fog in `@earthkit/weather`. New settings `precipitation`, `precipitationMillimetersPerHour` and
+  `fogVisibilityMeters` / `fogAltitudeMeters` / `fogScaleHeightMeters`, new `rain`, `snow` and `foggy` presets (the storm
+  now rains), `drivePrecipitation` and `driveHeightFog`, and `useWeather` returns `precipitation` and `heightFog`. The new
+  `Precipitation` screen effect (`@earthkit/weather/effects`, `<Precipitation>` in `@earthkit/weather/effects/react`) draws
+  the rain or snow around the camera; it needs `@earthkit/postprocessing`, an optional peer.
+
+  `@earthkit/postprocessing`: `ScreenEffect.wantsPass()` drops the pass while an effect has nothing to draw, and
+  `useScreenEffect` is exported for components around effects of other packages.
+
+  `@earthkit/globe`: `getHeightAboveEllipsoidMeters` and `getEastNorthUpAxes`, CPU helpers for effects around the camera.
+  `@earthkit/clouds` uses the first instead of its own copy.
+
+### Patch Changes
+
+- fa8947d: Zooming no longer lags: the camera reads the terrain under the screen centre once per camera position instead of once per reader (the scale bar, the compass, the limits and the app's `getView` asked again each frame, each a raycast through the tiles), and on the flat map it reads the relief from the tiles' meshes instead of three raycasts per read.
+
 ## 0.1.0-alpha.2
 
 ## 0.1.0-alpha.1

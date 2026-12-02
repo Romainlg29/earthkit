@@ -12,7 +12,8 @@
     "@earthkit/scatter": "0.0.0",
     "@earthkit/terrain-style": "0.0.0",
     "@earthkit/water": "0.0.0",
-    "@earthkit/weather": "0.0.0"
+    "@earthkit/weather": "0.0.0",
+    "@earthkit/postprocessing": "0.1.0-alpha.2"
   },
   "changesets": [
     "atmosphere-aerial-perspective-volume",
@@ -61,6 +62,7 @@
     "measure-plugin",
     "overlay-styles",
     "performance-hooks",
+    "postprocessing-package",
     "query-source-features-bounds",
     "scatter-attributes",
     "scatter-density-map",
@@ -71,6 +73,7 @@
     "scatter-package",
     "scatter-surface",
     "scatter-variants",
+    "screen-helpers",
     "sea-shallows-fade",
     "shape-paint-properties",
     "terrain-shadings",
@@ -121,8 +124,11 @@
     "water-waves",
     "water-webgl2-quality",
     "water-workgroup-fft",
+    "weather-lightning-lens",
     "weather-package",
+    "weather-precipitation",
     "weather-sun-occlusion",
-    "webpack-custom-layer-import"
+    "webpack-custom-layer-import",
+    "zoom-terrain-raycasts"
   ]
 }
