@@ -2495,8 +2495,9 @@ async function interactionExactness() {
  * wake on the wave mesh (screenshot).
  */
 async function wake() {
-  // A small viewport and quality low: the software rasteriser draws the mesh at a few frames a second.
-  const { page, errors } = await open('/?fixtures&test=water&shade=water&preset=breeze&wind=0.5&quality=low&camera=-60,-7.5,0,160,0,-35&date=2026-06-21T13:00:00Z', { width: 320, height: 240 })
+  // A small viewport and quality low: the software rasteriser draws the mesh at a few frames a second. The fixture's sea
+  // lies at -692 m (its water mask over the ridges' basin), where the camera looks.
+  const { page, errors } = await open('/?fixtures&test=water&shade=water&preset=breeze&wind=0.5&quality=low&camera=-60,-7.5,-692,160,0,-40&date=2026-06-21T13:00:00Z', { width: 320, height: 240 })
   await page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
     const t = inspection?.terrain
