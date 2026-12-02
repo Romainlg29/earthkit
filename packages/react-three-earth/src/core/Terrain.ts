@@ -283,6 +283,11 @@ export class Terrain implements AttributionProvider {
     return this.visibleTilesVersionValue
   }
 
+  /** Goes up whenever a terrain tile turns active or inactive (off screen too): what a raycast tests may have changed. */
+  get activeTilesVersion(): number {
+    return this.tiles.activeTilesVersion
+  }
+
   /**
    * Height of the terrain as drawn (exaggerated) at a position (radians), in metres above the ellipsoid, from the deepest visible
    * tile there; null where no visible tile covers it. Cheaper than a raycast: for many reads per frame (labels).

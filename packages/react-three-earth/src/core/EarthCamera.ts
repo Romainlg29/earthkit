@@ -142,6 +142,7 @@ interface Tracking {
 interface TerrainRaycast {
   terrain: Terrain
   visibleTilesVersion: number
+  activeTilesVersion: number
   origin: Vector3
   direction: Vector3
   hit: Vector3 | null
@@ -240,7 +241,7 @@ export class EarthCamera {
   protected limitsChecked = false
   /** The view's distance at the last check, to tell a zoom step from a pan. */
   protected checkedDistanceMeters = 0
-  /** The last terrain raycast (`raycastTerrain`): its ray, the terrain and its visible tiles then, and the hit. */
+  /** The last terrain raycast (`raycastTerrain`): its ray, the terrain and its tiles then, and the hit. */
   protected lastTerrainRaycast: TerrainRaycast | null = null
 
   constructor(protected readonly earth: Earth) {}
@@ -1468,17 +1469,22 @@ export class EarthCamera {
    * The first hit of `raycaster`'s ray on the loaded terrain tiles, into `target`, or null. A raycast tests every
    * triangle of the tiles the ray crosses (milliseconds with real terrain), and several readers ask for the same ray
    * each frame (the scale bar, the compass, the limits, the app's `getView`): the last ray's hit is kept until the ray
-   * or the visible tiles change.
+   * or the tiles it tests (active or visible) change.
    */
   protected raycastTerrain(target: Vector3): Vector3 | null {
     const terrain = this.earth.terrain
-    if (terrain === null) return null
+    if (terrain === null) {
+      // Let go of a terrain the earth no longer holds.
+      this.lastTerrainRaycast = null
+      return null
+    }
     const { origin, direction } = raycaster.ray
     const last = this.lastTerrainRaycast
     if (
       last !== null &&
       last.terrain === terrain &&
       last.visibleTilesVersion === terrain.visibleTilesVersion &&
+      last.activeTilesVersion === terrain.activeTilesVersion &&
       last.origin.equals(origin) &&
       last.direction.equals(direction)
     ) {
@@ -1489,9 +1495,10 @@ export class EarthCamera {
     let closest: Intersection | null = null
     for (const hit of hits) if (closest === null || hit.distance < closest.distance) closest = hit
     hits.length = 0
-    const remembered = last ?? { terrain, visibleTilesVersion: 0, origin: new Vector3(), direction: new Vector3(), hit: null }
+    const remembered = last ?? { terrain, visibleTilesVersion: 0, activeTilesVersion: 0, origin: new Vector3(), direction: new Vector3(), hit: null }
     remembered.terrain = terrain
     remembered.visibleTilesVersion = terrain.visibleTilesVersion
+    remembered.activeTilesVersion = terrain.activeTilesVersion
     remembered.origin.copy(origin)
     remembered.direction.copy(direction)
     remembered.hit = closest === null ? null : (remembered.hit ?? new Vector3()).copy(closest.point)

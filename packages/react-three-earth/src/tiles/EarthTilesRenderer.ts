@@ -34,6 +34,7 @@ const TilesRendererWithInternals = TilesRenderer as unknown as new (url?: string
   preprocessNode(tile: Tile, tilesetDirectory: string, parentTile?: Tile | null): void
   parseTile(buffer: ArrayBuffer, tile: Tile, extension: string, url: string, abortSignal: AbortSignal): Promise<void>
   traverse(before: ((tile: Tile) => boolean | void) | null, after: ((tile: Tile) => void) | null, ensureFullyProcessed?: boolean): void
+  setTileActive(tile: Tile, active: boolean): void
 }
 
 /** The engine data of a tile whose bounding volume is a region (3DTilesRenderer's `TileBoundingVolume`). */
@@ -98,6 +99,20 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
   view: ViewMorph | null = null
   protected readonly flatCameraInfo: FlatCameraInfo[] = []
   protected exaggerationValue = 1
+  protected activeTilesVersionValue = 0
+
+  /**
+   * Goes up whenever a tile turns active or inactive: the tiles a raycast tests (the active ones, off screen too, unlike
+   * the visible ones) changed.
+   */
+  get activeTilesVersion(): number {
+    return this.activeTilesVersionValue
+  }
+
+  override setTileActive(tile: Tile, active: boolean): void {
+    super.setTileActive(tile, active)
+    this.activeTilesVersionValue++
+  }
 
   /** How much terrain heights are scaled (see `Terrain.exaggeration`). Setting it refits every tile's bounding volume. */
   get exaggeration(): number {
