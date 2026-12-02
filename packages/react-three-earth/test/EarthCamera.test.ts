@@ -1,9 +1,11 @@
-import { PerspectiveCamera } from 'three'
+import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
+import { Mesh, PerspectiveCamera, Vector3, type Intersection, type Raycaster } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { setCameraView } from '../src/core/camera.js'
 import { Earth } from '../src/core/Earth.js'
+import type { Terrain } from '../src/core/Terrain.js'
 import type { EarthEventType } from '../src/core/events.js'
 import { EarthEventTracker } from '../src/core/events.js'
 import {
@@ -247,6 +249,82 @@ describe('EarthCamera on the flat map', () => {
     earth.view.updateWorldCopies(camera)
     earth.camera.jumpTo({ zoom: -0.5 })
     expect(earth.camera.getBounds()).toMatchObject({ westDegrees: -180, eastDegrees: 180 })
+  })
+})
+
+/**
+ * A terrain that counts its raycasts: a ray down to the ellipsoid hits there (a flat ground at height 0), and the
+ * mesh's heights read `heightMeters`.
+ */
+function attachCountingTerrain(earth: Earth, heightMeters = 0) {
+  const ground = new Mesh()
+  const raycast = vi.fn((raycaster: Raycaster, intersects: Intersection[]) => {
+    const point = new Vector3()
+    if (WGS84_ELLIPSOID.intersectRay(raycaster.ray, point) === null) return
+    intersects.push({ distance: raycaster.ray.origin.distanceTo(point), point, object: ground } as Intersection)
+  })
+  ground.raycast = raycast
+  const sampleElevation = vi.fn((_longitudeRadians: number, _latitudeRadians: number) => heightMeters)
+  const terrain = { object: ground, visibleTilesVersion: 0, activeTilesVersion: 0, sampleElevation }
+  earth.terrain = terrain as unknown as Terrain
+  return { terrain, raycast, sampleElevation }
+}
+
+describe('EarthCamera terrain reads', () => {
+  it('raycasts the terrain once for repeated reads of a still camera, again once it or the tiles change', () => {
+    const { earth, camera } = createEarth()
+    const { terrain, raycast } = attachCountingTerrain(earth)
+    earth.camera.jumpTo({ longitudeDegrees: 138.73, latitudeDegrees: 35.36, zoom: 12, headingDegrees: -40, pitchDegrees: -60 })
+    camera.updateMatrixWorld()
+    raycast.mockClear()
+    const first = earth.camera.getView()
+    for (let read = 0; read < 4; read++) expect(earth.camera.getView()).toEqual(first)
+    expect(raycast).toHaveBeenCalledTimes(1)
+    terrain.visibleTilesVersion++
+    expect(earth.camera.getView()).toEqual(first)
+    expect(raycast).toHaveBeenCalledTimes(2)
+    // A tile off screen turning active (a sibling refined) changes what a raycast tests too.
+    terrain.activeTilesVersion++
+    earth.camera.getView()
+    expect(raycast).toHaveBeenCalledTimes(3)
+    earth.camera.jumpTo({ zoom: 13 })
+    camera.updateMatrixWorld()
+    expect(earth.camera.getView().zoom).toBeCloseTo(13, 6)
+    expect(raycast).toHaveBeenCalledTimes(4)
+  })
+
+  it('reads the flat map\'s relief from the tiles\' meshes, without raycasting', () => {
+    const { earth, camera } = createEarth()
+    earth.camera.jumpTo({ longitudeDegrees: 5, latitudeDegrees: 45, zoom: 9, pitchDegrees: -90 })
+    earth.setView('2d', { durationSeconds: 0 })
+    earth.view.update(camera, 0)
+    earth.view.updateWorldCopies(camera)
+    const { raycast, sampleElevation } = attachCountingTerrain(earth, 1000)
+    const view = earth.camera.getView()
+    // Looking straight down, the centre stays put and settles on the relief the meshes read.
+    expect(view.longitudeDegrees).toBeCloseTo(5, 6)
+    expect(view.latitudeDegrees).toBeCloseTo(45, 6)
+    expect(view.heightMeters).toBeCloseTo(1000, 3)
+    expect(raycast).not.toHaveBeenCalled()
+    expect(sampleElevation).toHaveBeenCalled()
+  })
+
+  it('reads the relief of another copy of the world at its longitude within ±180°', () => {
+    const { earth, camera } = createEarth()
+    earth.camera.jumpTo({ longitudeDegrees: 175, latitudeDegrees: 10, zoom: 9, pitchDegrees: -90 })
+    earth.setView('2d', { durationSeconds: 0 })
+    earth.view.update(camera, 0)
+    earth.view.updateWorldCopies(camera)
+    // Panned east across the antimeridian on the flat map: the camera sits over the next copy of the world.
+    const east = new Vector3(1, 0, 0).transformDirection(earth.view.flatToEarth)
+    const mercatorMetersPerDegree = (2 * 20_037_508.342789244) / 360
+    camera.position.addScaledVector(east, earth.view.scale * mercatorMetersPerDegree * 10)
+    camera.updateMatrixWorld()
+    const { sampleElevation } = attachCountingTerrain(earth, 500)
+    const view = earth.camera.getView()
+    expect(view.longitudeDegrees).toBeCloseTo(-175, 3)
+    expect(sampleElevation).toHaveBeenCalled()
+    for (const [longitudeRadians] of sampleElevation.mock.calls) expect(Math.abs(longitudeRadians)).toBeLessThanOrEqual(Math.PI)
   })
 })
 
