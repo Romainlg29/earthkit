@@ -1,4 +1,19 @@
-import { PLUGIN_API_VERSION, type Atmosphere, type Earth, type EarthPlugin, type PluginContext, type RenderPassInputs, type SkyLayerInputs, type SunShadowInputs } from '@earthkit/globe'
+import {
+  createScreenCameraNodes,
+  henyeyGreenstein,
+  interleavedGradientNoise,
+  PLUGIN_API_VERSION,
+  screenViewDirection,
+  viewToWorldDirection,
+  viewZFromDepth,
+  type Atmosphere,
+  type Earth,
+  type EarthPlugin,
+  type PluginContext,
+  type RenderPassInputs,
+  type SkyLayerInputs,
+  type SunShadowInputs,
+} from '@earthkit/globe'
 import { DataTexture, HalfFloatType, LinearFilter, MathUtils, Matrix4, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
 import {
   abs,
@@ -11,21 +26,16 @@ import {
   exp,
   float,
   Fn,
-  fract,
-  getViewPosition,
   If,
   isBackgroundDepth,
-  logarithmicDepthToViewZ,
   Loop,
   max,
   min,
   mix,
   mx_noise_float,
-  perspectiveDepthToViewZ,
   pow,
   rtt,
   saturate,
-  screenCoordinate,
   screenSize,
   screenUV,
   select,
@@ -837,12 +847,9 @@ export class Clouds implements EarthPlugin {
   protected build({ color, depth, camera, atmosphere, disposeOnRebuild }: RenderPassInputs): Node {
     const perspective = camera as PerspectiveCamera
     if (perspective.isPerspectiveCamera !== true) throw new Error('Clouds: only perspective cameras are supported.')
-    const projectionMatrixInverse = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.projectionMatrixInverse))
-    const cameraWorldMatrix = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.matrixWorld))
+    const { projectionMatrixInverse, worldMatrix, near, far } = createScreenCameraNodes(camera)
     const view = this.createViewNodes(camera)
     const { cameraKilometers, scaledCamera, scaledOffset, visibility } = view
-    const near = uniform(1).onRenderUpdate(() => perspective.near)
-    const far = uniform(1).onRenderUpdate(() => perspective.far)
     // The projection's vertical scale: one over the tangent of half the field of view.
     const focal = uniform(1).onRenderUpdate(() => camera.projectionMatrix.elements[5])
     const alongRay = atmosphere?.createAerialPerspectiveAlongRay(camera) ?? null
@@ -851,7 +858,8 @@ export class Clouds implements EarthPlugin {
     const temporal = resolutionScale < 1
     const frameOffset = uniform(new Vector2()).onFrameUpdate(({ frameId }, self) => void (temporal ? cloudFrameOffset(frameId, self.value) : self.value.set(0, 0)))
     const frameShare = uniform(0).onFrameUpdate(({ frameId }) => (temporal ? fractional((frameId % 64) * 0.618034) : 0))
-    const jitter = pixelJitter(frameShare)
+    // Moved by a share each frame, so that the frames rebuilt together see different steps.
+    const jitter = interleavedGradientNoise(frameShare)
     // At the ultra quality, the clouds near the camera are a volume, and the layer is only drawn beyond, where the volume
     // fades into it.
     const volumetric = volumetricSteps > 0
@@ -859,12 +867,10 @@ export class Clouds implements EarthPlugin {
     const farJitter = volumetric ? jitter : null
 
     // The clouds alone, premultiplied: their light and their coverage.
-    const clouds = Fn((_: unknown, builder: NodeBuilder) => {
-      const renderer = builder.renderer
-      const logarithmicDepth = renderer.logarithmicDepthBuffer && !renderer.reversedDepthBuffer
+    const clouds = Fn(() => {
       const rayCoordinates = temporal ? screenUV.add(frameOffset.div(screenSize)) : screenUV
-      const viewDirection = getViewPosition(rayCoordinates, float(0.5), projectionMatrixInverse).normalize().toConst()
-      const direction = cameraWorldMatrix.mul(vec4(viewDirection, 0)).xyz.normalize().toConst()
+      const viewDirection = screenViewDirection(rayCoordinates, projectionMatrixInverse).toConst()
+      const direction = viewToWorldDirection(viewDirection, worldMatrix).toConst()
       const result = vec4(0).toVar()
 
       If(visibility.greaterThan(0).and(this.coverage.greaterThan(0)), () => {
@@ -872,7 +878,7 @@ export class Clouds implements EarthPlugin {
         // low-resolution pixel's coordinates, from the wrong place in the full-resolution depth.
         const depthTexture = depth as unknown as Partial<TextureNode>
         const sceneDepth = (temporal && typeof depthTexture.sample === 'function' ? depthTexture.sample(rayCoordinates).x : depth).toConst() as unknown as Node<'float'>
-        const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(sceneDepth, near, far) : perspectiveDepthToViewZ(sceneDepth, near, far)
+        const viewZ = viewZFromDepth(sceneDepth, near, far)
         const sceneKilometers = select(isBackgroundDepth(sceneDepth), float(1e9), viewZ.div(viewDirection.z).div(1000)).toConst()
         // A pixel's width at one kilometre, kilometres.
         const pixelPerKilometer = float(2).div(focal.mul(screenSize.y)).toConst()
@@ -999,16 +1005,14 @@ export class Clouds implements EarthPlugin {
       layer = rebuilt as unknown as Node<'vec4'>
     } else layer = clouds as unknown as Node<'vec4'>
 
-    return Fn((_: unknown, builder: NodeBuilder) => {
+    return Fn(() => {
       const cloud = vec4(layer).toVar()
       if (temporal) {
         // The low-resolution clouds spill a pixel over the edges of terrain in front of them: none in front of the layer.
-        const renderer = builder.renderer
-        const logarithmicDepth = renderer.logarithmicDepthBuffer && !renderer.reversedDepthBuffer
-        const viewDirection = getViewPosition(screenUV, float(0.5), projectionMatrixInverse).normalize().toConst()
-        const direction = cameraWorldMatrix.mul(vec4(viewDirection, 0)).xyz.normalize().toConst()
+        const viewDirection = screenViewDirection(screenUV, projectionMatrixInverse).toConst()
+        const direction = viewToWorldDirection(viewDirection, worldMatrix).toConst()
         If(isBackgroundDepth(depth).not(), () => {
-          const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
+          const viewZ = viewZFromDepth(depth, near, far)
           const sceneKilometers = viewZ.div(viewDirection.z).div(1000)
           const slab = this.slabSegment(view, direction)
           If(slab.hits.not().or(sceneKilometers.lessThan(slab.enter)), () => {
@@ -1891,20 +1895,6 @@ function remainingScatteringShare(): number {
     return sum + (share * backPhase) / (1 + depthScale)
   }, 0)
   return Math.max(1 / Math.PI - octaves, 0) * (1 + REMAINING_SCATTERING_DEPTH_SCALE) * 4 * Math.PI
-}
-
-/**
- * A share from 0 to 1 per pixel, evenly spread between neighbours (interleaved gradient noise), moved by `frameShare`
- * each frame so that the frames rebuilt together see different steps.
- */
-function pixelJitter(frameShare: Node<'float'>): Node<'float'> {
-  return fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189).add(frameShare)) as unknown as Node<'float'>
-}
-
-/** Henyey-Greenstein's phase function, per steradian. */
-function henyeyGreenstein(cosine: Node<'float'>, asymmetry: number): Node<'float'> {
-  const g = asymmetry
-  return float((1 - g * g) / (4 * Math.PI)).div(pow(max(float(1 + g * g).sub(cosine.mul(2 * g)), 1e-4), 1.5)) as unknown as Node<'float'>
 }
 
 /** The droplets' phase function as two Henyey-Greenstein lobes, their asymmetries scaled by `asymmetryScale`. */

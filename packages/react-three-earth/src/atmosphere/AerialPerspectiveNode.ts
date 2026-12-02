@@ -1,25 +1,20 @@
-import { Matrix4, Vector2, type Camera, type PerspectiveCamera, type Vector3 } from 'three'
+import { Vector2, type Camera, type PerspectiveCamera, type Vector3 } from 'three'
 import {
   abs,
   select,
   exp,
   float,
   Fn,
-  fract,
   Loop,
-  screenCoordinate,
   fwidth,
   max,
   pow,
   sqrt,
-  getViewPosition,
   If,
   isBackgroundDepth,
-  logarithmicDepthToViewZ,
   luminance as relativeLuminance,
   mix,
   min,
-  perspectiveDepthToViewZ,
   int,
   vec2,
   smoothstep,
@@ -30,6 +25,7 @@ import {
 } from 'three/tsl'
 import { Node, NodeUpdateType, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
+import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '../core/screenNodes.js'
 import type { SunShadowRegistry } from '../plugins/sunShadows.js'
 import type { AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
 import { AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS } from './AerialPerspectiveVolume.js'
@@ -122,18 +118,15 @@ export class AerialPerspectiveNode extends Node {
     const camera = this.camera as PerspectiveCamera
     if (camera.isPerspectiveCamera !== true) throw new Error('AerialPerspectiveNode: only perspective cameras are supported.')
     const renderer = builder.renderer
-    const logarithmicDepth = renderer.logarithmicDepthBuffer && !renderer.reversedDepthBuffer
 
     const { model, textures, sunDirection, texturesReady, opacity } = this.context
-    const projectionMatrixInverse = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.projectionMatrixInverse))
-    const cameraWorldMatrix = uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.matrixWorld))
-    const near = uniform(1).onRenderUpdate(() => camera.near)
+    const screenCamera = createScreenCameraNodes(camera)
+    const { near, far } = screenCamera
     // The angle one pixel covers at the centre of the view, for the Moon's edge and the stars' size.
     const pixelAngle = uniform(1e-3).onRenderUpdate(({ renderer }) => {
       const height = renderer?.getDrawingBufferSize(drawingBufferScratch).height ?? 1
       return (2 * Math.tan(((camera.fov * Math.PI) / 180) / 2)) / Math.max(height, 1) / camera.zoom
     })
-    const far = uniform(1).onRenderUpdate(() => camera.far)
     this.context.prepare(renderer)
     const cameraNodes = this.context.createCameraNodes(camera)
     const skyLuminanceFactor = this.context.skyLuminanceFactor
@@ -148,9 +141,8 @@ export class AerialPerspectiveNode extends Node {
 
     return Fn(() => {
       const depth = depthNode.x.toConst()
-      // Any point along the pixel's ray gives its direction; mid-range depth is defined for all depth modes.
-      const viewDirection = getViewPosition(uv(), float(0.5), projectionMatrixInverse).normalize().toConst()
-      const worldDirection = cameraWorldMatrix.mul(vec4(viewDirection, 0)).xyz.normalize().toConst()
+      const viewDirection = screenViewDirection(uv(), screenCamera.projectionMatrixInverse).toConst()
+      const worldDirection = viewToWorldDirection(viewDirection, screenCamera.worldMatrix).toConst()
       // What the sun, the Moon and the stars are seen through: the air lifts them near the horizon.
       const up = this.context.ellipsoidNormal(cameraNodes.positionKilometers)
       const altitudeKilometers = cameraNodes.atmospherePosition.length().sub(model.bottomRadiusKilometers)
@@ -168,7 +160,7 @@ export class AerialPerspectiveNode extends Node {
       const litShare = float(1).toVar()
       if (shafts !== null) {
         If(texturesReady.greaterThan(0.5).and(opacity.greaterThan(0)), () => {
-          const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
+          const viewZ = viewZFromDepth(depth, near, far)
           const sceneDistance = select(isBackgroundDepth(depth), float(BACKGROUND_FOG_DISTANCE_KILOMETERS), viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS))
           litShare.assign(this.hazeLitShare(shafts, cameraNodes, worldDirection, sceneDistance.toConst()))
         })
@@ -207,7 +199,7 @@ export class AerialPerspectiveNode extends Node {
         // the sky.
         const coverage = colorNode.a.toConst()
         const front = colorNode.rgb.toVar()
-        const neighbourKilometers = this.nearestNeighbourKilometers(viewDirection, near, far, logarithmicDepth)
+        const neighbourKilometers = this.nearestNeighbourKilometers(viewDirection, near, far)
         If(coverage.greaterThan(0).and(neighbourKilometers.lessThan(NO_NEIGHBOUR_KILOMETERS)), () => {
           const between = this.context.getAerialPerspective(cameraNodes, worldDirection, neighbourKilometers)
           const foggedFront = this.fogged(colorNode.rgb, cameraNodes, worldDirection, neighbourKilometers, coverage)
@@ -215,7 +207,7 @@ export class AerialPerspectiveNode extends Node {
         })
         luminance.assign(front.add(behind.mul(float(1).sub(coverage))))
       }).Else(() => {
-        const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
+        const viewZ = viewZFromDepth(depth, near, far)
         const distanceKilometers = viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS).toConst()
         // The fog sits within the scene: it covers the geometry, and the air between it and the camera covers both.
         const scene = this.fogged(colorNode.rgb, cameraNodes, worldDirection, distanceKilometers)
@@ -261,8 +253,8 @@ export class AerialPerspectiveNode extends Node {
     const up = this.context.ellipsoidNormal(cameraNodes.positionKilometers).toConst()
     const cameraAltitude = cameraNodes.atmospherePosition.length().sub(model.bottomRadiusKilometers).toConst()
     const climb = worldDirection.dot(up).toConst()
-    // Interleaved gradient noise (Jimenez 2014): a different offset per pixel turns the samples' banding into fine grain.
-    const jitter = fract(fract(screenCoordinate.xy.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189)).toConst()
+    // A different offset per pixel turns the samples' banding into fine grain.
+    const jitter = interleavedGradientNoise().toConst()
     const altitudeAt = (distance: Node<'float'>) =>
       max(cameraAltitude.add(climb.mul(distance)).add(distance.mul(distance).div(2 * model.bottomRadiusKilometers)), 0)
     const scatteringAt = (altitude: Node<'float'>) =>
@@ -346,7 +338,7 @@ export class AerialPerspectiveNode extends Node {
    * Distance in kilometres to the nearest geometry among the four pixels beside this one, or
    * `NO_NEIGHBOUR_KILOMETERS` when they are all background (or the depth is not a texture to sample around).
    */
-  protected nearestNeighbourKilometers(viewDirection: Node<'vec3'>, near: Node<'float'>, far: Node<'float'>, logarithmicDepth: boolean): Node<'float'> {
+  protected nearestNeighbourKilometers(viewDirection: Node<'vec3'>, near: Node<'float'>, far: Node<'float'>): Node<'float'> {
     const depthTexture = this.depthNode as unknown as TextureNode
     if (depthTexture.isTextureNode !== true) return float(NO_NEIGHBOUR_KILOMETERS)
     const texel = vec2(1).div(vec2(depthTexture.size(int(0)) as Node<'ivec2'>)).toConst()
@@ -354,7 +346,7 @@ export class AerialPerspectiveNode extends Node {
     for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const depth = depthTexture.sample(uv().add(texel.mul(vec2(x, y)))).x.toConst()
       If(isBackgroundDepth(depth).not(), () => {
-        const viewZ = logarithmicDepth ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
+        const viewZ = viewZFromDepth(depth, near, far)
         nearest.assign(min(nearest, viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS)))
       })
     }

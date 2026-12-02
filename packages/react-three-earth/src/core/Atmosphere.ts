@@ -1,5 +1,5 @@
-import { Matrix4, Vector3, type Camera } from 'three'
-import { cameraProjectionMatrixInverse, cameraWorldMatrix, float, getViewPosition, screenUV, uniform, vec4 } from 'three/tsl'
+import { Vector3, type Camera } from 'three'
+import { cameraProjectionMatrixInverse, cameraWorldMatrix, float, screenUV, uniform, vec4 } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 
 import { AerialPerspectiveNode } from '../atmosphere/AerialPerspectiveNode.js'
@@ -19,6 +19,7 @@ import { AtmosphereTextureCache } from '../atmosphere/AtmosphereTextureCache.js'
 import { getSunDirectionECEF } from '../atmosphere/ephemeris.js'
 import { HeightFog, type HeightFogOptions } from '../atmosphere/HeightFog.js'
 import { NightSky, type NightSkyOptions } from '../atmosphere/NightSky.js'
+import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection } from './screenNodes.js'
 
 export interface AtmosphereOptions {
   /** The physical atmosphere and lookup texture sizes. Default: Earth's (`new AtmosphereParameters()`). */
@@ -364,13 +365,11 @@ export class Atmosphere {
   createAerialPerspectiveAlongRay(camera?: Camera): AerialPerspectiveAlongRay {
     let cameraNodes: AtmosphereCameraNodes | null = null
     // With a given camera, the pixel's ray comes from that camera too, not from whichever is being rendered.
-    const projectionMatrixInverse =
-      camera === undefined ? cameraProjectionMatrixInverse : uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.projectionMatrixInverse))
-    const worldMatrix = camera === undefined ? cameraWorldMatrix : uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.matrixWorld))
+    const { projectionMatrixInverse, worldMatrix } =
+      camera === undefined ? { projectionMatrixInverse: cameraProjectionMatrixInverse, worldMatrix: cameraWorldMatrix } : createScreenCameraNodes(camera)
     return (distanceMeters, worldDirection) => {
       cameraNodes ??= this.context.createCameraNodes(camera)
-      const direction =
-        worldDirection ?? worldMatrix.mul(vec4(getViewPosition(screenUV, float(0.5), projectionMatrixInverse).normalize(), 0)).xyz.normalize()
+      const direction = worldDirection ?? viewToWorldDirection(screenViewDirection(screenUV, projectionMatrixInverse), worldMatrix)
       return this.context.getAerialPerspective(cameraNodes, direction, distanceMeters.div(LENGTH_UNIT_METERS))
     }
   }

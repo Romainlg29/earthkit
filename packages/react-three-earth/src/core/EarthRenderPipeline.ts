@@ -1,6 +1,6 @@
 import { UnsignedByteType, type Camera, type Object3D } from 'three'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
-import { fract, renderOutput, rtt, screenCoordinate, vec2, vec3, vec4 } from 'three/tsl'
+import { renderOutput, rtt, vec3, vec4 } from 'three/tsl'
 import type { Node, PassNode, RenderPipeline } from 'three/webgpu'
 
 import {
@@ -13,6 +13,7 @@ import {
 } from '../plugins/renderPasses.js'
 import type { Atmosphere } from './Atmosphere.js'
 import type { Earth } from './Earth.js'
+import { interleavedGradientNoise } from './screenNodes.js'
 
 /** Edge antialiasing in the `display` stage. */
 export type EarthRenderPipelineAntialiasing = 'fxaa' | 'none'
@@ -78,8 +79,7 @@ const FXAA_ENTRY: RegisteredRenderPass = { definition: FXAA_RENDER_PASS, order: 
  * noise (2014): cheap, no texture, and evenly spread at every scale, so it reads as grain only under a magnifier.
  */
 function dither(color: Node): Node {
-  const noise = fract(fract(screenCoordinate.xy.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189))
-  const offset = noise.sub(0.5).div(255)
+  const offset = interleavedGradientNoise().sub(0.5).div(255)
   const rgba = color as Node<'vec4'>
   return vec4(rgba.rgb.add(vec3(offset)), rgba.a) as unknown as Node
 }

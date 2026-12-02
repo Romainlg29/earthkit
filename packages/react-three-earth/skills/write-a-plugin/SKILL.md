@@ -11,7 +11,7 @@ description: >
   sort against terrain and take the atmosphere's haze, per-frame plugin code, label looks (registerSymbolEffect:
   see map-labels), or reading plugin state from earth.inspect().
 metadata:
-  purpose: 'Documents the plugin API (EarthPlugin, PluginContext, addPlugin / removePlugin, <Earth plugins>, usePlugin), custom style layer types (registerStyleLayerType, worker modules), render passes (registerRenderPass, EarthRenderPipeline), draped layers (registerDrapedLayer), terrain shadings (registerTerrainShading), sun shadows (registerSunShadow), sky layers for reflections (registerSkyLayer, earth.skyLayers), pointer interactions (addPointerInteraction, holdDoubleClickZoom), GeographicAnchor and the scene helpers (createLocalCameraPositionNode, depthFromViewZ, createFlatMapEmissionNode), with the sdf-shapes, sdf-glow, striped-fill, vignette and selection-glow example plugins.'
+  purpose: 'Documents the plugin API (EarthPlugin, PluginContext, addPlugin / removePlugin, <Earth plugins>, usePlugin), custom style layer types (registerStyleLayerType, worker modules), render passes (registerRenderPass, EarthRenderPipeline), draped layers (registerDrapedLayer), terrain shadings (registerTerrainShading), sun shadows (registerSunShadow), sky layers for reflections (registerSkyLayer, earth.skyLayers), pointer interactions (addPointerInteraction, holdDoubleClickZoom), GeographicAnchor, the scene helpers (createLocalCameraPositionNode, depthFromViewZ, createFlatMapEmissionNode) and the screen helpers (createScreenCameraNodes, viewZFromDepth: see atmosphere-and-sun), with the sdf-shapes, sdf-glow, striped-fill, vignette and selection-glow example plugins.'
   type: framework
   framework: 'react'
   library: '@earthkit/globe'
@@ -60,7 +60,7 @@ is undone when it is removed, so `earth.removePlugin(plugin)` leaves the earth a
 | Code every frame | `context.onUpdate(frame => …)` |
 | A new MapLibre layer `type` (look over built-in geometry) | `context.registerStyleLayerType({ type, geometry: 'line', paint, createMaterial })` |
 | A new layer `type` with its own tessellation | `registerStyleLayerType({ type, worker: { moduleUrl, exportName }, … })` |
-| A screen effect (bloom, vignette, grading) | `context.registerRenderPass({ name, stage, build })` |
+| A screen effect (bloom, vignette, grading) | `context.registerRenderPass({ name, stage, build })`; the pixel's ray and distance from the screen helpers (see `atmosphere-and-sun`) |
 | A layer you draw yourself, draped over the imagery | `context.registerDrapedLayer({ id, bounds, draw })` → `handle.invalidate(bounds)` |
 | Change the terrain's colour, gloss or normal over the imagery (a sea, snow) | `context.registerTerrainShading({ name, shade })` (see `customize-terrain-shading`) |
 | Shade the ground from the sun; show in reflections of the sky (clouds) | `context.registerSunShadow({ name, transmittance })` (see `atmosphere-and-sun`); `context.registerSkyLayer({ name, radiance })`, read by materials with `earth.skyLayers.radiance({ positionKilometers, direction })` (vec4 or null: `sky * a + rgb`) |
