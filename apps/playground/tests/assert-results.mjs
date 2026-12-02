@@ -143,6 +143,16 @@ const expectations = {
     ['below the horizon, the smooth sea mirrors the brighter horizon sky (10 levels over the matte sea; measured 204 against 185)', r.glossy?.horizonLuminance > r.matte?.horizonLuminance + 10],
     ['below the camera, the smooth sea shows the blue sky overhead (blue minus red 15 over the matte sea; measured 70 against 40)', r.glossy?.belowBlueness > r.matte?.belowBlueness + 15],
   ]])),
+  'water interaction, exactness': r => [
+    ['the GPU ran every step of the eWave solver (no error)', r.steps > 0 && r.error === undefined],
+    ['its heights match the CPU reference within 1 % of the tallest wave', r.relativeDifference < 0.01],
+    ['the pressure made waves at all (over 5 cm)', r.maximumHeightMeters > 0.05],
+  ],
+  'water interaction, wake': r => [
+    ['the wave mesh shows and the interactive waves run under the moving pressure', r.meshVisible === true && r.awake === 1],
+    ['both probes read the sea', r.hull?.ready === true && r.far?.ready === true],
+    ['the water sinks under the hull (over 10 cm below the far probe)', r.hull?.waveHeightMeters < r.far?.waveHeightMeters - 0.1],
+  ],
   'clouds, ultra': r => [
     ['inside the layer, the volumetric clouds surround the camera (over 20 % of pixels changed by the plugin)', r.inside > 0.2],
     ['from above, they change over 30 % of the ground below the horizon', r.below > 0.3],

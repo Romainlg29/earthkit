@@ -140,6 +140,7 @@ export {
   WAVE_MESH_LOOK_AHEAD_SHARE,
   WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS,
   WAVE_MESH_MINIMUM_CELL_METERS,
+  WAVE_MESH_INTERACTION_BUBBLE_SHARE,
   WAVE_MESH_RESOLUTION,
   WaveMesh,
   type WaveMeshOptions,
@@ -156,3 +157,34 @@ export {
   type WaveBuoyancyState,
 } from './waves/WaveBuoyancy.js'
 export { WAVE_PROBE_CAPACITY, WAVE_PROBE_ITERATIONS, WaveProbe, type WaveProbeOptions, type WaveProbePoint, type WaveProbeSample } from './waves/WaveProbe.js'
+export { fourierPass, createFourierTwiddles, type FourierLine, type FourierPassOptions } from './waves/fourierPass.js'
+export {
+  createInteractionGrid,
+  interactionStepCoefficients,
+  interactionWavenumber,
+  numberInteractionArithmetic,
+  pressureWeight,
+  spongeKept,
+  stepInteractionGrid,
+  WAVE_INTERACTION_BREAKING_SLOPES,
+  WAVE_INTERACTION_FOAM_LIFETIME_SECONDS,
+  WAVE_INTERACTION_GRAVITY,
+  WAVE_INTERACTION_LENGTH_METERS,
+  WAVE_INTERACTION_MAXIMUM_STEP_SECONDS,
+  WAVE_INTERACTION_RAMP_SECONDS,
+  WAVE_INTERACTION_SLEEP_SECONDS,
+  WAVE_INTERACTION_SPONGE_RATE_PER_SECOND,
+  WAVE_INTERACTION_SPONGE_SHARE,
+  WAVE_INTERACTION_WATER_DENSITY,
+  type InteractionArithmetic,
+  type InteractionGrid,
+  type InteractionPressure,
+} from './waves/interaction.js'
+export {
+  WAVE_INTERACTION_GRID_SIZE,
+  WAVE_INTERACTION_PRESSURE_CAPACITY,
+  WaveInteraction,
+  WavePressure,
+  type WavePressureOptions,
+  type WavePressurePose,
+} from './waves/WaveInteraction.js'

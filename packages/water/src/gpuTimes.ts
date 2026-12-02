@@ -14,6 +14,8 @@ export interface WaterGpuTimes {
   surfRefractionMilliseconds: number | null
   /** The wave probes (buoyancy), summed. */
   probesMilliseconds: number | null
+  /** One step of the interactive waves (boats' wakes, `createWavePressure`), while they run. */
+  interactionMilliseconds: number | null
 }
 
 /** GPU timestamps are read back this often, in frames: each read maps a buffer. */

@@ -3,6 +3,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useState, type Ref } f
 
 import { Water as WaterImpl, type WaterOptions } from '../Water.js'
 import type { WaveBuoyancy, WaveBuoyancyHull, WaveBuoyancyOptions } from '../waves/WaveBuoyancy.js'
+import type { WavePressure, WavePressureOptions } from '../waves/WaveInteraction.js'
 import type { WaveProbe, WaveProbeOptions, WaveProbePoint } from '../waves/WaveProbe.js'
 
 export interface WaterProps extends WaterOptions {
@@ -97,4 +98,33 @@ export function useWaveBuoyancy(water: WaterImpl | null, hull: WaveBuoyancyHull,
     if (buoyancy !== null && JSON.stringify(buoyancy.hull) !== hullKey) buoyancy.setHull(hull)
   }, [buoyancy, hullKey])
   return buoyancy
+}
+
+/**
+ * A pressure that makes waves on the sea while mounted (a hull's wake): a `WavePressure` on `water` (the `<Water>`'s
+ * ref), its size, pressure and foam kept in step with `options`. Move it in a frame callback with `pressure.setPose(...)`.
+ * Null until `water` is set.
+ *
+ * ```tsx
+ * const pressure = useWavePressure(water, { lengthMeters: 11, widthMeters: 3.6, pressurePascals: 4000 })
+ * useFrame(() => pressure?.setPose({ longitudeDegrees, latitudeDegrees, headingDegrees }))
+ * ```
+ */
+export function useWavePressure(water: WaterImpl | null, options: WavePressureOptions): WavePressure | null {
+  const [pressure, setPressure] = useState<WavePressure | null>(null)
+  useEffect(() => {
+    if (water === null) return
+    const created = water.createWavePressure(options)
+    setPressure(created)
+    return () => {
+      created.dispose()
+      setPressure(current => (current === created ? null : current))
+    }
+    // The options follow below, without a new pressure.
+  }, [water])
+  const key = JSON.stringify(options)
+  useLayoutEffect(() => {
+    pressure?.setOptions(options)
+  }, [pressure, key])
+  return pressure
 }

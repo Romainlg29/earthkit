@@ -26,6 +26,8 @@ sources:
   - 'Romainlg29/earthkit:packages/water/src/waves/caustics.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveProbe.ts'
+  - 'Romainlg29/earthkit:packages/water/src/waves/WaveInteraction.ts'
+  - 'Romainlg29/earthkit:packages/water/src/waves/interaction.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveDepthCache.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/surfRefraction.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveSurfRefraction.ts'
@@ -415,6 +417,22 @@ and the samples say so: sea level, normal straight up. Up to `capacity` points (
 
 `water.state` (and `earth.inspect().plugins.water`) gives the resolved values: `albedo` (linear RGB), `roughness`,
 `whitecapCoverage`, `diffuseAttenuationPerMeter`, `crestTransmittance` (0 for a fixed `color`, which draws the sea as given).
+
+### Wakes: waves that pressures make
+
+`water.createWavePressure({ lengthMeters, widthMeters, pressurePascals, foamPerSecond })` (React `useWavePressure(water,
+options)`) presses on the sea like a hull: move it with `pressure.setPose({ longitudeDegrees, latitudeDegrees,
+headingDegrees })` every frame, `setOptions` to change it, `dispose` to lift it. A hull presses about ρ g × its draft
+(4 kPa for 0.4 m). Its waves are solved exactly (Tessendorf's eWave, an FFT per step), so the Kelvin pattern comes out by
+itself: 19.5° arms behind a slow boat, narrower at speed, curved in a turn, crossing other wakes. The mesh draws them
+with foam where they break or the pressure leaves it (`foamPerSecond`, fading over 25 s), and probes and buoyancy feel
+them. `@earthkit/boats` builds boats on it.
+
+- They run on a square of `WAVE_INTERACTION_LENGTH_METERS` (384 m) following the camera, 256 texels at high (sharp
+  wakes from about 3 m/s), 128 at low; on the mesh only (WebGPU, below 1.5 km, not minimal). A pressure presses in over
+  1.5 s, makes no waves off the square, and none run 45 s after the last one left it (no cost then, nor before the first).
+- Four FFT dispatches a step and one texture read a vertex and a pixel (`gpuTimes.interactionMilliseconds`); up to 32
+  pressures. Linear waves: no bow wave curls over. `stepInteractionGrid` is the same step on the CPU.
 
 ### Change the weather at runtime
 

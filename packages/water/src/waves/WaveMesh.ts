@@ -8,6 +8,7 @@ import type { WaveBathymetry } from './WaveBathymetry.js'
 import { WaveDepthCache, type WaveGround, type WaveShore } from './WaveDepthCache.js'
 import { WaveSurfRefraction } from './WaveSurfRefraction.js'
 import { deepWavenumber, SURF_BEACH_SLOPE, shallowWavenumberNode, shoalingCoefficientNode, surfPhaseNode } from './surf.js'
+import type { WaveInteraction } from './WaveInteraction.js'
 import type { WaveSurface, WaveSurfaceNodes } from './WaveSurface.js'
 
 /** Cells from the centre to the edge of each ring of the mesh (a ring is twice this across). */
@@ -153,7 +154,12 @@ export interface WaveMeshOptions {
   resolution?: number
   /** Rings. Default: `WAVE_MESH_LEVELS`. */
   levels?: number
+  /** Waves that pressures make (boats' wakes), added to the wind's: their height, slopes and foam. Default: none. */
+  interaction?: WaveInteraction
 }
+
+/** How much of the interactive waves' foam stands for bubbles under it (a wake's turquoise glow), 0 to 1. */
+export const WAVE_MESH_INTERACTION_BUBBLE_SHARE = 0.7
 
 /**
  * The sea's surface near the camera as geometry, moved by the waves: rings of cells around a point ahead of the camera
@@ -232,6 +238,8 @@ export class WaveMesh {
   /** The ground under the mesh, drawn from above: where the water is, its level and depth. */
   readonly ground: WaveDepthCache
   protected readonly surface: WaveSurface
+  /** The waves pressures make, added to the wind's, if any. */
+  readonly interaction: WaveInteraction | null
   protected laidAnchorVersion = -1
   /** The camera's height over the water under it, metres, as of the last `update`. */
   protected cameraHeightAboveSurfaceMeters = Infinity
@@ -240,8 +248,9 @@ export class WaveMesh {
   /** The groups `cull` hands the geometry, reused every frame. */
   protected readonly groupPool: GeometryGroup[] = []
 
-  constructor(surface: WaveSurface, shade: (waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView) => WaveMeshShading, { resolution = WAVE_MESH_RESOLUTION, levels = WAVE_MESH_LEVELS }: WaveMeshOptions = {}) {
+  constructor(surface: WaveSurface, shade: (waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView) => WaveMeshShading, { resolution = WAVE_MESH_RESOLUTION, levels = WAVE_MESH_LEVELS, interaction }: WaveMeshOptions = {}) {
     checkResolution(resolution)
+    this.interaction = interaction ?? null
     if (!Number.isInteger(levels) || levels < 1 || levels > 16) throw new Error(`WaveMesh: levels must be a whole number from 1 to 16, got ${levels}.`)
     this.surface = surface
     this.resolutionValue = resolution
@@ -486,17 +495,18 @@ export class WaveMesh {
     const cells = distance.div(cell)
     const morph = morphAt(cells, resolution)
     const ground = this.groundAt(plane)
-    const amplitude = select(level.greaterThan(levels - 1.5), float(1).sub(smoothstep(resolution.mul(0.5), resolution.mul(0.85), cells)), float(1))
-      .mul(this.active)
-      .mul(ground.calm)
+    const outerFade = select(level.greaterThan(levels - 1.5), float(1).sub(smoothstep(resolution.mul(0.5), resolution.mul(0.85), cells)), float(1)).mul(this.active)
+    const amplitude = outerFade.mul(ground.calm)
     const spacing = cell.mul(morph.add(1)) as unknown as Node<'float'>
-    const fade = select(level.greaterThan(levels - 1.5), float(1).sub(smoothstep(resolution.mul(0.5), resolution.mul(0.85), cells)), float(1)).mul(this.active).mul(this.shallowsWeight)
+    const fade = outerFade.mul(this.shallowsWeight)
     const surf = this.surfAt(plane, ground, spacing, fade as unknown as Node<'float'>)
-    const displacement = this.surface.sampleDisplacement(plane, spacing, ground.depthWeights).mul(amplitude).add(surf.displacement)
+    // As the vertices: the interactive waves fade with the outer ring only.
+    const wake = this.interactionAt(plane).mul(outerFade)
+    const displacement = this.surface.sampleDisplacement(plane, spacing, ground.depthWeights).mul(amplitude).add(surf.displacement).add(vec3(0, 0, wake.x))
     const displacementHeight = displacement.z
     return {
       displacement: displacement as unknown as Node<'vec3'>,
-      slope: this.surface.sampleSlope(plane, spacing, ground.depthWeights).mul(amplitude).add(this.surfSlope(surf.towardsShore, surf.phase, surf.amplitudeMeters, surf.wavenumber, surf.lean)) as unknown as Node<'vec2'>,
+      slope: this.surface.sampleSlope(plane, spacing, ground.depthWeights).mul(amplitude).add(wake.yz).add(this.surfSlope(surf.towardsShore, surf.phase, surf.amplitudeMeters, surf.wavenumber, surf.lean)) as unknown as Node<'vec2'>,
       // The water's level over the plane, put back over the ellipsoid's curve: over sea level at the point.
       heightAboveSeaMeters: ground.surfaceMeters.add(plane.dot(plane).mul(this.curvature)).mul(this.active).add(displacementHeight) as unknown as Node<'float'>,
       water: ground.water,
@@ -677,7 +687,9 @@ export class WaveMesh {
     // camera's height as well as with the outer ring: the terrain's sea, which knows neither, takes over with no step.
     const shallows = amplitude.mul(this.shallowsWeight)
     const surf = this.surfAt(plane as unknown as Node<'vec2'>, ground, spacing, shallows as unknown as Node<'float'>)
-    const displacement = surface.sampleDisplacement(plane as unknown as Node<'vec2'>, spacing, ground.depthWeights).mul(amplitude.mul(ground.calm)).add(surf.displacement)
+    // The interactive waves (wakes) carry on over the shallows: a boat's wake reaches the beach.
+    const wakeHeight = this.interactionAt(plane as unknown as Node<'vec2'>).x.mul(amplitude)
+    const displacement = surface.sampleDisplacement(plane as unknown as Node<'vec2'>, spacing, ground.depthWeights).mul(amplitude.mul(ground.calm)).add(surf.displacement).add(vec3(0, 0, wakeHeight))
     // On the water's own level: sea level with the Earth's curvature, or what the terrain draws (a lake, a geoid).
     const moved = plane.add(displacement.xy)
     material.positionNode = vec3(moved, displacement.z.add(ground.surfaceMeters))
@@ -702,10 +714,14 @@ export class WaveMesh {
     // The depth the waves take, so the fragments' slopes flatten with the vertices over the shallows.
     const waveDepthMeters = varying(ground.waveDepthMeters, 'waveShapingDepth') as unknown as Node<'float'>
     const sea = surface.sampleWaves(fragmentPlane, undefined, waveDepthMeters)
+    // The interactive waves' slopes and foam: their foam broken into patches with the surf's, in one pattern.
+    const wake = this.interactionAt(fragmentPlane)
+    const surfFoam = this.surfFoam(surfPhase, surfShape.w as unknown as Node<'float'>, surfResolved)
     const waves: WaveSurfaceNodes = {
       ...sea,
-      slope: sea.slope.add(this.surfSlope(surfTowards, surfPhase, surfShape.x as unknown as Node<'float'>, max(surfShape.y, 1e-4) as unknown as Node<'float'>, surfShape.z as unknown as Node<'float'>)) as unknown as Node<'vec2'>,
-      foam: max(sea.foam, surface.patternFoam(fragmentPlane, this.surfFoam(surfPhase, surfShape.w as unknown as Node<'float'>, surfResolved))) as unknown as Node<'float'>,
+      slope: sea.slope.add(this.surfSlope(surfTowards, surfPhase, surfShape.x as unknown as Node<'float'>, max(surfShape.y, 1e-4) as unknown as Node<'float'>, surfShape.z as unknown as Node<'float'>)).add(wake.yz) as unknown as Node<'vec2'>,
+      foam: max(sea.foam, surface.patternFoam(fragmentPlane, max(surfFoam, wake.w) as unknown as Node<'float'>)) as unknown as Node<'float'>,
+      bubbles: max(sea.bubbles ?? float(0), wake.w.mul(WAVE_MESH_INTERACTION_BUBBLE_SHARE)) as unknown as Node<'float'>,
     }
     // The slopes tilt the plane's up (the mesh's z), in its own frame: east is x, north y.
     const normal = vec3(waves.slope.x.negate(), waves.slope.y.negate(), 1).normalize() as unknown as Node<'vec3'>
@@ -721,6 +737,11 @@ export class WaveMesh {
     // Only over water, where it lies after the waves moved it (the terrain's sea gives way by the same map); beyond the
     // terrain's edge of the mesh (`coverage`), the terrain draws the sea.
     material.maskNode = this.coverage(drawnPlane).greaterThan(0.5).and(this.coversWater(drawnPlane))
+  }
+
+  /** The interactive waves at a point of the plane (height, slope east and north, foam), or none without them. */
+  protected interactionAt(plane: Node<'vec2'>): Node<'vec4'> {
+    return (this.interaction?.sample(plane) ?? vec4(0)) as unknown as Node<'vec4'>
   }
 
   /** Whether the terrain draws water at a point of the plane, by the ground map: the mesh draws there, the terrain gives way. */
