@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { tileVariationWeights, WAVE_TILE_VARIATION_SCALE } from '../src/waves/tileVariation.js'
+import { tileVariationWeights, WAVE_TILE_VARIATION_OFFSET, WAVE_TILE_VARIATION_SCALE } from '../src/waves/tileVariation.js'
 import { WAVE_CASCADE_LENGTHS_METERS } from '../src/waves/WaveField.js'
 
 /** The weights over a grid of points, `step` tiles apart, for cascade `index`. */
@@ -11,9 +11,9 @@ function weightsOverGrid(index: number, step: number, count: number): [number, n
 }
 
 describe('tile variation', () => {
-  it('mixes the two copies with weights whose squares sum to 1, so the slope variance is kept', () => {
+  it('mixes the two copies keeping the height variance, the copy being the sea scaled up', () => {
     for (const [a, b] of weightsOverGrid(0, 0.37, 30)) {
-      expect(a * a + b * b).toBeCloseTo(1, 12)
+      expect(a * a + b * b * WAVE_TILE_VARIATION_SCALE ** 2).toBeCloseTo(1, 12)
       expect(a).toBeGreaterThanOrEqual(0)
       expect(b).toBeGreaterThanOrEqual(0)
     }
@@ -22,7 +22,8 @@ describe('tile variation', () => {
   it('gives neighbouring tiles different mixes, every cascade its own', () => {
     for (let index = 0; index < WAVE_CASCADE_LENGTHS_METERS.length; index++) {
       // One point in each of 20 × 20 tiles: the same place in every tile, which repeats without the variation.
-      const second = weightsOverGrid(index, 1, 20).map(([, b]) => b)
+      // The second copy's share of the height variance, 0 to 1.
+      const second = weightsOverGrid(index, 1, 20).map(([, b]) => b * WAVE_TILE_VARIATION_SCALE)
       const mean = second.reduce((sum, b) => sum + b, 0) / second.length
       const spread = Math.sqrt(second.reduce((sum, b) => sum + (b - mean) ** 2, 0) / second.length)
       // Both copies take whole tiles somewhere, and the mix differs a lot from tile to tile.
@@ -37,6 +38,18 @@ describe('tile variation', () => {
     const first = weightsOverGrid(0, 1, 10).map(([, b]) => b)
     const next = weightsOverGrid(1, 1, 10).map(([, b]) => b)
     expect(first.some((b, at) => Math.abs(b - next[at]!) > 0.5)).toBe(true)
+  })
+
+  it('takes the first copy alone where the two copies read the same texel', () => {
+    const lag = 1 - 1 / WAVE_TILE_VARIATION_SCALE
+    for (let n = -4; n <= 4; n++) {
+      for (let m = -4; m <= 4; m++) {
+        // u (1 − 1 / scale) − offset whole: both copies read the same texel there.
+        const [a, b] = tileVariationWeights(0, (n + WAVE_TILE_VARIATION_OFFSET[0]) / lag, (m + WAVE_TILE_VARIATION_OFFSET[1]) / lag)
+        expect(b).toBe(0)
+        expect(a).toBe(1)
+      }
+    }
   })
 
   it('reads the copy at a scale that never lines up with the tile', () => {

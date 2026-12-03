@@ -657,18 +657,24 @@ export class WaveSurface {
     const b = weights.y
     const aa = a.mul(a)
     const bb = b.mul(b)
-    // Slopes and their derivatives mix as the weights; densities and mean squares as their squares (`tileVariation.ts`).
+    // The share of the cascade's slope variance the mix keeps (1 with the first copy alone, 1 / scale² with the second).
+    const kept = aa.add(bb)
+    // Slopes and their derivatives mix as the weights, mean squares as their squares; the foam's and the bubbles'
+    // densities as the copies' shares of the area, which those squares give once summed to 1 (`tileVariation.ts`).
     const surface = first.surface.mul(a).add(second.surface.mul(b)) as unknown as Node<'vec4'>
+    const firstShare = aa.div(kept)
+    const secondShare = bb.div(kept)
     const foamAndShear = vec4(
-      first.foam.x.mul(aa).add(second.foam.x.mul(bb)),
+      first.foam.x.mul(firstShare).add(second.foam.x.mul(secondShare)),
       first.foam.y.mul(a).add(second.foam.y.mul(b)),
-      first.foam.z.mul(aa).add(second.foam.z.mul(bb)),
+      first.foam.z.mul(firstShare).add(second.foam.z.mul(secondShare)),
       first.foam.w.mul(aa).add(second.foam.w.mul(bb)),
     ) as unknown as Node<'vec4'>
     const hiddenOf = (copy: { surface: Node<'vec4'>; foam: Node<'vec4'>; level: Node<'float'> }) => filteredSlopeVarianceNode(copy.foam.w as unknown as Node<'float'>, copy.surface.xy as unknown as Node<'vec2'>, copy.level)
     const hidden = hiddenOf(first).mul(aa).add(hiddenOf(second).mul(bb))
     const hiddenShaped = depthWeight === undefined ? hidden : hidden.mul(depthWeight.mul(depthWeight))
-    const drawn = this.meanSquareSlopes[index]!.sub(hiddenShaped).mul(fade.mul(fade))
+    // What the mix leaves out of the cascade's slopes is not drawn either: the roughness takes it, as what filtering hides.
+    const drawn = this.meanSquareSlopes[index]!.mul(kept).sub(hiddenShaped).mul(fade.mul(fade))
     return { surface, foamAndShear, drawnMeanSquareSlope: drawn as unknown as Node<'float'> }
   }
 
@@ -776,7 +782,7 @@ export class WaveSurface {
    * It comes from the slopes of the shortest cascades, where curvature lives (it grows as the square of the
    * wavenumber), differenced over `baselineMeters` (at least a texel), which smooths away the waves shorter than it;
    * each cascade fades out where the baseline passes a sixteenth of its tile. The two shortest with `detail`, the
-   * shortest alone without: four reads a cascade and copy, at an explicit level, so callable inside a branch.
+   * shortest alone without: four reads a cascade (eight but for the smallest, read as two copies), at an explicit level, so callable inside a branch.
    */
   sampleCurvature(plane: Node<'vec2'>, baselineMeters: Node<'float'>, displacementPerSlopeMeters: Node<'float'>): Node<'float'> {
     const cascades = this.field.cascades
@@ -863,11 +869,16 @@ export class WaveSurface {
   /**
    * Cascade `index` read at a point of the plane as its two copies (`tileVariation.ts`), by `read` at each copy's
    * texture coordinates (`copy` 1 for the second, whose texels are `WAVE_TILE_VARIATION_SCALE` times larger), and the
-   * weights (a, b) that mix them, a² + b² = 1.
+   * weights (a, b) that mix them, a² + b² scale² = 1. The smallest cascade is read once, as both, weighted (1, 0).
    */
   protected cascadeCopies<T>(index: number, plane: Node<'vec2'>, read: (uv: Node<'vec2'>, copy: 0 | 1) => T): { first: T; second: T; weights: Node<'vec2'> } {
     const lengthMeters = this.field.cascades[index]!.lengthMeters
     const tile = plane.div(lengthMeters) as unknown as Node<'vec2'>
+    // The smallest cascade alone, read once (`tileVariation.ts`): weights (1, 0), its read standing for both copies.
+    if (index === this.field.cascades.length - 1) {
+      const only = read(tile, 0)
+      return { first: only, second: only, weights: vec2(1, 0) as unknown as Node<'vec2'> }
+    }
     const secondTile = plane.div(lengthMeters * WAVE_TILE_VARIATION_SCALE).add(vec2(...WAVE_TILE_VARIATION_OFFSET)) as unknown as Node<'vec2'>
     return { first: read(tile, 0), second: read(secondTile, 1), weights: tileVariationWeightsNode(index, tile) }
   }

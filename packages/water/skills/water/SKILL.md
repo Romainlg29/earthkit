@@ -155,9 +155,10 @@ becomes roughness texel by texel (rougher on a steep patch, glossier on a calm o
 filtered, to where a pixel spans 100 to 400 m (`WAVE_FILTERED_FADE_LEVELS`), so the swell breaks up the glint far off
 instead of the waves ending in a uniform gloss. On the CPU path (WebGL2, no mips) each tile fades out where a pixel
 covers several of its texels, and the roughness takes back its average slopes. Either way the sea is sharp near the
-camera and the glint stays right at a distance. So that no tile shows as a grid from above, each is read twice, as
-itself and as a copy `WAVE_TILE_VARIATION_SCALE` (1.236) times larger and shifted, mixed by a slow noise that drifts
-over a couple of tiles: the slope variance is kept and no two tiles look alike. The
+camera and the glint stays right at a distance. So that no tile shows as a grid from above, each but the smallest is read
+twice, as itself and as a copy `WAVE_TILE_VARIATION_SCALE` (1.236) times larger and shifted, mixed by a slow noise that
+drifts over a couple of tiles (`tileVariationWeights`): no two tiles look alike, the wave height stays the sea state's,
+and where the copy shows its slopes are a little gentler, the rest going to the roughness. The
 ripples finer than the smallest tile (the rest of Cox & Munk's slopes) are drawn as detail within a few metres of the
 camera (`WAVE_DETAIL_SCALES`), and on the GPU's wave mesh the sun's glint off them glitters: cells about a pixel wide
 flash in turn along the glint, instead of one smooth, milky highlight.
