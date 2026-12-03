@@ -110,6 +110,9 @@ describe('BoatSpray', () => {
     spray.update(0, input({ latitudeDegrees: far }), earth)
     expect(anchor.setPosition).toHaveBeenLastCalledWith(expect.objectContaining({ latitudeDegrees: far }), 0)
     expect(spray.particles.positions[1]).toBeCloseTo(5 - (BOAT_SPRAY_FRAME_REACH_METERS + 10), 0)
+    // Put kilometres away: the clumps are dropped, not dragged across a flat frame.
+    spray.update(0, input({ latitudeDegrees: 0.5 }), earth)
+    expect(spray.particles.count).toBe(0)
     spray.uninstall()
     expect(anchor.dispose).toHaveBeenCalled()
     spray.dispose()

@@ -27,7 +27,7 @@ export interface BoatOptions extends HullShape {
   wake?: boolean
   /**
    * Throw spray: a sheet off each bow once its bow wave breaks (past a Froude number of 0.25), and a burst when the bow
-   * slams into a wave, drifting with the sea's wind. Default: true.
+   * slams into a wave (under way, over 1 m/s), drifting with the sea's wind. Default: true.
    */
   spray?: boolean
 }
@@ -93,6 +93,8 @@ export class Boat implements EarthPlugin {
   protected sprayEnabled: boolean
   /** Null while not installed or without `spray`. */
   protected sprayValue: BoatSpray | null = null
+  /** Takes the spray's frame off the earth (from `context.addObject`). */
+  protected removeSprayFrame: (() => void) | null = null
   protected context: PluginContext | null = null
   protected readonly sprayInput: BoatSprayInput
 
@@ -167,7 +169,11 @@ export class Boat implements EarthPlugin {
     if (wake !== undefined) this.wake = wake
     if (spray !== undefined) this.sprayEnabled = spray
     // The buoyancy reads the size every frame; only the draft and the response are set when it is made.
-    if (this.buoyancy !== null && (this.shape.draftMeters !== previous.draftMeters || this.responseSeconds !== previousResponse)) this.recreateBuoyancy()
+    if (this.buoyancy !== null && (this.shape.draftMeters !== previous.draftMeters || this.responseSeconds !== previousResponse)) {
+      this.recreateBuoyancy()
+      // The new buoyancy's first reading jumps the keel: no slam.
+      this.sprayValue?.forgetBow()
+    }
     if (this.earth !== null) {
       this.syncPressures()
       this.syncSpray()
@@ -209,7 +215,7 @@ export class Boat implements EarthPlugin {
     return { ...this.state, hull: { ...this.shape } }
   }
 
-  /** Moves it by its course, presses the water, and floats it on what the probes read. Returns whether it moves. */
+  /** Moves it by its course, presses the water, and floats it on what the probes read. Returns whether it or its spray moves. */
   protected update(deltaSeconds: number): boolean {
     const { state, shape } = this
     // In the waves' own time: a slow frame steps them at most 50 ms, and a boat outrunning its waves would leave no wake.
@@ -250,7 +256,7 @@ export class Boat implements EarthPlugin {
       this.hull.rotation.set(state.pitchRadians, -state.rollRadians, 0)
     }
     if (this.sprayValue !== null) this.sprayValue.update(step, this.readSprayInput(), this.earth, Math.max(deltaSeconds, 0))
-    return state.speedMetersPerSecond !== 0 || state.rateOfTurnDegreesPerSecond !== 0
+    return state.speedMetersPerSecond !== 0 || state.rateOfTurnDegreesPerSecond !== 0 || (this.sprayValue?.particles.count ?? 0) > 0
   }
 
   /** Places a pressure at a patch of the boat's frame. */
@@ -272,9 +278,12 @@ export class Boat implements EarthPlugin {
     const wanted = this.context !== null && this.sprayEnabled
     if (wanted && this.sprayValue === null) {
       const spray = new BoatSpray()
-      this.context!.addObject(spray.install(this.context!.earth, this.readSprayInput()))
+      this.removeSprayFrame = this.context!.addObject(spray.install(this.context!.earth, this.readSprayInput()))
       this.sprayValue = spray
     } else if (!wanted && this.sprayValue !== null) {
+      // While installed, take its frame off now; on removal, the earth already did.
+      if (this.context !== null) this.removeSprayFrame?.()
+      this.removeSprayFrame = null
       this.sprayValue.dispose()
       this.sprayValue = null
     }

@@ -130,8 +130,8 @@ the patches for a speed, for a pressure of your own.
 
 With `spray` (default true) the boat throws white clumps of drops (`boat.spray`, a `BoatSpray`): a sheet off each bow
 once the bow wave breaks (Froude 0.25 to 0.45, rising with speed and beam), launched at 35° and 2 U sin α (α the bow's
-half-entrance angle), and a low, wide burst when the bow slams down into a wave faster than 0.8 m/s (a boat in a
-swell). They fly ballistically, slow towards the sea's wind (`windSpeedMetersPerSecond`, `windDirectionDegrees`),
+half-entrance angle), and a low, wide burst when the bow slams down into a wave faster than 0.8 m/s while under way (over
+1 m/s, a boat in a swell). They fly ballistically, slow towards the sea's wind (`windSpeedMetersPerSecond`, `windDirectionDegrees`),
 grow and fade over 2.5 s, and are gone when they fall back into the sea. Up to `BOAT_SPRAY_CAPACITY` (768) per boat,
 simulated on the CPU (microseconds) and drawn in one instanced draw lit by the sun, on WebGPU and WebGL2.
 `setShape({ spray: false })` drops it.

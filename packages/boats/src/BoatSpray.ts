@@ -1,6 +1,6 @@
 import type { Earth, GeographicAnchor } from '@earthkit/globe'
 import { DynamicDrawUsage, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh } from 'three'
-import { instancedBufferAttribute } from 'three/tsl'
+import { instancedDynamicBufferAttribute } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
 import { geographicOffsetMeters, type HullShape } from './hull.js'
@@ -10,6 +10,8 @@ import { BOAT_SPRAY_CAPACITY, BOAT_SPRAY_LAUNCH_ELEVATION_DEGREES, bowSheetSpeed
 export const BOAT_SPRAY_FRAME_REACH_METERS = 300
 /** The fastest bow descent a slam is thrown for, m/s (a free fall from about 3 m). */
 export const BOAT_SPRAY_MAXIMUM_DESCENT_METERS_PER_SECOND = 8
+/** How far a boat may be put from its spray's frame and keep its clumps where they are, metres; farther, they are dropped. */
+export const BOAT_SPRAY_FRAME_KEPT_METERS = 2000
 /** How long a clump takes to fade out, seconds (it is gone sooner if it falls back into the sea). */
 export const BOAT_SPRAY_FADE_SECONDS = 2.5
 /** How much a clump grows a second as its drops spread, as a share of its size when thrown. */
@@ -56,9 +58,8 @@ export class BoatSpray {
     this.particles = new SprayParticles(capacity)
     this.random = seededRandom(seed)
     this.opacities = new InstancedBufferAttribute(new Float32Array(capacity), 1)
-    this.opacities.setUsage(DynamicDrawUsage)
     const material = new MeshStandardNodeMaterial({ color: '#f2f6f8', roughness: 0.6, transparent: true, depthWrite: false })
-    material.opacityNode = instancedBufferAttribute(this.opacities, 'float') as unknown as Node<'float'>
+    material.opacityNode = instancedDynamicBufferAttribute(this.opacities, 'float') as unknown as Node<'float'>
     this.mesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), material, capacity)
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     this.mesh.name = 'BoatSpray'
@@ -123,6 +124,7 @@ export class BoatSpray {
 
   dispose(): void {
     this.uninstall()
+    this.opacities.dispose()
     this.mesh.geometry.dispose()
     this.mesh.material.dispose()
     this.mesh.dispose()
@@ -133,9 +135,12 @@ export class BoatSpray {
     const reference = this.reference
     if (reference !== null) {
       const { eastMeters, northMeters } = geographicOffsetMeters(reference.longitudeDegrees, reference.latitudeDegrees, input.longitudeDegrees, input.latitudeDegrees)
-      if (Math.hypot(eastMeters, northMeters) < BOAT_SPRAY_FRAME_REACH_METERS) return
-      // The clumps stay where they are on Earth: in the new frame, they lie back by the boat's offset.
-      this.particles.shift(-eastMeters, -northMeters, reference.heightMeters - waterline)
+      const distance = Math.hypot(eastMeters, northMeters)
+      if (distance < BOAT_SPRAY_FRAME_REACH_METERS) return
+      // The clumps stay where they are on Earth: in the new frame, they lie back by the boat's offset. A boat put
+      // kilometres away (the flat frame no longer holds) leaves them behind.
+      if (distance > BOAT_SPRAY_FRAME_KEPT_METERS) this.particles.clear()
+      else this.particles.shift(-eastMeters, -northMeters, reference.heightMeters - waterline)
     }
     this.reference = { longitudeDegrees: input.longitudeDegrees, latitudeDegrees: input.latitudeDegrees, heightMeters: waterline }
     anchor.setPosition(this.reference, 0)
@@ -152,7 +157,8 @@ export class BoatSpray {
     const forwardNorth = Math.cos(heading)
     const starboardEast = Math.cos(heading)
     const starboardNorth = -Math.sin(heading)
-    const bowHeight = input.heightMeters + Math.sin(input.pitchRadians) * (shape.lengthMeters / 2)
+    // At the waterline: a new draft moves the keel, not the bow's height on the sea.
+    const bowHeight = input.heightMeters + shape.draftMeters + Math.sin(input.pitchRadians) * (shape.lengthMeters / 2)
     // At most a free fall's speed from a few metres: a jump in the sea's level is no slam.
     const descent = this.previousBowHeight === null ? 0 : Math.min((this.previousBowHeight - bowHeight) / frameSeconds, BOAT_SPRAY_MAXIMUM_DESCENT_METERS_PER_SECOND)
     this.previousBowHeight = bowHeight
@@ -209,7 +215,12 @@ export class BoatSpray {
     }
     mesh.count = particles.count
     mesh.visible = particles.count > 0
+    // Only the live clumps go to the GPU.
+    mesh.instanceMatrix.clearUpdateRanges()
+    mesh.instanceMatrix.addUpdateRange(0, particles.count * 16)
     mesh.instanceMatrix.needsUpdate = true
+    this.opacities.clearUpdateRanges()
+    this.opacities.addUpdateRange(0, particles.count)
     this.opacities.needsUpdate = true
   }
 }
