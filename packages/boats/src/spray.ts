@@ -47,8 +47,12 @@ export class SprayParticles {
   readonly ages: Float32Array
   /** Per clump: its size when thrown, metres. */
   readonly sizes: Float32Array
+  /** Per clump: a number of its own, kept as it moves between slots, that shapes its drops when drawn. */
+  readonly seeds: Float32Array
   /** Live clumps: the first `count` of each array. */
   count = 0
+  /** Clumps thrown so far, which numbers their seeds. */
+  protected thrown = 0
 
   constructor(capacity = BOAT_SPRAY_CAPACITY) {
     if (!Number.isInteger(capacity) || capacity < 1) throw new Error(`SprayParticles: capacity must be a whole number above 0, got ${capacity}.`)
@@ -57,6 +61,7 @@ export class SprayParticles {
     this.velocities = new Float32Array(capacity * 3)
     this.ages = new Float32Array(capacity)
     this.sizes = new Float32Array(capacity)
+    this.seeds = new Float32Array(capacity)
   }
 
   /** Throws one clump; when full, the oldest goes. */
@@ -76,6 +81,8 @@ export class SprayParticles {
     this.velocities[offset + 2] = launch.velocityUp
     this.ages[index] = 0
     this.sizes[index] = launch.sizeMeters
+    // Small whole numbers, exact in 32 bits, that repeat only after many clumps.
+    this.seeds[index] = this.thrown++ % 4096
   }
 
   /**
@@ -88,7 +95,7 @@ export class SprayParticles {
     const kept = Math.exp(-BOAT_SPRAY_DRAG_PER_SECOND * step)
     const travelled = (1 - kept) / BOAT_SPRAY_DRAG_PER_SECOND
     const terminal = -WAVE_INTERACTION_GRAVITY / BOAT_SPRAY_DRAG_PER_SECOND
-    const { positions, velocities, ages, sizes } = this
+    const { positions, velocities, ages, sizes, seeds } = this
     let index = 0
     while (index < this.count) {
       const offset = index * 3
@@ -107,6 +114,7 @@ export class SprayParticles {
         velocities.copyWithin(offset, last * 3, last * 3 + 3)
         ages[index] = ages[last]!
         sizes[index] = sizes[last]!
+        seeds[index] = seeds[last]!
         continue
       }
       index++

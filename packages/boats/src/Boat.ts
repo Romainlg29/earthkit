@@ -120,7 +120,7 @@ export class Boat implements EarthPlugin {
     }
     checkFinite(this.state)
     this.hull.name = 'BoatHull'
-    this.sprayInput = { ...this.state, shape: this.shape, windDirectionDegrees: 0, windSpeedMetersPerSecond: 0 }
+    this.sprayInput = { ...this.state, shape: this.shape, windDirectionDegrees: 0, windSpeedMetersPerSecond: 0, cloudCover: 0 }
   }
 
   /** Its spray (`BoatSpray`: the clumps and their draw), or null while not installed or without `spray`. */
@@ -304,6 +304,7 @@ export class Boat implements EarthPlugin {
     input.shape = this.shape
     input.windDirectionDegrees = water.windDirectionDegrees
     input.windSpeedMetersPerSecond = water.windSpeedMetersPerSecond
+    input.cloudCover = water.cloudCover
     return input
   }
 

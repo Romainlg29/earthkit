@@ -102,7 +102,7 @@ function fakeWater() {
       return pressure
     },
     createBuoyancy: vi.fn(() => buoyancy),
-    state: { windDirectionDegrees: 270, windSpeedMetersPerSecond: 5 },
+    state: { windDirectionDegrees: 270, windSpeedMetersPerSecond: 5, cloudCover: 0 },
   } as unknown as Water
   return { water, pressures, buoyancy }
 }

@@ -1,6 +1,6 @@
 import type { Earth } from '@earthkit/globe'
 import { WAVE_INTERACTION_GRAVITY } from '@earthkit/water'
-import { Object3D } from 'three'
+import { Object3D, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { BOAT_SPRAY_FRAME_REACH_METERS, BoatSpray, type BoatSprayInput } from '../src/BoatSpray.js'
@@ -12,6 +12,18 @@ const froude = (value: number) => value * Math.sqrt(WAVE_INTERACTION_GRAVITY * s
 const METERS_PER_DEGREE_LATITUDE = 110_574
 
 describe('SprayParticles', () => {
+  it('keeps each clump\'s seed with it when another dies', () => {
+    const particles = new SprayParticles(4)
+    particles.emit({ east: 0, north: 0, up: 0.1, velocityEast: 0, velocityNorth: 0, velocityUp: -1, sizeMeters: 0.5 })
+    particles.emit({ east: 0, north: 0, up: 5, velocityEast: 0, velocityNorth: 0, velocityUp: 0, sizeMeters: 0.5 })
+    particles.emit({ east: 0, north: 0, up: 9, velocityEast: 0, velocityNorth: 0, velocityUp: 0, sizeMeters: 0.5 })
+    const last = particles.seeds[2]!
+    // The first falls into the sea: the last takes its slot, its seed with it.
+    particles.step(0.05, 1)
+    expect(particles.count).toBe(2)
+    expect(particles.seeds[0]).toBe(last)
+  })
+
   it('throws a clump up, slows it with the air and drops it when it falls back below the water', () => {
     const particles = new SprayParticles(4)
     particles.emit({ east: 0, north: 0, up: 0.1, velocityEast: 0, velocityNorth: 0, velocityUp: 6, sizeMeters: 0.5 })
@@ -52,13 +64,13 @@ describe('spray rates', () => {
   })
 })
 
-function fakeEarth() {
+function fakeEarth(atmosphere: unknown = null) {
   const anchor = Object.assign(new Object3D(), { setPosition: vi.fn(), update: vi.fn(), dispose: vi.fn() })
-  return { anchor, earth: { createGeographicAnchor: vi.fn(() => anchor), requestFrame: vi.fn(), view: {} } as unknown as Earth }
+  return { anchor, earth: { createGeographicAnchor: vi.fn(() => anchor), requestFrame: vi.fn(), view: {}, atmosphere } as unknown as Earth }
 }
 
 function input(overrides: Partial<BoatSprayInput> = {}): BoatSprayInput {
-  return { longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 0, speedMetersPerSecond: 0, heightMeters: -0.5, pitchRadians: 0, floating: true, shape, windDirectionDegrees: 270, windSpeedMetersPerSecond: 0, ...overrides }
+  return { longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 0, speedMetersPerSecond: 0, heightMeters: -0.5, pitchRadians: 0, floating: true, shape, windDirectionDegrees: 270, windSpeedMetersPerSecond: 0, cloudCover: 0, ...overrides }
 }
 
 describe('BoatSpray', () => {
@@ -116,5 +128,25 @@ describe('BoatSpray', () => {
     spray.uninstall()
     expect(anchor.dispose).toHaveBeenCalled()
     spray.dispose()
+  })
+
+  it('points the drops\' glow at the atmosphere\'s sun, in the frame', () => {
+    // On the equator at 0° E, overhead is ECEF +x and due east +y: a sun due east, on the horizon.
+    const sun = new Vector3(0, 1, 0)
+    const atmosphere = { sunDirectionECEF: sun, opacity: 1, getSunAndSkyIlluminance: () => ({ sun: new Vector3(3, 3, 3), sky: new Vector3(), skyAvailable: false }) }
+    const { earth } = fakeEarth(atmosphere)
+    const spray = new BoatSpray(64, 1)
+    spray.install(earth, input())
+    for (let frame = 0; frame < 30; frame++) spray.update(1 / 20, input({ speedMetersPerSecond: 9 }), earth)
+    const read = spray as unknown as { sunInFrame: { value: Vector3 }; sunIlluminance: { value: Vector3 } }
+    expect(read.sunInFrame.value.x).toBeCloseTo(1)
+    expect(read.sunInFrame.value.z).toBeCloseTo(0)
+    expect(read.sunIlluminance.value.x).toBe(3)
+    // Without an atmosphere, no glow.
+    const dark = new BoatSpray(64, 1)
+    const { earth: bare } = fakeEarth()
+    dark.install(bare, input())
+    for (let frame = 0; frame < 30; frame++) dark.update(1 / 20, input({ speedMetersPerSecond: 9 }), bare)
+    expect((dark as unknown as typeof read).sunIlluminance.value.length()).toBe(0)
   })
 })
