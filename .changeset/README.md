@@ -54,6 +54,25 @@ prerelease only matches a range whose bound names the same version, so raise the
 `>=0.2.0-alpha.0 <1.0.0`) in the same pull request that starts the next minor's alphas. A plugin package added later
 joins the group by its name alone, and needs its own trusted publisher once its first version is out.
 
+## Adding a package
+
+A new package joins the lockstep group by its name alone (`@earthkit/*`), with a changeset for it like any change. Before
+the release that first publishes it, the package has to exist on npm, because npm sets a trusted publisher only on an
+existing package. Publish a placeholder from an empty folder (a `package.json` with the package's name, version
+`0.0.0`, license and repository), then set the trusted publisher and two-factor authentication, here for
+`@earthkit/<name>`:
+
+```sh
+npm login
+npm publish --access public --tag stage
+npx -y npm@12.2.3 trust github "@earthkit/<name>" --file release.yml --repo Romainlg29/earthkit --env npm --allow-publish -y
+npm access set mfa=publish "@earthkit/<name>"
+npx -y npm@12.2.3 trust list "@earthkit/<name>"   # check
+```
+
+Then the Release workflow publishes the real version with provenance, like the other packages. Do not run
+`scripts/publish.mjs` by hand for this: it would publish every package that is not on npm yet, without provenance.
+
 ## Prereleases (alpha)
 
 The repository is in changesets' pre mode with the `alpha` tag (`.changeset/pre.json`). While it is, the "Version
