@@ -1,5 +1,18 @@
 # @earthkit/water
 
+## 0.1.0-alpha.4
+
+### Minor Changes
+
+- 9e545fe: Wakes: `water.createWavePressure()` (React `useWavePressure`) presses on the sea like a hull and makes the waves a moving
+  boat makes, from an exact FFT solver of deep-water waves (Tessendorf's eWave) on a square near the camera. The Kelvin
+  pattern, its narrowing at speed, turns and crossing wakes come out of the physics; the wave mesh draws them with their
+  foam, and probes and buoyancy feel them. The wind waves' GPU transform is now a shared `fourierPass`.
+
+### Patch Changes
+
+- e4ce330: `WaveProbe.setPoints` keeps a point's last reading when it moved under `WAVE_PROBE_KEPT_READING_METERS` (10 m), so a probe or a `WaveBuoyancy` that moves every frame (a boat under way) reads the sea; farther moves and a new number of points still start afresh. A `WavePressure` at 0 Pa with no foam takes no slot and keeps the interactive waves asleep.
+
 ## 0.1.0-alpha.3
 
 ## 0.1.0-alpha.2

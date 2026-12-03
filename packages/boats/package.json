@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/boats",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.4",
   "description": "Boats for @earthkit/water: hulls that float on the waves, make their Kelvin wake, leave a foam trail and throw bow spray",
   "keywords": [
     "earthkit",
