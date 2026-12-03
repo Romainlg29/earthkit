@@ -1,0 +1,10 @@
+---
+title: Boats
+description: 'A motorboat and a trawler on the Solent, each making its own wake.'
+---
+
+<Example name="boats" />
+
+Each `<Boat>` floats on the `<Water>` sea and presses it with the weight it displaces, so its wake is solved by the sea's interactive waves rather than drawn: the slow, deep trawler leaves the classic 19.5° Kelvin wedge, and the light motorboat narrows its wake once it planes (past a Froude number of about 0.5). Fast enough, its bow wave breaks and throws spray. Move the slider to change its speed.
+
+The wakes run in compute shaders, so they need WebGPU; under WebGL2 the boats still float. See [Boats](../guides/boats.md) for the hull's settings, following a track and the spray.
