@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/scatter",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "description": "Ground scattering for @earthkit/globe: trees, rocks or any instanced object placed on the terrain, procedural by default",
   "keywords": [
     "earthkit",
