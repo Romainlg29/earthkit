@@ -434,7 +434,10 @@ them. A buoyancy under its own pressure feels that dip too: add `pressure.static
 - They run on a square of `WAVE_INTERACTION_LENGTH_METERS` (384 m) following the camera, 256 texels at high (sharp
   wakes from about 3 m/s), 128 at low; on the mesh only (WebGPU, below 1.5 km, not minimal). A pressure presses in over
   1.5 s, makes no waves off the square, and none run 45 s after the last one left it (no cost then, nor before the first).
-- Four FFT dispatches a step and one texture read a vertex and a pixel (`gpuTimes.interactionMilliseconds`); up to 32
+- Waves of two or three texels, which the grid cannot draw, die within a second (`shortWaveKept`, rising as k⁸ to
+  `WAVE_INTERACTION_SHORT_WAVE_DAMPING_PER_SECOND` at the grid's limit), and the texture is read through a cubic
+  B-spline, so the wakes and their foam stay round up close rather than showing the 1.5 m texels.
+- Four FFT dispatches a step and four bilinear texture reads a vertex and a pixel (`gpuTimes.interactionMilliseconds`); up to 32
   pressures (one at 0 Pa and no foam takes no slot and wakes nothing). Linear waves: no bow wave curls over. `stepInteractionGrid` is the same step on the CPU.
 
 ### Change the weather at runtime

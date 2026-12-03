@@ -1,10 +1,11 @@
 import { ClampToEdgeWrapping, DataTexture, HalfFloatType, LinearFilter, RGBAFormat, Vector2, Vector3 } from 'three'
-import { cos, exp, float, instancedArray, int, ivec2, Loop, max, min, select, sin, smoothstep, sqrt, storageTexture, texture, uniform, vec2, vec4 } from 'three/tsl'
+import { cos, exp, float, floor, instancedArray, int, ivec2, Loop, max, min, select, sin, smoothstep, sqrt, storageTexture, texture, uniform, vec2, vec4 } from 'three/tsl'
 import { StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type TextureNode, type WebGPURenderer } from 'three/webgpu'
 
 import { createFourierTwiddles, fourierPass } from './fourierPass.js'
 import {
   interactionStepCoefficients,
+  shortWaveKept,
   pressureWeight,
   spongeKept,
   WAVE_INTERACTION_BREAKING_SLOPES,
@@ -253,7 +254,7 @@ export class WaveInteraction {
 
   /**
    * The waves at a point of the plane, from the texture: height (metres), slope east and north, foam (0 to 1). 0 outside
-   * the square and asleep. One read, at level 0: callable from vertices, fragments and compute.
+   * the square and asleep. Read through a cubic B-spline (four reads at level 0): callable from vertices, fragments and compute.
    */
   sample(plane: Node<'vec2'>, spacingMeters?: Node<'float'>): Node<'vec4'> {
     const uv = plane.sub(this.origin).div(this.lengthMeters)
@@ -261,7 +262,34 @@ export class WaveInteraction {
     // Vertices spaced wider than a couple of texels would alias the waves: they fade out there, as the wind's cascades do.
     const texel = this.texelMeters as unknown as Node<'float'>
     const resolved = spacingMeters === undefined ? float(1) : float(1).sub(smoothstep(texel.mul(2), texel.mul(4), spacingMeters))
-    return this.sampler.sample(uv).level(float(0)).mul(inside.mul(this.weight).mul(resolved)) as unknown as Node<'vec4'>
+    return this.sampleSmooth(uv).mul(inside.mul(this.weight).mul(resolved)) as unknown as Node<'vec4'>
+  }
+
+  /**
+   * The texture at `uv` through a cubic B-spline rather than bilinearly: four bilinear taps (Sigg and Hadwiger 2005). A
+   * texel is 1.5 m, which bilinear filtering shows up close as squares of foam and facets; the cubic is smooth to its second
+   * derivative, so the heights, the slopes that light them and the foam all stay round.
+   */
+  protected sampleSmooth(uv: Node<'vec2'>): Node<'vec4'> {
+    const size = float(this.lengthMeters).div(this.texelMeters as unknown as Node<'float'>)
+    const position = uv.mul(size).sub(0.5)
+    const base = floor(position)
+    const f = position.sub(base)
+    const f2 = f.mul(f)
+    const f3 = f2.mul(f)
+    const w0 = float(1).sub(f).pow(3).div(6)
+    const w1 = f3.mul(3).sub(f2.mul(6)).add(4).div(6)
+    const w2 = f3.mul(-3).add(f2.mul(3)).add(f.mul(3)).add(1).div(6)
+    const w3 = f3.div(6)
+    const before = w0.add(w1)
+    const after = w2.add(w3)
+    // Each pair of texels in one bilinear tap, placed between them by their weights.
+    const first = base.sub(0.5).add(w1.div(before)).div(size)
+    const second = base.add(1.5).add(w3.div(after)).div(size)
+    const tap = (x: Node<'float'>, y: Node<'float'>) => this.sampler.sample(vec2(x, y)).level(float(0))
+    const south = tap(first.x, first.y).mul(before.x).add(tap(second.x, first.y).mul(after.x))
+    const north = tap(first.x, second.y).mul(before.x).add(tap(second.x, second.y).mul(after.x))
+    return south.mul(before.y).add(north.mul(after.y)) as unknown as Node<'vec4'>
   }
 
   /** The compute nodes of one step, as dispatched together: for GPU timings. Empty until first used. */
@@ -435,8 +463,9 @@ export class WaveInteraction {
         const ky = signed(row)
         const k = sqrt(kx.mul(kx).add(ky.mul(ky)))
         const { cosine, heightFromPotential, potentialFromHeight } = interactionStepCoefficients(k as Node<'float'>, step, nodeArithmetic)
-        const nextHeight = height.mul(cosine).add(potential.mul(heightFromPotential)).toVar()
-        const nextPotential = potential.mul(cosine).sub(height.mul(potentialFromHeight)).toVar()
+        const kept = shortWaveKept(k as Node<'float'>, size / 2 * wavenumberStep, step, nodeArithmetic)
+        const nextHeight = height.mul(cosine).add(potential.mul(heightFromPotential)).mul(kept).toVar()
+        const nextPotential = potential.mul(cosine).sub(height.mul(potentialFromHeight)).mul(kept).toVar()
         // No mean level, and no slope from the Nyquist rows (their derivative is not real).
         const zero = k.lessThan(1e-6)
         const slopeX = select(column.equal(size / 2), float(0), kx)

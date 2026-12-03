@@ -5,6 +5,7 @@ import {
   interactionStepCoefficients,
   numberInteractionArithmetic,
   pressureWeight,
+  shortWaveKept,
   spongeKept,
   stepInteractionGrid,
   WAVE_INTERACTION_GRAVITY,
@@ -85,7 +86,27 @@ describe('pressureWeight and spongeKept', () => {
   })
 })
 
+describe('shortWaveKept', () => {
+  it('damps only the waves near the grid\'s limit', () => {
+    const a = numberInteractionArithmetic
+    const nyquist = Math.PI / 1.5
+    expect(shortWaveKept(0, nyquist, 0.05, a)).toBe(1)
+    // Half the Nyquist wavenumber (6 m waves on a 1.5 m grid) keeps over 99.9% a second.
+    expect(shortWaveKept(nyquist / 2, nyquist, 1, a)).toBeGreaterThan(0.97)
+    // Two-texel waves are gone in a second.
+    expect(shortWaveKept(nyquist, nyquist, 1, a)).toBeLessThan(0.01)
+  })
+})
+
 describe('stepInteractionGrid', () => {
+  it('clears a checkerboard, the waves the grid cannot draw, within a second', () => {
+    const size = 32
+    const grid = createInteractionGrid(size, 48)
+    for (let row = 0; row < size; row++) for (let column = 0; column < size; column++) grid.height[row * size + column] = (row + column) % 2 === 0 ? 0.1 : -0.1
+    for (let step = 0; step < 20; step++) stepInteractionGrid(grid, 1 / 20, [])
+    expect(Math.max(...grid.height.map(Math.abs))).toBeLessThan(0.002)
+  })
+
   it('sinks a still pressure patch by about its pressure head, p / (ρ g)', () => {
     const grid = createInteractionGrid(64, 192)
     const pressure = { xMeters: 96, yMeters: 96, headingRadians: 0, halfLengthMeters: 40, halfWidthMeters: 40, pressurePascals: 1000 }
