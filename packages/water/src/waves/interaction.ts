@@ -34,6 +34,13 @@ export const WAVE_INTERACTION_BREAKING_SLOPES = [0.3, 0.5] as const
 export const WAVE_INTERACTION_MAXIMUM_STEP_SECONDS = 1 / 20
 /** How long a new pressure takes to press in full, seconds, so a boat that appears does not drop into the water. */
 export const WAVE_INTERACTION_RAMP_SECONDS = 1.5
+/**
+ * How fast the shortest waves the grid holds (at its Nyquist wavenumber) die away, per second; a wave at half that
+ * wavenumber dies 256 times slower (the rate goes as k⁸). The grid cannot draw waves of two or three texels: unchecked,
+ * the hulls' pressures leave them piling up by the bows (deep water's short waves are slow), and they show as squares of
+ * foam and facets. Real ones break up into turbulence there; this keeps the waves to those the grid resolves.
+ */
+export const WAVE_INTERACTION_SHORT_WAVE_DAMPING_PER_SECOND = 6
 /** How long the waves run on with no pressure over them before they stop (and their cost), seconds. */
 export const WAVE_INTERACTION_SLEEP_SECONDS = 45
 
@@ -67,6 +74,18 @@ export function interactionStepCoefficients<T>(wavenumber: T, deltaSeconds: T, a
     heightFromPotential: multiply(divide(k, frequency), sinePhase),
     potentialFromHeight: multiply(divide(constant(WAVE_INTERACTION_GRAVITY), frequency), sinePhase),
   }
+}
+
+/**
+ * What a step of `deltaSeconds` keeps of a wave at `wavenumber` on a grid whose Nyquist wavenumber (π / texel) is
+ * `nyquistWavenumber`: exp(-rate Δt (k / k_N)⁸), `WAVE_INTERACTION_SHORT_WAVE_DAMPING_PER_SECOND` the rate.
+ */
+export function shortWaveKept<T>(wavenumber: T, nyquistWavenumber: number, deltaSeconds: T, arithmetic: InteractionArithmetic<T>): T {
+  const { constant, multiply } = arithmetic
+  const relative = multiply(wavenumber, constant(1 / nyquistWavenumber))
+  const squared = multiply(relative, relative)
+  const fourth = multiply(squared, squared)
+  return arithmetic.exponential(multiply(multiply(fourth, fourth), multiply(deltaSeconds, constant(-WAVE_INTERACTION_SHORT_WAVE_DAMPING_PER_SECOND))))
 }
 
 /**
@@ -138,7 +157,7 @@ export function createInteractionGrid(size: number, lengthMeters = WAVE_INTERACT
 
 /**
  * Steps `grid` by `deltaSeconds` as the GPU does: the pressures lower the potential, the sponge absorbs at the edges, then
- * one forward FFT of h + iφ, the exact step per wavenumber, and one inverse FFT.
+ * one forward FFT of h + iφ, the exact step per wavenumber (the shortest waves damped, `shortWaveKept`), and one inverse FFT.
  */
 export function stepInteractionGrid(grid: InteractionGrid, deltaSeconds: number, pressures: ReadonlyArray<InteractionPressure>): void {
   const { size, lengthMeters, height, potential } = grid
@@ -188,10 +207,11 @@ export function stepInteractionGrid(grid: InteractionGrid, deltaSeconds: number,
       const k = Math.hypot(kx, ky)
       if (k === 0) continue
       const { cosine, heightFromPotential, potentialFromHeight } = interactionStepCoefficients(k, deltaSeconds, arithmetic)
-      const nextHeightReal = cosine * heightReal + heightFromPotential * potentialReal
-      const nextHeightImaginary = cosine * heightImaginary + heightFromPotential * potentialImaginary
-      const nextPotentialReal = cosine * potentialReal - potentialFromHeight * heightReal
-      const nextPotentialImaginary = cosine * potentialImaginary - potentialFromHeight * heightImaginary
+      const kept = shortWaveKept(k, Math.PI / texel, deltaSeconds, arithmetic)
+      const nextHeightReal = (cosine * heightReal + heightFromPotential * potentialReal) * kept
+      const nextHeightImaginary = (cosine * heightImaginary + heightFromPotential * potentialImaginary) * kept
+      const nextPotentialReal = (cosine * potentialReal - potentialFromHeight * heightReal) * kept
+      const nextPotentialImaginary = (cosine * potentialImaginary - potentialFromHeight * heightImaginary) * kept
       stepped[index * 2] = nextHeightReal - nextPotentialImaginary
       stepped[index * 2 + 1] = nextHeightImaginary + nextPotentialReal
     }
