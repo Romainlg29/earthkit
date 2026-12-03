@@ -133,7 +133,10 @@ once the bow wave breaks (Froude 0.25 to 0.45, rising with speed and beam), laun
 half-entrance angle), and a low, wide burst when the bow slams down into a wave faster than 0.8 m/s while under way (over
 1 m/s, a boat in a swell). They fly ballistically, slow towards the sea's wind (`windSpeedMetersPerSecond`, `windDirectionDegrees`),
 grow and fade over 2.5 s, and are gone when they fall back into the sea. Up to `BOAT_SPRAY_CAPACITY` (768) per boat,
-simulated on the CPU (microseconds) and drawn in one instanced draw lit by the sun, on WebGPU and WebGL2.
+simulated on the CPU (microseconds) and drawn in one instanced draw of sphere impostors, on WebGPU and WebGL2: each clump
+a square facing the camera, shaded as a sphere from its distance to the centre, soft at the edge and broken into drops
+by noise, lit by the sun like the boat and glowing with the light its drops scatter forward against the sun
+(Henyey-Greenstein, `BOAT_SPRAY_FORWARD_SCATTERING` 0.75), dimmed by the sea's `cloudCover` and none without an atmosphere.
 `setShape({ spray: false })` drops it.
 
 ### Cost

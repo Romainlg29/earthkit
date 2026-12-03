@@ -1,6 +1,7 @@
 import type { Earth, GeographicAnchor } from '@earthkit/globe'
-import { DynamicDrawUsage, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh } from 'three'
-import { instancedDynamicBufferAttribute } from 'three/tsl'
+import { earthCenteredFromGeographic } from '@earthkit/water'
+import { DynamicDrawUsage, InstancedBufferAttribute, Mesh, PlaneGeometry, Vector3 } from 'three'
+import { clamp, dot, float, instancedDynamicBufferAttribute, max, modelViewMatrix, mx_noise_float, positionGeometry, positionViewDirection, pow, smoothstep, sqrt, uniform, vec3, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
 import { geographicOffsetMeters, type HullShape } from './hull.js'
@@ -17,6 +18,12 @@ export const BOAT_SPRAY_FADE_SECONDS = 2.5
 /** How much a clump grows a second as its drops spread, as a share of its size when thrown. */
 export const BOAT_SPRAY_GROWTH_PER_SECOND = 1.5
 
+/**
+ * How strongly the drops scatter light forward (the Henyey-Greenstein asymmetry): water drops send most of the sun on
+ * ahead, so spray between the camera and the sun glows, as it does over a bright sea.
+ */
+export const BOAT_SPRAY_FORWARD_SCATTERING = 0.75
+
 /** What the spray reads of its boat each frame. */
 export interface BoatSprayInput {
   longitudeDegrees: number
@@ -32,20 +39,34 @@ export interface BoatSprayInput {
   /** The wind the drops drift in: where it blows from (degrees clockwise from north) and its speed, m/s. */
   windDirectionDegrees: number
   windSpeedMetersPerSecond: number
+  /** The sea's cloud cover, 0 to 1: the share of the sun the drops' glow loses, as the sea's own light does. */
+  cloudCover: number
 }
 
+const scratchPosition = new Vector3()
+const scratchIlluminance = { sun: new Vector3(), sky: new Vector3(), skyAvailable: false }
 const launch: SprayLaunch = { east: 0, north: 0, up: 0, velocityEast: 0, velocityNorth: 0, velocityUp: 0, sizeMeters: 0 }
 
 /**
  * A boat's spray: a sheet off each bow once its bow wave breaks, and a burst sideways when the bow slams down into a
  * wave, as white clumps of drops thrown ballistically, slowed by the air towards the wind and gone when they fall back
- * into the sea (`SprayParticles`, on the CPU). Drawn in one instanced draw, lit by the sun like the boat, in an
+ * into the sea (`SprayParticles`, on the CPU). Drawn in one instanced draw of sphere impostors: each clump a square
+ * facing the camera whose pixels take a sphere's normal from their distance to its centre (a signed distance field), so
+ * it is lit round by the sun like the boat for two triangles, its edge soft and broken into drops by noise, and glows with
+ * the sunlight the drops scatter forward (`BOAT_SPRAY_FORWARD_SCATTERING`) when it is against the sun. It lies in an
  * east-north-up frame laid near the boat (`GeographicAnchor`) and laid again under it when it has gone far.
  */
 export class BoatSpray {
   readonly particles: SprayParticles
-  readonly mesh: InstancedMesh<IcosahedronGeometry, MeshStandardNodeMaterial>
-  protected readonly opacities: InstancedBufferAttribute
+  /** The clumps' impostors, one instance each (`mesh.count` live). */
+  readonly mesh: Mesh<PlaneGeometry, MeshStandardNodeMaterial>
+  /** Each clump's centre in the frame, metres east, north and up. */
+  protected readonly centres: InstancedBufferAttribute
+  /** Each clump's diameter (metres), opacity and seed (`SprayParticles.seeds`). */
+  protected readonly looks: InstancedBufferAttribute
+  /** The direction to the sun in the frame (east, north, up), and its light at the boat; 0 without an atmosphere. */
+  protected readonly sunInFrame = uniform(new Vector3(0, 0, 1))
+  protected readonly sunIlluminance = uniform(new Vector3())
   protected readonly random: () => number
   protected anchor: GeographicAnchor | null = null
   protected reference: { longitudeDegrees: number; latitudeDegrees: number; heightMeters: number } | null = null
@@ -57,16 +78,18 @@ export class BoatSpray {
   constructor(capacity = BOAT_SPRAY_CAPACITY, seed = 1) {
     this.particles = new SprayParticles(capacity)
     this.random = seededRandom(seed)
-    this.opacities = new InstancedBufferAttribute(new Float32Array(capacity), 1)
-    const material = new MeshStandardNodeMaterial({ color: '#f2f6f8', roughness: 0.6, transparent: true, depthWrite: false })
-    material.opacityNode = instancedDynamicBufferAttribute(this.opacities, 'float') as unknown as Node<'float'>
-    this.mesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), material, capacity)
-    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+    this.centres = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
+    this.centres.setUsage(DynamicDrawUsage)
+    this.looks = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
+    this.looks.setUsage(DynamicDrawUsage)
+    this.mesh = new Mesh(new PlaneGeometry(1, 1), createImpostorMaterial(this.centres, this.looks, this.sunInFrame as unknown as Node<'vec3'>, this.sunIlluminance as unknown as Node<'vec3'>))
     this.mesh.name = 'BoatSpray'
     this.mesh.count = 0
     this.mesh.visible = false
     // The clumps move every frame anywhere around the boat: no bounds to keep.
     this.mesh.frustumCulled = false
+    // Its square lies at the frame's origin whatever the clumps do: nothing to pick.
+    this.mesh.raycast = () => {}
   }
 
   /** Lays its frame on `earth` and adds it under the earth; returns the anchor to add as the plugin's object. */
@@ -101,6 +124,7 @@ export class BoatSpray {
     this.particles.step(step, waterUp - 0.2, -input.windSpeedMetersPerSecond * Math.sin(windFrom), -input.windSpeedMetersPerSecond * Math.cos(windFrom))
     this.draw()
     if (this.particles.count > 0 && earth !== null) {
+      this.followSun(earth, reference, input.cloudCover)
       anchor.update(earth.view)
       earth.requestFrame()
     }
@@ -124,7 +148,8 @@ export class BoatSpray {
 
   dispose(): void {
     this.uninstall()
-    this.opacities.dispose()
+    this.centres.dispose()
+    this.looks.dispose()
     this.mesh.geometry.dispose()
     this.mesh.material.dispose()
     this.mesh.dispose()
@@ -194,33 +219,78 @@ export class BoatSpray {
     }
   }
 
+  /** Points the drops' forward scattering at the atmosphere's sun, with its light at the frame's origin through the clouds. */
+  protected followSun(earth: Earth, reference: { longitudeDegrees: number; latitudeDegrees: number; heightMeters: number }, cloudCover: number): void {
+    const { atmosphere } = earth
+    if (atmosphere === null) {
+      this.sunIlluminance.value.set(0, 0, 0)
+      return
+    }
+    const sun = atmosphere.sunDirectionECEF
+    const longitude = (reference.longitudeDegrees * Math.PI) / 180
+    const latitude = (reference.latitudeDegrees * Math.PI) / 180
+    const east = -Math.sin(longitude) * sun.x + Math.cos(longitude) * sun.y
+    const north = -Math.sin(latitude) * Math.cos(longitude) * sun.x - Math.sin(latitude) * Math.sin(longitude) * sun.y + Math.cos(latitude) * sun.z
+    const up = Math.cos(latitude) * Math.cos(longitude) * sun.x + Math.cos(latitude) * Math.sin(longitude) * sun.y + Math.sin(latitude) * sun.z
+    this.sunInFrame.value.set(east, north, up)
+    const position = earthCenteredFromGeographic(reference.longitudeDegrees, reference.latitudeDegrees, reference.heightMeters, scratchPosition)
+    this.sunIlluminance.value.copy(atmosphere.getSunAndSkyIlluminance(position, scratchIlluminance).sun).multiplyScalar(atmosphere.opacity * (1 - cloudCover))
+  }
+
   /** Writes the live clumps into the instanced draw: placed, grown and faded with age. */
   protected draw(): void {
     const { particles, mesh } = this
-    const matrices = mesh.instanceMatrix.array as Float32Array
-    const opacities = this.opacities.array as Float32Array
+    const centres = this.centres.array as Float32Array
+    const looks = this.looks.array as Float32Array
+    centres.set(particles.positions.subarray(0, particles.count * 3))
     for (let index = 0; index < particles.count; index++) {
       const age = particles.ages[index]!
-      const size = particles.sizes[index]! * (1 + BOAT_SPRAY_GROWTH_PER_SECOND * age)
-      const offset = index * 16
-      matrices.fill(0, offset, offset + 16)
-      matrices[offset] = size
-      matrices[offset + 5] = size
-      matrices[offset + 10] = size
-      matrices[offset + 12] = particles.positions[index * 3]!
-      matrices[offset + 13] = particles.positions[index * 3 + 1]!
-      matrices[offset + 14] = particles.positions[index * 3 + 2]!
-      matrices[offset + 15] = 1
-      opacities[index] = 0.85 * Math.max(1 - age / BOAT_SPRAY_FADE_SECONDS, 0)
+      looks[index * 3] = particles.sizes[index]! * (1 + BOAT_SPRAY_GROWTH_PER_SECOND * age)
+      looks[index * 3 + 1] = 0.85 * Math.max(1 - age / BOAT_SPRAY_FADE_SECONDS, 0)
+      looks[index * 3 + 2] = particles.seeds[index]!
     }
     mesh.count = particles.count
     mesh.visible = particles.count > 0
     // Only the live clumps go to the GPU.
-    mesh.instanceMatrix.clearUpdateRanges()
-    mesh.instanceMatrix.addUpdateRange(0, particles.count * 16)
-    mesh.instanceMatrix.needsUpdate = true
-    this.opacities.clearUpdateRanges()
-    this.opacities.addUpdateRange(0, particles.count)
-    this.opacities.needsUpdate = true
+    this.centres.clearUpdateRanges()
+    this.centres.addUpdateRange(0, particles.count * 3)
+    this.centres.needsUpdate = true
+    this.looks.clearUpdateRanges()
+    this.looks.addUpdateRange(0, particles.count * 3)
+    this.looks.needsUpdate = true
   }
+}
+
+/**
+ * The clumps' material: a unit square turned to the camera and sized per clump, whose pixels within the circle take the
+ * normal of a sphere (from their distance to the centre) and fade at its edge, thinned into drops by noise seeded per clump.
+ */
+function createImpostorMaterial(centres: InstancedBufferAttribute, looks: InstancedBufferAttribute, sunInFrame: Node<'vec3'>, sunIlluminance: Node<'vec3'>): MeshStandardNodeMaterial {
+  const material = new MeshStandardNodeMaterial({ color: '#f2f6f8', roughness: 0.55, transparent: true, depthWrite: false })
+  const centre = instancedDynamicBufferAttribute(centres, 'vec3') as unknown as Node<'vec3'>
+  const look = instancedDynamicBufferAttribute(looks, 'vec3') as unknown as Node<'vec3'>
+  // The camera's right and up in the frame: the rows of the view's rotation, as a row vector times the matrix, made unit
+  // length (the frame scales up as the globe morphs into the map, and the matrix scales the offset by as much again).
+  const right = (vec4(1, 0, 0, 0) as unknown as Node<'vec4'>).mul(modelViewMatrix as unknown as Node<'vec4'>).xyz.normalize()
+  const up = (vec4(0, 1, 0, 0) as unknown as Node<'vec4'>).mul(modelViewMatrix as unknown as Node<'vec4'>).xyz.normalize()
+  material.positionNode = centre.add(right.mul(positionGeometry.x).add(up.mul(positionGeometry.y)).mul(look.x)) as unknown as Node<'vec3'>
+  // -1 to 1 across the square; the distance to its centre is the sphere's signed distance field, its normal the sphere's.
+  const disc = positionGeometry.xy.mul(2)
+  const radiusSquared = disc.dot(disc)
+  material.normalNode = vec3(disc, sqrt(max(float(1).sub(radiusSquared), 0))).normalize() as unknown as Node<'vec3'>
+  // Soft at the edge, and broken into drops: noise at a few drops across, offset per clump so no two look alike.
+  // The clump's own seed, not its slot, which changes as other clumps die.
+  const seed = look.z.mul(17.31)
+  const drops = clamp(mx_noise_float(vec3(disc.mul(2.6), seed)).mul(1.4).add(0.55), 0, 1)
+  // Edges in order: WGSL leaves smoothstep undefined with them reversed.
+  const edge = float(1).sub(smoothstep(0.45, 1, radiusSquared.sqrt()))
+  material.opacityNode = edge.mul(drops).mul(look.y) as unknown as Node<'float'>
+  // Single scattering by the drops, Henyey-Greenstein: the sun's light sent on towards the camera, strongest looking
+  // into the sun. The sun's direction turned into the view's, as the camera's ray is.
+  const sunInView = (modelViewMatrix as unknown as Node<'mat4'>).mul(vec4(sunInFrame, 0) as unknown as Node<'vec4'>).xyz.normalize()
+  const cosine = dot(sunInView.negate(), positionViewDirection)
+  const g = BOAT_SPRAY_FORWARD_SCATTERING
+  const phase = float((1 - g * g) / (4 * Math.PI)).div(pow(float(1 + g * g).sub(cosine.mul(2 * g)), 1.5))
+  material.emissiveNode = sunIlluminance.mul(phase) as unknown as Node<'vec3'>
+  return material
 }
