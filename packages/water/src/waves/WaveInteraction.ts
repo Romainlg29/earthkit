@@ -159,7 +159,14 @@ export class WaveInteraction {
     this.surface = surface
     this.gridSizeValue = gridSize
     this.texelMeters.value = this.lengthMeters / gridSize
-    this.emptyTexture = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat)
+    this.emptyTexture = new DataTexture(new Uint16Array(4), 1, 1, RGBAFormat, HalfFloatType)
+    // The GPU's sampling, which shaders built before the swap keep: filtered like the waves' texture. Nearest here would
+    // make every later read a texel lookup, the waves drawn in squares.
+    this.emptyTexture.minFilter = LinearFilter
+    this.emptyTexture.magFilter = LinearFilter
+    this.emptyTexture.wrapS = ClampToEdgeWrapping
+    this.emptyTexture.wrapT = ClampToEdgeWrapping
+    this.emptyTexture.generateMipmaps = false
     this.emptyTexture.needsUpdate = true
     this.sampler = texture(this.emptyTexture)
   }
