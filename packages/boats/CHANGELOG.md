@@ -1,5 +1,7 @@
 # @earthkit/boats
 
+## 0.1.0-alpha.5
+
 ## 0.1.0-alpha.4
 
 ### Minor Changes

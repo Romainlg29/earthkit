@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/postprocessing",
-  "version": "0.1.0-alpha.4",
+  "version": "0.1.0-alpha.5",
   "description": "Screen effects for @earthkit/globe: a small base class any package can build effects on, and optional bloom, colour grading and vignette, each its own plugin",
   "keywords": [
     "earthkit",
