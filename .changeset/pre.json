@@ -13,7 +13,8 @@
     "@earthkit/terrain-style": "0.0.0",
     "@earthkit/water": "0.0.0",
     "@earthkit/weather": "0.0.0",
-    "@earthkit/postprocessing": "0.1.0-alpha.2"
+    "@earthkit/postprocessing": "0.1.0-alpha.2",
+    "@earthkit/boats": "0.0.0"
   },
   "changesets": [
     "atmosphere-aerial-perspective-volume",
@@ -29,6 +30,8 @@
     "atmosphere-sky-reflection",
     "atmosphere-sun-disk",
     "atmosphere-sun-occlusion",
+    "boats-package",
+    "boats-spray",
     "camera-follow-orbit",
     "camera-limits",
     "clouds-cirrus",
@@ -100,9 +103,11 @@
     "water-foam-texture",
     "water-gpu-times",
     "water-gpu-waves",
+    "water-interactive-waves",
     "water-lasting-foam",
     "water-level-cracks",
     "water-mesh-look-ahead",
+    "water-moving-probes",
     "water-package",
     "water-quality-runtime",
     "water-quality",

@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/weather",
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.4",
   "description": "One weather setting for @earthkit/globe: cloud cover, wind, haze, fog, rain and snow that drive the clouds, the sea, the atmosphere and the screen together",
   "keywords": [
     "earthkit",
