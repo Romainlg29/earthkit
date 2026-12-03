@@ -39,7 +39,7 @@ export function Boat({ water, ref, children, ...options }: BoatProps) {
 }
 
 function InstalledBoat({ water, ref, children, ...options }: BoatProps & { water: Water }) {
-  const { longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond, lengthMeters, beamMeters, draftMeters, blockCoefficient, responseSeconds, wake } = options
+  const { longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond, lengthMeters, beamMeters, draftMeters, blockCoefficient, responseSeconds, wake, spray } = options
   // Options are read here once; the effects below follow their changes.
   const boat = useMemo(() => new BoatImpl({ water, ...options }), [water])
   usePlugin(boat)
@@ -51,8 +51,8 @@ function InstalledBoat({ water, ref, children, ...options }: BoatProps & { water
   }, [boat, speedMetersPerSecond, rateOfTurnDegreesPerSecond])
   useLayoutEffect(() => {
     // A prop left out goes back to its default.
-    boat.setShape({ lengthMeters, beamMeters, draftMeters, blockCoefficient: blockCoefficient ?? BOAT_BLOCK_COEFFICIENT, responseSeconds: responseSeconds ?? boatResponseSeconds(lengthMeters), wake: wake ?? true })
-  }, [boat, lengthMeters, beamMeters, draftMeters, blockCoefficient, responseSeconds, wake])
+    boat.setShape({ lengthMeters, beamMeters, draftMeters, blockCoefficient: blockCoefficient ?? BOAT_BLOCK_COEFFICIENT, responseSeconds: responseSeconds ?? boatResponseSeconds(lengthMeters), wake: wake ?? true, spray: spray ?? true })
+  }, [boat, lengthMeters, beamMeters, draftMeters, blockCoefficient, responseSeconds, wake, spray])
   useImperativeHandle(ref, () => boat, [boat])
   return createPortal(children, boat.hull)
 }

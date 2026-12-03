@@ -2569,7 +2569,8 @@ async function boatsWake() {
     const sea = { motorboat: level(0), trawler: level(3) }
     probe.dispose()
     const pick = ({ heightMeters, pitchRadians, rollRadians, headingDegrees, froudeNumber, floating }) => ({ heightMeters, pitchRadians, rollRadians, headingDegrees, froudeNumber, floating })
-    return { movedMeters: moved(), startHeadingDegrees: start.headingDegrees, motorboat: pick(motorboat.state), trawler: pick(trawler.state), awake: water.waveInteraction.weight.value, sea }
+    const spray = boat => ({ clumps: boat.spray?.particles.count ?? 0, drawn: boat.spray?.mesh.count ?? 0, visible: boat.spray?.mesh.visible ?? false })
+    return { movedMeters: moved(), startHeadingDegrees: start.headingDegrees, motorboat: pick(motorboat.state), trawler: pick(trawler.state), awake: water.waveInteraction.weight.value, sea, spray: { motorboat: spray(motorboat), trawler: spray(trawler) } }
   })
   const png = await page.screenshot()
   writeFileSync(new URL('boats-wake.png', OUT), png)

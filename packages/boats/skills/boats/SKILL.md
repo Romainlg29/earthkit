@@ -3,7 +3,8 @@ name: boats
 description: >
   Use when an earthkit globe with an @earthkit/water sea needs boats or ships on it: a hull that floats on the waves
   (heave, pitch, roll), moves on its own at a speed and rate of turn or follows a track (AIS, network updates), and makes
-  a real wake (the Kelvin pattern, narrower when planing), a foam trail astern and a breaking bow wave; several boats
+  a real wake (the Kelvin pattern, narrower when planing), a foam trail astern, a breaking bow wave and spray off the
+  bows or when it slams into a wave; several boats
   rocking in each other's wakes; the app's own boat model on it.
 metadata:
   purpose: 'Documents @earthkit/boats: the Boat plugin and <Boat> component, the hull model behind its wake (hullPressurePatch, sternFoamPatch, bowFoamPatch, froudeNumber), and how it uses the water package''s interactive waves and buoyancy.'
@@ -15,6 +16,8 @@ sources:
   - 'Romainlg29/earthkit:packages/boats/src/Boat.ts'
   - 'Romainlg29/earthkit:packages/boats/src/hull.ts'
   - 'Romainlg29/earthkit:packages/boats/src/react/index.tsx'
+  - 'Romainlg29/earthkit:packages/boats/src/spray.ts'
+  - 'Romainlg29/earthkit:packages/boats/src/BoatSpray.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveInteraction.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveBuoyancy.ts'
 requires:
@@ -30,7 +33,8 @@ A `Boat` is a plugin. Give it a hull (length, beam, draft) and a position; it mo
 turn, floats on the waves (a `WaveBuoyancy` at its corners), and presses the water with the weight of the water it
 displaces (a `WavePressure`), so its wake is solved, not drawn: 19.5° Kelvin arms at low speed, narrower once it planes,
 curved in a turn, crossing other boats' wakes, which rock them. It whitens the water astern (propeller wash) and, past a
-Froude number of 0.25, along the bows (the bow wave breaks). It ships no model: put yours in `boat.hull`.
+Froude number of 0.25, along the bows (the bow wave breaks), where it also throws spray. It ships no model: put yours
+in `boat.hull`.
 
 ## Setup
 
@@ -122,6 +126,16 @@ wake's look: under 0.4 a displacement wake with the 19.5° arms; from 0.5 it sta
 aft to 45 % of the waterline at 1.2) and the arms narrow. `hullPressurePatch`, `sternFoamPatch` and `bowFoamPatch` give
 the patches for a speed, for a pressure of your own.
 
+### Spray
+
+With `spray` (default true) the boat throws white clumps of drops (`boat.spray`, a `BoatSpray`): a sheet off each bow
+once the bow wave breaks (Froude 0.25 to 0.45, rising with speed and beam), launched at 35° and 2 U sin α (α the bow's
+half-entrance angle), and a low, wide burst when the bow slams down into a wave faster than 0.8 m/s (a boat in a
+swell). They fly ballistically, slow towards the sea's wind (`windSpeedMetersPerSecond`, `windDirectionDegrees`),
+grow and fade over 2.5 s, and are gone when they fall back into the sea. Up to `BOAT_SPRAY_CAPACITY` (768) per boat,
+simulated on the CPU (microseconds) and drawn in one instanced draw lit by the sun, on WebGPU and WebGL2.
+`setShape({ spray: false })` drops it.
+
 ### Cost
 
 Each boat uses three of the sea's wave pressures (hull, stern foam, bow foam; 32 press at once on the square around the
@@ -146,4 +160,5 @@ high: elsewhere the boat still floats and moves, and makes no wake.
 
 - `boat.state.floating` turns true and `heightMeters` sits about `draftMeters` below the sea.
 - The boat moves at its speed and turns at its rate; its wake shows behind it close to the water (WebGPU).
+- A fast boat (Froude over 0.45) throws spray off its bows; `boat.spray.particles.count` counts the live clumps.
 - Removing the plugin (or unmounting `<Boat>`) lifts its pressures and probes: `water.waveInteraction` sleeps 45 s after.

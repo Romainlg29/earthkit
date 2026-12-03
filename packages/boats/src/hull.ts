@@ -131,6 +131,21 @@ export function offsetGeographic(longitudeDegrees: number, latitudeDegrees: numb
   }
 }
 
+/** How far east and north of a geographic point another lies, metres, with the WGS84 radii there: within a few kilometres. */
+export function geographicOffsetMeters(fromLongitudeDegrees: number, fromLatitudeDegrees: number, longitudeDegrees: number, latitudeDegrees: number): { eastMeters: number; northMeters: number } {
+  const latitude = (fromLatitudeDegrees * Math.PI) / 180
+  const sine = Math.sin(latitude)
+  const denominator = 1 - ECCENTRICITY_SQUARED * sine * sine
+  const meridianRadius = (EQUATORIAL_RADIUS_METERS * (1 - ECCENTRICITY_SQUARED)) / denominator ** 1.5
+  const parallelRadius = (EQUATORIAL_RADIUS_METERS / Math.sqrt(denominator)) * Math.cos(latitude)
+  // The shorter way round the antimeridian.
+  const longitudeDifference = ((((longitudeDegrees - fromLongitudeDegrees) % 360) + 540) % 360) - 180
+  return {
+    eastMeters: (longitudeDifference * Math.PI * parallelRadius) / 180,
+    northMeters: ((latitudeDegrees - fromLatitudeDegrees) * Math.PI * meridianRadius) / 180,
+  }
+}
+
 function smoothstep(edge0: number, edge1: number, value: number): number {
   const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
   return t * t * (3 - 2 * t)

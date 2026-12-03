@@ -102,6 +102,7 @@ function fakeWater() {
       return pressure
     },
     createBuoyancy: vi.fn(() => buoyancy),
+    state: { windDirectionDegrees: 270, windSpeedMetersPerSecond: 5 },
   } as unknown as Water
   return { water, pressures, buoyancy }
 }
@@ -109,8 +110,11 @@ function fakeWater() {
 function fakeContext() {
   const updates: Array<(frame: { deltaSeconds: number }) => void> = []
   const disposers: Array<() => void> = []
-  const anchor = Object.assign(new Object3D(), { setPosition: vi.fn(), update: vi.fn(), dispose: vi.fn() })
-  const earth = { createGeographicAnchor: vi.fn(() => anchor), requestFrame: vi.fn(), view: {} } as unknown as Earth
+  const makeAnchor = () => Object.assign(new Object3D(), { setPosition: vi.fn(), update: vi.fn(), dispose: vi.fn() })
+  // The boat's anchor comes first, then its spray's frame.
+  const anchor = makeAnchor()
+  let anchorsMade = 0
+  const earth = { createGeographicAnchor: vi.fn(() => (anchorsMade++ === 0 ? anchor : makeAnchor())), requestFrame: vi.fn(), view: {} } as unknown as Earth
   const context = {
     earth,
     addObject: vi.fn(),
