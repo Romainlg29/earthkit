@@ -102,6 +102,7 @@ function fakeWater() {
       return pressure
     },
     createBuoyancy: vi.fn(() => buoyancy),
+    state: { windDirectionDegrees: 270, windSpeedMetersPerSecond: 5 },
   } as unknown as Water
   return { water, pressures, buoyancy }
 }
@@ -109,8 +110,11 @@ function fakeWater() {
 function fakeContext() {
   const updates: Array<(frame: { deltaSeconds: number }) => void> = []
   const disposers: Array<() => void> = []
-  const anchor = Object.assign(new Object3D(), { setPosition: vi.fn(), update: vi.fn(), dispose: vi.fn() })
-  const earth = { createGeographicAnchor: vi.fn(() => anchor), requestFrame: vi.fn(), view: {} } as unknown as Earth
+  const makeAnchor = () => Object.assign(new Object3D(), { setPosition: vi.fn(), update: vi.fn(), dispose: vi.fn() })
+  // The boat's anchor comes first, then its spray's frame.
+  const anchor = makeAnchor()
+  let anchorsMade = 0
+  const earth = { createGeographicAnchor: vi.fn(() => (anchorsMade++ === 0 ? anchor : makeAnchor())), requestFrame: vi.fn(), view: {} } as unknown as Earth
   const context = {
     earth,
     addObject: vi.fn(),
@@ -191,6 +195,25 @@ describe('Boat', () => {
     expect(water.createBuoyancy).toHaveBeenCalledTimes(1)
     boat.setShape({ draftMeters: 0.8 })
     expect(water.createBuoyancy).toHaveBeenCalledTimes(2)
+  })
+
+  it('takes its spray off the earth when spray is turned off while installed', () => {
+    const { water } = fakeWater()
+    const boat = new Boat({ water, ...shape, longitudeDegrees: 0, latitudeDegrees: 0 })
+    const removers: Array<ReturnType<typeof vi.fn>> = []
+    const { context } = fakeContext()
+    context.addObject = vi.fn(() => {
+      const remove = vi.fn()
+      removers.push(remove)
+      return remove
+    }) as unknown as typeof context.addObject
+    boat.install(context)
+    expect(boat.spray).not.toBeNull()
+    boat.setShape({ spray: false })
+    expect(boat.spray).toBeNull()
+    // The boat's own anchor stays; the spray's frame (added second) is taken off.
+    expect(removers[0]).not.toHaveBeenCalled()
+    expect(removers[1]).toHaveBeenCalledTimes(1)
   })
 
   it('lets go of everything it made when removed', () => {

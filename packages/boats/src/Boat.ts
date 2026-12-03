@@ -2,6 +2,7 @@ import { PLUGIN_API_VERSION, type Earth, type EarthPlugin, type GeographicAnchor
 import { WAVE_INTERACTION_MAXIMUM_STEP_SECONDS, type Water, type WaveBuoyancy, type WavePressure } from '@earthkit/water'
 import { Group } from 'three'
 
+import { BoatSpray, type BoatSprayInput } from './BoatSpray.js'
 import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds, bowFoamPatch, froudeNumber, hullPressurePatch, offsetGeographic, sternFoamPatch, type HullPatch, type HullShape } from './hull.js'
 
 export interface BoatOptions extends HullShape {
@@ -24,6 +25,11 @@ export interface BoatOptions extends HullShape {
   responseSeconds?: number
   /** Press the water (the wake) and whiten it (the stern's trail, the bow's breaking). Default: true. */
   wake?: boolean
+  /**
+   * Throw spray: a sheet off each bow once its bow wave breaks (past a Froude number of 0.25), and a burst when the bow
+   * slams into a wave (under way, over 1 m/s), drifting with the sea's wind. Default: true.
+   */
+  spray?: boolean
 }
 
 /** Where a boat is and how the sea holds it, as of the last frame. */
@@ -84,14 +90,22 @@ export class Boat implements EarthPlugin {
   /** Seconds installed with the sea never read, for the warning that the `Water` is missing. */
   protected secondsUnread = 0
   protected warnedUnread = false
+  protected sprayEnabled: boolean
+  /** Null while not installed or without `spray`. */
+  protected sprayValue: BoatSpray | null = null
+  /** Takes the spray's frame off the earth (from `context.addObject`). */
+  protected removeSprayFrame: (() => void) | null = null
+  protected context: PluginContext | null = null
+  protected readonly sprayInput: BoatSprayInput
 
-  constructor({ water, name, longitudeDegrees, latitudeDegrees, headingDegrees = 0, speedMetersPerSecond = 0, rateOfTurnDegreesPerSecond = 0, responseSeconds, wake = true, ...shape }: BoatOptions) {
+  constructor({ water, name, longitudeDegrees, latitudeDegrees, headingDegrees = 0, speedMetersPerSecond = 0, rateOfTurnDegreesPerSecond = 0, responseSeconds, wake = true, spray = true, ...shape }: BoatOptions) {
     if (water === undefined || water === null) throw new Error('Boat: pass the `water` it floats on (a `Water` plugin from @earthkit/water, installed on the same earth).')
     this.water = water
     this.name = name ?? `boat-${++boatCount}`
     this.shape = checkShape({ blockCoefficient: BOAT_BLOCK_COEFFICIENT, ...shape })
     this.responseSeconds = checkResponse(responseSeconds ?? boatResponseSeconds(this.shape.lengthMeters))
     this.wake = wake
+    this.sprayEnabled = spray
     this.state = {
       longitudeDegrees,
       latitudeDegrees,
@@ -106,6 +120,12 @@ export class Boat implements EarthPlugin {
     }
     checkFinite(this.state)
     this.hull.name = 'BoatHull'
+    this.sprayInput = { ...this.state, shape: this.shape, windDirectionDegrees: 0, windSpeedMetersPerSecond: 0 }
+  }
+
+  /** Its spray (`BoatSpray`: the clumps and their draw), or null while not installed or without `spray`. */
+  get spray(): BoatSpray | null {
+    return this.sprayValue
   }
 
   /** Where it lies on Earth (its east-north-up frame turned to the heading), holding `hull`. Null while not installed. */
@@ -134,20 +154,30 @@ export class Boat implements EarthPlugin {
     state.latitudeDegrees = latitudeDegrees
     if (headingDegrees !== undefined) state.headingDegrees = headingDegrees
     checkFinite(state)
+    // Put there, not moved there: its bow did not slam down on the way.
+    this.sprayValue?.forgetBow()
     this.earth?.requestFrame()
   }
 
-  /** Changes the hull's size, its response or whether it makes a wake. */
-  setShape(shape: Partial<HullShape> & { responseSeconds?: number; wake?: boolean }): void {
-    const { responseSeconds, wake, ...hull } = shape
+  /** Changes the hull's size, its response, or whether it makes a wake and throws spray. */
+  setShape(shape: Partial<HullShape> & { responseSeconds?: number; wake?: boolean; spray?: boolean }): void {
+    const { responseSeconds, wake, spray, ...hull } = shape
     const previous = this.shape
     const previousResponse = this.responseSeconds
     this.shape = checkShape({ ...previous, ...hull })
     if (responseSeconds !== undefined) this.responseSeconds = checkResponse(responseSeconds)
     if (wake !== undefined) this.wake = wake
+    if (spray !== undefined) this.sprayEnabled = spray
     // The buoyancy reads the size every frame; only the draft and the response are set when it is made.
-    if (this.buoyancy !== null && (this.shape.draftMeters !== previous.draftMeters || this.responseSeconds !== previousResponse)) this.recreateBuoyancy()
-    if (this.earth !== null) this.syncPressures()
+    if (this.buoyancy !== null && (this.shape.draftMeters !== previous.draftMeters || this.responseSeconds !== previousResponse)) {
+      this.recreateBuoyancy()
+      // The new buoyancy's first reading jumps the keel: no slam.
+      this.sprayValue?.forgetBow()
+    }
+    if (this.earth !== null) {
+      this.syncPressures()
+      this.syncSpray()
+    }
     this.earth?.requestFrame()
   }
 
@@ -161,19 +191,23 @@ export class Boat implements EarthPlugin {
     anchor.add(this.hull)
     this.anchorValue = anchor
     this.earth = earth
+    this.context = context
     this.secondsUnread = 0
     context.addObject(anchor)
     context.onDispose(() => {
       this.buoyancy?.dispose()
       this.buoyancy = null
       this.earth = null
+      this.context = null
       this.syncPressures()
+      this.syncSpray()
       anchor.remove(this.hull)
       anchor.dispose()
       this.anchorValue = null
       state.floating = false
     })
     this.syncPressures()
+    this.syncSpray()
     context.onUpdate(({ deltaSeconds }) => this.update(deltaSeconds))
   }
 
@@ -181,7 +215,7 @@ export class Boat implements EarthPlugin {
     return { ...this.state, hull: { ...this.shape } }
   }
 
-  /** Moves it by its course, presses the water, and floats it on what the probes read. Returns whether it moves. */
+  /** Moves it by its course, presses the water, and floats it on what the probes read. Returns whether it or its spray moves. */
   protected update(deltaSeconds: number): boolean {
     const { state, shape } = this
     // In the waves' own time: a slow frame steps them at most 50 ms, and a boat outrunning its waves would leave no wake.
@@ -221,7 +255,8 @@ export class Boat implements EarthPlugin {
       // In the anchor's frame turned to the heading: x starboard, y forward, z up.
       this.hull.rotation.set(state.pitchRadians, -state.rollRadians, 0)
     }
-    return state.speedMetersPerSecond !== 0 || state.rateOfTurnDegreesPerSecond !== 0
+    if (this.sprayValue !== null) this.sprayValue.update(step, this.readSprayInput(), this.earth, Math.max(deltaSeconds, 0))
+    return state.speedMetersPerSecond !== 0 || state.rateOfTurnDegreesPerSecond !== 0 || (this.sprayValue?.particles.count ?? 0) > 0
   }
 
   /** Places a pressure at a patch of the boat's frame. */
@@ -236,6 +271,40 @@ export class Boat implements EarthPlugin {
     scratchPose.latitudeDegrees = latitudeDegrees
     scratchPose.headingDegrees = state.headingDegrees
     pressure.setPose(scratchPose)
+  }
+
+  /** Makes its spray while installed with `spray`, and lets it go otherwise. */
+  protected syncSpray(): void {
+    const wanted = this.context !== null && this.sprayEnabled
+    if (wanted && this.sprayValue === null) {
+      const spray = new BoatSpray()
+      this.removeSprayFrame = this.context!.addObject(spray.install(this.context!.earth, this.readSprayInput()))
+      this.sprayValue = spray
+    } else if (!wanted && this.sprayValue !== null) {
+      // While installed, take its frame off now; on removal, the earth already did.
+      if (this.context !== null) this.removeSprayFrame?.()
+      this.removeSprayFrame = null
+      this.sprayValue.dispose()
+      this.sprayValue = null
+    }
+  }
+
+  /** What the spray reads this frame, in one object reused. */
+  protected readSprayInput(): BoatSprayInput {
+    const input = this.sprayInput
+    const { state } = this
+    const water = this.water.state
+    input.longitudeDegrees = state.longitudeDegrees
+    input.latitudeDegrees = state.latitudeDegrees
+    input.headingDegrees = state.headingDegrees
+    input.speedMetersPerSecond = state.speedMetersPerSecond
+    input.heightMeters = state.heightMeters
+    input.pitchRadians = state.pitchRadians
+    input.floating = state.floating
+    input.shape = this.shape
+    input.windDirectionDegrees = water.windDirectionDegrees
+    input.windSpeedMetersPerSecond = water.windSpeedMetersPerSecond
+    return input
   }
 
   /** Holds the sea's three pressures while installed with `wake`, and none otherwise (each presses in anew). */

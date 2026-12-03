@@ -1,0 +1,120 @@
+import type { Earth } from '@earthkit/globe'
+import { WAVE_INTERACTION_GRAVITY } from '@earthkit/water'
+import { Object3D } from 'three'
+import { describe, expect, it, vi } from 'vitest'
+
+import { BOAT_SPRAY_FRAME_REACH_METERS, BoatSpray, type BoatSprayInput } from '../src/BoatSpray.js'
+import type { HullShape } from '../src/hull.js'
+import { bowSheetSpeed, bowSprayRate, slamSprayRate, SprayParticles } from '../src/spray.js'
+
+const shape: Required<HullShape> = { lengthMeters: 11, beamMeters: 3.6, draftMeters: 0.5, blockCoefficient: 0.4 }
+const froude = (value: number) => value * Math.sqrt(WAVE_INTERACTION_GRAVITY * shape.lengthMeters)
+const METERS_PER_DEGREE_LATITUDE = 110_574
+
+describe('SprayParticles', () => {
+  it('throws a clump up, slows it with the air and drops it when it falls back below the water', () => {
+    const particles = new SprayParticles(4)
+    particles.emit({ east: 0, north: 0, up: 0.1, velocityEast: 0, velocityNorth: 0, velocityUp: 6, sizeMeters: 0.5 })
+    let peak = 0
+    for (let frame = 0; frame < 200 && particles.count > 0; frame++) {
+      particles.step(1 / 60, 0)
+      if (particles.count > 0) peak = Math.max(peak, particles.positions[2]!)
+    }
+    // Under the 1.8 m it would reach in a vacuum, over half of it.
+    expect(peak).toBeLessThan(6 ** 2 / (2 * WAVE_INTERACTION_GRAVITY))
+    expect(peak).toBeGreaterThan(0.9)
+    expect(particles.count).toBe(0)
+  })
+
+  it('drifts with the wind and gives the oldest clump\'s place to a new one when full', () => {
+    const particles = new SprayParticles(2)
+    for (let index = 0; index < 2; index++) particles.emit({ east: index, north: 0, up: 50, velocityEast: 0, velocityNorth: 0, velocityUp: 0, sizeMeters: 0.5 })
+    particles.step(3, -1000, 8, 0)
+    expect(particles.velocities[0]).toBeCloseTo(8 * (1 - Math.exp(-1.2 * 3)), 4)
+    particles.emit({ east: 99, north: 0, up: 0, velocityEast: 0, velocityNorth: 0, velocityUp: 0, sizeMeters: 1 })
+    expect(particles.count).toBe(2)
+    expect(Array.from(particles.ages)).toContain(0)
+  })
+})
+
+describe('spray rates', () => {
+  it('throws no sheet before the bow wave breaks, more as the boat speeds up', () => {
+    expect(bowSprayRate(shape, froude(0.2))).toBe(0)
+    expect(bowSprayRate(shape, froude(0.35))).toBeGreaterThan(0)
+    expect(bowSprayRate(shape, froude(0.8))).toBeGreaterThan(bowSprayRate(shape, froude(0.35)))
+  })
+
+  it('launches the sheet at 2 U sin of the half-entrance angle, and slams only past the threshold', () => {
+    const angle = Math.atan2(1.8, 2.75)
+    expect(bowSheetSpeed(shape, 9)).toBeCloseTo(18 * Math.sin(angle), 6)
+    expect(slamSprayRate(shape, 0.5)).toBe(0)
+    expect(slamSprayRate(shape, 2)).toBeGreaterThan(0)
+  })
+})
+
+function fakeEarth() {
+  const anchor = Object.assign(new Object3D(), { setPosition: vi.fn(), update: vi.fn(), dispose: vi.fn() })
+  return { anchor, earth: { createGeographicAnchor: vi.fn(() => anchor), requestFrame: vi.fn(), view: {} } as unknown as Earth }
+}
+
+function input(overrides: Partial<BoatSprayInput> = {}): BoatSprayInput {
+  return { longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 0, speedMetersPerSecond: 0, heightMeters: -0.5, pitchRadians: 0, floating: true, shape, windDirectionDegrees: 270, windSpeedMetersPerSecond: 0, ...overrides }
+}
+
+describe('BoatSpray', () => {
+  it('throws spray off the bows of a fast boat, none from a slow one or before it floats', () => {
+    const { earth } = fakeEarth()
+    const spray = new BoatSpray(256)
+    spray.install(earth, input())
+    for (let frame = 0; frame < 30; frame++) spray.update(1 / 30, input({ speedMetersPerSecond: froude(0.15) }), earth)
+    expect(spray.particles.count).toBe(0)
+    for (let frame = 0; frame < 30; frame++) spray.update(1 / 30, input({ speedMetersPerSecond: froude(0.8), floating: false }), earth)
+    expect(spray.particles.count).toBe(0)
+    for (let frame = 0; frame < 15; frame++) spray.update(1 / 30, input({ speedMetersPerSecond: froude(0.8) }), earth)
+    expect(spray.particles.count).toBeGreaterThan(10)
+    expect(spray.mesh.count).toBe(spray.particles.count)
+    expect(spray.mesh.visible).toBe(true)
+    // Heading north: thrown from ahead of the hull's centre, to both sides.
+    const norths = Array.from({ length: spray.particles.count }, (_, index) => spray.particles.positions[index * 3 + 1]!)
+    const easts = Array.from({ length: spray.particles.count }, (_, index) => spray.particles.positions[index * 3]!)
+    expect(Math.min(...norths)).toBeGreaterThan(0)
+    expect(Math.min(...easts)).toBeLessThan(0)
+    expect(Math.max(...easts)).toBeGreaterThan(0)
+    expect(earth.requestFrame).toHaveBeenCalled()
+    spray.dispose()
+  })
+
+  it('bursts when the bow slams down, not when the boat is put somewhere', () => {
+    const { earth } = fakeEarth()
+    const spray = new BoatSpray(256)
+    spray.install(earth, input())
+    const speed = froude(0.2)
+    spray.update(1 / 30, input({ speedMetersPerSecond: speed, pitchRadians: 0.1 }), earth)
+    // The bow drops 5.5 × 0.1 m in a frame: over 16 m/s down.
+    spray.update(1 / 30, input({ speedMetersPerSecond: speed, pitchRadians: 0 }), earth)
+    expect(spray.particles.count).toBeGreaterThan(5)
+    spray.particles.clear()
+    spray.forgetBow()
+    spray.update(1 / 30, input({ speedMetersPerSecond: speed, heightMeters: -50 }), earth)
+    expect(spray.particles.count).toBe(0)
+    spray.dispose()
+  })
+
+  it('lays its frame again under a boat gone far, the clumps staying where they were', () => {
+    const { earth, anchor } = fakeEarth()
+    const spray = new BoatSpray(16)
+    spray.install(earth, input())
+    spray.update(1 / 30, input(), earth)
+    spray.particles.emit({ east: 5, north: 5, up: 30, velocityEast: 0, velocityNorth: 0, velocityUp: 0, sizeMeters: 0.5 })
+    const far = (BOAT_SPRAY_FRAME_REACH_METERS + 10) / METERS_PER_DEGREE_LATITUDE
+    spray.update(0, input({ latitudeDegrees: far }), earth)
+    expect(anchor.setPosition).toHaveBeenLastCalledWith(expect.objectContaining({ latitudeDegrees: far }), 0)
+    expect(spray.particles.positions[1]).toBeCloseTo(5 - (BOAT_SPRAY_FRAME_REACH_METERS + 10), 0)
+    // Put kilometres away: the clumps are dropped, not dragged across a flat frame.
+    spray.update(0, input({ latitudeDegrees: 0.5 }), earth)
+    expect(spray.particles.count).toBe(0)
+    spray.uninstall()
+    expect(anchor.dispose).toHaveBeenCalled()
+    spray.dispose()
+  })
+})
