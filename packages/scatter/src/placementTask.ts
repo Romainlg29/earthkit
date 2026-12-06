@@ -195,38 +195,51 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
   const startLevel = startLevelForRegion(west, south, east, north, spacingMeters, maximumInstances / Math.max(0.05, (constantDensity ?? 1) * coverage))
   const weights = [0, 0, 0]
   const vertices = [0, 0, 0]
+  const interpolate = (values: Float32Array, size: number, component: number): number =>
+    values[vertices[0]! * size + component]! * weights[0]! + values[vertices[1]! * size + component]! * weights[1]! + values[vertices[2]! * size + component]! * weights[2]!
+  let cellColumn = 0
+  let cellRow = 0
+  context.random = salt => cellRandom(cellColumn, cellRow, seed, salt)
+  const located = topmost ? { positions, m } : null
   const placed: number[] = []
   let maximumHeightOffset = 0
   let candidates = 0
   for (const { longitudeRadians, latitudeRadians, column, row, level } of regionCandidates(west, south, east, north, spacingMeters, startLevel, seed)) {
     candidates++
+    cellColumn = column
+    cellRow = row
     u = (longitudeRadians - west) / (east - west)
     v = (latitudeRadians - south) / (north - south)
     const weight = densityGrid === null ? patchWeight(longitudeRadians, latitudeRadians, patchCoverage, patchSizeMeters, seed ^ PATCH_SEED_SALT) : sampleGrid(densityGrid, densitySize, u, v)
     const threshold = cellRandom(column, row, seed, 4)
     if (constantDensity !== null && threshold >= constantDensity * weight) continue
-    if (grid === null || !locate(grid, index, longitudeRadians, latitudeRadians, vertices, weights, topmost ? { positions, m } : null)) continue
-    const interpolate = (values: Float32Array, size: number, component: number): number =>
-      values[vertices[0]! * size + component]! * weights[0]! + values[vertices[1]! * size + component]! * weights[1]! + values[vertices[2]! * size + component]! * weights[2]!
+    if (grid === null || !locate(grid, index, longitudeRadians, latitudeRadians, vertices, weights, located)) continue
 
     // The ground's up at the point, in the world.
+    const cosineLongitude = Math.cos(longitudeRadians)
+    const sineLongitude = Math.sin(longitudeRadians)
     const cosine = Math.cos(latitudeRadians)
-    const upX = cosine * Math.cos(longitudeRadians)
-    const upY = cosine * Math.sin(longitudeRadians)
-    const upZ = Math.sin(latitudeRadians)
+    const sine = Math.sin(latitudeRadians)
+    const upX = cosine * cosineLongitude
+    const upY = cosine * sineLongitude
+    const upZ = sine
     // The surface's normal in the world (normals go through the inverse transpose), turned to the side of up.
     const local = normals !== null ? [interpolate(normals, 3, 0), interpolate(normals, 3, 1), interpolate(normals, 3, 2)] : topmost ? faceNormal(positions, vertices) : null
     let [normalX, normalY, normalZ] = local === null ? [upX, upY, upZ] : normalize(rotateTransposed(inverse, local[0]!, local[1]!, local[2]!))
     if (topmost && normalX * upX + normalY * upY + normalZ * upZ < 0) [normalX, normalY, normalZ] = [-normalX, -normalY, -normalZ]
     // The ground's north and east at the point, in the world.
-    const sine = Math.sin(latitudeRadians)
-    const northX = -sine * Math.cos(longitudeRadians)
-    const northY = -sine * Math.sin(longitudeRadians)
+    const northX = -sine * cosineLongitude
+    const northY = -sine * sineLongitude
     const northZ = cosine
-    const eastX = -Math.sin(longitudeRadians)
-    const eastY = Math.cos(longitudeRadians)
+    const eastX = -sineLongitude
+    const eastY = cosineLongitude
     let slope: number
     let elevation = Number.NaN
+    // The point's position in the mesh's frame, once: worked out here for the elevation of a mesh with no terrain attributes.
+    const positionKnown = surfaces === null && topmost
+    let positionX = 0
+    let positionY = 0
+    let positionZ = 0
     // The normal's east and north components: it leans downhill.
     let normalEast: number
     let normalNorth: number
@@ -236,7 +249,10 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
       normalNorth = normalX * northX + normalY * northY + normalZ * northZ
       if (topmost) {
         // The height above the ellipsoid of the point, from its position (a mesh with no terrain attributes).
-        transform(m, interpolate(positions, 3, 0), interpolate(positions, 3, 1), interpolate(positions, 3, 2), world)
+        positionX = interpolate(positions, 3, 0)
+        positionY = interpolate(positions, 3, 1)
+        positionZ = interpolate(positions, 3, 2)
+        transform(m, positionX, positionY, positionZ, world)
         elevation = ellipsoidHeight(world[0]!, world[1]!, world[2]!, latitudeRadians)
       }
     } else {
@@ -248,17 +264,17 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
       slope = Math.atan2(Math.hypot(eastward, northward), Math.sqrt(Math.max(0, 1 - eastward * eastward - northward * northward)))
     }
     // A soft edge where a limit cuts the slopes (not at 0° or 90°, which every slope is within).
-    const jittered = (slope * 180) / Math.PI + (cellRandom(column, row, seed, 5) - 0.5) * 2 * SLOPE_SOFT_EDGE_DEGREES
+    const slopeInDegrees = (slope * 180) / Math.PI
+    const jittered = slopeInDegrees + (cellRandom(column, row, seed, 5) - 0.5) * 2 * SLOPE_SOFT_EDGE_DEGREES
     if ((slopeDegrees[0] > 0 && jittered < slopeDegrees[0]) || (slopeDegrees[1] < 90 && jittered > slopeDegrees[1])) continue
     if (elevation < elevationMeters[0] || elevation > elevationMeters[1]) continue
 
     context.elevation = Number.isNaN(elevation) ? 0 : elevation
-    context.slope = (slope * 180) / Math.PI
+    context.slope = slopeInDegrees
     context.aspect = Math.hypot(normalEast, normalNorth) < 1e-6 ? 0 : (((Math.atan2(normalEast, normalNorth) * 180) / Math.PI) + 360) % 360
     context.longitude = (longitudeRadians * 180) / Math.PI
     context.latitude = (latitudeRadians * 180) / Math.PI
     context.weight = weight
-    context.random = salt => cellRandom(column, row, seed, salt)
     if (constantDensity === null && threshold >= Math.min(1, Math.max(0, densityOf(context))) * weight) continue
 
     const align = Math.min(1, Math.max(0, object.alignToSurface(context)))
@@ -281,10 +297,15 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
     const offset = object.heightOffsetMeters(context)
     maximumHeightOffset = Math.max(maximumHeightOffset, Math.abs(offset))
     const [offsetX, offsetY, offsetZ] = offset === 0 ? [0, 0, 0] : rotate(inverse, upX * offset, upY * offset, upZ * offset)
+    if (!positionKnown) {
+      positionX = interpolate(positions, 3, 0)
+      positionY = interpolate(positions, 3, 1)
+      positionZ = interpolate(positions, 3, 2)
+    }
     placed.push(
-      interpolate(positions, 3, 0) + offsetX,
-      interpolate(positions, 3, 1) + offsetY,
-      interpolate(positions, 3, 2) + offsetZ,
+      positionX + offsetX,
+      positionY + offsetY,
+      positionZ + offsetZ,
       lifts === null ? 0 : interpolate(lifts, 3, 0),
       lifts === null ? 0 : interpolate(lifts, 3, 1),
       lifts === null ? 0 : interpolate(lifts, 3, 2),
@@ -433,7 +454,7 @@ interface TriangleGrid {
   cells: number[][]
 }
 
-function buildGrid(positions: Float32Array, index: Uint16Array | Uint32Array, m: number[], west: number, east: number): TriangleGrid | null {
+export function buildGrid(positions: Float32Array, index: Uint16Array | Uint32Array, m: number[], west: number, east: number): TriangleGrid | null {
   const count = positions.length / 3
   if (count === 0 || index.length < 3) return null
   const longitudes = new Float64Array(count)
@@ -490,7 +511,7 @@ function buildGrid(positions: Float32Array, index: Uint16Array | Uint32Array, m:
  * Writes the triangle under a point and its barycentric weights; false where none holds it. With `highest`, of the
  * triangles holding it, the one farthest out along the ground's up.
  */
-function locate(
+export function locate(
   grid: TriangleGrid,
   index: Uint16Array | Uint32Array,
   longitude: number,
@@ -507,10 +528,15 @@ function locate(
   let nearestWeight = -NEAREST_TOLERANCE
   let found = false
   let foundHeight = -Infinity
-  const cosine = Math.cos(latitude)
-  const upX = cosine * Math.cos(longitude)
-  const upY = cosine * Math.sin(longitude)
-  const upZ = Math.sin(latitude)
+  let upX = 0
+  let upY = 0
+  let upZ = 0
+  if (highest !== null) {
+    const cosine = Math.cos(latitude)
+    upX = cosine * Math.cos(longitude)
+    upY = cosine * Math.sin(longitude)
+    upZ = Math.sin(latitude)
+  }
   for (const first of grid.cells[row * GRID_SIZE + column]!) {
     const i0 = index[first]!
     const i1 = index[first + 1]!
@@ -528,7 +554,9 @@ function locate(
     const w2 = 1 - w0 - w1
     const smallest = Math.min(w0, w1, w2)
     if (smallest < -1e-9) {
-      if (smallest > nearestWeight) {
+      // Only without `highest`: with it the nearest triangle is never used, and its weights would overwrite those of the
+      // triangle found, whose vertices stay.
+      if (highest === null && smallest > nearestWeight) {
         nearestWeight = smallest
         nearest = first
         weights[0] = w0
