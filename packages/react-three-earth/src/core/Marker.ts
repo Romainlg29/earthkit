@@ -122,6 +122,8 @@ export class Marker extends EventDispatcher<MarkerEventMap> implements ScreenOve
   visibility: ScreenVisibility = 'hidden'
   /** Where the anchor sits on the screen, in CSS pixels from the container's top-left corner, as of the last frame. */
   readonly screenPosition = { xPixels: 0, yPixels: 0 }
+  /** The position handed to `toScenePosition` each frame (it reads it and keeps nothing). */
+  protected readonly projectedPosition = { longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0 }
   /** Milliseconds between two reads of the terrain under the marker, and between two terrain occlusion tests. */
   terrainCheckIntervalMilliseconds = TERRAIN_CHECK_INTERVAL_MILLISECONDS
 
@@ -440,7 +442,10 @@ export class Marker extends EventDispatcher<MarkerEventMap> implements ScreenOve
 
   /** The scene point of the marker (screen position written), or null behind the camera or the globe's horizon. */
   protected project(frame: ScreenOverlayFrame): Vector3 | null {
-    const position = { longitudeDegrees: this.longitudeDegrees, latitudeDegrees: this.latitudeDegrees, heightMeters: this.resolvedHeightMeters }
+    const position = this.projectedPosition
+    position.longitudeDegrees = this.longitudeDegrees
+    position.latitudeDegrees = this.latitudeDegrees
+    position.heightMeters = this.resolvedHeightMeters
     const point = frame.earth.camera.toScenePosition(position, scenePoint)
     const inFront = sceneToScreen(frame, point, this.screenPosition)
     return !inFront || isBehindHorizon(frame, point) ? null : point
