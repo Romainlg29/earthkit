@@ -80,6 +80,13 @@ describe('GeoJSON data helpers', () => {
     expect(features[1]!.properties).toEqual({ name: 'b', speed: 3 })
   })
 
+  it('removes a very large list of features at once', () => {
+    const features = Array.from({ length: 200_000 }, (_, index) => point(index, 0, 0))
+    const applied = applyGeoJsonDiff(features, { removeAll: true, add: [point('new', 1, 1)] }, undefined, 'test')
+    expect(applied.before).toHaveLength(200_000)
+    expect(applied.features.map(feature => feature.id)).toEqual(['new'])
+  })
+
   it('chains diffs through the id index of the previous result without changing earlier lists', () => {
     const first = applyGeoJsonDiff([point(1, 0, 0)], { add: [point(2, 1, 1)] }, undefined, 'points').features
     const second = applyGeoJsonDiff(first, { remove: [1] }, undefined, 'points').features
