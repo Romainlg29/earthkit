@@ -24,6 +24,21 @@ function fakeProbe(): WaveProbe & { set(heights: number[]): void } {
   } as unknown as WaveProbe & { set(heights: number[]): void }
 }
 
+describe('WaveBuoyancy.setHull', () => {
+  it('samples the corners anew only when the hull changed, and never writes into the caller\'s hull', () => {
+    const probe = fakeProbe()
+    const given = { ...hull }
+    const buoyancy = new WaveBuoyancy(probe, given)
+    expect(probe.setPoints).toHaveBeenCalledTimes(1)
+    buoyancy.setHull({ ...hull })
+    expect(probe.setPoints).toHaveBeenCalledTimes(1)
+    buoyancy.setHull({ ...hull, longitudeDegrees: 10.001 })
+    expect(probe.setPoints).toHaveBeenCalledTimes(2)
+    expect(buoyancy.hull.longitudeDegrees).toBe(10.001)
+    expect(given.longitudeDegrees).toBe(10)
+  })
+})
+
 describe('hullCorners', () => {
   it('puts the bow ahead along the heading and starboard to its right, metres apart as given', () => {
     const [bowPort, bowStarboard, sternPort] = hullCorners({ ...hull, headingDegrees: 90 })

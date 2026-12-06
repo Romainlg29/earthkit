@@ -22,6 +22,12 @@ export interface WaveBuoyancyOptions {
   draftMeters?: number
 }
 
+/** A geographic point a hull's corner lies at. */
+export interface WaveBuoyancyCorner {
+  longitudeDegrees: number
+  latitudeDegrees: number
+}
+
 /** How the sea holds a hull, as of the last update. */
 export interface WaveBuoyancyState {
   /** The hull's keel height above the WGS84 ellipsoid, metres: the mean of its corners' sea, less the draft. */
@@ -61,7 +67,9 @@ export class WaveBuoyancy {
   readonly probe: WaveProbe
   readonly responseSeconds: number
   readonly draftMeters: number
-  protected hullValue: WaveBuoyancyHull
+  protected readonly hullValue: WaveBuoyancyHull
+  /** The corners last given to the probe, reused each time; null before the first. */
+  protected cornersValue: WaveBuoyancyCorner[] | null = null
   protected readonly onDispose: (buoyancy: WaveBuoyancy) => void
   protected disposed = false
 
@@ -73,7 +81,7 @@ export class WaveBuoyancy {
     this.responseSeconds = responseSeconds
     this.draftMeters = draftMeters
     this.onDispose = onDispose
-    this.hullValue = hull
+    this.hullValue = { ...hull }
     this.setHull(hull)
   }
 
@@ -91,8 +99,16 @@ export class WaveBuoyancy {
     if (!(lengthMeters > 0) || !(beamMeters > 0) || !Number.isFinite(lengthMeters) || !Number.isFinite(beamMeters)) {
       throw new Error(`WaveBuoyancy: the hull needs a positive lengthMeters and beamMeters, got ${lengthMeters} and ${beamMeters}.`)
     }
-    this.hullValue = { ...hull }
-    this.probe.setPoints(hullCorners(hull))
+    const held = this.hullValue
+    // Called every frame by a moving boat, often with a hull that did not move: nothing to sample anew then.
+    if (this.cornersValue !== null && held.longitudeDegrees === longitudeDegrees && held.latitudeDegrees === latitudeDegrees && held.headingDegrees === headingDegrees && held.lengthMeters === lengthMeters && held.beamMeters === beamMeters) return
+    held.longitudeDegrees = longitudeDegrees
+    held.latitudeDegrees = latitudeDegrees
+    held.headingDegrees = headingDegrees
+    held.lengthMeters = lengthMeters
+    held.beamMeters = beamMeters
+    this.cornersValue = hullCorners(held, this.cornersValue ?? undefined)
+    this.probe.setPoints(this.cornersValue)
   }
 
   /** Follows the corners' latest reading over `deltaSeconds`. `Water` calls it every frame. */
@@ -131,21 +147,28 @@ export class WaveBuoyancy {
  * A hull's four corners as geographic points: bow port, bow starboard, stern port, stern starboard. Offsets in metres
  * turn into degrees with the ellipsoid's radii of curvature at the hull's latitude.
  */
-export function hullCorners({ longitudeDegrees, latitudeDegrees, headingDegrees, lengthMeters, beamMeters }: WaveBuoyancyHull): Array<{ longitudeDegrees: number; latitudeDegrees: number }> {
+export function hullCorners(
+  { longitudeDegrees, latitudeDegrees, headingDegrees, lengthMeters, beamMeters }: WaveBuoyancyHull,
+  target: WaveBuoyancyCorner[] = [],
+): WaveBuoyancyCorner[] {
   const heading = (headingDegrees * Math.PI) / 180
   const latitude = (latitudeDegrees * Math.PI) / 180
   const sine = Math.sin(latitude)
   const denominator = 1 - ECCENTRICITY_SQUARED * sine * sine
   const meridianRadius = (EQUATORIAL_RADIUS_METERS * (1 - ECCENTRICITY_SQUARED)) / denominator ** 1.5
-  const parallelRadius = (EQUATORIAL_RADIUS_METERS / Math.sqrt(denominator)) * Math.cos(latitude)
-  return CORNERS.map(([starboardShare, forwardShare]) => {
-    const starboard = starboardShare * beamMeters
-    const forward = forwardShare * lengthMeters
-    const east = forward * Math.sin(heading) + starboard * Math.cos(heading)
-    const north = forward * Math.cos(heading) - starboard * Math.sin(heading)
-    return {
-      longitudeDegrees: longitudeDegrees + ((east / Math.max(parallelRadius, 1e-6)) * 180) / Math.PI,
-      latitudeDegrees: latitudeDegrees + ((north / meridianRadius) * 180) / Math.PI,
-    }
-  })
+  const parallelRadius = Math.max((EQUATORIAL_RADIUS_METERS / Math.sqrt(denominator)) * Math.cos(latitude), 1e-6)
+  const headingSine = Math.sin(heading)
+  const headingCosine = Math.cos(heading)
+  for (let index = 0; index < CORNERS.length; index++) {
+    const corner = CORNERS[index]!
+    const starboard = corner[0] * beamMeters
+    const forward = corner[1] * lengthMeters
+    const east = forward * headingSine + starboard * headingCosine
+    const north = forward * headingCosine - starboard * headingSine
+    const point = (target[index] ??= { longitudeDegrees: 0, latitudeDegrees: 0 })
+    point.longitudeDegrees = longitudeDegrees + ((east / parallelRadius) * 180) / Math.PI
+    point.latitudeDegrees = latitudeDegrees + ((north / meridianRadius) * 180) / Math.PI
+  }
+  target.length = CORNERS.length
+  return target
 }
