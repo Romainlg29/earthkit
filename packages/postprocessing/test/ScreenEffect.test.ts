@@ -97,6 +97,22 @@ describe('ready-made effects', () => {
     expect([bloom.strength.value, bloom.radius.value, bloom.threshold.value]).toEqual([0.3, 0.4, 2])
   })
 
+  it('asks for a frame when its settings change, so an on-demand loop shows them', () => {
+    const earth = new Earth()
+    const requestFrame = vi.spyOn(earth, 'requestFrame')
+    const vignette = new Vignette()
+    const grading = new ColorGrading()
+    const bloom = new Bloom()
+    for (const effect of [vignette, grading, bloom]) earth.addPlugin(effect)
+    requestFrame.mockClear()
+    vignette.setSettings({ start: 0.5 })
+    grading.setSettings({ saturation: 1.2 })
+    bloom.setSettings({ threshold: 2 })
+    expect(requestFrame).toHaveBeenCalledTimes(3)
+    // Not installed: nothing to ask, and no error.
+    expect(() => new Bloom().setSettings({ strength: 1 })).not.toThrow()
+  })
+
   it('build the bloom with its own targets, freed when the pipeline rebuilds without it', async () => {
     const earth = new Earth()
     const bloom = new Bloom()

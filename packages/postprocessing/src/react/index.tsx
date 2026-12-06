@@ -24,10 +24,11 @@ export interface EffectProps {
  * ```
  */
 export function Effect({ effect, enabled = true }: EffectProps) {
-  usePlugin(effect)
+  // Before the plugin is installed, so a disabled effect never registers a pass to remove it again.
   useLayoutEffect(() => {
     effect.enabled = enabled
   }, [effect, enabled])
+  usePlugin(effect)
   return null
 }
 
@@ -49,14 +50,15 @@ export function useScreenEffect<T extends ScreenEffect & { setSettings(settings:
   ref: Ref<T> | undefined,
 ): T {
   const [effect] = useState(create)
+  // Before the plugin is installed, so a disabled effect never registers a pass to remove it again.
+  useLayoutEffect(() => {
+    effect.enabled = enabled
+  }, [effect, enabled])
   usePlugin(effect)
   const key = JSON.stringify(settings)
   useLayoutEffect(() => {
     effect.setSettings({ ...defaults, ...withoutUndefined(settings) } as S)
   }, [effect, key])
-  useLayoutEffect(() => {
-    effect.enabled = enabled
-  }, [effect, enabled])
   useImperativeHandle(ref, () => effect, [effect])
   return effect
 }
