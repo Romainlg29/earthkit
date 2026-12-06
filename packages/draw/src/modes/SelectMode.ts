@@ -531,7 +531,10 @@ export class SelectMode extends DrawMode {
       if (this.picked !== null && !store.has(this.picked.feature.id)) this.picked = null
       this.hoveredElement = null
       this.hoveredArrow = false
-      if (remaining.length === 0) this.vertexEditing = false
+      if (remaining.length === 0) {
+        this.vertexEditing = false
+        this.context?.releaseDoubleClickZoom()
+      }
     }
     return this.selection
   }
@@ -595,6 +598,7 @@ export class SelectMode extends DrawMode {
     this.selection = NO_FEATURE_IDS
     this.vertexEditing = false
     this.keyboardTransform = null
+    context.releaseDoubleClickZoom()
     this.commit(features, () => context.remove(features.map(feature => feature.id)))
     return true
   }
