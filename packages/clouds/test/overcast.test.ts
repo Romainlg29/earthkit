@@ -216,3 +216,41 @@ describe('procedural weather coverage', () => {
     expect(weatherCoverageMean(0.5)).toBeCloseTo(0.5, 4)
   })
 })
+
+class ObservableClouds extends Clouds {
+  get settling(): number {
+    return this.settleFrames
+  }
+  set settling(frames: number) {
+    this.settleFrames = frames
+  }
+}
+
+describe('Clouds.setSettings with the same settings', () => {
+  it('leaves the settling frames and asks for no frame when the resolved state is unchanged', () => {
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 0, sunDirectionECEF: new Vector3(1, 0, 0) }
+    let frames = 0
+    const clouds = new ObservableClouds({ coverage: 0.4 })
+    install(clouds, atmosphere, { earth: { requestFrame: () => void frames++, atmosphere } })
+    // The constructor's settings were applied.
+    expect(clouds.settling).toBeGreaterThan(0)
+    clouds.settling = 0
+    frames = 0
+    clouds.setSettings({ ...clouds.settings })
+    clouds.setSettings({ coverage: 0.4 })
+    expect(clouds.settling).toBe(0)
+    expect(frames).toBe(0)
+    // A change still applies.
+    clouds.setSettings({ coverage: 0.6 })
+    expect(clouds.settling).toBeGreaterThan(0)
+    expect(frames).toBeGreaterThan(0)
+    expect(clouds.state.coverage).toBe(0.6)
+  })
+
+  it('still applies the first settings and keeps the settings as given', () => {
+    const clouds = new ObservableClouds()
+    expect(clouds.settling).toBeGreaterThan(0)
+    clouds.setSettings({ coverage: 0.5 })
+    expect(clouds.settings).toEqual({ coverage: 0.5 })
+  })
+})
