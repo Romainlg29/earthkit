@@ -188,7 +188,9 @@ export class Extrusions implements FlatMorphHost {
     this.chooseDrawnTiles()
     this.setDrawState(frame.zoom)
     const plane = this.host.screenClipPlane ?? UNCLIPPED_PLANE
-    for (const material of [this.materials.opaque, this.materials.translucent, this.materials.depth]) setScreenClipMask(material, plane)
+    setScreenClipMask(this.materials.opaque, plane)
+    setScreenClipMask(this.materials.translucent, plane)
+    setScreenClipMask(this.materials.depth, plane)
     this.statistics.updateMilliseconds = performance.now() - start
     // Buildings waiting for their first ground, or to read it again since the terrain changed (both `loading`), ask for
     // frames; retries of points with no terrain under them ride on frames drawn anyway.
@@ -428,11 +430,13 @@ export class Extrusions implements FlatMorphHost {
         tile.gridRefreshedAt = frame.timeMilliseconds
         tile.gridTerrainVersion = tile.gridPassTerrainVersion
       }
+      const previousUnknown = tile.gridUnknown
       tile.gridUnknown = 0
       for (const height of tile.grid) if (Number.isNaN(height)) tile.gridUnknown++
       // Points still unknown (no terrain tile drawn there yet, or off the screen) take their nearest known neighbour,
-      // or 0 when none is known; they are read again soon.
-      this.writeElevations(tile, false)
+      // or 0 when none is known; they are read again soon. A retry only reads unknown points: when none became known
+      // the grid is the one already written, so the fill and the elevation pass are skipped.
+      if (!tile.gridRetry || tile.gridUnknown !== previousUnknown) this.writeElevations(tile, false)
       if (!tile.ready) {
         tile.ready = true
         this.tilesChanged = true
@@ -513,11 +517,12 @@ export class Extrusions implements FlatMorphHost {
         layer.color.material = translucent ? this.materials.translucent : this.materials.opaque
         layer.color.visible = opacity > 0
         layer.depth.visible = translucent && opacity > 0
-        for (const mesh of [layer.color, layer.depth]) {
-          const userData = mesh.userData as ExtrusionMeshUserData
-          userData.extrusionZoomFactor = factor
-          userData.extrusionOpacity = opacity
-        }
+        const colorData = layer.color.userData as ExtrusionMeshUserData
+        colorData.extrusionZoomFactor = factor
+        colorData.extrusionOpacity = opacity
+        const depthData = layer.depth.userData as ExtrusionMeshUserData
+        depthData.extrusionZoomFactor = factor
+        depthData.extrusionOpacity = opacity
       }
     }
   }
