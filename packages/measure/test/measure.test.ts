@@ -1,8 +1,8 @@
-import { DEFAULT_DRAW_STYLE, FeatureStore, type DrawFeature, type DrawModeContext, type DrawPointerEvent } from '@earthkit/draw'
+import { DEFAULT_DRAW_STYLE, FeatureStore, unwrapLongitudeNear, wrapLongitude, type DrawFeature, type DrawModeContext, type DrawPointerEvent } from '@earthkit/draw'
 import { describe, expect, it, vi } from 'vitest'
 
 import { formatArea, formatLength } from '../src/format.js'
-import { densifyPath, geodesicDistanceMeters, geodesicMidpoint, pathLengthMeters, polygonAreaSquareMeters, ringAreaSquareMeters, ringLabelPosition, ringPerimeterMeters } from '../src/geodesic.js'
+import { densifyPath, geodesicDistanceMeters, geodesicMidpoint, geodesicPointAt, pathLengthMeters, polygonAreaSquareMeters, ringAreaSquareMeters, ringLabelPosition, ringPerimeterMeters } from '../src/geodesic.js'
 import { LIVE_MEASUREMENT_ID, Measure, measureFeature } from '../src/Measure.js'
 import { AreaMode, DistanceMode } from '../src/modes.js'
 import { elevationProfile } from '../src/profile.js'
@@ -231,5 +231,55 @@ describe('Measure', () => {
   it('needs an earth for elevation profiles, and says how to install it', () => {
     const measure = new Measure({ features: [line('a', [[0, 0], [1, 0]])] })
     expect(() => measure.elevationProfile('a')).toThrow(/earth\.addPlugin\(measure\)/)
+  })
+})
+
+describe('geodesics solved once', () => {
+  const paths: [number, number][][] = [
+    [[-73.8, 40.6], [-0.5, 51.6], [139.7, 35.7]],
+    [[179.5, 10], [-179.2, 12], [-170, 20]],
+    [[0, 0], [0.001, 0.001]],
+    [[6.6, 46.4], [6.6, 46.4], [7, 47]],
+  ]
+
+  it('densifies as one geodesic per segment, with the points the per-point solve gave', () => {
+    for (const path of paths) {
+      for (const spacing of [1000, 50_000, 1_000_000]) {
+        const old: [number, number][] = []
+        path.forEach((position, index) => {
+          if (index === 0) return void old.push([position[0], position[1]])
+          const previous = old[old.length - 1]!
+          const target: [number, number] = [unwrapLongitudeNear(position[0], previous[0]), position[1]]
+          const length = geodesicDistanceMeters(previous, target)
+          const steps = Math.ceil(length / spacing)
+          for (let step = 1; step < steps; step++) old.push(geodesicPointAt(previous, target, (length * step) / steps))
+          old.push(target)
+        })
+        const first: [number, number] = [path[0]![0], path[0]![1]]
+        if (old.length === 0) old.push(first)
+        expect(densifyPath(path, spacing)).toEqual(old)
+      }
+    }
+  })
+
+  it('finds a midpoint from one solve, where the two-solve way did', () => {
+    for (const path of paths) {
+      for (let index = 1; index < path.length; index++) {
+        const [from, to] = [path[index - 1]!, path[index]!]
+        const [oldLongitude, oldLatitude] = geodesicPointAt(from, to, geodesicDistanceMeters(from, to) / 2)
+        const [longitude, latitude] = geodesicMidpoint(from, to)
+        expect(longitude).toBeCloseTo(wrapLongitude(oldLongitude), 9)
+        expect(latitude).toBeCloseTo(oldLatitude, 9)
+      }
+    }
+  })
+
+  it('measures a path whose length is the sum of its segments, exactly', () => {
+    for (const path of paths) {
+      const feature: DrawFeature = { type: 'Feature', id: 'p', properties: {}, geometry: { type: 'LineString', coordinates: path } }
+      const measurement = measureFeature(feature)!
+      if (measurement.kind !== 'distance') throw new Error('expected a distance')
+      expect(measurement.lengthMeters).toBe(pathLengthMeters(path))
+    }
   })
 })

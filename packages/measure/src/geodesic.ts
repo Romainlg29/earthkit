@@ -73,7 +73,14 @@ export function geodesicPointAt(from: readonly number[], to: readonly number[], 
 
 /** The geodesic from `from` to `to`, solved once: a function of the distance along it, as `geodesicPointAt`. */
 export function geodesicLine(from: readonly number[], to: readonly number[]): (distanceMeters: number) => LongitudeLatitude {
-  const line = WGS84.InverseLine(from[1]!, from[0]!, to[1]!, to[0]!, LONGITUDE_UNROLLED | DISTANCE | geographiclib.Geodesic.DISTANCE_IN)
+  return positionAlong(inverseLine(from, to))
+}
+
+function inverseLine(from: readonly number[], to: readonly number[]) {
+  return WGS84.InverseLine(from[1]!, from[0]!, to[1]!, to[0]!, LONGITUDE_UNROLLED | DISTANCE | geographiclib.Geodesic.DISTANCE_IN)
+}
+
+function positionAlong(line: ReturnType<typeof inverseLine>): (distanceMeters: number) => LongitudeLatitude {
   return distanceMeters => {
     const point = line.Position(distanceMeters, LONGITUDE_UNROLLED)
     return [point.lon2!, point.lat2!]
@@ -82,7 +89,9 @@ export function geodesicLine(from: readonly number[], to: readonly number[]): (d
 
 /** The point halfway along the geodesic between two positions, longitude within ±180°: where a segment's label goes. */
 export function geodesicMidpoint(from: readonly number[], to: readonly number[]): LongitudeLatitude {
-  const [longitude, latitude] = geodesicPointAt(from, to, geodesicDistanceMeters(from, to) / 2)
+  // One solve: the line holds its own length (`s13`).
+  const line = inverseLine(from, to)
+  const [longitude, latitude] = positionAlong(line)(line.s13! / 2)
   return [wrapLongitude(longitude), latitude]
 }
 
@@ -105,7 +114,11 @@ export function densifyPath(positions: readonly (readonly number[])[], spacingMe
     const target: LongitudeLatitude = [unwrapLongitudeNear(position[0]!, previous[0]), position[1]!]
     const length = geodesicDistanceMeters(previous, target)
     const steps = Math.ceil(length / spacingMeters)
-    for (let step = 1; step < steps; step++) result.push(geodesicPointAt(previous, target, (length * step) / steps))
+    if (steps > 1) {
+      // The segment is solved once, not once per point along it.
+      const along = geodesicLine(previous, target)
+      for (let step = 1; step < steps; step++) result.push(along((length * step) / steps))
+    }
     result.push(target)
   }
   return result
