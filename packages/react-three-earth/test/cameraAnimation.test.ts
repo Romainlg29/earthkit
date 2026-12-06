@@ -1,4 +1,4 @@
-import { PerspectiveCamera } from 'three'
+import { Object3D, PerspectiveCamera } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -315,6 +315,18 @@ describe('fitBounds', () => {
     const world = { westDegrees: -180, southDegrees: -80, eastDegrees: 180, northDegrees: 80 }
     const mapFit = fitBoundsOnMap(world, { widthPixels: WIDTH_PIXELS, heightPixels: HEIGHT_PIXELS, padding: toViewPadding(0), viewPadding: toViewPadding(0), headingDegrees: 0 })!
     expect(earth.camera.cameraForBounds(world, { headingDegrees: 0, pitchDegrees: -90 })!.zoom).toBeCloseTo(mapFit.zoom, 9)
+  })
+
+  it('keeps the fit scratch camera free of the camera\'s children', () => {
+    const { earth, camera } = createEarth()
+    camera.add(new Object3D())
+    const bounds = { westDegrees: 2.22, southDegrees: 48.81, eastDegrees: 2.47, northDegrees: 48.9 }
+    earth.camera.cameraForBounds(bounds, { paddingPixels: 20 })
+    earth.camera.cameraForBounds(bounds, { paddingPixels: 20 })
+    const scratch = (earth.camera as unknown as { fitCamera: PerspectiveCamera | null }).fitCamera
+    expect(scratch).not.toBeNull()
+    expect(scratch!.children).toHaveLength(0)
+    expect(camera.children).toHaveLength(1)
   })
 
   it('stops at maximumZoom, and refuses padding that leaves no room', async () => {
