@@ -943,7 +943,8 @@ export class EarthCamera {
     maximumZoom: number,
   ): MapViewChange {
     const camera = this.requireCamera()
-    const scratch = (this.fitCamera ??= camera.clone(false))
+    // Camera.clone ignores its recursive flag, so build the scratch empty and copy without children.
+    const scratch = (this.fitCamera ??= new (camera.constructor as new () => Camera)())
     scratch.copy(camera as never, false)
     const { width, height } = this.requireViewport()
     const availableWidth = width - padding.leftPixels - padding.rightPixels
