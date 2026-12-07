@@ -451,7 +451,7 @@ function createMesh(geometry: BufferGeometry, material: MeshBasicNodeMaterial): 
 }
 
 /** Pads (x, y) pairs to (x, y, 0): three's position attribute is a vec3. */
-function toVector3(pairs: Float32Array): Float32Array {
+function toVector3(pairs: ArrayLike<number>): Float32Array {
   const result = new Float32Array((pairs.length / 2) * 3)
   for (let source = 0, target = 0; source < pairs.length; source += 2, target += 3) {
     result[target] = pairs[source]!
@@ -465,12 +465,7 @@ export function createCustomLayerGeometry(mesh: CustomLayerMesh): BufferGeometry
   const geometry = new BufferGeometry()
   for (const { name, array, itemSize, normalized } of mesh.attributes) {
     if (name === 'position') {
-      const positions = new Float32Array((array.length / 2) * 3)
-      for (let source = 0, target = 0; source < array.length; source += 2, target += 3) {
-        positions[target] = array[source]!
-        positions[target + 1] = array[source + 1]!
-      }
-      geometry.setAttribute('position', new BufferAttribute(positions, 3))
+      geometry.setAttribute('position', new BufferAttribute(toVector3(array), 3))
     } else {
       geometry.setAttribute(name, new BufferAttribute(array, itemSize, normalized))
     }
