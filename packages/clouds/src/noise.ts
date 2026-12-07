@@ -41,7 +41,7 @@ export function cloudNoiseTextures(): CloudNoiseTextures {
 
 /**
  * Starts the cloud noise worker shipped with the package. Bundlers that do not follow `new Worker(new URL(…,
- * import.meta.url))` can pass their own factory to `generateCloudNoise`.
+ * import.meta.url))` pass their own factory as `CloudOptions.createNoiseWorker`.
  */
 export function createCloudNoiseWorker(): Worker {
   // The build rewrites this path to the bundled worker (dist/noise-worker.js).
@@ -52,7 +52,7 @@ export function createCloudNoiseWorker(): Worker {
  * Fills the page's noise textures, once: resolves when they are ready. The texels are generated in a worker (from
  * `createWorker`, the package's own by default), so the page never waits on them; where no worker can start (null, no
  * `Worker`, a bundler or a policy that stops it loading), on the main thread in slices of about `budgetMilliseconds`
- * between which the page keeps running.
+ * between which the page keeps running. Only the first call generates: later ones share its promise, whatever factory they pass.
  */
 export function generateCloudNoise(budgetMilliseconds = 6, createWorker: (() => Worker) | null = createCloudNoiseWorker): Promise<CloudNoiseTextures> {
   generating ??= (async () => {
@@ -103,7 +103,11 @@ function generateInWorker(createWorker: () => Worker): Promise<{ shape: CloudNoi
     // A module worker that cannot load (a bundler that does not follow `new URL(…, import.meta.url)`, a CSP) fails here.
     worker.onerror = event => {
       event.preventDefault()
-      console.warn(`Clouds: the noise worker did not load, so the noise is generated on the main thread; pass a worker factory your bundler supports to generateCloudNoise. ${event.message ?? ''}`)
+      console.warn(`Clouds: the noise worker did not load, so the noise is generated on the main thread; pass createNoiseWorker (a factory for your bundler's worker, or null) to the clouds. ${event.message ?? ''}`)
+      finish(null)
+    }
+    worker.onmessageerror = () => {
+      console.warn('Clouds: the noise worker answered with data that could not be read, so the noise is generated on the main thread.')
       finish(null)
     }
     worker.postMessage(null)

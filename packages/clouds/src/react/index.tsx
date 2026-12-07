@@ -15,7 +15,7 @@ export interface CloudsProps extends CloudOptions {
 
 /**
  * A global cloud layer inside `<Earth>`: installs a `Clouds` plugin while mounted and applies its props as they change
- * (uniforms only, no rebuild). `name` and `quality` are read once. With no props it draws procedural clouds; a
+ * (uniforms only, no rebuild). `name`, `quality` and `createNoiseWorker` are read once. With no props it draws procedural clouds; a
  * `<CloudCoverageSource>` child draws real cover instead.
  *
  * ```tsx
@@ -26,8 +26,8 @@ export interface CloudsProps extends CloudOptions {
  * </Earth>
  * ```
  */
-export function Clouds({ ref, name, quality, children, ...settings }: CloudsProps) {
-  const [clouds] = useState(() => new CloudsImpl({ name, quality, ...settings }))
+export function Clouds({ ref, name, quality, createNoiseWorker, children, ...settings }: CloudsProps) {
+  const [clouds] = useState(() => new CloudsImpl({ name, quality, createNoiseWorker, ...settings }))
   usePlugin(clouds)
   const key = JSON.stringify(settings)
   useLayoutEffect(() => {
