@@ -18,12 +18,13 @@ export const VIGNETTE_DEFAULTS: Readonly<Required<VignetteSettings>> = { strengt
 
 /**
  * Darkens the corners of the picture, in the `display` stage (tone-mapped colour, before FXAA). Its settings are uniforms:
- * changing them rebuilds nothing.
+ * changing them rebuilds nothing, except a strength reaching or leaving 0, which adds or drops the pass.
  *
  * @example
  * earth.addPlugin(new Vignette({ strength: 0.4 }))
  */
 export class Vignette extends ScreenEffect {
+  /** Change it with `setSettings`: writing `.value` directly does not add or drop the pass at 0. */
   readonly strength: UniformNode<'float', number>
   readonly start: UniformNode<'float', number>
 
@@ -33,9 +34,9 @@ export class Vignette extends ScreenEffect {
     this.start = uniform(start)
   }
 
-  /** A strength of 0 or less adds nothing (the output is the input exactly), so the pass is dropped. */
+  /** A strength of 0 adds nothing (the output is the input exactly), so the pass is dropped. A negative strength keeps it. */
   protected override wantsPass(): boolean {
-    return super.wantsPass() && this.strength.value > 0
+    return super.wantsPass() && this.strength.value !== 0 && !Number.isNaN(this.strength.value)
   }
 
   /** Changes the settings given, leaving the others. */
