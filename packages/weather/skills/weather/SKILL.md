@@ -156,7 +156,7 @@ function useWeatherPanel() {
 }
 ```
 
-Other atmosphere fields go in `atmosphereOverrides` (`useWeather(settings, { atmosphereOverrides: { scatteringOrders: 2 } })`).
+Other atmosphere fields go in `atmosphereOverrides` (`useWeather(settings, { atmosphereOverrides: { groundAlbedo: new Vector3(0.3, 0.3, 0.3) } })`).
 
 ### The sea's cloud cover and the cloud layer's shadows
 
