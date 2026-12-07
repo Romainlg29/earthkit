@@ -92,8 +92,14 @@ describe('wheel zoom on the globe', () => {
   const heightPixels = 600
   const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(widthPixels, heightPixels) } as unknown as WebGPURenderer
 
-  /** Wheel steps (`zoomDelta`, as the controls' wheel listener adds them) with the pointer at `cursor`, then a settle. */
-  function wheel(zoomDelta: number, cursor: [number, number]) {
+  function heightMeters(position: Vector3): number {
+    const cartographic = { lat: 0, lon: 0, height: 0 }
+    WGS84_ELLIPSOID.getPositionToCartographic(position, cartographic)
+    return cartographic.height
+  }
+
+  /** Wheel steps (`zoomDelta`, as the controls' wheel listener adds them, one a frame) with the pointer at `cursor`. */
+  function wheel(zoomDelta: number, steps: number, cursor: [number, number]) {
     const earth = new Earth()
     const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
     earth.camera.setCamera(camera)
@@ -106,25 +112,34 @@ describe('wheel zoom on the globe', () => {
     globe.domElement = { clientWidth: widthPixels, clientHeight: heightPixels }
     globe.pointerTracker.getLatestPoint = target => (target.set(cursor[0], cursor[1]), true)
     earth.update(camera, renderer, 1 / 60)
-    const before = earth.camera.getView()
-    const startDistanceMeters = camera.position.length()
-    for (let frame = 0; frame < 30; frame++) {
-      if (frame < 3) {
+    const before = { ...earth.camera.getView(), heightMeters: heightMeters(camera.position) }
+    const underPointer = earth.camera.unproject({ xPixels: cursor[0], yPixels: cursor[1] })!
+    for (let frame = 0; frame < steps + 10; frame++) {
+      if (frame < steps) {
         globe.zoomDelta += zoomDelta
         globe.needsUpdate = true
       }
       controls.update(1 / 60)
       earth.update(camera, renderer, 1 / 60)
     }
-    const after = earth.camera.getView()
+    const after = { ...earth.camera.getView(), heightMeters: heightMeters(camera.position) }
+    const pointer = earth.camera.project(underPointer)
     controls.dispose()
-    return { before, after, cameraDistanceMeters: camera.position.length() - startDistanceMeters }
+    return { before, after, pointerSlipPixels: Math.hypot(pointer.xPixels - cursor[0], pointer.yPixels - cursor[1]) }
   }
 
-  it('keeps the pitch when zooming out over a tilted view, the pointer towards the horizon', () => {
+  it('zooms out over a tilted view keeping the pitch and the ground under the pointer', () => {
     // GlobeControls alone tilts the camera about 10° towards looking down over these three steps.
-    const { before, after, cameraDistanceMeters } = wheel(-25, [700, 120])
-    expect(cameraDistanceMeters).toBeGreaterThan(1_000)
+    const { before, after, pointerSlipPixels } = wheel(-25, 3, [700, 200])
+    expect(after.heightMeters / before.heightMeters).toBeGreaterThan(1.15)
     expect(Math.abs(after.pitchDegrees - before.pitchDegrees)).toBeLessThan(0.5)
+    expect(Math.abs(after.headingDegrees - before.headingDegrees)).toBeLessThan(0.5)
+    expect(pointerSlipPixels).toBeLessThan(1)
+  })
+
+  it('keeps zooming out with the pointer towards the horizon, rather than sliding the map', () => {
+    const { before, after } = wheel(-25, 20, [400, 120])
+    expect(after.heightMeters / before.heightMeters).toBeGreaterThan(2.5)
+    expect(Math.abs(after.pitchDegrees - before.pitchDegrees)).toBeLessThan(6)
   })
 })
