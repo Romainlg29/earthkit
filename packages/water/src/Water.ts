@@ -31,6 +31,7 @@ import { WATER_INDEX_OF_REFRACTION, WaveMesh, type WaveMeshGround, type WaveMesh
 import { WaveBathymetry, type WaterBathymetry } from './waves/WaveBathymetry.js'
 import { WaveBuoyancy, type WaveBuoyancyHull, type WaveBuoyancyOptions } from './waves/WaveBuoyancy.js'
 import { WaveProbe, type WaveProbeOptions } from './waves/WaveProbe.js'
+import { WaveProbePool } from './waves/WaveProbePool.js'
 import { earthCenteredFromGeographic, WaveSurface, type WaveSurfaceNodes } from './waves/WaveSurface.js'
 import { WATER_PRESETS, type WaterPreset } from './presets.js'
 
@@ -414,6 +415,8 @@ export class Water implements EarthPlugin {
   protected checkedRenderer = false
 
   protected readonly probes = new Set<WaveProbe>()
+  /** The probes' shared buffers: one dispatch and one read-back a frame for all of them. */
+  protected probePoolValue: WaveProbePool | null = null
   protected readonly buoyancies = new Set<WaveBuoyancy>()
   protected readonly gpuTimesValue: WaterGpuTimes = { waveFieldMilliseconds: null, depthCacheMilliseconds: null, surfRefractionMilliseconds: null, probesMilliseconds: null, interactionMilliseconds: null }
   protected framesSinceGpuTimes = 0
@@ -604,7 +607,7 @@ export class Water implements EarthPlugin {
       this.waveMesh.update(meshWanted, { renderer, terrain: earth.terrain, earth, bathymetry: this.bathymetry, camera })
       // While the mesh may draw, even with none of its blocks in view this frame: a look at the sky keeps the wakes.
       this.waveInteraction.update(deltaSeconds, renderer, this.waveMesh.cameraNearSurface && this.waveSurface.compute !== null, this.waveMesh.centre.value)
-      for (const probe of this.probes) probe.update(renderer)
+      this.probePoolValue?.update(renderer)
       for (const buoyancy of this.buoyancies) buoyancy.update(deltaSeconds)
       if (renderer !== undefined) this.measureGpuTimes(renderer)
       return animating
@@ -640,12 +643,8 @@ export class Water implements EarthPlugin {
         times.surfRefractionMilliseconds = computeGroupMilliseconds(renderer, this.waveMesh.refraction.computeNodes) ?? times.surfRefractionMilliseconds
         const interaction = this.waveInteraction.computeNodes
         if (interaction.length > 0) times.interactionMilliseconds = computeGroupMilliseconds(renderer, interaction) ?? times.interactionMilliseconds
-        let probes: number | null = null
-        for (const probe of this.probes) {
-          const milliseconds = computeGroupMilliseconds(renderer, probe.computeNode)
-          if (milliseconds !== null) probes = (probes ?? 0) + milliseconds
-        }
-        times.probesMilliseconds = probes ?? times.probesMilliseconds
+        const probes = this.probePoolValue?.computeNode ?? null
+        if (probes !== null) times.probesMilliseconds = computeGroupMilliseconds(renderer, probes) ?? times.probesMilliseconds
       })
       .catch(() => {})
       .finally(() => {
@@ -659,7 +658,8 @@ export class Water implements EarthPlugin {
    * two). It reads what the wave mesh draws; `probe.dispose()` stops it.
    */
   createProbe(options?: WaveProbeOptions): WaveProbe {
-    const probe = new WaveProbe(this.waveSurface, this.waveMesh, options, disposed => this.probes.delete(disposed))
+    this.probePoolValue ??= new WaveProbePool(this.waveSurface, this.waveMesh)
+    const probe = new WaveProbe(this.waveSurface, this.waveMesh, options, disposed => this.probes.delete(disposed), this.probePoolValue)
     this.probes.add(probe)
     return probe
   }
@@ -702,6 +702,8 @@ export class Water implements EarthPlugin {
   dispose(): void {
     for (const buoyancy of [...this.buoyancies]) buoyancy.dispose()
     for (const probe of [...this.probes]) probe.dispose()
+    this.probePoolValue?.dispose()
+    this.probePoolValue = null
     this.waveSurface.dispose()
     this.waveMesh.dispose()
     this.waveInteraction.dispose()
