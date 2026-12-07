@@ -161,6 +161,9 @@ export class AtmosphereContext {
   /** How many passes read each camera's volume (`retainAerialPerspectiveVolume`). */
   protected readonly volumeReferences = new Map<Camera, number>()
 
+  /** `1 / radius²` per axis of the ellipsoid, in kilometres: a shader constant. */
+  protected readonly inverseSquaredRadii: Node<'vec3'>
+
   /** The stars and the Moon behind the atmosphere. */
   readonly nightSky: NightSky
   /** Fog that pools at low altitude (valleys, the sea), drawn by the aerial perspective; off by default. */
@@ -168,6 +171,12 @@ export class AtmosphereContext {
 
   constructor(parameters: AtmosphereParameters, { nightSky = new NightSky(), heightFog = new HeightFog() }: { nightSky?: NightSky; heightFog?: HeightFog } = {}) {
     this.model = new AtmosphereModel(parameters)
+    const radii = parameters.ellipsoidRadiiMeters
+    this.inverseSquaredRadii = vec3(
+      (LENGTH_UNIT_METERS / radii.x) ** 2,
+      (LENGTH_UNIT_METERS / radii.y) ** 2,
+      (LENGTH_UNIT_METERS / radii.z) ** 2,
+    )
     this.textures = new AtmosphereTextures(this.model)
     this.nightSky = nightSky
     this.heightFog = heightFog
@@ -186,9 +195,17 @@ export class AtmosphereContext {
     const positionKilometers = uniform(new Vector3())
     const atmospherePosition = uniform(new Vector3())
     const directionRotation = uniform(new Matrix3())
+    // The three uniforms each call `update` once per render: the first does the work, the others find it done.
+    let lastFrame: NodeFrame | undefined
+    let lastRenderId = -1
+    let lastFollowed: Camera | undefined
     const update = (frame: NodeFrame): void => {
       const followed = camera ?? frame.camera
       if (followed == null) return
+      if (frame === lastFrame && frame.renderId === lastRenderId && followed === lastFollowed) return
+      lastFrame = frame
+      lastRenderId = frame.renderId
+      lastFollowed = followed
       followed.updateMatrixWorld()
       cameraPositionScratch.setFromMatrixPosition(followed.matrixWorld)
       positionKilometers.value.copy(cameraPositionScratch).divideScalar(LENGTH_UNIT_METERS)
@@ -196,7 +213,7 @@ export class AtmosphereContext {
       getEllipsoidToAtmosphereRotation(cameraPositionScratch, this.parameters.ellipsoidRadiiMeters, rotationScratch)
       directionRotation.value.setFromMatrix4(matrixScratch.makeRotationFromQuaternion(rotationScratch))
     }
-    // Whichever of them a shader uses keeps all three current (the update is a few dozen flops).
+    // Whichever of them a shader uses keeps all three current.
     positionKilometers.onRenderUpdate(update)
     atmospherePosition.onRenderUpdate(update)
     directionRotation.onRenderUpdate(update)
@@ -215,13 +232,7 @@ export class AtmosphereContext {
 
   /** The ellipsoid's outward normal at an ECEF position in kilometres (a world direction). */
   ellipsoidNormal(positionKilometers: Node<'vec3'>): Node<'vec3'> {
-    const radii = this.parameters.ellipsoidRadiiMeters
-    const inverseSquaredRadii = vec3(
-      (LENGTH_UNIT_METERS / radii.x) ** 2,
-      (LENGTH_UNIT_METERS / radii.y) ** 2,
-      (LENGTH_UNIT_METERS / radii.z) ** 2,
-    )
-    return positionKilometers.mul(inverseSquaredRadii).normalize()
+    return positionKilometers.mul(this.inverseSquaredRadii).normalize()
   }
 
   /** CPU counterpart of `toAtmosphereFrame`, for an ECEF position in metres. Returns kilometres. */
@@ -235,15 +246,9 @@ export class AtmosphereContext {
    * point, camera or fragment, lands at its own height above the ellipsoid, at any camera altitude.
    */
   toAtmosphereFrame(positionKilometers: Node<'vec3'>): Node<'vec3'> {
-    const radii = this.parameters.ellipsoidRadiiMeters
-    const inverseSquaredRadii = vec3(
-      (LENGTH_UNIT_METERS / radii.x) ** 2,
-      (LENGTH_UNIT_METERS / radii.y) ** 2,
-      (LENGTH_UNIT_METERS / radii.z) ** 2,
-    )
     const radius = positionKilometers.length().toConst()
     const direction = positionKilometers.div(radius).toConst()
-    const ellipsoidRadius = inverseSqrt(direction.mul(direction).dot(inverseSquaredRadii))
+    const ellipsoidRadius = inverseSqrt(direction.mul(direction).dot(this.inverseSquaredRadii))
     return direction.mul(radius.sub(ellipsoidRadius).add(this.model.bottomRadiusKilometers))
   }
 

@@ -87,15 +87,21 @@ export class AtmosphereIlluminance {
     })()
     const quad = new QuadMesh(material)
     const previousTarget = renderer.getRenderTarget()
+    const previousCubeFace = renderer.getActiveCubeFace()
+    const previousMipmapLevel = renderer.getActiveMipmapLevel()
     try {
-      renderer.setRenderTarget(target)
-      quad.render(renderer)
-      renderer.setRenderTarget(previousTarget)
+      try {
+        renderer.setRenderTarget(target)
+        quad.render(renderer)
+      } finally {
+        // Restored before the read-back's await: a frame rendered meanwhile must not land in `target`, nor be
+        // redirected to the stale previous target afterwards.
+        renderer.setRenderTarget(previousTarget, previousCubeFace, previousMipmapLevel)
+      }
       const pixels = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, size.x, size.y)) as Float32Array
       // Generation was cancelled (the textures released) meanwhile: keep nothing from it.
       if (signal?.aborted !== true) this.setIrradianceTexels(pixels)
     } finally {
-      renderer.setRenderTarget(previousTarget)
       material.dispose()
       target.dispose()
     }

@@ -1,7 +1,9 @@
-import { Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { PerspectiveCamera, RenderTarget, Vector3 } from 'three'
+import type { NodeFrame, Renderer, UniformNode } from 'three/webgpu'
+import { describe, expect, it, vi } from 'vitest'
 
 import { AEROSOL_SINGLE_SCATTERING_ALBEDO, AEROSOL_TYPES, getCornetteShanksAsymmetry, getCornetteShanksMeanCosine, ANGSTROM_EXPONENT, getRayleighDensity, KOSCHMIEDER_CONSTANT } from '../src/atmosphere/air.js'
+import { AtmosphereContext } from '../src/atmosphere/AtmosphereContext.js'
 import { AtmosphereIlluminance } from '../src/atmosphere/AtmosphereIlluminance.js'
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
 import { getStandardAir, SEA_LEVEL_PRESSURE_PASCALS } from '../src/atmosphere/standardAtmosphere.js'
@@ -148,6 +150,39 @@ describe('AtmosphereIlluminance', () => {
     const sample = (illuminance as unknown as { sampleIrradiance(r: number, mu: number, t: Vector3): Vector3 }).sampleIrradiance(radius, 0.3, new Vector3())
     expect(sample.x).toBeCloseTo((height - 1) / 2, 5)
   })
+
+  it('restores the render target, cube face and mip level before the read-back, and leaves a later target alone', async () => {
+    const parameters = new AtmosphereParameters()
+    const { x: width, y: height } = parameters.textureSizesTexels.irradiance
+    const outer = new RenderTarget(4, 4)
+    const later = new RenderTarget(4, 4)
+    const state = { target: outer as RenderTarget | null, cubeFace: 3, mipmapLevel: 2 }
+    const calls: [RenderTarget | null, number, number][] = []
+    let resolvePixels = (_pixels: Float32Array): void => {}
+    const renderer = {
+      getRenderTarget: () => state.target,
+      getActiveCubeFace: () => state.cubeFace,
+      getActiveMipmapLevel: () => state.mipmapLevel,
+      setRenderTarget(target: RenderTarget | null, cubeFace = 0, mipmapLevel = 0) {
+        Object.assign(state, { target, cubeFace, mipmapLevel })
+        calls.push([target, cubeFace, mipmapLevel])
+      },
+      render() {},
+      readRenderTargetPixelsAsync: () => new Promise<Float32Array>((resolve) => (resolvePixels = resolve)),
+    }
+    const illuminance = new AtmosphereIlluminance(parameters)
+    const done = illuminance.readBack(renderer as unknown as Renderer, new AtmosphereContext(parameters))
+    expect(state).toEqual({ target: outer, cubeFace: 3, mipmapLevel: 2 })
+    // The app renders elsewhere while the read-back is pending.
+    renderer.setRenderTarget(later)
+    const pixels = new Float32Array(width * height * 4)
+    for (let row = 0; row < height; row++) pixels.fill(row, row * width * 4, (row + 1) * width * 4)
+    resolvePixels(pixels)
+    await done
+    expect(state.target).toBe(later)
+    expect(calls.filter(([target]) => target === outer)).toHaveLength(1)
+    expect(illuminance.skyAvailable).toBe(true)
+  })
 })
 
 describe('AtmosphereParameters.fromAerosol', () => {
@@ -189,5 +224,34 @@ describe('AtmosphereParameters.fromAerosol', () => {
     for (const meanCosine of [0, 0.3, 0.7, 0.77, 0.95]) {
       expect(getCornetteShanksMeanCosine(getCornetteShanksAsymmetry(meanCosine))).toBeCloseTo(meanCosine, 12)
     }
+  })
+})
+
+describe('AtmosphereContext.createCameraNodes', () => {
+  it('updates the three camera uniforms once per render, and again for the next render or another camera', () => {
+    const context = new AtmosphereContext(new AtmosphereParameters())
+    const nodes = context.createCameraNodes()
+    const first = new PerspectiveCamera()
+    first.position.set(6_400_000, 0, 0)
+    const second = new PerspectiveCamera()
+    second.position.set(0, 6_400_000, 0)
+    const spy = vi.spyOn(first, 'updateMatrixWorld')
+    const frame: { camera: PerspectiveCamera; renderId: number } = { camera: first, renderId: 1 }
+    const uniforms = [nodes.positionKilometers, nodes.atmospherePosition, nodes.directionRotation] as unknown as UniformNode<'vec3', Vector3>[]
+    const position = uniforms[0]!.value
+    const renderAll = (): void => {
+      for (const node of uniforms) node.update(frame as unknown as NodeFrame)
+    }
+    renderAll()
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(position.x).toBeCloseTo(6400, 9)
+    frame.renderId = 2
+    first.position.x = 6_500_000
+    renderAll()
+    expect(spy).toHaveBeenCalledTimes(2)
+    expect(position.x).toBeCloseTo(6500, 9)
+    frame.camera = second
+    renderAll()
+    expect(position.y).toBeCloseTo(6400, 9)
   })
 })
