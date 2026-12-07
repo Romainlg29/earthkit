@@ -1,3 +1,5 @@
+import { geodeticToEarthCentered } from '@earthkit/globe'
+
 import { unwrapLongitudeNear } from './geometry.js'
 
 const DEGREES = Math.PI / 180
@@ -58,11 +60,11 @@ export class LocalFrame {
   }
 }
 
+const scratchEarthCentered = new Float64Array(3)
+
 function earthCentered(longitude: number, latitude: number, heightMeters: number): [number, number, number] {
-  const sinLatitude = Math.sin(latitude)
-  const radius = WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
-  const cosLatitude = Math.cos(latitude)
-  return [(radius + heightMeters) * cosLatitude * Math.cos(longitude), (radius + heightMeters) * cosLatitude * Math.sin(longitude), (radius * (1 - WGS84_ECCENTRICITY_SQUARED) + heightMeters) * sinLatitude]
+  geodeticToEarthCentered(longitude, latitude, heightMeters, scratchEarthCentered)
+  return [scratchEarthCentered[0]!, scratchEarthCentered[1]!, scratchEarthCentered[2]!]
 }
 
 /** Longitude, latitude (radians) and height of an earth-centred point, by fixed-point iteration (sub-millimetre in 4 steps). */

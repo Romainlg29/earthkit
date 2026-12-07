@@ -8,8 +8,8 @@ import { computeFlatPositions, FLAT_POSITION_ATTRIBUTE, FlatMapPlugin, HEIGHT_OF
 import { sampleTerrainHeight } from '../src/tiles/terrainHeights.js'
 import { TERRAIN_SURFACE_ATTRIBUTE } from '../src/tiles/terrainSurface.js'
 import { ViewMorph } from '../src/view/ViewMorph.js'
+import { earthCenteredToGeodetic } from '../src/core/geodesy.js'
 import {
-  ecefToGeodetic,
   latitudeToMercatorY,
   longitudeToMercatorX,
   mercatorScaleFactor,
@@ -56,7 +56,7 @@ describe('Web Mercator', () => {
   })
 })
 
-describe('ecefToGeodetic', () => {
+describe('earthCenteredToGeodetic', () => {
   it('matches the iterative WGS84 conversion to a tenth of a millimetre on and above terrain', () => {
     const cartographic = { lat: 0, lon: 0, height: 0 }
     const result = { longitude: 0, latitude: 0, heightMeters: 0 }
@@ -69,7 +69,7 @@ describe('ecefToGeodetic', () => {
       [12, 45, 100_000],
     ] as const) {
       WGS84_ELLIPSOID.getCartographicToPosition(degrees(latitude), degrees(longitude), height, position)
-      ecefToGeodetic(position.x, position.y, position.z, result)
+      earthCenteredToGeodetic(position.x, position.y, position.z, result)
       WGS84_ELLIPSOID.getPositionToCartographic(position, cartographic)
       expect(result.longitude).toBeCloseTo(cartographic.lon, 12)
       // 2e-11 rad is 0.13 mm on the ground

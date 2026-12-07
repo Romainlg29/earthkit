@@ -1,4 +1,4 @@
-import type { GeographicBounds, GeographicPosition } from '@earthkit/globe'
+import { EARTH_MEAN_RADIUS_METERS, greatCircleDistanceMeters, type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 
 import { matchScore, normalizeText } from '../text.js'
@@ -33,7 +33,6 @@ interface IndexEntry {
   texts: string[]
 }
 
-const EARTH_RADIUS_METERS = 6_371_008.8
 const RADIANS = Math.PI / 180
 
 /**
@@ -226,20 +225,15 @@ function polygonContains(polygons: Position[][][], position: GeographicPosition)
   return polygons.some(([outer, ...holes]) => outer !== undefined && ringContains(outer, position) && !holes.some(hole => ringContains(hole, position)))
 }
 
-/** Great-circle distance, by the haversine formula. */
+/** Great-circle distance in metres, by the haversine formula (the globe's `greatCircleDistanceMeters`). */
 export function distanceMeters(a: GeographicPosition, b: GeographicPosition): number {
-  const latitudeA = a.latitudeDegrees * RADIANS
-  const latitudeB = b.latitudeDegrees * RADIANS
-  const sinLatitude = Math.sin((latitudeB - latitudeA) / 2)
-  const sinLongitude = Math.sin(((b.longitudeDegrees - a.longitudeDegrees) * RADIANS) / 2)
-  const h = sinLatitude * sinLatitude + Math.cos(latitudeA) * Math.cos(latitudeB) * sinLongitude * sinLongitude
-  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)))
+  return greatCircleDistanceMeters(a.longitudeDegrees, a.latitudeDegrees, b.longitudeDegrees, b.latitudeDegrees)
 }
 
 /** Distance from a position to a point, line or their multi forms, on a local flat projection (fine within kilometres). */
 function geometryDistanceMeters(geometry: Geometry, position: GeographicPosition): number {
-  const longitudeScale = RADIANS * EARTH_RADIUS_METERS * Math.cos(position.latitudeDegrees * RADIANS)
-  const latitudeScale = RADIANS * EARTH_RADIUS_METERS
+  const longitudeScale = RADIANS * EARTH_MEAN_RADIUS_METERS * Math.cos(position.latitudeDegrees * RADIANS)
+  const latitudeScale = RADIANS * EARTH_MEAN_RADIUS_METERS
   const lines: Position[][] =
     geometry.type === 'LineString' ? [geometry.coordinates] : geometry.type === 'MultiLineString' ? geometry.coordinates : geometry.type === 'GeometryCollection' ? [] : [positionsOf(geometry)]
   let best = Number.POSITIVE_INFINITY

@@ -1,3 +1,5 @@
+import { meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters } from '@earthkit/globe'
+
 import type { WaveProbe, WaveProbePoint } from './WaveProbe.js'
 
 /** A hull to float: where it lies, where its bow points and its size. Its four corners are sampled. */
@@ -44,9 +46,6 @@ const CORNERS = [
   [-0.5, -0.5],
   [0.5, -0.5],
 ] as const
-
-const EQUATORIAL_RADIUS_METERS = 6378137
-const ECCENTRICITY_SQUARED = 0.00669437999014
 
 /**
  * Floats a hull on the waves from four probes at its corners (bow port, bow starboard, stern port, stern starboard): the
@@ -147,10 +146,8 @@ export function hullCorners(
 ): WaveProbePoint[] {
   const heading = (headingDegrees * Math.PI) / 180
   const latitude = (latitudeDegrees * Math.PI) / 180
-  const sine = Math.sin(latitude)
-  const denominator = 1 - ECCENTRICITY_SQUARED * sine * sine
-  const meridianRadius = (EQUATORIAL_RADIUS_METERS * (1 - ECCENTRICITY_SQUARED)) / denominator ** 1.5
-  const parallelRadius = Math.max((EQUATORIAL_RADIUS_METERS / Math.sqrt(denominator)) * Math.cos(latitude), 1e-6)
+  const meridianRadius = meridianRadiusOfCurvatureMeters(latitude)
+  const parallelRadius = Math.max(primeVerticalRadiusOfCurvatureMeters(latitude) * Math.cos(latitude), 1e-6)
   const headingSine = Math.sin(heading)
   const headingCosine = Math.cos(heading)
   for (let index = 0; index < CORNERS.length; index++) {

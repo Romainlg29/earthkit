@@ -12,6 +12,7 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/camera.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/geodesy.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
   - 'Romainlg29/earthkit:apps/playground/src/PrecisionTest.tsx'
 ---
@@ -107,6 +108,22 @@ In React, call it in a `useLayoutEffect` with `useThree(state => state.camera)`,
 To think in map terms instead (MapLibre zoom, the flat map as well as the globe, reading the view back,
 screen ↔ longitude / latitude), use `earth.camera.jumpTo({ longitudeDegrees, latitudeDegrees, zoom })`
 and `earth.camera.getView()`: see `camera-and-events`.
+
+### Distances and plain-number conversions
+
+For maths without three.js (a worker, a plugin's hot loop), the library exports allocation-free helpers on plain
+numbers: `greatCircleDistanceMeters` (haversine on the mean radius, `EARTH_MEAN_RADIUS_METERS`, within about
+0.5 % of the true geodesic), `geodeticToEarthCentered` and `earthCenteredToGeodetic` (WGS84, radians), and the
+ellipsoid's radii of curvature for metres-to-degrees offsets.
+
+```ts
+import { geodeticToEarthCentered, greatCircleDistanceMeters, meridianRadiusOfCurvatureMeters } from '@earthkit/globe'
+
+const metres = greatCircleDistanceMeters(2.3522, 48.8566, -0.1276, 51.5072) // Paris to London, about 344 km
+const position = new Float64Array(3)
+geodeticToEarthCentered((2.3522 * Math.PI) / 180, (48.8566 * Math.PI) / 180, 35, position) // ECEF metres
+const latitudeDegreesPerMeter = 180 / Math.PI / meridianRadiusOfCurvatureMeters((48.8566 * Math.PI) / 180)
+```
 
 ### Name things with their units
 
