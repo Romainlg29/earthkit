@@ -21,6 +21,8 @@ const INITIAL_MAXIMUM_HEIGHT_METERS = 9_000
 const RETAINED_RASTER_COUNT = 64
 /** Skirt along the edge of Web Mercator, where tiles meet the polar caps (which follow the coarse zoom 0 row). */
 const POLAR_EDGE_SKIRT_LENGTH_METERS = 3000
+/** The cap's skirt reaches below the Web Mercator tiles' edges, which are finer than the zoom 0 row it follows. */
+const CAP_SKIRT_LENGTH_METERS = 3000
 /** Statuses of a tile the server does not have (past its last zoom, outside its bounds): its parent stands in. */
 const MISSING_TILE_STATUSES = new Set([204, 404])
 
@@ -212,7 +214,7 @@ export class RasterDemTerrainPlugin {
 
   protected taskFor(tile: DemTile, info: DemTileInfo): DemTask {
     const floorHeightMeters = this.options.floorHeightMeters ?? null
-    if (info.cap !== null) return { kind: 'cap', north: info.cap === 'north', rings: CAP_RINGS, segments: CAP_SEGMENTS, skirtLengthMeters: capSkirtLengthMeters(), floorHeightMeters }
+    if (info.cap !== null) return { kind: 'cap', north: info.cap === 'north', rings: CAP_RINGS, segments: CAP_SEGMENTS, skirtLengthMeters: CAP_SKIRT_LENGTH_METERS, floorHeightMeters }
     const scale = 2 ** (info.z - info.sourceZ)
     const west = (info.x - info.sourceX * scale) / scale
     const top = (info.y - info.sourceY * scale) / scale
@@ -322,11 +324,6 @@ export class RasterDemTerrainPlugin {
       .replace(/{y}/g, String(y))
       .replace(/{-y}/g, String(2 ** z - 1 - y))
   }
-}
-
-/** The cap's skirt reaches below the Web Mercator tiles' edges, which are finer than the zoom 0 row it follows. */
-function capSkirtLengthMeters(): number {
-  return 3000
 }
 
 function createMesh({ positions, normals, uvs, indices, center, elevations }: TerrainSurface): Mesh {

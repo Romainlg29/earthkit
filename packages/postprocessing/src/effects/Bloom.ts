@@ -48,6 +48,7 @@ export class Bloom extends ScreenEffect {
     if (strength !== undefined) this.strength.value = strength
     if (radius !== undefined) this.radius.value = radius
     if (threshold !== undefined) this.threshold.value = threshold
+    this.changed()
   }
 
   protected build({ color, disposeOnRebuild }: RenderPassInputs): Node {

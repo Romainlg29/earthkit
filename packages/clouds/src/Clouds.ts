@@ -385,6 +385,8 @@ export class Clouds implements EarthPlugin {
   readonly apiVersion = PLUGIN_API_VERSION
   protected settingsValue: CloudSettings = {}
   protected stateValue: CloudState = DEFAULTS
+  /** Whether `stateValue` was applied to the uniforms: false until the first `setSettings` (the constructor's). */
+  protected stateApplied = false
   protected qualityValue: CloudQuality
   /** Whether `'auto'` picked ultra, which drops to high if frames near the clouds run slow. */
   protected adaptiveQuality: boolean
@@ -494,6 +496,10 @@ export class Clouds implements EarthPlugin {
   setSettings(settings: CloudSettings): void {
     const state = resolveCloudState(settings)
     this.settingsValue = { ...settings }
+    // The same state resolved again (a weather change that left the clouds as they were): nothing to apply, and no
+    // frames to settle.
+    if (this.stateApplied && sameCloudState(this.stateValue, state)) return
+    this.stateApplied = true
     this.stateValue = state
     const baseKilometers = state.altitudeMeters / 1000
     const thicknessKilometers = state.thicknessMeters / 1000
@@ -746,6 +752,7 @@ export class Clouds implements EarthPlugin {
       // The context removes this layer's own registrations; the others' sky layers keep their order.
       this.removePass = null
       this.removeSkyLayer = null
+      this.reflectionCamera = null
       this.askedForFrame = false
       if (this.earth === earth) this.earth = null
       if (this.context === context) {
@@ -1958,6 +1965,12 @@ function layersOf(earth: Earth): Set<Clouds> {
   return layers
 }
 
+/** Whether two resolved states are the same in every setting. */
+function sameCloudState(a: CloudState, b: CloudState): boolean {
+  for (const key of Object.keys(a) as (keyof CloudState)[]) if (a[key] !== b[key]) return false
+  return true
+}
+
 /**
  * Registers the earth's cloud layers' sky layers lowest first: a reflecting sea sees them from below, so the low layer
  * is in front (`SkyLayerRegistry` composes the first in front). Re-registers only when the order changed.
@@ -1997,7 +2010,13 @@ function joinOvercast(atmosphere: Atmosphere, layer: Clouds, sunOcclusion: numbe
     overcastByAtmosphere.set(atmosphere, entry)
   }
   entry.cameraHeightMeters = cameraHeightMeters
-  entry.layers.set(layer, { sunOcclusion, topMeters })
+  const joined = entry.layers.get(layer)
+  if (joined === undefined) entry.layers.set(layer, { sunOcclusion, topMeters })
+  else {
+    // In place: this runs every frame.
+    joined.sunOcclusion = sunOcclusion
+    joined.topMeters = topMeters
+  }
   applyOvercast(atmosphere, entry)
 }
 

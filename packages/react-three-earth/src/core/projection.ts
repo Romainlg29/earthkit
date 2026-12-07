@@ -1,6 +1,8 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { Vector3, type Ray } from 'three'
 
+import { wrapLongitudeDegrees } from '../view/webMercatorShared.js'
+
 /** A point on the screen, in CSS pixels from the canvas's top-left corner. */
 export interface ScreenPosition {
   xPixels: number
@@ -97,7 +99,4 @@ export function headingAndPitch(
   return { headingRadians: Math.atan2(eastward, northward), pitchRadians }
 }
 
-/** Brings degrees into [-180, 180). */
-export function wrapLongitudeDegrees(longitudeDegrees: number): number {
-  return ((((longitudeDegrees + 180) % 360) + 360) % 360) - 180
-}
+export { wrapLongitudeDegrees }

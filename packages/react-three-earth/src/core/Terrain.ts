@@ -307,7 +307,12 @@ export class Terrain implements AttributionProvider {
    */
   updateSymbols(frame: SymbolFrame): boolean {
     let needsFrame = false
-    for (const symbols of this.screenSymbols()) needsFrame = symbols.update(frame) || needsFrame
+    for (const imagery of this.imagery) {
+      for (const overlay of imagery.overlays) {
+        const symbols = screenSymbolsOf(overlay)
+        if (symbols !== null) needsFrame = symbols.update(frame) || needsFrame
+      }
+    }
     return needsFrame
   }
 
@@ -319,7 +324,12 @@ export class Terrain implements AttributionProvider {
   /** Sets the buildings standing in 3D for this frame (after `update`, so terrain heights are current). Returns true while they need another frame. */
   updateExtrusions(frame: ExtrusionFrame): boolean {
     let needsFrame = false
-    for (const extrusions of this.allExtrusions()) needsFrame = extrusions.update(frame) || needsFrame
+    for (const imagery of this.imagery) {
+      for (const overlay of imagery.overlays) {
+        const extrusions = extrusionsOf(overlay)
+        if (extrusions !== null) needsFrame = extrusions.update(frame) || needsFrame
+      }
+    }
     return needsFrame
   }
 
@@ -407,8 +417,11 @@ export class Terrain implements AttributionProvider {
       isLoading: boolean
     }
     if (rootLoadingState === ROOT_UNLOADED || rootLoadingState === ROOT_LOADING || isLoading) return true
-    for (const symbols of this.screenSymbols()) if (symbols.loading) return true
-    for (const extrusions of this.allExtrusions()) if (extrusions.loading) return true
+    for (const imagery of this.imagery) {
+      for (const overlay of imagery.overlays) {
+        if (screenSymbolsOf(overlay)?.loading === true || extrusionsOf(overlay)?.loading === true) return true
+      }
+    }
     const { queued, downloading, parsing } = stats
     return this.updateRequested || queued + downloading + parsing > 0 || this.imageryCompositionsPending > 0 || this.imageryRecompositionsPending > 0
   }

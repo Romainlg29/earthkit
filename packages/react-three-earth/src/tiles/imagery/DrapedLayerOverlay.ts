@@ -7,12 +7,12 @@ import type { DrapedLayerDrawer, DrapedLayerRegion, RegisteredDrapedLayer } from
 import { boundsToMercatorRectangles, rectanglesOverlap, type MercatorRectangle } from '../../vector/worker/rectangles.js'
 import type { CompositionPriority, ImageryCompositor } from './ImageryCompositor.js'
 import type { GpuComposedOverlay } from './XYZImageryOverlay.js'
+import { latitudeDegreesToNormalizedMercatorY } from '../../view/webMercatorShared.js'
 import { setRegionVisibleBalanced } from '../regionVisibility.js'
 
 /** Deepest level of the (never fetched) tiling the overlay borrows from `XYZTilesOverlay`. */
 const TILING_LEVELS = 25
 const MAP_TILE_SIZE_PIXELS = 512
-const MAXIMUM_LATITUDE_DEGREES = (Math.atan(Math.sinh(Math.PI)) * 180) / Math.PI
 
 /** One terrain region the layer is held for. */
 interface DrapedRegion {
@@ -32,12 +32,6 @@ interface DrapedRegion {
   controller: AbortController | null
   /** Settles when the first draw ends: 3DTilesRenderer waits for it before showing the tile. */
   firstDraw: Promise<Texture> | null
-}
-
-function latitudeToY(latitudeDegrees: number): number {
-  const clamped = Math.max(-MAXIMUM_LATITUDE_DEGREES, Math.min(MAXIMUM_LATITUDE_DEGREES, latitudeDegrees))
-  const latitude = (clamped * Math.PI) / 180
-  return 0.5 + Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / (2 * Math.PI)
 }
 
 function yToLatitude(y: number): number {
@@ -316,7 +310,7 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
         // The copy of the longitude closest to the region, so regions next to the antimeridian see both sides.
         let x = (longitudeDegrees + 180) / 360
         x -= Math.round(x - centreX)
-        return { x: (x - minimumX) / width, y: (latitudeToY(latitudeDegrees) - minimumY) / height }
+        return { x: (x - minimumX) / width, y: (latitudeDegreesToNormalizedMercatorY(latitudeDegrees) - minimumY) / height }
       },
     }
   }

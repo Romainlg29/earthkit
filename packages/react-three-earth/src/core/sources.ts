@@ -408,6 +408,8 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
   protected element: HTMLVideoElement | null = null
   protected readonly overlays = new Set<GeoreferencedImageOverlay>()
   protected frameCallback: number | null = null
+  /** Which kind `frameCallback` is: a video frame callback, or an animation frame (the retry). The ids are separate spaces. */
+  protected frameCallbackIsVideo = false
 
   constructor({ urls, coordinates, autoplay = true, loop = true, attribution }: VideoSourceOptions) {
     super(attribution)
@@ -518,16 +520,18 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
       schedule(drawing && changed)
     }
     const schedule = (retry = false): void => {
-      this.frameCallback = !retry && 'requestVideoFrameCallback' in video ? video.requestVideoFrameCallback(onFrame) : requestAnimationFrame(onFrame)
+      this.frameCallbackIsVideo = !retry && 'requestVideoFrameCallback' in video
+      this.frameCallback = this.frameCallbackIsVideo ? video.requestVideoFrameCallback(onFrame) : requestAnimationFrame(onFrame)
     }
     schedule()
   }
 
   protected stopFrameLoop(): void {
     if (this.frameCallback === null || this.element === null) return
-    // The handle may be either kind (a retry uses an animation frame): cancelling both is harmless.
-    if ('cancelVideoFrameCallback' in this.element) this.element.cancelVideoFrameCallback(this.frameCallback)
-    cancelAnimationFrame(this.frameCallback)
+    // Cancel only the kind that was scheduled (a retry uses an animation frame): the ids of the two are separate
+    // integer spaces, so the other cancel could end an unrelated callback.
+    if (this.frameCallbackIsVideo) this.element.cancelVideoFrameCallback(this.frameCallback)
+    else cancelAnimationFrame(this.frameCallback)
     this.frameCallback = null
   }
 }

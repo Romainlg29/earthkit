@@ -69,16 +69,19 @@ export function getFlatRegionBox(region: readonly number[], view: ViewMorph, tar
   const scale = view.scale
   const largestScaleFactor = Math.max(mercatorScaleFactor(south), mercatorScaleFactor(north))
   const smallestScaleFactor = south <= 0 && north >= 0 ? 1 : Math.min(mercatorScaleFactor(south), mercatorScaleFactor(north))
-  const heights = [minimumHeight * largestScaleFactor, minimumHeight * smallestScaleFactor, maximumHeight * largestScaleFactor, maximumHeight * smallestScaleFactor]
+  const lowLargest = minimumHeight * largestScaleFactor
+  const lowSmallest = minimumHeight * smallestScaleFactor
+  const highLargest = maximumHeight * largestScaleFactor
+  const highSmallest = maximumHeight * smallestScaleFactor
   target.min.set(
     (longitudeToMercatorX(west) - anchorX) * scale,
     (latitudeToMercatorY(south) - anchorY) * scale,
-    Math.min(...heights) * scale,
+    Math.min(lowLargest, lowSmallest, highLargest, highSmallest) * scale,
   )
   target.max.set(
     (longitudeToMercatorX(unwrappedEast) - anchorX) * scale,
     (latitudeToMercatorY(north) - anchorY) * scale,
-    Math.max(...heights) * scale,
+    Math.max(lowLargest, lowSmallest, highLargest, highSmallest) * scale,
   )
   return largestScaleFactor
 }
@@ -157,12 +160,14 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
     groupToAnchor.copy(view.anchorFrame).invert()
     while (this.flatCameraInfo.length < this.cameraInfo.length) this.flatCameraInfo.push({ frustum: new Frustum(), position: new Vector3() })
     this.flatCameraInfo.length = this.cameraInfo.length
-    this.cameraInfo.forEach((info, index) => {
+    for (let index = 0; index < this.cameraInfo.length; index++) {
+      const info = this.cameraInfo[index]!
       const flat = this.flatCameraInfo[index]!
       flat.frustum.copy(info.frustum)
-      for (const plane of flat.frustum.planes) plane.applyMatrix4(groupToAnchor)
+      const planes = flat.frustum.planes
+      for (let plane = 0; plane < planes.length; plane++) planes[plane]!.applyMatrix4(groupToAnchor)
       flat.position.copy(info.position).applyMatrix4(groupToAnchor)
-    })
+    }
   }
 
   override calculateTileViewError(tile: Tile, target: TileViewError): void {
@@ -204,9 +209,10 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
     for (let copy = view.firstWorldCopy; copy < view.firstWorldCopy + view.worldCopyCount; copy++) {
       flatBox.min.x = baseMinimumX + copy * worldWidthMeters
       flatBox.max.x = baseMaximumX + copy * worldWidthMeters
-      this.cameraInfo.forEach((info, index) => {
+      for (let index = 0; index < this.cameraInfo.length; index++) {
+        const info = this.cameraInfo[index]!
         const flat = this.flatCameraInfo[index]
-        if (flat === undefined) return
+        if (flat === undefined) continue
         let error: number
         let distance: number
         if (info.isOrthographic) {
@@ -223,7 +229,7 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
         }
         maxError = Math.max(maxError, error)
         minDistance = Math.min(minDistance, distance)
-      })
+      }
     }
     target.inView = inView
     target.error = inView ? inViewError : maxError

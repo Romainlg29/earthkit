@@ -3,6 +3,7 @@ import { texture as textureNode, uniform, positionLocal, step, vec3, vec4 } from
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
 import type { GeographicBounds } from '../../core/camera.js'
+import { wrapLongitudeDegrees } from '../../view/webMercatorShared.js'
 import { RegisteredDrapedLayer, type DrapedLayerDrawInputs } from '../../plugins/drapedLayers.js'
 import { DrapedLayerOverlay } from './DrapedLayerOverlay.js'
 
@@ -54,10 +55,9 @@ export function unwrapCorners(corners: GeoreferencedCorners): { longitudes: numb
   const west = Math.min(...longitudes)
   const east = Math.max(...longitudes)
   const latitudes = corners.map(([, latitude]) => latitude)
-  const wrap = (value: number) => ((((value + 180) % 360) + 360) % 360) - 180
   return {
     longitudes,
-    bounds: { westDegrees: wrap(west), southDegrees: Math.min(...latitudes), eastDegrees: east - west >= 360 ? wrap(west) + 360 : wrap(east), northDegrees: Math.max(...latitudes) },
+    bounds: { westDegrees: wrapLongitudeDegrees(west), southDegrees: Math.min(...latitudes), eastDegrees: east - west >= 360 ? wrapLongitudeDegrees(west) + 360 : wrapLongitudeDegrees(east), northDegrees: Math.max(...latitudes) },
   }
 }
 

@@ -188,7 +188,9 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
   /** Whether the current textures were loaded from the cache rather than generated. */
   loadedFromCache = false
 
-  protected readonly quad = new QuadMesh(new NodeMaterial())
+  /** The material the quad holds until a pass sets its own; the passes' materials are disposed with their units. */
+  protected readonly placeholderMaterial = new NodeMaterial()
+  protected readonly quad = new QuadMesh(this.placeholderMaterial)
   protected readonly slice = uniform(0)
 
   constructor(model: AtmosphereModel) {
@@ -655,8 +657,8 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     this.transmittanceTarget.dispose()
     this.scatteringTarget.dispose()
     this.irradianceTarget.dispose()
-    this.quad.geometry.dispose()
-    ;(this.quad.material as NodeMaterial).dispose()
+    // The quad's geometry is shared by every QuadMesh in three: not ours to dispose.
+    this.placeholderMaterial.dispose()
   }
 }
 

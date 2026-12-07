@@ -219,6 +219,8 @@ export class Earth extends Group<EarthEventMap> {
   protected readonly attributionSubscriptions = new Map<AttributionProvider, () => void>()
   /** `performance.now()` at the last `update()`, for the morph's clock. */
   protected lastUpdateTimestamp: number | null = null
+  /** The ellipsoid view `updateSymbols` read in this update, for `sampleView` (null outside an update, or when it read none). */
+  protected frameEllipsoidView: MapView | null = null
   /** Applied by the first `update`. */
   protected pendingInitialView: MapViewChange | null
   /** Whether the app chose the view (`view` option, `setView`): styles' root `projection` then leaves it alone. */
@@ -625,6 +627,7 @@ export class Earth extends Group<EarthEventMap> {
     const now = performance.now()
     const delta = deltaSeconds ?? (this.lastUpdateTimestamp === null ? 0 : (now - this.lastUpdateTimestamp) / 1000)
     this.lastUpdateTimestamp = now
+    this.frameEllipsoidView = null
     renderer.getSize(this.viewportSize)
     if (this.litShadersStale) {
       // Once per change of `sunShadows`: every shader of this renderer rebuilds (a register or removal, not per frame).
@@ -662,6 +665,7 @@ export class Earth extends Group<EarthEventMap> {
     const cameraMoved = this.dispatchFrameEvents(camera, morphing)
     const pluginsNeedFrame = this.plugins.update(camera, delta, renderer)
     this.dispatchEvent({ type: 'update' })
+    this.frameEllipsoidView = null
     this.lastUpdateMilliseconds = performance.now() - now
     // After a move, one more frame tells whether the camera stopped (`moveend`).
     return morphing || this.view.transitioning || cameraMoved || animating || pluginsNeedFrame || symbolsNeedFrame
@@ -675,6 +679,8 @@ export class Earth extends Group<EarthEventMap> {
     const terrain = this.terrain
     if (terrain === null || (!terrain.hasScreenSymbols && !terrain.hasExtrusions) || !this.camera.ready) return false
     const view = this.camera.readEllipsoidView()
+    // The camera does not move for the rest of this update: `sampleView` reads this view too.
+    this.frameEllipsoidView = view
     // The view on the ellipsoid (no raycast), brought up to the terrain at the screen centre with one height read: on a
     // plateau the ground is nearer than the ellipsoid, so the zoom is deeper (MapLibre's zoom follows the terrain too).
     const degrees = Math.PI / 180
@@ -728,7 +734,7 @@ export class Earth extends Group<EarthEventMap> {
 
   /** The scale, heading and pitch at the centre, on the ellipsoid (cheap: no terrain raycast). */
   protected sampleView(): ViewSample {
-    const view = this.camera.readEllipsoidView()
+    const view = this.frameEllipsoidView ?? this.camera.readEllipsoidView()
     this.viewSample.groundMetersPerPixel = this.camera.distanceToGroundMetersPerPixel(view.distanceMeters)
     this.viewSample.headingDegrees = view.headingDegrees
     this.viewSample.pitchDegrees = view.pitchDegrees

@@ -1,5 +1,6 @@
 import type { Camera, Object3DEventMap } from 'three'
 
+import { wrapLongitudeDegrees } from '../view/webMercatorShared.js'
 import type { GeographicPosition } from './camera.js'
 import type { ScreenPosition } from './projection.js'
 
@@ -181,7 +182,7 @@ export class EarthEventTracker {
     if (view === undefined) return changed
     if (last !== null && cameraMoved) {
       changed.zoom = Math.abs(Math.log2(view.groundMetersPerPixel / last.groundMetersPerPixel)) > ZOOM_CHANGE_THRESHOLD
-      const heading = ((((view.headingDegrees - last.headingDegrees + 180) % 360) + 360) % 360) - 180
+      const heading = wrapLongitudeDegrees(view.headingDegrees - last.headingDegrees)
       changed.rotate = Math.abs(heading) > ANGLE_CHANGE_THRESHOLD_DEGREES
       changed.pitch = Math.abs(view.pitchDegrees - last.pitchDegrees) > ANGLE_CHANGE_THRESHOLD_DEGREES
     }

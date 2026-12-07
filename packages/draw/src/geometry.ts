@@ -184,15 +184,17 @@ export function triangulatePolygon(rings: readonly LongitudeLatitude[][]): { ver
 }
 
 /** Whether a point lies inside a polygon (its outer ring, outside its holes), in plain longitude-latitude. */
-export function pointInPolygon(point: readonly number[], rings: readonly LongitudeLatitude[][]): boolean {
+export function pointInPolygon(point: readonly number[], rings: readonly (readonly (readonly number[])[])[]): boolean {
   let inside = false
   const reference = rings[0]?.[0]?.[0] ?? point[0]!
   const x = unwrapLongitudeNear(point[0]!, reference)
   const y = point[1]!
   for (const ring of rings) {
     for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
-      const [xi, yi] = ring[index]!
-      const [xj, yj] = ring[previous]!
+      const xi = ring[index]![0]!
+      const yi = ring[index]![1]!
+      const xj = ring[previous]![0]!
+      const yj = ring[previous]![1]!
       if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
     }
   }

@@ -129,6 +129,31 @@ describe('ExtrusionBuilder', () => {
     expect(facing).toEqual([1, 1, 1, 1, -1, -1, -1, -1])
   })
 
+  it('places every point of a building where it is, also fractional points cut by clipping', () => {
+    // (1/16, 0) and (0, 4096) once shared a cache key (x × 65536 + y), so the second took the first's place.
+    const first = [{ x: 0.0625, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0.0625, y: 10 }]
+    const second = [{ x: 0, y: 4086 }, { x: 10, y: 4086 }, { x: 10, y: 4096 }, { x: 0, y: 4096 }]
+    const both = new ExtrusionBuilder({ x: 8192, y: 8192, z: 14 })
+    both.beginLayer('buildings', 0, 1, 1)
+    both.addBuilding([[first], [second]], STYLE)
+    const alone = new ExtrusionBuilder({ x: 8192, y: 8192, z: 14 })
+    alone.beginLayer('buildings', 0, 1, 1)
+    alone.addBuilding([[second]], STYLE)
+    const bothMesh = both.build()!
+    const aloneMesh = alone.build()!
+    // The second polygon's vertices come last, the same as when it is built alone.
+    expect(Array.from(bothMesh.positions.slice(-aloneMesh.positions.length))).toEqual(Array.from(aloneMesh.positions))
+    expect(Array.from(bothMesh.flatPositions.slice(-aloneMesh.flatPositions.length))).toEqual(Array.from(aloneMesh.flatPositions))
+  })
+
+  it('drops the holes of an outer ring with no area instead of building a hole as the outer ring', () => {
+    const builder = new ExtrusionBuilder({ x: 8192, y: 8192, z: 14 })
+    builder.beginLayer('buildings', 0, 1, 1)
+    const degenerate = [{ x: 1000, y: 1000 }, { x: 1200, y: 1000 }, { x: 1000, y: 1000 }]
+    expect(builder.addBuilding([[degenerate, square(1050, 1050, 100).reverse()]], STYLE)).toBe(false)
+    expect(builder.build()).toBeNull()
+  })
+
   it('darkens wall feet with the vertical gradient on tall buildings only (MapLibre)', () => {
     expect(wallShade(0, 0, 200)).toBeCloseTo(0.84)
     expect(wallShade(1, 0, 200)).toBe(1)
