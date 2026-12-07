@@ -1,12 +1,11 @@
-import { useThree } from '@react-three/fiber/extension'
 import { FiberProvider } from 'its-fine'
 import { use, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
-import type { WebGPURenderer } from 'three/webgpu'
 
 import type { MarkerHeight } from '../core/Marker.js'
 import type { ScreenAnchor, ScreenOffset } from '../core/markerLayout.js'
 import { Popup as PopupImpl } from '../core/Popup.js'
-import { MarkerContext, useEarth } from './context.js'
+import { MarkerContext, useEarth, useElementClassName } from './context.js'
+import { useControlsContainer } from './controls.js'
 import { useDomRoot } from './domRoot.js'
 
 export interface PopupProps {
@@ -93,8 +92,7 @@ function PopupContent({
 }: PopupProps) {
   const earth = useEarth()
   const marker = use(MarkerContext)
-  const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
-  const parent = container ?? renderer.domElement.parentElement
+  const parent = useControlsContainer(container)
   const popup = useMemo(() => new PopupImpl({ closeButton }), [closeButton])
   useImperativeHandle(ref, () => popup, [popup])
   // True while this component closes the popup itself (its `open` prop, unmounting): not the user, so no
@@ -130,11 +128,7 @@ function PopupContent({
   useLayoutEffect(() => void popup.setFocusAfterOpen(focusAfterOpen), [popup, focusAfterOpen])
   useLayoutEffect(() => void popup.setMaximumWidth(maximumWidthPixels), [popup, maximumWidthPixels])
   useLayoutEffect(() => void popup.setLabel(label ?? 'Map popup'), [popup, label])
-  useLayoutEffect(() => {
-    const names = className?.split(/\s+/).filter(Boolean) ?? []
-    popup.element.classList.add(...names)
-    return () => popup.element.classList.remove(...names)
-  }, [popup, className])
+  useElementClassName(popup.element, className)
 
   const handlers = useRef({ onOpen, onClose })
   useLayoutEffect(() => {
