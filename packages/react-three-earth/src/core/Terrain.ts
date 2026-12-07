@@ -81,6 +81,8 @@ export class Terrain implements AttributionProvider {
   /** The plugins' terrain shadings its tile materials run, from the earth's registry (`setTerrainShadings`). */
   protected readonly shadings = new TerrainShadingSet()
   protected unsubscribeShadings: (() => void) | null = null
+  /** Set by `dispose`: a second call (the earth's, then the app's own) does nothing. */
+  protected disposed = false
 
   constructor({
     sources,
@@ -451,7 +453,13 @@ export class Terrain implements AttributionProvider {
     this.overlays.composeImagery(renderer)
   }
 
+  /**
+   * Frees the tiles and their plugins for good. Safe to call again: `Earth.dispose` disposes its terrain, and
+   * `<Terrain>` (or the app) its own after.
+   */
   dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
     this.unsubscribeShadings?.()
     this.unsubscribeShadings = null
     this.tiles.dispose()

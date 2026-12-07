@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
+import { Atmosphere } from '../src/core/Atmosphere.js'
 import { Earth } from '../src/core/Earth.js'
+import { Imagery } from '../src/core/Imagery.js'
 import { Terrain } from '../src/core/Terrain.js'
-import { QuantizedMeshSource } from '../src/core/sources.js'
+import { QuantizedMeshSource, RasterTileSource } from '../src/core/sources.js'
 
 describe('Earth.inspect', () => {
   it('reports an empty earth as plain JSON', () => {
@@ -20,5 +22,32 @@ describe('Earth.inspect', () => {
     const earth = new Earth()
     earth.setTerrain(new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://example.com/terrain' })], memoryBudgetBytes: 100e6 }))
     expect(earth.inspect().terrain).toMatchObject({ tilesLoaded: 0, tilesDownloading: 0, memoryBudgetBytes: 100e6 })
+  })
+})
+
+describe('Earth.dispose', () => {
+  it('leaves the terrain and atmosphere it disposed safe to detach and dispose again, as <Terrain> and <Atmosphere> do after it', () => {
+    const earth = new Earth()
+    const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://example.com/terrain' })] })
+    earth.setTerrain(terrain)
+    earth.addImagery(new Imagery({ sources: [new RasterTileSource({ url: 'https://example.com/{z}/{x}/{y}.png' })] }))
+    const atmosphere = new Atmosphere()
+    earth.setAtmosphere(atmosphere)
+    const tilesDispose = vi.spyOn((terrain as unknown as { tiles: { dispose(): void } }).tiles, 'dispose')
+    const atmosphereDispose = vi.spyOn(atmosphere.context, 'dispose')
+    // <Earth>'s clean-up runs before its children's: it disposes the terrain and atmosphere they own.
+    earth.dispose()
+    expect(tilesDispose).toHaveBeenCalledTimes(1)
+    expect(atmosphereDispose).toHaveBeenCalledTimes(1)
+    expect(() => {
+      earth.setTerrain(null)
+      terrain.dispose()
+      earth.setAtmosphere(null)
+      atmosphere.dispose()
+    }).not.toThrow()
+    // The tiles once; the atmosphere's context frees nothing twice (it can be installed again after a dispose).
+    expect(tilesDispose).toHaveBeenCalledTimes(1)
+    expect(earth.terrain).toBeNull()
+    expect(earth.atmosphere).toBeNull()
   })
 })
