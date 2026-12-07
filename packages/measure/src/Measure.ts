@@ -2,7 +2,7 @@ import { Draw, SelectMode, StaticMode, wrapLongitude, type DrawFeature, type Dra
 import { PLUGIN_API_VERSION, type Earth, type EarthPlugin, type PluginContext } from '@earthkit/globe'
 import { EventDispatcher } from 'three'
 
-import { pathLengthMeters, polygonAreaSquareMeters, ringLabelPosition, segmentLengthsMeters, withoutClosingPosition } from './geodesic.js'
+import { polygonAreaSquareMeters, ringLabelPosition, segmentLengthsMeters, withoutClosingPosition } from './geodesic.js'
 import { AreaMode, DistanceMode, isMeasureDrawMode } from './modes.js'
 import { elevationProfile, type ElevationProfile, type ElevationProfileOptions } from './profile.js'
 
@@ -343,7 +343,7 @@ export function measureFeature(feature: DrawFeature): Measurement | null {
 function measurePath(id: string, positions: LongitudeLatitude[]): DistanceMeasurement {
   const segmentLengths = segmentLengthsMeters(positions)
   const last = positions[positions.length - 1] ?? [0, 0]
-  return { kind: 'distance', id, positions, segmentLengthsMeters: segmentLengths, lengthMeters: pathLengthMeters(positions), labelPosition: [wrapLongitude(last[0]), last[1]] }
+  return { kind: 'distance', id, positions, segmentLengthsMeters: segmentLengths, lengthMeters: segmentLengths.reduce((sum, length) => sum + length, 0), labelPosition: [wrapLongitude(last[0]), last[1]] }
 }
 
 function measureRing(id: string, positions: LongitudeLatitude[], rings: LongitudeLatitude[][]): AreaMeasurement {

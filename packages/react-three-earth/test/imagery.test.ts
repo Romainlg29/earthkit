@@ -3,6 +3,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Earth } from '../src/core/Earth.js'
+import { Imagery } from '../src/core/Imagery.js'
 import { QuantizedMeshSource } from '../src/core/sources.js'
 import { Terrain } from '../src/core/Terrain.js'
 import { ImageOverlayPlugin } from '../src/tiles/ImageOverlayPlugin.js'
@@ -396,5 +397,22 @@ describe('Terrain frame requests', () => {
     listener.mockClear()
     terrain.overlays.composeImagery(fakeRenderer().renderer)
     expect(listener).not.toHaveBeenCalled()
+  })
+})
+
+describe('Imagery screenClip validation', () => {
+  it('throws for an invalid clip before any source creates an overlay', () => {
+    const createOverlay = vi.fn(() => ({ opacity: 1 }))
+    const sources = [{ createOverlay }] as never
+    expect(() => new Imagery({ sources, screenClip: { side: 'diagonal', positionFraction: 0.5 } as never })).toThrow(/screenClip\.side/)
+    expect(() => new Imagery({ sources, screenClip: { side: 'left', positionFraction: Number.NaN } })).toThrow(/positionFraction/)
+    expect(createOverlay).not.toHaveBeenCalled()
+  })
+
+  it('creates the overlays for a valid clip', () => {
+    const createOverlay = vi.fn(() => ({ opacity: 1 }))
+    const imagery = new Imagery({ sources: [{ createOverlay }] as never, screenClip: { side: 'left', positionFraction: 0.5 } })
+    expect(createOverlay).toHaveBeenCalledTimes(1)
+    expect(imagery.screenClip).toEqual({ side: 'left', positionFraction: 0.5 })
   })
 })

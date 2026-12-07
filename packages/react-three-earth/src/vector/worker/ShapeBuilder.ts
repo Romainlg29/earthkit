@@ -53,6 +53,15 @@ export type PatternMapping =
 
 /** Segments per half turn for round caps, joins and circles. */
 const ROUND_SEGMENTS = 8
+/** Cosines and sines of the rim points of a circle (`addCircle`), counter-clockwise from +x. */
+const CIRCLE_SEGMENTS = ROUND_SEGMENTS * 2
+const CIRCLE_COSINES = new Float64Array(CIRCLE_SEGMENTS)
+const CIRCLE_SINES = new Float64Array(CIRCLE_SEGMENTS)
+for (let index = 0; index < CIRCLE_SEGMENTS; index++) {
+  const angle = (index / CIRCLE_SEGMENTS) * Math.PI * 2
+  CIRCLE_COSINES[index] = Math.cos(angle)
+  CIRCLE_SINES[index] = Math.sin(angle)
+}
 
 /** A growable typed array. */
 class Growable<T extends Float32Array | Uint8Array | Uint16Array | Uint32Array> {
@@ -198,12 +207,9 @@ export class ShapeBuilder {
   /** Adds a filled circle, fading over `blurShare` of its radius towards the rim (`circle-blur`). */
   addCircle(center: Point, radius: number, blurShare = 0): void {
     this.useBlur(blurShare)
-    const segments = ROUND_SEGMENTS * 2
+    const segments = CIRCLE_SEGMENTS
     const first = this.addVertex(center.x, center.y, 0)
-    for (let index = 0; index < segments; index++) {
-      const angle = (index / segments) * Math.PI * 2
-      this.addVertex(center.x + Math.cos(angle) * radius, center.y + Math.sin(angle) * radius, 1)
-    }
+    for (let index = 0; index < segments; index++) this.addVertex(center.x + CIRCLE_COSINES[index]! * radius, center.y + CIRCLE_SINES[index]! * radius, 1)
     for (let index = 0; index < segments; index++) this.indices.push3(first, first + 1 + index, first + 1 + ((index + 1) % segments))
     this.useBlur(0)
   }
@@ -238,7 +244,8 @@ export class ShapeBuilder {
     const offset = style.offset ?? 0
     const gap = style.gapWidth ?? 0
     for (const dash of pieces) {
-      const piece = removeDuplicatePoints(dash)
+      // The undashed line is free of repeated points already (a gradient's subdivision may add some).
+      const piece = dash === line && style.gradient === undefined ? line : removeDuplicatePoints(dash)
       if (piece.length < 2) {
         // A zero-length dash (`line-dasharray: [0, 2]` with round caps) is a dot.
         if (piece.length === 1 && dash.length >= 2 && style.cap === 'round') this.addCircle(piece[0]!, style.width / 2, ((style.blurWidth ?? 0) * 2) / style.width)
@@ -368,16 +375,18 @@ export class ShapeBuilder {
       }
 
       // Miter direction: the bisector of the two normals, scaled so the band keeps its width.
-      const bisector = { x: incoming.x + outgoing.x, y: incoming.y + outgoing.y }
-      const bisectorLength = Math.hypot(bisector.x, bisector.y)
+      const bisectorX = incoming.x + outgoing.x
+      const bisectorY = incoming.y + outgoing.y
+      const bisectorLength = Math.hypot(bisectorX, bisectorY)
       const cosine = bisectorLength / 2 // cos of half the turn angle
       const miterScale = bisectorLength > 1e-6 ? 1 / cosine : Infinity
       if (join === 'miter' ? miterScale <= miterLimit : miterScale <= 1.05) {
-        const miter = { x: (bisector.x / bisectorLength) * miterScale, y: (bisector.y / bisectorLength) * miterScale }
+        const miterX = (bisectorX / bisectorLength) * miterScale
+        const miterY = (bisectorY / bisectorLength) * miterScale
         // The mitre points along the normals' bisector: the frame of the mean direction, stretched by the mitre.
-        if (distances !== null) this.setLineFrame(point.x, point.y, { x: bisector.x / bisectorLength, y: bisector.y / bisectorLength }, distances[index]!, miterScale)
-        const leftVertex = this.addVertex(point.x + miter.x * left, point.y + miter.y * left, leftEdge)
-        const rightVertex = this.addVertex(point.x + miter.x * right, point.y + miter.y * right, rightEdge)
+        if (distances !== null) this.setLineFrame(point.x, point.y, { x: bisectorX / bisectorLength, y: bisectorY / bisectorLength }, distances[index]!, miterScale)
+        const leftVertex = this.addVertex(point.x + miterX * left, point.y + miterY * left, leftEdge)
+        const rightVertex = this.addVertex(point.x + miterX * right, point.y + miterY * right, rightEdge)
         if (previousLeft !== -1) this.addQuad(previousLeft, previousRight, leftVertex, rightVertex)
         previousLeft = leftVertex
         previousRight = rightVertex

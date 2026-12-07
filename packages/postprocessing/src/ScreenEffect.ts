@@ -110,6 +110,15 @@ export abstract class ScreenEffect implements EarthPlugin {
   }
 
   /**
+   * Call it after changing a setting: syncs the pass (see `wantsPass`) and asks the earth for a frame, so the change
+   * shows on an on-demand render loop too.
+   */
+  protected changed(): void {
+    this.syncPass()
+    this.context?.earth.requestFrame()
+  }
+
+  /**
    * Registers the pass while installed and wanted (`wantsPass`), and removes it otherwise. It goes through the earth's registry, not
    * `context.registerRenderPass`, which would keep one clean-up step per registration until the plugin is removed: an
    * effect toggled on every change of state would collect them. `uninstall` removes the pass.

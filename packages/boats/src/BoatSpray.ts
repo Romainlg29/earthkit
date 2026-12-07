@@ -240,6 +240,8 @@ export class BoatSpray {
   /** Writes the live clumps into the instanced draw: placed, grown and faded with age. */
   protected draw(): void {
     const { particles, mesh } = this
+    // An idle boat has nothing drawn and nothing to send.
+    if (particles.count === 0 && mesh.count === 0) return
     const centres = this.centres.array as Float32Array
     const looks = this.looks.array as Float32Array
     centres.set(particles.positions.subarray(0, particles.count * 3))

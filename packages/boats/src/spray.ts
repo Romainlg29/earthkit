@@ -1,6 +1,6 @@
 import { WAVE_INTERACTION_GRAVITY } from '@earthkit/water'
 
-import { BOAT_BOW_BREAKING_FROUDE_NUMBERS, froudeNumber, type HullShape } from './hull.js'
+import { BOAT_BOW_BREAKING_FROUDE_NUMBERS, froudeNumber, smoothstep, type HullShape } from './hull.js'
 
 /** Spray clumps one boat holds at once unless told otherwise: about two seconds of a fast boat's bow spray. */
 export const BOAT_SPRAY_CAPACITY = 768
@@ -175,9 +175,4 @@ export function seededRandom(seed: number): () => number {
     value ^= value + Math.imul(value ^ (value >>> 7), value | 61)
     return ((value ^ (value >>> 14)) >>> 0) / 4294967296
   }
-}
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
-  return t * t * (3 - 2 * t)
 }

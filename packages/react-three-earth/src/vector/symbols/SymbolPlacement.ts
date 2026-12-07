@@ -105,7 +105,13 @@ export class CollisionGrid {
 
   /** True when the box overlaps a box already inserted. */
   hits(minimumX: number, minimumY: number, maximumX: number, maximumY: number): boolean {
-    const [fromColumn, toColumn, fromRow, toRow] = this.cellRange(minimumX, minimumY, maximumX, maximumY)
+    const lastColumn = this.columns - 1
+    const lastRow = this.rows - 1
+    const cellSizePixels = this.cellSizePixels
+    const fromColumn = Math.min(lastColumn, Math.max(0, Math.floor(minimumX / cellSizePixels)))
+    const toColumn = Math.min(lastColumn, Math.max(0, Math.floor(maximumX / cellSizePixels)))
+    const fromRow = Math.min(lastRow, Math.max(0, Math.floor(minimumY / cellSizePixels)))
+    const toRow = Math.min(lastRow, Math.max(0, Math.floor(maximumY / cellSizePixels)))
     const boxes = this.boxes
     for (let row = fromRow; row <= toRow; row++) {
       for (let column = fromColumn; column <= toColumn; column++) {
@@ -120,14 +126,14 @@ export class CollisionGrid {
   insert(minimumX: number, minimumY: number, maximumX: number, maximumY: number): void {
     const index = this.boxes.length
     this.boxes.push(minimumX, minimumY, maximumX, maximumY)
-    const [fromColumn, toColumn, fromRow, toRow] = this.cellRange(minimumX, minimumY, maximumX, maximumY)
+    const lastColumn = this.columns - 1
+    const lastRow = this.rows - 1
+    const cellSizePixels = this.cellSizePixels
+    const fromColumn = Math.min(lastColumn, Math.max(0, Math.floor(minimumX / cellSizePixels)))
+    const toColumn = Math.min(lastColumn, Math.max(0, Math.floor(maximumX / cellSizePixels)))
+    const fromRow = Math.min(lastRow, Math.max(0, Math.floor(minimumY / cellSizePixels)))
+    const toRow = Math.min(lastRow, Math.max(0, Math.floor(maximumY / cellSizePixels)))
     for (let row = fromRow; row <= toRow; row++) for (let column = fromColumn; column <= toColumn; column++) this.cells[row * this.columns + column]!.push(index)
-  }
-
-  protected cellRange(minimumX: number, minimumY: number, maximumX: number, maximumY: number): [number, number, number, number] {
-    const clampColumn = (value: number) => Math.min(this.columns - 1, Math.max(0, Math.floor(value / this.cellSizePixels)))
-    const clampRow = (value: number) => Math.min(this.rows - 1, Math.max(0, Math.floor(value / this.cellSizePixels)))
-    return [clampColumn(minimumX), clampColumn(maximumX), clampRow(minimumY), clampRow(maximumY)]
   }
 }
 
@@ -177,7 +183,7 @@ export class SymbolPlacement {
         visibleRank(b.match) - visibleRank(a.match) ||
         a.order - b.order,
     )
-    for (const fade of this.allFades()) fade.target = 0
+    for (const list of this.fades.values()) for (let index = 0; index < list.length; index++) list[index]!.target = 0
     for (const candidate of candidates) {
       let fade = candidate.match
       // A match taken by a label placed earlier in this pass: look for a free one, else this label repeats it.
@@ -257,10 +263,6 @@ export class SymbolPlacement {
     const boxes = candidate.boxes
     if (boxes === null) this.grid.insert(candidate.minimumXPixels, candidate.minimumYPixels, candidate.maximumXPixels, candidate.maximumYPixels)
     else for (let index = 0; index < boxes.length; index += 4) this.grid.insert(boxes[index]!, boxes[index + 1]!, boxes[index + 2]!, boxes[index + 3]!)
-  }
-
-  protected *allFades(): Iterable<SymbolFade> {
-    for (const list of this.fades.values()) yield* list
   }
 
   /** The nearest fade state of the same key within the tolerance, skipping those claimed in `placement`. */

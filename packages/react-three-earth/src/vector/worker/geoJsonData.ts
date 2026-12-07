@@ -78,7 +78,7 @@ export function applyGeoJsonDiff(features: readonly Feature[], diff: GeoJsonSour
   const after: Feature[] = []
   let byId: Map<GeoJsonFeatureId, Feature>
   if (diff.removeAll === true) {
-    before.push(...features)
+    for (const feature of features) before.push(feature)
     byId = new Map()
   } else {
     const index = featureIndexes.get(features)

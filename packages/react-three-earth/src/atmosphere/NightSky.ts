@@ -284,10 +284,18 @@ export class NightSky {
    * @param pixelAngleRadians The angle a pixel covers: stars are drawn about a pixel wide.
    */
   getStarRadiance(worldDirection: Node<'vec3'>, sunIrradiance: Node<'vec3'>, skyLuminance: Node<'float'>, pixelAngleRadians: Node<'float'>): Node<'vec3'> {
-    const celestial = this.celestialRotation.mul(worldDirection).toConst()
-    const visibility = float(1).sub(smoothstep(STARS_FULLY_VISIBLE_BELOW, STARS_HIDDEN_ABOVE, skyLuminance))
-    const stars = this.starMap === null ? this.proceduralStars(celestial, sunIrradiance, pixelAngleRadians) : this.mappedStars(celestial, sunIrradiance)
-    return stars.mul(visibility).mul(this.starIntensity)
+    return Fn(() => {
+      const radiance = vec3(0).toVar()
+      const visibility = float(1).sub(smoothstep(STARS_FULLY_VISIBLE_BELOW, STARS_HIDDEN_ABOVE, skyLuminance)).toConst()
+      // The stars' hashes and transcendentals run only where they show: not by day, nor with the stars off. Nothing in
+      // them takes a derivative or an implicit mip level, so they may sit in this per-pixel branch.
+      If(visibility.greaterThan(0).and(this.starIntensity.greaterThan(0)), () => {
+        const celestial = this.celestialRotation.mul(worldDirection).toConst()
+        const stars = this.starMap === null ? this.proceduralStars(celestial, sunIrradiance, pixelAngleRadians) : this.mappedStars(celestial, sunIrradiance)
+        radiance.assign(stars.mul(visibility).mul(this.starIntensity))
+      })
+      return radiance
+    })() as Node<'vec3'>
   }
 
   /**
