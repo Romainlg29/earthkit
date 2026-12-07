@@ -3,6 +3,8 @@ import { createFeatureFilter, type FeatureFilterTest, type MapStyleSource } from
 import type { ScatterDensitySample } from './Scatter.js'
 import { zoomForRegion } from './ScatterDensityMap.js'
 
+const TO_DEGREES = 180 / Math.PI
+
 /** A GeoJSON geometry, in longitude and latitude degrees: only polygons hold objects. */
 export type ScatterFeatureGeometry =
   | { type: 'Point'; coordinates: number[] }
@@ -140,8 +142,7 @@ export class ScatterFeatureMap {
    */
   async sample(region: readonly [number, number, number, number], size: number): Promise<ScatterDensitySample> {
     if (this.disposed) throw new Error('ScatterFeatureMap: sample() after dispose(); call scatter.setDensityMap(null) before featureMap.dispose().')
-    const toDegrees = 180 / Math.PI
-    const [west, south, east, north] = region.map(radians => radians * toDegrees) as [number, number, number, number]
+    const [west, south, east, north] = region.map(radians => radians * TO_DEGREES) as [number, number, number, number]
     const polygons = this.polygons ?? (await this.read(region))
     // Cells no polygon covers stay below 0 until they take the weight outside.
     const grid = new Float32Array(size * size).fill(-1)
@@ -166,12 +167,11 @@ export class ScatterFeatureMap {
   protected async read(region: readonly [number, number, number, number]): Promise<WeightedPolygon[]> {
     const { mapStyleSource, sourceId, sourceLayer, maximumZoom = DEFAULT_MAXIMUM_ZOOM } = this.options.source!
     const [west, south, east, north] = region
-    const toDegrees = 180 / Math.PI
     const zoom = zoomForRegion(west, south, east, north, maximumZoom, MINIMUM_ZOOM)
     const query = mapStyleSource.querySourceFeatures(sourceId, {
       ...(sourceLayer !== undefined ? { sourceLayer } : {}),
       ...(this.options.filter !== undefined ? { filter: this.options.filter } : {}),
-      bounds: { westDegrees: west * toDegrees, southDegrees: south * toDegrees, eastDegrees: east * toDegrees, northDegrees: north * toDegrees },
+      bounds: { westDegrees: west * TO_DEGREES, southDegrees: south * TO_DEGREES, eastDegrees: east * TO_DEGREES, northDegrees: north * TO_DEGREES },
       zoom,
     })
     let features: readonly ScatterFeature[]
@@ -276,30 +276,43 @@ export function fillPolygon(
   const columnsPerDegree = size / (east - west)
   const rowsPerDegree = size / (north - south)
   const crossings: number[] = []
+  // Each vertex's row and column once: the scanlines below revisit every edge.
+  const rowsOfRings: Float64Array[] = []
+  const columnsOfRings: Float64Array[] = []
   // The rows the polygon reaches.
   let lowest = Infinity
   let highest = -Infinity
   for (const ring of rings) {
-    for (const point of ring) {
+    const rowsOfRing = new Float64Array(ring.length)
+    const columnsOfRing = new Float64Array(ring.length)
+    for (let index = 0; index < ring.length; index++) {
+      const point = ring[index]!
       const row = (point[1]! - south) * rowsPerDegree
+      rowsOfRing[index] = row
+      columnsOfRing[index] = (point[0]! - west) * columnsPerDegree
       lowest = Math.min(lowest, row)
       highest = Math.max(highest, row)
     }
+    rowsOfRings.push(rowsOfRing)
+    columnsOfRings.push(columnsOfRing)
   }
   const firstRow = Math.max(0, Math.ceil(lowest - 0.5))
   const lastRow = Math.min(size - 1, Math.floor(highest - 0.5))
   for (let row = firstRow; row <= lastRow; row++) {
     const y = row + 0.5
     crossings.length = 0
-    for (const ring of rings) {
-      for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
-        const fromY = (ring[previous]![1]! - south) * rowsPerDegree
-        const toY = (ring[index]![1]! - south) * rowsPerDegree
+    for (let ringIndex = 0; ringIndex < rowsOfRings.length; ringIndex++) {
+      const rowsOfRing = rowsOfRings[ringIndex]!
+      const columnsOfRing = columnsOfRings[ringIndex]!
+      let fromY = rowsOfRing[rowsOfRing.length - 1]!
+      let fromX = columnsOfRing[rowsOfRing.length - 1]!
+      for (let index = 0; index < rowsOfRing.length; index++) {
+        const toY = rowsOfRing[index]!
+        const toX = columnsOfRing[index]!
         // Half-open, so a vertex on the scanline counts once.
-        if (fromY <= y === toY <= y) continue
-        const fromX = (ring[previous]![0]! - west) * columnsPerDegree
-        const toX = (ring[index]![0]! - west) * columnsPerDegree
-        crossings.push(fromX + ((y - fromY) / (toY - fromY)) * (toX - fromX))
+        if (fromY <= y !== toY <= y) crossings.push(fromX + ((y - fromY) / (toY - fromY)) * (toX - fromX))
+        fromY = toY
+        fromX = toX
       }
     }
     crossings.sort((a, b) => a - b)
