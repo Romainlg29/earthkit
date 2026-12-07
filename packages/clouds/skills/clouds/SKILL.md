@@ -18,6 +18,8 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/Clouds.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/shell.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/noise.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/noiseVoxels.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/noiseWorker.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/CloudCoverageMap.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/react/index.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/renderPasses.ts'
@@ -243,8 +245,11 @@ a cloud for a few frames; `'low'` draws every pixel every frame.
 high it rises, so single cumulus heads stand up from a flat base, narrowing towards rounded tops and eroded into wisps,
 lit by the sun, the Moon, the sky and the ground below with light scattered many times (bright sunlit tops, shaded
 creases, grey bases, a silver lining against the sun). Once the noise is ready, the camera can fly into them: they no longer fade near the layer. Farther
-away they cross-fade into the layer drawn as at `'high'`. The 3D noise is generated on the CPU when the plugin installs
-(under a second, in slices; the earth counts as loading meanwhile, and the clouds draw as at `'high'`). It costs
+away they cross-fade into the layer drawn as at `'high'`. The 3D noise is generated in a worker when the plugin installs
+(under a second; the earth counts as loading meanwhile, and the clouds draw as at `'high'`). The worker starts with
+`new Worker(new URL(…, import.meta.url))`, which Vite, webpack 5 and Rollup follow; otherwise pass `createNoiseWorker`
+(a factory for your bundler's worker), or `createNoiseWorker: null` to generate it on the main thread, a row at a time.
+If the worker fails to load, the clouds warn and fall back to the main thread. It costs
 several times `'high'` wherever clouds are near the camera. So with `'auto'`, the clouds measure the first
 `CLOUD_FRAME_SAMPLES` (90) frames drawn with the volume within reach, and if their median is slower than
 `CLOUD_SLOWEST_FRAME_SECONDS` (50 frames per second) they drop to `'high'` for good, logging why (`clouds.quality` then
