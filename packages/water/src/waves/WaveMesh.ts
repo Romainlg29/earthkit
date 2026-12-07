@@ -389,8 +389,7 @@ export class WaveMesh {
       const maximumX = centreX + block.maximumX * cell + margin
       const minimumY = centreY + block.minimumY * cell - margin
       const maximumY = centreY + block.maximumY * cell + margin
-      // Sea level bends away from the plane with the Earth: by the nearest and the farthest point from its anchor.
-      const nearestSquared = squaredDistanceToRange(0, minimumX, maximumX) + squaredDistanceToRange(0, minimumY, maximumY)
+      // Sea level bends away from the plane with the Earth: by the farthest point from its anchor (the block's lowest).
       const farthestSquared = Math.max(minimumX * minimumX, maximumX * maximumX) + Math.max(minimumY * minimumY, maximumY * maximumY)
       const minimumZ = -farthestSquared * curvature + lowestLevel - CULL_LEVEL_MARGIN_METERS - verticalMargin
       const maximumZ = highestLevel + CULL_LEVEL_MARGIN_METERS + verticalMargin
@@ -848,12 +847,6 @@ export function createRings(resolution: number, levels: number): BufferGeometry 
   geometry.addGroup(0, indices.length, 0)
   geometry.userData.blocks = blocks
   return geometry
-}
-
-/** The squared distance from `value` to the range from `minimum` to `maximum` (0 inside it). */
-function squaredDistanceToRange(value: number, minimum: number, maximum: number): number {
-  const outside = value < minimum ? minimum - value : value > maximum ? value - maximum : 0
-  return outside * outside
 }
 
 /**

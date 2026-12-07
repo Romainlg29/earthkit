@@ -4,7 +4,7 @@ import { useLayoutEffect, useState } from 'react'
 import { EarthViewControls } from '../core/EarthControls.js'
 import { DEFAULT_COOPERATIVE_GESTURES_LOCALE, type CooperativeGesturesOptions } from '../core/CooperativeGestures.js'
 import { DEFAULT_KEYBOARD_OPTIONS, type KeyboardControlsOptions } from '../core/KeyboardControls.js'
-import { useEarth } from './context.js'
+import { useEarth, usePointerElement } from './context.js'
 
 export interface EarthControlsProps {
   /** Smooth the camera's motion after the pointer lets go. Default: true. */
@@ -38,7 +38,7 @@ export interface EarthControlsProps {
 export function EarthControls({ enableDamping = true, maximumFlatMapTiltDegrees = 0, keyboard = true, doubleClickZoom = true, boxZoom = true, cooperativeGestures = false, label = 'Map' }: EarthControlsProps) {
   const earth = useEarth()
   const camera = useThree(state => state.camera)
-  const domElement = useThree(state => state.events.connected ?? state.renderer.domElement) as HTMLElement
+  const domElement = usePointerElement()
   const [controls] = useState(() => new EarthViewControls(earth))
 
   useLayoutEffect(() => {

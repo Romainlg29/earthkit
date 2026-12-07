@@ -126,8 +126,9 @@ function Underwater({ ref, name, order, ...settings }: UnderwaterProps) {
 ```
 
 A package does the same: it owns its effect classes (`@earthkit/weather/effects` has `Precipitation`, its rain and snow).
-When a setting makes the effect invisible (no rain falling), override `wantsPass()` to return false then and call
-`syncPass()` after each change: the pass goes as with `enabled = false`, while `enabled` stays the app's switch. For the
+When a setting makes the effect invisible (no rain falling), override `wantsPass()` to return false then. Call
+`changed()` after each settings change: it syncs the pass (it goes as with `enabled = false`, while `enabled` stays the
+app's switch) and asks for a frame, so an on-demand render loop shows the change. For the
 pixel's ray or the scene's distance, use the globe's screen helpers (`createScreenCameraNodes`, `screenViewDirection`,
 `viewZFromDepth`, see atmosphere-and-sun), and `getEastNorthUpAxes` and `getHeightAboveEllipsoidMeters` for the axes and
 height around the camera.

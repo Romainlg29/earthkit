@@ -168,6 +168,8 @@ interface LabelCandidate extends PlacementCandidate {
 }
 
 const point = new Vector3()
+/** The camera's position while labels project (read in place; nothing keeps it). */
+const projectCameraPosition = new Vector3()
 /** A line label's path on the screen this frame, two numbers per point, projected as the walk reaches them. */
 let pathScreen = new Float64Array(64)
 let pathProjected = new Uint8Array(32)
@@ -296,6 +298,8 @@ export class ScreenSymbols {
   protected lastPlacementMilliseconds = -Infinity
   /** Something changed since the last placement: tiles, heights, the camera. */
   protected placementDue = true
+  /** The labels projected this frame, reused (emptied when the frame ends). */
+  protected readonly frameCandidates: LabelCandidate[] = []
   /** Where the next terrain occlusion pass starts among the candidates (it reads as many as its budget allows). */
   protected occlusionCursor = 0
   /** Whether an opacity was still changing after the last frame. */
@@ -459,7 +463,8 @@ export class ScreenSymbols {
     this.lastPassMilliseconds = timeMilliseconds
 
     let needsFrame = false
-    const candidates: LabelCandidate[] = []
+    const candidates = this.frameCandidates
+    candidates.length = 0
     if (!morphing) needsFrame = this.projectLabels(frame, candidates) || needsFrame
     const placementWaits = this.placementDue && timeMilliseconds - this.lastPlacementMilliseconds < PLACEMENT_INTERVAL_MILLISECONDS
     if (this.placementDue && !placementWaits) {
@@ -477,6 +482,7 @@ export class ScreenSymbols {
     this.fading = this.placement.fade(frame.deltaSeconds)
     needsFrame = this.fading || needsFrame
     this.writeState(morphing)
+    candidates.length = 0
     return needsFrame || this.pyramidDue || this.placementDue || this.loading
   }
 
@@ -753,9 +759,14 @@ export class ScreenSymbols {
       tile.pathLongitudes[pathPoint] = longitude
       tile.pathLatitudes[pathPoint] = latitude
       WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, 0, point)
-      tile.pathSurface.set([point.x, point.y, point.z], pathPoint * 3)
+      const pathOffset = pathPoint * 3
+      tile.pathSurface[pathOffset] = point.x
+      tile.pathSurface[pathOffset + 1] = point.y
+      tile.pathSurface[pathOffset + 2] = point.z
       const cosine = Math.cos(latitude)
-      tile.pathUp.set([cosine * Math.cos(longitude), cosine * Math.sin(longitude), Math.sin(latitude)], pathPoint * 3)
+      tile.pathUp[pathOffset] = cosine * Math.cos(longitude)
+      tile.pathUp[pathOffset + 1] = cosine * Math.sin(longitude)
+      tile.pathUp[pathOffset + 2] = Math.sin(latitude)
     }
     const { x, y, z } = tile.request
     const tilesAcross = 2 ** z
@@ -766,9 +777,14 @@ export class ScreenSymbols {
       tile.longitudes[index] = longitude
       tile.latitudes[index] = latitude
       WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, 0, point)
-      tile.surface.set([point.x, point.y, point.z], index * 3)
+      const offset = index * 3
+      tile.surface[offset] = point.x
+      tile.surface[offset + 1] = point.y
+      tile.surface[offset + 2] = point.z
       const cosine = Math.cos(latitude)
-      tile.up.set([cosine * Math.cos(longitude), cosine * Math.sin(longitude), Math.sin(latitude)], index * 3)
+      tile.up[offset] = cosine * Math.cos(longitude)
+      tile.up[offset + 1] = cosine * Math.sin(longitude)
+      tile.up[offset + 2] = Math.sin(latitude)
       const flags = symbols.flags[index]!
       tile.candidates.push({
         key: symbols.keys[index]!,
@@ -903,7 +919,7 @@ export class ScreenSymbols {
     const flat = view.morph === 1
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     const matrix = viewProjection.elements
-    const cameraPosition = new Vector3().setFromMatrixPosition(camera.matrixWorld)
+    const cameraPosition = projectCameraPosition.setFromMatrixPosition(camera.matrixWorld)
     const queryElevation = frame.sampleTerrainElevation
     const budget = frame.elevationBudget
     let elevationsPending = 0
@@ -924,8 +940,14 @@ export class ScreenSymbols {
         }
         const groundHeight = known ? height : 0
         // Behind the globe (tested on the ellipsoid or above: coarse terrain sags below it between its vertices).
-        if (!flat && isOccludedByEllipsoid(cameraPosition, this.labelPosition(tile, index, flat, view, Math.max(0, groundHeight)))) continue
-        const scenePoint = this.labelPosition(tile, index, flat, view, groundHeight)
+        // The same point on the globe unless the ground sags below the ellipsoid (then it is lifted for the test only).
+        let scenePoint: Vector3
+        if (flat) scenePoint = this.labelPosition(tile, index, flat, view, groundHeight)
+        else {
+          scenePoint = this.labelPosition(tile, index, flat, view, Math.max(0, groundHeight))
+          if (isOccludedByEllipsoid(cameraPosition, scenePoint)) continue
+          if (groundHeight < 0) scenePoint = this.labelPosition(tile, index, flat, view, groundHeight)
+        }
         let clipX = matrix[0]! * scenePoint.x + matrix[4]! * scenePoint.y + matrix[8]! * scenePoint.z + matrix[12]!
         let clipY = matrix[1]! * scenePoint.x + matrix[5]! * scenePoint.y + matrix[9]! * scenePoint.z + matrix[13]!
         let clipW = matrix[3]! * scenePoint.x + matrix[7]! * scenePoint.y + matrix[11]! * scenePoint.z + matrix[15]!

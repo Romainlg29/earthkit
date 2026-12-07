@@ -949,9 +949,11 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
   setRegionVisible(range: number[], visible: boolean): void {
     setRegionVisibleBalanced(this, range, visible)
     const key = range.join('_')
-    const count = (this.visibleRegions.get(key)?.count ?? 0) + (visible ? 1 : -1)
+    const entry = this.visibleRegions.get(key)
+    const count = (entry?.count ?? 0) + (visible ? 1 : -1)
     if (count <= 0) this.visibleRegions.delete(key)
-    else this.visibleRegions.set(key, { range: [...range], count })
+    else if (entry === undefined) this.visibleRegions.set(key, { range: [...range], count })
+    else entry.count = count
   }
 
   /**

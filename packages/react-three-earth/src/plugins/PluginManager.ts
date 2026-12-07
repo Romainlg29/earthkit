@@ -39,6 +39,8 @@ export class PluginInstallation implements PluginContext {
   updateMilliseconds = 0
   protected readonly undoSteps: Array<() => void> = []
   protected readonly updateCallbacks: Array<(frame: PluginFrame) => boolean | void> = []
+  /** A copy of `updateCallbacks` that a frame iterates; replaced (never changed) when the list changes, so a frame in progress keeps its own. */
+  protected updateSnapshot: Array<(frame: PluginFrame) => boolean | void> | null = null
   protected readonly loading = new Set<Promise<unknown>>()
   protected slowFrames = 0
   protected slowMilliseconds = 0
@@ -61,7 +63,12 @@ export class PluginInstallation implements PluginContext {
   onUpdate(callback: (frame: PluginFrame) => boolean | void): void {
     this.requireActive('onUpdate')
     this.updateCallbacks.push(callback)
-    this.undoSteps.push(() => this.updateCallbacks.splice(this.updateCallbacks.indexOf(callback), 1))
+    this.updateSnapshot = null
+    this.undoSteps.push(() => {
+      const index = this.updateCallbacks.indexOf(callback)
+      if (index !== -1) this.updateCallbacks.splice(index, 1)
+      this.updateSnapshot = null
+    })
   }
 
   addObject(object: Object3D): () => void {
@@ -165,7 +172,8 @@ export class PluginInstallation implements PluginContext {
     }
     const start = performance.now()
     let needsFrame = false
-    for (const callback of [...this.updateCallbacks]) {
+    const callbacks = (this.updateSnapshot ??= [...this.updateCallbacks])
+    for (const callback of callbacks) {
       if (this.disposed) break // removed by an earlier callback of this frame
       try {
         if (callback(frame) === true) needsFrame = true
@@ -202,6 +210,7 @@ export class PluginInstallation implements PluginContext {
       }
     }
     this.updateCallbacks.length = 0
+    this.updateSnapshot = null
     this.loading.clear()
   }
 
@@ -246,6 +255,8 @@ export class PluginInstallation implements PluginContext {
 export class PluginManager {
   protected readonly earth: Earth
   protected readonly installations = new Map<string, PluginInstallation>()
+  /** The installations in install order, for the frame loop; replaced (never changed) when a plugin is added or removed. */
+  protected installationSnapshot: PluginInstallation[] | null = null
 
   constructor(earth: Earth) {
     this.earth = earth
@@ -293,11 +304,13 @@ export class PluginManager {
     }
     const installation = new PluginInstallation(plugin, this.earth)
     this.installations.set(name, installation)
+    this.installationSnapshot = null
     let result: void | Promise<void>
     try {
       result = plugin.install(installation)
     } catch (error) {
       this.installations.delete(name)
+      this.installationSnapshot = null
       installation.undo()
       throw new Error(`Plugin "${name}" failed to install: ${(error as Error)?.message ?? String(error)}`, { cause: error })
     }
@@ -313,6 +326,7 @@ export class PluginManager {
           // Removed before it settled (StrictMode, a quick remove and add): its context refuses calls, which is no error.
           if (this.installations.get(name) !== installation) return
           this.installations.delete(name)
+          this.installationSnapshot = null
           installation.dispose()
           this.earth.dispatchEvent({ type: 'pluginerror', pluginName: name, error })
           console.error(`Plugin "${name}" failed to install and was removed. Fix the error below, then add it again.`, error)
@@ -327,6 +341,7 @@ export class PluginManager {
     const installation = this.find(nameOrPlugin)
     if (installation === undefined) return
     this.installations.delete(installation.plugin.name)
+    this.installationSnapshot = null
     installation.dispose()
     this.earth.requestFrame()
   }
@@ -341,7 +356,8 @@ export class PluginManager {
     if (this.installations.size === 0) return false
     const frame: PluginFrame = { earth: this.earth, camera, deltaSeconds, morph: this.earth.view.morph, renderer }
     let needsFrame = false
-    for (const installation of [...this.installations.values()]) if (installation.runUpdates(frame)) needsFrame = true
+    const installations = (this.installationSnapshot ??= [...this.installations.values()])
+    for (const installation of installations) if (installation.runUpdates(frame)) needsFrame = true
     return needsFrame
   }
 

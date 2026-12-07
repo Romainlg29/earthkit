@@ -7,7 +7,7 @@ import type { CameraLimits } from '../core/cameraLimits.js'
 import type { MapViewChange } from '../core/EarthCamera.js'
 import type { EarthPlugin } from '../plugins/plugin.js'
 import type { ViewMode } from '../view/ViewMorph.js'
-import { EarthContext } from './context.js'
+import { EarthContext, usePointerElement } from './context.js'
 import { RenderPipelineClaimContext, RenderPipelineHost } from './RenderPipeline.js'
 
 export interface EarthProps {
@@ -70,7 +70,7 @@ export function Earth({ date, view, viewTransitionSeconds, initialView, cameraLi
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   const scene = useThree(state => state.scene)
   const invalidate = useThree(state => state.invalidate)
-  const domElement = useThree(state => state.events.connected ?? state.renderer.domElement) as HTMLElement
+  const domElement = usePointerElement()
   const canvas = useThree(state => state.renderer.domElement) as HTMLElement
   const [earth] = useState(() => new EarthImpl({ date, view, initialView, cameraLimits, defaultOverlayStyles }))
 

@@ -76,12 +76,16 @@ export function shapeText(sections: readonly TextSection[], options: ShapingOpti
   }
   // Letter spacing would open gaps between joined Arabic letters, or break the headstroke of Devanagari clusters:
   // such labels take none, as MapLibre does for Arabic.
-  const joinedScript = sections.some(section =>
-    Array.from(section.text).some(character => {
+  let joinedScript = false
+  search: for (const section of sections) {
+    for (const character of section.text) {
       const codePoint = character.codePointAt(0)!
-      return isArabicScript(codePoint) || isClusterCodePoint(codePoint)
-    }),
-  )
+      if (isArabicScript(codePoint) || isClusterCodePoint(codePoint)) {
+        joinedScript = true
+        break search
+      }
+    }
+  }
   const spacing = joinedScript ? 0 : options.letterSpacingEms * GLYPH_FONT_SIZE
   const characters: Character[] = []
   for (const section of sections) {
@@ -396,28 +400,45 @@ export class CollisionGrid {
   }
 
   overlaps(boxes: readonly Box[]): boolean {
-    return boxes.some(box => this.cellsOf(box).some(key => (this.cells.get(key) ?? []).some(other => intersects(box, other))))
+    const { cells, cellSize } = this
+    for (const box of boxes) {
+      const fromX = Math.floor(box.minimumX / cellSize)
+      const toX = Math.floor(box.maximumX / cellSize)
+      const fromY = Math.floor(box.minimumY / cellSize)
+      const toY = Math.floor(box.maximumY / cellSize)
+      for (let x = fromX; x <= toX; x++) {
+        for (let y = fromY; y <= toY; y++) {
+          const cell = cells.get(cellKey(x, y))
+          if (cell === undefined) continue
+          for (const other of cell) if (intersects(box, other)) return true
+        }
+      }
+    }
+    return false
   }
 
   insert(boxes: readonly Box[]): void {
+    const { cells, cellSize } = this
     for (const box of boxes) {
-      for (const key of this.cellsOf(box)) {
-        let cell = this.cells.get(key)
-        if (cell === undefined) this.cells.set(key, (cell = []))
-        cell.push(box)
+      const fromX = Math.floor(box.minimumX / cellSize)
+      const toX = Math.floor(box.maximumX / cellSize)
+      const fromY = Math.floor(box.minimumY / cellSize)
+      const toY = Math.floor(box.maximumY / cellSize)
+      for (let x = fromX; x <= toX; x++) {
+        for (let y = fromY; y <= toY; y++) {
+          const key = cellKey(x, y)
+          const cell = cells.get(key)
+          if (cell === undefined) cells.set(key, [box])
+          else cell.push(box)
+        }
       }
     }
   }
+}
 
-  protected cellsOf(box: Box): number[] {
-    const keys: number[] = []
-    const fromX = Math.floor(box.minimumX / this.cellSize)
-    const toX = Math.floor(box.maximumX / this.cellSize)
-    const fromY = Math.floor(box.minimumY / this.cellSize)
-    const toY = Math.floor(box.maximumY / this.cellSize)
-    for (let x = fromX; x <= toX; x++) for (let y = fromY; y <= toY; y++) keys.push((x + 1024) * 4096 + (y + 1024))
-    return keys
-  }
+/** The grid key of a cell: columns and rows from -1024. */
+function cellKey(x: number, y: number): number {
+  return (x + 1024) * 4096 + (y + 1024)
 }
 
 function intersects(a: Box, b: Box): boolean {
@@ -488,8 +509,15 @@ class Polyline {
   }
   /** Point and direction (radians) at a distance along the line. */
   at(distance: number): { point: Point; angle: number } {
+    // The first segment ending at or past the distance (the last one past the end): a lower bound on the distances.
+    const { distances } = this
     let index = 1
-    while (index < this.distances.length - 1 && this.distances[index]! < distance) index++
+    let end = distances.length - 1
+    while (index < end) {
+      const middle = (index + end) >>> 1
+      if (distances[middle]! < distance) index = middle + 1
+      else end = middle
+    }
     const a = this.points[index - 1]!
     const b = this.points[index]!
     const segment = this.distances[index]! - this.distances[index - 1]!
@@ -569,7 +597,8 @@ export function layoutLineLabels(shaped: ShapedText, line: readonly Point[], opt
   if (labelLength <= 0 || total < labelLength) return []
   const count = options.center ? 1 : Math.max(1, Math.floor(total / Math.max(options.spacingUnits, labelLength)))
   const results: Array<{ quads: GlyphQuad[]; boxes: Box[] }> = []
-  const backward = new Polyline([...line].reverse())
+  // Built on the first label that would read upside down.
+  let backward: Polyline | null = null
   const middle = (shaped.left + shaped.right) / 2
   for (let index = 0; index < count; index++) {
     const anchorDistance = ((index + 0.5) * total) / count
@@ -577,7 +606,7 @@ export function layoutLineLabels(shaped: ShapedText, line: readonly Point[], opt
     const { point: anchor, angle: anchorAngle } = forward.at(anchorDistance)
     if (anchor.x < 0 || anchor.y < 0 || anchor.x >= options.extent || anchor.y >= options.extent) continue
     const upsideDown = options.keepUpright && Math.cos(anchorAngle) < 0
-    const path = upsideDown ? backward : forward
+    const path = upsideDown ? (backward ??= new Polyline([...line].reverse())) : forward
     const center = upsideDown ? total - anchorDistance : anchorDistance
     const placed = placeAlong(shaped, path, center, middle, options)
     if (placed !== null) results.push(placed)
@@ -617,9 +646,17 @@ function placeAlong(shaped: ShapedText, path: Polyline, center: number, middle: 
 }
 
 function boundsOf(points: readonly Point[], padding: number): Box {
-  const xs = points.map(point => point.x)
-  const ys = points.map(point => point.y)
-  return { minimumX: Math.min(...xs) - padding, minimumY: Math.min(...ys) - padding, maximumX: Math.max(...xs) + padding, maximumY: Math.max(...ys) + padding }
+  let minimumX = Infinity
+  let minimumY = Infinity
+  let maximumX = -Infinity
+  let maximumY = -Infinity
+  for (const { x, y } of points) {
+    minimumX = Math.min(minimumX, x)
+    minimumY = Math.min(minimumY, y)
+    maximumX = Math.max(maximumX, x)
+    maximumY = Math.max(maximumY, y)
+  }
+  return { minimumX: minimumX - padding, minimumY: minimumY - padding, maximumX: maximumX + padding, maximumY: maximumY + padding }
 }
 
 /** Accumulates the text quads of one tile. */
@@ -633,18 +670,23 @@ export class TextBuilder {
 
   addLabel(quads: readonly GlyphQuad[], paint: LabelPaint, textScale: number): void {
     const haloEdge = paint.haloWidthPixels > 0 && paint.haloColor[3] > 0 ? Math.max(0.05, GLYPH_EDGE - paint.haloWidthPixels / (textScale * 8)) : GLYPH_EDGE
+    const { positions, uvs, colors, haloColors, haloEdges } = this
+    const [red, green, blue, alpha] = paint.color
+    const [haloRed, haloGreen, haloBlue, haloAlpha] = paint.haloColor
     for (const { corners, glyph } of quads) {
-      const first = this.positions.length / 2
-      const width = glyph.width + GLYPH_BUFFER * 2
-      const height = glyph.height + GLYPH_BUFFER * 2
-      const uv = [glyph.x, glyph.y, glyph.x + width, glyph.y, glyph.x + width, glyph.y + height, glyph.x, glyph.y + height]
-      corners.forEach((corner, index) => {
-        this.positions.push(corner.x, corner.y)
-        this.uvs.push(uv[index * 2]!, uv[index * 2 + 1]!)
-        this.colors.push(...paint.color)
-        this.haloColors.push(...paint.haloColor)
-        this.haloEdges.push(haloEdge)
-      })
+      const first = positions.length / 2
+      const left = glyph.x
+      const top = glyph.y
+      const right = left + (glyph.width + GLYPH_BUFFER * 2)
+      const bottom = top + (glyph.height + GLYPH_BUFFER * 2)
+      const [a, b, c, d] = corners
+      positions.push(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y)
+      uvs.push(left, top, right, top, right, bottom, left, bottom)
+      for (let corner = 0; corner < 4; corner++) {
+        colors.push(red, green, blue, alpha)
+        haloColors.push(haloRed, haloGreen, haloBlue, haloAlpha)
+        haloEdges.push(haloEdge)
+      }
       this.indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
     }
   }

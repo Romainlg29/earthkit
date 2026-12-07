@@ -283,13 +283,13 @@ export function enableFlatMorph(mesh: Mesh, center: readonly [number, number, nu
   // The flat matrix only lives for the draw: raycasts, pointer events and everything else between frames
   // see the globe matrix.
   const previousBeforeRender = mesh.onBeforeRender
-  mesh.onBeforeRender = (...args) => {
+  mesh.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
     applyMorph(flatMesh, host)
-    previousBeforeRender.apply(mesh, args)
+    previousBeforeRender.call(mesh, renderer, scene, camera, geometry, material, group)
   }
   const previousAfterRender = mesh.onAfterRender
-  mesh.onAfterRender = (...args) => {
-    previousAfterRender.apply(mesh, args)
+  mesh.onAfterRender = (renderer, scene, camera, geometry, material, group) => {
+    previousAfterRender.call(mesh, renderer, scene, camera, geometry, material, group)
     restoreGlobeMatrix(flatMesh)
   }
 }
@@ -448,13 +448,18 @@ export function computeFlatPositions(geometry: BufferGeometry, meshToEarth: Matr
     )
     reference ??= geodetic.longitude
     const longitude = unwrapLongitude(geodetic.longitude, reference)
-    const values = [longitudeToMercatorX(longitude), latitudeToMercatorY(geodetic.latitude), geodetic.heightMeters * mercatorScaleFactor(geodetic.latitude)]
-    for (let axis = 0; axis < 3; axis++) {
-      const value = values[axis]!
-      flat[index * 3 + axis] = value
-      if (value < min[axis]!) min[axis] = value
-      if (value > max[axis]!) max[axis] = value
-    }
+    const flatX = longitudeToMercatorX(longitude)
+    const flatY = latitudeToMercatorY(geodetic.latitude)
+    const flatZ = geodetic.heightMeters * mercatorScaleFactor(geodetic.latitude)
+    flat[index * 3] = flatX
+    flat[index * 3 + 1] = flatY
+    flat[index * 3 + 2] = flatZ
+    if (flatX < min[0]!) min[0] = flatX
+    if (flatX > max[0]!) max[0] = flatX
+    if (flatY < min[1]!) min[1] = flatY
+    if (flatY > max[1]!) max[1] = flatY
+    if (flatZ < min[2]!) min[2] = flatZ
+    if (flatZ > max[2]!) max[2] = flatZ
   }
   const center: [number, number, number] = count === 0 ? [0, 0, 0] : [(min[0]! + max[0]!) / 2, (min[1]! + max[1]!) / 2, (min[2]! + max[2]!) / 2]
   const relative = new Float32Array(count * 3)

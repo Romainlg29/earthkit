@@ -138,7 +138,7 @@ export class SymbolBuilder {
     // The icon first: drawn under its text.
     if (icon !== undefined) {
       const { x, y, width, height } = icon.rectangle
-      this.addQuad(labelIndex, icon.sdf ? SDF_ICON_GLYPH_INDEX : ICON_GLYPH_INDEX, icon.corners, [x, y, x + width, y, x + width, y + height, x, y + height], icon.color, icon.haloColor, icon.haloWidthPixels)
+      this.addQuad(labelIndex, icon.sdf ? SDF_ICON_GLYPH_INDEX : ICON_GLYPH_INDEX, icon.corners, x, y, x + width, y + height, icon.color, icon.haloColor, icon.haloWidthPixels)
     }
     for (const { corners, glyph } of quads) this.addGlyphQuad(label, labelIndex, -1, glyph, corners)
   }
@@ -197,22 +197,27 @@ export class SymbolBuilder {
   }
 
   protected addGlyphQuad(label: ScreenLabel, labelIndex: number, glyphIndex: number, glyph: AtlasGlyph, corners: readonly Point[]): void {
-    const width = glyph.width + GLYPH_BUFFER * 2
-    const height = glyph.height + GLYPH_BUFFER * 2
-    const uv = [glyph.x, glyph.y, glyph.x + width, glyph.y, glyph.x + width, glyph.y + height, glyph.x, glyph.y + height]
-    this.addQuad(labelIndex, glyphIndex, corners, uv, label.color, label.haloColor, label.haloWidthPixels)
+    const right = glyph.x + (glyph.width + GLYPH_BUFFER * 2)
+    const bottom = glyph.y + (glyph.height + GLYPH_BUFFER * 2)
+    this.addQuad(labelIndex, glyphIndex, corners, glyph.x, glyph.y, right, bottom, label.color, label.haloColor, label.haloWidthPixels)
   }
 
-  /** One quad: corners in the label's units, `uv` in pixels of its atlas (four corners, x then y). */
-  protected addQuad(labelIndex: number, glyphIndex: number, corners: readonly Point[], uv: readonly number[], color: Rgba, haloColor: Rgba, haloWidthPixels: number): void {
+  /** One quad: corners in the label's units, and its rectangle in pixels of its atlas. */
+  protected addQuad(labelIndex: number, glyphIndex: number, corners: readonly Point[], left: number, top: number, right: number, bottom: number, color: Rgba, haloColor: Rgba, haloWidthPixels: number): void {
     const first = this.labelIndices.length
+    const [red, green, blue, alpha] = color
+    const [haloRed, haloGreen, haloBlue, haloAlpha] = haloColor
+    const a = corners[0]!
+    const b = corners[1]!
+    const c = corners[2]!
+    const d = corners[3]!
+    this.corners.push(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y)
+    this.uvs.push(left, top, right, top, right, bottom, left, bottom)
     for (let corner = 0; corner < 4; corner++) {
-      this.corners.push(corners[corner]!.x, corners[corner]!.y)
-      this.uvs.push(uv[corner * 2]!, uv[corner * 2 + 1]!)
       this.labelIndices.push(labelIndex)
       this.glyphIndices.push(glyphIndex)
-      this.colors.push(...color)
-      this.haloColors.push(...haloColor)
+      this.colors.push(red, green, blue, alpha)
+      this.haloColors.push(haloRed, haloGreen, haloBlue, haloAlpha)
       this.haloWidths.push(haloWidthPixels)
     }
     this.indices.push(first, first + 1, first + 2, first, first + 2, first + 3)

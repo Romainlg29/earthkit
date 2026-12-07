@@ -124,7 +124,6 @@ const LINE_GRADIENT_STEP = 1 / 128
 
 /** Layer types MapLibre defines; a style layer of another type needs a plugin. */
 const MAPLIBRE_LAYER_TYPES = new Set(['background', 'fill', 'line', 'symbol', 'circle', 'fill-extrusion', 'raster', 'hillshade', 'heatmap', 'color-relief'])
-/** Source types whose tiles the processor fetches: vector tiles, and raster or elevation images. */
 
 interface SymbolCandidate {
   layer: CompiledStyleLayer
@@ -680,6 +679,8 @@ export class MapStyleProcessor {
     const featureStateVersion = this.featureStateVersion
     const empty: TileBucket = { shapes: null, text: null, layers: [], atlas: null, images: [], missingImages: [], featureStateKeys: [], rebuildFeatureKeys: [], featureStateVersion, byteLength: 0 }
     if (tile === null) return empty
+    if (request.symbols === true) return this.processSymbolTile(tile, request, empty, signal)
+    if (request.extrusions === true) return this.processExtrusionTile(tile, request, empty)
 
     // The version and layers of this moment: a style change meanwhile replaces `this.layers`, not this list.
     const layers = this.layers
@@ -694,12 +695,12 @@ export class MapStyleProcessor {
     const uses: FeatureStateUse = { colorKeys: new Set(), rebuildKeys: new Set() }
     const customBuilders: CustomLayerBuilder[] = []
     const sorted: Array<{ sortKey: number; add: () => void }> = []
-    if (request.symbols === true) return this.processSymbolTile(tile, request, empty, signal)
-    if (request.extrusions === true) return this.processExtrusionTile(tile, request, empty)
     for (const layer of layers) {
       if (layer.source !== sourceId || layer.type === 'background' || !layer.isVisibleAtZoom(zoom)) continue
       // Stands in 3D instead: built by `processExtrusionTile`.
       if (layer.type === 'fill-extrusion' && layer.custom === null && this.options.extrusions === true) continue
+      // Faces the viewer instead: laid out by `processSymbolTile`, so no candidate, glyph or evaluation here.
+      if (layer.type === 'symbol' && layer.custom === null && this.options.screenSymbols === true) continue
       const layerName = singleLayer ?? layer.sourceLayer
       const sourceLayer = layerName === undefined ? undefined : tile.layers[layerName]
       if (sourceLayer === undefined) continue
@@ -1071,9 +1072,14 @@ export class MapStyleProcessor {
   /** Loads the glyphs the candidates' text needs, per font stack. */
   protected async loadGlyphs(symbols: readonly SymbolCandidate[]): Promise<void> {
     const codePoints = new Map<string, Set<number>>()
+    const verticalByLayer = new Map<CompiledStyleLayer, boolean>()
     for (const { sections, layer } of symbols) {
       // Vertical punctuation forms, only for layers that may lay text out vertically.
-      const vertical = layer.has('layout', 'text-writing-mode') && JSON.stringify(layer.raw('layout', 'text-writing-mode')).includes('vertical')
+      let vertical = verticalByLayer.get(layer)
+      if (vertical === undefined) {
+        vertical = layer.has('layout', 'text-writing-mode') && JSON.stringify(layer.raw('layout', 'text-writing-mode')).includes('vertical')
+        verticalByLayer.set(layer, vertical)
+      }
       for (const section of sections) {
         let set = codePoints.get(section.fontStack)
         if (set === undefined) codePoints.set(section.fontStack, (set = new Set()))
@@ -1232,14 +1238,18 @@ export class MapStyleProcessor {
         const start = Number(feature.properties['mapbox_clip_start'])
         const end = Number(feature.properties['mapbox_clip_end'])
         shapes.setColor([0, 0, 0, 0])
+        const offset = layer.evaluate<number>('paint', 'line-offset', zoom, feature, state) * unitsPerPixel
+        const cap = layer.evaluate<LineCap>('layout', 'line-cap', zoom, feature)
+        const join = layer.evaluate<LineJoin>('layout', 'line-join', zoom, feature)
+        const miterLimit = layer.evaluate<number>('layout', 'line-miter-limit', zoom, feature)
         for (const line of geometry) {
           shapes.addLine(line, {
             width: widthPixels * unitsPerPixel,
             gapWidth: gapPixels * unitsPerPixel,
-            offset: layer.evaluate<number>('paint', 'line-offset', zoom, feature, state) * unitsPerPixel,
-            cap: layer.evaluate<LineCap>('layout', 'line-cap', zoom, feature),
-            join: layer.evaluate<LineJoin>('layout', 'line-join', zoom, feature),
-            miterLimit: layer.evaluate<number>('layout', 'line-miter-limit', zoom, feature),
+            offset,
+            cap,
+            join,
+            miterLimit,
             blurWidth,
             gradient: lineGradientAlong(line, start, end, ramp, opacity),
           })
@@ -1258,14 +1268,18 @@ export class MapStyleProcessor {
       const dashes = rectangle === null && layer.has('paint', 'line-dasharray') ? layer.evaluate<number[] | { values: number[] }>('paint', 'line-dasharray', zoom, feature, state) : undefined
       const dashLengths = dashes === undefined ? undefined : (Array.isArray(dashes) ? dashes : dashes.values).map(length => length * width)
       shapes.setPattern(rectangle)
+      const offset = layer.evaluate<number>('paint', 'line-offset', zoom, feature, state) * unitsPerPixel
+      const cap = layer.evaluate<LineCap>('layout', 'line-cap', zoom, feature)
+      const join = layer.evaluate<LineJoin>('layout', 'line-join', zoom, feature)
+      const miterLimit = layer.evaluate<number>('layout', 'line-miter-limit', zoom, feature)
       for (const line of geometry) {
         shapes.addLine(line, {
           width,
           gapWidth: gapPixels * unitsPerPixel,
-          offset: layer.evaluate<number>('paint', 'line-offset', zoom, feature, state) * unitsPerPixel,
-          cap: layer.evaluate<LineCap>('layout', 'line-cap', zoom, feature),
-          join: layer.evaluate<LineJoin>('layout', 'line-join', zoom, feature),
-          miterLimit: layer.evaluate<number>('layout', 'line-miter-limit', zoom, feature),
+          offset,
+          cap,
+          join,
+          miterLimit,
           blurWidth,
           ...(dashLengths !== undefined ? { dashes: dashLengths } : {}),
         })
@@ -1393,7 +1407,8 @@ export class MapStyleProcessor {
    * that collide with labels already placed in this tile.
    */
   protected async layoutLabels(symbols: SymbolCandidate[], zoom: number, unitsPerPixel: number, signal?: AbortSignal, placed?: PlacedLabel[]) {
-    if (symbols.length === 0) return null
+    // Every label faces the viewer instead (laid out by `processSymbolTile`); draped tiles build no candidates then.
+    if (symbols.length === 0 || this.options.screenSymbols === true) return null
     await this.loadGlyphs(symbols)
     signal?.throwIfAborted()
 
@@ -1429,8 +1444,6 @@ export class MapStyleProcessor {
       }
 
       if (placement === 'point') {
-        // Faces the viewer instead: laid out by `processSymbolTile`.
-        if (this.options.screenSymbols === true) continue
         const anchor = representativePoint(symbol.type, symbol.geometry)
         if (anchor === null || anchor.x < 0 || anchor.y < 0 || anchor.x >= TILE_EXTENT || anchor.y >= TILE_EXTENT) continue
         const shaped = shapeText(
@@ -1453,8 +1466,6 @@ export class MapStyleProcessor {
         continue
       }
 
-      // Faces the viewer instead: laid out by `processSymbolTile`.
-      if (this.options.screenSymbols === true) continue
       if (symbol.type === 1) continue
       const shaped = shapeText(symbol.sections, { maximumWidthEms: 0, lineHeightEms, letterSpacingEms, anchor: 'center', justify: 'center' }, getGlyph)
       if (shaped === null) continue

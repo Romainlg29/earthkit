@@ -41,8 +41,7 @@ export class PointMode extends DrawMode {
     const context = this.context
     const ground = event.geographic
     if (context === null || ground === null) return
-    context.heights.remember(ground.longitudeDegrees, ground.latitudeDegrees, ground.heightMeters)
-    context.create([{ type: 'Feature', id: context.createId(), properties: { ...this.properties }, geometry: { type: 'Point', coordinates: [ground.longitudeDegrees, ground.latitudeDegrees] } }])
+    context.create([{ type: 'Feature', id: context.createId(), properties: { ...this.properties }, geometry: { type: 'Point', coordinates: this.rememberGround(ground) } }])
   }
 }
 
@@ -112,8 +111,7 @@ export abstract class PathMode extends DrawMode {
     if (this.vertices.length > 0 && this.hits(event, this.vertices.length - 1)) return
     const ground = event.geographic
     if (ground === null) return
-    context.heights.remember(ground.longitudeDegrees, ground.latitudeDegrees, ground.heightMeters)
-    this.vertices.push([ground.longitudeDegrees, ground.latitudeDegrees])
+    this.vertices.push(this.rememberGround(ground))
     this.vertexHeights.push(ground.heightMeters)
     context.changed()
   }
@@ -125,9 +123,8 @@ export abstract class PathMode extends DrawMode {
 
   override hover(event: DrawPointerEvent): void {
     const ground = event.geographic
-    const next: LongitudeLatitude | null = ground === null ? null : [ground.longitudeDegrees, ground.latitudeDegrees]
-    if (next === null && this.hoverPosition === null) return
-    if (ground !== null) this.context?.heights.remember(ground.longitudeDegrees, ground.latitudeDegrees, ground.heightMeters)
+    if (ground === null && this.hoverPosition === null) return
+    const next = this.rememberGround(ground)
     this.hoverPosition = next
     if (this.vertices.length > 0) this.context?.changed()
   }
