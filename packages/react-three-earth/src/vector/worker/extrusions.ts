@@ -66,8 +66,15 @@ export class ExtrusionBuilder {
   protected readonly originMercatorXMeters: number
   protected readonly originMercatorYMeters: number
   protected readonly tile: { x: number; y: number; z: number }
-  /** Per vertex: longitude and latitude, cached by tile point for the walls and roof of one building. */
-  protected readonly geographic = new Map<number, [number, number]>()
+  /**
+   * Per point of the polygon being built (its rings one after another, as earcut reads them): the east-north-up
+   * position at the roof's height and at the base's, the Web Mercator offset, and the Mercator height scale. Its roof
+   * and walls read them by index, so each point's trigonometry runs once.
+   */
+  protected topPositions = new Float64Array(0)
+  protected basePositions = new Float64Array(0)
+  protected flatPositionsXY = new Float64Array(0)
+  protected heightScales = new Float64Array(0)
 
   constructor(tile: { x: number; y: number; z: number }) {
     this.tile = tile
@@ -112,9 +119,8 @@ export class ExtrusionBuilder {
       const rings: ExtrusionPoint[][] = []
       for (const [ringIndex, ring] of polygon.entries()) {
         const open = openRing(ring)
-        if (open.length < 3) continue
-        const inside = clipRingToSquare(open, 0, TILE_EXTENT)
-        // An outer ring outside the tile drops its holes with it.
+        // An outer ring outside the tile (or with no area) drops its holes with it: a hole never stands in for it.
+        const inside = open.length < 3 ? open : clipRingToSquare(open, 0, TILE_EXTENT)
         if (inside.length < 3) {
           if (ringIndex === 0) break
           continue
@@ -132,11 +138,23 @@ export class ExtrusionBuilder {
     if (clipped.length === 0) return false
     this.buildingVertexStarts.push(this.positions.length / 3)
     this.buildingBounds.push(minimumX, minimumY, maximumX, maximumY)
-    this.geographic.clear()
     const { baseMeters, heightMeters, nextZoomBaseMeters, nextZoomHeightMeters, color, verticalGradient } = style
     const topDelta = nextZoomHeightMeters - heightMeters
     const baseDelta = nextZoomBaseMeters - baseMeters
+    const bottomShade = verticalGradient ? wallShade(0, baseMeters, heightMeters - baseMeters) : 1
+    const topShade = verticalGradient ? wallShade(1, baseMeters, heightMeters - baseMeters) : 1
+    const [red, green, blue, alpha] = color
+    const roofRed = Math.round(red)
+    const roofGreen = Math.round(green)
+    const roofBlue = Math.round(blue)
+    const bottomRed = Math.round(red * bottomShade)
+    const bottomGreen = Math.round(green * bottomShade)
+    const bottomBlue = Math.round(blue * bottomShade)
+    const topRed = Math.round(red * topShade)
+    const topGreen = Math.round(green * topShade)
+    const topBlue = Math.round(blue * topShade)
     for (const rings of clipped) {
+      this.preparePoints(rings, baseMeters, heightMeters)
       // Roof: one vertex per ring point, triangulated with its holes.
       const coordinates: number[] = []
       const holes: number[] = []
@@ -144,8 +162,8 @@ export class ExtrusionBuilder {
       for (const ring of rings) {
         if (coordinates.length > 0) holes.push(coordinates.length / 2)
         for (const point of ring) {
+          this.addVertex(coordinates.length / 2, true, heightMeters, 0, 0, NORMAL_SCALE, roofRed, roofGreen, roofBlue, alpha, topDelta)
           coordinates.push(point.x, point.y)
-          this.addVertex(point, heightMeters, 0, 0, NORMAL_SCALE, color, 1, topDelta)
         }
       }
       const triangles = earcut(coordinates, holes)
@@ -162,10 +180,13 @@ export class ExtrusionBuilder {
       // Walls: a quad per edge, outward (rings wind one way, holes the other, so one rule fits both).
       const outerArea = signedArea(rings[0]!)
       const orientation = outerArea >= 0 ? 1 : -1
+      let ringStart = 0
       for (const ring of rings) {
-        for (let index = 0; index < ring.length; index++) {
+        const count = ring.length
+        for (let index = 0; index < count; index++) {
+          const next = index + 1 === count ? 0 : index + 1
           const a = ring[index]!
-          const b = ring[(index + 1) % ring.length]!
+          const b = ring[next]!
           if (isTileEdge(a, b)) continue
           const dx = b.x - a.x
           const dy = b.y - a.y
@@ -174,17 +195,18 @@ export class ExtrusionBuilder {
           // Outward in tile units (y down), then east and north.
           const normalEast = Math.round(((orientation * dy) / length) * NORMAL_SCALE)
           const normalNorth = Math.round(((orientation * dx) / length) * NORMAL_SCALE)
-          const bottomShade = verticalGradient ? wallShade(0, baseMeters, heightMeters - baseMeters) : 1
-          const topShade = verticalGradient ? wallShade(1, baseMeters, heightMeters - baseMeters) : 1
           const corner = this.positions.length / 3
-          this.addVertex(a, baseMeters, normalEast, normalNorth, 0, color, bottomShade, baseDelta)
-          this.addVertex(b, baseMeters, normalEast, normalNorth, 0, color, bottomShade, baseDelta)
-          this.addVertex(a, heightMeters, normalEast, normalNorth, 0, color, topShade, topDelta)
-          this.addVertex(b, heightMeters, normalEast, normalNorth, 0, color, topShade, topDelta)
+          const pointA = ringStart + index
+          const pointB = ringStart + next
+          this.addVertex(pointA, false, baseMeters, normalEast, normalNorth, 0, bottomRed, bottomGreen, bottomBlue, alpha, baseDelta)
+          this.addVertex(pointB, false, baseMeters, normalEast, normalNorth, 0, bottomRed, bottomGreen, bottomBlue, alpha, baseDelta)
+          this.addVertex(pointA, true, heightMeters, normalEast, normalNorth, 0, topRed, topGreen, topBlue, alpha, topDelta)
+          this.addVertex(pointB, true, heightMeters, normalEast, normalNorth, 0, topRed, topGreen, topBlue, alpha, topDelta)
           // Counter-clockwise seen from outside.
           if (orientation > 0) this.indices.push(corner, corner + 3, corner + 1, corner, corner + 2, corner + 3)
           else this.indices.push(corner, corner + 1, corner + 3, corner, corner + 3, corner + 2)
         }
+        ringStart += count
       }
     }
     return true
@@ -219,27 +241,56 @@ export class ExtrusionBuilder {
     if (count > 0) this.ranges.push({ ...layer, count })
   }
 
-  protected addVertex(point: ExtrusionPoint, heightMeters: number, normalEast: number, normalNorth: number, normalUp: number, color: Rgba, shade: number, heightDeltaMeters: number): void {
-    const key = point.x * 65536 + point.y
-    let geographic = this.geographic.get(key)
-    if (geographic === undefined) {
-      const { longitude, latitude } = tileToGeographic(this.tile, point.x, point.y)
-      geographic = [longitude, latitude]
-      this.geographic.set(key, geographic)
+  /** Fills the per-point arrays for the rings of one polygon (`topPositions` and the others). */
+  protected preparePoints(rings: readonly (readonly ExtrusionPoint[])[], baseMeters: number, heightMeters: number): void {
+    let count = 0
+    for (const ring of rings) count += ring.length
+    if (this.heightScales.length < count) {
+      const capacity = Math.max(count, this.heightScales.length * 2)
+      this.topPositions = new Float64Array(capacity * 3)
+      this.basePositions = new Float64Array(capacity * 3)
+      this.flatPositionsXY = new Float64Array(capacity * 2)
+      this.heightScales = new Float64Array(capacity)
     }
-    const [longitude, latitude] = geographic
-    const position = geodeticToEcef(longitude, latitude, heightMeters)
-    const dx = position[0] - this.origin[0]
-    const dy = position[1] - this.origin[1]
-    const dz = position[2] - this.origin[2]
-    this.positions.push(dot(this.east, dx, dy, dz), dot(this.north, dx, dy, dz), dot(this.up, dx, dy, dz))
-    this.flatPositions.push(
-      longitudeToMercatorX(longitude) - this.originMercatorXMeters,
-      latitudeToMercatorY(latitude) - this.originMercatorYMeters,
-      heightMeters * mercatorScaleFactor(latitude),
-    )
+    const { topPositions, basePositions, flatPositionsXY, heightScales, origin, east, north, up } = this
+    const tileCount = 2 ** this.tile.z
+    let point = 0
+    for (const ring of rings) {
+      for (const { x, y } of ring) {
+        // `tileToGeographic` and `geodeticToEcef`, unrolled for the two heights.
+        const longitude = ((this.tile.x + x / TILE_EXTENT) / tileCount) * 2 * Math.PI - Math.PI
+        const latitude = Math.atan(Math.sinh(Math.PI * (1 - (2 * (this.tile.y + y / TILE_EXTENT)) / tileCount)))
+        const sinLatitude = Math.sin(latitude)
+        const cosLatitude = Math.cos(latitude)
+        const sinLongitude = Math.sin(longitude)
+        const cosLongitude = Math.cos(longitude)
+        const radius = WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
+        const polarRadius = radius * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED)
+        for (let level = 0; level < 2; level++) {
+          const target = level === 0 ? topPositions : basePositions
+          const height = level === 0 ? heightMeters : baseMeters
+          const dx = (radius + height) * cosLatitude * cosLongitude - origin[0]
+          const dy = (radius + height) * cosLatitude * sinLongitude - origin[1]
+          const dz = (polarRadius + height) * sinLatitude - origin[2]
+          target[point * 3] = dot(east, dx, dy, dz)
+          target[point * 3 + 1] = dot(north, dx, dy, dz)
+          target[point * 3 + 2] = dot(up, dx, dy, dz)
+        }
+        flatPositionsXY[point * 2] = longitudeToMercatorX(longitude) - this.originMercatorXMeters
+        flatPositionsXY[point * 2 + 1] = latitudeToMercatorY(latitude) - this.originMercatorYMeters
+        heightScales[point] = mercatorScaleFactor(latitude)
+        point++
+      }
+    }
+  }
+
+  /** Adds a vertex at a point prepared by `preparePoints`, at the roof's height (`top`) or the base's. */
+  protected addVertex(point: number, top: boolean, heightMeters: number, normalEast: number, normalNorth: number, normalUp: number, red: number, green: number, blue: number, alpha: number, heightDeltaMeters: number): void {
+    const positions = top ? this.topPositions : this.basePositions
+    this.positions.push(positions[point * 3]!, positions[point * 3 + 1]!, positions[point * 3 + 2]!)
+    this.flatPositions.push(this.flatPositionsXY[point * 2]!, this.flatPositionsXY[point * 2 + 1]!, heightMeters * this.heightScales[point]!)
     this.normals.push(normalEast, normalNorth, normalUp)
-    this.colors.push(Math.round(color[0] * shade), Math.round(color[1] * shade), Math.round(color[2] * shade), color[3])
+    this.colors.push(red, green, blue, alpha)
     this.heightDeltas.push(heightDeltaMeters)
   }
 }
