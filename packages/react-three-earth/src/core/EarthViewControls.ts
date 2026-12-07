@@ -28,7 +28,8 @@ export interface EarthViewControlsOptions<Globe extends CameraController = Globe
  * `<EarthControls>` uses; vanilla apps call `update` once per frame, before `earth.update`.
  *
  * The controllers are `GlobeController` and `FlatMapController` unless the options give others (any `CameraController`).
- * `dispose` disposes both.
+ * `dispose` disposes both, the app's own included, so give each controller to one `EarthViewControls`. Their `onStart`
+ * belongs to `EarthViewControls`, which sets it.
  */
 export class EarthViewControls<Globe extends CameraController = GlobeController, FlatMap extends CameraController = FlatMapController> {
   /** Moves the camera on the globe. */
@@ -202,6 +203,9 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     globe.doubleClickZoom = doubleClickZoom
     flatMap.doubleClickZoom = doubleClickZoom
     this.touchGestures.tiltEnabled = onGlobe || (flatMap.maximumTiltRadians ?? 0) > 0
+    // A controller without two-finger gestures gets every touch as it is, its own pinch included.
+    const shown = view.mode === '3d' ? globe : flatMap
+    this.touchGestures.enabled = shown.applyTwoFingerGesture !== undefined
     // The camera's tilt limit, when tighter, stops a key press or a two-finger tilt there too.
     const { minimumTiltDegrees = 0, maximumTiltDegrees = 90 } = earth.camera.getLimits()
     const ownTiltRadians = (onFlatMap ? flatMap.maximumTiltRadians : globe.maximumTiltRadians) ?? Math.PI / 2

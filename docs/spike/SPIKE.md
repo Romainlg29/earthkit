@@ -31,8 +31,9 @@ How it works (`src/view/`, `src/tiles/FlatMapPlugin.ts`, `src/tiles/EarthTilesRe
   standard tile materials emit their imagery colour, so night and slopes don't darken the map;
   `<Atmosphere>` scales it to undo its exposure. Lights of your own are not faded for you: scale them by
   `1 - earth.view.morph`.
-- **Controls.** `EarthViewControls` (vanilla, used by `<EarthControls>`) gives input to `GlobeControls` on the
-  globe and to `FlatMapControls` (3DTilesRenderer's `EnvironmentControls` on the map plane) on the map: pan,
+- **Controls.** `EarthViewControls` (vanilla, used by `<EarthControls>`) drives a `CameraController` on each view:
+  `GlobeController` (over 3DTilesRenderer's `GlobeControls`, for now) on the globe and `FlatMapController` (over
+  `FlatMapControls`, its `EnvironmentControls` on the map plane) on the map, or an app's own controllers: pan,
   zoom to cursor and rotate, top-down by default (`maximumFlatMapTiltDegrees` allows tilt). Input is ignored
   while morphing. The camera is kept above the highest loaded terrain under it.
 - **No seam at ±180°.** Each mesh and tile is placed on the copy of the world nearest the anchor.

@@ -359,11 +359,18 @@ class RiseController implements CameraController {
   protected camera: Camera | null = null
   protected rising = false
   setCamera(camera: Camera) { this.camera = camera }
+  protected element: HTMLElement | null = null
   attach(element: HTMLElement) {
+    this.element = element
     element.addEventListener('pointerdown', this.press)
     window.addEventListener('pointerup', this.release)
   }
-  detach() { this.rising = false }
+  detach() {
+    this.element?.removeEventListener('pointerdown', this.press)
+    window.removeEventListener('pointerup', this.release)
+    this.element = null
+    this.rising = false
+  }
   update(deltaSeconds = 0) {
     if (this.enabled && this.rising && this.camera !== null) this.camera.translateZ(1000 * deltaSeconds)
   }
@@ -381,7 +388,12 @@ export const controls = new EarthViewControls(earth, { globe: new RiseController
 ```
 
 `controls.globe` keeps your controller's type. `dispose` disposes both controllers. The default ones also take
-`maximumTiltRadians`, `minimumHeightMeters`, `damping` and `doubleClickZoom`.
+`maximumTiltRadians`, `minimumHeightMeters`, `damping` and `doubleClickZoom`. In React, pass it once:
+`<EarthControls globe={controller} />` (read on mount; remount with a new `key` to change it).
+
+`detach` must remove every listener `attach` added: the controls attach again when the camera or element changes.
+Leave out `applyTwoFingerGesture` and the controller gets every touch, its own pinch included. Leave out `panning` and
+a drag never ends `earth.camera.follow`. The keyboard still moves the camera: `controls.keyboard.enabled = false`.
 
 ## Common Mistakes
 

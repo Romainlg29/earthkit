@@ -200,6 +200,8 @@ describe('EarthViewControls with an app\'s own controller', () => {
     expect(calls.updates).toBe(1)
     // No tilt of its own: the keyboard tilts up to the horizon
     expect(controls.keyboard.maximumTiltDegrees).toBe(90)
+    // No two-finger gestures of its own: every touch reaches it as it is
+    expect(controls.touchGestures.enabled).toBe(false)
     const flight = earth.camera.flyTo({ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 10 })
     controller.onStart?.()
     await expect(flight).resolves.toBe(false)

@@ -22,6 +22,8 @@ export class FlatMapController implements CameraController {
   onStart: (() => void) | null = null
   /** The controls underneath (3DTilesRenderer's, going away): not part of the public API. */
   protected readonly controls = new FlatMapControls()
+  /** Set when this frame's two-finger gesture already took the view, so `update` does not take it again. */
+  protected viewFollowed = false
 
   constructor(protected readonly earth: Earth) {
     this.controls.addEventListener('start', () => this.onStart?.())
@@ -90,7 +92,8 @@ export class FlatMapController implements CameraController {
   }
 
   update(deltaSeconds?: number): void {
-    this.followView()
+    if (!this.viewFollowed) this.followView()
+    this.viewFollowed = false
     this.controls.update(deltaSeconds)
   }
 
@@ -112,6 +115,7 @@ export class FlatMapController implements CameraController {
     const camera = controls.camera
     if (camera === null) return
     this.followView()
+    this.viewFollowed = true
     stopInertia(controls)
     const view = this.earth.view
     gesturePlane.setFromNormalAndCoplanarPoint(view.anchorUp, view.anchorPosition)

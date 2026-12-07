@@ -11,7 +11,11 @@ import type { TwoFingerFrame } from './TouchGestures.js'
  * Touch with two fingers, the keyboard, box zoom, cooperative gestures and the map's accessibility stay with
  * `EarthViewControls`, which also ends camera animations and follows on user input. A controller implements the
  * required members and leaves out the optional ones it has no use for: a controller without `applyTwoFingerGesture`
- * gets no two-finger gestures.
+ * gets every touch as it is (no second finger is hidden from it), and one without `panning` never ends a camera follow
+ * by dragging. Turn the keyboard off (`controls.keyboard.enabled = false`) when it should not move the camera.
+ *
+ * With `applyTwoFingerGesture`, the touch gestures hide the second finger from the controller: when it lands, the
+ * controller receives a `pointerup` for the first finger, and when one finger is left, a `pointerdown` where it is.
  */
 export interface CameraController {
   /**

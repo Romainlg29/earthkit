@@ -201,7 +201,7 @@ export class FlatMapControls extends EnvironmentControls {
   maximumTiltRadians = 0
   /**
    * Highest terrain under the camera, in map metres above the plane: the camera stays `minDistance` above
-   * it. `EarthViewControls` sets it from the loaded tiles. Default: 0.
+   * it. `FlatMapController` sets it from the loaded tiles. Default: 0.
    */
   terrainHeightMeters = 0
   protected view: ViewMorph | null = null
