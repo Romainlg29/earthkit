@@ -60,7 +60,10 @@ export function sampleTerrainHeight(
   for (const candidate of visibleTiles as Iterable<TerrainTile>) {
     const region = candidate.boundingVolume?.region
     if (region === undefined || candidate.engineData?.scene == null) continue
-    const [west = 0, south = 0, east = 0, north = 0] = region
+    const west = region[0] ?? 0
+    const south = region[1] ?? 0
+    const east = region[2] ?? 0
+    const north = region[3] ?? 0
     if (longitudeRadians < west || longitudeRadians > east || latitudeRadians < south || latitudeRadians > north) continue
     // The smallest tile is the deepest (tiles fading out keep their parent visible for a moment).
     const area = (east - west) * (north - south)
@@ -102,7 +105,9 @@ function sampleMesh(mesh: Mesh, west: number, east: number, longitude: number, l
   // On a tile's edge, float32 vertices can leave the point a hair outside every triangle: take the nearest one then.
   let nearestFirst = -1
   let nearestWeight = -NEAREST_TRIANGLE_TOLERANCE
-  const nearestWeights = [0, 0, 0]
+  let nearestWeight0 = 0
+  let nearestWeight1 = 0
+  let nearestWeight2 = 0
   for (const first of grid.cells[row * GRID_SIZE + column]!) {
     const i0 = index.getX(first)
     const i1 = index.getX(first + 1)
@@ -124,17 +129,16 @@ function sampleMesh(mesh: Mesh, west: number, east: number, longitude: number, l
       if (smallestWeight > nearestWeight) {
         nearestWeight = smallestWeight
         nearestFirst = first
-        nearestWeights[0] = w0
-        nearestWeights[1] = w1
-        nearestWeights[2] = w2
+        nearestWeight0 = w0
+        nearestWeight1 = w1
+        nearestWeight2 = w2
       }
       continue
     }
     return interpolateHeight(mesh, grid, exaggeration, i0, i1, i2, w0, w1, w2)
   }
   if (nearestFirst === -1) return null
-  const [w0, w1, w2] = nearestWeights as [number, number, number]
-  return interpolateHeight(mesh, grid, exaggeration, index.getX(nearestFirst), index.getX(nearestFirst + 1), index.getX(nearestFirst + 2), w0, w1, w2)
+  return interpolateHeight(mesh, grid, exaggeration, index.getX(nearestFirst), index.getX(nearestFirst + 1), index.getX(nearestFirst + 2), nearestWeight0, nearestWeight1, nearestWeight2)
 }
 
 function interpolateHeight(
