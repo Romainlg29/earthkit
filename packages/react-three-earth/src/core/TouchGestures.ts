@@ -39,6 +39,11 @@ export class TouchGestures {
   onStart: (() => void) | null = null
   /** Whether a two-finger drag up or down may tilt the view. */
   tiltEnabled = true
+  /**
+   * Whether two fingers start a gesture. Off, every touch reaches the controls as it is (a gesture already going
+   * runs to its end). Default: true.
+   */
+  enabled = true
 
   protected element: HTMLElement | null = null
   protected readonly fingers = new Map<number, Finger>()
@@ -111,6 +116,7 @@ export class TouchGestures {
 
   protected pointerDown(event: PointerEvent): void {
     if (this.synthetic.has(event) || event.pointerType !== 'touch' || this.element === null) return
+    if (!this.enabled && this.gesturePointerIds === null) return
     if (!(event.target instanceof Node) || !this.element.contains(event.target)) return
     this.fingers.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY })
     if (this.gesturePointerIds !== null) {

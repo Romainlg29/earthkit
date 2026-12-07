@@ -1,7 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber/extension'
 import { useLayoutEffect, useState } from 'react'
 
-import { EarthViewControls } from '../core/EarthControls.js'
+import type { CameraController } from '../core/CameraController.js'
+import { EarthViewControls } from '../core/EarthViewControls.js'
 import { DEFAULT_COOPERATIVE_GESTURES_LOCALE, type CooperativeGesturesOptions } from '../core/CooperativeGestures.js'
 import { DEFAULT_KEYBOARD_OPTIONS, type KeyboardControlsOptions } from '../core/KeyboardControls.js'
 import { useEarth, usePointerElement } from './context.js'
@@ -28,6 +29,13 @@ export interface EarthControlsProps {
   cooperativeGestures?: boolean | CooperativeGesturesOptions
   /** What screen readers call the map (its `aria-label`, with `role="region"`). Default: "Map". */
   label?: string
+  /**
+   * Moves the camera on the globe instead of the default `GlobeController`. Read once, on mount: remount (a new `key`)
+   * to change it. Disposed with the controls.
+   */
+  globe?: CameraController
+  /** Moves the camera on the flat map instead of the default `FlatMapController`. Read once, on mount, like `globe`. */
+  flatMap?: CameraController
 }
 
 /**
@@ -35,11 +43,11 @@ export interface EarthControlsProps {
  * (`<Earth view="2d">`). Input is ignored while the view morphs. The map's element joins the tab order as a
  * labelled region, so keyboard and screen reader users reach it.
  */
-export function EarthControls({ enableDamping = true, maximumFlatMapTiltDegrees = 0, keyboard = true, doubleClickZoom = true, boxZoom = true, cooperativeGestures = false, label = 'Map' }: EarthControlsProps) {
+export function EarthControls({ enableDamping = true, maximumFlatMapTiltDegrees = 0, keyboard = true, doubleClickZoom = true, boxZoom = true, cooperativeGestures = false, label = 'Map', globe, flatMap }: EarthControlsProps) {
   const earth = useEarth()
   const camera = useThree(state => state.camera)
   const domElement = usePointerElement()
-  const [controls] = useState(() => new EarthViewControls(earth))
+  const [controls] = useState(() => new EarthViewControls<CameraController, CameraController>(earth, { globe, flatMap }))
 
   useLayoutEffect(() => {
     controls.setCamera(camera)
@@ -57,7 +65,7 @@ export function EarthControls({ enableDamping = true, maximumFlatMapTiltDegrees 
   }, [controls, enableDamping])
 
   useLayoutEffect(() => {
-    controls.flatMap.maximumTiltRadians = (maximumFlatMapTiltDegrees * Math.PI) / 180
+    if ('maximumTiltRadians' in controls.flatMap) controls.flatMap.maximumTiltRadians = (maximumFlatMapTiltDegrees * Math.PI) / 180
   }, [controls, maximumFlatMapTiltDegrees])
 
   // Each option on its own, so a new options object with the same values changes nothing
