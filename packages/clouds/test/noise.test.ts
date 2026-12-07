@@ -38,3 +38,15 @@ describe('ultra quality', () => {
     expect(new Clouds().quality).not.toBe('ultra')
   })
 })
+
+describe('cloud noise generation', () => {
+  it('fills the textures on the main thread, row by row, as the worker fills them', async () => {
+    const { generateCloudNoise, fillCloudNoise, CLOUD_SHAPE_NOISE_SIZE, CLOUD_DETAIL_NOISE_SIZE } = await import('../src/noise.js')
+    const textures = await generateCloudNoise(6, null)
+    const shape = new Uint8Array(CLOUD_SHAPE_NOISE_SIZE ** 3)
+    const detail = new Uint8Array(CLOUD_DETAIL_NOISE_SIZE ** 3)
+    fillCloudNoise(shape, detail)
+    expect(textures.shape.image.data).toEqual(shape)
+    expect(textures.detail.image.data).toEqual(detail)
+  })
+})
