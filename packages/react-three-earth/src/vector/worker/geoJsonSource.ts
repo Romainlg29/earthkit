@@ -521,11 +521,13 @@ function compileClusterProperties(clusterProperties: Record<string, [unknown, un
 class GeoJsonTile implements VectorTileLike {
   readonly layers: Record<string, VectorTileLayerLike>
   constructor(entries: TileEntry[]) {
+    // Each feature object is built on first use: processing asks for it once per style layer.
+    const features: (VectorTileFeatureLike | undefined)[] = new Array(entries.length)
     this.layers = {
       [GEOJSON_LAYER]: {
         extent: TILE_EXTENT,
         length: entries.length,
-        feature: index => toTileFeature(entries[index]!.feature, entries[index]!.id),
+        feature: index => (features[index] ??= toTileFeature(entries[index]!.feature, entries[index]!.id)),
       },
     }
   }
