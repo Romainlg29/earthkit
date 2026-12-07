@@ -163,6 +163,29 @@ function pointer(x: number, y: number, pointerType = 'touch'): DrawPointerEvent 
   return { screen: { xPixels: x, yPixels: y }, geographic: { longitudeDegrees: x / 100, latitudeDegrees: y / 100, heightMeters: 0 }, pointerType, originalEvent: {} as MouseEvent }
 }
 
+describe('select mode double-click zoom hold', () => {
+  it('holds the double-click zoom while something is selected and releases it when the selection is deleted', () => {
+    const { context } = createContext([square()])
+    const mode = new SelectMode()
+    mode.enter(context)
+    mode.setSelection(['square'])
+    expect(context.holdDoubleClickZoom).toHaveBeenCalledTimes(1)
+    expect(context.releaseDoubleClickZoom).not.toHaveBeenCalled()
+    expect(mode.deleteSelection()).toBe(true)
+    expect(context.releaseDoubleClickZoom).toHaveBeenCalledTimes(1)
+  })
+
+  it('releases it when the selected features are removed elsewhere', () => {
+    const { context, store } = createContext([square()])
+    const mode = new SelectMode()
+    mode.enter(context)
+    mode.setSelection(['square'])
+    store.remove(['square'])
+    expect(mode.selectedFeatureIds()).toEqual([])
+    expect(context.releaseDoubleClickZoom).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('select mode', () => {
   it('selects with a tap, prefers a line over the polygon under it, and clears on the empty map', () => {
     const { context } = createContext([square(), { ...line(), geometry: { type: 'LineString', coordinates: [[0.2, 0.5], [0.8, 0.5]] } }])
