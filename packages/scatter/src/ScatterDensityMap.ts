@@ -170,12 +170,16 @@ export class ScatterDensityMap {
       const image = await (this.image ??= this.load(this.options.url, () => (this.image = null)))
       const bounds = this.options.bounds ?? { west: -180, south: -90, east: 180, north: 90 }
       const toRadians = Math.PI / 180
+      const westRadians = bounds.west * toRadians
+      const widthRadians = (bounds.east - bounds.west) * toRadians
+      const northRadians = bounds.north * toRadians
+      const heightRadians = (bounds.north - bounds.south) * toRadians
       for (let row = 0; row < size; row++) {
         const latitude = south + ((row + 0.5) / size) * (north - south)
-        const v = (bounds.north * toRadians - latitude) / ((bounds.north - bounds.south) * toRadians)
+        const v = (northRadians - latitude) / heightRadians
         for (let column = 0; column < size; column++) {
           const longitude = west + ((column + 0.5) / size) * (east - west)
-          const u = (longitude - bounds.west * toRadians) / ((bounds.east - bounds.west) * toRadians)
+          const u = (longitude - westRadians) / widthRadians
           grid[row * size + column] = image === null || u < 0 || u >= 1 || v < 0 || v >= 1 ? outside : this.weightAt(image, u, v)
         }
       }

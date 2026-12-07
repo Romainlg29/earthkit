@@ -572,7 +572,8 @@ export class Scatter implements EarthPlugin {
         this.visit(mesh, mesh, null, true, exaggeration, frame, waiting)
       }
       // Meshes gone from the surface (unloaded, removed, hidden) are dropped at once: their owner may dispose them.
-      for (const state of [...this.tiles.values()]) if (state.surface && !this.walked.has(state.tile)) this.disposeTile(state.tile)
+      // Deleting the entry at hand while iterating a Map is safe: `disposeTile` removes only that one.
+      for (const state of this.tiles.values()) if (state.surface && !this.walked.has(state.tile)) this.disposeTile(state.tile)
     }
 
     let hidden: TileScatter[] = []
@@ -871,12 +872,12 @@ export class Scatter implements EarthPlugin {
     if (state === undefined) return
     this.tiles.delete(tile)
     if (state.requestId !== null) this.requests.delete(state.requestId)
+    // The tile's own: its instance attribute and the app's numbers, not the object's attributes.
+    const shared = new Set(this.geometries.flatMap(geometry => Object.values(geometry.attributes)))
     for (const { mesh } of state.meshes ?? []) {
       this.group.remove(mesh)
       // The wrapper geometry is not disposed: that would free the object's attributes, which the other tiles (and the app)
       // share. Only the tile's own buffers are freed; the wrapper is garbage collected.
-      // The tile's own: its instance attribute and the app's numbers, not the object's attributes.
-      const shared = new Set(this.geometries.flatMap(geometry => Object.values(geometry.attributes)))
       for (const value of Object.values(mesh.geometry.attributes)) if (!shared.has(value)) (value as { dispose?: () => void }).dispose?.()
       mesh.dispose()
     }
