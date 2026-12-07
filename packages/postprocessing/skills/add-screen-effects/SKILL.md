@@ -66,7 +66,7 @@ export function addEffects(earth: Earth) {
   earth.addPlugin(new Vignette())
   bloom.setSettings({ threshold: 1.5 }) // a uniform: nothing rebuilds
   bloom.enabled = false // its pass is removed: no cost until turned on again
-  bloom.setSettings({ strength: 0 }) // the same: a zero strength drops the pass too (`Bloom` and `Vignette`)
+  bloom.setSettings({ strength: 0 }) // the same: a zero strength drops the pass too (`Bloom` and `Vignette`; `ColorGrading` at 1, 1, 1)
   return () => earth.removePlugin(bloom)
 }
 ```
@@ -142,8 +142,8 @@ same pixels glow at noon and at dusk. It renders its stage to a half-float targe
 ## Common Mistakes
 
 - **Two effects with one name.** Names are unique on an earth: give a second `Vignette` its own `name`.
-- **Changing a setting by re-adding the effect.** Settings are uniforms: call `setSettings` or set `.value`. Re-adding
-  rebuilds the whole pipeline.
+- **Changing a setting by re-adding the effect.** Settings are uniforms: call `setSettings` (writing `.value` directly skips adding
+  or dropping the pass at the settings that change nothing). Re-adding rebuilds the whole pipeline.
 - **Disabling by removing and re-creating.** Set `enabled = false`: the pass goes, the effect stays installed.
 - **Reading three's `cameraWorldMatrix` in `build`.** In a full-screen pass it is the pass's camera, not the scene's: use
   `createScreenCameraNodes(inputs.camera)`.
@@ -152,7 +152,8 @@ same pixels glow at noon and at dusk. It renders its stage to a half-float targe
 
 ## Completion
 
-- The effect is listed `active` in `earth.inspect().renderPasses`, and `earth.inspect().plugins` shows its
+- The effect is listed `active` in `earth.inspect().renderPasses` (unless its settings change nothing: `Bloom` or `Vignette`
+  at a strength of 0, `ColorGrading` at 1, 1, 1), and `earth.inspect().plugins` shows its
   `{ stage, order, enabled, active }`.
 - It shows with and without `<Atmosphere>`, on WebGPU and with `forceWebGL`.
 - Changing a setting does not rebuild the pipeline; toggling `enabled` rebuilds it once.
