@@ -233,6 +233,15 @@ export { EarthCamera, type MapView, type MapViewChange } from './core/EarthCamer
 export { type CameraLimits } from './core/cameraLimits.js'
 export { geographicBoundsOf, type BoundsInput } from './core/geographicBounds.js'
 export {
+  EARTH_MEAN_RADIUS_METERS,
+  earthCenteredToGeodetic,
+  geodeticToEarthCentered,
+  greatCircleDistanceMeters,
+  meridianRadiusOfCurvatureMeters,
+  primeVerticalRadiusOfCurvatureMeters,
+  type GeodeticRadians,
+} from './core/geodesy.js'
+export {
   DEFAULT_ORBIT_DEGREES_PER_SECOND,
   type CameraTarget,
   type FollowOptions,

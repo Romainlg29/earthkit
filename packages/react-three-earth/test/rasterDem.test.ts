@@ -6,7 +6,8 @@ import type { DemImageDecoder } from '../src/tiles/dem/demTasks.js'
 import { RasterDemTerrainPlugin } from '../src/tiles/RasterDemTerrainPlugin.js'
 import { DemMeshBuilder } from '../src/tiles/dem/DemMeshBuilder.js'
 import { demUnpackFactors } from '../src/vector/raster/rasterTiles.js'
-import { ecefToGeodetic, WEB_MERCATOR_MAX_LATITUDE_RADIANS, type GeodeticRadians } from '../src/view/webMercator.js'
+import { earthCenteredToGeodetic, type GeodeticRadians } from '../src/core/geodesy.js'
+import { WEB_MERCATOR_MAX_LATITUDE_RADIANS } from '../src/view/webMercator.js'
 
 const DEGREES = Math.PI / 180
 
@@ -15,7 +16,7 @@ function vertices(surface: TerrainSurface): GeodeticRadians[] {
   const result: GeodeticRadians[] = []
   for (let index = 0; index < surface.positions.length / 3; index++) {
     result.push(
-      ecefToGeodetic(
+      earthCenteredToGeodetic(
         surface.positions[index * 3]! + surface.center[0],
         surface.positions[index * 3 + 1]! + surface.center[1],
         surface.positions[index * 3 + 2]! + surface.center[2],

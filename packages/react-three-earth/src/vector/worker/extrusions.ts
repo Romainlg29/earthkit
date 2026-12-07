@@ -1,5 +1,6 @@
 import earcut from 'earcut'
 
+import { geodeticToEarthCentered, WGS84_FIRST_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_METERS } from '../../core/geodesy.js'
 import { latitudeToMercatorY, longitudeToMercatorX, mercatorScaleFactor } from '../../view/webMercator.js'
 import { mercatorRowToLatitude } from '../../view/webMercatorShared.js'
 import { Growable } from './Growable.js'
@@ -26,10 +27,9 @@ export interface ExtrusionStyle {
   verticalGradient: boolean
 }
 
-const WGS84_SEMI_MAJOR_AXIS_METERS = 6_378_137
-const WGS84_FIRST_ECCENTRICITY_SQUARED = 6.69437999014e-3
 /** Normal components are stored as signed bytes. */
 const NORMAL_SCALE = 127
+const scratchEarthCentered = new Float64Array(3)
 
 /** Draw ranges of one style layer in the mesh. */
 interface LayerRange {
@@ -84,7 +84,8 @@ export class ExtrusionBuilder {
     const { longitude, latitude } = tileToGeographic(tile, TILE_EXTENT / 2, TILE_EXTENT / 2)
     this.originLongitudeRadians = longitude
     this.originLatitudeRadians = latitude
-    this.origin = geodeticToEcef(longitude, latitude, 0)
+    geodeticToEarthCentered(longitude, latitude, 0, scratchEarthCentered)
+    this.origin = [scratchEarthCentered[0]!, scratchEarthCentered[1]!, scratchEarthCentered[2]!]
     const sinLongitude = Math.sin(longitude)
     const cosLongitude = Math.cos(longitude)
     const sinLatitude = Math.sin(latitude)
@@ -269,7 +270,7 @@ export class ExtrusionBuilder {
     let point = 0
     for (const ring of rings) {
       for (const { x, y } of ring) {
-        // `tileToGeographic` and `geodeticToEcef`, unrolled for the two heights.
+        // `tileToGeographic` and `geodeticToEarthCentered`, unrolled for the two heights.
         const longitude = ((this.tile.x + x / TILE_EXTENT) / tileCount) * 2 * Math.PI - Math.PI
         const latitude = Math.atan(Math.sinh(Math.PI * (1 - (2 * (this.tile.y + y / TILE_EXTENT)) / tileCount)))
         const sinLatitude = Math.sin(latitude)
@@ -379,18 +380,6 @@ function tileToGeographic(tile: { x: number; y: number; z: number }, unitsX: num
   const longitude = ((tile.x + unitsX / TILE_EXTENT) / count) * 2 * Math.PI - Math.PI
   const latitude = mercatorRowToLatitude((tile.y + unitsY / TILE_EXTENT) / count)
   return { longitude, latitude }
-}
-
-/** WGS84 geodetic to ECEF, in metres. */
-function geodeticToEcef(longitude: number, latitude: number, heightMeters: number): [number, number, number] {
-  const sinLatitude = Math.sin(latitude)
-  const cosLatitude = Math.cos(latitude)
-  const radius = WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
-  return [
-    (radius + heightMeters) * cosLatitude * Math.cos(longitude),
-    (radius + heightMeters) * cosLatitude * Math.sin(longitude),
-    (radius * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED) + heightMeters) * sinLatitude,
-  ]
 }
 
 /** Bytes held by the mesh's arrays. */

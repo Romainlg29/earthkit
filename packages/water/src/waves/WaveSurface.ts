@@ -1,6 +1,7 @@
 import { DataArrayTexture, type DataTexture, HalfFloatType, LinearFilter, Matrix4, RepeatWrapping, RGBAFormat, Vector2, Vector3, Vector4, type Camera, type Object3D } from 'three'
 import { cameraWorldMatrix, dFdx, dFdy, float, Fn, fwidth, If, int, max, min, mix, positionView, smoothstep, sqrt, struct, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import type { Node, TextureNode, UniformNode, WebGPURenderer } from 'three/webgpu'
+import { earthCenteredToGeodetic, geodeticToEarthCentered, meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters, type GeodeticRadians } from '@earthkit/globe'
 
 import { cascadeDepthWeightNode } from './depth.js'
 import { choppinessForWind, inverseStandardNormal, WAVE_BREAKING_SHARE, WAVE_CHOPPINESS, WAVE_FOAM_WIND_DRIFT_SHARE } from './foam.js'
@@ -453,11 +454,7 @@ export class WaveSurface {
     const { latitude, height } = geodeticLatitudeAndHeight(anchor)
     const origin = scratchOrigin.copy(anchor).addScaledVector(this.anchorUp, this.seaLevelMeters - height)
     this.planeFrame.makeBasis(this.anchorEast, this.anchorNorth, this.anchorUp).setPosition(origin)
-    const sine = Math.sin(latitude)
-    const denominator = 1 - ECCENTRICITY_SQUARED * sine * sine
-    const meridian = (EQUATORIAL_RADIUS_METERS * (1 - ECCENTRICITY_SQUARED)) / denominator ** 1.5
-    const primeVertical = EQUATORIAL_RADIUS_METERS / Math.sqrt(denominator)
-    this.curvatureRadiusMeters = Math.sqrt(meridian * primeVertical)
+    this.curvatureRadiusMeters = Math.sqrt(meridianRadiusOfCurvatureMeters(latitude) * primeVerticalRadiusOfCurvatureMeters(latitude))
     this.laidSeaLevelMeters = this.seaLevelMeters
     this.anchorVersion++
   }
@@ -987,31 +984,18 @@ function horizontalDistance(point: Vector3, anchor: Vector3, up: Vector3): numbe
   return Math.sqrt(Math.max(offset.lengthSq() - vertical * vertical, 0))
 }
 
-const ECCENTRICITY_SQUARED = 1 - (POLAR_RADIUS_METERS / EQUATORIAL_RADIUS_METERS) ** 2
+const scratchEarthCentered = new Float64Array(3)
+const scratchGeodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
 
 /** A geographic position (WGS84 degrees, metres above the ellipsoid) in ECEF metres, into `target`. */
 export function earthCenteredFromGeographic(longitudeDegrees: number, latitudeDegrees: number, heightMeters: number, target: Vector3): Vector3 {
-  const longitude = (longitudeDegrees * Math.PI) / 180
-  const latitude = (latitudeDegrees * Math.PI) / 180
-  const sine = Math.sin(latitude)
-  const cosine = Math.cos(latitude)
-  const primeVertical = EQUATORIAL_RADIUS_METERS / Math.sqrt(1 - ECCENTRICITY_SQUARED * sine * sine)
-  const horizontal = (primeVertical + heightMeters) * cosine
-  return target.set(horizontal * Math.cos(longitude), horizontal * Math.sin(longitude), (primeVertical * (1 - ECCENTRICITY_SQUARED) + heightMeters) * sine)
+  geodeticToEarthCentered((longitudeDegrees * Math.PI) / 180, (latitudeDegrees * Math.PI) / 180, heightMeters, scratchEarthCentered)
+  return target.set(scratchEarthCentered[0]!, scratchEarthCentered[1]!, scratchEarthCentered[2]!)
 }
 
 /** Geodetic latitude (radians) and height above the WGS84 ellipsoid (metres) of an ECEF point, to the millimetre (Bowring). */
 export function geodeticLatitudeAndHeight(point: Vector3): { latitude: number; height: number } {
-  const a = EQUATORIAL_RADIUS_METERS
-  const b = POLAR_RADIUS_METERS
-  const horizontal = Math.hypot(point.x, point.y)
-  const secondEccentricitySquared = (a * a - b * b) / (b * b)
-  const theta = Math.atan2(point.z * a, horizontal * b)
-  const latitude = Math.atan2(point.z + secondEccentricitySquared * b * Math.sin(theta) ** 3, horizontal - ECCENTRICITY_SQUARED * a * Math.cos(theta) ** 3)
-  const sine = Math.sin(latitude)
-  const primeVertical = a / Math.sqrt(1 - ECCENTRICITY_SQUARED * sine * sine)
-  // Near the poles the horizontal form loses precision: use the vertical one there.
-  const height = Math.abs(Math.cos(latitude)) > 1e-3 ? horizontal / Math.cos(latitude) - primeVertical : Math.abs(point.z) / Math.abs(sine) - primeVertical * (1 - ECCENTRICITY_SQUARED)
-  return { latitude, height }
+  const { latitude, heightMeters } = earthCenteredToGeodetic(point.x, point.y, point.z, scratchGeodetic)
+  return { latitude, height: heightMeters }
 }
 

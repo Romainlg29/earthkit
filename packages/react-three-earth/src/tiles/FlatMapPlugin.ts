@@ -6,15 +6,14 @@ import type { Node, NodeMaterial } from 'three/webgpu'
 import type { ViewMorph } from '../view/ViewMorph.js'
 import { getTerrainMaterialBase, setTerrainMaterialBase } from './terrainMaterialSlots.js'
 import { setBaseOutputNode } from './wrapFadeNodeMaterial.js'
+import { earthCenteredToGeodetic, type GeodeticRadians } from '../core/geodesy.js'
 import {
-  ecefToGeodetic,
   latitudeToMercatorY,
   longitudeToMercatorX,
   mercatorScaleFactor,
   unwrapLongitude,
   wrapMercatorXNear,
   WEB_MERCATOR_HALF_EXTENT_METERS,
-  type GeodeticRadians,
 } from '../view/webMercator.js'
 import { TERRAIN_ELEVATION_ATTRIBUTE, TERRAIN_SURFACE_ATTRIBUTE, writeTerrainSurface } from './terrainSurface.js'
 
@@ -419,7 +418,7 @@ export function computeFlatPositions(geometry: BufferGeometry, meshToEarth: Matr
     const x = position.getX(index)
     const y = position.getY(index)
     const z = position.getZ(index)
-    ecefToGeodetic(
+    earthCenteredToGeodetic(
       e[0]! * x + e[4]! * y + e[8]! * z + e[12]!,
       e[1]! * x + e[5]! * y + e[9]! * z + e[13]!,
       e[2]! * x + e[6]! * y + e[10]! * z + e[14]!,

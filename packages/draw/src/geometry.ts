@@ -1,11 +1,11 @@
 import earcut from 'earcut'
 import type { Position } from 'geojson'
-import type { GeographicBounds } from '@earthkit/globe'
+import { EARTH_MEAN_RADIUS_METERS, greatCircleDistanceMeters, type GeographicBounds } from '@earthkit/globe'
 
 import type { DrawFeature, DrawGeometry, LongitudeLatitude } from './types.js'
 
-/** Mean Earth radius, for distances along the ground. */
-export const EARTH_RADIUS_METERS = 6_371_008.8
+/** Mean Earth radius, for distances along the ground, in metres: the globe's `EARTH_MEAN_RADIUS_METERS`. */
+export const EARTH_RADIUS_METERS = EARTH_MEAN_RADIUS_METERS
 const MAXIMUM_MERCATOR_LATITUDE_DEGREES = 85.051129
 const DEGREES = Math.PI / 180
 
@@ -49,14 +49,9 @@ export function unwrapPositions(positions: readonly (readonly number[])[]): Long
   return result
 }
 
-/** Great-circle distance between two positions, in metres. */
+/** Great-circle distance between two positions, in metres (the globe's `greatCircleDistanceMeters`). */
 export function distanceMeters(from: readonly number[], to: readonly number[]): number {
-  const latitude1 = from[1]! * DEGREES
-  const latitude2 = to[1]! * DEGREES
-  const sinLatitude = Math.sin((latitude2 - latitude1) / 2)
-  const sinLongitude = Math.sin(((to[0]! - from[0]!) * DEGREES) / 2)
-  const a = sinLatitude * sinLatitude + Math.cos(latitude1) * Math.cos(latitude2) * sinLongitude * sinLongitude
-  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(a)))
+  return greatCircleDistanceMeters(from[0]!, from[1]!, to[0]!, to[1]!)
 }
 
 /** The lines of a geometry: a line string's coordinates, or the rings (closed) of its polygons. Points have none. */

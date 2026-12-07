@@ -1,11 +1,8 @@
 // Terrain meshes from elevation rasters (raster-dem tiles): a grid in Web Mercator with skirts, and the polar caps
 // Web Mercator leaves out. Pure maths, run in the terrain worker (or on the main thread without one) and in Node tests.
-import { WEB_MERCATOR_MAX_LATITUDE_RADIANS } from '../../view/webMercator.js'
+import { geodeticToEarthCentered } from '../../core/geodesy.js'
+import { WEB_MERCATOR_MAX_LATITUDE_RADIANS, WEB_MERCATOR_RADIUS_METERS } from '../../view/webMercator.js'
 import { mercatorRowToLatitude } from '../../view/webMercatorShared.js'
-
-const WGS84_SEMI_MAJOR_AXIS_METERS = 6_378_137
-const WGS84_FLATTENING = 1 / 298.257223563
-const WGS84_FIRST_ECCENTRICITY_SQUARED = WGS84_FLATTENING * (2 - WGS84_FLATTENING)
 
 /** A terrain tile's geometry, ready for a `BufferGeometry`: positions relative to `center` (ECEF metres). */
 export interface TerrainSurface {
@@ -45,16 +42,6 @@ export interface SurfaceGrid {
   floorHeightMeters?: number | null
 }
 
-/** Geodetic radians and metres to ECEF metres on WGS84, written at `offset` in `target`. */
-export function geodeticToEcef(longitude: number, latitude: number, heightMeters: number, target: Float64Array | number[], offset = 0): void {
-  const sinLatitude = Math.sin(latitude)
-  const cosLatitude = Math.cos(latitude)
-  const primeVerticalRadius = WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
-  target[offset] = (primeVerticalRadius + heightMeters) * cosLatitude * Math.cos(longitude)
-  target[offset + 1] = (primeVerticalRadius + heightMeters) * cosLatitude * Math.sin(longitude)
-  target[offset + 2] = (primeVerticalRadius * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED) + heightMeters) * sinLatitude
-}
-
 /**
  * Builds a grid surface: one vertex per longitude and latitude, two triangles per cell (counter-clockwise seen from
  * above), skirts on the chosen edges and smooth normals from the neighbouring vertices.
@@ -78,7 +65,7 @@ export function buildSurface({ longitudes, latitudes, heights, skirtLengthMeters
       const trueHeight = heights[vertex]!
       const height = floorHeightMeters === null ? trueHeight : Math.max(trueHeight, floorHeightMeters)
       if (elevations !== undefined) elevations[vertex] = trueHeight
-      geodeticToEcef(longitudes[column]!, latitudes[row]!, height, ecef, vertex * 3)
+      geodeticToEarthCentered(longitudes[column]!, latitudes[row]!, height, ecef, vertex * 3)
       uvs[vertex * 2] = columns > 1 ? column / (columns - 1) : 0
       uvs[vertex * 2 + 1] = rows > 1 ? row / (rows - 1) : 0
       if (height < minimumHeightMeters) minimumHeightMeters = height
@@ -364,6 +351,6 @@ export function buildPolarCapSurface(raster: ElevationRaster, { north, rings, se
 export function demTileGeometricError(x: number, y: number, z: number, segments: number): number {
   const { south, north } = webMercatorTileBounds(x, y, z)
   const nearestEquator = south <= 0 && north >= 0 ? 0 : Math.min(Math.abs(south), Math.abs(north))
-  const widthMeters = ((2 * Math.PI * WGS84_SEMI_MAJOR_AXIS_METERS) / 2 ** z) * Math.cos(nearestEquator)
+  const widthMeters = ((2 * Math.PI * WEB_MERCATOR_RADIUS_METERS) / 2 ** z) * Math.cos(nearestEquator)
   return (widthMeters * 0.25) / (segments + 1)
 }

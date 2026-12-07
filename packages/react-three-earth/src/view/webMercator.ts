@@ -16,19 +16,6 @@ export const WEB_MERCATOR_MAX_LATITUDE_RADIANS = 2 * Math.atan(Math.exp(Math.PI)
 /** Half the width of the Web Mercator square: about 20,037 km. */
 export const WEB_MERCATOR_HALF_EXTENT_METERS = Math.PI * WEB_MERCATOR_RADIUS_METERS
 
-const WGS84_SEMI_MAJOR_AXIS_METERS = 6_378_137
-const WGS84_FLATTENING = 1 / 298.257223563
-const WGS84_SEMI_MINOR_AXIS_METERS = WGS84_SEMI_MAJOR_AXIS_METERS * (1 - WGS84_FLATTENING)
-const WGS84_FIRST_ECCENTRICITY_SQUARED = WGS84_FLATTENING * (2 - WGS84_FLATTENING)
-const WGS84_SECOND_ECCENTRICITY_SQUARED = WGS84_FIRST_ECCENTRICITY_SQUARED / (1 - WGS84_FIRST_ECCENTRICITY_SQUARED)
-
-/** A geodetic position: longitude and latitude in radians, height above the WGS84 ellipsoid in metres. */
-export interface GeodeticRadians {
-  longitude: number
-  latitude: number
-  heightMeters: number
-}
-
 export function clampLatitudeToWebMercator(latitudeRadians: number): number {
   return Math.min(Math.max(latitudeRadians, -WEB_MERCATOR_MAX_LATITUDE_RADIANS), WEB_MERCATOR_MAX_LATITUDE_RADIANS)
 }
@@ -57,43 +44,6 @@ export function mercatorXToLongitude(xMeters: number): number {
  */
 export function mercatorScaleFactor(latitudeRadians: number): number {
   return 1 / Math.cos(clampLatitudeToWebMercator(latitudeRadians))
-}
-
-/**
- * ECEF metres to geodetic coordinates on WGS84, with Bowring's closed form (one iteration): within 0.1 mm
- * up to 100 km of height, 1.5 mm at 400 km and 25 cm at 20,000 km, and several times faster than an
- * iterative solver, which matters when every vertex of every terrain tile is converted.
- */
-export function ecefToGeodetic(x: number, y: number, z: number, target: GeodeticRadians): GeodeticRadians {
-  const a = WGS84_SEMI_MAJOR_AXIS_METERS
-  const b = WGS84_SEMI_MINOR_AXIS_METERS
-  const p = Math.hypot(x, y)
-  const longitude = Math.atan2(y, x)
-  if (p < 1e-9) {
-    target.longitude = 0
-    target.latitude = z >= 0 ? Math.PI / 2 : -Math.PI / 2
-    target.heightMeters = Math.abs(z) - b
-    return target
-  }
-  const theta = Math.atan2(z * a, p * b)
-  const sinTheta = Math.sin(theta)
-  const cosTheta = Math.cos(theta)
-  const latitude = Math.atan2(
-    z + WGS84_SECOND_ECCENTRICITY_SQUARED * b * sinTheta * sinTheta * sinTheta,
-    p - WGS84_FIRST_ECCENTRICITY_SQUARED * a * cosTheta * cosTheta * cosTheta,
-  )
-  const sinLatitude = Math.sin(latitude)
-  const cosLatitude = Math.cos(latitude)
-  const primeVerticalRadius = a / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
-  // Away from the poles divide by cos; near them by sin, which stays well conditioned.
-  const height =
-    Math.abs(cosLatitude) > 1e-3
-      ? p / cosLatitude - primeVerticalRadius
-      : z / sinLatitude - primeVerticalRadius * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED)
-  target.longitude = longitude
-  target.latitude = latitude
-  target.heightMeters = height
-  return target
 }
 
 /** Brings a longitude within half a turn of a reference longitude, so a tile never straddles ±180° on the map. */

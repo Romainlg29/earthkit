@@ -1,3 +1,4 @@
+import { meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters } from '@earthkit/globe'
 import { numberInteractionArithmetic, pressureWeight, WAVE_INTERACTION_GRAVITY, WAVE_INTERACTION_WATER_DENSITY } from '@earthkit/water'
 
 /** A hull's size: what it presses on the water and how it floats. */
@@ -109,18 +110,13 @@ export function patchWeightAt(patch: HullPatch, forwardMeters: number, starboard
   return pressureWeight(forwardMeters - patch.forwardMeters, starboardMeters, patch.lengthMeters / 2, patch.widthMeters / 2, numberInteractionArithmetic)
 }
 
-const EQUATORIAL_RADIUS_METERS = 6378137
-const ECCENTRICITY_SQUARED = 0.00669437999014
-
 const radii = { meridianRadius: 0, parallelRadius: 0 }
 
 /** The WGS84 ellipsoid's radii of curvature along a meridian and along a parallel at a latitude, metres. Returns a shared object: read it before the next call. */
 function curvatureRadii(latitudeDegrees: number): { meridianRadius: number; parallelRadius: number } {
   const latitude = (latitudeDegrees * Math.PI) / 180
-  const sine = Math.sin(latitude)
-  const denominator = 1 - ECCENTRICITY_SQUARED * sine * sine
-  radii.meridianRadius = (EQUATORIAL_RADIUS_METERS * (1 - ECCENTRICITY_SQUARED)) / denominator ** 1.5
-  radii.parallelRadius = (EQUATORIAL_RADIUS_METERS / Math.sqrt(denominator)) * Math.cos(latitude)
+  radii.meridianRadius = meridianRadiusOfCurvatureMeters(latitude)
+  radii.parallelRadius = primeVerticalRadiusOfCurvatureMeters(latitude) * Math.cos(latitude)
   return radii
 }
 
