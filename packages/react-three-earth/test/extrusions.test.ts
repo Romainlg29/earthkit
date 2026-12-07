@@ -168,6 +168,49 @@ describe('ExtrusionBuilder', () => {
     // Roofs keep their colour.
     expect(mesh.colors[0]).toBe(200)
   })
+
+  it('hands out exactly sized arrays of the mesh types, 16-bit indices up to 65535 vertices and 32-bit past them', () => {
+    const builder = new ExtrusionBuilder({ x: 8192, y: 8192, z: 14 })
+    builder.beginLayer('buildings', 0, 1, 1)
+    builder.addBuilding([[square(1000, 1000, 200)]], { ...STYLE, color: [200, 100, 50, 128] })
+    builder.addBuilding([[square(2000, 2000, 100)]], STYLE)
+    const mesh = builder.build()!
+    expect(mesh.positions).toBeInstanceOf(Float32Array)
+    expect(mesh.flatPositions).toBeInstanceOf(Float32Array)
+    expect(mesh.normals).toBeInstanceOf(Int8Array)
+    expect(mesh.colors).toBeInstanceOf(Uint8Array)
+    expect(mesh.heightDeltas).toBeInstanceOf(Float32Array)
+    expect(mesh.indices).toBeInstanceOf(Uint16Array)
+    expect(mesh.buildingVertexStarts).toBeInstanceOf(Uint32Array)
+    expect(mesh.buildingBounds).toBeInstanceOf(Float32Array)
+    // Each array owns a buffer of its own length: the buffers are transferred to the main thread.
+    for (const array of [mesh.positions, mesh.flatPositions, mesh.normals, mesh.colors, mesh.heightDeltas, mesh.indices, mesh.buildingVertexStarts, mesh.buildingBounds]) expect(array.buffer.byteLength).toBe(array.byteLength)
+    expect(mesh.positions).toHaveLength(40 * 3)
+    expect(mesh.flatPositions).toHaveLength(40 * 3)
+    expect(mesh.normals).toHaveLength(40 * 3)
+    expect(mesh.colors).toHaveLength(40 * 4)
+    expect(mesh.heightDeltas).toHaveLength(40)
+    expect(mesh.indices).toHaveLength(60)
+    expect(Array.from(mesh.buildingVertexStarts)).toEqual([0, 20, 40])
+    expect(Array.from(mesh.buildingBounds)).toEqual([1000, 1000, 1200, 1200, 2000, 2000, 2100, 2100])
+    // The first roof vertex: facing up, the building's colour, moving 20 m up one zoom deeper.
+    expect(Array.from(mesh.normals.subarray(0, 3))).toEqual([0, 0, 127])
+    expect(Array.from(mesh.colors.subarray(0, 4))).toEqual([200, 100, 50, 128])
+    expect(mesh.heightDeltas[0]).toBe(20)
+    expect(Math.max(...mesh.indices)).toBe(39)
+
+    // A round building of 20,000 points: 20,000 roof vertices and 80,000 wall vertices.
+    const ring = Array.from({ length: 20_000 }, (_, index) => ({ x: 2048 + 1000 * Math.cos((-index / 20_000) * 2 * Math.PI), y: 2048 + 1000 * Math.sin((-index / 20_000) * 2 * Math.PI) }))
+    const large = new ExtrusionBuilder({ x: 8192, y: 8192, z: 14 })
+    large.beginLayer('buildings', 0, 1, 1)
+    large.addBuilding([[ring]], STYLE)
+    const largeMesh = large.build()!
+    expect(largeMesh.positions).toHaveLength(100_000 * 3)
+    expect(largeMesh.indices).toBeInstanceOf(Uint32Array)
+    expect(largeMesh.indices.buffer.byteLength).toBe(largeMesh.indices.byteLength)
+    expect(Array.from(largeMesh.indices).reduce((maximum, index) => Math.max(maximum, index), 0)).toBe(99_999)
+    expect(Array.from(largeMesh.buildingVertexStarts)).toEqual([0, 100_000])
+  })
 })
 
 describe('clipRingToSquare', () => {
