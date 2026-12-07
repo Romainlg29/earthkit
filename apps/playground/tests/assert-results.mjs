@@ -710,6 +710,13 @@ for (const [check, assertions] of Object.entries(expectations)) {
   outcomes.set(check, { passed, lines: await recorder.endCheck() })
 }
 
+// A check that threw pushed no result (or not all): fail it, whatever was selected, so it runs again next time.
+const crashed = Object.entries(selection.crashed ?? {})
+for (const [id, message] of crashed) {
+  console.error(`✗ ${id}: threw before it finished (${message})`)
+  failures++
+}
+
 if (skipped > 0) console.log(`\n${skipped} result(s) outside the ${selection.checks?.length ?? 0} check(s) that ran skipped: no line they ran has changed since they last passed.`)
 
 // Keep the coverage of the checks that passed, with the lines of this script their assertions ran. Mark those that
@@ -736,6 +743,7 @@ if (existsSync(PENDING)) {
     local.checks[id] = { ...record, files: { ...record.files, ...assertion.files } }
     if (assertion.alwaysRun !== undefined) local.checks[id].alwaysRun ??= assertion.alwaysRun
   }
+  for (const [id] of crashed) local.checks[id] = { failed: true }
   writeRecord(LOCAL, local)
 }
 if (process.argv.includes('--save-baseline')) {

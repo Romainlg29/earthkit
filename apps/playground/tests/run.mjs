@@ -18,8 +18,11 @@ const { chromium } = createRequire(import.meta.url)('playwright')
 const OUT = new URL('../test-results/', import.meta.url)
 
 /** Writes the results and the checks they cover: assert-results.mjs tells the checks a run skipped from missing ones. */
+/** Checks that threw (a timeout, a closed page): the run goes on without them, and assert-results.mjs fails them. */
+const crashed = {}
+
 function writeResults(results) {
-  writeFileSync(new URL('selection.json', OUT), JSON.stringify({ checks: [...selected.keys()], every: selected.size === CHECKS.length }, null, 2))
+  writeFileSync(new URL('selection.json', OUT), JSON.stringify({ checks: [...selected.keys()], every: selected.size === CHECKS.length, crashed }, null, 2))
   writeFileSync(new URL('results.json', OUT), JSON.stringify(results, null, 2))
 }
 
@@ -3972,7 +3975,16 @@ try {
     console.error(`▸ ${id}`)
     await recorder.beginCheck()
     const first = results.length
-    await run()
+    try {
+      await run()
+    } catch (error) {
+      // One check that throws must not lose the results of every other: note it, close its pages and go on.
+      console.error(`✗ ${id} threw: ${error?.stack ?? error}`)
+      crashed[id] = String(error?.message ?? error).split('\n')[0]
+      await recorder.endCheck()
+      for (const context of browser.contexts()) await context.close().catch(() => {})
+      continue
+    }
     pending.checks[id] = checkRecord(results.slice(first).map(result => result.check), await recorder.endCheck(), environment, pending.fingerprints)
   }
 } finally {
@@ -3982,3 +3994,4 @@ try {
 }
 writeResults(results)
 console.log(JSON.stringify(results, null, 2))
+if (Object.keys(crashed).length > 0) process.exitCode = 1
