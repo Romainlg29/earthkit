@@ -290,23 +290,30 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
   }
 
   /**
-   * Runs the units in order, one batch per animation frame. Each batch starts once the GPU has caught up
-   * with the app's frame and is timed until the GPU finishes it, which is what sizes the next one.
-   * Returns the number of frames used.
+   * Runs the units in order, one batch per animation frame. Each batch is submitted right after the app's own frame and
+   * timed until the GPU finishes it, which is what sizes the next one. Returns the number of frames used.
+   *
+   * One wait per frame: waiting for the GPU to finish the app's frame before the batch too costs a round trip to the
+   * GPU process per batch, so that a batch landed every second or third vsync (about 45 ms each on a desktop GPU, 10 s
+   * for the whole generation). What the app's frame leaves queued is measured instead (`latencyMilliseconds`) and
+   * subtracted from each batch's wait; whatever of it remains only makes the estimate costlier, and batches smaller.
    */
   protected async runPaced(renderer: Renderer, units: WorkUnit[], signal?: AbortSignal): Promise<number> {
     const waiter = createGpuIdleWaiter(renderer)
     const pacer = new GenerationPacer(this.budgetMillisecondsPerFrame)
     const weights = units.map(unit => unit.weight)
-    // The waiter's own latency (a promise or a poll) is not GPU work: the fastest of a few waits with
-    // nothing of ours queued (the app may slip a frame into one of them).
-    let latencyMilliseconds = 0
     // Becomes null (untimed batches from then on) if the GPU ever fails to answer a wait.
     let timer = this.budgetMillisecondsPerFrame === Infinity ? null : waiter
+    // What a wait costs with nothing of ours queued, at the point of the frame where batches are submitted: the
+    // waiter's own latency (a promise or a poll) and the rest of the app's frame on the GPU. The fastest of a few
+    // frames, so an estimate that errs low, which leaves more of each batch's wait counted as its own cost.
+    let latencyMilliseconds = 0
     if (timer !== null) {
       let answered = await this.waitForGpu(timer, signal)
       latencyMilliseconds = Infinity
       for (let sample = 0; sample < 3 && answered; sample++) {
+        await nextFrame()
+        await nextTask()
         const before = performance.now()
         answered = await this.waitForGpu(timer, signal)
         latencyMilliseconds = Math.min(latencyMilliseconds, performance.now() - before)
@@ -328,39 +335,37 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
         next += count
         continue
       }
-      // Let the app's own animation-frame callbacks submit this frame first, then wait for the GPU to
-      // finish it: otherwise the app's frame would queue ahead of the batch and be timed as part of it.
+      // Let the app's own animation-frame callbacks submit this frame first: the batch then queues behind it on the
+      // GPU instead of delaying it.
       await nextTask()
-      if (!(await this.waitForGpu(timer, signal))) timer = null
+      throwIfAborted(signal)
       // Only once every remaining shader has compiled: a first draw compiles synchronously, and the estimate
       // covers GPU time only.
       const finish =
-        timer !== null &&
-        pacer.estimateRemaining(weights, next) <= this.maximumStallMilliseconds &&
-        units.slice(next).every(unit => compiled.has(unit.material))
-      const count = finish ? units.length - next : timer === null ? 1 : pacer.plan(weights, next)
+        pacer.estimateRemaining(weights, next) <= this.maximumStallMilliseconds && units.slice(next).every(unit => compiled.has(unit.material))
+      const count = finish ? units.length - next : pacer.plan(weights, next)
       const batch = units.slice(next, next + count)
       const compiling = batch.some(unit => !compiled.has(unit.material))
       for (const unit of batch) compiled.add(unit.material)
       const before = performance.now()
       this.runUnits(renderer, batch)
-      if (timer !== null) {
-        if (!(await this.waitForGpu(timer, signal))) timer = null
-        else if (!compiling) {
-          // On a fast GPU a batch can finish within the waiter's own latency, leaving nothing measurable
-          // once that is subtracted. The whole wait is still an upper bound of its GPU time: using it
-          // lets batches keep growing instead of staying at one unit per frame for hundreds of frames.
-          // That bound only ever seeds or lowers the estimate: raising it from a tiny batch (a copy) would
-          // shrink the next batches for no reason.
-          const weight = batch.reduce((sum, unit) => sum + unit.weight, 0)
-          const waitedMilliseconds = performance.now() - before
-          const gpuMilliseconds = waitedMilliseconds - latencyMilliseconds
-          const estimate = pacer.millisecondsPerWeight
-          if (gpuMilliseconds > 0) pacer.observe(weight, gpuMilliseconds)
-          else if (estimate === null || waitedMilliseconds / weight < estimate) pacer.observe(weight, waitedMilliseconds)
-        }
-      }
       next += count
+      if (finish) break
+      if (!(await this.waitForGpu(timer, signal))) {
+        timer = null
+        continue
+      }
+      if (compiling) continue
+      // On a fast GPU a batch can finish within the latency, leaving nothing measurable once that is subtracted. The
+      // whole wait is still an upper bound of its GPU time: using it lets batches keep growing instead of staying at
+      // one unit per frame for hundreds of frames. That bound only ever seeds or lowers the estimate: raising it from
+      // a tiny batch (a copy) would shrink the next batches for no reason.
+      const weight = batch.reduce((sum, unit) => sum + unit.weight, 0)
+      const waitedMilliseconds = performance.now() - before
+      const gpuMilliseconds = waitedMilliseconds - latencyMilliseconds
+      const estimate = pacer.millisecondsPerWeight
+      if (gpuMilliseconds > 0) pacer.observe(weight, gpuMilliseconds)
+      else if (estimate === null || waitedMilliseconds / weight < estimate) pacer.observe(weight, waitedMilliseconds)
     }
     return frames
   }
