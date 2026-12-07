@@ -1,4 +1,5 @@
 import {
+  compileInBackground,
   createScreenCameraNodes,
   getHeightAboveEllipsoidMeters,
   henyeyGreenstein,
@@ -15,7 +16,7 @@ import {
   type SkyLayerInputs,
   type SunShadowInputs,
 } from '@earthkit/globe'
-import { DataTexture, HalfFloatType, LinearFilter, MathUtils, Matrix4, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
+import { DataTexture, HalfFloatType, LinearFilter, MathUtils, Matrix4, Vector2, Vector3, type Camera, type Material, type PerspectiveCamera } from 'three'
 import {
   abs,
   asin,
@@ -1014,6 +1015,11 @@ export class Clouds implements EarthPlugin {
     if (temporal) {
       const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType })
       disposeOnRebuild(lowResolution as unknown as { dispose(): void })
+      // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles
+      // in the background, and the layer stays clear until it is ready instead of freezing the frame. Reads three r187's
+      // RTTNode `_quadMesh`.
+      const quad = (lowResolution as unknown as { _quadMesh?: { material?: Material } })._quadMesh
+      if (quad?.material !== undefined) compileInBackground(quad.material)
       // Reprojected at the layer's mid-height shell, where most of the clouds' light comes from. The volume's clouds are
       // nearer: a little past where the ray enters the layer (inside it, a little ahead of the camera), within its range.
       const reprojectionDistance = (direction: Node<'vec3'>): Node<'float'> => {
