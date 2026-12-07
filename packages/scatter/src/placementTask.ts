@@ -261,7 +261,7 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
       const northward = interpolate(surfaces, 3, 2)
       normalEast = eastward
       normalNorth = northward
-      slope = Math.atan2(Math.hypot(eastward, northward), Math.sqrt(Math.max(0, 1 - eastward * eastward - northward * northward)))
+      slope = Math.atan2(Math.sqrt(eastward * eastward + northward * northward), Math.sqrt(Math.max(0, 1 - eastward * eastward - northward * northward)))
     }
     // A soft edge where a limit cuts the slopes (not at 0° or 90°, which every slope is within).
     const slopeInDegrees = (slope * 180) / Math.PI
@@ -271,7 +271,7 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
 
     context.elevation = Number.isNaN(elevation) ? 0 : elevation
     context.slope = slopeInDegrees
-    context.aspect = Math.hypot(normalEast, normalNorth) < 1e-6 ? 0 : (((Math.atan2(normalEast, normalNorth) * 180) / Math.PI) + 360) % 360
+    context.aspect = Math.sqrt(normalEast * normalEast + normalNorth * normalNorth) < 1e-6 ? 0 : (((Math.atan2(normalEast, normalNorth) * 180) / Math.PI) + 360) % 360
     context.longitude = (longitudeRadians * 180) / Math.PI
     context.latitude = (latitudeRadians * 180) / Math.PI
     context.weight = weight
@@ -332,7 +332,7 @@ function headingVector(up: number[], groundUp: readonly [number, number, number]
   const [upX, upY, upZ] = up as [number, number, number]
   const along = northX * upX + northY * upY + northZ * upZ
   let [x, y, z] = [northX - upX * along, northY - upY * along, northZ - upZ * along]
-  let length = Math.hypot(x, y, z)
+  let length = Math.sqrt(x * x + y * y + z * z)
   if (length < 1e-6) {
     // Up along north (laid flat towards a pole): north's limit on the plane is the ground's down (leaning north) or up.
     const sign = along > 0 ? -1 : 1
@@ -378,14 +378,25 @@ const STRIDE = 15
 function writeResult(id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number, inverse: number[], maximumHeightOffset: number, variantCount: number, attributeValues: number[] = [], attributeCount = 0): PlacementResult {
   const total = placed.length / STRIDE
   const count = Math.min(total, maximumInstances)
-  const variantOf = (at: number): number => Math.min(variantCount - 1, Math.max(0, placed[at * STRIDE + 14]!))
-  // The highest ranks kept, then grouped by variant (a stable sort keeps each group's ranks in order).
-  const order = Array.from({ length: total }, (_, at) => at)
-    .sort((first, second) => placed[second * STRIDE + 13]! - placed[first * STRIDE + 13]!)
-    .slice(0, count)
-    .sort((first, second) => variantOf(first) - variantOf(second))
+  const variantOf = (at: number): number => Math.min(variantCount - 1, Math.max(0, placed[at * STRIDE + 14]!)) || 0
+  // The highest ranks kept (a stable sort: ties stay in placing order), then grouped by variant (a counting sort, stable
+  // too, so each group's ranks stay in order).
+  const byRank = new Uint32Array(total)
+  const rankOf = new Float64Array(total)
+  for (let at = 0; at < total; at++) {
+    byRank[at] = at
+    rankOf[at] = placed[at * STRIDE + 13]!
+  }
+  byRank.sort((first, second) => rankOf[second]! - rankOf[first]!)
   const variantCounts = new Uint32Array(variantCount)
-  for (const at of order) variantCounts[variantOf(at)]!++
+  for (let at = 0; at < count; at++) variantCounts[variantOf(byRank[at]!)]!++
+  const groupStarts = new Uint32Array(variantCount)
+  for (let variant = 1; variant < variantCount; variant++) groupStarts[variant] = groupStarts[variant - 1]! + variantCounts[variant - 1]!
+  const order = new Uint32Array(count)
+  for (let at = 0; at < count; at++) {
+    const kept = byRank[at]!
+    order[groupStarts[variantOf(kept)]!++] = kept
+  }
   const attributes = new Float32Array(count * attributeCount)
   const matrices = new Float32Array(count * 16)
   const instances = new Float32Array(count * 4)
@@ -424,10 +435,12 @@ function writeResult(id: number, placed: number[], exaggeration: number, maximum
     // From the world's axes into the mesh's frame: each column through the inverse of the mesh's 3 × 3.
     for (let column = 0; column < 3; column++) {
       const axis = offset + column * 4
-      const [axisX, axisY, axisZ] = rotate(inverse, matrices[axis]!, matrices[axis + 1]!, matrices[axis + 2]!)
-      matrices[axis] = axisX
-      matrices[axis + 1] = axisY
-      matrices[axis + 2] = axisZ
+      const axisX = matrices[axis]!
+      const axisY = matrices[axis + 1]!
+      const axisZ = matrices[axis + 2]!
+      matrices[axis] = inverse[0]! * axisX + inverse[1]! * axisY + inverse[2]! * axisZ
+      matrices[axis + 1] = inverse[3]! * axisX + inverse[4]! * axisY + inverse[5]! * axisZ
+      matrices[axis + 2] = inverse[6]! * axisX + inverse[7]! * axisY + inverse[8]! * axisZ
     }
     instances[at * 4] = x
     instances[at * 4 + 1] = y
@@ -662,7 +675,7 @@ function rotate(r: number[], x: number, y: number, z: number): [number, number, 
 }
 
 function normalize([x, y, z]: readonly number[]): [number, number, number] {
-  const length = Math.hypot(x!, y!, z!) || 1
+  const length = Math.sqrt(x! * x! + y! * y! + z! * z!) || 1
   return [x! / length, y! / length, z! / length]
 }
 
