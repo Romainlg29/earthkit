@@ -20,14 +20,18 @@ export const COLOR_GRADING_DEFAULTS: Readonly<Required<ColorGradingSettings>> = 
 
 /**
  * Brightness, contrast and saturation on the tone-mapped picture (`display` stage), so the look holds at every exposure.
- * Its settings are uniforms: changing them rebuilds nothing.
+ * Its settings are uniforms: changing them rebuilds nothing, except all three reaching or leaving 1, which drops or adds
+ * the pass (at 1, 1, 1 the picture is left as it is).
  *
  * @example
  * earth.addPlugin(new ColorGrading({ contrast: 1.05, saturation: 1.15 }))
  */
 export class ColorGrading extends ScreenEffect {
+  /** Change it with `setSettings`: writing `.value` directly does not add or drop the pass at 1. */
   readonly brightness: UniformNode<'float', number>
+  /** Change it with `setSettings`: writing `.value` directly does not add or drop the pass at 1. */
   readonly contrast: UniformNode<'float', number>
+  /** Change it with `setSettings`: writing `.value` directly does not add or drop the pass at 1. */
   readonly saturation: UniformNode<'float', number>
 
   constructor({
@@ -40,6 +44,11 @@ export class ColorGrading extends ScreenEffect {
     this.brightness = uniform(brightness)
     this.contrast = uniform(contrast)
     this.saturation = uniform(saturation)
+  }
+
+  /** At a brightness, contrast and saturation of 1 the picture is left as it is, so the pass is dropped. */
+  protected override wantsPass(): boolean {
+    return super.wantsPass() && (this.brightness.value !== 1 || this.contrast.value !== 1 || this.saturation.value !== 1)
   }
 
   /** Changes the settings given, leaving the others. */

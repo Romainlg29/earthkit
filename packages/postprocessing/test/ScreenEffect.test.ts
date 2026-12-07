@@ -77,7 +77,7 @@ describe('ready-made effects', () => {
   it('register in their stages under their names', () => {
     const earth = new Earth()
     earth.addPlugin(new Bloom())
-    earth.addPlugin(new ColorGrading())
+    earth.addPlugin(new ColorGrading({ contrast: 1.05 }))
     earth.addPlugin(new Vignette())
     expect(earth.renderPasses.get('bloom')?.stage).toBe('radiance')
     expect(earth.renderPasses.get('color-grading')?.stage).toBe('display')
@@ -168,5 +168,20 @@ describe('ready-made effects', () => {
     bloom.enabled = false
     bloom.setSettings({ strength: 1 })
     expect(earth.renderPasses.has('bloom')).toBe(false)
+  })
+
+  it('drops the ColorGrading pass at its identity settings and registers it again away from them', () => {
+    const earth = new Earth()
+    const grading = new ColorGrading()
+    earth.addPlugin(grading)
+    expect(earth.renderPasses.has('color-grading')).toBe(false)
+    grading.setSettings({ saturation: 1.1 })
+    expect(earth.renderPasses.has('color-grading')).toBe(true)
+    grading.setSettings({ saturation: 1, contrast: 0.9 })
+    expect(earth.renderPasses.has('color-grading')).toBe(true)
+    grading.setSettings({ contrast: 1 })
+    expect(earth.renderPasses.has('color-grading')).toBe(false)
+    grading.setSettings({ brightness: 1.2 })
+    expect(earth.renderPasses.has('color-grading')).toBe(true)
   })
 })
