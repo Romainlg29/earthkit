@@ -3,6 +3,7 @@ import type { Node } from 'three/webgpu'
 
 import type { Atmosphere } from '../core/Atmosphere.js'
 import { TRANSLUCENT_RENDER_PASS } from '../core/TranslucentPass.js'
+import { addListener, notifyListeners } from './listeners.js'
 
 /**
  * Where a render pass runs in `EarthRenderPipeline`:
@@ -226,17 +227,10 @@ export class RenderPassRegistry {
 
   /** Calls `listener` after each change. Returns a function that removes it. */
   subscribe(listener: RenderPassListener): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return addListener(this.listeners, listener)
   }
 
   protected notify(): void {
-    for (const listener of [...this.listeners]) {
-      try {
-        listener()
-      } catch (error) {
-        console.error('RenderPassRegistry: a listener threw.', error)
-      }
-    }
+    notifyListeners(this.listeners, 'RenderPassRegistry')
   }
 }
