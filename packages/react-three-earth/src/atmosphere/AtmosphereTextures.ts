@@ -472,22 +472,10 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     // texture takes it, Mie's is cleared.
     const previous: PreviousOrderTextures = { singleRayleigh, singleMie, multiple: singleRayleigh }
     const irradianceSize = model.parameters.textureSizesTexels.irradiance
-    const scatteringSize = model.parameters.getScatteringTextureSizeTexels()
     // 32-bit irradiance is accumulated by ping-pong (sum into a scratch target, copy back), not blending,
     // which many GPUs cannot do on 32-bit floats.
     const sumIrradiance = createMaterial(textureLoad(this.irradiance, texel2D, 0).add(textureLoad(transient.deltaIrradiance.texture, texel2D, 0)))
     const copyIrradiance = createMaterial(textureLoad(transient.irradianceSum.texture, texel2D, 0))
-    const accumulateScattering = createMaterial(
-      Fn(() => {
-        const uvw = fragment3D.div(vec3(scatteringSize.x, scatteringSize.y, scatteringSize.z))
-        const multiple = texture3D(singleRayleigh, uvw).level(float(0)).rgb
-        // Stored divided by the Rayleigh phase function, which runtime lookups multiply back.
-        return vec4(multiple.div(model.rayleighPhaseFunction(scatteringCoordinates().viewSunCosine)), 0)
-      })(),
-      true,
-    )
-    const multiple = Fn(() => vec4(computeMultipleScattering(model, transmittance, transient.deltaScatteringDensity.texture, scatteringCoordinates()), 1))()
-    const multipleScattering = createMaterial(mrt({ [singleRayleigh.name]: multiple, [singleMie.name]: vec4(0) }))
 
     // Order 2 reads single scattering; later orders all read the previous multiple scattering, so their
     // shaders are identical and compile once.
@@ -531,6 +519,19 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
       pass(this.irradianceTarget, copyIrradiance, PASS_COST.copy)
       return units
     }
+
+    const scatteringSize = model.parameters.getScatteringTextureSizeTexels()
+    const accumulateScattering = createMaterial(
+      Fn(() => {
+        const uvw = fragment3D.div(vec3(scatteringSize.x, scatteringSize.y, scatteringSize.z))
+        const multiple = texture3D(singleRayleigh, uvw).level(float(0)).rgb
+        // Stored divided by the Rayleigh phase function, which runtime lookups multiply back.
+        return vec4(multiple.div(model.rayleighPhaseFunction(scatteringCoordinates().viewSunCosine)), 0)
+      })(),
+      true,
+    )
+    const multiple = Fn(() => vec4(computeMultipleScattering(model, transmittance, transient.deltaScatteringDensity.texture, scatteringCoordinates()), 1))()
+    const multipleScattering = createMaterial(mrt({ [singleRayleigh.name]: multiple, [singleMie.name]: vec4(0) }))
 
     const densityCost = (samples: number): number => PASS_COST.scatteringDensity * (samples / 8) ** 2
     const { scatteringDensityAngularSamples, higherOrderScatteringDensityAngularSamples } = model.parameters
@@ -713,12 +714,12 @@ class TransientTargets {
 
   constructor(model: AtmosphereModel, scatteringType: TextureDataType, hardwareFiltering: boolean) {
     const irradianceSize = model.parameters.textureSizesTexels.irradiance
-    const { x, y, z } = model.parameters.getScatteringTextureSizeTexels()
+    this.scatteringSize = model.parameters.getScatteringTextureSizeTexels()
+    const { x, y, z } = this.scatteringSize
     this.deltaIrradiance = createPreciseTarget('atmosphereDeltaIrradiance', irradianceSize.x, irradianceSize.y, hardwareFiltering)
     this.irradianceSum = createPreciseTarget('atmosphereIrradianceSum', irradianceSize.x, irradianceSize.y, hardwareFiltering)
     this.singleScattering = createScatteringTarget(['atmosphereDeltaRayleigh', 'atmosphereDeltaMie'], x, y, z, scatteringType)
     this.scatteringType = scatteringType
-    this.scatteringSize = model.parameters.getScatteringTextureSizeTexels()
   }
 
   /** The scattering density of one order, for the iterated orders only (allocated on first use). */
