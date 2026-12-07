@@ -1,4 +1,4 @@
-import type { WaveProbe } from './WaveProbe.js'
+import type { WaveProbe, WaveProbePoint } from './WaveProbe.js'
 
 /** A hull to float: where it lies, where its bow points and its size. Its four corners are sampled. */
 export interface WaveBuoyancyHull {
@@ -20,12 +20,6 @@ export interface WaveBuoyancyOptions {
   responseSeconds?: number
   /** How deep the hull sits, metres: its waterline lies this far above `heightMeters`. Default: 0. */
   draftMeters?: number
-}
-
-/** A geographic point a hull's corner lies at. */
-export interface WaveBuoyancyCorner {
-  longitudeDegrees: number
-  latitudeDegrees: number
 }
 
 /** How the sea holds a hull, as of the last update. */
@@ -69,7 +63,7 @@ export class WaveBuoyancy {
   readonly draftMeters: number
   protected readonly hullValue: WaveBuoyancyHull
   /** The corners last given to the probe, reused each time; null before the first. */
-  protected cornersValue: WaveBuoyancyCorner[] | null = null
+  protected cornersValue: WaveProbePoint[] | null = null
   protected readonly onDispose: (buoyancy: WaveBuoyancy) => void
   protected disposed = false
 
@@ -149,8 +143,8 @@ export class WaveBuoyancy {
  */
 export function hullCorners(
   { longitudeDegrees, latitudeDegrees, headingDegrees, lengthMeters, beamMeters }: WaveBuoyancyHull,
-  target: WaveBuoyancyCorner[] = [],
-): WaveBuoyancyCorner[] {
+  target: WaveProbePoint[] = [],
+): WaveProbePoint[] {
   const heading = (headingDegrees * Math.PI) / 180
   const latitude = (latitudeDegrees * Math.PI) / 180
   const sine = Math.sin(latitude)
