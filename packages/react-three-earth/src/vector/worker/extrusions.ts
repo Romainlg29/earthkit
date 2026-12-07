@@ -2,6 +2,7 @@ import earcut from 'earcut'
 
 import { latitudeToMercatorY, longitudeToMercatorX, mercatorScaleFactor } from '../../view/webMercator.js'
 import { mercatorRowToLatitude } from '../../view/webMercatorShared.js'
+import { Growable } from './Growable.js'
 import type { Rgba } from './styleLayers.js'
 import { TILE_EXTENT, type ExtrusionMesh } from './types.js'
 
@@ -47,14 +48,15 @@ interface LayerRange {
  * building onto the terrain.
  */
 export class ExtrusionBuilder {
-  protected readonly positions: number[] = []
-  protected readonly flatPositions: number[] = []
-  protected readonly normals: number[] = []
-  protected readonly colors: number[] = []
-  protected readonly heightDeltas: number[] = []
-  protected readonly indices: number[] = []
-  protected readonly buildingVertexStarts: number[] = []
-  protected readonly buildingBounds: number[] = []
+  protected readonly positions = new Growable(size => new Float32Array(size))
+  protected readonly flatPositions = new Growable(size => new Float32Array(size))
+  protected readonly normals = new Growable(size => new Int8Array(size))
+  protected readonly colors = new Growable(size => new Uint8Array(size))
+  protected readonly heightDeltas = new Growable(size => new Float32Array(size))
+  /** Collected as 32-bit, narrowed to 16-bit by `build` when the vertex count allows. */
+  protected readonly indices = new Growable(size => new Uint32Array(size))
+  protected readonly buildingVertexStarts = new Growable(size => new Uint32Array(size))
+  protected readonly buildingBounds = new Growable(size => new Float32Array(size))
   protected readonly layers: LayerRange[] = []
   protected readonly ranges: ExtrusionMesh['layers'] = []
   /** Tile centre, the frame's origin. */
@@ -137,8 +139,8 @@ export class ExtrusionBuilder {
       if (rings.length > 0) clipped.push(rings)
     }
     if (clipped.length === 0) return false
-    this.buildingVertexStarts.push(this.positions.length / 3)
-    this.buildingBounds.push(minimumX, minimumY, maximumX, maximumY)
+    this.buildingVertexStarts.push1(this.positions.length / 3)
+    this.buildingBounds.push4(minimumX, minimumY, maximumX, maximumY)
     const { baseMeters, heightMeters, nextZoomBaseMeters, nextZoomHeightMeters, color, verticalGradient } = style
     const topDelta = nextZoomHeightMeters - heightMeters
     const baseDelta = nextZoomBaseMeters - baseMeters
@@ -175,7 +177,7 @@ export class ExtrusionBuilder {
         // Facing up: counter-clockwise in east and north, so clockwise in tile units (y down).
         const cross = (coordinates[b * 2]! - coordinates[a * 2]!) * (coordinates[c * 2 + 1]! - coordinates[a * 2 + 1]!) - (coordinates[b * 2 + 1]! - coordinates[a * 2 + 1]!) * (coordinates[c * 2]! - coordinates[a * 2]!)
         if (cross > 0) [b, c] = [c, b]
-        this.indices.push(first + a, first + b, first + c)
+        this.indices.push3(first + a, first + b, first + c)
       }
 
       // Walls: a quad per edge, outward (rings wind one way, holes the other, so one rule fits both).
@@ -204,8 +206,13 @@ export class ExtrusionBuilder {
           this.addVertex(pointA, true, heightMeters, normalEast, normalNorth, 0, topRed, topGreen, topBlue, alpha, topDelta)
           this.addVertex(pointB, true, heightMeters, normalEast, normalNorth, 0, topRed, topGreen, topBlue, alpha, topDelta)
           // Counter-clockwise seen from outside.
-          if (orientation > 0) this.indices.push(corner, corner + 3, corner + 1, corner, corner + 2, corner + 3)
-          else this.indices.push(corner, corner + 1, corner + 3, corner, corner + 3, corner + 2)
+          if (orientation > 0) {
+            this.indices.push3(corner, corner + 3, corner + 1)
+            this.indices.push3(corner, corner + 2, corner + 3)
+          } else {
+            this.indices.push3(corner, corner + 1, corner + 3)
+            this.indices.push3(corner, corner + 3, corner + 2)
+          }
         }
         ringStart += count
       }
@@ -218,19 +225,23 @@ export class ExtrusionBuilder {
     this.closeLayer()
     if (this.indices.length === 0) return null
     const vertexCount = this.positions.length / 3
+    // One start per building, then the end of the last.
+    const buildingVertexStarts = new Uint32Array(this.buildingVertexStarts.length + 1)
+    buildingVertexStarts.set(this.buildingVertexStarts.array.subarray(0, this.buildingVertexStarts.length))
+    buildingVertexStarts[this.buildingVertexStarts.length] = vertexCount
     return {
       originLongitudeRadians: this.originLongitudeRadians,
       originLatitudeRadians: this.originLatitudeRadians,
       originMercatorXMeters: this.originMercatorXMeters,
       originMercatorYMeters: this.originMercatorYMeters,
-      positions: new Float32Array(this.positions),
-      flatPositions: new Float32Array(this.flatPositions),
-      normals: new Int8Array(this.normals),
-      colors: new Uint8Array(this.colors),
-      heightDeltas: new Float32Array(this.heightDeltas),
-      indices: vertexCount > 65535 ? new Uint32Array(this.indices) : new Uint16Array(this.indices),
-      buildingVertexStarts: new Uint32Array([...this.buildingVertexStarts, vertexCount]),
-      buildingBounds: new Float32Array(this.buildingBounds),
+      positions: this.positions.toArray(),
+      flatPositions: this.flatPositions.toArray(),
+      normals: this.normals.toArray(),
+      colors: this.colors.toArray(),
+      heightDeltas: this.heightDeltas.toArray(),
+      indices: vertexCount > 65535 ? this.indices.toArray() : new Uint16Array(this.indices.array.subarray(0, this.indices.length)),
+      buildingVertexStarts,
+      buildingBounds: this.buildingBounds.toArray(),
       layers: this.ranges,
     }
   }
@@ -288,11 +299,11 @@ export class ExtrusionBuilder {
   /** Adds a vertex at a point prepared by `preparePoints`, at the roof's height (`top`) or the base's. */
   protected addVertex(point: number, top: boolean, heightMeters: number, normalEast: number, normalNorth: number, normalUp: number, red: number, green: number, blue: number, alpha: number, heightDeltaMeters: number): void {
     const positions = top ? this.topPositions : this.basePositions
-    this.positions.push(positions[point * 3]!, positions[point * 3 + 1]!, positions[point * 3 + 2]!)
-    this.flatPositions.push(this.flatPositionsXY[point * 2]!, this.flatPositionsXY[point * 2 + 1]!, heightMeters * this.heightScales[point]!)
-    this.normals.push(normalEast, normalNorth, normalUp)
-    this.colors.push(red, green, blue, alpha)
-    this.heightDeltas.push(heightDeltaMeters)
+    this.positions.push3(positions[point * 3]!, positions[point * 3 + 1]!, positions[point * 3 + 2]!)
+    this.flatPositions.push3(this.flatPositionsXY[point * 2]!, this.flatPositionsXY[point * 2 + 1]!, heightMeters * this.heightScales[point]!)
+    this.normals.push3(normalEast, normalNorth, normalUp)
+    this.colors.push4(red, green, blue, alpha)
+    this.heightDeltas.push1(heightDeltaMeters)
   }
 }
 
