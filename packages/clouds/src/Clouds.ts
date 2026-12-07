@@ -1087,7 +1087,7 @@ export class Clouds implements EarthPlugin {
       // Parallax occlusion mapping through the height field: each step's cloud rises from the base to the thickness
       // times its density; the first step inside one ends the search, and the crossing is found between it and the step
       // before (the secant), so the clouds' outlines are smooth without more steps.
-      Loop(maximumSteps + 1, ({ i }) => {
+      Loop(loopBound(maximumSteps + 1), ({ i }) => {
         If(float(i).greaterThan(steps), () => {
           Break()
         })
@@ -1335,7 +1335,7 @@ export class Clouds implements EarthPlugin {
       // The steps the march took to reach this sample: a sample reached by a stride is only a probe.
       const advance = float(1).toVar()
       const clearSteps = float(0).toVar()
-      Loop(maximumSteps + VOLUME_STEP_BACK_BUDGET, () => {
+      Loop(loopBound(maximumSteps + VOLUME_STEP_BACK_BUDGET), () => {
         If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(share.greaterThanEqual(1)), () => {
           Break()
         })
@@ -1872,6 +1872,15 @@ const VOLUME_MEAN_DENSITY = 0.75
  */
 const VOLUME_LONGEST_LIGHT_PATH_KILOMETERS = 1.5
 const VOLUME_LOWEST_LIGHT_COSINE = 0.05
+/**
+ * A loop's iteration count as a uniform rather than a constant: with a constant bound, shader compilers (DXC, and FXC
+ * behind ANGLE on WebGL 2) unroll a march and the lookups in it up to a hundred times, which takes seconds to compile.
+ * The marches end on their own conditions well before the bound.
+ */
+function loopBound(count: number): UniformNode<'int', number> {
+  return uniform(count, 'int') as unknown as UniformNode<'int', number>
+}
+
 /** The steps towards the sun from each lit point in the volume, and how far they reach, kilometres. */
 const LIGHT_STEPS = 5
 /** Past this distance from the camera, kilometres, the light march takes `FAR_LIGHT_STEPS` steps over the same reach. */
