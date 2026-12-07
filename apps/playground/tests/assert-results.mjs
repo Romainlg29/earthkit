@@ -85,6 +85,12 @@ const expectations = {
     ['nor with a popup open', r.popupViolations.length === 0],
     ['with prefers-reduced-motion the view switches without a morph', r.reducedMotionInBetweenFrames === 0],
   ],
+  'own globe controls': r => [
+    ['a drag keeps the grabbed point under the pointer', r.dragOffsetDegrees < 0.002],
+    ['the wheel zooms in to the point under the pointer', r.wheelInZoomDelta > 0.3 && r.wheelInOffsetDegrees < 0.002],
+    ['the wheel zooms out keeping heading and pitch', r.wheelOutZoomDelta < -0.3 && Math.abs(r.wheelOutHeadingChange) < 0.5 && Math.abs(r.wheelOutPitchChange) < 0.5],
+    ['a double click halves the distance to the point under it', Math.abs(r.doubleClickZoomDelta - 1) < 0.15 && r.doubleClickOffsetDegrees < 0.002],
+  ],
   'box zoom and cooperative gestures': r => [
     ['Shift + drag draws the box and removes it on release', r.boxShown && r.boxRemoved],
     ['the box fills the screen: +2.32 levels (1000 / 200 = 5 = 2^2.32), centred on the box, heading kept', Math.abs(r.boxZoomDelta - Math.log2(5)) < 0.1 && r.boxCentreOffsetDegrees < 0.02 && Math.abs(r.boxHeadingChange) < 0.01],

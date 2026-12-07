@@ -3569,6 +3569,59 @@ async function measuring(name, { touch = false, flat = false } = {}) {
   results.push(result)
 }
 
+/**
+ * Our own globe controller (`?controls=own`): a drag keeps the grabbed point under the pointer, the wheel zooms in to
+ * the point under it and out keeping heading and pitch, a double click halves the distance.
+ */
+async function ownGlobeControls() {
+  const result = { check: 'own globe controls' }
+  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&controls=own&camera=-90,0,0,60000,30,-60', { width: 1000, height: 640 })
+  await page.waitForFunction(() => window.earth?.inspect().loaded === true, null, { timeout: 240_000, polling: 500 })
+  const view = () => page.evaluate(() => window.earth.camera.getView())
+  const under = (x, y) => page.evaluate(([x, y]) => window.earth.camera.unproject({ xPixels: x, yPixels: y }), [x, y])
+  const offsetDegrees = (a, b) => Math.hypot(a.longitudeDegrees - b.longitudeDegrees, a.latitudeDegrees - b.latitudeDegrees)
+  const frames = () => page.waitForTimeout(500)
+
+  // A drag: the point grabbed stays under the pointer.
+  const grabbed = await under(500, 400)
+  await page.mouse.move(500, 400)
+  await page.mouse.down()
+  await page.mouse.move(620, 300, { steps: 10 })
+  await frames()
+  result.dragOffsetDegrees = offsetDegrees(await under(620, 300), grabbed)
+  await page.mouse.up()
+  await frames()
+
+  // The wheel in: closer, the point under the pointer stays.
+  const beforeIn = await view()
+  const wheelPoint = await under(400, 300)
+  await page.mouse.move(400, 300)
+  await page.mouse.wheel(0, -400)
+  await frames()
+  const afterIn = await view()
+  result.wheelInZoomDelta = afterIn.zoom - beforeIn.zoom
+  result.wheelInOffsetDegrees = offsetDegrees(await under(400, 300), wheelPoint)
+
+  // The wheel out: farther, heading and pitch hold.
+  await page.mouse.wheel(0, 800)
+  await frames()
+  const afterOut = await view()
+  result.wheelOutZoomDelta = afterOut.zoom - afterIn.zoom
+  result.wheelOutHeadingChange = afterOut.headingDegrees - afterIn.headingDegrees
+  result.wheelOutPitchChange = afterOut.pitchDegrees - afterIn.pitchDegrees
+
+  // A double click: half the distance to the point, which stays under the pointer.
+  const beforeDouble = await view()
+  const doublePoint = await under(500, 320)
+  await page.mouse.dblclick(500, 320)
+  await page.waitForTimeout(1000)
+  result.doubleClickZoomDelta = (await view()).zoom - beforeDouble.zoom
+  result.doubleClickOffsetDegrees = offsetDegrees(await under(500, 320), doublePoint)
+  writeFileSync(new URL('own-globe-controls.png', OUT), await page.screenshot())
+  await page.close()
+  results.push({ ...result, errors })
+}
+
 const CHECKS = [
   ['precision/on', () => precision(true)],
   ['precision/off', () => precision(false)],
@@ -3584,6 +3637,7 @@ const CHECKS = [
   ['patterns/webgl2', () => vectorPatterns('webgl2', '&webgl')],
   ['attribution', () => attribution()],
   ['controls', () => controls()],
+  ['controls/own-globe', () => ownGlobeControls()],
   ['accessibility', () => accessibility()],
   ['gestures', () => gestures()],
   ['invalidate', () => vectorInvalidate()],
