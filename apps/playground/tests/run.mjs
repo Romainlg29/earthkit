@@ -3988,7 +3988,9 @@ try {
         for (const context of browser.contexts()) await context.close().catch(() => {})
       } else {
         console.error('The browser closed: starting a new one for the next checks')
+        const lost = browser
         browser = await launchBrowser()
+        await lost.close().catch(() => {})
       }
       continue
     }
