@@ -1546,6 +1546,10 @@ down to 3.6 s and 39 frames. Against the iterated sky in the map scene: luminanc
 percentile), +0.7% at sunset (3.2%), +23% with the sun 5° below the horizon (a sky about 50 times dimmer). The default
 `'iterated'` textures are bit-identical to before.
 
+Later measured on a desktop GPU (NVIDIA Ampere, Chrome 153, `?globe&nocache`, default 4 ms budget): iterated 8.5 to 10.3 s and
+about 226 paced frames, approximated 3.1 to 3.2 s and 37 frames. `'approximated'` became the default then; `'iterated'`
+stays one setting away.
+
 ### On devices
 
 The playground is published to GitHub Pages by `.github/workflows/playground-pages.yml` once Pages is enabled

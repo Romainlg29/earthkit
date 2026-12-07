@@ -1,7 +1,7 @@
 // Pivot material adapted from takram three-geospatial (MIT, (c) 2024 Shota Matsuda), storybook-webgpu at b012ad06,
 // itself ported from 3DTilesRendererJS's PivotPointMesh (Apache-2.0).
 import { EnvironmentControls, GlobeControls, WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { Group, MathUtils, Plane, Vector2, Vector3, type Camera, type Material, type Mesh } from 'three'
+import { Group, MathUtils, Plane, Quaternion, Ray, Sphere, Vector2, Vector3, type Camera, type Material, type Mesh } from 'three'
 import {
   cameraProjectionMatrix,
   Fn,
@@ -74,7 +74,119 @@ export class EarthControls extends GlobeControls {
     super(...args)
     replacePivotMaterial(this)
   }
+
+  /**
+   * Zooms out near the ground without turning the camera. `GlobeControls` (0.5.x) tilts the camera towards the Earth's
+   * centre on each zoom-out step, more the more the camera is tilted and the farther the point under the pointer is,
+   * so a few wheel steps out over a tilted view flatten its pitch and shift the view. Here a zoom-out step raises the
+   * camera, so its height above the point under the pointer grows by the share a zoom-in step takes, then turns it
+   * around the Earth's centre to put that point back under the pointer: heading and pitch hold, relative to the ground.
+   * Above 600 km, and zooming out from the whole globe, the zoom is `GlobeControls`' own, whose tilt keeps the shrinking
+   * globe in view (internals, pinned to 0.5.x).
+   */
+  protected _updateZoom(): void {
+    const internals = this as unknown as GlobeZoomInternals
+    const camera = this.camera as (Camera & { isPerspectiveCamera?: boolean }) | null
+    // High up, GlobeControls' tilt towards the centre is what keeps the globe in view as it shrinks.
+    if (camera === null || camera.isPerspectiveCamera !== true || internals.zoomDelta >= 0 || !internals._isNearControls() || this.cameraHeightMeters(camera) > OWN_ZOOM_OUT_MAXIMUM_HEIGHT_METERS) {
+      globeUpdateZoom.call(this)
+      return
+    }
+    const zoomDelta = internals.zoomDelta
+    internals.zoomDelta = 0
+    // What `GlobeControls._updateZoom` does first: drop the fling and the drag's rotation baseline.
+    internals.rotationInertia.set(0, 0)
+    internals.dragInertia.set(0, 0, 0)
+    internals.globeInertia.identity()
+    internals.globeInertiaFactor = 0
+    internals._dragBaselineSet = false
+    if (!internals.pointerTracker.getLatestPoint(zoomPointer)) return
+
+    // From the pointer now: a direction set earlier (the last frame's) may be stale.
+    internals.zoomDirectionSet = false
+    internals._updateZoomDirection()
+    // At most doubling the height in one frame (a flood of wheel events, a page-mode wheel)
+    const share = Math.min(-zoomDelta * this.zoomSpeed * ZOOM_DELTA_SCALAR, 1)
+    zoomCenter.setFromMatrixPosition(this.ellipsoidFrame)
+    this.getUpDirection(camera.position, zoomUp)
+    const cameraRadius = camera.position.distanceTo(zoomCenter)
+    if (!(internals.zoomPointSet || internals._updateZoomPoint())) {
+      // Nothing under the pointer (the sky): straight up, by the same share of the height above the ellipsoid.
+      camera.position.addScaledVector(zoomUp, this.cameraHeightMeters(camera) * share)
+      this.endZoomOutStep()
+      return
+    }
+    const point = internals.zoomPoint
+    const pointRadius = point.distanceTo(zoomCenter)
+    // Up, so the height above the point grows by the share. Not less than a share of the distance to the point: a point
+    // as high as the camera (a mountainside, a ray near the horizon) would otherwise hold the camera where it is.
+    const rise = Math.max(cameraRadius - pointRadius, camera.position.distanceTo(point) * MINIMUM_RISE_SHARE_OF_DISTANCE)
+    camera.position.addScaledVector(zoomUp, rise * share)
+    // ...then where the pointer's ray (unchanged: the camera did not turn) meets the sphere through the point, turned
+    // onto the point around the Earth's centre, which keeps the camera's height and its angles to the ground. A ray
+    // close to the horizon can pass above that sphere once raised: the point then slips from the pointer, and the step
+    // is a straight rise.
+    zoomRay.set(zoomTarget2.copy(camera.position).sub(zoomCenter), internals.zoomDirection)
+    zoomSphere.radius = pointRadius
+    if (zoomRay.intersectSphere(zoomSphere, zoomTarget) !== null) {
+      zoomTurn.setFromUnitVectors(zoomTarget.normalize(), zoomTarget2.copy(point).sub(zoomCenter).normalize())
+      camera.position.sub(zoomCenter).applyQuaternion(zoomTurn).add(zoomCenter)
+      camera.quaternion.premultiply(zoomTurn)
+    }
+    this.endZoomOutStep()
+  }
+
+  /** The camera's height above the ellipsoid, in world units (never below 0). */
+  protected cameraHeightMeters(camera: Camera): number {
+    zoomTarget.copy(camera.position).applyMatrix4(this.ellipsoidFrameInverse)
+    return Math.max(this.ellipsoid.getPositionElevation(zoomTarget), 0) * this.ellipsoidFrame.getMaxScaleOnAxis()
+  }
+
+  /**
+   * After a zoom-out step of `_updateZoom`: the step already keeps the camera's angles to the ground, so the frame update
+   * that follows must not turn it again around the zoom point (it does while a zoom direction is set).
+   */
+  protected endZoomOutStep(): void {
+    this.camera!.updateMatrixWorld()
+    ;(this as unknown as GlobeZoomInternals).zoomDirectionSet = false
+  }
 }
+
+/** `EnvironmentControls`' `ZOOM_DELTA_SCALAR` (3d-tiles-renderer 0.5.x does not export it): a zoom step's share per unit. */
+const ZOOM_DELTA_SCALAR = 0.0025
+/** Above this height a zoom out is `GlobeControls`' own, which turns the camera towards the shrinking globe. */
+const OWN_ZOOM_OUT_MAXIMUM_HEIGHT_METERS = 600_000
+/** A zoom-out step rises at least by this share of the camera's distance to the point under the pointer, times the step's share. */
+const MINIMUM_RISE_SHARE_OF_DISTANCE = 0.25
+const zoomPointer = new Vector2()
+const zoomCenter = new Vector3()
+const zoomUp = new Vector3()
+const zoomTarget = new Vector3()
+const zoomTarget2 = new Vector3()
+const zoomRay = new Ray()
+const zoomSphere = new Sphere(new Vector3(), 1)
+const zoomTurn = new Quaternion()
+
+/** The members of `GlobeControls` (3d-tiles-renderer 0.5.x) a zoom step reads; none is typed. */
+interface GlobeZoomInternals {
+  zoomDelta: number
+  zoomPoint: Vector3
+  zoomPointSet: boolean
+  zoomDirection: Vector3
+  zoomDirectionSet: boolean
+  pointerTracker: { getLatestPoint(target: Vector2): boolean }
+  rotationInertia: { set(x: number, y: number): void }
+  dragInertia: Vector3
+  globeInertia: { identity(): void }
+  globeInertiaFactor: number
+  _dragBaselineSet: boolean
+  _isNearControls(): boolean
+  _updateZoomDirection(): void
+  _updateZoomPoint(): boolean
+}
+
+type ZoomStep = (this: unknown) => void
+const globeUpdateZoom = (GlobeControls.prototype as unknown as { _updateZoom: ZoomStep })._updateZoom
 
 /** `EnvironmentControls`' `DRAG` state: 3d-tiles-renderer does not export its state constants (pinned to 0.5.x). */
 const DRAG_STATE = 1

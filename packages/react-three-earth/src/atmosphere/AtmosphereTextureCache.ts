@@ -32,7 +32,7 @@ const AGE_INDEX = 'storedAtMilliseconds'
  * storage type and the precomputation version. Plain JSON, so it is stable across sessions.
  */
 export function createAtmosphereCacheKey(parameters: AtmosphereParameters, scatteringHalfFloat: boolean): string {
-  // The default multiple scattering is left out, so that textures cached before the setting existed (the same ones) still match.
+  // 'iterated' is left out, so that its textures cached before the setting existed (the same ones) still match.
   const { multipleScattering, ...rest } = parameters
   const keyed = multipleScattering === 'iterated' ? rest : parameters
   return JSON.stringify({ version: ATMOSPHERE_PRECOMPUTE_VERSION, scatteringHalfFloat, parameters: sortKeys(keyed) })
