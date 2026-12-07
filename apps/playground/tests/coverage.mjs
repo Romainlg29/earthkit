@@ -361,6 +361,15 @@ export class CoverageRecorder {
     entry.workers.clear() // they end with the page, after their coverage was taken
   }
 
+  /**
+   * Drops a check that threw without taking its coverage: a page or worker stuck in it may never answer, and its record
+   * is thrown away anyway. The pages are forgotten, so closing their contexts after this does not wait on them.
+   */
+  abandonCheck() {
+    this.pages.clear()
+    this.collected = []
+  }
+
   /** Resets the counts, so the next `endCheck()` holds only what the check ran. */
   async beginCheck() {
     this.collected = []

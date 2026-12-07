@@ -17,9 +17,12 @@ const { chromium } = createRequire(import.meta.url)('playwright')
 
 const OUT = new URL('../test-results/', import.meta.url)
 
+/** Checks that threw (a timeout, a closed page): the run goes on without them, and assert-results.mjs fails them. */
+const crashed = {}
+
 /** Writes the results and the checks they cover: assert-results.mjs tells the checks a run skipped from missing ones. */
 function writeResults(results) {
-  writeFileSync(new URL('selection.json', OUT), JSON.stringify({ checks: [...selected.keys()], every: selected.size === CHECKS.length }, null, 2))
+  writeFileSync(new URL('selection.json', OUT), JSON.stringify({ checks: [...selected.keys()], every: selected.size === CHECKS.length, crashed }, null, 2))
   writeFileSync(new URL('results.json', OUT), JSON.stringify(results, null, 2))
 }
 
@@ -3957,12 +3960,14 @@ if (selected.size === 0) {
 // canvas drops the GPU instance. Run under xvfb-run on machines without a display.
 // `BROWSER_CHECKS_GPU=1` runs on the machine's own GPU instead (much faster; proves the same correctness).
 const useGpu = process.env.BROWSER_CHECKS_GPU === '1'
-const browser = recorder.instrument(await chromium.launch({
+/** Launches the instrumented Chromium; run again after a check crashes the browser, so the next checks still run. */
+const launchBrowser = async () => recorder.instrument(await chromium.launch({
   headless: false,
   args: useGpu
     ? ['--enable-unsafe-webgpu', '--force_high_performance_gpu', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling']
     : ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader'],
 }))
+let browser = await launchBrowser()
 
 const pending = emptyRecord()
 const environment = environmentHashes()
@@ -3972,7 +3977,23 @@ try {
     console.error(`▸ ${id}`)
     await recorder.beginCheck()
     const first = results.length
-    await run()
+    try {
+      await run()
+    } catch (error) {
+      // One check that throws must not lose the results of every other: note it, close its pages and go on.
+      console.error(`✗ ${id} threw: ${error?.stack ?? error}`)
+      crashed[id] = String(error?.message ?? error).split('\n')[0]
+      recorder.abandonCheck()
+      if (browser.isConnected()) {
+        for (const context of browser.contexts()) await context.close().catch(() => {})
+      } else {
+        console.error('The browser closed: starting a new one for the next checks')
+        const lost = browser
+        browser = await launchBrowser()
+        await lost.close().catch(() => {})
+      }
+      continue
+    }
     pending.checks[id] = checkRecord(results.slice(first).map(result => result.check), await recorder.endCheck(), environment, pending.fingerprints)
   }
 } finally {
