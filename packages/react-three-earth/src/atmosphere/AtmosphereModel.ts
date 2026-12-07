@@ -555,11 +555,14 @@ export class AtmosphereModel {
   /** Single Mie scattering recovered from the red channel stored in the alpha of the combined texture. */
   protected extrapolatedSingleMieScattering(scattering: Vec4Node): Vec3Node {
     const p = this.parameters
-    const ratio = vec3(
-      p.mieScatteringPerMeter.x / p.rayleighScatteringPerMeter.x,
-      p.mieScatteringPerMeter.y / p.rayleighScatteringPerMeter.y,
-      p.mieScatteringPerMeter.z / p.rayleighScatteringPerMeter.z,
-    ).mul(p.rayleighScatteringPerMeter.x / p.mieScatteringPerMeter.x)
+    // With no haze (visibility past about 288 km) the Mie coefficients are zero and the ratio is 0 / 0: skip it.
+    const ratio = p.mieScatteringPerMeter.x > 0
+      ? vec3(
+          p.mieScatteringPerMeter.x / p.rayleighScatteringPerMeter.x,
+          p.mieScatteringPerMeter.y / p.rayleighScatteringPerMeter.y,
+          p.mieScatteringPerMeter.z / p.rayleighScatteringPerMeter.z,
+        ).mul(p.rayleighScatteringPerMeter.x / p.mieScatteringPerMeter.x)
+      : vec3(0)
     const mie = scattering.rgb.mul(scattering.a).div(max(scattering.r, 1e-9)).mul(ratio)
     return select(scattering.r.lessThanEqual(0), vec3(0), mie)
   }
