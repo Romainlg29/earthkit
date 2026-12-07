@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setCameraView } from '../src/core/camera.js'
 import type { Earth } from '../src/core/Earth.js'
-import { EarthViewControls } from '../src/core/EarthControls.js'
+import { EarthViewControls } from '../src/core/EarthViewControls.js'
 import type { EarthCamera, MapView, MapViewChange } from '../src/core/EarthCamera.js'
 import { PointerInteractions } from '../src/core/PointerInteractions.js'
 import { DEFAULT_KEYBOARD_OPTIONS, isEditableTarget, keyboardAction, KeyboardControls, type KeyPress } from '../src/core/KeyboardControls.js'
@@ -243,8 +243,8 @@ describe('EarthViewControls accessibility', () => {
   it('turns double-click zoom on and off for both views', () => {
     const controls = createControls()
     controls.doubleClickZoom = false
-    expect(controls.globe.enableDoubleTapZoom).toBe(false)
-    expect(controls.flatMap.enableDoubleTapZoom).toBe(false)
+    expect(controls.globe.doubleClickZoom).toBe(false)
+    expect(controls.flatMap.doubleClickZoom).toBe(false)
   })
 
   it('turns double-click zoom off while a tool holds it, and back on when released', () => {
@@ -252,11 +252,11 @@ describe('EarthViewControls accessibility', () => {
     const earth = (controls as unknown as { earth: Earth }).earth
     const release = earth.interactions.holdDoubleClickZoom()
     controls.update(0)
-    expect(controls.globe.enableDoubleTapZoom).toBe(false)
+    expect(controls.globe.doubleClickZoom).toBe(false)
     release()
     release() // a second call does nothing
     controls.update(0)
-    expect(controls.globe.enableDoubleTapZoom).toBe(true)
+    expect(controls.globe.doubleClickZoom).toBe(true)
     expect(earth.interactions.doubleClickZoomAllowed).toBe(true)
   })
 })

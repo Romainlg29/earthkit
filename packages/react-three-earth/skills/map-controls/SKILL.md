@@ -6,7 +6,7 @@ description: >
   2D / 3D toggle, built headless with hooks (useNavigationControl, useScaleControl…) and styled by the app, translated
   labels, or making them work on iPhone Safari. Also when the map must work with a keyboard or a screen reader (arrow
   keys, zoom keys, the map's label, reduced motion), box zoom, or a map inside a scrolling page that should not catch
-  the wheel or one finger (cooperative gestures).
+  the wheel or one finger (cooperative gestures), or a camera controller of the app's own (first-person, drone, game).
 metadata:
   purpose: 'Documents the headless controls: <Controls>, useNavigationControl, useScaleControl, useGeolocateControl, useFullscreenControl, useViewControl and their vanilla classes (state, actions, button props, events, locale, accessibility); <EarthControls> keyboard, label, double-click zoom, box zoom and cooperative gestures.'
   type: framework
@@ -24,6 +24,10 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/controls.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/KeyboardControls.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/EarthControls.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/CameraController.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/EarthViewControls.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/GlobeController.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/FlatMapController.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/BoxZoom.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/CooperativeGestures.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/EarthControls.tsx'
@@ -336,6 +340,48 @@ The hint is `.earthkit-cooperative-hint`, styled by `--earthkit-cooperative-hint
 Users who ask the system to reduce motion (`prefers-reduced-motion`) get no animation: camera animations, key presses
 and the globe-to-map morph jump to their end. Pass `essential: true` to an animation, or to `earth.setView` (in React through
 `useEarth()`), for motion that carries meaning.
+
+### Your own camera controller
+
+`EarthViewControls` drives a `CameraController` on the globe and another on the flat map: `GlobeController` and
+`FlatMapController` by default. Pass your own for a first-person, drone or game camera. It gets `enabled` (on only for
+the view shown), calls `onStart` when its input begins (that ends camera animations), and moves the camera in `update`,
+before `earth.update`. Two-finger touch, the keyboard, box zoom and the map's accessibility keep working; leave out
+`applyTwoFingerGesture` and two-finger gestures do nothing.
+
+```ts
+import { Earth, EarthViewControls, type CameraController } from '@earthkit/globe'
+import type { Camera } from 'three'
+
+class RiseController implements CameraController {
+  enabled = false
+  onStart: (() => void) | null = null
+  protected camera: Camera | null = null
+  protected rising = false
+  setCamera(camera: Camera) { this.camera = camera }
+  attach(element: HTMLElement) {
+    element.addEventListener('pointerdown', this.press)
+    window.addEventListener('pointerup', this.release)
+  }
+  detach() { this.rising = false }
+  update(deltaSeconds = 0) {
+    if (this.enabled && this.rising && this.camera !== null) this.camera.translateZ(1000 * deltaSeconds)
+  }
+  dispose() {}
+  protected press = () => {
+    if (!this.enabled) return
+    this.rising = true
+    this.onStart?.()
+  }
+  protected release = () => { this.rising = false }
+}
+
+const earth = new Earth()
+export const controls = new EarthViewControls(earth, { globe: new RiseController() })
+```
+
+`controls.globe` keeps your controller's type. `dispose` disposes both controllers. The default ones also take
+`maximumTiltRadians`, `minimumHeightMeters`, `damping` and `doubleClickZoom`.
 
 ## Common Mistakes
 

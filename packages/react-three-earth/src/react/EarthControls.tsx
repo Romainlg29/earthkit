@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber/extension'
 import { useLayoutEffect, useState } from 'react'
 
-import { EarthViewControls } from '../core/EarthControls.js'
+import { EarthViewControls } from '../core/EarthViewControls.js'
 import { DEFAULT_COOPERATIVE_GESTURES_LOCALE, type CooperativeGesturesOptions } from '../core/CooperativeGestures.js'
 import { DEFAULT_KEYBOARD_OPTIONS, type KeyboardControlsOptions } from '../core/KeyboardControls.js'
 import { useEarth, usePointerElement } from './context.js'
