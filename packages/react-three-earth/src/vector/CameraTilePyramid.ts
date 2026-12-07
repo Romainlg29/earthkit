@@ -2,7 +2,7 @@ import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { Frustum, Matrix4, Sphere, Vector3, Vector4, type Camera } from 'three'
 
 import type { ViewMorph } from '../view/ViewMorph.js'
-import { longitudeToMercatorX, mercatorScaleFactor, mercatorYToLatitude, wrapMercatorXNear } from '../view/webMercator.js'
+import { longitudeToMercatorX, mercatorRowToLatitude, mercatorScaleFactor, mercatorYToLatitude, wrapMercatorXNear } from '../view/webMercator.js'
 
 /** A Web Mercator tile (XYZ, y down from the north). */
 export interface PyramidTile {
@@ -110,7 +110,7 @@ const screen = Array.from({ length: SAMPLES_PER_SIDE * SAMPLES_PER_SIDE }, () =>
 
 /** Latitude of a Web Mercator row edge (`row` from 0 at the north to 2^z at the south), in radians. */
 export function tileRowToLatitude(row: number, z: number): number {
-  return Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / 2 ** z)))
+  return mercatorRowToLatitude(row / 2 ** z)
 }
 
 /**

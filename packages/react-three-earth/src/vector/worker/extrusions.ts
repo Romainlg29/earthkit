@@ -1,6 +1,6 @@
 import earcut from 'earcut'
 
-import { latitudeToMercatorY, longitudeToMercatorX, mercatorScaleFactor } from '../../view/webMercator.js'
+import { latitudeToMercatorY, longitudeToMercatorX, mercatorRowToLatitude, mercatorScaleFactor } from '../../view/webMercator.js'
 import type { Rgba } from './styleLayers.js'
 import { TILE_EXTENT, type ExtrusionMesh } from './types.js'
 
@@ -314,7 +314,7 @@ function dot(axis: readonly [number, number, number], x: number, y: number, z: n
 function tileToGeographic(tile: { x: number; y: number; z: number }, unitsX: number, unitsY: number): { longitude: number; latitude: number } {
   const count = 2 ** tile.z
   const longitude = ((tile.x + unitsX / TILE_EXTENT) / count) * 2 * Math.PI - Math.PI
-  const latitude = Math.atan(Math.sinh(Math.PI * (1 - (2 * (tile.y + unitsY / TILE_EXTENT)) / count)))
+  const latitude = mercatorRowToLatitude((tile.y + unitsY / TILE_EXTENT) / count)
   return { longitude, latitude }
 }
 

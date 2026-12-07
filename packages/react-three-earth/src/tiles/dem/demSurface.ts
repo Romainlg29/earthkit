@@ -1,6 +1,6 @@
 // Terrain meshes from elevation rasters (raster-dem tiles): a grid in Web Mercator with skirts, and the polar caps
 // Web Mercator leaves out. Pure maths, run in the terrain worker (or on the main thread without one) and in Node tests.
-import { WEB_MERCATOR_MAX_LATITUDE_RADIANS } from '../../view/webMercator.js'
+import { WEB_MERCATOR_MAX_LATITUDE_RADIANS, mercatorRowToLatitude } from '../../view/webMercator.js'
 
 const WGS84_SEMI_MAJOR_AXIS_METERS = 6_378_137
 const WGS84_FLATTENING = 1 / 298.257223563
@@ -247,10 +247,7 @@ export function webMercatorTileBounds(x: number, y: number, z: number): { west: 
   }
 }
 
-/** Latitude, radians, of a point a fraction of the way down the Web Mercator square (0 at the top). */
-export function mercatorRowToLatitude(fraction: number): number {
-  return Math.atan(Math.sinh(Math.PI * (1 - 2 * fraction)))
-}
+export { mercatorRowToLatitude }
 
 export interface DemTileRequest {
   x: number

@@ -1,6 +1,7 @@
 import type { RenderedSourceFeature } from '../vector/worker/types.js'
 import type { MapStyleSource } from './sources.js'
 import type { GeographicPosition } from './camera.js'
+import { latitudeDegreesToNormalizedMercatorY } from '../view/webMercator.js'
 import type { ScreenPosition } from './projection.js'
 import type { MercatorPoint } from '../vector/worker/types.js'
 
@@ -27,12 +28,9 @@ const BOX_SAMPLES_PER_EDGE = 4
 /** Cells per side of the grid sampled when part of a box's outline is on the sky. */
 const BOX_GRID_SIZE = 12
 
-const MAXIMUM_LATITUDE_DEGREES = (Math.atan(Math.sinh(Math.PI)) * 180) / Math.PI
-
 /** A geographic position in normalised Web Mercator (y grows to the north, clamped to the projection's edge). */
 export function geographicToMercator({ longitudeDegrees, latitudeDegrees }: GeographicPosition): MercatorPoint {
-  const latitude = (Math.min(Math.max(latitudeDegrees, -MAXIMUM_LATITUDE_DEGREES), MAXIMUM_LATITUDE_DEGREES) * Math.PI) / 180
-  return { x: (longitudeDegrees + 180) / 360, y: 0.5 + Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / (2 * Math.PI) }
+  return { x: (longitudeDegrees + 180) / 360, y: latitudeDegreesToNormalizedMercatorY(latitudeDegrees) }
 }
 
 /**

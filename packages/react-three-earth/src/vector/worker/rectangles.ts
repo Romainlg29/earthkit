@@ -4,6 +4,8 @@
  * Worker-safe: no three.js.
  */
 
+import { WEB_MERCATOR_MAX_LATITUDE_DEGREES, latitudeDegreesToNormalizedMercatorY, wrapLongitudeDegrees } from '../../view/webMercator.js'
+
 /** A rectangle in normalised Web Mercator space (y grows to the north). */
 export interface MercatorRectangle {
   minimumX: number
@@ -20,7 +22,6 @@ interface Bounds {
   northDegrees: number
 }
 
-const MAXIMUM_LATITUDE_DEGREES = (Math.atan(Math.sinh(Math.PI)) * 180) / Math.PI
 
 /** Zero-size bounds (a point or a line) are widened by this much, so they touch the tiles they lie on. */
 const POINT_HALF_SIZE = 1e-12
@@ -31,15 +32,9 @@ function longitudeToX(longitudeDegrees: number): number {
 
 /** Latitudes past the projection's edge clamp to it (0 or 1). */
 function latitudeToY(latitudeDegrees: number): number {
-  if (latitudeDegrees >= MAXIMUM_LATITUDE_DEGREES) return 1
-  if (latitudeDegrees <= -MAXIMUM_LATITUDE_DEGREES) return 0
-  const latitude = (latitudeDegrees * Math.PI) / 180
-  return 0.5 + Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / (2 * Math.PI)
-}
-
-/** Wraps a longitude to [-180, 180). */
-function wrapLongitude(longitudeDegrees: number): number {
-  return ((((longitudeDegrees + 180) % 360) + 360) % 360) - 180
+  if (latitudeDegrees >= WEB_MERCATOR_MAX_LATITUDE_DEGREES) return 1
+  if (latitudeDegrees <= -WEB_MERCATOR_MAX_LATITUDE_DEGREES) return 0
+  return latitudeDegreesToNormalizedMercatorY(latitudeDegrees)
 }
 
 /**
@@ -61,7 +56,7 @@ export function boundsToMercatorRectangles({ westDegrees, southDegrees, eastDegr
   const spanDegrees = crossesWithoutWrapping ? eastDegrees + 360 - westDegrees : eastDegrees - westDegrees
   if (spanDegrees >= 360) return [{ minimumX: 0, minimumY, maximumX: 1, maximumY }]
   const pointX = spanDegrees === 0 ? POINT_HALF_SIZE : 0
-  const west = longitudeToX(wrapLongitude(westDegrees)) - pointX
+  const west = longitudeToX(wrapLongitudeDegrees(westDegrees)) - pointX
   const east = west + spanDegrees / 360 + 2 * pointX
   if (east <= 1) return [{ minimumX: west, minimumY, maximumX: east, maximumY }]
   return [
