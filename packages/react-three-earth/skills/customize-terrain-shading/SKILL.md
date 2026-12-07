@@ -271,7 +271,9 @@ a 30° slope still reads 30, so colour bands stay true to the real terrain.
 
 `createMaterial` is a dependency of `<Terrain>`: `createMaterial={() => new ...}` creates a new function
 each render, which disposes the terrain and reloads every tile. Define it at module level or with
-`useCallback`.
+`useCallback`/`useMemo`. The same goes for the other construction props (`fade`, `errorTargetPixels`,
+`memoryBudgetBytes`, `imageryCompositionBudgetMilliseconds`): a changed value rebuilds the terrain, so only
+`exaggeration` is safe to animate.
 
 ### HIGH: A classic (non-node) material
 
