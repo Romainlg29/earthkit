@@ -52,7 +52,7 @@ import {
 import type { Node, NodeBuilder, TextureNode, UniformNode } from 'three/webgpu'
 
 import type { CloudCoverageMap } from './CloudCoverageMap.js'
-import { cloudNoiseTextures, generateCloudNoise } from './noise.js'
+import { cloudNoiseTextures, createCloudNoiseWorker, generateCloudNoise } from './noise.js'
 import { cloudFrameOffset, CloudTemporalNode } from './temporal.js'
 import { CLOUD_ASYMMETRY, cloudNearFade, COVERAGE_NOISE_SPREAD, weatherCoverageMean, WGS84_EQUATORIAL_RADIUS_METERS, WGS84_POLAR_RADIUS_METERS } from './shell.js'
 
@@ -118,6 +118,13 @@ export interface CloudOptions extends CloudSettings {
    * to high for good if frames near the clouds run slower than `CLOUD_SLOWEST_FRAME_SECONDS`. Default: `'auto'`.
    */
   quality?: CloudQuality | 'auto'
+  /**
+   * Starts the worker that generates the `'ultra'` quality's 3D noise, read once. Default: `createCloudNoiseWorker`, the
+   * package's own, which bundlers that follow `new Worker(new URL(…, import.meta.url))` (Vite, webpack 5, Rollup) load.
+   * Pass a factory for your bundler's worker, or null to generate the noise on the main thread (about a second, a row at
+   * a time). The noise is generated once per page, by the first clouds installed.
+   */
+  createNoiseWorker?: (() => Worker) | null
 }
 
 /** The kinds of cloud the layer forms: thin high ice streaks, then from the flattest to the most heaped. */
@@ -388,6 +395,8 @@ export class Clouds implements EarthPlugin {
   /** Whether `stateValue` was applied to the uniforms: false until the first `setSettings` (the constructor's). */
   protected stateApplied = false
   protected qualityValue: CloudQuality
+  /** `CloudOptions.createNoiseWorker`. */
+  protected readonly createNoiseWorker: (() => Worker) | null
   /** Whether `'auto'` picked ultra, which drops to high if frames near the clouds run slow. */
   protected adaptiveQuality: boolean
   /** Frame times measured near the clouds, seconds, while `adaptiveQuality` decides. */
@@ -464,10 +473,11 @@ export class Clouds implements EarthPlugin {
   /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
   protected drawingSettleFrame = false
 
-  constructor({ name = 'clouds', quality = 'auto', ...settings }: CloudOptions = {}) {
+  constructor({ name = 'clouds', quality = 'auto', createNoiseWorker = createCloudNoiseWorker, ...settings }: CloudOptions = {}) {
     if (typeof name !== 'string' || name.length === 0) throw new Error('Clouds: give it a non-empty `name`, or leave it out for "clouds".')
     if (quality !== 'auto' && !Object.hasOwn(CLOUD_QUALITY_LEVELS, quality)) throw new Error(`Clouds: quality must be 'auto', 'ultra', 'high' or 'low', got ${String(quality)}.`)
     this.name = name
+    this.createNoiseWorker = createNoiseWorker
     this.qualityValue = quality === 'auto' ? detectCloudQuality() : quality
     this.adaptiveQuality = quality === 'auto' && this.qualityValue === 'ultra'
     this.setSettings(settings)
@@ -711,7 +721,7 @@ export class Clouds implements EarthPlugin {
     if (CLOUD_QUALITY_LEVELS[this.qualityValue].volumetricSteps > 0 && !this.volumeNoiseReady) {
       // Until the noise is ready (under a second), the clouds are drawn as at the high quality.
       context.trackLoading(
-        generateCloudNoise().then(() => {
+        generateCloudNoise(undefined, this.createNoiseWorker).then(() => {
           this.volumeNoiseReady = true
           this.followVolumeRange()
           this.requestSettledFrames()

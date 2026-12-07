@@ -144,11 +144,12 @@ const sunOcclusion = params.has('overcast') ? Number(params.get('overcast')) : u
 // `?airglow=<brightness>` sets the airglow's brightness (1 by default, 0 off).
 const stars = params.has('airglow') ? { airglowIntensity: Number(params.get('airglow')) } : undefined
 // `?aerosol=<type>` sets a measured kind of haze (urban, maritimeClean, desert...), `&visibility=<meters>` its amount.
-// `?approximated` precomputes the multiple scattering with Hillaire's table (`multipleScattering: 'approximated'`).
-const multipleScattering = params.has('approximated') ? 'approximated' : 'iterated'
+// `?iterated` precomputes the multiple scattering order by order (`multipleScattering: 'iterated'`) instead of with
+// Hillaire's table (the default).
+const multipleScattering = params.has('iterated') ? 'iterated' : 'approximated'
 const atmosphereParameters = params.has('aerosol')
   ? AtmosphereParameters.fromAerosol(params.get('aerosol') as AerosolType, Number(params.get('visibility')) || undefined, { multipleScattering })
-  : params.has('approximated')
+  : params.has('iterated')
     ? AtmosphereParameters.create({ multipleScattering })
     : undefined
 // `?timestamps` records GPU timestamps without the overlay, for tests/atmosphere-cost.mjs.

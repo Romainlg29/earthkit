@@ -82,10 +82,11 @@ describe('createAtmosphereCacheKey', () => {
     expect(createAtmosphereCacheKey(recoloured, true)).not.toBe(key)
   })
 
-  it('keeps the keys of textures cached before multipleScattering existed, and tells the approximation apart', () => {
-    const key = createAtmosphereCacheKey(new AtmosphereParameters(), true)
+  it('keeps the keys of iterated textures cached before multipleScattering existed, and tells the approximation apart', () => {
+    const key = createAtmosphereCacheKey(AtmosphereParameters.create({ multipleScattering: 'iterated' }), true)
     expect(key).not.toContain('multipleScattering')
-    expect(createAtmosphereCacheKey(AtmosphereParameters.create({ multipleScattering: 'approximated' }), true)).not.toBe(key)
+    expect(createAtmosphereCacheKey(new AtmosphereParameters(), true)).not.toBe(key)
+    expect(createAtmosphereCacheKey(AtmosphereParameters.create({ multipleScattering: 'approximated' }), true)).toBe(createAtmosphereCacheKey(new AtmosphereParameters(), true))
   })
 })
 
