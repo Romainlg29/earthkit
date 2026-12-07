@@ -1,3 +1,4 @@
+import { Growable } from './Growable.js'
 import { GLYPH_BUFFER, type AtlasGlyph } from './glyphs.js'
 import { layoutPointLabel, type Box, type LineLabelPath, type ShapedText } from './labels.js'
 import type { Point } from './ShapeBuilder.js'
@@ -92,24 +93,24 @@ export class SymbolBuilder {
   protected readonly lineLengths: number[] = []
   protected readonly lineAnchors: number[] = []
   protected readonly maximumAngles: number[] = []
-  protected readonly linePoints: number[] = []
+  protected readonly linePoints = new Growable(size => new Float32Array(size))
   protected readonly glyphStarts: number[] = []
   protected readonly glyphCounts: number[] = []
-  protected readonly glyphOffsets: number[] = []
-  protected readonly glyphHalfWidths: number[] = []
-  protected readonly glyphIndices: number[] = []
+  protected readonly glyphOffsets = new Growable(size => new Float32Array(size))
+  protected readonly glyphHalfWidths = new Growable(size => new Float32Array(size))
+  protected readonly glyphIndices = new Growable(size => new Float32Array(size))
   protected readonly anchorShiftStarts: number[] = []
   protected readonly anchorShiftCounts: number[] = []
   protected readonly anchorShifts: number[] = []
   protected readonly iconBoxes: number[] = []
   protected readonly iconSizes: number[] = []
-  protected readonly corners: number[] = []
-  protected readonly uvs: number[] = []
-  protected readonly labelIndices: number[] = []
-  protected readonly colors: number[] = []
-  protected readonly haloColors: number[] = []
-  protected readonly haloWidths: number[] = []
-  protected readonly indices: number[] = []
+  protected readonly corners = new Growable(size => new Float32Array(size))
+  protected readonly uvs = new Growable(size => new Float32Array(size))
+  protected readonly labelIndices = new Growable(size => new Float32Array(size))
+  protected readonly colors = new Growable(size => new Uint8Array(size))
+  protected readonly haloColors = new Growable(size => new Uint8Array(size))
+  protected readonly haloWidths = new Growable(size => new Float32Array(size))
+  protected readonly indices = new Growable(size => new Uint32Array(size))
 
   get labelCount(): number {
     return this.keys.length
@@ -157,16 +158,16 @@ export class SymbolBuilder {
     this.lineLengths.push(line.points.length)
     this.lineAnchors.push(line.anchorIndex)
     this.maximumAngles.push(line.maximumAngleRadians)
-    for (const { x, y } of line.points) this.linePoints.push(x, y)
+    for (const { x, y } of line.points) this.linePoints.push2(x, y)
     this.glyphStarts.push(this.glyphOffsets.length)
     this.glyphCounts.push(shaped.glyphs.length)
     for (const { glyph, x, y, scale, centerX } of shaped.glyphs) {
       const glyphIndex = this.glyphOffsets.length
       const width = (glyph.width + GLYPH_BUFFER * 2) * scale
       const height = (glyph.height + GLYPH_BUFFER * 2) * scale
-      this.glyphOffsets.push(centerX - middle)
+      this.glyphOffsets.push1(centerX - middle)
       // The advance, not the bitmap with its SDF buffer, so neighbouring labels pack as tightly as the text.
-      this.glyphHalfWidths.push(Math.max((glyph.advance * scale) / 2, 1))
+      this.glyphHalfWidths.push1(Math.max((glyph.advance * scale) / 2, 1))
       const left = x - centerX
       this.addGlyphQuad(label, labelIndex, glyphIndex, glyph, [
         { x: left, y },
@@ -211,16 +212,19 @@ export class SymbolBuilder {
     const b = corners[1]!
     const c = corners[2]!
     const d = corners[3]!
-    this.corners.push(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y)
-    this.uvs.push(left, top, right, top, right, bottom, left, bottom)
+    this.corners.push4(a.x, a.y, b.x, b.y)
+    this.corners.push4(c.x, c.y, d.x, d.y)
+    this.uvs.push4(left, top, right, top)
+    this.uvs.push4(right, bottom, left, bottom)
     for (let corner = 0; corner < 4; corner++) {
-      this.labelIndices.push(labelIndex)
-      this.glyphIndices.push(glyphIndex)
-      this.colors.push(red, green, blue, alpha)
-      this.haloColors.push(haloRed, haloGreen, haloBlue, haloAlpha)
-      this.haloWidths.push(haloWidthPixels)
+      this.labelIndices.push1(labelIndex)
+      this.glyphIndices.push1(glyphIndex)
+      this.colors.push4(red, green, blue, alpha)
+      this.haloColors.push4(haloRed, haloGreen, haloBlue, haloAlpha)
+      this.haloWidths.push1(haloWidthPixels)
     }
-    this.indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
+    this.indices.push3(first, first + 1, first + 2)
+    this.indices.push3(first, first + 2, first + 3)
   }
 
   build(): SymbolMesh | null {
@@ -241,24 +245,24 @@ export class SymbolBuilder {
       lineLengths: new Uint16Array(this.lineLengths),
       lineAnchors: new Uint16Array(this.lineAnchors),
       maximumAngles: new Float32Array(this.maximumAngles),
-      linePoints: new Float32Array(this.linePoints),
+      linePoints: this.linePoints.toArray(),
       glyphStarts: new Uint32Array(this.glyphStarts),
       glyphCounts: new Uint16Array(this.glyphCounts),
-      glyphOffsets: new Float32Array(this.glyphOffsets),
-      glyphHalfWidths: new Float32Array(this.glyphHalfWidths),
+      glyphOffsets: this.glyphOffsets.toArray(),
+      glyphHalfWidths: this.glyphHalfWidths.toArray(),
       anchorShiftStarts: new Uint32Array(this.anchorShiftStarts),
       anchorShiftCounts: new Uint8Array(this.anchorShiftCounts),
       anchorShifts: new Float32Array(this.anchorShifts),
       iconBoxes: new Float32Array(this.iconBoxes),
       iconSizes: new Float32Array(this.iconSizes),
-      glyphIndices: new Float32Array(this.glyphIndices),
-      corners: new Float32Array(this.corners),
-      uvs: new Float32Array(this.uvs),
-      labelIndices: new Float32Array(this.labelIndices),
-      colors: new Uint8Array(this.colors),
-      haloColors: new Uint8Array(this.haloColors),
-      haloWidths: new Float32Array(this.haloWidths),
-      indices: vertexCount <= 65_535 ? new Uint16Array(this.indices) : new Uint32Array(this.indices),
+      glyphIndices: this.glyphIndices.toArray(),
+      corners: this.corners.toArray(),
+      uvs: this.uvs.toArray(),
+      labelIndices: this.labelIndices.toArray(),
+      colors: this.colors.toArray(),
+      haloColors: this.haloColors.toArray(),
+      haloWidths: this.haloWidths.toArray(),
+      indices: vertexCount <= 65_535 ? new Uint16Array(this.indices.array.subarray(0, this.indices.length)) : this.indices.toArray(),
     }
   }
 }
