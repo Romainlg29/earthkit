@@ -1,4 +1,5 @@
 import type { Node } from 'three/webgpu'
+import { ListenerSet } from './ListenerSet.js'
 
 /**
  * Where a sun shadow is read: per fragment of every material the atmosphere's sunlight shades, and, with the atmosphere's
@@ -49,7 +50,7 @@ export type SunShadowListener = () => void
  */
 export class SunShadowRegistry {
   protected readonly definitions = new Map<string, SunShadowDefinition>()
-  protected readonly listeners = new Set<SunShadowListener>()
+  protected readonly listeners = new ListenerSet<SunShadowListener>()
 
   /** Adds a shadow. Returns a function that removes it. Throws when the name is taken, stating the fix. */
   register(definition: SunShadowDefinition): () => void {
@@ -98,17 +99,10 @@ export class SunShadowRegistry {
 
   /** Calls `listener` after each change. Returns a function that removes it. */
   subscribe(listener: SunShadowListener): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.listeners.add(listener)
   }
 
   protected notify(): void {
-    for (const listener of [...this.listeners]) {
-      try {
-        listener()
-      } catch (error) {
-        console.error('SunShadowRegistry: a listener threw.', error)
-      }
-    }
+    this.listeners.notify('SunShadowRegistry')
   }
 }

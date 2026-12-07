@@ -2,6 +2,7 @@ import type { OrthographicCamera, RenderTarget } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
 import type { GeographicBounds, GeographicPosition } from '../core/camera.js'
+import { ListenerSet } from './ListenerSet.js'
 
 /** The terrain region a draped layer draws, handed to its `draw`. */
 export interface DrapedLayerRegion {
@@ -174,7 +175,7 @@ export function validateDrapedLayer(definition: DrapedLayerDefinition): void {
  */
 export class DrapedLayerRegistry {
   protected readonly layers = new Map<string, RegisteredDrapedLayer>()
-  protected readonly listeners = new Set<DrapedLayerListener>()
+  protected readonly listeners = new ListenerSet<DrapedLayerListener>()
   protected readonly validators = new Set<(definition: DrapedLayerDefinition) => void>()
   protected sequence = 0
 
@@ -228,8 +229,7 @@ export class DrapedLayerRegistry {
 
   /** Calls `listener` after each change. Returns a function that removes it. */
   subscribe(listener: DrapedLayerListener): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.listeners.add(listener)
   }
 
   inspect(): DrapedLayerInspection[] {
@@ -237,12 +237,6 @@ export class DrapedLayerRegistry {
   }
 
   protected notify(): void {
-    for (const listener of [...this.listeners]) {
-      try {
-        listener()
-      } catch (error) {
-        console.error('DrapedLayerRegistry: a listener threw.', error)
-      }
-    }
+    this.listeners.notify('DrapedLayerRegistry')
   }
 }

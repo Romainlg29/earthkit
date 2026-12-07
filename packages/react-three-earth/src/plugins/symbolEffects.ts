@@ -1,4 +1,5 @@
 import type { Node } from 'three/webgpu'
+import { ListenerSet } from './ListenerSet.js'
 
 /**
  * The style layer `metadata` key that picks a symbol effect: `"metadata": { "react-three-earth:symbol-effect": "neon" }`
@@ -81,7 +82,7 @@ export type SymbolEffectListener = () => void
  */
 export class SymbolEffectRegistry {
   protected readonly definitions = new Map<string, SymbolEffectDefinition>()
-  protected readonly listeners = new Set<SymbolEffectListener>()
+  protected readonly listeners = new ListenerSet<SymbolEffectListener>()
 
   /** Adds an effect. Returns a function that removes it. Throws when the name is taken, stating the fix. */
   register(definition: SymbolEffectDefinition): () => void {
@@ -116,17 +117,10 @@ export class SymbolEffectRegistry {
 
   /** Calls `listener` after each change. Returns a function that removes it. */
   subscribe(listener: SymbolEffectListener): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.listeners.add(listener)
   }
 
   protected notify(): void {
-    for (const listener of [...this.listeners]) {
-      try {
-        listener()
-      } catch (error) {
-        console.error('SymbolEffectRegistry: a listener threw.', error)
-      }
-    }
+    this.listeners.notify('SymbolEffectRegistry')
   }
 }

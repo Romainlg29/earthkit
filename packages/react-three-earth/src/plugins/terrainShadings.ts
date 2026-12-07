@@ -1,4 +1,5 @@
 import type { Node } from 'three/webgpu'
+import { ListenerSet } from './ListenerSet.js'
 
 /**
  * What a terrain shading reads, per fragment of a terrain tile: the material's slots as the shadings before it left
@@ -67,7 +68,7 @@ export type TerrainShadingListener = () => void
  */
 export class TerrainShadingRegistry {
   protected readonly definitions = new Map<string, TerrainShadingDefinition>()
-  protected readonly listeners = new Set<TerrainShadingListener>()
+  protected readonly listeners = new ListenerSet<TerrainShadingListener>()
 
   /** Adds a shading. Returns a function that removes it. Throws when the name is taken, stating the fix. */
   register(definition: TerrainShadingDefinition): () => void {
@@ -104,17 +105,10 @@ export class TerrainShadingRegistry {
 
   /** Calls `listener` after each change. Returns a function that removes it. */
   subscribe(listener: TerrainShadingListener): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.listeners.add(listener)
   }
 
   protected notify(): void {
-    for (const listener of [...this.listeners]) {
-      try {
-        listener()
-      } catch (error) {
-        console.error('TerrainShadingRegistry: a listener threw.', error)
-      }
-    }
+    this.listeners.notify('TerrainShadingRegistry')
   }
 }
