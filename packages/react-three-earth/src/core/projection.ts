@@ -1,7 +1,7 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { Vector3, type Ray } from 'three'
 
-import { wrapLongitudeDegrees } from '../view/webMercator.js'
+import { wrapLongitudeDegrees } from '../view/webMercatorShared.js'
 
 /** A point on the screen, in CSS pixels from the canvas's top-left corner. */
 export interface ScreenPosition {

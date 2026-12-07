@@ -7,7 +7,7 @@ import type { DrapedLayerDrawer, DrapedLayerRegion, RegisteredDrapedLayer } from
 import { boundsToMercatorRectangles, rectanglesOverlap, type MercatorRectangle } from '../../vector/worker/rectangles.js'
 import type { CompositionPriority, ImageryCompositor } from './ImageryCompositor.js'
 import type { GpuComposedOverlay } from './XYZImageryOverlay.js'
-import { latitudeDegreesToNormalizedMercatorY } from '../../view/webMercator.js'
+import { latitudeDegreesToNormalizedMercatorY } from '../../view/webMercatorShared.js'
 import { setRegionVisibleBalanced } from '../regionVisibility.js'
 
 /** Deepest level of the (never fetched) tiling the overlay borrows from `XYZTilesOverlay`. */

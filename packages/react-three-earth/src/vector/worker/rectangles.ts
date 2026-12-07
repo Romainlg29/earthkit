@@ -4,7 +4,7 @@
  * Worker-safe: no three.js.
  */
 
-import { WEB_MERCATOR_MAX_LATITUDE_DEGREES, latitudeDegreesToNormalizedMercatorY, wrapLongitudeDegrees } from '../../view/webMercator.js'
+import { WEB_MERCATOR_MAX_LATITUDE_DEGREES, latitudeDegreesToNormalizedMercatorY, wrapLongitudeDegrees } from '../../view/webMercatorShared.js'
 
 /** A rectangle in normalised Web Mercator space (y grows to the north). */
 export interface MercatorRectangle {

@@ -3,7 +3,7 @@ import { texture as textureNode, uniform, positionLocal, step, vec3, vec4 } from
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
 import type { GeographicBounds } from '../../core/camera.js'
-import { wrapLongitudeDegrees } from '../../view/webMercator.js'
+import { wrapLongitudeDegrees } from '../../view/webMercatorShared.js'
 import { RegisteredDrapedLayer, type DrapedLayerDrawInputs } from '../../plugins/drapedLayers.js'
 import { DrapedLayerOverlay } from './DrapedLayerOverlay.js'
 

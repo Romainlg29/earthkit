@@ -2,7 +2,8 @@ import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { Frustum, Matrix4, Sphere, Vector3, Vector4, type Camera } from 'three'
 
 import type { ViewMorph } from '../view/ViewMorph.js'
-import { longitudeToMercatorX, mercatorRowToLatitude, mercatorScaleFactor, mercatorYToLatitude, wrapMercatorXNear } from '../view/webMercator.js'
+import { longitudeToMercatorX, mercatorScaleFactor, mercatorYToLatitude, wrapMercatorXNear } from '../view/webMercator.js'
+import { mercatorRowToLatitude } from '../view/webMercatorShared.js'
 
 /** A Web Mercator tile (XYZ, y down from the north). */
 export interface PyramidTile {

@@ -1,7 +1,7 @@
 import type { RenderedSourceFeature } from '../vector/worker/types.js'
 import type { MapStyleSource } from './sources.js'
 import type { GeographicPosition } from './camera.js'
-import { latitudeDegreesToNormalizedMercatorY } from '../view/webMercator.js'
+import { latitudeDegreesToNormalizedMercatorY } from '../view/webMercatorShared.js'
 import type { ScreenPosition } from './projection.js'
 import type { MercatorPoint } from '../vector/worker/types.js'
 

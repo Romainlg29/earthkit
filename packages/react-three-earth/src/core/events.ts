@@ -1,6 +1,6 @@
 import type { Camera, Object3DEventMap } from 'three'
 
-import { wrapLongitudeDegrees } from '../view/webMercator.js'
+import { wrapLongitudeDegrees } from '../view/webMercatorShared.js'
 import type { GeographicPosition } from './camera.js'
 import type { ScreenPosition } from './projection.js'
 

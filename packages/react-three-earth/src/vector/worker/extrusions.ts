@@ -1,6 +1,7 @@
 import earcut from 'earcut'
 
-import { latitudeToMercatorY, longitudeToMercatorX, mercatorRowToLatitude, mercatorScaleFactor } from '../../view/webMercator.js'
+import { latitudeToMercatorY, longitudeToMercatorX, mercatorScaleFactor } from '../../view/webMercator.js'
+import { mercatorRowToLatitude } from '../../view/webMercatorShared.js'
 import type { Rgba } from './styleLayers.js'
 import { TILE_EXTENT, type ExtrusionMesh } from './types.js'
 
