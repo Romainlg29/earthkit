@@ -182,7 +182,8 @@ export class AtmosphereParameters {
    * makes the first generation three to six times slower (on a desktop GPU 8 to 9 s against 2 to 3 s at the default
    * budget; the IndexedDB cache makes later loads fast either way). Measured against the
    * iterated sky: luminance +0.5% at noon and +0.7% at sunset on average (1.6% and 3.2% at the 95th percentile), and about
-   * a fifth brighter in deep twilight (sun 5° below the horizon), where the sky is some fifty times dimmer. `scatteringOrders` and the angular samples are only used by `'iterated'`.
+   * a fifth brighter in deep twilight (sun 5° below the horizon), where the sky is some fifty times dimmer. The skylight on the
+   * ground is slightly bluer: its blue +5 to 7% by day (luminance +1 to 4%), which tints distant haze by a few levels. `scatteringOrders` and the angular samples are only used by `'iterated'`.
    */
   multipleScattering: MultipleScatteringMethod = 'approximated'
 

@@ -196,7 +196,8 @@ default (`multipleScattering: 'approximated'`), as Unreal's sky does: a first ge
 `AtmosphereParameters.create({ multipleScattering: 'iterated' })` precomputes Bruneton's orders one by one instead, the
 reference sky, at three to six times the first generation's time (8 to 9 s on the same GPU; the IndexedDB cache makes
 later loads fast either way). The approximated sky's luminance is +0.5% at noon and +0.7% at sunset on average (1.6% and
-3.2% at the 95th percentile); in deep twilight (sun 5° below the horizon), the dim sky comes out about a fifth brighter.
+3.2% at the 95th percentile); in deep twilight (sun 5° below the horizon), the dim sky comes out about a fifth brighter. The skylight on the ground is a little
+bluer (blue +5 to 7% by day), which tints distant haze by a few levels.
 Use `'iterated'` when that twilight matters more than the first start.
 
 With `'iterated'`, sampling fewer directions for the third and higher scattering orders speeds it up:
