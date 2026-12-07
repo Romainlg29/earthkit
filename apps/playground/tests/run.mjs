@@ -1840,11 +1840,15 @@ async function editing(name, { touch = false, flat = false } = {}) {
   result.verticesAfterDelete = (await ring()).length - 1
   await page.evaluate(() => window.draw.undo())
   result.verticesAfterUndo = (await ring()).length - 1
-  // A drag off the selection pans the map.
+  // A drag off the selection pans the map: above the time-of-day bar along the bottom, below the polygon.
   const viewBeforePan = await view()
-  await drag([740, 560], [640, 560])
+  await drag([760, 490], [680, 490])
   result.pannedOffSelection = Math.abs((await view()).longitudeDegrees - viewBeforePan.longitudeDegrees) > 1e-4
   await idle() // a tap while the map still glides only stops it
+  // Back over the polygon, clear of the sidebar, for the taps and keys below.
+  await page.evaluate(view => window.earth.camera.jumpTo(view), viewBeforePan)
+  await page.waitForTimeout(300)
+  await idle()
   await tap(680, 150) // the empty map leaves edit mode first, keeping the selection
   result.leftEditingOnEmptyTap = await page.evaluate(() => { const { editingVertices, selectedIds } = window.draw.getState(); return !editingVertices && selectedIds.length === 1 })
   await page.waitForTimeout(400)
@@ -2295,12 +2299,17 @@ const SEAMS = `
     for (let x = 0; x < width; x++) if (step(x, y, x, y + 1) - Math.max(step(x, y - 1, x, y), step(x, y + 1, x, y + 2)) > 1.5) jumps++
     if (jumps > width * 0.3) seams.push('y' + y)
   }
-  // Hillshade only: the grey background, lit slopes and shaded slopes.
+  // Hillshade only: the grey background, lit slopes and shaded slopes. Against the background's own lightness (the
+  // median): the flat map shows the imagery unlit, the globe under the plain lights, whose sun grazes the fixtures at 90° W.
+  const histogram = new Uint32Array(256)
+  for (let i = 0; i < px.length; i += 4) histogram[Math.round((px[i] + px[i + 1] + px[i + 2]) / 3)]++
+  let median = -1
+  for (let count = 0; count < px.length / 8;) count += histogram[++median]
   let light = 0, shade = 0
   for (let i = 0; i < px.length; i += 4) {
     const l = (px[i] + px[i + 1] + px[i + 2]) / 3
-    if (l > 170) light++
-    else if (l < 80) shade++
+    if (l > median * 1.33) light++
+    else if (l < median * 0.62) shade++
   }
   const n = px.length / 4
   return { seams, litShare: +(light / n).toFixed(3), shadedShare: +(shade / n).toFixed(3) }
@@ -3700,8 +3709,8 @@ const CHECKS = [
     const tokyo = await page.evaluate(() => window.earth.terrain.getScreenLabels().find(label => label.text === '東京都庁'))
     return { verticalLabel: tokyo === undefined ? null : { width: tokyo.box[2] - tokyo.box[0], height: tokyo.box[3] - tokyo.box[1] } }
   })],
-  ['examples/geojson', () => galleryExample('geojson', '&camera=86,28.3,0,400000,0,-90', async page => {
-    // Manaslu stands alone at this zoom: a click on it opens its popup.
+  ['examples/geojson', () => galleryExample('geojson', '&camera=84.5,28.3,0,400000,0,-90', async page => {
+    // Manaslu stands alone at this zoom, at the centre, clear of the sidebar: a click on it opens its popup.
     const point = await page.evaluate(() => window.earth.project({ longitudeDegrees: 84.5597, latitudeDegrees: 28.5494 }))
     await page.mouse.click(point.xPixels, point.yPixels)
     await page.waitForTimeout(1000)
@@ -3824,7 +3833,8 @@ const CHECKS = [
     const hidden = await radarShare()
     return { radar: { shown, played, hidden } }
   })],
-  ['examples/night', () => galleryExample('night', '', async (page, idle) => {
+  // West of the fixture view, so the place names stand right of the sidebar.
+  ['examples/night', () => galleryExample('night', '&camera=138.5,35.36,0,40000,0,-60', async (page, idle) => {
     // Glow pixels by hue, before and after the glow colour changes.
     const glow = async () => analyse(page, await page.screenshot(), `
       let amber = 0, cyan = 0, magenta = 0
@@ -3869,7 +3879,7 @@ const CHECKS = [
     await page.waitForTimeout(1000) // the marker's terrain height and fade
     const view = await page.evaluate(() => window.earth.camera.getView())
     const marker = await page.evaluate(() => {
-      const element = document.querySelector('.react-three-earth-marker')
+      const element = document.querySelector('.earthkit-marker')
       return element === null ? null : { visibility: element.dataset.visibility, label: element.getAttribute('aria-label') }
     })
     const listHidden = await page.locator('[role="listbox"]').evaluate(element => element.hidden)
