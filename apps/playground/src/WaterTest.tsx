@@ -5,7 +5,8 @@
 // (`?date=`), the water a smooth dark sea that reflects the sky, the land matte; `?shade=matte` makes the sea matte too.
 // `?shade=water` lights it under the atmosphere with `<Water>` from `@earthkit/water` on the land's material
 // (`?preset=` a water preset, `?wind=` its wind in m/s, `?quality=` its quality: `high` draws the wave mesh in software too, `?bathymetry` its seafloor from the water
-// fixture's Terrarium tiles, `?seafloorFromShore=0` no seafloor sloping from the shore).
+// fixture's Terrarium tiles, `?seafloorFromShore=0` no seafloor sloping from the shore). `?atmosphereBudget=<milliseconds>`
+// (or Infinity) sets the GPU time per frame spent generating the atmosphere, as in the map demo.
 import { Canvas, useThree } from '@react-three/fiber'
 import { setCameraView, terrainWaterMask, type Earth as EarthImpl, type ViewMode } from '@earthkit/globe'
 import { Atmosphere, Earth, QuantizedMeshSource, RasterDemSource, Terrain, useEarth } from '@earthkit/globe/react'
@@ -25,6 +26,7 @@ const [longitudeDegrees, latitudeDegrees, heightMeters, distanceMeters, headingD
 
 const shade = params.get('shade')
 const requestedDate = new Date(params.get('date') ?? '2026-06-21T10:00:00Z')
+const atmosphereBudget = params.has('atmosphereBudget') ? Number(params.get('atmosphereBudget')) : undefined
 
 const waterColor = mix(color('#ff0000'), color('#0000ff'), terrainWaterMask)
 const litColor = mix(color('#5d7f4a'), color('#08243d'), terrainWaterMask)
@@ -68,7 +70,7 @@ export function WaterTest() {
     <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: params.has('webgl') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={1}>
       <Earth view={view} date={requestedDate}>
         <InitialView />
-        {shade !== null ? <Atmosphere /> : null}
+        {shade !== null ? <Atmosphere generationBudgetMillisecondsPerFrame={atmosphereBudget} /> : null}
         {shade === 'water' ? <Water preset={waterPreset} windSpeedMetersPerSecond={windSpeedMetersPerSecond} quality={waterQuality} bathymetry={bathymetry} seafloorFromShore={params.get('seafloorFromShore') !== '0'} ref={water => void ((window as { water?: unknown }).water = water ?? undefined)} /> : null}
         <Terrain createMaterial={createMaterial}>
           {fromElevation ? (

@@ -2461,7 +2461,7 @@ async function waterMask(name, query) {
  */
 async function skyReflection(name, query) {
   const measure = async shade => {
-    const { page, errors } = await open(`/?fixtures&test=water&shade=${shade}&camera=-60,-7.5,0,8000,0,-8&date=2026-06-21T13:00:00Z${query}`)
+    const { page, errors } = await open(`/?fixtures&test=water&shade=${shade}&atmosphereBudget=Infinity&camera=-60,-7.5,0,8000,0,-8&date=2026-06-21T13:00:00Z${query}`)
     await page.waitForFunction(() => {
       const inspection = window.earth?.inspect()
       const t = inspection?.terrain
