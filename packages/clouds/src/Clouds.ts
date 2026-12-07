@@ -27,6 +27,7 @@ import {
   exp,
   float,
   Fn,
+  int,
   If,
   isBackgroundDepth,
   Loop,
@@ -1077,7 +1078,7 @@ export class Clouds implements EarthPlugin {
       // Parallax occlusion mapping through the height field: each step's cloud rises from the base to the thickness
       // times its density; the first step inside one ends the search, and the crossing is found between it and the step
       // before (the secant), so the clouds' outlines are smooth without more steps.
-      Loop(maximumSteps + 1, ({ i }) => {
+      Loop(loopBound(maximumSteps + 1), ({ i }) => {
         If(float(i).greaterThan(steps), () => {
           Break()
         })
@@ -1325,7 +1326,7 @@ export class Clouds implements EarthPlugin {
       // The steps the march took to reach this sample: a sample reached by a stride is only a probe.
       const advance = float(1).toVar()
       const clearSteps = float(0).toVar()
-      Loop(maximumSteps + VOLUME_STEP_BACK_BUDGET, () => {
+      Loop(loopBound(maximumSteps + VOLUME_STEP_BACK_BUDGET), () => {
         If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(share.greaterThanEqual(1)), () => {
           Break()
         })
@@ -1389,19 +1390,26 @@ export class Clouds implements EarthPlugin {
                 // Skipped by night and for steps too faint to show; each step stops once the cloud in between is opaque.
                 const sunDepth = float(0).toVar()
                 // Far away, where a pixel spans more than the lumps' self-shadowing shows, fewer steps over the same reach.
-                const marchTowardsSun = (lightSteps: number): void => {
-                  for (let index = 0; index < lightSteps; index++) {
-                    const near = VOLUME_LIGHT_MARCH_KILOMETERS * (index / lightSteps) ** 2
-                    const far = VOLUME_LIGHT_MARCH_KILOMETERS * ((index + 1) / lightSteps) ** 2
-                    const middleKilometers = (near + far) / 2
-                    const lightHeight = height.add(sunRise.mul(middleKilometers)).toConst()
-                    If(lightHeight.greaterThan(0).and(lightHeight.lessThan(envelope.top)).and(sunDepth.mul(columnExtinction).lessThan(VOLUME_OPAQUE_LIGHT_DEPTH)), () => {
-                      sunDepth.addAssign(cloudAt(noisePoint.add(sunDrifted.mul(middleKilometers)), lightHeight, envelope).mul(far - near))
-                    })
-                  }
-                }
+                // A loop in the shader, not one unrolled here: unrolled, the density lookup was copied once per light step
+                // of both counts (seven times) inside the march, and the shader took seconds to compile (minutes on WebGL 2).
+                // The depth only grows, so the first step past opaque ends it, as skipping every later step did.
                 If(sunLit.and(absorbed.greaterThan(VOLUME_FAINTEST_STEP)), () => {
-                  If(distance.greaterThan(VOLUME_FULL_LIGHT_MARCH_KILOMETERS), () => marchTowardsSun(FAR_LIGHT_STEPS)).Else(() => marchTowardsSun(LIGHT_STEPS))
+                  const lightSteps = select(distance.greaterThan(VOLUME_FULL_LIGHT_MARCH_KILOMETERS), int(FAR_LIGHT_STEPS), int(LIGHT_STEPS)).toConst()
+                  const lightStepShare = float(1).div(float(lightSteps)).toConst()
+                  Loop({ start: int(0), end: lightSteps, type: 'int', condition: '<' }, ({ i }) => {
+                    If(sunDepth.mul(columnExtinction).greaterThanEqual(VOLUME_OPAQUE_LIGHT_DEPTH), () => {
+                      Break()
+                    })
+                    const nearShare = float(i).mul(lightStepShare).toConst()
+                    const farShare = nearShare.add(lightStepShare).toConst()
+                    const near = nearShare.mul(nearShare).mul(VOLUME_LIGHT_MARCH_KILOMETERS).toConst()
+                    const far = farShare.mul(farShare).mul(VOLUME_LIGHT_MARCH_KILOMETERS).toConst()
+                    const middleKilometers = near.add(far).mul(0.5).toConst()
+                    const lightHeight = height.add(sunRise.mul(middleKilometers)).toConst()
+                    If(lightHeight.greaterThan(0).and(lightHeight.lessThan(envelope.top)), () => {
+                      sunDepth.addAssign(cloudAt(noisePoint.add(sunDrifted.mul(middleKilometers)), lightHeight, envelope).mul(far.sub(near)))
+                    })
+                  })
                 })
                 sunDepth.mulAssign(columnExtinction)
                 const aboveKilometers = envelope.top.sub(height).mul(this.thicknessKilometers)
@@ -1860,6 +1868,15 @@ const VOLUME_MEAN_DENSITY = 0.75
  */
 const VOLUME_LONGEST_LIGHT_PATH_KILOMETERS = 1.5
 const VOLUME_LOWEST_LIGHT_COSINE = 0.05
+/**
+ * A loop's iteration count as a uniform rather than a constant: with a constant bound, shader compilers try to unroll a
+ * march (and the lookups in it) up to a hundred times, which took seconds to compile per pipeline. The marches end on
+ * their own conditions well before the bound.
+ */
+function loopBound(count: number): UniformNode<'int', number> {
+  return uniform(count, 'int') as unknown as UniformNode<'int', number>
+}
+
 /** The steps towards the sun from each lit point in the volume, and how far they reach, kilometres. */
 const LIGHT_STEPS = 5
 /** Past this distance from the camera, kilometres, the light march takes `FAR_LIGHT_STEPS` steps over the same reach. */
