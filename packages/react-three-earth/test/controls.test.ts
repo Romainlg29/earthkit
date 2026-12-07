@@ -1,8 +1,11 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { PerspectiveCamera, Plane, Vector2, Vector3 } from 'three'
+import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 
 import { setCameraView } from '../src/core/camera.js'
+import { Earth } from '../src/core/Earth.js'
+import { EarthViewControls } from '../src/core/EarthControls.js'
 import { applyTwoFingerTilt, applyTwoFingerTransformOnGlobe, applyTwoFingerTransformOnPlane, getScreenRay, getTiltRadians, type TwoFingerFrame } from '../src/core/TouchGestures.js'
 
 function frame(previous: [number, number, number, number], current: [number, number, number, number], mode: TwoFingerFrame['mode'] = 'transform'): TwoFingerFrame {
@@ -81,5 +84,47 @@ describe('two-finger gestures on the globe', () => {
     const altitude = camera.position.length() - WGS84_ELLIPSOID.radius.x
     applyTwoFingerTransformOnGlobe(camera, frame([-0.9, 0, 0.9, 0], [-0.95, 0, 0.95, 0]))
     expect((camera.position.length() - WGS84_ELLIPSOID.radius.x) / altitude).toBeCloseTo(0.9 / 0.95, 6)
+  })
+})
+
+describe('wheel zoom on the globe', () => {
+  const widthPixels = 800
+  const heightPixels = 600
+  const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(widthPixels, heightPixels) } as unknown as WebGPURenderer
+
+  /** Wheel steps (`zoomDelta`, as the controls' wheel listener adds them) with the pointer at `cursor`, then a settle. */
+  function wheel(zoomDelta: number, cursor: [number, number]) {
+    const earth = new Earth()
+    const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
+    earth.camera.setCamera(camera)
+    earth.camera.setViewportSize(widthPixels, heightPixels)
+    // A tilted regional view, as the gallery's Alps
+    earth.camera.jumpTo({ longitudeDegrees: 7.1, latitudeDegrees: 45.35, zoom: 7, pitchDegrees: -30, headingDegrees: 15 })
+    const controls = new EarthViewControls(earth)
+    controls.setCamera(camera)
+    const globe = controls.globe as unknown as { domElement: object; pointerTracker: { getLatestPoint(target: Vector2): boolean }; zoomDelta: number; needsUpdate: boolean }
+    globe.domElement = { clientWidth: widthPixels, clientHeight: heightPixels }
+    globe.pointerTracker.getLatestPoint = target => (target.set(cursor[0], cursor[1]), true)
+    earth.update(camera, renderer, 1 / 60)
+    const before = earth.camera.getView()
+    const startDistanceMeters = camera.position.length()
+    for (let frame = 0; frame < 30; frame++) {
+      if (frame < 3) {
+        globe.zoomDelta += zoomDelta
+        globe.needsUpdate = true
+      }
+      controls.update(1 / 60)
+      earth.update(camera, renderer, 1 / 60)
+    }
+    const after = earth.camera.getView()
+    controls.dispose()
+    return { before, after, cameraDistanceMeters: camera.position.length() - startDistanceMeters }
+  }
+
+  it('keeps the pitch when zooming out over a tilted view, the pointer towards the horizon', () => {
+    // GlobeControls alone tilts the camera about 10° towards looking down over these three steps.
+    const { before, after, cameraDistanceMeters } = wheel(-25, [700, 120])
+    expect(cameraDistanceMeters).toBeGreaterThan(1_000)
+    expect(Math.abs(after.pitchDegrees - before.pitchDegrees)).toBeLessThan(0.5)
   })
 })

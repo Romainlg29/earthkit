@@ -74,7 +74,44 @@ export class EarthControls extends GlobeControls {
     super(...args)
     replacePivotMaterial(this)
   }
+
+  /**
+   * Zooms out near the ground without turning the camera. `GlobeControls` (0.5.x) tilts the camera towards the Earth's
+   * centre on each zoom-out step, more the more the camera is tilted and the farther the point under the pointer is,
+   * so a few wheel steps out over a tilted view flatten its pitch and shift the view. Here a zoom out moves the camera
+   * straight back from the point under the pointer, as a zoom in does, keeping heading and pitch. Zooming out from
+   * the whole globe keeps `GlobeControls`' own behaviour (internals, pinned to 0.5.x).
+   */
+  protected _updateZoom(): void {
+    const internals = this as unknown as GlobeZoomInternals
+    if (internals.zoomDelta >= 0 || !internals._isNearControls()) {
+      globeUpdateZoom.call(this)
+      return
+    }
+    // What `GlobeControls._updateZoom` does before its tilt: drop the fling and the drag's rotation baseline.
+    internals.rotationInertia.set(0, 0)
+    internals.dragInertia.set(0, 0, 0)
+    internals.globeInertia.identity()
+    internals.globeInertiaFactor = 0
+    internals._dragBaselineSet = false
+    environmentUpdateZoom.call(this)
+  }
 }
+
+/** The members of `GlobeControls` (3d-tiles-renderer 0.5.x) a zoom step reads; none is typed. */
+interface GlobeZoomInternals {
+  zoomDelta: number
+  rotationInertia: { set(x: number, y: number): void }
+  dragInertia: Vector3
+  globeInertia: { identity(): void }
+  globeInertiaFactor: number
+  _dragBaselineSet: boolean
+  _isNearControls(): boolean
+}
+
+type ZoomStep = (this: unknown) => void
+const globeUpdateZoom = (GlobeControls.prototype as unknown as { _updateZoom: ZoomStep })._updateZoom
+const environmentUpdateZoom = (EnvironmentControls.prototype as unknown as { _updateZoom: ZoomStep })._updateZoom
 
 /** `EnvironmentControls`' `DRAG` state: 3d-tiles-renderer does not export its state constants (pinned to 0.5.x). */
 const DRAG_STATE = 1
