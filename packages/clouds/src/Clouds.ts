@@ -1677,6 +1677,7 @@ export class Clouds implements EarthPlugin {
     // octaves only get finer, so the first one too fine to show ends it, as skipping every later one did.
     const frequency = float(1).toVar()
     const amplitude = float(1).toVar()
+    // Its counter shadows the `i` of a march that calls this, which WGSL and GLSL allow: nothing passed in reads it.
     Loop(loopBound(octaves), ({ i }) => {
       const octave = float(i).toConst()
       const weight = saturate(sizeKilometers.div(frequency).div(footprintKilometers.mul(SMALLEST_OCTAVE_PIXELS)).sub(1)).toConst()
