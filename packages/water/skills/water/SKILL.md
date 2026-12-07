@@ -416,7 +416,8 @@ export function useBoat(water: WaterImpl | null, anchor: GeographicAnchor, hull:
 Over a lake below sea level a sample's `heightMeters` is the lake's surface; where the terrain draws land, `onWater` is
 false and the sample holds the ground's level. Vanilla: `const probe = water.createProbe({ capacity: 4 })`, then
 `probe.setPoints(points)` and read `probe.samples` every frame; `probe.dispose()` stops it. Without the mesh (WebGL2, high camera, `waveMesh: false`) the sea is drawn flat
-and the samples say so: sea level, normal straight up. Up to `capacity` points (default 16) cost one small dispatch.
+and the samples say so: sea level, normal straight up. All the probes and buoyancies of one `Water` share one small dispatch and one read-back a frame, however many boats
+float.
 
 `water.state` (and `earth.inspect().plugins.water`) gives the resolved values: `albedo` (linear RGB), `roughness`,
 `whitecapCoverage`, `diffuseAttenuationPerMeter`, `crestTransmittance` (0 for a fixed `color`, which draws the sea as given).

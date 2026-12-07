@@ -1,17 +1,13 @@
 import { Vector2, Vector3 } from 'three'
-import { float, Fn, instancedArray, instanceIndex, vec4 } from 'three/tsl'
-import type { ComputeNode, Node, StorageBufferNode, WebGPURenderer } from 'three/webgpu'
+import type { ComputeNode, WebGPURenderer } from 'three/webgpu'
 
 import type { WaveMesh } from './WaveMesh.js'
+import { WaveProbePool, type WaveProbePoolMember } from './WaveProbePool.js'
 import { earthCenteredFromGeographic, eastNorthAt, type WaveSurface } from './WaveSurface.js'
 
 /** Probes a `WaveProbe` holds unless told otherwise. */
 export const WAVE_PROBE_CAPACITY = 16
-/**
- * Rounds of the fixed point that finds which point of the plane the choppy waves moved over the probe: each divides the
- * error by about the waves' steepness, so three leave well under a millimetre on any sea that does not fold over.
- */
-export const WAVE_PROBE_ITERATIONS = 3
+export { WAVE_PROBE_ITERATIONS } from './WaveProbePool.js'
 /**
  * How far a point may move in one `setPoints` and keep its last reading (marked ready) until the next lands, metres: a
  * boat's travel in a frame or two, well under a wave's length. Farther, it starts afresh.
@@ -50,6 +46,7 @@ export interface WaveProbeOptions {
  * probe, then reads the height and slopes there.
  *
  * The readings come back asynchronously, one or two frames late (at most one is in flight); read `samples` each frame.
+ * The probes of one `Water` share their buffers: one dispatch and one read-back a frame serve them all.
  * Without the GPU path (WebGL2) or while the mesh is hidden, the sea is drawn flat and the samples say so (sea level,
  * normal straight up) without a dispatch.
  *
@@ -67,36 +64,48 @@ export class WaveProbe {
   protected readonly earthCentered: Vector3[] = []
   /** Scratch: the points as last converted, for the change check of `setPoints`. */
   protected readonly converted: Vector3[] = []
-  /** Per probe: its point on the wave plane, metres east and north of the anchor. */
-  protected readonly targets: StorageBufferNode<'vec2'>
-  /** Per probe: height above sea level, slope east, slope north, then 1 once written over water, 2 over land. */
-  protected readonly readings: StorageBufferNode<'vec4'>
-  protected readonly kernel: ComputeNode
-  protected pending = false
+  /**
+   * The buffers its points' slots are in, and the dispatch that fills them: per slot, its point on the wave plane in, and
+   * height above sea level, slope east, slope north, then 1 once written over water, 2 over land, out.
+   */
+  protected readonly pool: WaveProbePool
+  /** Whether it made `pool` itself (and frees it). */
+  protected readonly ownsPool: boolean
+  /** What the pool calls: its slots' targets, readings and flat sea. */
+  protected readonly member: WaveProbePoolMember
+  /** The first of its slots in the pool. */
+  protected readonly offset: number
+  protected computeNodeValue: ComputeNode
   /** Bumped by `setPoints` and `dispose`: a reading started before is dropped. */
   protected pointsVersion = 0
   protected disposed = false
   protected readonly onDispose: (probe: WaveProbe) => void
 
-  constructor(surface: WaveSurface, mesh: WaveMesh, { capacity = WAVE_PROBE_CAPACITY }: WaveProbeOptions = {}, onDispose: (probe: WaveProbe) => void = () => {}) {
+  /**
+   * `pool`: the buffers to share with other probes on the same sea (`Water` passes its own); without one, it makes its
+   * own.
+   */
+  constructor(surface: WaveSurface, mesh: WaveMesh, { capacity = WAVE_PROBE_CAPACITY }: WaveProbeOptions = {}, onDispose: (probe: WaveProbe) => void = () => {}, pool?: WaveProbePool) {
     if (!Number.isInteger(capacity) || capacity < 1 || capacity > 4096) throw new Error(`WaveProbe: capacity must be a whole number from 1 to 4096, got ${capacity}.`)
     this.surface = surface
     this.mesh = mesh
     this.capacity = capacity
     this.onDispose = onDispose
-    this.targets = instancedArray(capacity, 'vec2')
-    this.readings = instancedArray(capacity, 'vec4')
-    this.kernel = Fn(() => {
-      const target = this.targets.element(instanceIndex).toVar() as unknown as Node<'vec2'>
-      // x0 + D(x0) = target: the plane's point the waves moved over the probe.
-      let origin: Node<'vec2'> = target
-      for (let round = 0; round < WAVE_PROBE_ITERATIONS; round++) {
-        origin = target.sub(mesh.sampleSurface(origin).displacement.xy).toVar() as unknown as Node<'vec2'>
-      }
-      const { heightAboveSeaMeters, slope, water } = mesh.sampleSurface(origin)
-      // 1 once written over water, 2 over land.
-      this.readings.element(instanceIndex).assign(vec4(heightAboveSeaMeters, slope.x, slope.y, water.lessThan(0.5).select(float(2), float(1))))
-    })().compute(capacity)
+    this.ownsPool = pool === undefined
+    this.pool = pool ?? new WaveProbePool(surface, mesh)
+    const probe = this
+    this.member = {
+      get version() {
+        return probe.pointsVersion
+      },
+      writeTargets: (targets, offset) => this.writeTargets(targets, offset),
+      read: (readings, offset) => this.read(readings, offset),
+      setFlat: () => {
+        for (const sample of this.samples) setFlat(sample, this.surface.seaLevelMeters)
+      },
+    }
+    this.offset = this.pool.add(this.member, capacity)
+    this.computeNodeValue = this.pool.computeNode!
   }
 
   /**
@@ -142,50 +151,39 @@ export class WaveProbe {
     this.pointsVersion++
   }
 
-  /** Dispatches a reading and starts reading it back, unless one is still in flight. `Water` calls it every frame. */
+  /**
+   * Dispatches a reading and starts reading it back, unless one is still in flight. `Water` updates its probes' shared
+   * buffers once a frame instead; called on one of them, it updates them all, as `Water` would.
+   */
   update(renderer: WebGPURenderer | undefined): void {
-    if (this.disposed || this.points.length === 0) return
-    const plane = scratchPlane
-    if (renderer === undefined || this.surface.compute === null || this.mesh.active.value === 0 || this.surface.planePosition(this.earthCentered[0]!, plane) === null) {
-      // Nothing displaces the sea: it is drawn flat.
-      for (const sample of this.samples) setFlat(sample, this.surface.seaLevelMeters)
-      return
-    }
-    if (this.pending) return
-    const targets = this.targets.value.array as Float32Array
-    this.earthCentered.forEach((position, index) => {
-      this.surface.planePosition(position, plane)
-      targets[index * 2] = plane.x
-      targets[index * 2 + 1] = plane.y
-    })
-    this.targets.value.needsUpdate = true
-    void renderer.compute(this.kernel)
-    this.pending = true
-    const version = this.pointsVersion
-    renderer
-      .getArrayBufferAsync(this.readings.value)
-      .then(buffer => {
-        if (version === this.pointsVersion) this.read(new Float32Array(buffer))
-      })
-      .catch(() => {
-        // A lost device or a disposed buffer: the next frame tries again.
-      })
-      .finally(() => {
-        this.pending = false
-      })
+    if (this.disposed) return
+    this.pool.update(renderer)
   }
 
-  /** Turns the GPU's readings (wave height and slopes in the plane's frame) into samples at each point. */
-  protected read(readings: Float32Array): void {
+  /** Writes its points' places on the wave plane from slot `offset`; returns how many. */
+  protected writeTargets(targets: Float32Array, offset: number): number {
+    const plane = scratchPlane
+    const positions = this.earthCentered
+    for (let index = 0; index < positions.length; index++) {
+      this.surface.planePosition(positions[index]!, plane)
+      targets[(offset + index) * 2] = plane.x
+      targets[(offset + index) * 2 + 1] = plane.y
+    }
+    return positions.length
+  }
+
+  /** Turns the GPU's readings (wave height and slopes in the plane's frame) from slot `offset` into samples at each point. */
+  protected read(readings: Float32Array, offset = 0): void {
     const seaLevel = this.surface.seaLevelMeters
-    this.samples.forEach((sample, index) => {
+    this.samples.forEach((sample, point) => {
+      const index = offset + point
       const written = readings[index * 4 + 3]
       if (written !== 1 && written !== 2) return
       const height = readings[index * 4]!
       const normal = scratchNormal.set(-readings[index * 4 + 1]!, -readings[index * 4 + 2]!, 1).normalize()
       // From the plane's frame (at the anchor) to the point's own: a turn of at most a few tenths of a degree.
       this.surface.planeDirectionToEarth(normal)
-      const { east, north, up } = this.frames[index]!
+      const { east, north, up } = this.frames[point]!
       sample.normal.set(normal.dot(east), normal.dot(north), normal.dot(up)).normalize()
       sample.waveHeightMeters = height
       sample.onWater = written === 1
@@ -194,9 +192,10 @@ export class WaveProbe {
     })
   }
 
-  /** The probe's compute node: for GPU timings. */
+  /** The probe's compute node, shared with the other probes of its pool: for GPU timings. */
   get computeNode(): ComputeNode {
-    return this.kernel
+    this.computeNodeValue = this.pool.computeNode ?? this.computeNodeValue
+    return this.computeNodeValue
   }
 
   /** Stops sampling and frees the GPU buffers. */
@@ -204,9 +203,8 @@ export class WaveProbe {
     if (this.disposed) return
     this.disposed = true
     this.pointsVersion++
-    this.kernel.dispose()
-    this.targets.value.dispose()
-    this.readings.value.dispose()
+    this.pool.remove(this.member)
+    if (this.ownsPool) this.pool.dispose()
     this.onDispose(this)
   }
 }
