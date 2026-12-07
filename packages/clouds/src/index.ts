@@ -49,3 +49,4 @@ export {
   type CloudCoverageMapOptions,
   type CloudCoverageTiles,
 } from './CloudCoverageMap.js'
+export { createCloudNoiseWorker } from './noise.js'

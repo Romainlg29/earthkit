@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setCameraView } from '../src/core/camera.js'
 import { clampLongitudeDegrees, constrainView, validateCameraLimits } from '../src/core/cameraLimits.js'
 import { Earth } from '../src/core/Earth.js'
-import { EarthViewControls } from '../src/core/EarthControls.js'
+import { EarthViewControls } from '../src/core/EarthViewControls.js'
 
 const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
@@ -167,15 +167,16 @@ describe('camera limits on EarthCamera', () => {
     const controls = new EarthViewControls(earth)
     controls.setCamera(camera)
     earth.camera.jumpTo({ longitudeDegrees: 0, latitudeDegrees: 0, zoom: 10, pitchDegrees: -90 })
-    const ownMaximum = controls.globe.maxAltitude
+    const globeControls = (controls.globe as unknown as { controls: { minAltitude: number; maxAltitude: number } }).controls
+    const ownMaximum = controls.globe.maximumTiltRadians
     earth.camera.setLimits({ minimumTiltDegrees: 10, maximumTiltDegrees: 45 })
     controls.update(1 / 60)
-    expect(controls.globe.maxAltitude).toBeCloseTo(Math.PI / 4, 9)
-    expect(controls.globe.minAltitude).toBeCloseTo(Math.PI / 18, 9)
+    expect(globeControls.maxAltitude).toBeCloseTo(Math.PI / 4, 9)
+    expect(globeControls.minAltitude).toBeCloseTo(Math.PI / 18, 9)
     earth.camera.setLimits({})
     controls.update(1 / 60)
-    expect(controls.globe.maxAltitude).toBe(ownMaximum)
-    expect(controls.globe.minAltitude).toBe(0)
+    expect(globeControls.maxAltitude).toBe(ownMaximum)
+    expect(globeControls.minAltitude).toBe(0)
     controls.dispose()
   })
 })

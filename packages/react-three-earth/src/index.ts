@@ -157,7 +157,11 @@ export {
   type SceneBackdrop,
 } from './core/Atmosphere.js'
 export * from './atmosphere/index.js'
-export { EarthControls, EarthViewControls, FlatMapControls } from './core/EarthControls.js'
+export type { CameraController } from './core/CameraController.js'
+export { EarthControls, FlatMapControls } from './core/EarthControls.js'
+export { EarthViewControls, type EarthViewControlsOptions } from './core/EarthViewControls.js'
+export { FlatMapController } from './core/FlatMapController.js'
+export { GlobeController } from './core/GlobeController.js'
 export { BoxZoom, boundsAroundPositions, boxSamplePoints } from './core/BoxZoom.js'
 export {
   CooperativeGestures,

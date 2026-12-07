@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest'
 import { setCameraView } from '../src/core/camera.js'
 import { Earth } from '../src/core/Earth.js'
 import type { MapViewChange } from '../src/core/EarthCamera.js'
-import { EarthViewControls } from '../src/core/EarthControls.js'
+import type { CameraController } from '../src/core/CameraController.js'
+import { EarthViewControls } from '../src/core/EarthViewControls.js'
 import { applyTwoFingerTilt, applyTwoFingerTransformOnGlobe, applyTwoFingerTransformOnPlane, getScreenRay, getTiltRadians, type TwoFingerFrame } from '../src/core/TouchGestures.js'
 
 function frame(previous: [number, number, number, number], current: [number, number, number, number], mode: TwoFingerFrame['mode'] = 'transform'): TwoFingerFrame {
@@ -114,7 +115,7 @@ describe('wheel zoom on the globe', () => {
     earth.camera.jumpTo(view)
     const controls = new EarthViewControls(earth)
     controls.setCamera(camera)
-    const globe = controls.globe as unknown as { domElement: object; pointerTracker: { getLatestPoint(target: Vector2): boolean }; zoomDelta: number; needsUpdate: boolean; _raycast(raycaster: Raycaster): { point: Vector3; distance: number } | null }
+    const globe = (controls.globe as unknown as { controls: unknown }).controls as { domElement: object; pointerTracker: { getLatestPoint(target: Vector2): boolean }; zoomDelta: number; needsUpdate: boolean; _raycast(raycaster: Raycaster): { point: Vector3; distance: number } | null }
     let pointHeightMeters = 0
     if (hillRadiusMeters !== undefined) {
       const hill = new Sphere(earth.camera.toScenePosition({ longitudeDegrees: view.longitudeDegrees!, latitudeDegrees: view.latitudeDegrees! }), hillRadiusMeters)
@@ -166,5 +167,46 @@ describe('wheel zoom on the globe', () => {
     const { before, after, pointHeightMeters } = wheel(-25, 5, [400, 60], view, 3000)
     expect(pointHeightMeters).toBeGreaterThan(before.heightMeters)
     expect(after.heightMeters - before.heightMeters).toBeGreaterThan(250)
+  })
+})
+
+describe('EarthViewControls with an app\'s own controller', () => {
+  function createController() {
+    const calls = { updates: 0, attached: 0, detached: 0, disposed: 0, stopped: 0 }
+    const controller: CameraController = {
+      enabled: false,
+      onStart: null,
+      setCamera() {},
+      attach() { calls.attached++ },
+      detach() { calls.detached++ },
+      update() { calls.updates++ },
+      dispose() { calls.disposed++ },
+      stopMotion() { calls.stopped++ },
+    }
+    return { controller, calls }
+  }
+
+  it('drives the controller of the view shown, and ends a camera animation when its input starts', async () => {
+    const earth = new Earth()
+    const camera = new PerspectiveCamera(60, 4 / 3, 1, 1e8)
+    earth.camera.setCamera(camera)
+    earth.camera.setViewportSize(800, 600)
+    const { controller, calls } = createController()
+    const controls = new EarthViewControls(earth, { globe: controller })
+    controls.setCamera(camera)
+    controls.update(1 / 60)
+    expect(controller.enabled).toBe(true)
+    expect(controls.flatMap.enabled).toBe(false)
+    expect(calls.updates).toBe(1)
+    // No tilt of its own: the keyboard tilts up to the horizon
+    expect(controls.keyboard.maximumTiltDegrees).toBe(90)
+    // No two-finger gestures of its own: every touch reaches it as it is
+    expect(controls.touchGestures.enabled).toBe(false)
+    const flight = earth.camera.flyTo({ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 10 })
+    controller.onStart?.()
+    await expect(flight).resolves.toBe(false)
+    controls.dispose()
+    expect(calls.detached).toBe(1)
+    expect(calls.disposed).toBe(1)
   })
 })
