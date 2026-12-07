@@ -1,6 +1,6 @@
 import { vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
-import { ListenerSet } from './ListenerSet.js'
+import { addListener, notifyListeners } from './listeners.js'
 
 /** Where a sky layer is read: from a point, along a direction (a sea's reflected ray, a probe's texel). */
 export interface SkyLayerInputs {
@@ -46,7 +46,7 @@ export type SkyLayerListener = () => void
  */
 export class SkyLayerRegistry {
   protected readonly definitions = new Map<string, SkyLayerDefinition>()
-  protected readonly listeners = new ListenerSet<SkyLayerListener>()
+  protected readonly listeners = new Set<SkyLayerListener>()
 
   /** Adds a sky layer. Returns a function that removes it. Throws when the name is taken, stating the fix. */
   register(definition: SkyLayerDefinition): () => void {
@@ -98,11 +98,11 @@ export class SkyLayerRegistry {
 
   /** Calls `listener` after each change. Returns a function that removes it. */
   subscribe(listener: SkyLayerListener): () => void {
-    return this.listeners.add(listener)
+    return addListener(this.listeners, listener)
   }
 
   protected notify(): void {
-    this.listeners.notify('SkyLayerRegistry')
+    notifyListeners(this.listeners, 'SkyLayerRegistry')
   }
 }
 

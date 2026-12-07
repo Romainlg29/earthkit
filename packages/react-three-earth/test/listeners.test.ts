@@ -1,44 +1,44 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ListenerSet } from '../src/plugins/ListenerSet.js'
+import { addListener, notifyListeners } from '../src/plugins/listeners.js'
 
-describe('ListenerSet', () => {
+describe('plugin registry listeners', () => {
   afterEach(() => vi.restoreAllMocks())
 
   it('calls every listener and stops calling one after it unsubscribes', () => {
-    const set = new ListenerSet()
+    const set = new Set<() => void>()
     const first = vi.fn()
     const second = vi.fn()
-    const unsubscribe = set.add(first)
-    set.add(second)
-    set.notify('Registry')
+    const unsubscribe = addListener(set, first)
+    addListener(set, second)
+    notifyListeners(set, 'Registry')
     unsubscribe()
-    set.notify('Registry')
+    notifyListeners(set, 'Registry')
     expect(first).toHaveBeenCalledTimes(1)
     expect(second).toHaveBeenCalledTimes(2)
   })
 
   it('logs a throwing listener with the label and still calls the rest', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const set = new ListenerSet()
+    const set = new Set<() => void>()
     const thrown = new Error('boom')
     const after = vi.fn()
-    set.add(() => {
+    addListener(set, () => {
       throw thrown
     })
-    set.add(after)
-    set.notify('RenderPassRegistry')
+    addListener(set, after)
+    notifyListeners(set, 'RenderPassRegistry')
     expect(error).toHaveBeenCalledWith('RenderPassRegistry: a listener threw.', thrown)
     expect(after).toHaveBeenCalledTimes(1)
   })
 
   it('lets a listener unsubscribe another during the call without skipping it', () => {
-    const set = new ListenerSet()
+    const set = new Set<() => void>()
     const later = vi.fn()
     let unsubscribeLater = () => {}
-    set.add(() => unsubscribeLater())
-    unsubscribeLater = set.add(later)
-    set.notify('Registry')
+    addListener(set, () => unsubscribeLater())
+    unsubscribeLater = addListener(set, later)
+    notifyListeners(set, 'Registry')
     expect(later).toHaveBeenCalledTimes(1)
   })
 })

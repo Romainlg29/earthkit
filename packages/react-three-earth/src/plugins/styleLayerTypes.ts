@@ -1,5 +1,5 @@
 import type { Node, NodeMaterial } from 'three/webgpu'
-import { ListenerSet } from './ListenerSet.js'
+import { addListener, notifyListeners } from './listeners.js'
 
 /** The value type of a custom style layer property. */
 export type StyleLayerPropertyType = 'color' | 'number' | 'enum' | 'boolean'
@@ -173,7 +173,7 @@ export type StyleLayerTypeListener = () => void
  */
 export class StyleLayerTypeRegistry {
   protected readonly definitions = new Map<string, { definition: StyleLayerTypeDefinition; revision: number }>()
-  protected readonly listeners = new ListenerSet<StyleLayerTypeListener>()
+  protected readonly listeners = new Set<StyleLayerTypeListener>()
   protected revision = 0
 
   /** Adds a type. Returns a function that removes it. Throws when the type is taken, stating the fix. */
@@ -210,7 +210,7 @@ export class StyleLayerTypeRegistry {
 
   /** Calls `listener` after each change. Returns a function that removes it. */
   subscribe(listener: StyleLayerTypeListener): () => void {
-    return this.listeners.add(listener)
+    return addListener(this.listeners, listener)
   }
 
   /** The types as the worker receives them. `baseHref` resolves relative module URLs (default: the page). */
@@ -227,6 +227,6 @@ export class StyleLayerTypeRegistry {
   }
 
   protected notify(): void {
-    this.listeners.notify('StyleLayerTypeRegistry')
+    notifyListeners(this.listeners, 'StyleLayerTypeRegistry')
   }
 }
