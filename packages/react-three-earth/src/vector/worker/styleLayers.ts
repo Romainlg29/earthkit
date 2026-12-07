@@ -95,7 +95,8 @@ export class CompiledStyleLayer {
 
   protected readonly filter: FeatureFilter
   protected readonly visibility: VisibilityExpression
-  protected readonly properties = new Map<string, StylePropertyExpression>()
+  protected readonly paintProperties = new Map<string, StylePropertyExpression>()
+  protected readonly layoutProperties = new Map<string, StylePropertyExpression>()
   protected readonly specification: StyleLayerSpecification
   protected readonly globalState: Record<string, unknown>
 
@@ -205,14 +206,14 @@ export class CompiledStyleLayer {
   }
 
   protected compile(kind: PropertyKind, name: string): StylePropertyExpression {
-    const key = `${kind}/${name}`
-    let property = this.properties.get(key)
+    const properties = kind === 'paint' ? this.paintProperties : this.layoutProperties
+    let property = properties.get(name)
     if (property === undefined) {
       const propertySpecification = this.propertySpecifications(kind)[name]
       if (propertySpecification === undefined) throw new Error(`Style layer "${this.id}": unknown ${kind} property "${name}".`)
       const value = this.specification[kind]?.[name] ?? propertySpecification.default
       property = normalizePropertyExpression(value as never, name, propertySpecification as never, this.globalState)
-      this.properties.set(key, property)
+      properties.set(name, property)
     }
     return property
   }
