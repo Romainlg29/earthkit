@@ -66,6 +66,7 @@ export function addEffects(earth: Earth) {
   earth.addPlugin(new Vignette())
   bloom.setSettings({ threshold: 1.5 }) // a uniform: nothing rebuilds
   bloom.enabled = false // its pass is removed: no cost until turned on again
+  bloom.setSettings({ strength: 0 }) // the same: a zero strength drops the pass too (`Bloom` and `Vignette`)
   return () => earth.removePlugin(bloom)
 }
 ```

@@ -33,6 +33,11 @@ export class Vignette extends ScreenEffect {
     this.start = uniform(start)
   }
 
+  /** A strength of 0 or less adds nothing (the output is the input exactly), so the pass is dropped. */
+  protected override wantsPass(): boolean {
+    return super.wantsPass() && this.strength.value > 0
+  }
+
   /** Changes the settings given, leaving the others. */
   setSettings({ strength, start }: VignetteSettings): void {
     if (strength !== undefined) this.strength.value = strength
