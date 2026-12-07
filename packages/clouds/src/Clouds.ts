@@ -672,6 +672,12 @@ export class Clouds implements EarthPlugin {
     return mapped === null ? coverage : Math.min(Math.max(mapped + (coverage - 0.5) * 2, 0), 1)
   }
 
+  /** Sets the coverage map's drift uniforms: the wind's angle since the map loaded. Call it when either angle changes. */
+  protected updateMapWind(): void {
+    this.mapWindCosine.value = Math.cos(this.windAngleRadians - this.mapLoadAngleRadians)
+    this.mapWindSine.value = Math.sin(this.windAngleRadians - this.mapLoadAngleRadians)
+  }
+
   /** Loads `map` and shows it, unless another map (or none) was set meanwhile. */
   protected loadCoverageMap(map: CloudCoverageMap, context: PluginContext): void {
     const loading = map.load().then(
@@ -681,6 +687,7 @@ export class Clouds implements EarthPlugin {
         this.mapWeight.value = 1
         // The map drifts with the wind from now on, not by however far the wind has turned since the install.
         this.mapLoadAngleRadians = this.windAngleRadians
+        this.updateMapWind()
         this.requestSettledFrames()
       },
       (error: unknown) => {
@@ -718,12 +725,15 @@ export class Clouds implements EarthPlugin {
     context.onUpdate(({ deltaSeconds, morph, camera }) => {
       const { windMetersPerSecond, cloudSizeMeters } = this.stateValue
       const seconds = deltaSeconds > 0 && deltaSeconds < 1 ? deltaSeconds : 0
-      this.windAngleRadians = (this.windAngleRadians + (windMetersPerSecond * seconds) / WGS84_EQUATORIAL_RADIUS_METERS) % (2 * Math.PI)
-      this.windCosine.value = Math.cos(this.windAngleRadians)
-      this.windSine.value = Math.sin(this.windAngleRadians)
-      this.mapWindCosine.value = Math.cos(this.windAngleRadians - this.mapLoadAngleRadians)
-      this.mapWindSine.value = Math.sin(this.windAngleRadians - this.mapLoadAngleRadians)
-      this.evolution.value = (this.evolution.value + (Math.abs(windMetersPerSecond) * seconds * EVOLUTION_RATE) / cloudSizeMeters) % EVOLUTION_PERIOD
+      const advanceMeters = windMetersPerSecond * seconds
+      // Nothing to move while the wind is still or the frame has no usable time: the uniforms already hold the angle.
+      if (advanceMeters !== 0) {
+        this.windAngleRadians = (this.windAngleRadians + advanceMeters / WGS84_EQUATORIAL_RADIUS_METERS) % (2 * Math.PI)
+        this.windCosine.value = Math.cos(this.windAngleRadians)
+        this.windSine.value = Math.sin(this.windAngleRadians)
+        this.updateMapWind()
+        this.evolution.value = (this.evolution.value + (Math.abs(advanceMeters) * EVOLUTION_RATE) / cloudSizeMeters) % EVOLUTION_PERIOD
+      }
       this.morphVisibility = 1 - morph
       this.shadowVisibility.value = this.morphVisibility
       const atmosphere = earth.atmosphere
@@ -1518,7 +1528,7 @@ export class Clouds implements EarthPlugin {
           const density = this.density(point, pixelSizeKilometers).toConst()
           If(density.greaterThan(0), () => {
             const slantOpticalDepth = density.mul(this.maximumOpticalDepth).div(max(dot(lightDirection, up), 0.05))
-            const transmitted = float(1).div(slantOpticalDepth.mul(0.75 * (1 - CLOUD_ASYMMETRY)).add(1))
+            const transmitted = diffuseTransmittance(slantOpticalDepth)
             transmittance.assign(mix(float(1), pow(transmitted, 3), this.shadowVisibility))
           })
         })
@@ -1682,7 +1692,7 @@ export class Clouds implements EarthPlugin {
     fromAbove: Node<'float'>,
     visibility: Node<'float'>,
   ): Node<'vec3'> {
-    const transmitted = float(1).div(opticalDepth.mul(0.75 * (1 - CLOUD_ASYMMETRY)).add(1)).toConst()
+    const transmitted = diffuseTransmittance(opticalDepth).toConst()
     if (atmosphere === null) {
       const shade = mix(float(UNLIT_BASE).add(transmitted.mul(UNLIT_TOP - UNLIT_BASE)), float(UNLIT_TOP), fromAbove)
       return vec3(shade).mul(alpha) as unknown as Node<'vec3'>
@@ -1924,12 +1934,17 @@ const MARCH_SEARCH_DENSITY_FLOOR = 0.5
 /** Below this density the steps through the thickness see clear air: no cloud rises from it. */
 const MARCH_SMALLEST_DENSITY = 0.01
 
+/** What a cloud passes of the light along an optical depth, diffusely (two-stream, after the cloud's phase asymmetry). */
+function diffuseTransmittance(opticalDepth: Node<'float'>): Node<'float'> {
+  return float(1).div(opticalDepth.mul(0.75 * (1 - CLOUD_ASYMMETRY)).add(1)) as unknown as Node<'float'>
+}
+
 /**
  * What a cloud hides of what is behind it, from its optical depth along the view: light through it diffusely (two-stream)
  * counts as hidden only in part, so thin cloud veils the ground instead of darkening it; thick cloud hides it all.
  */
 function cloudOpacity(viewOpticalDepth: Node<'float'>): Node<'float'> {
-  const transmitted = float(1).div(viewOpticalDepth.mul(0.75 * (1 - CLOUD_ASYMMETRY)).add(1))
+  const transmitted = diffuseTransmittance(viewOpticalDepth)
   return float(1).sub(pow(transmitted, 3)) as unknown as Node<'float'>
 }
 
