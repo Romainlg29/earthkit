@@ -81,12 +81,14 @@ export class EarthControls extends GlobeControls {
    * so a few wheel steps out over a tilted view flatten its pitch and shift the view. Here a zoom-out step raises the
    * camera, so its height above the point under the pointer grows by the share a zoom-in step takes, then turns it
    * around the Earth's centre to put that point back under the pointer: heading and pitch hold, relative to the ground.
-   * Zooming out from the whole globe keeps `GlobeControls`' own behaviour (internals, pinned to 0.5.x).
+   * Above 600 km, and zooming out from the whole globe, the zoom is `GlobeControls`' own, whose tilt keeps the shrinking
+   * globe in view (internals, pinned to 0.5.x).
    */
   protected _updateZoom(): void {
     const internals = this as unknown as GlobeZoomInternals
     const camera = this.camera as (Camera & { isPerspectiveCamera?: boolean }) | null
-    if (camera === null || camera.isPerspectiveCamera !== true || internals.zoomDelta >= 0 || !internals._isNearControls()) {
+    // High up, GlobeControls' tilt towards the centre is what keeps the globe in view as it shrinks.
+    if (camera === null || camera.isPerspectiveCamera !== true || internals.zoomDelta >= 0 || !internals._isNearControls() || this.cameraHeightMeters(camera) > OWN_ZOOM_OUT_MAXIMUM_HEIGHT_METERS) {
       globeUpdateZoom.call(this)
       return
     }
@@ -103,21 +105,23 @@ export class EarthControls extends GlobeControls {
     // From the pointer now: a direction set earlier (the last frame's) may be stale.
     internals.zoomDirectionSet = false
     internals._updateZoomDirection()
-    const share = -zoomDelta * this.zoomSpeed * ZOOM_DELTA_SCALAR
+    // At most doubling the height in one frame (a flood of wheel events, a page-mode wheel)
+    const share = Math.min(-zoomDelta * this.zoomSpeed * ZOOM_DELTA_SCALAR, 1)
     zoomCenter.setFromMatrixPosition(this.ellipsoidFrame)
     this.getUpDirection(camera.position, zoomUp)
     const cameraRadius = camera.position.distanceTo(zoomCenter)
     if (!(internals.zoomPointSet || internals._updateZoomPoint())) {
       // Nothing under the pointer (the sky): straight up, by the same share of the height above the ellipsoid.
-      zoomTarget.copy(camera.position).applyMatrix4(this.ellipsoidFrameInverse)
-      camera.position.addScaledVector(zoomUp, Math.max(this.ellipsoid.getPositionElevation(zoomTarget), 0) * share)
+      camera.position.addScaledVector(zoomUp, this.cameraHeightMeters(camera) * share)
       this.endZoomOutStep()
       return
     }
     const point = internals.zoomPoint
     const pointRadius = point.distanceTo(zoomCenter)
-    // Up, so the height above the point grows by the share...
-    camera.position.addScaledVector(zoomUp, Math.max(cameraRadius - pointRadius, 0) * share)
+    // Up, so the height above the point grows by the share. Not less than a share of the distance to the point: a point
+    // as high as the camera (a mountainside, a ray near the horizon) would otherwise hold the camera where it is.
+    const rise = Math.max(cameraRadius - pointRadius, camera.position.distanceTo(point) * MINIMUM_RISE_SHARE_OF_DISTANCE)
+    camera.position.addScaledVector(zoomUp, rise * share)
     // ...then where the pointer's ray (unchanged: the camera did not turn) meets the sphere through the point, turned
     // onto the point around the Earth's centre, which keeps the camera's height and its angles to the ground. A ray
     // close to the horizon can pass above that sphere once raised: the point then slips from the pointer, and the step
@@ -132,6 +136,12 @@ export class EarthControls extends GlobeControls {
     this.endZoomOutStep()
   }
 
+  /** The camera's height above the ellipsoid, in world units (never below 0). */
+  protected cameraHeightMeters(camera: Camera): number {
+    zoomTarget.copy(camera.position).applyMatrix4(this.ellipsoidFrameInverse)
+    return Math.max(this.ellipsoid.getPositionElevation(zoomTarget), 0) * this.ellipsoidFrame.getMaxScaleOnAxis()
+  }
+
   /**
    * After a zoom-out step of `_updateZoom`: the step already keeps the camera's angles to the ground, so the frame update
    * that follows must not turn it again around the zoom point (it does while a zoom direction is set).
@@ -144,6 +154,10 @@ export class EarthControls extends GlobeControls {
 
 /** `EnvironmentControls`' `ZOOM_DELTA_SCALAR` (3d-tiles-renderer 0.5.x does not export it): a zoom step's share per unit. */
 const ZOOM_DELTA_SCALAR = 0.0025
+/** Above this height a zoom out is `GlobeControls`' own, which turns the camera towards the shrinking globe. */
+const OWN_ZOOM_OUT_MAXIMUM_HEIGHT_METERS = 600_000
+/** A zoom-out step rises at least by this share of the camera's distance to the point under the pointer, times the step's share. */
+const MINIMUM_RISE_SHARE_OF_DISTANCE = 0.25
 const zoomPointer = new Vector2()
 const zoomCenter = new Vector3()
 const zoomUp = new Vector3()
