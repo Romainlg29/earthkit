@@ -409,7 +409,11 @@ export class Weather {
    * shadows). Returns a function that stops; the clouds keep the last weather.
    */
   driveClouds(clouds: WeatherTarget<Partial<WeatherCloudSettings>>): () => void {
-    return this.drive(this.clouds, clouds, () => this.getCloudSettings())
+    this.clouds.add(clouds)
+    this.applyToClouds(clouds)
+    return () => {
+      this.clouds.delete(clouds)
+    }
   }
 
   /**
@@ -444,7 +448,11 @@ export class Weather {
    * function that stops; the effect keeps the last weather.
    */
   drivePrecipitation(precipitation: WeatherTarget<Partial<WeatherPrecipitationSettings>>): () => void {
-    return this.drive(this.precipitations, precipitation, () => this.getPrecipitationSettings())
+    this.precipitations.add(precipitation)
+    this.applyToPrecipitation(precipitation)
+    return () => {
+      this.precipitations.delete(precipitation)
+    }
   }
 
   /**
