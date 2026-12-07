@@ -299,7 +299,7 @@ export function hitFeature(feature: DrawFeature, input: HitTestInput): number | 
     if (lowest !== null) {
       // A face in the air (a mesh's, a polygon's at an altitude): where it is drawn.
       if (insideFace(rings, input)) return 0
-    } else if (pointInPolygon(input.ground, rings.map(ring => ring.map(position => [position[0]!, position[1]!] as LongitudeLatitude)))) return 0
+    } else if (pointInPolygon(input.ground, rings)) return 0
   }
   const lines = placed.type === 'LineString' ? [placed.coordinates] : polygons.flat()
   // Lines, and outlines tapped from just outside, where they are drawn.

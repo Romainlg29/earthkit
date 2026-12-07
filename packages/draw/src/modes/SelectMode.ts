@@ -664,14 +664,25 @@ export class SelectMode extends DrawMode {
     return double
   }
 
+  /** Records where a press began, and that it has not yet moved past the drag threshold. */
+  protected beginPress(event: DrawPointerEvent): void {
+    this.pressStart = { x: event.screen.xPixels, y: event.screen.yPixels }
+    this.dragging = false
+  }
+
+  /** Starts `drag` at a press. */
+  protected beginDrag(drag: Drag, event: DrawPointerEvent): void {
+    this.drag = drag
+    this.beginPress(event)
+  }
+
   override pointerDown(event: DrawPointerEvent): boolean {
     const context = this.context
     if (context === null || this.selection.length === 0) return false
     this.notePointer(event)
     // A keyboard transform: the press confirms it on release, and never pans.
     if (this.keyboardTransform !== null) {
-      this.pressStart = { x: event.screen.xPixels, y: event.screen.yPixels }
-      this.dragging = false
+      this.beginPress(event)
       return true
     }
     // Shift in edit mode adds to what is picked (or takes away): the press goes to the element, past the gizmo. A
@@ -680,16 +691,12 @@ export class SelectMode extends DrawMode {
     const gizmo = additive || this.gizmoCovered(event) ? null : this.gizmoHandleAt(event)
     const update = gizmo === null ? null : this.gizmoUpdate(gizmo, event)
     if (gizmo !== null && update !== null) {
-      this.drag = { kind: 'transform', base: gizmo.basis.feature, feature: gizmo.basis.feature, handle: gizmo.part.handle, update }
-      this.pressStart = { x: event.screen.xPixels, y: event.screen.yPixels }
-      this.dragging = false
+      this.beginDrag({ kind: 'transform', base: gizmo.basis.feature, feature: gizmo.basis.feature, handle: gizmo.part.handle, update }, event)
       return true
     }
     const elementDrag = this.elementDragAt(event)
     if (elementDrag !== null) {
-      this.drag = elementDrag
-      this.pressStart = { x: event.screen.xPixels, y: event.screen.yPixels }
-      this.dragging = false
+      this.beginDrag(elementDrag, event)
       return true
     }
     const handle = this.handleAt(event)
@@ -705,9 +712,7 @@ export class SelectMode extends DrawMode {
       if (feature !== null) drag = { kind: 'feature', base: feature, feature, origin: [event.geographic.longitudeDegrees, event.geographic.latitudeDegrees] }
     }
     if (drag === null) return false
-    this.drag = drag
-    this.pressStart = { x: event.screen.xPixels, y: event.screen.yPixels }
-    this.dragging = false
+    this.beginDrag(drag, event)
     if (drag.kind === 'vertex' && drag.inserted) context.changed()
     return true
   }
@@ -752,8 +757,7 @@ export class SelectMode extends DrawMode {
     }
     const ground = event.geographic
     if (ground === null) return
-    context.heights.remember(ground.longitudeDegrees, ground.latitudeDegrees, ground.heightMeters)
-    const position: LongitudeLatitude = [ground.longitudeDegrees, ground.latitudeDegrees]
+    const position = this.rememberGround(ground)
     if (drag.kind === 'vertex') {
       const base = drag.inserted ? insertVertex(original, drag.path, position) : original
       this.drag = { ...drag, position, feature: moveVertex(base, drag.path, position) }
@@ -1794,10 +1798,7 @@ export class SelectMode extends DrawMode {
     if (start === null) return null
     const target = (event: DrawPointerEvent): LongitudeLatitude | null => {
       if (level !== null) return this.positionUnderPointer(event.screen.xPixels, event.screen.yPixels, level, start)
-      const ground = event.geographic
-      if (ground === null) return null
-      context.heights.remember(ground.longitudeDegrees, ground.latitudeDegrees, ground.heightMeters)
-      return [ground.longitudeDegrees, ground.latitudeDegrees]
+      return this.rememberGround(event.geographic)
     }
     const mesh = elements.mesh
     if (mesh !== null) {
@@ -1835,6 +1836,19 @@ export class SelectMode extends DrawMode {
     return arrow
   }
 
+  /** The length in metres that the gizmo's size in pixels spans at `frame`, whose origin is at screen point `from` (null when the frame is hidden or edge on). */
+  protected gizmoSizeMeters(frame: LocalFrame, from: Screen): number | null {
+    let squares = 0
+    for (const axis of WORLD_AXES) {
+      const offset = this.screenOffset(frame, axis[0], axis[1], axis[2], from)
+      if (offset === null) return null
+      squares += offset.x * offset.x + offset.y * offset.y
+    }
+    const pixelsPerMetre = Math.sqrt(squares / 2)
+    if (!(pixelsPerMetre > 0) || !Number.isFinite(pixelsPerMetre)) return null
+    return this.gizmoSizePixels / pixelsPerMetre
+  }
+
   protected buildArrow(feature: DrawFeature, face: number): PushArrow | null {
     const context = this.context!
     const elements = this.elementsOf(feature)
@@ -1852,15 +1866,8 @@ export class SelectMode extends DrawMode {
     }
     const from = this.gizmoScreenOf(frame, [0, 0, 0])
     if (from === null) return null
-    let squares = 0
-    for (const axis of WORLD_AXES) {
-      const offset = this.screenOffset(frame, axis[0], axis[1], axis[2], from)
-      if (offset === null) return null
-      squares += offset.x * offset.x + offset.y * offset.y
-    }
-    const pixelsPerMetre = Math.sqrt(squares / 2)
-    if (!(pixelsPerMetre > 0) || !Number.isFinite(pixelsPerMetre)) return null
-    const lengthMeters = this.gizmoSizePixels / pixelsPerMetre
+    const lengthMeters = this.gizmoSizeMeters(frame, from)
+    if (lengthMeters === null) return null
     const along = this.screenOffset(frame, normal[0] * lengthMeters, normal[1] * lengthMeters, normal[2] * lengthMeters, from)
     if (along === null) return null
     if (Math.hypot(along.x, along.y) >= this.gizmoSizePixels * MINIMUM_AXIS_SHARE) return { feature, face, frame, normal, lengthMeters, from, along, knob: false }
@@ -2255,15 +2262,8 @@ export class SelectMode extends DrawMode {
     const frame = new LocalFrame(center[0], center[1], heightMeters)
     const centerScreen = context.projectAtHeight(center, heightMeters)
     if (centerScreen === null) return null
-    let squares = 0
-    for (const axis of WORLD_AXES) {
-      const offset = this.screenOffset(frame, axis[0], axis[1], axis[2], centerScreen)
-      if (offset === null) return null
-      squares += offset.x * offset.x + offset.y * offset.y
-    }
-    const pixelsPerMetre = Math.sqrt(squares / 2)
-    if (!(pixelsPerMetre > 0) || !Number.isFinite(pixelsPerMetre)) return null
-    const sizeMeters = this.gizmoSizePixels / pixelsPerMetre
+    const sizeMeters = this.gizmoSizeMeters(frame, centerScreen)
+    if (sizeMeters === null) return null
     const centerDepth = context.depthAtHeight?.(center, heightMeters) ?? null
     const axes: LocalPoint[] = []
     const axisScreen: Screen[] = []
@@ -2545,23 +2545,30 @@ export class SelectMode extends DrawMode {
           const corners = this.partScreens(basis, part)
           if (corners.every(corner => corner !== null)) {
             const ring = corners as Screen[]
-            distance = insideConvex(pointerX, pointerY, ring) ? 0 : Math.min(...ring.map((corner, index) => distanceToSegment(pointerX, pointerY, corner.x, corner.y, ring[(index + 1) % ring.length]!.x, ring[(index + 1) % ring.length]!.y)))
+            if (insideConvex(pointerX, pointerY, ring)) distance = 0
+            else {
+              for (let index = 0; index < ring.length; index++) {
+                const corner = ring[index]!
+                const next = ring[(index + 1) % ring.length]!
+                distance = Math.min(distance, distanceToSegment(pointerX, pointerY, corner.x, corner.y, next.x, next.y))
+              }
+            }
           }
         } else {
           let previous: Screen | null = null
           const screens = this.partScreens(basis, part)
-          part.local.forEach((local, index) => {
+          for (let index = 0; index < part.local.length; index++) {
             const screen = screens[index]!
             if (screen !== null && previous !== null) {
               const segment = distanceToSegment(pointerX, pointerY, previous.x, previous.y, screen.x, screen.y)
               if (segment < distance) {
                 distance = segment
                 // The nearer end of the nearest piece: where an arc is grabbed.
-                nearest = Math.hypot(pointerX - screen.x, pointerY - screen.y) < Math.hypot(pointerX - previous.x, pointerY - previous.y) ? local : part.local[index - 1]!
+                nearest = Math.hypot(pointerX - screen.x, pointerY - screen.y) < Math.hypot(pointerX - previous.x, pointerY - previous.y) ? part.local[index]! : part.local[index - 1]!
               }
             }
             previous = screen
-          })
+          }
           drawn = part.sizePixels / 2 + (part.arrowhead === true ? 1 : 0)
         }
         const tolerance = Math.max(drawn, reach)

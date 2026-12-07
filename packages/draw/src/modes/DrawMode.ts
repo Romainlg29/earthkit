@@ -89,6 +89,15 @@ export abstract class DrawMode {
   abstract readonly name: string
   protected context: DrawModeContext | null = null
 
+  /** Remembers a tapped or hovered ground point's height for the overlay, and returns its position. */
+  protected rememberGround(ground: NonNullable<DrawPointerEvent['geographic']>): LongitudeLatitude
+  protected rememberGround(ground: DrawPointerEvent['geographic']): LongitudeLatitude | null
+  protected rememberGround(ground: DrawPointerEvent['geographic']): LongitudeLatitude | null {
+    if (ground === null) return null
+    this.context?.heights.remember(ground.longitudeDegrees, ground.latitudeDegrees, ground.heightMeters)
+    return [ground.longitudeDegrees, ground.latitudeDegrees]
+  }
+
   /** The mode became active. */
   enter(context: DrawModeContext): void {
     this.context = context

@@ -71,8 +71,7 @@ export abstract class TwoTapShapeMode extends DrawMode {
     const context = this.context
     const ground = event.geographic
     if (context === null || ground === null) return
-    context.heights.remember(ground.longitudeDegrees, ground.latitudeDegrees, ground.heightMeters)
-    const position: LongitudeLatitude = [ground.longitudeDegrees, ground.latitudeDegrees]
+    const position = this.rememberGround(ground)
     if (this.start === null) {
       this.start = position
       this.startHeightMeters = ground.heightMeters
@@ -91,8 +90,7 @@ export abstract class TwoTapShapeMode extends DrawMode {
 
   override hover(event: DrawPointerEvent): void {
     const ground = event.geographic
-    if (ground !== null) this.context?.heights.remember(ground.longitudeDegrees, ground.latitudeDegrees, ground.heightMeters)
-    this.hoverPosition = ground === null ? null : [ground.longitudeDegrees, ground.latitudeDegrees]
+    this.hoverPosition = this.rememberGround(ground)
     if (this.start !== null) this.context?.changed()
   }
 
