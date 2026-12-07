@@ -1179,9 +1179,26 @@ export class Clouds implements EarthPlugin {
       const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
       return sample(point, this.driftedPoint(point), distanceKilometers.mul(pixelPerKilometer)).toConst() as unknown as Node<'float'>
     }
-    const first = sampleAt(start)
-    const middle = sampleAt(start.add(end).mul(0.5))
-    const last = sampleAt(end)
+    // The three reads in a loop in the shader rather than three copies: shader compilers inline every noise call, and
+    // each read is a fractal noise or two.
+    const first = float(0).toVar()
+    const middle = float(0).toVar()
+    const last = float(0).toVar()
+    const halfway = start.add(end).mul(0.5).toConst()
+    Loop(loopBound(3), ({ i }) => {
+      // A constant before the reads: their own noise loops count with an `i` of their own, which would shadow this one.
+      const distanceKilometers = select(i.equal(0), start, select(i.equal(1), halfway, end)).toConst() as unknown as Node<'float'>
+      const value = sampleAt(distanceKilometers).toConst()
+      If(i.equal(0), () => {
+        first.assign(value)
+      })
+        .ElseIf(i.equal(1), () => {
+          middle.assign(value)
+        })
+        .Else(() => {
+          last.assign(value)
+        })
+    })
     const inverseLength = float(1).div(max(end.sub(start), 1e-6)).toConst()
     return distanceKilometers => {
       // 0 to 2 along the ray: the first half mixes the first two reads, the second half the last two.
