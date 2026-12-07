@@ -48,5 +48,6 @@ describe('cloud noise generation', () => {
     fillCloudNoise(shape, detail)
     expect(textures.shape.image.data).toEqual(shape)
     expect(textures.detail.image.data).toEqual(detail)
-  })
+    // About a second of noise, twice: the default 5 s can run out on a loaded machine.
+  }, 30_000)
 })
