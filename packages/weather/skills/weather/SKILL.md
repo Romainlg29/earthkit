@@ -252,7 +252,7 @@ function StormEffects() {
 }
 ```
 
-`<Precipitation>` also takes `intensity` (opacity, default 1), and works without a weather
+`<Precipitation>` also takes `intensity` (opacity, default 1; a rate or an intensity of 0 drops its pass and its per-frame work, so keep it mounted), and works without a weather
 (`<Precipitation kind="snow" millimetersPerHour={2} />`). Its settings are uniforms: rain to snow, the rate and the wind
 change without rebuilding anything. Vanilla: `new Precipitation(settings)` from `@earthkit/weather/effects`, added with
 `earth.addPlugin`, then `weather.drivePrecipitation(precipitation)` and `weather.driveHeightFog(atmosphere)`; likewise

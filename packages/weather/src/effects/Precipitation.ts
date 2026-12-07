@@ -6,12 +6,13 @@ import {
   screenViewDirection,
   viewToWorldDirection,
   viewZFromDepth,
+  type Earth,
   type PluginContext,
   type PluginFrame,
   type RenderPassInputs,
 } from '@earthkit/globe'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
-import { Matrix3, Vector3, type PerspectiveCamera } from 'three'
+import { Matrix3, Vector3, type Camera, type PerspectiveCamera } from 'three'
 import { clamp, cos, dot, float, floor, Fn, hash, If, isBackgroundDepth, max, min, mix, select, screenSize, screenUV, sin, smoothstep, time, uint, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
@@ -22,9 +23,12 @@ export interface PrecipitationOptions extends ScreenEffectOptions, Precipitation
 
 /** What `Precipitation.inspect()` reports, read in `earth.inspect().plugins`. */
 export interface PrecipitationInspection extends ScreenEffectInspection {
-  /** How visible the drops are this frame, 0 to 1: 0 on the flat map, above the ceiling or when nothing falls. */
+  /**
+   * How visible the drops are this frame, 0 to 1: 0 on the flat map, above the ceiling or when nothing falls. While the
+   * pass is off (nothing falls, an intensity of 0, disabled), computed for the last frame's camera when inspected.
+   */
   visibility: number
-  /** The camera's height above the ellipsoid at the last frame, metres. */
+  /** The camera's height above the ellipsoid at the last frame, metres (computed when inspected while the pass is off). */
   cameraHeightMeters: number
 }
 
@@ -59,7 +63,7 @@ const scratchDisplacement = new Vector3()
  * Rain or snow falling around the camera, as a screen effect in the `radiance` stage: streaks or flakes on a few shells
  * around the camera, carried by the wind, hidden behind the scene, lit by the atmosphere's sun and sky (white light without
  * one), fading on the flat map and above the clouds' base. Its settings are uniforms: changing them, rain to snow included,
- * rebuilds nothing; a rate of 0 drops the pass.
+ * rebuilds nothing; a rate or an intensity of 0 drops the pass, and with it every per-frame cost.
  *
  * ```ts
  * const rain = new Precipitation({ millimetersPerHour: 6, windSpeedMetersPerSecond: 8 })
@@ -93,6 +97,11 @@ export class Precipitation extends ScreenEffect {
   /** The wind's east and north parts, m/s, refreshed with the settings. */
   protected windEastMetersPerSecond = 0
   protected windNorthMetersPerSecond = 0
+  /**
+   * The camera of the last frame. While the pass is off, `update` keeps only this and does no other work; the uniforms
+   * catch up from it when the pass comes back (`syncPass`) and when inspected.
+   */
+  protected lastFrameCamera: Camera | null = null
 
   constructor({ name, order = PRECIPITATION_PASS_ORDER, enabled, ...settings }: PrecipitationOptions = {}) {
     super({ name: 'precipitation', stage: 'radiance', order: PRECIPITATION_PASS_ORDER }, { name, order, enabled })
@@ -107,28 +116,58 @@ export class Precipitation extends ScreenEffect {
 
   /**
    * Changes the settings given, leaving the others (uniforms only). Throws, stating the fix, on a value out of range
-   * (nothing changes then). A rate of 0 removes the pass, and a rate over 0 adds it back.
+   * (nothing changes then). A rate or an intensity of 0 removes the pass, and one over 0 adds it back.
    */
   setSettings(settings: PrecipitationSettings): void {
     this.settingsValue = resolvePrecipitationSettings({ ...this.settingsValue, ...withoutUndefined(settings) })
     this.applySettings()
-    this.syncPass()
-    this.context?.earth.requestFrame()
+    this.changed()
   }
 
   override install(context: PluginContext): void {
+    this.lastFrameCamera = null
     super.install(context)
     this.hasLastCameraPosition = false
     context.onUpdate(frame => this.update(frame))
   }
 
-  /** What `ScreenEffect` reports, with how visible the drops are now (0 on the flat map, above the ceiling, dry) and the camera's height. */
+  override uninstall(): void {
+    super.uninstall()
+    this.lastFrameCamera = null
+  }
+
+  /**
+   * What `ScreenEffect` reports, with how visible the drops are now (0 on the flat map, above the ceiling, dry) and the
+   * camera's height: as of the last frame while the pass is on, computed now for the last frame's camera while it is off.
+   */
   override inspect(): PrecipitationInspection {
+    if (this.removePass === null) this.catchUp()
     return { ...super.inspect(), visibility: this.visibility.value, cameraHeightMeters: this.cameraHeightMeters.value }
   }
 
+  /** Off at an intensity of 0 too: every drop's opacity is 0 there, so the pass would leave the stage as it is. */
   protected override wantsPass(): boolean {
-    return super.wantsPass() && this.settingsValue.millimetersPerHour > 0
+    return super.wantsPass() && this.settingsValue.millimetersPerHour > 0 && this.settingsValue.intensity > 0
+  }
+
+  /**
+   * Also catches up when the pass comes back: the uniforms `update` skipped while it was off follow the last frame's
+   * camera, so a frame drawn before the next `update` (a setting changed after the earth's update) is right too.
+   */
+  protected override syncPass(): void {
+    const wasActive = this.removePass !== null
+    super.syncPass()
+    if (wasActive || this.removePass === null) return
+    // The drops' pattern starts over where the camera is: it did not follow the camera while the pass was off.
+    this.hasLastCameraPosition = false
+    this.catchUp()
+  }
+
+  /** Follows the last frame's camera, if there was a frame on this earth. */
+  protected catchUp(): void {
+    if (this.lastFrameCamera === null || this.context === null) return
+    const earth = this.context.earth
+    this.followCamera(this.lastFrameCamera, earth.view.morph, earth.atmosphere)
   }
 
   protected applySettings(): void {
@@ -153,14 +192,14 @@ export class Precipitation extends ScreenEffect {
     return [-Math.sin(radians) * windSpeedMetersPerSecond, -Math.cos(radians) * windSpeedMetersPerSecond]
   }
 
-  /** Follows the camera and moves the drops; asks for another frame while they show. */
+  /**
+   * Follows the camera and moves the drops; asks for another frame while they show. While the pass is off it only keeps
+   * the camera, for `catchUp`.
+   */
   protected update({ deltaSeconds, morph, camera, earth }: PluginFrame): boolean {
-    camera.updateMatrixWorld()
-    const position = scratchPosition.setFromMatrixPosition(camera.matrixWorld)
-    // Near a pole east turns quickly as the camera moves, so the pattern of drops turns with it there: unseen in rain.
-    getEastNorthUpAxes(position, scratchEast, scratchNorth, scratchUp)
-    // Matrix3.set takes rows: each row is an axis, so the matrix takes world directions to the camera's axes.
-    this.toLocal.value.set(scratchEast.x, scratchEast.y, scratchEast.z, scratchNorth.x, scratchNorth.y, scratchNorth.z, scratchUp.x, scratchUp.y, scratchUp.z)
+    this.lastFrameCamera = camera
+    if (this.removePass === null) return false
+    const position = this.followCamera(camera, morph, earth.atmosphere)
 
     // A drop keeps its place in the world while the camera moves, and moves with the air.
     // A slow frame moves the drops a quarter of a second at most: a stall does not make them jump.
@@ -179,14 +218,28 @@ export class Precipitation extends ScreenEffect {
     offset.y = wrap(offset.y - this.windNorthMetersPerSecond * seconds)
     offset.z = wrap(offset.z + fall * seconds)
 
+    return this.visibility.value > 0 && this.opacity.value > 0
+  }
+
+  /**
+   * Sets the uniforms that follow the camera, all but the pattern's offset: the camera's axes, position and height, the
+   * visibility and the sun. Leaves the camera's axes in `scratchEast`, `scratchNorth` and `scratchUp` and returns its
+   * position (`scratchPosition`).
+   */
+  protected followCamera(camera: Camera, morph: number, atmosphere: Earth['atmosphere']): Vector3 {
+    camera.updateMatrixWorld()
+    const position = scratchPosition.setFromMatrixPosition(camera.matrixWorld)
+    // Near a pole east turns quickly as the camera moves, so the pattern of drops turns with it there: unseen in rain.
+    getEastNorthUpAxes(position, scratchEast, scratchNorth, scratchUp)
+    // Matrix3.set takes rows: each row is an axis, so the matrix takes world directions to the camera's axes.
+    this.toLocal.value.set(scratchEast.x, scratchEast.y, scratchEast.z, scratchNorth.x, scratchNorth.y, scratchNorth.z, scratchUp.x, scratchUp.y, scratchUp.z)
     this.cameraKilometers.value.copy(position).divideScalar(1000)
     const heightMeters = getHeightAboveEllipsoidMeters(position)
     this.cameraHeightMeters.value = heightMeters
     const belowCeiling = shareBelowCeiling(heightMeters, this.settingsValue.ceilingMeters)
     this.visibility.value = (1 - morph) * belowCeiling * (this.density.value > 0 ? 1 : 0)
-    const atmosphere = earth.atmosphere
     if (atmosphere !== null) this.sunDirection.value.copy(atmosphere.sunDirectionECEF).normalize()
-    return this.removePass !== null && this.visibility.value > 0 && this.opacity.value > 0
+    return position
   }
 
   protected build({ color, depth, camera, atmosphere }: RenderPassInputs): Node {
