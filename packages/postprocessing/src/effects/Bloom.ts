@@ -26,12 +26,13 @@ export const BLOOM_DEFAULTS: Readonly<Required<BloomSettings>> = { strength: 0.3
  * Light spilling around bright pixels (the sun, its glints on the sea, lit windows at night), in the `radiance` stage on
  * linear HDR colour (three's `BloomNode`). It renders the stage's colour to a half-float target once, then blurs the bright
  * part at five sizes: a few fullscreen passes, the costliest of the effects on a phone. Its settings are uniforms: changing
- * them rebuilds nothing.
+ * them rebuilds nothing, except a strength reaching or leaving 0, which adds or drops the pass.
  *
  * @example
  * earth.addPlugin(new Bloom({ strength: 0.4 }))
  */
 export class Bloom extends ScreenEffect {
+  /** Change it with `setSettings`: writing `.value` directly does not add or drop the pass at 0. */
   readonly strength: UniformNode<'float', number>
   readonly radius: UniformNode<'float', number>
   readonly threshold: UniformNode<'float', number>
@@ -41,6 +42,11 @@ export class Bloom extends ScreenEffect {
     this.strength = uniform(strength)
     this.radius = uniform(radius)
     this.threshold = uniform(threshold)
+  }
+
+  /** A strength of 0 adds nothing (the output is the input exactly), so the pass is dropped. A negative strength keeps it. */
+  protected override wantsPass(): boolean {
+    return super.wantsPass() && this.strength.value !== 0 && !Number.isNaN(this.strength.value)
   }
 
   /** Changes the settings given, leaving the others. */
