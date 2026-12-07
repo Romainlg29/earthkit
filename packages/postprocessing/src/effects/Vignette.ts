@@ -37,6 +37,7 @@ export class Vignette extends ScreenEffect {
   setSettings({ strength, start }: VignetteSettings): void {
     if (strength !== undefined) this.strength.value = strength
     if (start !== undefined) this.start.value = start
+    this.changed()
   }
 
   protected build({ color }: RenderPassInputs): Node {

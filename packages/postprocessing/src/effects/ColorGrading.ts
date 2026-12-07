@@ -47,6 +47,7 @@ export class ColorGrading extends ScreenEffect {
     if (brightness !== undefined) this.brightness.value = brightness
     if (contrast !== undefined) this.contrast.value = contrast
     if (saturation !== undefined) this.saturation.value = saturation
+    this.changed()
   }
 
   protected build({ color }: RenderPassInputs): Node {
