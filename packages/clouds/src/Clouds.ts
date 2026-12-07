@@ -1309,7 +1309,7 @@ export class Clouds implements EarthPlugin {
       const cloudAt = (noisePoint: Node<'vec3'>, height: Node<'float'>, envelope: CloudEnvelope): Node<'float'> => {
         const narrowing = mix(float(STRATUS_TOP_NARROWING), float(VOLUME_TOP_NARROWING), envelope.lumpiness)
         const profile = saturate(height.div(VOLUME_BASE_SOFTNESS)).mul(float(1).sub(smoothstep(envelope.top.mul(narrowing), envelope.top, height)))
-        const noise = texture3D(textures.shape, noisePoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(vec3(0, 0, this.evolution.mul(0.5)))).r
+        const noise = texture3D(textures.shape, noisePoint.div(VOLUME_SHAPE_TILE_KILOMETERS).add(vec3(0, 0, this.evolution.mul(0.5)))).level(float(0)).r
         const shape = mix(noise.mul(1 - STRATUS_SHAPE_FLOOR).add(STRATUS_SHAPE_FLOOR), noise, envelope.lumpiness)
         return saturate(shape.mul(profile).sub(float(1).sub(envelope.coverage)).mul(VOLUME_DENSITY_CONTRAST)) as unknown as Node<'float'>
       }
@@ -1373,7 +1373,7 @@ export class Clouds implements EarthPlugin {
             const noisePoint = drifted.add(this.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst()
             const lumps = cloudAt(noisePoint, height, envelope).toConst()
             If(lumps.greaterThan(0), () => {
-              const noise = texture3D(textures.detail, noisePoint.div(VOLUME_DETAIL_TILE_KILOMETERS).add(vec3(0, this.evolution, 0))).r
+              const noise = texture3D(textures.detail, noisePoint.div(VOLUME_DETAIL_TILE_KILOMETERS).add(vec3(0, this.evolution, 0))).level(float(0)).r
               // Wisps at the base, billows above (Schneider 2015): the detail noise eats the base as it is, the top inverted.
               const detail = mix(noise, float(1).sub(noise), saturate(height.div(envelope.top).mul(VOLUME_BILLOW_RISE)))
               // Detail finer than the pixel or the step would only shimmer: it fades out.
@@ -1571,7 +1571,9 @@ export class Clouds implements EarthPlugin {
       )
       const longitude = atan(mapPoint.y, mapPoint.x)
       const latitude = asin(mapPoint.z.div(mapPoint.length()))
-      const mapped = this.coverageTexture.sample(vec2(longitude.div(2 * Math.PI).add(0.5), float(0.5).sub(latitude.div(Math.PI)))).r
+      // At level 0, as every lookup here: the cloud textures have no mipmaps, so it reads the same, and a lookup with
+      // implicit derivatives inside the marches' loops makes shader compilers unroll them (seconds per pipeline).
+      const mapped = this.coverageTexture.sample(vec2(longitude.div(2 * Math.PI).add(0.5), float(0.5).sub(latitude.div(Math.PI)))).level(float(0)).r
       localCoverage.assign(saturate(mapped.add(this.coverage.sub(0.5).mul(2))))
     }).Else(() => {
       const weather = this.fractalNoise(drifted.div(this.weatherSizeKilometers).add(this.seedOffset), this.weatherSizeKilometers, footprintKilometers, weatherOctaves, 0, 0, 0.5)
