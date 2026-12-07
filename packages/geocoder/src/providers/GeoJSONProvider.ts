@@ -59,10 +59,12 @@ export class GeoJSONProvider implements GeocoderProvider {
   /** Replaces the features searched. */
   setFeatures(features: FeatureCollection | readonly Feature[]): void {
     const list = 'features' in features ? features.features : features
-    this.entries = list.flatMap((feature, order) => {
-      const entry = this.createEntry(feature, order)
-      return entry === null ? [] : [entry]
-    })
+    const entries: IndexEntry[] = []
+    for (let order = 0; order < list.length; order++) {
+      const entry = this.createEntry(list[order]!, order)
+      if (entry !== null) entries.push(entry)
+    }
+    this.entries = entries
   }
 
   /** How many features can be found: those with a geometry and a name. */
@@ -73,11 +75,12 @@ export class GeoJSONProvider implements GeocoderProvider {
   search(query: string, { limit, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
     const normalized = normalizeText(query)
     if (normalized === '') return Promise.resolve([])
+    const queryWords = normalized.split(' ')
     const matches: { entry: IndexEntry; score: number; distance: number }[] = []
     for (const entry of this.entries) {
       if (bounds !== null && bounds !== undefined && !containsPoint(bounds, entry.result)) continue
       let score = Number.POSITIVE_INFINITY
-      for (const text of entry.texts) score = Math.min(score, matchScore(text, normalized))
+      for (const text of entry.texts) score = Math.min(score, matchScore(text, normalized, queryWords))
       if (score === Number.POSITIVE_INFINITY) continue
       const distance = proximity === null || proximity === undefined ? 0 : distanceMeters(proximity, entry.result)
       matches.push({ entry, score, distance })
@@ -195,10 +198,17 @@ function boundsArea(bounds: GeographicBounds): number {
 /** Whether a ring holds a position, by the even-odd rule on longitude and latitude. */
 function ringContains(ring: Position[], { longitudeDegrees: x, latitudeDegrees: y }: GeographicPosition): boolean {
   let inside = false
-  for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
-    const [xi = 0, yi = 0] = ring[index] ?? []
-    const [xj = 0, yj = 0] = ring[previous] ?? []
+  if (ring.length === 0) return false
+  const last = ring[ring.length - 1]
+  let xj = last?.[0] ?? 0
+  let yj = last?.[1] ?? 0
+  for (let index = 0; index < ring.length; index++) {
+    const vertex = ring[index]
+    const xi = vertex?.[0] ?? 0
+    const yi = vertex?.[1] ?? 0
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+    xj = xi
+    yj = yi
   }
   return inside
 }
@@ -228,10 +238,8 @@ export function distanceMeters(a: GeographicPosition, b: GeographicPosition): nu
 
 /** Distance from a position to a point, line or their multi forms, on a local flat projection (fine within kilometres). */
 function geometryDistanceMeters(geometry: Geometry, position: GeographicPosition): number {
-  const toLocal = ([longitude = 0, latitude = 0]: Position): [number, number] => [
-    (((longitude - position.longitudeDegrees + 540) % 360) - 180) * RADIANS * EARTH_RADIUS_METERS * Math.cos(position.latitudeDegrees * RADIANS),
-    (latitude - position.latitudeDegrees) * RADIANS * EARTH_RADIUS_METERS,
-  ]
+  const longitudeScale = RADIANS * EARTH_RADIUS_METERS * Math.cos(position.latitudeDegrees * RADIANS)
+  const latitudeScale = RADIANS * EARTH_RADIUS_METERS
   const lines: Position[][] =
     geometry.type === 'LineString' ? [geometry.coordinates] : geometry.type === 'MultiLineString' ? geometry.coordinates : geometry.type === 'GeometryCollection' ? [] : [positionsOf(geometry)]
   let best = Number.POSITIVE_INFINITY
@@ -241,18 +249,24 @@ function geometryDistanceMeters(geometry: Geometry, position: GeographicPosition
   }
   const isLine = geometry.type === 'LineString' || geometry.type === 'MultiLineString'
   for (const line of lines) {
-    const local = line.map(toLocal)
-    for (let index = 0; index < local.length; index++) {
-      const [ax, ay] = local[index] as [number, number]
+    let bx = 0
+    let by = 0
+    for (let index = 0; index < line.length; index++) {
+      const vertex = line[index]
+      const ax = ((((vertex?.[0] ?? 0) - position.longitudeDegrees + 540) % 360) - 180) * longitudeScale
+      const ay = ((vertex?.[1] ?? 0) - position.latitudeDegrees) * latitudeScale
       best = Math.min(best, Math.hypot(ax, ay))
-      if (!isLine || index === 0) continue
-      const [bx, by] = local[index - 1] as [number, number]
-      const dx = ax - bx
-      const dy = ay - by
-      const lengthSquared = dx * dx + dy * dy
-      if (lengthSquared === 0) continue
-      const t = Math.max(0, Math.min(1, -(bx * dx + by * dy) / lengthSquared))
-      best = Math.min(best, Math.hypot(bx + t * dx, by + t * dy))
+      if (isLine && index > 0) {
+        const dx = ax - bx
+        const dy = ay - by
+        const lengthSquared = dx * dx + dy * dy
+        if (lengthSquared !== 0) {
+          const t = Math.max(0, Math.min(1, -(bx * dx + by * dy) / lengthSquared))
+          best = Math.min(best, Math.hypot(bx + t * dx, by + t * dy))
+        }
+      }
+      bx = ax
+      by = ay
     }
   }
   return best

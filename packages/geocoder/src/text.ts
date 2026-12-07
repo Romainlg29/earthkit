@@ -12,15 +12,16 @@ const SCORE_ALL_WORDS = 4
 
 /**
  * How well a normalised `text` matches a normalised `query`, lower is better, or infinity for no match. Both go
- * through `normalizeText` first.
+ * through `normalizeText` first. A search that scores many texts passes the query's words (`query.split(' ')`) once.
  */
-export function matchScore(text: string, query: string): number {
+export function matchScore(text: string, query: string, queryWords?: readonly string[]): number {
   if (text === query) return SCORE_EXACT
   if (text.startsWith(query)) return SCORE_PREFIX
   if (text.includes(` ${query}`)) return SCORE_WORD_PREFIX
   if (text.includes(query)) return SCORE_CONTAINS
+  // A query of one word has matched above or not at all: its words cannot each start a word of the text otherwise.
+  const wanted = queryWords ?? (query.includes(' ') ? query.split(' ') : null)
+  if (wanted === null || wanted.length < 2) return Number.POSITIVE_INFINITY
   const words = text.split(' ')
-  const queryWords = query.split(' ')
-  if (queryWords.length > 1 && queryWords.every(queryWord => words.some(word => word.startsWith(queryWord)))) return SCORE_ALL_WORDS
-  return Number.POSITIVE_INFINITY
+  return wanted.every(queryWord => words.some(word => word.startsWith(queryWord))) ? SCORE_ALL_WORDS : Number.POSITIVE_INFINITY
 }
