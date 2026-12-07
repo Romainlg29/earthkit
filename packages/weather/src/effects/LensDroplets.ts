@@ -12,7 +12,7 @@ export interface LensDropletsOptions extends ScreenEffectOptions, LensDropletsSe
 
 /** What `LensDroplets.inspect()` reports, read in `earth.inspect().plugins`. */
 export interface LensDropletsInspection extends ScreenEffectInspection {
-  /** How wet the lens is this frame, 0 to 1: the amount, faded on the flat map and above the ceiling. */
+  /** How wet the lens is this frame, 0 to 1: the amount, faded on the flat map and above the ceiling; 0 while disabled. */
   wetness: number
 }
 
@@ -94,6 +94,13 @@ export class LensDroplets extends ScreenEffect {
    * comes back as soon as the drops would show); asks for frames while they show, as they come and go.
    */
   protected update({ morph, camera, deltaSeconds }: PluginFrame): boolean {
+    // Disabled or at an amount of 0 nothing shows: no work until it is turned on again. Turned on, the pass comes back at
+    // once if the lens was not dry long (drawing nothing until the next frame computes the wetness), else at the next
+    // frame that wets it.
+    if (!this._enabled || this.settingsValue.amount === 0) {
+      this.wetness.value = 0
+      return false
+    }
     camera.updateMatrixWorld()
     const heightMeters = getHeightAboveEllipsoidMeters(scratchPosition.setFromMatrixPosition(camera.matrixWorld))
     this.wetness.value = this.amount.value * (1 - morph) * shareBelowCeiling(heightMeters, this.settingsValue.ceilingMeters)
