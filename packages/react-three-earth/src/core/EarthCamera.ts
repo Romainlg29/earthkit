@@ -196,7 +196,6 @@ const FIRST_STEP_SECONDS = 1 / 60
 const ray = new Ray()
 const flatRay = new Ray()
 const raycaster = new Raycaster()
-;(raycaster as Raycaster & { firstHitOnly: boolean }).firstHitOnly = true
 const hits: Intersection[] = []
 const pointer = new Vector2()
 const cameraPosition = new Vector3()
@@ -211,6 +210,8 @@ const scenePoint = new Vector3()
 const flatScenePoint = new Vector3()
 const viewPoint = new Vector3()
 const screenPoint = { xPixels: 0, yPixels: 0 }
+/** What `toScreen` returns, reused: read it before the next call. */
+const screenResult = { inFront: false, inViewport: false }
 const cartographic = { lat: 0, lon: 0, height: 0 }
 
 /**
@@ -524,7 +525,7 @@ export class EarthCamera {
       change.pitchDegrees !== undefined
     // Animation frames give every field: no need to read the current view (a terrain raycast).
     const current = complete ? null : this.getView()
-    const centerMoved = change.longitudeDegrees !== undefined || change.latitudeDegrees !== undefined
+    const centerMoved = movesCenter(change)
     const longitudeDegrees = change.longitudeDegrees ?? current!.longitudeDegrees
     const latitudeDegrees = change.latitudeDegrees ?? current!.latitudeDegrees
     const position = { longitudeDegrees, latitudeDegrees }
@@ -1152,7 +1153,7 @@ export class EarthCamera {
 
   /** The full end view of a change made from `start`. */
   protected resolveTarget(start: MapView, change: MapViewChange): Required<Omit<MapView, 'distanceMeters'>> {
-    const centerMoved = change.longitudeDegrees !== undefined || change.latitudeDegrees !== undefined
+    const centerMoved = movesCenter(change)
     const longitudeDegrees = change.longitudeDegrees ?? start.longitudeDegrees
     const latitudeDegrees = change.latitudeDegrees ?? start.latitudeDegrees
     const heightMeters = change.heightMeters ?? (centerMoved ? (this.queryTerrainElevation({ longitudeDegrees, latitudeDegrees }) ?? 0) : start.heightMeters)
@@ -1179,7 +1180,7 @@ export class EarthCamera {
    * ground), so it is read again each frame.
    */
   protected followEndHeight(change: MapViewChange, end: { longitudeDegrees: number; latitudeDegrees: number; heightMeters: number }): () => number {
-    const centerMoved = change.longitudeDegrees !== undefined || change.latitudeDegrees !== undefined
+    const centerMoved = movesCenter(change)
     if (change.heightMeters !== undefined || !centerMoved) return () => end.heightMeters
     let heightMeters = end.heightMeters
     const position = { longitudeDegrees: end.longitudeDegrees, latitudeDegrees: end.latitudeDegrees }
@@ -1346,23 +1347,26 @@ export class EarthCamera {
   project(position: GeographicPosition, target: ProjectedPosition = { xPixels: 0, yPixels: 0, visible: false }): ProjectedPosition {
     const camera = this.requireCamera()
     const point = this.toScenePosition(position, scenePoint)
-    const { inFront, inViewport } = this.toScreen(point, target)
+    const { inFront, inViewport } = this.toScreen(point, target, camera)
     const behindHorizon = !this.onFlatMap && isOccludedByEllipsoid(cameraPosition.setFromMatrixPosition(camera.matrixWorld), point)
     target.visible = inFront && inViewport && !behindHorizon
     return target
   }
 
   /** Screen position of a scene point, in CSS pixels, written to `target`. */
-  protected toScreen(point: Vector3, target: ScreenPosition): { inFront: boolean; inViewport: boolean } {
-    const camera = this.requireCamera()
-    const { width, height } = this.requireViewport()
+  protected toScreen(point: Vector3, target: ScreenPosition, camera: Camera = this.requireCamera()): { inFront: boolean; inViewport: boolean } {
+    // Throws the error that names the fix when no viewport is set.
+    if (this.viewportWidthPixels <= 0 || this.viewportHeightPixels <= 0) this.requireViewport()
+    const width = this.viewportWidthPixels
+    const height = this.viewportHeightPixels
     viewPoint.copy(point).applyMatrix4(camera.matrixWorldInverse)
     const inFront = viewPoint.z < 0
     viewPoint.applyMatrix4(camera.projectionMatrix)
     target.xPixels = ((viewPoint.x + 1) / 2) * width
     target.yPixels = ((1 - viewPoint.y) / 2) * height
-    const inViewport = inFront && target.xPixels >= 0 && target.xPixels <= width && target.yPixels >= 0 && target.yPixels <= height
-    return { inFront, inViewport }
+    screenResult.inFront = inFront
+    screenResult.inViewport = inFront && target.xPixels >= 0 && target.xPixels <= width && target.yPixels >= 0 && target.yPixels <= height
+    return screenResult
   }
 
   /**

@@ -1,7 +1,6 @@
 import { MathUtils } from 'three'
 
 import {
-  clampLatitudeToWebMercator,
   latitudeToMercatorY,
   longitudeToMercatorX,
   mercatorXToLongitude,
@@ -135,7 +134,7 @@ export function interpolateDegrees(fromDegrees: number, toDegrees: number, amoun
 export function toMercatorMeters(longitudeDegrees: number, latitudeDegrees: number): { xMeters: number; yMeters: number } {
   return {
     xMeters: longitudeToMercatorX(MathUtils.degToRad(longitudeDegrees)),
-    yMeters: latitudeToMercatorY(clampLatitudeToWebMercator(MathUtils.degToRad(latitudeDegrees))),
+    yMeters: latitudeToMercatorY(MathUtils.degToRad(latitudeDegrees)),
   }
 }
 
