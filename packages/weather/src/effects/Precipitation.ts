@@ -90,6 +90,9 @@ export class Precipitation extends ScreenEffect {
   protected readonly snowShare = uniform(0)
   protected readonly lastCameraPosition = new Vector3()
   protected hasLastCameraPosition = false
+  /** The wind's east and north parts, m/s, refreshed with the settings. */
+  protected windEastMetersPerSecond = 0
+  protected windNorthMetersPerSecond = 0
 
   constructor({ name, order = PRECIPITATION_PASS_ORDER, enabled, ...settings }: PrecipitationOptions = {}) {
     super({ name: 'precipitation', stage: 'radiance', order: PRECIPITATION_PASS_ORDER }, { name, order, enabled })
@@ -129,7 +132,7 @@ export class Precipitation extends ScreenEffect {
   }
 
   protected applySettings(): void {
-    const { kind, millimetersPerHour, ceilingMeters, intensity } = this.settingsValue
+    const { kind, millimetersPerHour, ceilingMeters, intensity, windSpeedMetersPerSecond, windDirectionDegrees } = this.settingsValue
     const appearance = PRECIPITATION_APPEARANCES[kind]
     this.density.value = precipitationDensity(kind, millimetersPerHour)
     // Heavier falls look a little denser in each drop's streak as well as in their number.
@@ -139,15 +142,11 @@ export class Precipitation extends ScreenEffect {
     this.albedo.value = appearance.albedo
     this.snowShare.value = kind === 'snow' ? 1 : 0
     this.ceilingMeters.value = effectiveCeilingMeters(ceilingMeters)
-    const [east, north] = this.windVelocity()
-    this.halfStreak.value.set(east, north, -appearance.fallSpeedMetersPerSecond).multiplyScalar(appearance.streakSeconds / 2)
-  }
-
-  /** The wind's east and north parts, m/s: it blows from `windDirectionDegrees`. */
-  protected windVelocity(): [number, number] {
-    const { windSpeedMetersPerSecond, windDirectionDegrees } = this.settingsValue
+    // The wind blows from `windDirectionDegrees`.
     const radians = (windDirectionDegrees * Math.PI) / 180
-    return [-Math.sin(radians) * windSpeedMetersPerSecond, -Math.cos(radians) * windSpeedMetersPerSecond]
+    this.windEastMetersPerSecond = -Math.sin(radians) * windSpeedMetersPerSecond
+    this.windNorthMetersPerSecond = -Math.cos(radians) * windSpeedMetersPerSecond
+    this.halfStreak.value.set(this.windEastMetersPerSecond, this.windNorthMetersPerSecond, -appearance.fallSpeedMetersPerSecond).multiplyScalar(appearance.streakSeconds / 2)
   }
 
   /** Follows the camera and moves the drops; asks for another frame while they show. */
@@ -171,10 +170,9 @@ export class Precipitation extends ScreenEffect {
     }
     this.lastCameraPosition.copy(position)
     this.hasLastCameraPosition = true
-    const [windEast, windNorth] = this.windVelocity()
     const fall = PRECIPITATION_APPEARANCES[this.settingsValue.kind].fallSpeedMetersPerSecond
-    offset.x = wrap(offset.x - windEast * seconds)
-    offset.y = wrap(offset.y - windNorth * seconds)
+    offset.x = wrap(offset.x - this.windEastMetersPerSecond * seconds)
+    offset.y = wrap(offset.y - this.windNorthMetersPerSecond * seconds)
     offset.z = wrap(offset.z + fall * seconds)
 
     this.cameraKilometers.value.copy(position).divideScalar(1000)

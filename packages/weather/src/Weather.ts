@@ -400,8 +400,8 @@ export class Weather {
     for (const atmosphere of this.atmospheres) atmosphere.sunOcclusion = sunOcclusionForWeather(this.stateValue)
     for (const precipitation of this.precipitations) this.applyToPrecipitation(precipitation)
     for (const atmosphere of this.fogs) atmosphere.heightFog.set(this.getHeightFog())
-    for (const lightning of this.lightnings) lightning.setSettings({ ...lightning.settings, ...lightningSettingsForWeather(this.stateValue) })
-    for (const lens of this.lenses) lens.setSettings({ ...lens.settings, ...lensDropletsSettingsForWeather(this.stateValue) })
+    for (const lightning of this.lightnings) mergeSettings(lightning, lightningSettingsForWeather(this.stateValue))
+    for (const lens of this.lenses) mergeSettings(lens, lensDropletsSettingsForWeather(this.stateValue))
   }
 
   /**
@@ -409,11 +409,7 @@ export class Weather {
    * shadows). Returns a function that stops; the clouds keep the last weather.
    */
   driveClouds(clouds: WeatherTarget<Partial<WeatherCloudSettings>>): () => void {
-    this.clouds.add(clouds)
-    this.applyToClouds(clouds)
-    return () => {
-      this.clouds.delete(clouds)
-    }
+    return this.drive(this.clouds, clouds, () => this.getCloudSettings())
   }
 
   /**
@@ -448,11 +444,7 @@ export class Weather {
    * function that stops; the effect keeps the last weather.
    */
   drivePrecipitation(precipitation: WeatherTarget<Partial<WeatherPrecipitationSettings>>): () => void {
-    this.precipitations.add(precipitation)
-    this.applyToPrecipitation(precipitation)
-    return () => {
-      this.precipitations.delete(precipitation)
-    }
+    return this.drive(this.precipitations, precipitation, () => this.getPrecipitationSettings())
   }
 
   /**
@@ -486,7 +478,7 @@ export class Weather {
 
   protected drive<Settings extends object>(targets: Set<WeatherTarget<Partial<Settings>>>, target: WeatherTarget<Partial<Settings>>, settings: () => Settings): () => void {
     targets.add(target)
-    target.setSettings({ ...target.settings, ...settings() })
+    mergeSettings(target, settings())
     return () => {
       targets.delete(target)
     }
@@ -503,14 +495,19 @@ export class Weather {
   }
 
   protected applyToPrecipitation(precipitation: WeatherTarget<Partial<WeatherPrecipitationSettings>>): void {
-    precipitation.setSettings({ ...precipitation.settings, ...this.getPrecipitationSettings() })
+    mergeSettings(precipitation, this.getPrecipitationSettings())
   }
 
   protected applyToClouds(clouds: WeatherTarget<Partial<WeatherCloudSettings>>): void {
-    clouds.setSettings({ ...clouds.settings, ...this.getCloudSettings() })
+    mergeSettings(clouds, this.getCloudSettings())
   }
 
   protected applyToWater(water: WeatherTarget<Partial<WeatherWaterSettings>>, options: WeatherWaterOptions): void {
-    water.setSettings({ ...water.settings, ...this.getWaterSettings(options) })
+    mergeSettings(water, this.getWaterSettings(options))
   }
+}
+
+/** Sets a target's settings over its others: the weather's own win, what it does not set stays. */
+function mergeSettings<Settings extends object>(target: WeatherTarget<Partial<Settings>>, settings: Settings): void {
+  target.setSettings({ ...target.settings, ...settings })
 }
