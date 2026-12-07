@@ -31,6 +31,8 @@ export class Imagery implements AttributionProvider {
   protected readonly screenClipPlane = screenClipPlane(null)
 
   constructor({ sources, opacity = 1, screenClip = null }: ImageryOptions) {
+    // Before any overlay exists: an invalid clip throws here, and an overlay (a map style's worker) would leak.
+    validateScreenClip(screenClip, 'Imagery')
     this.sources = sources
     this._opacity = opacity
     this.overlays = sources.map(source => source.createOverlay({ opacity }) as OverlayLike)
