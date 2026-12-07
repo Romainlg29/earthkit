@@ -1,12 +1,11 @@
-import { useThree } from '@react-three/fiber/extension'
 import { FiberProvider } from 'its-fine'
 import { use, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
-import type { WebGPURenderer } from 'three/webgpu'
 
 import type { GeographicPosition } from '../core/camera.js'
 import { Marker as MarkerImpl, PIN_SVG, type MarkerHeight } from '../core/Marker.js'
 import type { MarkerAlignment, ScreenAnchor, ScreenOffset } from '../core/markerLayout.js'
-import { MarkerContext, useEarth } from './context.js'
+import { useControlsContainer } from './controls.js'
+import { MarkerContext, useEarth, useElementClassName } from './context.js'
 import { useDomRoot } from './domRoot.js'
 
 /** The vanilla `Marker` of the nearest `<Marker>`, or null outside one. Works in a marker's content too. */
@@ -99,8 +98,7 @@ function MarkerContent({
   ref,
 }: MarkerProps) {
   const earth = useEarth()
-  const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
-  const parent = container ?? renderer.domElement.parentElement
+  const parent = useControlsContainer(container)
 
   // One element for the marker's life: React renders its content (and `<Popup>`s, which render nothing there)
   // into it, with a fallback pin that shows while there is no content of its own.
@@ -135,11 +133,7 @@ function MarkerContent({
     if (color === undefined) marker.element.style.removeProperty('--earthkit-marker-color')
     else marker.element.style.setProperty('--earthkit-marker-color', color)
   }, [marker, color])
-  useLayoutEffect(() => {
-    const names = className?.split(/\s+/).filter(Boolean) ?? []
-    marker.element.classList.add(...names)
-    return () => marker.element.classList.remove(...names)
-  }, [marker, className])
+  useElementClassName(marker.element, className)
 
   const handlers = useRef({ onClick, onDragStart, onDrag, onDragEnd })
   useLayoutEffect(() => {
@@ -178,23 +172,15 @@ function MarkerContent({
  */
 function FallbackPin({ marker, anchor }: { marker: MarkerImpl; anchor: ScreenAnchor | undefined }) {
   const element = useRef<HTMLSpanElement>(null)
-  const latestAnchor = useRef(anchor)
-  latestAnchor.current = anchor
   useLayoutEffect(() => {
     const host = element.current?.parentElement
-    if (host == null) return
-    const check = () => {
-      if (latestAnchor.current === undefined) marker.setAnchor(host.childElementCount === 1 ? 'bottom' : 'center')
-    }
+    if (host == null || anchor !== undefined) return
+    const check = () => marker.setAnchor(host.childElementCount === 1 ? 'bottom' : 'center')
     check()
     // Content that comes and goes without the marker rendering (a child's own state, Suspense).
     const observer = new MutationObserver(check)
     observer.observe(host, { childList: true })
     return () => observer.disconnect()
-  }, [marker])
-  useLayoutEffect(() => {
-    const host = element.current?.parentElement
-    if (host != null && anchor === undefined) marker.setAnchor(host.childElementCount === 1 ? 'bottom' : 'center')
   }, [marker, anchor])
   return <span ref={element} className="earthkit-marker-fallback-pin" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PIN_SVG }} />
 }

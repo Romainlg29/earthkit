@@ -1,3 +1,4 @@
+import { useThree } from '@react-three/fiber/extension'
 import { createContext, use, useLayoutEffect, useMemo, useRef } from 'react'
 
 import type { Earth } from '../core/Earth.js'
@@ -75,3 +76,17 @@ export const MarkerContext = createContext<import('../core/Marker.js').Marker | 
 
 /** The vanilla `Controls` of the nearest `<Controls>`. */
 export const ControlsContext = createContext<import('../controls/Controls.js').Controls | null>(null)
+
+/** The element that receives the pointer: the one R3F's events are connected to, else the canvas. */
+export function usePointerElement(): HTMLElement {
+  return useThree(state => state.events.connected ?? state.renderer.domElement) as HTMLElement
+}
+
+/** Adds the space-separated `className` to `element` while mounted. */
+export function useElementClassName(element: HTMLElement, className: string | undefined): void {
+  useLayoutEffect(() => {
+    const names = className?.split(/\s+/).filter(Boolean) ?? []
+    element.classList.add(...names)
+    return () => element.classList.remove(...names)
+  }, [element, className])
+}
