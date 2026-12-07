@@ -84,7 +84,9 @@ export class WavePressure {
     if (![longitudeDegrees, latitudeDegrees, headingDegrees].every(Number.isFinite)) {
       throw new Error(`WavePressure: setPose needs finite longitudeDegrees, latitudeDegrees and headingDegrees, got ${longitudeDegrees}, ${latitudeDegrees}, ${headingDegrees}.`)
     }
-    Object.assign(this.pose, { longitudeDegrees, latitudeDegrees, headingDegrees })
+    this.pose.longitudeDegrees = longitudeDegrees
+    this.pose.latitudeDegrees = latitudeDegrees
+    this.pose.headingDegrees = headingDegrees
     earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, this.earthCentered)
     this.placed = true
   }
@@ -362,7 +364,13 @@ export class WaveInteraction {
       count++
     }
     this.pressureCount.value = count
-    if (resources !== null) resources.pressures.value.needsUpdate = true
+    // Only the placed pressures' floats go up (an empty range list uploads all); with none, the step ignores the buffer.
+    if (resources !== null && count > 0) {
+      const attribute = resources.pressures.value
+      attribute.clearUpdateRanges()
+      attribute.addUpdateRange(0, count * 8)
+      attribute.needsUpdate = true
+    }
     return anyOver
   }
 

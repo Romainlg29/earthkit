@@ -112,17 +112,25 @@ export function patchWeightAt(patch: HullPatch, forwardMeters: number, starboard
 const EQUATORIAL_RADIUS_METERS = 6378137
 const ECCENTRICITY_SQUARED = 0.00669437999014
 
+const radii = { meridianRadius: 0, parallelRadius: 0 }
+
+/** The WGS84 ellipsoid's radii of curvature along a meridian and along a parallel at a latitude, metres. Returns a shared object: read it before the next call. */
+function curvatureRadii(latitudeDegrees: number): { meridianRadius: number; parallelRadius: number } {
+  const latitude = (latitudeDegrees * Math.PI) / 180
+  const sine = Math.sin(latitude)
+  const denominator = 1 - ECCENTRICITY_SQUARED * sine * sine
+  radii.meridianRadius = (EQUATORIAL_RADIUS_METERS * (1 - ECCENTRICITY_SQUARED)) / denominator ** 1.5
+  radii.parallelRadius = (EQUATORIAL_RADIUS_METERS / Math.sqrt(denominator)) * Math.cos(latitude)
+  return radii
+}
+
 /**
  * A point `forwardMeters` along a heading (degrees clockwise from north) and `starboardMeters` to its right of a
  * geographic point, with the WGS84 ellipsoid's radii of curvature there: exact enough within a few kilometres.
  */
 export function offsetGeographic(longitudeDegrees: number, latitudeDegrees: number, headingDegrees: number, forwardMeters: number, starboardMeters = 0): { longitudeDegrees: number; latitudeDegrees: number } {
   const heading = (headingDegrees * Math.PI) / 180
-  const latitude = (latitudeDegrees * Math.PI) / 180
-  const sine = Math.sin(latitude)
-  const denominator = 1 - ECCENTRICITY_SQUARED * sine * sine
-  const meridianRadius = (EQUATORIAL_RADIUS_METERS * (1 - ECCENTRICITY_SQUARED)) / denominator ** 1.5
-  const parallelRadius = (EQUATORIAL_RADIUS_METERS / Math.sqrt(denominator)) * Math.cos(latitude)
+  const { meridianRadius, parallelRadius } = curvatureRadii(latitudeDegrees)
   const east = forwardMeters * Math.sin(heading) + starboardMeters * Math.cos(heading)
   const north = forwardMeters * Math.cos(heading) - starboardMeters * Math.sin(heading)
   return {
@@ -133,11 +141,7 @@ export function offsetGeographic(longitudeDegrees: number, latitudeDegrees: numb
 
 /** How far east and north of a geographic point another lies, metres, with the WGS84 radii there: within a few kilometres. */
 export function geographicOffsetMeters(fromLongitudeDegrees: number, fromLatitudeDegrees: number, longitudeDegrees: number, latitudeDegrees: number): { eastMeters: number; northMeters: number } {
-  const latitude = (fromLatitudeDegrees * Math.PI) / 180
-  const sine = Math.sin(latitude)
-  const denominator = 1 - ECCENTRICITY_SQUARED * sine * sine
-  const meridianRadius = (EQUATORIAL_RADIUS_METERS * (1 - ECCENTRICITY_SQUARED)) / denominator ** 1.5
-  const parallelRadius = (EQUATORIAL_RADIUS_METERS / Math.sqrt(denominator)) * Math.cos(latitude)
+  const { meridianRadius, parallelRadius } = curvatureRadii(fromLatitudeDegrees)
   // The shorter way round the antimeridian.
   const longitudeDifference = ((((longitudeDegrees - fromLongitudeDegrees) % 360) + 540) % 360) - 180
   return {
@@ -146,7 +150,7 @@ export function geographicOffsetMeters(fromLongitudeDegrees: number, fromLatitud
   }
 }
 
-function smoothstep(edge0: number, edge1: number, value: number): number {
+export function smoothstep(edge0: number, edge1: number, value: number): number {
   const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
   return t * t * (3 - 2 * t)
 }

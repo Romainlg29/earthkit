@@ -65,6 +65,8 @@ export class WaveProbe {
   /** Per point, its east, north and up in ECEF. */
   protected readonly frames: Array<{ east: Vector3; north: Vector3; up: Vector3 }> = []
   protected readonly earthCentered: Vector3[] = []
+  /** Scratch: the points as last converted, for the change check of `setPoints`. */
+  protected readonly converted: Vector3[] = []
   /** Per probe: its point on the wave plane, metres east and north of the anchor. */
   protected readonly targets: StorageBufferNode<'vec2'>
   /** Per probe: height above sea level, slope east, slope north, then 1 once written over water, 2 over land. */
@@ -108,17 +110,21 @@ export class WaveProbe {
     for (const { longitudeDegrees, latitudeDegrees } of points) {
       if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees)) throw new Error(`WaveProbe: points need finite longitudeDegrees and latitudeDegrees, got ${longitudeDegrees}, ${latitudeDegrees}.`)
     }
+    // The ECEF position of each point is converted once here and kept when the points moved only a little.
     let moved = points.length === this.points.length
     for (let index = 0; moved && index < points.length; index++) {
       const { longitudeDegrees, latitudeDegrees } = points[index]!
-      moved = earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, scratchPoint).distanceTo(this.earthCentered[index]!) < WAVE_PROBE_KEPT_READING_METERS
+      const converted = (this.converted[index] ??= new Vector3())
+      moved = earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, converted).distanceTo(this.earthCentered[index]!) < WAVE_PROBE_KEPT_READING_METERS
     }
     if (moved) {
       // In place: no allocation for a probe that moves every frame.
-      points.forEach(({ longitudeDegrees, latitudeDegrees }, index) => {
-        Object.assign(this.points[index]!, { longitudeDegrees, latitudeDegrees })
-        eastNorthAt(earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, this.earthCentered[index]!), this.frames[index])
-      })
+      for (let index = 0; index < points.length; index++) {
+        const point = this.points[index]!
+        point.longitudeDegrees = points[index]!.longitudeDegrees
+        point.latitudeDegrees = points[index]!.latitudeDegrees
+        eastNorthAt(this.earthCentered[index]!.copy(this.converted[index]!), this.frames[index])
+      }
       // A reading in flight still lands: taken a few metres back, as late as any.
       return
     }
@@ -214,5 +220,4 @@ function setFlat(sample: WaveProbeSample, seaLevelMeters: number): void {
 }
 
 const scratchPlane = new Vector2()
-const scratchPoint = new Vector3()
 const scratchNormal = new Vector3()
