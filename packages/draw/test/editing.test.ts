@@ -187,6 +187,36 @@ describe('select mode double-click zoom hold', () => {
 })
 
 describe('select mode', () => {
+  it('tests one hover against one hit input per event and view, and keeps vertex handles per feature version', () => {
+    const { context, store } = createContext([square()])
+    let view = 0
+    context.viewVersion = () => view
+    const mode = new SelectMode()
+    mode.enter(context)
+    const internals = mode as unknown as { hitInput(event: DrawPointerEvent): unknown; vertexHandlesOf(feature: DrawFeature): unknown }
+    const event = pointer(50, 50)
+    const input = internals.hitInput(event)
+    expect(internals.hitInput(event)).toBe(input)
+    // Another event, or the camera moved: made anew.
+    expect(internals.hitInput(pointer(50, 50))).not.toBe(input)
+    const again = internals.hitInput(event)
+    expect(again).not.toBe(input)
+    view++
+    expect(internals.hitInput(event)).not.toBe(again)
+    mode.exit()
+    mode.enter(context)
+    const afterExit = internals.hitInput(event)
+    expect(afterExit).toBe(internals.hitInput(event))
+    // Without a view version, nothing kept.
+    context.viewVersion = undefined
+    expect(internals.hitInput(event)).not.toBe(internals.hitInput(event))
+    const feature = store.get('square')!
+    const handles = internals.vertexHandlesOf(feature)
+    expect(internals.vertexHandlesOf(feature)).toBe(handles)
+    expect(handles).toEqual({ vertices: featureVertices(feature), midpoints: featureMidpoints(feature) })
+    expect(internals.vertexHandlesOf({ ...feature })).not.toBe(handles)
+  })
+
   it('selects with a tap, prefers a line over the polygon under it, and clears on the empty map', () => {
     const { context } = createContext([square(), { ...line(), geometry: { type: 'LineString', coordinates: [[0.2, 0.5], [0.8, 0.5]] } }])
     const mode = new SelectMode()

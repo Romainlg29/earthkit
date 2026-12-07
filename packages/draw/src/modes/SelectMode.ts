@@ -1,6 +1,6 @@
 import type { MultiPolygon, Position } from 'geojson'
 
-import { featureMidpoints, featureVertices, groundBox, groundBoxWithinReach, hitFeature, insertVertex, moveVertex, moveVertices, offsetVertices, removeVertex, translateFeature, type VertexPath } from '../editing.js'
+import { featureMidpoints, featureVertices, groundBox, groundBoxWithinReach, hitFeature, insertVertex, type FeatureMidpoint, type FeatureVertex, type HitTestInput, moveVertex, moveVertices, offsetVertices, removeVertex, translateFeature, type VertexPath } from '../editing.js'
 import { distanceToSegment, hasAltitude, lowestAltitude, storedLines, storedPositions, unwrapLongitudeNear } from '../geometry.js'
 import { LocalFrame, type LocalPoint } from '../localFrame.js'
 import { indexMesh, isClosedMesh, isMeshGeometry, meshFromIndexed, meshSharpEdges, prismMesh, type IndexedMesh } from '../mesh.js'
@@ -212,6 +212,9 @@ interface GizmoHit {
   nearest: LocalPoint
 }
 
+/** How a drag on a gizmo handle changes the feature, from the pointer's event; null when it cannot. */
+type GizmoDragUpdate = (event: DrawPointerEvent) => DrawFeature | null
+
 /** Screen pixels of a feature version's elements for one view (NaN where hidden), and which can be picked. */
 interface ElementScreens {
   view: number | undefined
@@ -413,6 +416,10 @@ export class SelectMode extends DrawMode {
   protected readonly extrusionCache = new WeakMap<readonly PickedElement[], { feature: DrawFeature; extrusion: Extrusion | null }>()
   /** The pieces of each gizmo, for a tool. */
   protected readonly partsCache = new WeakMap<GizmoBasis, { tool: GizmoTool; parts: GizmoPart[] }>()
+  /** Each feature version's vertices and edges' middles (features are replaced, never changed in place): read, never changed. */
+  protected readonly vertexHandlesCache = new WeakMap<DrawFeature, { vertices: readonly FeatureVertex[]; midpoints: readonly FeatureMidpoint[] }>()
+  /** The last pointer event's hit test input, for the view (`viewVersion`) it was made in: a hover tests it up to three times. */
+  protected hitInputCache: { event: DrawPointerEvent; view: number; input: HitTestInput } | null = null
 
   constructor({
     moveFeatures = true,
@@ -469,6 +476,7 @@ export class SelectMode extends DrawMode {
     this.unsubscribeStore?.()
     this.unsubscribeStore = null
     this.undoStack.length = 0
+    this.hitInputCache = null
     super.exit()
   }
 
@@ -1042,12 +1050,14 @@ export class SelectMode extends DrawMode {
 
   /** A line's or polygon's vertex and midpoint handles in edit mode, the picked vertices (or the dragged one) highlighted. */
   protected vertexHandlesOverlay(feature: DrawFeature, content: OverlayContent, style: DrawStyle, drag: SelectDrag | null): void {
-    for (const midpoint of featureMidpoints(feature)) {
-      content.handles.push({ position: midpoint.position, heightMeters: midpoint.heightMeters, radiusPixels: style.vertexRadiusPixels - 1, color: style.vertexColor, outlineColor: style.vertexOutlineColor, outlineWidthPixels: style.vertexOutlineWidthPixels, faded: true })
+    const { vertices, midpoints } = this.vertexHandlesOf(feature)
+    for (const midpoint of midpoints) {
+      content.handles.push({ position: [midpoint.position[0], midpoint.position[1]], heightMeters: midpoint.heightMeters, radiusPixels: style.vertexRadiusPixels - 1, color: style.vertexColor, outlineColor: style.vertexOutlineColor, outlineWidthPixels: style.vertexOutlineWidthPixels, faded: true })
     }
     const dragged = drag?.kind === 'vertex' ? drag.path : null
     const picked = new Set(dragged !== null || this.picked?.feature.id !== feature.id ? [] : this.picked.elements.flatMap(each => (each.kind === 'vertex' ? [each.index] : [])))
-    for (const [index, vertex] of featureVertices(feature).entries()) {
+    for (let index = 0; index < vertices.length; index++) {
+      const vertex = vertices[index]!
       const isPicked = dragged !== null ? dragged.ring === vertex.path.ring && dragged.index === vertex.path.index : picked.has(index)
       content.handles.push({
         position: [vertex.position[0]!, vertex.position[1]!],
@@ -2014,11 +2024,15 @@ export class SelectMode extends DrawMode {
     this.context?.changed()
   }
 
-  protected hitInput(event: DrawPointerEvent) {
+  /** What a hit test needs of a pointer event: the same object for the same event in the same view. */
+  protected hitInput(event: DrawPointerEvent): HitTestInput {
     const context = this.context!
+    const view = context.viewVersion?.()
+    const cached = this.hitInputCache
+    if (cached !== null && cached.event === event && cached.view === view) return cached.input
     const ground = event.geographic
     const fallbackHeight = ground?.heightMeters ?? 0
-    return {
+    const input: HitTestInput = {
       ground: ground === null ? ([Number.NaN, Number.NaN] as LongitudeLatitude) : ([ground.longitudeDegrees, ground.latitudeDegrees] as LongitudeLatitude),
       screen: { x: event.screen.xPixels, y: event.screen.yPixels },
       tolerancePixels: hitTolerancePixels(event.pointerType),
@@ -2029,6 +2043,19 @@ export class SelectMode extends DrawMode {
         return context.projectAtHeight(longitudeLatitude, context.heights.heightAt(position[0]!, position[1]!, fallbackHeight) + aboveMeters)
       },
     }
+    // Without a view version a camera move cannot be told: nothing kept.
+    this.hitInputCache = view === undefined ? null : { event, view, input }
+    return input
+  }
+
+  /** A line's or polygon's vertices and edges' middles, kept per feature version. */
+  protected vertexHandlesOf(feature: DrawFeature): { vertices: readonly FeatureVertex[]; midpoints: readonly FeatureMidpoint[] } {
+    let handles = this.vertexHandlesCache.get(feature)
+    if (handles === undefined) {
+      handles = { vertices: featureVertices(feature), midpoints: featureMidpoints(feature) }
+      this.vertexHandlesCache.set(feature, handles)
+    }
+    return handles
   }
 
   /**
@@ -2050,7 +2077,7 @@ export class SelectMode extends DrawMode {
   }
 
   /** The best feature under a tap, among those whose box is within `reach` (all of them without one). */
-  protected nearestFeature(input: ReturnType<SelectMode['hitInput']>, reach: GroundReach | null): DrawFeature | null {
+  protected nearestFeature(input: HitTestInput, reach: GroundReach | null): DrawFeature | null {
     const context = this.context!
     let best: { feature: DrawFeature; rank: number; distance: number } | null = null
     for (const feature of context.store.values()) {
@@ -2097,8 +2124,9 @@ export class SelectMode extends DrawMode {
     for (const id of this.selection) {
       const feature = context.store.get(id)
       if (feature === undefined || !this.showsVertexHandles(feature)) continue
-      for (const { path, position } of featureVertices(feature)) consider('vertex', id, path, position[0]!, position[1]!, position.length > 2 && Number.isFinite(position[2]) ? position[2]! : null)
-      for (const midpoint of featureMidpoints(feature)) consider('midpoint', id, midpoint.path, midpoint.position[0], midpoint.position[1], midpoint.heightMeters ?? null)
+      const { vertices, midpoints } = this.vertexHandlesOf(feature)
+      for (const { path, position } of vertices) consider('vertex', id, path, position[0]!, position[1]!, position.length > 2 && Number.isFinite(position[2]) ? position[2]! : null)
+      for (const midpoint of midpoints) consider('midpoint', id, midpoint.path, midpoint.position[0], midpoint.position[1], midpoint.heightMeters ?? null)
     }
     return best
   }
@@ -2651,108 +2679,127 @@ export class SelectMode extends DrawMode {
   }
 
   /** How a drag on a gizmo handle changes the feature, from the press. Null when it cannot start here. */
-  protected gizmoUpdate(hit: GizmoHit, press: DrawPointerEvent): ((event: DrawPointerEvent) => DrawFeature | null) | null {
-    const { basis, part } = hit
-    const handle = part.handle
+  protected gizmoUpdate(hit: GizmoHit, press: DrawPointerEvent): GizmoDragUpdate | null {
+    const handle = hit.part.handle
+    if (handle === 'move-free') return this.gizmoFreeMoveUpdate(hit, press)
+    if (handle === 'move-x' || handle === 'move-y' || handle === 'move-z') return this.gizmoAxisMoveUpdate(hit, press, axisIndex(handle[5]!))
+    if (handle === 'move-xy' || handle === 'move-yz' || handle === 'move-xz') return this.gizmoPlaneMoveUpdate(hit, press, axisIndex(handle[5]!), axisIndex(handle[6]!))
+    if (handle === 'rotate-x' || handle === 'rotate-y' || handle === 'rotate-z') return this.gizmoRotateUpdate(hit, press, axisIndex(handle[7]!))
+    if (handle === 'scale-x' || handle === 'scale-y' || handle === 'scale-z') return this.gizmoAxisScaleUpdate(hit, press, axisIndex(handle[6]!))
+    return this.gizmoUniformScaleUpdate(hit, press)
+  }
+
+  /** The center ring (or a level plane): the center follows the pointer, on the ground. */
+  protected gizmoFreeMoveUpdate({ basis }: GizmoHit, press: DrawPointerEvent): GizmoDragUpdate {
+    const offsetX = basis.centerScreen.x - press.screen.xPixels
+    const offsetY = basis.centerScreen.y - press.screen.yPixels
+    return event => this.freeMove(basis, event.screen.xPixels + offsetX, event.screen.yPixels + offsetY)
+  }
+
+  /** An axis's arrow: along the axis by the pointer's travel along it on the screen. */
+  protected gizmoAxisMoveUpdate({ basis }: GizmoHit, press: DrawPointerEvent, axis: number): GizmoDragUpdate | null {
+    const pressX = press.screen.xPixels
+    const pressY = press.screen.yPixels
+    const along = this.axisScreen(basis, axis)
+    if (along === null) return null
+    const lengthSquared = along.x * along.x + along.y * along.y
+    return event => this.moveAlong(basis, axis, (((event.screen.xPixels - pressX) * along.x + (event.screen.yPixels - pressY) * along.y) / lengthSquared) * basis.sizeMeters)
+  }
+
+  /** A plane's square, between axes `first` and `second`. */
+  protected gizmoPlaneMoveUpdate(hit: GizmoHit, press: DrawPointerEvent, first: number, second: number): GizmoDragUpdate | null {
+    const { basis } = hit
+    const pressX = press.screen.xPixels
+    const pressY = press.screen.yPixels
+    const one = basis.axes[first]!
+    const two = basis.axes[second]!
+    // Level: on the ground, the center under the pointer.
+    if (Math.abs(one[2]) < 1e-9 && Math.abs(two[2]) < 1e-9) return this.gizmoFreeMoveUpdate(hit, press)
+    // Else across the plane as it lies on the screen.
+    const a = basis.axisScreen[first]!
+    const b = basis.axisScreen[second]!
+    const determinant = a.x * b.y - a.y * b.x
+    if (Math.abs(determinant) < 1e-6) return null
+    return event => {
+      const deltaX = event.screen.xPixels - pressX
+      const deltaY = event.screen.yPixels - pressY
+      const alongOne = ((deltaX * b.y - deltaY * b.x) / determinant) * basis.sizeMeters
+      const alongTwo = ((a.x * deltaY - a.y * deltaX) / determinant) * basis.sizeMeters
+      return this.moveBy(basis, [one[0] * alongOne + two[0] * alongTwo, one[1] * alongOne + two[1] * alongTwo, one[2] * alongOne + two[2] * alongTwo])
+    }
+  }
+
+  /** A rotation ring around `axis`: around the center when seen face on, else along the arc where it was grabbed. */
+  protected gizmoRotateUpdate(hit: GizmoHit, press: DrawPointerEvent, axis: number): GizmoDragUpdate | null {
+    const { basis } = hit
     const pressX = press.screen.xPixels
     const pressY = press.screen.yPixels
     const center = basis.centerScreen
-    const index = (name: string) => (name === 'x' ? 0 : name === 'y' ? 1 : 2)
-    if (handle === 'move-free') {
-      const offsetX = center.x - pressX
-      const offsetY = center.y - pressY
-      return event => this.freeMove(basis, event.screen.xPixels + offsetX, event.screen.yPixels + offsetY)
-    }
-    if (handle === 'move-x' || handle === 'move-y' || handle === 'move-z') {
-      const axis = index(handle[5]!)
-      const along = this.axisScreen(basis, axis)
-      if (along === null) return null
-      const lengthSquared = along.x * along.x + along.y * along.y
-      return event => this.moveAlong(basis, axis, (((event.screen.xPixels - pressX) * along.x + (event.screen.yPixels - pressY) * along.y) / lengthSquared) * basis.sizeMeters)
-    }
-    if (handle === 'move-xy' || handle === 'move-yz' || handle === 'move-xz') {
-      const first = index(handle[5]!)
-      const second = index(handle[6]!)
-      const one = basis.axes[first]!
-      const two = basis.axes[second]!
-      // Level: on the ground, the center under the pointer.
-      if (Math.abs(one[2]) < 1e-9 && Math.abs(two[2]) < 1e-9) {
-        const offsetX = center.x - pressX
-        const offsetY = center.y - pressY
-        return event => this.freeMove(basis, event.screen.xPixels + offsetX, event.screen.yPixels + offsetY)
-      }
-      // Else across the plane as it lies on the screen.
-      const a = basis.axisScreen[first]!
-      const b = basis.axisScreen[second]!
-      const determinant = a.x * b.y - a.y * b.x
-      if (Math.abs(determinant) < 1e-6) return null
+    const [first, second] = axis === 0 ? [1, 2] : axis === 1 ? [2, 0] : [0, 1]
+    const a = basis.axisScreen[first]!
+    const b = basis.axisScreen[second]!
+    const faceOn = Math.abs(a.x * b.y - a.y * b.x) / (this.gizmoSizePixels * this.gizmoSizePixels)
+    const startX = pressX - center.x
+    const startY = pressY - center.y
+    if (faceOn > FACE_ON_SHARE && Math.hypot(startX, startY) > 4) {
+      // Seen face on: the pointer turns around the center (whole turns too).
+      const sign = this.screenTurnSign(basis, axis)
+      let previousX = startX
+      let previousY = startY
+      let total = 0
       return event => {
-        const deltaX = event.screen.xPixels - pressX
-        const deltaY = event.screen.yPixels - pressY
-        const alongOne = ((deltaX * b.y - deltaY * b.x) / determinant) * basis.sizeMeters
-        const alongTwo = ((a.x * deltaY - a.y * deltaX) / determinant) * basis.sizeMeters
-        return this.moveBy(basis, [one[0] * alongOne + two[0] * alongTwo, one[1] * alongOne + two[1] * alongTwo, one[2] * alongOne + two[2] * alongTwo])
-      }
-    }
-    if (handle === 'rotate-x' || handle === 'rotate-y' || handle === 'rotate-z') {
-      const axis = index(handle[7]!)
-      const [first, second] = axis === 0 ? [1, 2] : axis === 1 ? [2, 0] : [0, 1]
-      const a = basis.axisScreen[first]!
-      const b = basis.axisScreen[second]!
-      const faceOn = Math.abs(a.x * b.y - a.y * b.x) / (this.gizmoSizePixels * this.gizmoSizePixels)
-      const startX = pressX - center.x
-      const startY = pressY - center.y
-      if (faceOn > FACE_ON_SHARE && Math.hypot(startX, startY) > 4) {
-        // Seen face on: the pointer turns around the center (whole turns too).
-        const sign = this.screenTurnSign(basis, axis)
-        let previousX = startX
-        let previousY = startY
-        let total = 0
-        return event => {
-          const x = event.screen.xPixels - center.x
-          const y = event.screen.yPixels - center.y
-          if (Math.hypot(x, y) > 1) {
-            total += angleBetween(previousX, previousY, x, y)
-            previousX = x
-            previousY = y
-          }
-          return this.turn(basis, axis, (sign * total * 180) / Math.PI, event.originalEvent?.shiftKey === true)
+        const x = event.screen.xPixels - center.x
+        const y = event.screen.yPixels - center.y
+        if (Math.hypot(x, y) > 1) {
+          total += angleBetween(previousX, previousY, x, y)
+          previousX = x
+          previousY = y
         }
-      }
-      // Seen edge on: dragging along the arc where it was grabbed, as it lies on the screen.
-      const rotationAxis = basis.axes[axis]!
-      const grabbed = hit.nearest
-      const tangent: LocalPoint = [
-        rotationAxis[1] * grabbed[2] - rotationAxis[2] * grabbed[1],
-        rotationAxis[2] * grabbed[0] - rotationAxis[0] * grabbed[2],
-        rotationAxis[0] * grabbed[1] - rotationAxis[1] * grabbed[0],
-      ]
-      const step = 0.01
-      const from = this.gizmoScreen(basis, grabbed)
-      const to = this.gizmoScreen(basis, [grabbed[0] + tangent[0] * step, grabbed[1] + tangent[1] * step, grabbed[2] + tangent[2] * step])
-      if (from === null || to === null) return null
-      const perRadianX = (to.x - from.x) / step
-      const perRadianY = (to.y - from.y) / step
-      const lengthSquared = perRadianX * perRadianX + perRadianY * perRadianY
-      if (lengthSquared < 1) return null
-      return event => {
-        const radians = ((event.screen.xPixels - pressX) * perRadianX + (event.screen.yPixels - pressY) * perRadianY) / lengthSquared
-        return this.turn(basis, axis, (radians * 180) / Math.PI, event.originalEvent?.shiftKey === true)
+        return this.turn(basis, axis, (sign * total * 180) / Math.PI, event.originalEvent?.shiftKey === true)
       }
     }
-    if (handle === 'scale-x' || handle === 'scale-y' || handle === 'scale-z') {
-      const axis = index(handle[6]!)
-      const along = this.axisScreen(basis, axis)
-      if (along === null) return null
-      const lengthSquared = along.x * along.x + along.y * along.y
-      // Metres from the center to where it was grabbed: the cube (or its shaft) moves by the pointer's travel.
-      const reach = (part.kind === 'dot' ? (this.tool === 'scale' ? 1 : CUBE_DISTANCE) : 0.6) * basis.sizeMeters
-      return event => {
-        const travel = (((event.screen.xPixels - pressX) * along.x + (event.screen.yPixels - pressY) * along.y) / lengthSquared) * basis.sizeMeters
-        return this.scaleAlong(basis, axis, Math.max(MINIMUM_SCALE_FACTOR, (reach + travel) / reach))
-      }
+    // Seen edge on: dragging along the arc where it was grabbed, as it lies on the screen.
+    const rotationAxis = basis.axes[axis]!
+    const grabbed = hit.nearest
+    const tangent: LocalPoint = [
+      rotationAxis[1] * grabbed[2] - rotationAxis[2] * grabbed[1],
+      rotationAxis[2] * grabbed[0] - rotationAxis[0] * grabbed[2],
+      rotationAxis[0] * grabbed[1] - rotationAxis[1] * grabbed[0],
+    ]
+    const step = 0.01
+    const from = this.gizmoScreen(basis, grabbed)
+    const to = this.gizmoScreen(basis, [grabbed[0] + tangent[0] * step, grabbed[1] + tangent[1] * step, grabbed[2] + tangent[2] * step])
+    if (from === null || to === null) return null
+    const perRadianX = (to.x - from.x) / step
+    const perRadianY = (to.y - from.y) / step
+    const lengthSquared = perRadianX * perRadianX + perRadianY * perRadianY
+    if (lengthSquared < 1) return null
+    return event => {
+      const radians = ((event.screen.xPixels - pressX) * perRadianX + (event.screen.yPixels - pressY) * perRadianY) / lengthSquared
+      return this.turn(basis, axis, (radians * 180) / Math.PI, event.originalEvent?.shiftKey === true)
     }
-    // Uniform: the outer ring by the pointer's distance from the center; the center ring by its travel right and up.
+  }
+
+  /** An axis's cube (or shaft): scales along the axis, the cube moving by the pointer's travel. */
+  protected gizmoAxisScaleUpdate({ basis, part }: GizmoHit, press: DrawPointerEvent, axis: number): GizmoDragUpdate | null {
+    const pressX = press.screen.xPixels
+    const pressY = press.screen.yPixels
+    const along = this.axisScreen(basis, axis)
+    if (along === null) return null
+    const lengthSquared = along.x * along.x + along.y * along.y
+    // Metres from the center to where it was grabbed: the cube (or its shaft) moves by the pointer's travel.
+    const reach = (part.kind === 'dot' ? (this.tool === 'scale' ? 1 : CUBE_DISTANCE) : 0.6) * basis.sizeMeters
+    return event => {
+      const travel = (((event.screen.xPixels - pressX) * along.x + (event.screen.yPixels - pressY) * along.y) / lengthSquared) * basis.sizeMeters
+      return this.scaleAlong(basis, axis, Math.max(MINIMUM_SCALE_FACTOR, (reach + travel) / reach))
+    }
+  }
+
+  /** Uniform: the outer ring by the pointer's distance from the center; the center ring by its travel right and up. */
+  protected gizmoUniformScaleUpdate({ basis, part }: GizmoHit, press: DrawPointerEvent): GizmoDragUpdate | null {
+    const pressX = press.screen.xPixels
+    const pressY = press.screen.yPixels
+    const center = basis.centerScreen
     if (part.fromCenter === true) {
       return event => this.scaleUniformly(basis, Math.max(MINIMUM_SCALE_FACTOR, 1 + (event.screen.xPixels - pressX - (event.screen.yPixels - pressY)) / 2 / this.gizmoSizePixels))
     }
@@ -2760,6 +2807,11 @@ export class SelectMode extends DrawMode {
     if (startDistance < 1) return null
     return event => this.scaleUniformly(basis, Math.max(MINIMUM_SCALE_FACTOR, Math.hypot(event.screen.xPixels - center.x, event.screen.yPixels - center.y) / startDistance))
   }
+}
+
+/** A gizmo axis's index from its letter. */
+function axisIndex(name: string): number {
+  return name === 'x' ? 0 : name === 'y' ? 1 : 2
 }
 
 /** The signed angle in radians from one screen vector to another, between -π and π (clockwise positive, y down). */
