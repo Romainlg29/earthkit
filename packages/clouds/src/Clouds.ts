@@ -1672,18 +1672,27 @@ export class Clouds implements EarthPlugin {
     // Normalised over `normalizingOctaves`: fewer octaves read are the full noise without its finest detail.
     let amplitudes = 0
     for (let octave = 0; octave < normalizingOctaves; octave++) amplitudes += persistence ** octave
-    for (let octave = 0; octave < octaves; octave++) {
-      const frequency = 2 ** octave
-      const amplitude = persistence ** octave
-      const wavelengthKilometers = sizeKilometers.div(frequency)
-      const weight = saturate(wavelengthKilometers.div(footprintKilometers.mul(SMALLEST_OCTAVE_PIXELS)).sub(1)).toConst()
-      If(weight.greaterThan(0), () => {
-        // Each octave from its own corner of the noise; the clouds' octaves drift through it as they reshape.
-        const corner = vec3(offset + octave * 17.13, offset + octave * 31.71, offset + octave * 7.37).add(vec3(0, 0, this.evolution.mul(evolution / (1 + octave))))
-        sum.addAssign(mx_noise_float(position.mul(frequency).add(corner)).mul(weight.mul(amplitude)))
-        shown.addAssign(weight.mul(amplitude))
+    // A loop in the shader, not one unrolled here: shader compilers inline every noise call, and unrolled, the octaves
+    // of every fractal in both marches made the clouds' pass take seconds to compile (over a minute on WebGL 2). The
+    // octaves only get finer, so the first one too fine to show ends it, as skipping every later one did.
+    const frequency = float(1).toVar()
+    const amplitude = float(1).toVar()
+    // Its counter shadows the `i` of a march that calls this, which WGSL and GLSL allow: nothing passed in reads it.
+    Loop(loopBound(octaves), ({ i }) => {
+      const octave = float(i).toConst()
+      const weight = saturate(sizeKilometers.div(frequency).div(footprintKilometers.mul(SMALLEST_OCTAVE_PIXELS)).sub(1)).toConst()
+      If(weight.lessThanEqual(0), () => {
+        Break()
       })
-    }
+      // Each octave from its own corner of the noise; the clouds' octaves drift through it as they reshape.
+      const corner = vec3(octave.mul(17.13), octave.mul(31.71), octave.mul(7.37))
+        .add(offset)
+        .add(vec3(0, 0, this.evolution.mul(float(evolution).div(octave.add(1)))))
+      sum.addAssign(mx_noise_float(position.mul(frequency).add(corner)).mul(weight.mul(amplitude)))
+      shown.addAssign(weight.mul(amplitude))
+      frequency.mulAssign(2)
+      amplitude.mulAssign(persistence)
+    })
     return { value: sum.div(amplitudes).mul(NOISE_GAIN).add(0.5), shown: shown.div(amplitudes) }
   }
 
@@ -1872,6 +1881,14 @@ const VOLUME_MEAN_DENSITY = 0.75
  */
 const VOLUME_LONGEST_LIGHT_PATH_KILOMETERS = 1.5
 const VOLUME_LOWEST_LIGHT_COSINE = 0.05
+/**
+ * A loop's iteration count as a uniform rather than a constant, so that shader compilers do not unroll the loop (and
+ * copy its body, inlined noise calls included, once per iteration). The loops end on their own conditions.
+ */
+function loopBound(count: number): UniformNode<'int', number> {
+  return uniform(count, 'int') as unknown as UniformNode<'int', number>
+}
+
 /** The steps towards the sun from each lit point in the volume, and how far they reach, kilometres. */
 const LIGHT_STEPS = 5
 /** Past this distance from the camera, kilometres, the light march takes `FAR_LIGHT_STEPS` steps over the same reach. */
