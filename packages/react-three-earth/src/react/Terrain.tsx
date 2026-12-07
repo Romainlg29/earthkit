@@ -5,12 +5,22 @@ import type { TerrainSource } from '../core/sources.js'
 import { Terrain as TerrainImpl, type TerrainOptions } from '../core/Terrain.js'
 import { TerrainSourceContext, useEarth, useSourceRegistry } from './context.js'
 
-export interface TerrainProps extends Omit<TerrainOptions, 'sources'> {
+export interface TerrainProps extends Omit<TerrainOptions, 'sources' | 'createMaterial'> {
+  /**
+   * Builds each tile's material. Default: an untextured `MeshStandardNodeMaterial`. A new function rebuilds the whole terrain
+   * and reloads every tile, so keep it stable: define it outside the component, or wrap it in `useCallback` or `useMemo`
+   * (an inline arrow function rebuilds the tiles on every render of the parent).
+   */
+  createMaterial?: TerrainOptions['createMaterial']
   /** One terrain source component, for example `<QuantizedMeshSource url="…" />`. */
   children?: ReactNode
 }
 
-/** The ground. Put one terrain source component inside it. `exaggeration` changes apply without a reload. */
+/**
+ * The ground. Put one terrain source component inside it. `exaggeration` changes apply without a reload; a change to any
+ * other prop (`errorTargetPixels`, `memoryBudgetBytes`, `fade`, `createMaterial`, `imageryCompositionBudgetMilliseconds`)
+ * rebuilds the terrain and reloads its tiles, so keep `createMaterial` stable (outside the component, or in `useCallback`).
+ */
 export function Terrain({ children, errorTargetPixels, memoryBudgetBytes, fade, createMaterial, imageryCompositionBudgetMilliseconds, exaggeration = 1 }: TerrainProps) {
   const earth = useEarth()
   const [sources, setSources] = useState<TerrainSource[]>([])
