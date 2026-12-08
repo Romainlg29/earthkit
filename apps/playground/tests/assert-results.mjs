@@ -39,6 +39,13 @@ const expectations = {
     ['the clouds shade the haze over the ground (over 3 % darker with light shafts)', r.withLuminance < r.withoutLuminance * 0.97],
     ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],
   ],
+  'precomputed atmosphere textures': r => [
+    ['the exported file holds the textures (8 to 9 MB)', r.fileBytes > 8e6 && r.fileBytes < 9.5e6],
+    ['the second page loads them instead of generating them', r.fromPrecomputed === true],
+    ['loading them is faster than generating them', r.loadedMilliseconds < r.generatedMilliseconds],
+    ['the sky and haze render (over 50 % blue pixels)', r.blueSkyShare > 0.5],
+    ['the same image as with generated textures (under 2 % of pixels differ)', r.differingShare < 0.02],
+  ],
   'map with fixtures, height fog': r => [
     ['fog fills the lowlands (over 50 % of the lower third bright and grey)', r.fogShare > 0.5],
     ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],

@@ -13,6 +13,7 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Atmosphere.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Atmosphere.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/EarthRenderPipeline.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/screenNodes.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sceneNodes.ts'
@@ -274,6 +275,30 @@ export async function startAtmosphere(renderer: WebGPURenderer) {
 
 From anywhere, `earth.inspect().atmosphere` is `{ ready, generationTimeMilliseconds }`, or null without
 an atmosphere. Tests should wait for `ready === true` before taking screenshots.
+
+### Skip generation on first visits (precomputed textures)
+
+Opt-in. Export the lookup textures once with your app's parameters, host the file with the app, and every first visit
+downloads it (about 8.5 MB, less with gzip) instead of generating (2 to 3 s on a desktop GPU, longer on a phone):
+
+```ts
+import { Atmosphere } from '@earthkit/globe'
+
+// Once, in development, with the parameters the app uses: saves atmosphere.bin.
+export async function saveAtmosphereTextures(atmosphere: Atmosphere) {
+  const file = await atmosphere.exportTextures() // waits for `ready`
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([file])), download: 'atmosphere.bin' })
+  link.click()
+}
+
+// Then: fetched as soon as the atmosphere is created, uploaded instead of generated.
+export const atmosphere = new Atmosphere({ precomputedTextures: '/atmosphere.bin' })
+```
+
+In React, `<Atmosphere precomputedTextures="/atmosphere.bin" />`; `useAtmosphere().exportTextures()` exports. A file
+serves only the parameters it was made with and this version of the library: for others (or a failed download) the
+textures generate as before, with a warning, so re-export after changing `parameters` or upgrading. `loadedFromPrecomputed`
+tells which happened. Later visits use the IndexedDB cache either way.
 
 ### Combine with your own post-processing
 

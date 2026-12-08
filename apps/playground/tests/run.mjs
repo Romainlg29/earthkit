@@ -28,11 +28,12 @@ function writeResults(results) {
 
 const results = []
 
-async function open(path, viewport = { width: 800, height: 600 }) {
+async function open(path, viewport = { width: 800, height: 600 }, beforeNavigation = null) {
   const page = await browser.newPage({ viewport })
   const errors = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('pageerror', e => errors.push(String(e)))
+  if (beforeNavigation !== null) await beforeNavigation(page)
   await page.goto(BASE + path)
   return { page, errors }
 }
@@ -118,6 +119,69 @@ async function map(atmosphere, view = '3d') {
   `)
   await page.close()
   results.push({ check: `map with fixtures, ${view === '3d' ? '' : `${view}, `}atmosphere ${atmosphere ? 'on' : 'off'}`, ...stats, view: inspection.view, tilesLoaded: inspection.terrain.tilesLoaded, tilesVisible: inspection.terrain.tilesVisible, errors })
+}
+
+/**
+ * Precomputed atmosphere textures (`<Atmosphere precomputedTextures>`): textures generated in one page and exported with
+ * `atmosphere.exportTextures()` load in a second page instead of being generated, and draw the same sky and haze.
+ */
+async function precomputedAtmosphere() {
+  const query = '/?fixtures&stats=0&atmosphere=1&atmosphereBudget=Infinity&nocache'
+  const ready = page => page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    const t = inspection?.terrain
+    return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && inspection?.atmosphere?.ready === true
+  }, null, { timeout: 240_000, polling: 500 })
+  const generated = await open(query)
+  await ready(generated.page)
+  await generated.page.waitForTimeout(3000) // overlays compose and tiles fade in
+  const generatedPng = await generated.page.screenshot()
+  const file = Buffer.from(await generated.page.evaluate(async () => {
+    const bytes = new Uint8Array(await window.earth.atmosphere.exportTextures())
+    let text = ''
+    for (let index = 0; index < bytes.length; index += 0x8000) text += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+    return btoa(text)
+  }), 'base64')
+  const generatedTiming = await generated.page.evaluate(() => ({ milliseconds: window.earth.atmosphere.generationTimeMilliseconds }))
+  await generated.page.close()
+
+  const loaded = await open(`${query}&precomputedAtmosphere=/precomputed-atmosphere.bin`, undefined, async page => {
+    await page.route(url => url.pathname === '/precomputed-atmosphere.bin', route => route.fulfill({ body: file, contentType: 'application/octet-stream' }))
+  })
+  await ready(loaded.page)
+  await loaded.page.waitForTimeout(3000)
+  const loadedPng = await loaded.page.screenshot()
+  writeFileSync(new URL('map-precomputed-atmosphere.png', OUT), loadedPng)
+  const atmosphere = await loaded.page.evaluate(() => ({ fromPrecomputed: window.earth.atmosphere.loadedFromPrecomputed, milliseconds: window.earth.atmosphere.generationTimeMilliseconds }))
+  // Both screenshots in one canvas: the share of pixels that differ by more than a few levels.
+  const comparison = await loaded.page.evaluate(async ({ first, second }) => {
+    const decode = async data => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
+      const context = canvas.getContext('2d')
+      context.drawImage(image, 0, 0)
+      return context.getImageData(0, 0, image.width, image.height).data
+    }
+    const [a, b] = [await decode(first), await decode(second)]
+    let differing = 0, sky = 0
+    for (let i = 0; i < a.length; i += 4) {
+      if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 12) differing++
+      if (b[i + 2] > b[i] + 15 && b[i + 2] > b[i + 1]) sky++
+    }
+    return { differingShare: +(differing / (a.length / 4)).toFixed(4), blueSkyShare: +(sky / (a.length / 4)).toFixed(3) }
+  }, { first: generatedPng.toString('base64'), second: loadedPng.toString('base64') })
+  await loaded.page.close()
+  results.push({
+    check: 'precomputed atmosphere textures',
+    fileBytes: file.length,
+    generatedMilliseconds: Math.round(generatedTiming.milliseconds),
+    loadedMilliseconds: Math.round(atmosphere.milliseconds),
+    fromPrecomputed: atmosphere.fromPrecomputed,
+    ...comparison,
+    errors: [...generated.errors, ...loaded.errors],
+  })
 }
 
 /** Height fog (`?fog=`) pooled in the relief fixture's lowlands at noon: lit white by the sky, the hill tops above it. */
@@ -3700,6 +3764,7 @@ const CHECKS = [
   ['map/atmosphere-off', () => map(false)],
   ['map/atmosphere-on', () => map(true)],
   ['map/height-fog', () => heightFog()],
+  ['map/precomputed-atmosphere', () => precomputedAtmosphere()],
   ['2d/atmosphere-off', () => map(false, '2d')],
   ['2d/atmosphere-on', () => map(true, '2d')],
   ['vector/overview', () => vectorMap('overview', '')],

@@ -138,6 +138,11 @@ const PASS_COST = {
 export interface AtmosphereTexturesGenerateOptions {
   /** Loads the textures from this cache when it holds them, and stores them in it otherwise. */
   cache?: AtmosphereTextureCache | null
+  /**
+   * Textures made earlier for these parameters (`decodeAtmosphereTextures`): uploaded instead of generated, ahead of the
+   * cache. Ignored, with generation as usual, when their sizes do not match.
+   */
+  precomputed?: AtmosphereTextureData | null
 }
 
 /**
@@ -187,6 +192,9 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
 
   /** Whether the current textures were loaded from the cache rather than generated. */
   loadedFromCache = false
+
+  /** Whether the current textures were uploaded from precomputed ones (`AtmosphereTexturesGenerateOptions.precomputed`). */
+  loadedFromPrecomputed = false
 
   /** The material the quad holds until a pass sets its own; the passes' materials are disposed with their units. */
   protected readonly placeholderMaterial = new NodeMaterial()
@@ -258,10 +266,17 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     }
     const disposables: { dispose(): void }[] = []
     let loadedFromCache = false
+    let precomputedUsed = false
     try {
-      const cached = cache === null || cacheKey === null ? null : await cache.read(cacheKey)
-      throwIfAborted(signal)
       let units: WorkUnit[] | null = null
+      const precomputed = options.precomputed ?? null
+      if (precomputed !== null) {
+        units = this.createUploadUnits(precomputed, scatteringType, createMaterial, disposables)
+        if (units === null) console.warn('Atmosphere: the precomputed textures have other sizes than these parameters; generating them instead.')
+        precomputedUsed = units !== null
+      }
+      const cached = units !== null || cache === null || cacheKey === null ? null : await cache.read(cacheKey)
+      throwIfAborted(signal)
       if (cached !== null) {
         units = this.createUploadUnits(cached, scatteringType, createMaterial, disposables)
         loadedFromCache = units !== null
@@ -284,8 +299,9 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
       for (const disposable of disposables) disposable.dispose()
     }
     this.loadedFromCache = loadedFromCache
+    this.loadedFromPrecomputed = precomputedUsed
     this.generationTimeMilliseconds = performance.now() - start
-    if (cache !== null && cacheKey !== null && !loadedFromCache) void this.store(renderer, cache, cacheKey, signal)
+    if (cache !== null && cacheKey !== null && !loadedFromCache && !precomputedUsed) void this.store(renderer, cache, cacheKey, signal)
     return this.generationTimeMilliseconds
   }
 
@@ -573,9 +589,9 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     const irradianceTarget = this.irradianceTarget
     const scatteringTarget = this.scatteringTarget
     const texels = (target: RenderTarget, depth = 1) => target.width * target.height * depth * 4
-    const halfFloat = scatteringType === HalfFloatType
+    // The source's own type: half floats copy into a 32-bit target as well (the passes read texels, unfiltered).
+    const halfFloat = data.scatteringHalfFloat
     const valid =
-      data.scatteringHalfFloat === halfFloat &&
       data.scattering instanceof (halfFloat ? Uint16Array : Float32Array) &&
       data.transmittance instanceof Float32Array &&
       data.irradiance instanceof Float32Array &&
@@ -593,7 +609,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     }
     const scatteringSource = new Data3DTexture(data.scattering, scatteringTarget.width, scatteringTarget.height, scatteringTarget.depth)
     scatteringSource.format = RGBAFormat
-    scatteringSource.type = scatteringType
+    scatteringSource.type = halfFloat ? HalfFloatType : FloatType
     configureTexture(scatteringSource, 'atmosphereCachedScattering', NearestFilter)
     scatteringSource.needsUpdate = true
     disposables.push(scatteringSource)

@@ -53,6 +53,7 @@ export {
   createAtmosphereCacheKey,
   type AtmosphereTextureData,
 } from './AtmosphereTextureCache.js'
+export { decodeAtmosphereTextures, encodeAtmosphereTextures, type AtmosphereTextureFileProblem } from './AtmosphereTextureFile.js'
 export { GenerationPacer } from './GenerationPacer.js'
 export {
   AtmosphereContext,
