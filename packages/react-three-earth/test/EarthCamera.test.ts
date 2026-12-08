@@ -340,6 +340,21 @@ describe('Earth events', () => {
     expect(tracker.update({ cameraMoved: false, busy: false })).toEqual(['idle'])
   })
 
+  it('resolves whenLoaded on the load event, with the same promise every call', async () => {
+    const { earth, camera } = createEarth()
+    const loaded = earth.whenLoaded()
+    expect(earth.whenLoaded()).toBe(loaded)
+    let resolved = false
+    void loaded.then(() => (resolved = true))
+    await Promise.resolve()
+    expect(resolved).toBe(false)
+    setCameraView(camera, { longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 1e6 })
+    earth.update(camera, renderer, 0.016)
+    await loaded
+    expect(resolved).toBe(true)
+    await earth.whenLoaded()
+  })
+
   it('dispatches them from earth.update, for jumpTo, and asks for frames', () => {
     const { earth, camera } = createEarth()
     const fired: EarthEventType[] = []

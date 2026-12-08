@@ -207,6 +207,8 @@ export class Earth extends Group<EarthEventMap> {
   readonly interactions: PointerInteractions = new PointerInteractions(this.camera)
   /** The renderer that compiles `compileInBackground` materials asynchronously, once `update` has seen it initialised. */
   protected backgroundCompilationRenderer: WebGPURenderer | null = null
+  /** What `whenLoaded` returns, once asked for. */
+  protected loadedPromise: Promise<void> | null = null
   /** Removes the request for a frame when a background compile settles. */
   protected removeCompilationListener: (() => void) | null = null
   /** Whether `sunShadows` changed since the renderer's shaders were last marked for a rebuild. */
@@ -764,6 +766,25 @@ export class Earth extends Group<EarthEventMap> {
   /** True once the first view finished loading (the `load` event fired). */
   get loaded(): boolean {
     return this.events.loaded
+  }
+
+  /**
+   * Resolves once the first view has finished loading (the `load` event): its terrain and imagery, the atmosphere, the
+   * plugins' own loading (the clouds' noise) and the shaders compiling in the background. At once if it already has.
+   * Every call returns the same promise, so React's `use` can suspend on it (`useEarthLoaded({ suspend: true })`).
+   * @example await earth.whenLoaded(); hideLoadingScreen()
+   */
+  whenLoaded(): Promise<void> {
+    this.loadedPromise ??= this.loaded
+      ? Promise.resolve()
+      : new Promise<void>(resolve => {
+          const onLoad = (): void => {
+            this.removeEventListener('load', onLoad)
+            resolve()
+          }
+          this.addEventListener('load', onLoad)
+        })
+    return this.loadedPromise
   }
 
   /** True while nothing is moving, loading or composing (since the last `idle` event). */

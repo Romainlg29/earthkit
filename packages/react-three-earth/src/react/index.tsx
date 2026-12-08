@@ -31,7 +31,17 @@ export {
   type UseAttributionControlOptions,
 } from './AttributionControl.js'
 export { MarkerContext, useEarth, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
-export { useEarthCamera, useEarthEvent, useEarthFrame, useEarthState, useHoverFeatureState, useLayerCursor, usePlugin } from './hooks.js'
+export {
+  useEarthCamera,
+  useEarthEvent,
+  useEarthFrame,
+  useEarthLoaded,
+  useEarthState,
+  useHoverFeatureState,
+  useLayerCursor,
+  usePlugin,
+  type EarthLoadedOptions,
+} from './hooks.js'
 export { Marker, useMarker, type MarkerProps } from './Marker.js'
 export { Popup, type PopupProps } from './Popup.js'
 export {

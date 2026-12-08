@@ -38,7 +38,8 @@ export interface EarthEventMap extends Object3DEventMap {
   load: object
   /**
    * Nothing left to do: the camera is still, no morph runs, no terrain tile or imagery is loading or
-   * waiting to be composed, and the atmosphere is ready. Fires again after the next change settles.
+   * waiting to be composed, the atmosphere is ready, no plugin is loading and no shader compiles in the
+   * background. Fires again after the next change settles.
    */
   idle: object
   /** The camera started moving, from the controls, `earth.camera.jumpTo`, the morph or your own code. */
