@@ -360,16 +360,17 @@ export class WaveSurface {
     // The CPU's texture shows the new sea on the next update, with the roughness that already follows it.
     this.cpuStepped = false
     this.field.setSeaState(options)
-    if (this.computeSpectrum === null && this.pendingCompute === null) {
-      this.useField(this.field)
-      return
-    }
+    if (this.computeSpectrum === null) this.useField(this.field)
+    if (this.computeSpectrum === null && this.pendingCompute === null) return
     // The GPU's larger spectrum follows on the next update (`followSeaState`).
     this.computeSeaStateStale = true
   }
 
-  /** Brings the GPU's spectrum, and the uniforms read from it, to the last sea state set (`computeSeaStateStale`). */
-  protected followSeaState(): void {
+  /**
+   * Brings the GPU's spectrum, and the uniforms read from it, to the last sea state set: `update` does, once a frame
+   * however many came since. Call it where `update` is skipped (the flat map) for the gloss to follow.
+   */
+  followSeaState(): void {
     if (!this.computeSeaStateStale) return
     this.computeSeaStateStale = false
     if (this.seaState === null) return

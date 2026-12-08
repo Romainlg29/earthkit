@@ -460,7 +460,7 @@ export class WaveField {
   /**
    * Writes the spectrum in the GPU's layout, cascade after cascade, rows of `gridSize` cells: per cell, h0(k) and
    * conj(h0(-k)) (four floats). Only the cells in a band: the others hold no wave, so they keep the zeros the array was
-   * made with. Each wave's wavenumber and frequency, which no wind changes, go in `writeWaves`.
+   * made with (pass a zeroed array, or one this field wrote). Each wave's wavenumber and frequency, which no wind changes, go in `writeWaves`.
    */
   writeSpectrum(spectrum: Float32Array): void {
     const size = this.gridSize

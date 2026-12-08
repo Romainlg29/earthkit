@@ -143,7 +143,7 @@ same pixels glow at noon and at dusk. It renders its stage to a half-float targe
 
 - **Two effects with one name.** Names are unique on an earth: give a second `Vignette` its own `name`.
 - **Changing a setting by re-adding the effect.** Settings are uniforms: call `setSettings` (writing `.value` directly skips adding
-  or dropping the pass at the settings that change nothing). Re-adding rebuilds the whole pipeline.
+  or dropping the pass at the settings that change nothing). Re-adding rebuilds the pipeline from that pass on.
 - **Disabling by removing and re-creating.** Set `enabled = false`: the pass goes, the effect stays installed.
 - **Reading three's `cameraWorldMatrix` in `build`.** In a full-screen pass it is the pass's camera, not the scene's: use
   `createScreenCameraNodes(inputs.camera)`.

@@ -111,7 +111,8 @@ function dither(color: Node): Node {
  * colour; FXAA runs last here).
  *
  * Passes come from `earth.renderPasses` (plugins register them with `context.registerRenderPass`). The output
- * node is rebuilt once when passes, the atmosphere or the antialiasing change, never per frame. `<Atmosphere>`
+ * node is rebuilt once when passes, the atmosphere or the antialiasing change, never per frame, and a rebuild keeps
+ * each step whose inputs did not change: a pass added rebuilds the passes after it, not those before. `<Atmosphere>`
  * (or `<Earth>`, when passes are registered without an atmosphere) runs one in React; vanilla apps attach
  * one to their own pipeline.
  *
@@ -131,7 +132,7 @@ export class EarthRenderPipeline {
   protected _dithering: boolean
   protected renderPipeline: RenderPipeline | null = null
   protected inputs: EarthRenderPipelineInputs | null = null
-  /** What the last build created that owns GPU memory: freed by the next build. */
+  /** What the last build created or kept that owns GPU memory: freed by the next build that does not keep it. */
   protected resources: RenderPassResource[] = []
   protected report: RenderPassInspection[] = []
   protected rebuildScheduled = false
@@ -238,7 +239,8 @@ export class EarthRenderPipeline {
 
   /**
    * Builds the output node from colour and depth, running every stage, without touching a pipeline. For apps
-   * that compose the result further. What owns GPU memory is freed by the next build or `dispose`.
+   * that compose the result further. Steps whose inputs are the same nodes as in the last build are kept (the same
+   * inputs twice give the same node); what owns GPU memory is freed by the next build that drops it, or `dispose`.
    */
   buildOutput({ color, depth, camera, scene = null }: EarthRenderPipelineInputs): EarthRenderPipelineOutput {
     const atmosphere = this._atmosphere

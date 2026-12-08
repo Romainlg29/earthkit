@@ -96,8 +96,8 @@ export abstract class ScreenEffect implements EarthPlugin {
   }
 
   /**
-   * Returns the stage's new colour node. Called once each time the pipeline is rebuilt (an effect added or removed, the
-   * atmosphere or the camera changed), never per frame. Hand anything that owns GPU memory to `inputs.disposeOnRebuild`.
+   * Returns the stage's new colour node. Called when the pipeline is rebuilt and what the pass reads changed (an effect
+   * added or removed before it, the atmosphere or the camera), never per frame. Hand anything that owns GPU memory to `inputs.disposeOnRebuild`.
    */
   protected abstract build(inputs: RenderPassInputs): Node
 
