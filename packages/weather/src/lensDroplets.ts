@@ -2,7 +2,7 @@ import { withoutUndefined } from './precipitation.js'
 
 /** What the `LensDroplets` effect (`@earthkit/weather/effects`) takes. */
 export interface LensDropletsSettings {
-  /** How wet the lens is, 0 to 1: the share of the places a drop can sit that hold one. 0 draws none (and no pass). Default: 0.4. */
+  /** How wet the lens is, 0 to 1: the share of the places a drop can sit that hold one. 0 draws none (the pass stands by). Default: 0.4. */
   amount?: number
   /** A large drop's radius, as a share of the screen's height. Default: 0.025. */
   radius?: number

@@ -3185,9 +3185,10 @@ async function cloudLayer(name, query) {
 }
 
 /**
- * `@earthkit/weather`'s rain and snow (`?example=weather`, no cloud layer so it settles fast): a dry weather registers no
- * pass; rain adds one fused radiance pass whose streaks change the picture; snow keeps the same pass (uniforms only); a
- * downpour with lightning adds the flashes and the drops on the lens; a dry weather again removes them all. Shares are of sky pixels whose luminance moved over 2 levels from the dry picture
+ * `@earthkit/weather`'s rain and snow (`?example=weather`, no cloud layer so it settles fast): a dry weather draws no
+ * pass (they stand by, registered once); rain draws one fused radiance pass whose streaks change the picture; snow keeps the same pass (uniforms only); a
+ * downpour with lightning draws the flashes and the drops on the lens; a dry weather again stops them all. The passes
+ * registered never change from the first frame: starting the rain compiles nothing. Shares are of sky pixels whose luminance moved over 2 levels from the dry picture
  * (the sea's waves move between any two pictures), against the noise of a second dry picture.
  */
 async function precipitation(name, query) {
@@ -3197,7 +3198,12 @@ async function precipitation(name, query) {
     const terrain = inspection?.terrain
     return window.setWeatherSettings && (inspection?.atmosphere?.ready ?? true) && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
   }, null, { timeout: 480_000, polling: 500 })
-  const passes = () => page.evaluate(() => window.earth.inspect().renderPasses.filter(pass => pass.name !== 'fxaa').map(pass => `${pass.name}:${pass.stage}:${pass.order}:${pass.timing}`))
+  // The passes that draw: a screen effect standing by stays registered, drawing nothing.
+  const passes = () => page.evaluate(() => {
+    const { renderPasses, plugins } = window.earth.inspect()
+    return renderPasses.filter(pass => pass.name !== 'fxaa' && plugins[pass.name]?.details?.drawing !== false).map(pass => `${pass.name}:${pass.stage}:${pass.order}:${pass.timing}`)
+  })
+  const registered = () => page.evaluate(() => [...window.earth.renderPasses.values()].map(pass => pass.name).sort().join())
   const changedShare = async (label, { base = false } = {}) => {
     await page.waitForTimeout(2000)
     const png = await page.screenshot()
@@ -3220,6 +3226,7 @@ async function precipitation(name, query) {
   const result = { check: `precipitation, ${name}`, errors }
   await changedShare('dry', { base: true })
   result.dryPasses = await passes()
+  result.dryRegistered = await registered()
   result.noise = await changedShare('dry-again')
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000, precipitation: 'rain', precipitationMillimetersPerHour: 10 })
   result.rain = await changedShare('rain')
@@ -3233,6 +3240,7 @@ async function precipitation(name, query) {
   result.storm = await changedShare('storm')
   await page.waitForTimeout(4000)
   result.stormPasses = await passes()
+  result.stormRegistered = await registered()
   result.stormPlugins = await page.evaluate(() => { const { lightning, 'lens-droplets': lens } = window.earth.inspect().plugins; return { flashes: lightning?.details.flashes, wetness: lens?.details.wetness } })
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000 })
   result.dryAgain = await changedShare('dry-after')

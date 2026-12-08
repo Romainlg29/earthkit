@@ -84,7 +84,7 @@
     "react": ">=19.0 <19.4",
     "@earthkit/globe": ">=0.1.0-alpha.0 <1.0.0",
     "three": ">=0.187.0 <0.188.0",
-    "@earthkit/postprocessing": ">=0.1.0-alpha.0 <1.0.0"
+    "@earthkit/postprocessing": ">=0.1.0-alpha.7 <1.0.0"
   },
   "peerDependenciesMeta": {
     "react": {

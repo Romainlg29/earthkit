@@ -40,9 +40,23 @@ describe('Precipitation', () => {
     pipeline.dispose()
   })
 
-  it('drops its pass while nothing falls, and adds it back', () => {
+  it('stands by while nothing falls: the same pass stays, drawing nothing, until it rains', () => {
     const earth = new Earth()
     const rain = new Precipitation({ millimetersPerHour: 0 })
+    earth.addPlugin(rain)
+    const pass = earth.renderPasses.get('precipitation')
+    expect(pass).toBeDefined()
+    expect(rain.inspect()).toMatchObject({ enabled: true, active: true, drawing: false })
+    rain.setSettings({ millimetersPerHour: 2 })
+    expect(earth.renderPasses.get('precipitation')).toBe(pass)
+    expect(rain.inspect()).toMatchObject({ active: true, drawing: true })
+    rain.enabled = false
+    expect(earth.renderPasses.has('precipitation')).toBe(false)
+  })
+
+  it('without standby, drops its pass while nothing falls, and adds it back', () => {
+    const earth = new Earth()
+    const rain = new Precipitation({ millimetersPerHour: 0, standby: false })
     earth.addPlugin(rain)
     expect(earth.renderPasses.has('precipitation')).toBe(false)
     expect(rain.inspect()).toMatchObject({ enabled: true, active: false })
@@ -85,12 +99,12 @@ describe('Precipitation', () => {
     expect(precipitation.settings).toMatchObject({ kind: 'snow', millimetersPerHour: 1.5, windSpeedMetersPerSecond: 3, ceilingMeters: 600, intensity: 1 })
     weather.setSettings({ preset: 'clear' })
     expect(precipitation.settings.millimetersPerHour).toBe(0)
-    expect(earth.renderPasses.has('precipitation')).toBe(false)
+    expect(precipitation.inspect().drawing).toBe(false)
   })
 
-  it('drops its pass at an intensity of 0, where it would draw nothing, and adds it back', () => {
+  it('without standby, drops its pass at an intensity of 0, where it would draw nothing, and adds it back', () => {
     const earth = new Earth()
-    const rain = new Precipitation({ intensity: 0 })
+    const rain = new Precipitation({ intensity: 0, standby: false })
     earth.addPlugin(rain)
     expect(earth.renderPasses.has('precipitation')).toBe(false)
     rain.setSettings({ intensity: 0.5 })
