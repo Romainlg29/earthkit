@@ -487,6 +487,25 @@
       animation: example-sheet-lift linear both;
       animation-timeline: --example-sheet;
     }
+
+    /*
+     * The card is as tall as the sheet at full height, so below it the part off screen: the list gets that much room
+     * at its end, shrinking as the sheet rises, so its last entries and the example's controls scroll into view.
+     */
+    .example-card nav {
+      animation: example-sheet-list-room linear both;
+      animation-timeline: --example-sheet;
+    }
+  }
+}
+
+@keyframes example-sheet-list-room {
+  from {
+    padding-bottom: calc(var(--example-sheet-full) - var(--example-sheet-peek));
+  }
+
+  to {
+    padding-bottom: 12px;
   }
 }
 
@@ -499,6 +518,18 @@
 
   60% {
     opacity: 1;
+    visibility: visible;
+  }
+
+  /* Hidden, so not tappable, well before full height: a snap can stop a fraction short of the end */
+  80% {
+    opacity: 0;
+    visibility: visible;
+  }
+
+  81% {
+    opacity: 0;
+    visibility: hidden;
   }
 
   to {

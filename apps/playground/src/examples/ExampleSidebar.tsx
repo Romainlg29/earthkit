@@ -56,7 +56,10 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
     else list.scrollTop = sidebarMemory.scrollTop
     if (sidebarMemory.refocus && active !== null) {
       active.focus({ preventScroll: true })
-      active.scrollIntoView({ block: 'nearest' })
+      // The list only, not scrollIntoView: that would also scroll the phone's bottom sheet (.example-sheet) to another height
+      const top = active.offsetTop - list.offsetTop
+      if (top < list.scrollTop) list.scrollTop = top
+      else if (top + active.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + active.offsetHeight - list.clientHeight
     }
     sidebarMemory.refocus = false
   }, [])
