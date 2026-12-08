@@ -499,6 +499,10 @@ export class WaveSurfRefraction {
   }
 
   dispose(): void {
+    this.compilation.afterCompile(() => this.disposeResources())
+  }
+
+  protected disposeResources(): void {
     this.prepare.dispose()
     for (const kernel of this.edgeKernels) kernel.dispose()
     this.ghosts.value.dispose()

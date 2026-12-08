@@ -597,8 +597,9 @@ export class Water implements EarthPlugin {
     hooks.onReady = () => earth.requestFrame()
     // Animates only while waves can show: not on the flat map, not from high above (the frames stop there too).
     context.onUpdate(({ deltaSeconds, camera, morph, renderer }) => {
-      // The sea's costly part: the mesh, or on WebGL2 (no mesh) the CPU's simulation where the mesh would show.
-      this.adaptQuality(deltaSeconds, renderer, this.waveMesh.mesh.visible || (this.wavesAnimated && this.waveSurface.compute === null && this.waveMesh.cameraNearSurface))
+      // The sea's costly part: the mesh, or on WebGL2 (no mesh) the CPU's simulation where the mesh would show (not while
+      // the GPU's compiles: those frames say nothing of its cost).
+      this.adaptQuality(deltaSeconds, renderer, this.waveMesh.mesh.visible || (this.wavesAnimated && this.waveSurface.compute === null && !this.waveSurface.computeCompiling && this.waveMesh.cameraNearSurface))
       this.followSun(earth)
       const animating = this.stateValue.waves && morph < 1 && this.waveSurface.update(deltaSeconds, camera, earth, renderer)
       this.followPlane()

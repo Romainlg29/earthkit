@@ -315,6 +315,11 @@ export class WaveSurface {
     return this.computeField
   }
 
+  /** True while the GPU simulation's shaders compile in the background (the CPU's waves draw meanwhile). */
+  get computeCompiling(): boolean {
+    return this.pendingCompute !== null
+  }
+
   /**
    * The waves' clock, seconds. It advances with every `update`; set it (with the same seed) to show the same sea on
    * several devices at once, for example from a shared server time.
@@ -447,8 +452,13 @@ export class WaveSurface {
     this.computeField = null
     this.computeSpectrum?.dispose()
     this.computeSpectrum = null
-    this.pendingCompute?.field.dispose()
-    this.pendingCompute?.spectrum.dispose()
+    const pending = this.pendingCompute
+    if (pending !== null) {
+      this.computeCompilation.afterCompile(() => {
+        pending.field.dispose()
+        pending.spectrum.dispose()
+      })
+    }
     this.pendingCompute = null
     this.computeCompilation.reset()
     this.cpuStepped = false

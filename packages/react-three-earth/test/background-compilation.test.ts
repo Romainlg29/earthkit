@@ -35,6 +35,9 @@ function fakeRenderer() {
     isReady(renderObject: FakeRenderObject): boolean {
       return pipelineOf.get(renderObject.material)?.ready === true
     },
+    get(renderObject: FakeRenderObject): { pipeline?: object } {
+      return { pipeline: pipelineOf.get(renderObject.material) }
+    },
   }
   const backend = { destroyPipeline: (pipeline: object) => void destroyed.push(pipeline) }
   const renderer = { _pipelines: pipelines, backend } as unknown as WebGPURenderer
@@ -83,6 +86,25 @@ describe('background compilation', () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(onReady).toHaveBeenCalledTimes(1)
     pipelines.getForRender({ material })
+    expect(onReady).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the pipeline the object draws with now, not one replaced while it compiled', async () => {
+    const { renderer, pipelines, pipelineOf } = fakeRenderer()
+    enableBackgroundCompilation(renderer)
+    const material = new MeshBasicMaterial()
+    const onReady = vi.fn()
+    compileInBackground(material, { onReady })
+    pipelines.getForRender({ material })
+    const first = pipelineOf.get(material)!
+    // A change of shader: the next draw asks for another pipeline, which compiles too.
+    pipelineOf.delete(material)
+    pipelines.getForRender({ material })
+    first.finish()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(onReady).not.toHaveBeenCalled()
+    pipelineOf.get(material)!.finish()
+    await new Promise(resolve => setTimeout(resolve, 0))
     expect(onReady).toHaveBeenCalledTimes(1)
   })
 
@@ -175,6 +197,7 @@ describe('background compilation', () => {
         return {}
       },
       isReady: () => false,
+      get: () => ({}),
     }
     enableBackgroundCompilation({ _pipelines: pipelines, backend: { destroyPipeline() {} } } as unknown as WebGPURenderer)
     const material = new MeshBasicMaterial()

@@ -633,7 +633,19 @@ export class WaveDepthCache {
     return this.kernels
   }
 
+  /**
+   * True once its kernels compiled, starting them in the background on the first call (`update` does too): the mesh waits
+   * for it, so it never shows without its shores.
+   */
+  compiled(renderer: WebGPURenderer): boolean {
+    return this.compilation.ready(renderer, this.allKernels)
+  }
+
   dispose(): void {
+    this.compilation.afterCompile(() => this.disposeResources())
+  }
+
+  protected disposeResources(): void {
     for (const kernel of this.kernels) kernel.dispose()
     this.copyTiles.dispose()
     this.copySeafloor.dispose()

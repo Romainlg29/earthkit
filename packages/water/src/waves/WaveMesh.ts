@@ -311,7 +311,8 @@ export class WaveMesh {
     // that compiles nothing in the background (not initialised, a stand-in) compiles it at the first draw, as before.
     const renderer = source?.renderer
     const compiling = !this.materialReady && renderer !== undefined && enableBackgroundCompilation(renderer)
-    this.active.value = shown && !compiling ? 1 : 0
+    // And not before the depth cache's kernels: the mesh would show without its shores, surf or shallows.
+    this.active.value = shown && !compiling && (renderer === undefined || this.ground.compiled(renderer)) ? 1 : 0
     this.easeShallows(shown, height)
     if (!shown) return
     this.surfTimePhase.value = (this.surfAngularFrequency * surface.timeSeconds) % (2 * Math.PI)

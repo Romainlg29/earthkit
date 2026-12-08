@@ -394,9 +394,11 @@ export class WaveInteraction {
   protected releaseResources(): void {
     const resources = this.resources
     if (resources === null) return
-    for (const kernel of resources.kernels) kernel.dispose()
-    for (const buffer of resources.buffers) buffer.value.dispose()
-    resources.texture.dispose()
+    this.compilation.afterCompile(() => {
+      for (const kernel of resources.kernels) kernel.dispose()
+      for (const buffer of resources.buffers) buffer.value.dispose()
+      resources.texture.dispose()
+    })
     this.resources = null
     this.sampler.value = this.emptyTexture
     this.sleep()
