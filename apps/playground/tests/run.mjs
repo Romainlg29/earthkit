@@ -1808,10 +1808,15 @@ async function loadingExample() {
   await waitForStatus('from the baked file')
   await waitForStatus('first view loaded')
   const second = await status()
+  // The default sky of @earthkit/baked-atmosphere, fetched from the package's file.
+  await page.getByRole('switch', { name: /^Default baked file/ }).click()
+  await page.waitForFunction(() => document.querySelector('.example-status')?.textContent.includes('Atmosphere: loading'), null, { timeout: 60_000, polling: 100 }).catch(() => {})
+  await waitForStatus('from the baked file')
+  const third = await status()
   const png = await page.screenshot()
   writeFileSync(new URL('example-loading.png', OUT), png)
   await page.close()
-  results.push({ check: 'gallery example, loading', first, second, errors })
+  results.push({ check: 'gallery example, loading', first, second, third, errors })
 }
 
 /**

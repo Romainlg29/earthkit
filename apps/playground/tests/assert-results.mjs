@@ -582,6 +582,7 @@ expectations['gallery example, loading'] = r => [
   ['the sky generates (status text), the stand-in on', /Atmosphere: ready in [\d.]+ s, generated/.test(r.first)],
   ['the exported textures load from the baked file after a restart', /from the baked file/.test(r.second)],
   ['useEarthLoaded reports the first view loaded', /first view loaded/.test(r.second)],
+  ['the default baked file of @earthkit/baked-atmosphere loads', /from the baked file/.test(r.third ?? '')],
 ]
 expectations['gallery example, earth'] = r => [['the road trip stops from the GeoJSON source show', ['Geneva', 'Chamonix', 'Zermatt'].every(name => r.labels.includes(name))]]
 expectations['gallery example, performance'] = r => [

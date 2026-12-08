@@ -1,0 +1,60 @@
+{
+  "name": "@earthkit/baked-atmosphere",
+  "version": "0.1.0-alpha.6",
+  "description": "The default atmosphere's lookup textures for @earthkit/globe, baked into a 3 MB file, so a first visit shows the real sky without generating them",
+  "keywords": [
+    "earthkit",
+    "three",
+    "webgpu",
+    "map",
+    "atmosphere",
+    "sky",
+    "tanstack-intent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Romainlg29/earthkit.git",
+    "directory": "packages/baked-atmosphere"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "atmosphere.bin.gz",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./atmosphere.bin.gz": "./atmosphere.bin.gz",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:changed": "vitest run --changed origin/master --passWithNoTests",
+    "validate:skills": "intent validate skills"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "@earthkit/globe": "workspace:*",
+    "three": "0.187.0",
+    "tsdown": "^0.23.7",
+    "typescript": "~6.0.2",
+    "vitest": "^5.1.1",
+    "@tanstack/intent": "0.5.6",
+    "@types/node": "^26.6.6"
+  },
+  "peerDependencies": {
+    "@earthkit/globe": ">=0.1.0-alpha.0 <1.0.0"
+  }
+}

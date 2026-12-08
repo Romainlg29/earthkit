@@ -1,3 +1,4 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource, useEarthLoaded } from '@earthkit/globe/react'
 import { useEffect, useMemo, useState } from 'react'
@@ -44,6 +45,8 @@ export function LoadingExample() {
   const [cache, setCache] = useState(false)
   const [bakedFile, setBakedFile] = useState<ArrayBuffer | null>(null)
   const [useBakedFile, setUseBakedFile] = useState(false)
+  // `@earthkit/baked-atmosphere`: the default parameters' textures, baked and shipped as a file.
+  const [useDefaultBakedFile, setUseDefaultBakedFile] = useState(false)
   const [restarts, setRestarts] = useState(0)
   const [loadedAt, setLoadedAt] = useState<number | null>(null)
   const [status, setStatus] = useState<AtmosphereStatus | null>(null)
@@ -52,8 +55,10 @@ export function LoadingExample() {
   const style = useMemo(() => rasterBasemapStyle(), [])
 
   // The cache is read before a baked file: off while the file is used, so the file is what loads.
-  const cacheOn = cache && !useBakedFile
-  const atmosphereKey = `${standInSky}-${cacheOn}-${useBakedFile}-${restarts}`
+  const anyBakedFile = useBakedFile || useDefaultBakedFile
+  const cacheOn = cache && !anyBakedFile
+  const atmosphereKey = `${standInSky}-${cacheOn}-${useBakedFile}-${useDefaultBakedFile}-${restarts}`
+  const precomputedTextures = useBakedFile && bakedFile !== null ? bakedFile : useDefaultBakedFile ? bakedAtmosphereTexturesUrl : undefined
   useEffect(() => {
     // Keeps the same object while nothing changed, so the example renders only on a change.
     const poll = () =>
@@ -108,17 +113,29 @@ export function LoadingExample() {
       camera={VIEW.view}
       onEarth={setEarth}
       atmosphereKey={atmosphereKey}
-      atmosphereLoading={{ standInSky, cache: cacheOn, precomputedTextures: useBakedFile && bakedFile !== null ? bakedFile : undefined }}
+      atmosphereLoading={{ standInSky, cache: cacheOn, precomputedTextures }}
       panel={
         <>
           <SwitchControl label="Stand-in sky" checked={standInSky} onCheckedChange={setStandInSky} description="An approximate sky from the first frame, faded into the real one." />
-          <SwitchControl label="Cache (IndexedDB)" checked={cache} onCheckedChange={setCache} description={useBakedFile ? 'Off while the baked file is used: the cache is read first.' : 'Keeps the textures for the next visit.'} />
+          <SwitchControl label="Cache (IndexedDB)" checked={cache} onCheckedChange={setCache} description={anyBakedFile ? 'Off while a baked file is used: the cache is read first.' : 'Keeps the textures for the next visit.'} />
           <SwitchControl
             label="Baked file"
             checked={useBakedFile}
-            onCheckedChange={setUseBakedFile}
+            onCheckedChange={checked => {
+              setUseBakedFile(checked)
+              if (checked) setUseDefaultBakedFile(false)
+            }}
             disabled={bakedFile === null}
             description={bakedFile === null ? 'Export the textures first.' : `The exported file (${(bakedFile.byteLength / 1e6).toFixed(1)} MB) instead of generating; a new export applies at the next restart.`}
+          />
+          <SwitchControl
+            label="Default baked file"
+            checked={useDefaultBakedFile}
+            onCheckedChange={checked => {
+              setUseDefaultBakedFile(checked)
+              if (checked) setUseBakedFile(false)
+            }}
+            description="@earthkit/baked-atmosphere: the default sky, 3 MB, downloaded instead of generating."
           />
           <ActionButtons label="Load">
             <ActionButton onClick={() => setRestarts(count => count + 1)}>Restart the sky</ActionButton>

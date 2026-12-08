@@ -48,6 +48,9 @@ instead.
 - `packages/postprocessing`: `@earthkit/postprocessing`, screen effects as plugins on the public API: `ScreenEffect` (one
   effect, one render pass, off at no cost) and `Bloom`, `ColorGrading`, `Vignette` built on it. Other packages write their own
   effects on `ScreenEffect`. Ships its skill in `packages/postprocessing/skills/`.
+- `packages/baked-atmosphere`: `@earthkit/baked-atmosphere`, the default atmosphere's lookup textures baked into
+  `atmosphere.bin.gz` (`bakedAtmosphereTexturesUrl` for `precomputedTextures`). Its test fails when the precomputation
+  changes: bake it again with `scripts/bake.mjs` (the playground running). Ships its skill.
 - `apps/playground`: Vite app on the library source. `?fixtures` serves synthetic tiles, `?test=precision`
   is the centimetre test, `?test=interaction` the interactive waves' GPU step against its CPU reference, `?atmosphere=0` turns the atmosphere off, `?markers` adds markers and popups, `?strict`
   renders under React's StrictMode, `?example=<name>` opens a gallery example (`src/examples/`, live data or `?fixtures`); the bare address opens the gallery on `earth`, `?globe` the full demo map, and `?details=0` hides the gallery's sidebar. `tests/run.mjs` drives it in Chromium.
