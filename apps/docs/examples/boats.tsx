@@ -1,4 +1,4 @@
-import { prefersWebGLBackend } from '@earthkit/globe'
+import { compileInBackground, prefersWebGLBackend } from '@earthkit/globe'
 import type { Water as WaterImpl } from '@earthkit/water'
 import { Boat } from '@earthkit/boats/react'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
@@ -31,6 +31,8 @@ function rateOfTurn(speedMetersPerSecond: number, radiusMeters: number) {
 const motorboatPaint = new MeshStandardNodeMaterial({ color: '#b8202f', roughness: 0.5 })
 const trawlerPaint = new MeshStandardNodeMaterial({ color: '#1d3557', roughness: 0.5 })
 const wheelhousePaint = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
+// Compiled in the background: the boats show a few frames late instead of freezing the page as they appear.
+for (const paint of [motorboatPaint, trawlerPaint, wheelhousePaint]) compileInBackground(paint)
 
 /** A plain hull and wheelhouse in the boat's frame: x starboard, y forward, z up, the keel at 0. */
 function Hull({ lengthMeters, beamMeters, depthMeters, paint }: { lengthMeters: number; beamMeters: number; depthMeters: number; paint: MeshStandardNodeMaterial }) {

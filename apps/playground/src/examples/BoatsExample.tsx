@@ -1,4 +1,5 @@
 import type { Boat as BoatImpl } from '@earthkit/boats'
+import { compileInBackground } from '@earthkit/globe'
 import { Boat } from '@earthkit/boats/react'
 import { Imagery, MapStyleSource, QuantizedMeshSource, RasterDemSource } from '@earthkit/globe/react'
 import type { Water as WaterImpl } from '@earthkit/water'
@@ -53,6 +54,8 @@ function nearHarbour(eastMeters: number, northMeters: number) {
 function createModel(lengthMeters: number, beamMeters: number, depthMeters: number, hullColor: string) {
   const hullMaterial = new MeshStandardNodeMaterial({ color: hullColor, roughness: 0.5 })
   const white = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
+  // Compiled in the background: the boat shows a few frames late instead of freezing the page as it appears.
+  for (const material of [hullMaterial, white]) compileInBackground(material)
   const body = new Mesh(new BoxGeometry(beamMeters, lengthMeters, depthMeters), hullMaterial)
   body.position.z = depthMeters / 2
   const bow = new Mesh(new BoxGeometry(beamMeters * 0.7, lengthMeters * 0.2, depthMeters), hullMaterial)

@@ -1,4 +1,4 @@
-import type { Earth, GeographicAnchor } from '@earthkit/globe'
+import { compileInBackground, type Earth, type GeographicAnchor } from '@earthkit/globe'
 import { earthCenteredFromGeographic } from '@earthkit/water'
 import { DynamicDrawUsage, InstancedBufferAttribute, Mesh, PlaneGeometry, Vector3 } from 'three'
 import { clamp, dot, float, instancedDynamicBufferAttribute, max, modelViewMatrix, mx_noise_float, positionGeometry, positionViewDirection, pow, smoothstep, sqrt, uniform, vec3, vec4 } from 'three/tsl'
@@ -84,8 +84,11 @@ export class BoatSpray {
     this.looks.setUsage(DynamicDrawUsage)
     this.mesh = new Mesh(new PlaneGeometry(1, 1), createImpostorMaterial(this.centres, this.looks, this.sunInFrame as unknown as Node<'vec3'>, this.sunIlluminance as unknown as Node<'vec3'>))
     this.mesh.name = 'BoatSpray'
+    this.mesh.material.name = 'BoatSpray'
+    // Its shader compiles in the background, from the frame the boat is added (drawn with no clump, so it is ready by
+    // the first spray): no freeze as a boat first throws spray.
+    compileInBackground(this.mesh.material)
     this.mesh.count = 0
-    this.mesh.visible = false
     // The clumps move every frame anywhere around the boat: no bounds to keep.
     this.mesh.frustumCulled = false
     // Its square lies at the frame's origin whatever the clumps do: nothing to pick.
@@ -101,6 +104,9 @@ export class BoatSpray {
     this.reference = null
     this.previousBowHeight = null
     this.particles.clear()
+    // Drawn with no clump until the first, which compiles its shader ahead (`draw` hides it once a spray has ended).
+    this.mesh.count = 0
+    this.mesh.visible = true
     return anchor
   }
 
