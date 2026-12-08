@@ -318,6 +318,45 @@ describe('EarthRenderPipeline', () => {
     expect(earth.inspect().renderPasses.every(entry => !entry.active)).toBe(true)
   })
 
+  it('keeps the output shown while a new composite compiles, and shows a removal at once', async () => {
+    vi.useFakeTimers()
+    try {
+      const earth = new Earth()
+      const renderPipeline = fakeRenderPipeline()
+      const color = vec4(0.5) as unknown as Node
+      const pipeline = new EarthRenderPipeline(earth, { atmosphere: fakeAtmosphere().atmosphere })
+      pipeline.attach(renderPipeline, fakeScenePass(color, float(0) as never), camera)
+      // First build: the scene as it is until the composite compiles, counted as compiling.
+      const first = renderPipeline.outputNode
+      expect(earth.inspect().shadersCompiling).toBe(1)
+      vi.advanceTimersByTime(10_000)
+      expect(earth.inspect().shadersCompiling).toBe(0)
+      const shown = renderPipeline.outputNode
+      expect(shown).not.toBe(first)
+
+      // A new pass: the output shown stays, untouched, until the new one is ready.
+      renderPipeline.needsUpdate = false
+      const remove = earth.renderPasses.register({ name: 'grade', stage: 'radiance', build: ({ color }) => color })
+      await Promise.resolve()
+      expect(renderPipeline.outputNode).toBe(shown)
+      expect(renderPipeline.needsUpdate).toBe(false)
+      expect(earth.inspect().shadersCompiling).toBe(1)
+      vi.advanceTimersByTime(10_000)
+      const withPass = renderPipeline.outputNode
+      expect(withPass).not.toBe(shown)
+      expect(earth.inspect().shadersCompiling).toBe(0)
+
+      // Removing it shows the new output at once: its plugin may have freed what the old one draws with.
+      remove()
+      await Promise.resolve()
+      expect(renderPipeline.outputNode).not.toBe(withPass)
+      expect(earth.inspect().shadersCompiling).toBe(0)
+      pipeline.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('takes plugin passes, removed with the plugin', async () => {
     const earth = new Earth()
     const renderPipeline = fakeRenderPipeline()

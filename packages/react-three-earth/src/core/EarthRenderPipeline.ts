@@ -1,7 +1,7 @@
 import { RenderTarget, UnsignedByteType, type Camera, type Material, type Object3D } from 'three'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
 import { renderOutput, rtt, vec3, vec4 } from 'three/tsl'
-import { NodeMaterial, QuadMesh, type Node, type PassNode, type RenderPipeline } from 'three/webgpu'
+import { RenderPipeline, RendererUtils, type Node, type PassNode } from 'three/webgpu'
 
 import {
   sortRenderPasses,
@@ -92,6 +92,9 @@ interface BuiltOutput extends EarthRenderPipelineOutput {
   resources: RenderPassResource[]
   report: RenderPassInspection[]
   composite: Material | null
+  /** The passes and atmosphere it draws with (`replacesShown`). */
+  definitions: ReadonlySet<RenderPassDefinition>
+  atmosphere: Atmosphere | null
 }
 
 interface PendingOutput {
@@ -155,8 +158,12 @@ export class EarthRenderPipeline {
   protected shown: BuiltOutput | null = null
   /** A newer output compiling in the background, shown once its composite is ready. */
   protected pending: PendingOutput | null = null
-  /** Draws a pending output into a pixel of its own each frame (`drawPending`). Created on first use. */
-  protected compiler: { mesh: QuadMesh; material: NodeMaterial; target: RenderTarget } | null = null
+  /**
+   * Draws a pending output into a pixel of its own after each frame (`drawPending`): a pipeline of its own, so that the
+   * composite is set up in the same context (tone mapping, colour space) as in the pipeline that shows it later, and
+   * compiles to the same shader. Created on first use.
+   */
+  protected compiler: { pipeline: RenderPipeline; target: RenderTarget; state: RendererState | null } | null = null
   protected stopDrawingPending: (() => void) | null = null
 
   constructor(earth: Earth, { atmosphere = null, antialiasing = 'fxaa', dithering = true }: EarthRenderPipelineOptions = {}) {
@@ -257,7 +264,7 @@ export class EarthRenderPipeline {
     this.dropPending(output)
     // Without a composite, or when a pass was removed (its plugin may have freed what the output shown draws with), the
     // new output shows at once, its composite compiling in the frame as before.
-    if (output.composite === null || this.removesPass(output)) return this.show(renderPipeline, output)
+    if (output.composite === null || this.replacesShown(output)) return this.show(renderPipeline, output)
     // The composite (the frame's largest shader) compiles in the background while the pipeline keeps showing what it
     // showed, untouched (on the first build, the scene as it is, as before the atmosphere is ready): compiled at once, it
     // blocked the page for half a second or more on an integrated GPU. The new output is drawn each frame meanwhile into
@@ -268,10 +275,7 @@ export class EarthRenderPipeline {
       renderPipeline.outputColorTransform = false
       renderPipeline.needsUpdate = true
     }
-    const compiler = (this.compiler ??= createCompiler())
-    compiler.material.fragmentNode = output.outputNode as never
-    compiler.material.needsUpdate = true
-    this.stopDrawingPending ??= listen(this.earth, 'update', () => this.drawPending())
+    this.stopDrawingPending ??= afterRender(renderPipeline, () => this.drawPending())
     const composite = output.composite
     const pending: PendingOutput = {
       output,
@@ -311,15 +315,23 @@ export class EarthRenderPipeline {
     this.earth.requestFrame()
   }
 
-  /** Draws the pending output into the compiler's pixel, before the frame: its composite then compiles (`rebuild`). */
+  /**
+   * Draws the pending output into the compiler's pixel, after the frame (its scene pass already drawn for it): its
+   * composite then compiles (`rebuild`).
+   */
   protected drawPending(): void {
+    const pending = this.pending
     const renderer = this.renderPipeline?.renderer
-    const compiler = this.compiler
-    if (this.pending === null || renderer === undefined || compiler === null) return
-    const target = renderer.getRenderTarget()
+    if (pending === null || renderer === undefined) return
+    const compiler = (this.compiler ??= createCompiler(renderer))
+    if (compiler.pipeline.outputNode !== pending.output.outputNode) {
+      compiler.pipeline.outputNode = pending.output.outputNode as never
+      compiler.pipeline.needsUpdate = true
+    }
+    compiler.state = RendererUtils.resetRendererState(renderer, compiler.state ?? ({} as RendererState))
     renderer.setRenderTarget(compiler.target)
-    compiler.mesh.render(renderer)
-    renderer.setRenderTarget(target)
+    compiler.pipeline.render()
+    RendererUtils.restoreRendererState(renderer, compiler.state)
     // Until it is ready, every frame counts.
     this.earth.requestFrame()
   }
@@ -328,15 +340,22 @@ export class EarthRenderPipeline {
   protected stopPendingDraws(): void {
     this.stopDrawingPending?.()
     this.stopDrawingPending = null
-    if (this.compiler !== null) this.compiler.material.fragmentNode = null
+    if (this.compiler !== null) {
+      this.compiler.pipeline.outputNode = vec4(0) as never
+      this.compiler.pipeline.needsUpdate = true
+    }
   }
 
-  /** Whether the output shown has a pass that `output` lacks. */
-  protected removesPass(output: BuiltOutput): boolean {
+  /**
+   * Whether `output` drops a pass or the atmosphere that the output shown draws with (by identity: a plugin replaced
+   * under the same name too), whose owner may have freed what it samples.
+   */
+  protected replacesShown(output: BuiltOutput): boolean {
     const shown = this.shown
     if (shown === null) return false
-    const names = new Set(output.report.map(entry => entry.name))
-    return shown.report.some(entry => !names.has(entry.name))
+    if (shown.atmosphere !== output.atmosphere) return true
+    for (const definition of shown.definitions) if (!output.definitions.has(definition)) return true
+    return false
   }
 
   /** Drops the pending output, freeing what neither the shown one nor `next` (a newer build) holds. */
@@ -426,7 +445,8 @@ export class EarthRenderPipeline {
     // A pass may hand back a resource it kept from the previous build: `show` frees only what this build dropped.
     const composite = this.buildingComposite
     this.buildingComposite = null
-    return { outputNode: current, outputColorTransform, inputs: { color, depth, camera, scene }, resources, report, composite }
+    const definitions = new Set(passes.map(entry => entry.definition))
+    return { outputNode: current, outputColorTransform, inputs: { color, depth, camera, scene }, resources, report, composite, definitions, atmosphere }
   }
 
   /** The passes of the last build, in the order they ran. */
@@ -440,7 +460,7 @@ export class EarthRenderPipeline {
    */
   dispose(): void {
     this.detach()
-    this.compiler?.material.dispose()
+    this.compiler?.pipeline.dispose()
     this.compiler?.target.dispose()
     this.compiler = null
     disposeAll(this.shown?.resources ?? [])
@@ -460,16 +480,23 @@ export class EarthRenderPipeline {
   }
 }
 
-function createCompiler(): { mesh: QuadMesh; material: NodeMaterial; target: RenderTarget } {
-  const material = new NodeMaterial()
-  material.name = 'EarthRenderPipeline pending output'
-  return { mesh: new QuadMesh(material), material, target: new RenderTarget(1, 1, { type: UnsignedByteType, depthBuffer: false }) }
+function createCompiler(renderer: RenderPipeline['renderer']): { pipeline: RenderPipeline; target: RenderTarget; state: RendererState | null } {
+  const pipeline = new RenderPipeline(renderer, vec4(0) as never)
+  pipeline.outputColorTransform = false
+  return { pipeline, target: new RenderTarget(1, 1, { type: UnsignedByteType, depthBuffer: false }), state: null }
 }
 
-function listen(earth: Earth, type: 'update', listener: () => void): () => void {
-  earth.addEventListener(type, listener)
-  return () => earth.removeEventListener(type, listener)
+/** Calls `callback` after each `renderPipeline.render()` until the returned function is called. */
+function afterRender(renderPipeline: RenderPipeline, callback: () => void): () => void {
+  const render = renderPipeline.render
+  renderPipeline.render = function (this: RenderPipeline) {
+    render.call(this)
+    callback()
+  }
+  return () => void (renderPipeline.render = render)
 }
+
+type RendererState = RendererUtils.RendererState
 
 function sameInputs(a: EarthRenderPipelineInputs, b: EarthRenderPipelineInputs): boolean {
   return a.color === b.color && a.depth === b.depth && a.camera === b.camera
