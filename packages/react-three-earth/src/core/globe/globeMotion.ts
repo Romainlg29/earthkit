@@ -119,6 +119,33 @@ export function zoomTowards(camera: Camera, point: Vector3, share: number, minim
   camera.updateMatrixWorld()
 }
 
+const zoomStart = new Vector3()
+const zoomAlong = new Vector3()
+const zoomRay = new Ray()
+const carry = new Quaternion()
+
+/**
+ * A zoom-in step on the globe: `zoomTowards` the point under the pointer, keeping the camera's angles to the ground.
+ * Along the line alone, the camera would keep its direction in space while the ground under it turns: from far out,
+ * a north-up view looking straight down comes down tilted sideways, and levelling it then spins the heading. So the
+ * camera turns with the ground it crossed (about the Earth's centre, from its old position to its new one), then
+ * turns about the centre to bring the point back under the pointer, as a drag does.
+ */
+export function zoomTowardsOnGlobe(camera: Camera, point: Vector3, share: number, minimumDistanceMeters: number): void {
+  zoomStart.copy(camera.position)
+  zoomAlong.subVectors(point, camera.position)
+  if (zoomAlong.lengthSq() === 0) return
+  zoomAlong.normalize()
+  zoomTowards(camera, point, share, minimumDistanceMeters)
+  if (zoomStart.equals(camera.position)) return
+  carry.setFromUnitVectors(zoomStart.normalize(), zoomRay.origin.copy(camera.position).normalize())
+  camera.quaternion.premultiply(carry)
+  zoomAlong.applyQuaternion(carry)
+  camera.updateMatrixWorld()
+  zoomRay.set(camera.position, zoomAlong)
+  dragGlobe(camera, point, zoomRay)
+}
+
 /**
  * A zoom-out step near the ground that keeps heading and pitch: the camera rises so its height above the point under
  * the pointer grows by `share` (at least a share of its distance to the point: a point as high as the camera would

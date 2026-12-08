@@ -19,6 +19,7 @@ import {
   tiltAtRadians,
   zoomOutFromCenter,
   zoomTowards,
+  zoomTowardsOnGlobe,
 } from '../src/core/globe/globeMotion.js'
 import { getScreenRay } from '../src/core/TouchGestures.js'
 
@@ -51,6 +52,18 @@ function rollDegrees(camera: PerspectiveCamera): number {
   const right = new Vector3(1, 0, 0).transformDirection(camera.matrixWorld)
   const up = WGS84_ELLIPSOID.getPositionToNormal(camera.position, new Vector3())
   return (Math.asin(right.dot(up)) * 180) / Math.PI
+}
+
+/** Where the top of the screen points on the ground, clockwise from north, in degrees: the heading looking straight down. */
+function screenUpHeadingDegrees(camera: PerspectiveCamera): number {
+  const screenUp = new Vector3(0, 1, 0).transformDirection(camera.matrixWorld)
+  const cartographic = { lat: 0, lon: 0, height: 0 }
+  WGS84_ELLIPSOID.getPositionToCartographic(camera.position, cartographic)
+  const east = new Vector3()
+  const north = new Vector3()
+  const up = new Vector3()
+  WGS84_ELLIPSOID.getEastNorthUpAxes(cartographic.lat, cartographic.lon, east, north, up)
+  return (Math.atan2(screenUp.dot(east), screenUp.dot(north)) * 180) / Math.PI
 }
 
 function screenPointOf(camera: PerspectiveCamera, point: Vector3): Vector2 {
@@ -91,6 +104,46 @@ describe('globe camera moves', () => {
     expect(seen.y).toBeCloseTo(pointer.y, 6)
     zoomTowards(camera, point, 5, 10)
     expect(camera.position.distanceTo(point)).toBeCloseTo(10, 3)
+  })
+
+  it('zooms in on the globe keeping heading, pitch and the point under the pointer', () => {
+    const camera = cameraAt({ longitudeDegrees: 10, latitudeDegrees: 45, distanceMeters: 100_000, pitchDegrees: -50, headingDegrees: 70 })
+    const pitch = pitchFromDownDegrees(camera)
+    const heading = headingDegrees(camera)
+    const pointer = new Vector2(0.3, -0.4)
+    const point = intersectSphereOrHorizon(getScreenRay(camera, pointer), EARTH_RADIUS_METERS, new Vector3())
+    const heightBefore = WGS84_ELLIPSOID.getPositionElevation(camera.position)
+    zoomTowardsOnGlobe(camera, point, 0.25, 10)
+    expect(WGS84_ELLIPSOID.getPositionElevation(camera.position)).toBeLessThan(heightBefore)
+    expect(pitchFromDownDegrees(camera)).toBeCloseTo(pitch, 1)
+    // Within the meridians closing in over the few tens of kilometres crossed.
+    expect(headingDegrees(camera)).toBeCloseTo(heading, 0)
+    const seen = screenPointOf(camera, point)
+    expect(seen.x).toBeCloseTo(pointer.x, 6)
+    expect(seen.y).toBeCloseTo(pointer.y, 6)
+  })
+
+  // Regression: from far out, the camera came down along the line to the point keeping its direction in space, so it
+  // reached the ground tilted sideways and levelling it spun the view (a north-up view ended 139° round).
+  it('zooms in from far out without turning or tilting the view', () => {
+    const camera = cameraAt({ longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 2.5e7, pitchDegrees: -90 })
+    const pointer = new Vector2(0.15, 0.1)
+    let heading = screenUpHeadingDegrees(camera)
+    for (let step = 0; step < 120; step++) {
+      const point = intersectSphereOrHorizon(getScreenRay(camera, pointer), EARTH_RADIUS_METERS, new Vector3())
+      zoomTowardsOnGlobe(camera, point, 0.0625, 10)
+      levelCamera(camera)
+      const seen = screenPointOf(camera, point)
+      expect(seen.x).toBeCloseTo(pointer.x, 5)
+      expect(seen.y).toBeCloseTo(pointer.y, 5)
+      expect(pitchFromDownDegrees(camera)).toBeLessThan(0.5)
+      const nextHeading = screenUpHeadingDegrees(camera)
+      // Only the meridians closing in turn it, a fraction of a degree per step.
+      expect(Math.abs(nextHeading - heading)).toBeLessThan(0.5)
+      heading = nextHeading
+    }
+    expect(WGS84_ELLIPSOID.getPositionElevation(camera.position)).toBeLessThan(30_000)
+    expect(Math.abs(heading)).toBeLessThan(10)
   })
 
   it('zooms out near the ground keeping heading, pitch and the point under the pointer', () => {
