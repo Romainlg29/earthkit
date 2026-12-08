@@ -87,19 +87,21 @@ compile in the background), then true, rendering once more. `useEarthLoaded({ su
 component instead, so the `<Suspense>` around it shows its fallback meanwhile. In vanilla, `await earth.whenLoaded()`.
 
 ```tsx
-import { Suspense, useEffect, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { useEarthLoaded } from '@earthkit/globe/react'
 
-// Inside <Earth>: tells the app's DOM (outside <Canvas>) to hide its loading screen.
+// Inside <Earth>: tells the app's DOM (outside <Canvas>) to hide its loading screen, once.
 export function LoadingReporter({ onLoaded }: { onLoaded: () => void }) {
   const loaded = useEarthLoaded()
+  const latest = useRef(onLoaded)
+  latest.current = onLoaded
   useEffect(() => {
-    if (loaded) onLoaded()
-  }, [loaded, onLoaded])
+    if (loaded) latest.current()
+  }, [loaded])
   return null
 }
 
-// Inside <Earth>: children mount once the view has loaded.
+// Inside <Earth>, next to the layers: overlays and UI that mount once the first view has loaded.
 function AfterLoad({ children }: { children: ReactNode }) {
   useEarthLoaded({ suspend: true })
   return <>{children}</>
@@ -114,9 +116,11 @@ export function WhenLoaded({ children }: { children: ReactNode }) {
 }
 ```
 
-Keep the `<Suspense>` inside `<Earth>`, right around what suspends: a boundary above `<Earth>` would unmount the
-earth while it waits, and it would never load. `load` fires once; `idle` (`useEarthEvent('idle', …)`) fires
-after every change settles.
+The `<Suspense>` must sit inside `<Earth>`, right around what suspends. Without one there, the `<Canvas>`'s own
+boundary catches the suspension: `<Earth>` never mounts, never loads, and the canvas stays blank with no warning.
+Never put `<Terrain>`, `<Imagery>`, `<Atmosphere>`, their sources or the plugins they use inside `<WhenLoaded>`:
+they would wait for a load they are part of, and `load` would fire at once on an empty globe. `load` fires once;
+`idle` (`useEarthEvent('idle', …)`) fires after every change settles.
 
 ### Run code every frame, after tiles update
 
@@ -189,6 +193,11 @@ times a second. Use `useEarthState` with a primitive selector and a low `hz`.
 
 Tiles are selected for the previous camera, so the first frame after a jump shows coarse or missing
 tiles. Order camera code `before: 'earth:update'`.
+
+### HIGH: `useEarthLoaded({ suspend: true })` without its own `<Suspense>` inside `<Earth>`
+
+The `<Canvas>`'s own boundary catches it: `<Earth>` never mounts, so it never loads, and the canvas stays blank.
+Wrap the suspending component in a `<Suspense>` inside `<Earth>` (see "Wait for the first view to load").
 
 ### MEDIUM: Returning DOM from a component inside `<Canvas>`
 

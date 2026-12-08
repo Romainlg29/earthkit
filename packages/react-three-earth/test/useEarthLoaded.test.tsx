@@ -14,8 +14,20 @@ import { useEarthLoaded } from '../src/react/index.js'
 function fakeEarth() {
   let finish = (): void => {}
   const promise = new Promise<void>(resolve => (finish = resolve))
-  const earth = { loaded: false, whenLoaded: () => promise }
-  return { earth: earth as unknown as Earth, load: async () => { earth.loaded = true; finish(); await promise } }
+  const listeners = new Set<() => void>()
+  const earth = {
+    loaded: false,
+    whenLoaded: () => promise,
+    addEventListener: (_type: 'load', listener: () => void) => void listeners.add(listener),
+    removeEventListener: (_type: 'load', listener: () => void) => void listeners.delete(listener),
+  }
+  const load = async (): Promise<void> => {
+    earth.loaded = true
+    for (const listener of listeners) listener()
+    finish()
+    await promise
+  }
+  return { earth: earth as unknown as Earth, load }
 }
 
 function Status() {

@@ -40,7 +40,7 @@ export {
   useHoverFeatureState,
   useLayerCursor,
   usePlugin,
-  type EarthLoadedOptions,
+  type UseEarthLoadedOptions,
 } from './hooks.js'
 export { Marker, useMarker, type MarkerProps } from './Marker.js'
 export { Popup, type PopupProps } from './Popup.js'

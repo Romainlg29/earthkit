@@ -771,7 +771,8 @@ export class Earth extends Group<EarthEventMap> {
   /**
    * Resolves once the first view has finished loading (the `load` event): its terrain and imagery, the atmosphere, the
    * plugins' own loading (the clouds' noise) and the shaders compiling in the background. At once if it already has.
-   * Every call returns the same promise, so React's `use` can suspend on it (`useEarthLoaded({ suspend: true })`).
+   * Every call returns the same promise, so React's `use` can suspend on it (`useEarthLoaded({ suspend: true })`). It never
+   * settles if the earth is disposed before it loads.
    * @example await earth.whenLoaded(); hideLoadingScreen()
    */
   whenLoaded(): Promise<void> {
