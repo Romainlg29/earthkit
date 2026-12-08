@@ -1,4 +1,4 @@
-import { Color, Group, Scene, type Camera, type Material, type Object3D, type RenderTarget } from 'three'
+import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Scene, type Camera, type Material, type Object3D, type RenderTarget } from 'three'
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu'
 
 import type { DrapedLayerRegistry } from '../plugins/drapedLayers.js'
@@ -8,11 +8,11 @@ import type { TerrainShadingRegistry } from '../plugins/terrainShadings.js'
 import { EarthTilesRenderer } from '../tiles/EarthTilesRenderer.js'
 import { FlatMapPlugin } from '../tiles/FlatMapPlugin.js'
 import { ImageOverlayPlugin } from '../tiles/ImageOverlayPlugin.js'
-import { MAXIMUM_TERRAIN_LAYERS } from '../tiles/wrapOverlaysNodeMaterial.js'
+import { detachOverlayTextures, MAXIMUM_TERRAIN_LAYERS } from '../tiles/wrapOverlaysNodeMaterial.js'
 import { TileMaterialReplacementPlugin, type MaterialFactory } from '../tiles/TileMaterialReplacementPlugin.js'
-import type { BackgroundCompilationGroup } from './backgroundCompilation.js'
+import { compileInBackground, type BackgroundCompilationGroup } from './backgroundCompilation.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
-import { recomposeTerrainMaterial, TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
+import { cloneRecomposedTerrainMaterial, recomposeTerrainMaterial, TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
 import { sampleTerrainHeight } from '../tiles/terrainHeights.js'
 import type { ImageryFrameStatistics } from '../tiles/imagery/ImageryStatistics.js'
 import type { ViewMorph } from '../view/ViewMorph.js'
@@ -84,6 +84,13 @@ export class Terrain implements AttributionProvider {
   /** The plugins' terrain shadings its tile materials run, from the earth's registry (`setTerrainShadings`). */
   protected readonly shadings = new TerrainShadingSet()
   protected unsubscribeShadings: (() => void) | null = null
+  /**
+   * A change of shadings once tiles are on screen, compiling in the background before the swap: one invisible mesh per
+   * shader the tiles draw with, holding the material as it will be recomposed. Null when none waits.
+   */
+  protected shadingWarmUp: ShadingWarmUp | null = null
+  /** Warm-up meshes kept one frame after the swap, so that their pipelines stay in use until the tiles take them over. */
+  protected retiredWarmUp: ShadingWarmUp | null = null
   /** Set by `dispose`: a second call (the earth's, then the app's own) does nothing. */
   protected disposed = false
 
@@ -193,11 +200,92 @@ export class Terrain implements AttributionProvider {
     this.unsubscribeShadings = null
     const apply = (): void => {
       this.shadings.setDefinitions(registry?.ordered() ?? [])
-      this.tiles.forEachLoadedModel((scene: Object3D) => recomposeScene(scene))
-      ;(this.tiles as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'needs-render' })
+      // Before the first tile is drawn, the tiles' own materials compile in the background; after, the tiles keep their
+      // shader until the new one has compiled behind them, rather than block a frame while every tile recompiles.
+      if (this.compilationGroup.drawn) this.warmUpShadings()
+      else this.recomposeTiles()
     }
     if (registry !== null) this.unsubscribeShadings = registry.subscribe(apply)
     if (registry !== null || this.shadings.definitions.length > 0) apply()
+  }
+
+  /** Rebuilds every loaded tile's materials for the current shadings, and asks for a frame. */
+  protected recomposeTiles(): void {
+    this.tiles.forEachLoadedModel((scene: Object3D) => recomposeScene(scene))
+    this.requestRender()
+  }
+
+  protected requestRender(): void {
+    ;(this.tiles as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'needs-render' })
+  }
+
+  /**
+   * Compiles the loaded tiles' shaders for the current shadings in the background, then swaps them in (`update`): one
+   * zero-scale mesh per distinct shader, on a tile's geometry, in the tiles' group (so the same pass and pipeline state),
+   * drawing nothing. Meanwhile the shading set holds the new shadings already, so a tile that composes its material (one
+   * that loads, an imagery layer added) takes them at once, compiled in its frame; one that shares a shader still
+   * compiling skips its draws until it is ready. A newer change replaces the warm-up.
+   */
+  protected warmUpShadings(): void {
+    this.disposeWarmUp(this.shadingWarmUp)
+    const warmUp: ShadingWarmUp = { meshes: [], waiting: 0, ready: false, startMilliseconds: performance.now() }
+    const seen = new Set<string>()
+    // The visible tiles only: they take the new pipelines over at the swap, before the stand-ins go. A cached tile out of
+    // view would lose its pipeline with them, and compile when it shows again.
+    for (const tile of this.tiles.visibleTiles as Set<{ engineData?: { scene?: Object3D | null } }>) {
+      tile.engineData?.scene?.traverse(object => {
+        if (!(object instanceof Mesh) || Array.isArray(object.material)) return
+        const material = cloneRecomposedTerrainMaterial(object.material as Material)
+        if (material === null) return
+        const key = warmUpKey(material, object.geometry as BufferGeometry)
+        const geometry = seen.has(key) ? null : warmUpGeometry(object.geometry as BufferGeometry)
+        if (geometry === null) return void material.dispose()
+        seen.add(key)
+        detachOverlayTextures(material)
+        const mesh = new Mesh(geometry, material)
+        mesh.matrixAutoUpdate = false
+        mesh.matrixWorldAutoUpdate = false
+        mesh.matrixWorld.copy(ZERO_SCALE)
+        mesh.frustumCulled = false
+        mesh.raycast = () => {}
+        warmUp.waiting++
+        compileInBackground(material, {
+          onReady: () => {
+            if (--warmUp.waiting === 0) warmUp.ready = true
+            this.requestRender()
+          },
+        })
+        warmUp.meshes.push(mesh)
+      })
+    }
+    if (warmUp.meshes.length === 0) return this.recomposeTiles()
+    this.shadingWarmUp = warmUp
+    this.tiles.group.add(...warmUp.meshes)
+    this.requestRender()
+  }
+
+  protected disposeWarmUp(warmUp: ShadingWarmUp | null): void {
+    if (warmUp === null) return
+    for (const mesh of warmUp.meshes) {
+      mesh.removeFromParent()
+      mesh.geometry.dispose()
+      ;(mesh.material as Material).dispose()
+    }
+    if (this.shadingWarmUp === warmUp) this.shadingWarmUp = null
+    if (this.retiredWarmUp === warmUp) this.retiredWarmUp = null
+  }
+
+  /** Swaps in the shadings whose shaders finished compiling (`warmUpShadings`), outside the render. */
+  protected updateShadingWarmUp(): void {
+    this.disposeWarmUp(this.retiredWarmUp)
+    const warmUp = this.shadingWarmUp
+    if (warmUp === null) return
+    // A compile that never reports (a failed one), or tiles hidden (nothing draws): swap anyway, at once, as before.
+    const overdue = performance.now() - warmUp.startMilliseconds > SHADING_WARM_UP_LIMIT_MILLISECONDS || !isShown(this.tiles.group)
+    if (!warmUp.ready && !overdue) return
+    this.shadingWarmUp = null
+    this.retiredWarmUp = warmUp
+    this.recomposeTiles()
   }
 
   /** The draped layers (plugins) it draws above its imagery. `Earth.setTerrain` calls it. */
@@ -438,6 +526,8 @@ export class Terrain implements AttributionProvider {
       }
     }
     const { queued, downloading, parsing } = stats
+    // A change of shadings compiling before its swap (`warmUpShadings`): the frame that shows it is still to come.
+    if (this.shadingWarmUp !== null) return true
     return this.updateRequested || queued + downloading + parsing > 0 || this.imageryCompositionsPending > 0 || this.imageryRecompositionsPending > 0
   }
 
@@ -460,6 +550,7 @@ export class Terrain implements AttributionProvider {
    */
   update(camera: Camera, renderer: WebGPURenderer): void {
     this.updateRequested = false
+    if (this.shadingWarmUp !== null || this.retiredWarmUp !== null) this.updateShadingWarmUp()
     this.tiles.setCamera(camera)
     this.tiles.setResolutionFromRenderer(camera, renderer as never)
     this.tiles.update()
@@ -475,9 +566,62 @@ export class Terrain implements AttributionProvider {
     this.disposed = true
     this.unsubscribeShadings?.()
     this.unsubscribeShadings = null
+    this.disposeWarmUp(this.shadingWarmUp)
+    this.disposeWarmUp(this.retiredWarmUp)
     this.tiles.dispose()
   }
 }
+
+/** A change of terrain shadings compiling before the swap (`Terrain.warmUpShadings`). */
+interface ShadingWarmUp {
+  meshes: Mesh[]
+  /** Pipelines not compiled yet. */
+  waiting: number
+  /** Every pipeline compiled: the next `update` swaps the shadings in. */
+  ready: boolean
+  startMilliseconds: number
+}
+
+/** How long a change of shadings waits for its shaders before it swaps in regardless (and compiles at once). */
+const SHADING_WARM_UP_LIMIT_MILLISECONDS = 10_000
+
+/**
+ * Three vertices of a tile's geometry, with its attributes' layout (what the pipeline depends on): the warm-up mesh keeps
+ * no reference to a tile that may unload meanwhile. Null for interleaved attributes (copying would de-interleave them).
+ */
+function warmUpGeometry(geometry: BufferGeometry): BufferGeometry | null {
+  const copy = new BufferGeometry()
+  for (const [name, attribute] of Object.entries(geometry.attributes)) {
+    if (!(attribute instanceof BufferAttribute)) return null
+    copy.setAttribute(name, new BufferAttribute(attribute.array.slice(0, attribute.itemSize * 3), attribute.itemSize, attribute.normalized))
+  }
+  return copy
+}
+
+/**
+ * What tells two stand-ins' builds and pipelines apart beyond the program key: the geometry's attributes (a raster DEM
+ * tile carries its elevation as one) and the material's pipeline state.
+ */
+function warmUpKey(material: Material, geometry: BufferGeometry): string {
+  const attributes = Object.entries(geometry.attributes).map(([name, attribute]) => `${name}${attribute.itemSize}${attribute.normalized ? 'n' : ''}`).sort()
+  const { transparent, side, depthWrite, depthTest, blending, wireframe } = material as Material & { wireframe?: boolean }
+  return `${(material as Material & { customProgramCacheKey(): string }).customProgramCacheKey()}|${attributes.join(',')}|${transparent}${side}${depthWrite}${depthTest}${blending}${wireframe === true}`
+}
+
+/** Whether an object draws: it and its ancestors visible, under a scene (a terrain taken off the earth is not). */
+function isShown(object: Object3D): boolean {
+  let current: Object3D | null = object
+  let root: Object3D = object
+  while (current !== null) {
+    if (!current.visible) return false
+    root = current
+    current = current.parent
+  }
+  return (root as Scene).isScene === true
+}
+
+/** Collapses a warm-up mesh to a point: it compiles and binds like a tile, and covers no pixel. */
+const ZERO_SCALE = new Matrix4().makeScale(0, 0, 0)
 
 /** Rebuilds the terrain materials of a tile's meshes for the terrain's current shadings (cached: cheap when unchanged). */
 function recomposeScene(scene: Object3D): void {

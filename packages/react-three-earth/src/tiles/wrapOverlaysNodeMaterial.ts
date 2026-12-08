@@ -36,6 +36,15 @@ const emptyColor = new Color()
 const unclippedPlane = screenClipPlane(null)
 
 /**
+ * Gives a copy of a wrapped material layer parameters of its own, empty (its layers then sample the placeholder, as the
+ * shader is the same): a copy kept apart from its tile must not hold the tile's imagery textures, freed when it unloads.
+ */
+export function detachOverlayTextures(material: NodeMaterial): void {
+  const overlay = material as OverlayNodeMaterial
+  if (overlay[OVERLAY_PARAMS] != null) overlay[OVERLAY_PARAMS] = { layerMaps: { value: [] }, layerInfo: { value: [] } }
+}
+
+/**
  * Terrain layer slots: every imagery source and every draped layer takes one. `ImageOverlayPlugin` refuses
  * overlays past it (the terrain shader has no slot for them).
  */
