@@ -101,6 +101,7 @@ const expectations = {
     ['the wheel zooms out keeping heading and pitch', r.wheelOutZoomDelta < -0.3 && Math.abs(r.wheelOutHeadingChange) < 0.5 && Math.abs(r.wheelOutPitchChange) < 0.5],
     ['a double click halves the distance to the point under it', Math.abs(r.doubleClickZoomDelta - 1) < 0.15 && r.doubleClickOffsetDegrees < 0.002],
     ['the right button turns the heading about the point under it, still looking straight down', Math.abs(r.turnHeadingChange) > 5 && Math.abs(r.turnPitchChange) < 0.5 && r.turnPivotOffsetDegrees < 0.002],
+    ['at the map\'s top height the wheel out leaves the point under the pointer', r.topWheelOutOffsetDegrees < 0.01],
     ['the pivot marker shows while turning, and goes after', r.pivotMarkerShown && r.pivotMarkerRemoved],
     ['a drag let go while moving flings on past the pointer, then stops', r.flingPastPointerDegrees > 0.002 && r.flingStillMovingDegrees < 1e-6],
   ],

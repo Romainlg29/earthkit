@@ -3654,6 +3654,19 @@ async function ownGlobeControls({ flat = false } = {}) {
   await page.waitForTimeout(500)
   const settled = await view()
   result.flingStillMovingDegrees = offsetDegrees(settled, afterFling)
+
+  if (flat) {
+    // Out to the map's top height: a wheel step out there leaves the map where it is, not sliding it from the pointer.
+    await page.mouse.move(300, 250)
+    for (let step = 0; step < 8; step++) {
+      await page.mouse.wheel(0, 3000)
+      await frames()
+    }
+    const top = await under(300, 250)
+    await page.mouse.wheel(0, 400)
+    await frames()
+    result.topWheelOutOffsetDegrees = offsetDegrees(await under(300, 250), top)
+  }
   writeFileSync(new URL(`own-${flat ? 'flat-map' : 'globe'}-controls.png`, OUT), await page.screenshot())
   await page.close()
   results.push({ ...result, errors })

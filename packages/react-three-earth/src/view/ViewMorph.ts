@@ -50,6 +50,7 @@ const ray = new Ray()
 const plane = new Plane()
 const cartographic = { lat: 0, lon: 0, height: 0 }
 const cameraFlat = new Vector3()
+const cameraFlatBefore = new Vector3()
 const cornerFlat = new Vector3()
 const screenUp = new Vector3()
 const screenRight = new Vector3()
@@ -318,7 +319,7 @@ export class ViewMorph {
   constrainFlatCamera(camera: PerspectiveLike, { wrap = true }: { wrap?: boolean } = {}): boolean {
     camera.updateMatrixWorld()
     cameraFlat.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.earthToFlat)
-    const before = cameraFlat.clone()
+    const before = cameraFlatBefore.copy(cameraFlat)
     const scale = this.scale
     // Flat coordinates are metres before the map's scale: heights here are divided by it.
     const maximumHeight = this.maximumFlatCameraHeightMeters(camera) / scale

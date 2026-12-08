@@ -15,8 +15,12 @@ const DOUBLE_CLICK_MILLISECONDS = 300
 const DOUBLE_CLICK_PIXELS = 30
 /** A press that moves less than this is a tap or a click. */
 const TAP_TOLERANCE_PIXELS = 3
-/** A press held still this long, in frames' time, stops: its release is not a fling. */
+/**
+ * A press held still this long, in frames' time, and over at least `FLING_MINIMUM_PAUSE_FRAMES` frames, stops: its
+ * release is not a fling. The frames count for slow ones, where a single frame can outlast a pause between two moves.
+ */
 const FLING_MAXIMUM_PAUSE_SECONDS = 0.08
+const FLING_MINIMUM_PAUSE_FRAMES = 2
 /** A fling ends once its speed falls below this share of its speed at the release. */
 const FLING_STOP_SHARE = 0.02
 /** How much of the speed measured over a sixtieth of a second goes into the drag's velocity; the rest is the time before. */
@@ -63,10 +67,17 @@ interface DoubleClickZoom {
  *
  * A subclass says what the surface is: where the pointer meets it (`pointUnder`, `grabPoint`, `groundUpAt`), how a drag
  * moves the camera and flings on (`drag`, `stepPanFling`), how the wheel zooms (`zoom`), and what holds after each frame
- * (`settle`: the ground, the clipping planes). `OwnGlobeController` and `OwnFlatMapController` are the two.
+ * (`settle`: the ground, the clipping planes). `OwnGlobeController` and `OwnFlatMapController` are the two. What the
+ * hooks may count on:
+ *
+ * - `beginFrame` runs before each frame's input and before a press picks its point, so it must not mind running twice
+ *   in a frame. `applyTwoFingerGesture` comes before `update`: call `beginFrame` there too when the gesture needs it.
+ * - `drag`, `stepPanFling` and `zoom` leave the camera's world matrix up to date (`camera.updateMatrixWorld()`). The last
+ *   `drag` of a release runs outside a frame: the next frame's `settle` catches it up.
+ * - A turn (and its fling) goes about the pivot's `groundUpAt` with `rotateAroundPivot`, so a surface needs a local up.
+ * - A double click moves the camera straight towards the point, down to `minimumHeightMeters` from it.
  */
 export abstract class PointerCameraController implements CameraController {
-  enabled = true
   onStart: (() => void) | null = null
   doubleClickZoom = true
   damping = true
@@ -80,6 +91,7 @@ export abstract class PointerCameraController implements CameraController {
    */
   dampingFactor = 0.15
 
+  protected enabledValue = true
   protected camera: Camera | null = null
   protected element: HTMLElement | null = null
   protected savedTouchAction = ''
@@ -100,8 +112,8 @@ export abstract class PointerCameraController implements CameraController {
    * travel took, and how long the press has been held still.
    */
   protected stillSeconds = 0
-  /** The last frame's length, in seconds: a pause is longer than one and a half of them. */
-  protected lastDeltaSeconds = 1 / 60
+  /** Frames since the press last travelled. */
+  protected stillFrames = 0
   /** Frames with travel since the press began or last paused. */
   protected movingFrames = 0
   /** Where the press last travelled to, in client pixels. */
@@ -144,6 +156,23 @@ export abstract class PointerCameraController implements CameraController {
 
   /** Before each frame's input: a subclass takes the surface for this frame (the flat map's plane follows its anchor). */
   protected beginFrame(_camera: PerspectiveCamera): void {}
+
+  /**
+   * True while the controller may move the camera (`EarthViewControls` sets it). Turned off, the press, the fling and
+   * any zoom in progress end, so nothing carries over to when it is turned on again.
+   */
+  get enabled(): boolean {
+    return this.enabledValue
+  }
+
+  set enabled(value: boolean) {
+    if (value === this.enabledValue) return
+    this.enabledValue = value
+    if (value) return
+    this.endPress()
+    this.stopMotion()
+    this.resetVelocity()
+  }
 
   get panning(): boolean {
     return this.press?.mode === 'pan'
@@ -255,13 +284,14 @@ export abstract class PointerCameraController implements CameraController {
       if (press.mode === 'rotate') this.rotate(camera, press)
       else this.drag(camera, press.point, this.screenRay(pointer.xPixels, pointer.yPixels), 0, 0)
       this.stillSeconds = 0
+      this.stillFrames = 0
     }
     this.pointerMoved = false
     this.endPress()
     // A synthetic lift is the touch gestures taking over from one finger: no fling, and no tap.
     if (event.button < 0) return
     const travelledPixels = Math.hypot(event.clientX - press.startX, event.clientY - press.startY)
-    const paused = this.stillSeconds > Math.max(FLING_MAXIMUM_PAUSE_SECONDS, 1.5 * this.lastDeltaSeconds)
+    const paused = this.isPaused()
     // A tap (or a double click's second press) never flings.
     if (!paused && travelledPixels > TAP_TOLERANCE_PIXELS && this.movingFrames >= FLING_MINIMUM_MOVING_FRAMES) this.startFling(press)
     // A turn is never a tap.
@@ -284,10 +314,16 @@ export abstract class PointerCameraController implements CameraController {
     this.spinHeadingRadiansPerSecond = 0
     this.spinTiltRadiansPerSecond = 0
     this.stillSeconds = 0
+    this.stillFrames = 0
     this.movingFrames = 0
     const pointer = this.pointer
     this.appliedXPixels = pointer?.xPixels ?? 0
     this.appliedYPixels = pointer?.yPixels ?? 0
+  }
+
+  /** True when the press has been held still long enough to stop. */
+  protected isPaused(): boolean {
+    return this.stillSeconds > FLING_MAXIMUM_PAUSE_SECONDS && this.stillFrames >= FLING_MINIMUM_PAUSE_FRAMES
   }
 
   /** Lets the drag or the turn just released go on, slowing down, when `damping` is on and it was moving. */
@@ -361,7 +397,6 @@ export abstract class PointerCameraController implements CameraController {
     }
     camera.updateMatrixWorld()
     this.beginFrame(camera)
-    this.lastDeltaSeconds = deltaSeconds
     let moved = false
     const press = this.press
     const pointer = this.pointer
@@ -380,11 +415,13 @@ export abstract class PointerCameraController implements CameraController {
       this.appliedYPixels = pointer.yPixels
       this.pointerMoved = false
       this.stillSeconds = 0
+      this.stillFrames = 0
       this.movingFrames++
     } else if (press !== null) {
       this.pointerMoved = false
+      this.stillFrames++
       // Held still long enough, the press stops: a release flings nothing until it moves again for a few frames.
-      if (this.stillSeconds > Math.max(FLING_MAXIMUM_PAUSE_SECONDS, 1.5 * deltaSeconds)) {
+      if (this.isPaused()) {
         this.panVelocity.set(0, 0, 0)
         this.spinHeadingRadiansPerSecond = 0
         this.spinTiltRadiansPerSecond = 0
