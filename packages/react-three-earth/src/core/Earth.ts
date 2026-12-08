@@ -121,6 +121,11 @@ export interface EarthInspection {
   loaded: boolean
   /** True while nothing is moving, loading or composing (since the last `idle` event). */
   idle: boolean
+  /**
+   * Shaders compiling in the background, on every renderer: what they draw is not on screen yet (a new atmosphere or
+   * render pass shows once its composite has compiled, the previous output staying meanwhile).
+   */
+  shadersCompiling: number
   /** The globe-to-map morph: `morph` is 0 on the globe and 1 on the flat map. */
   view: { mode: ViewMode; morph: number; anchorLongitudeDegrees: number; anchorLatitudeDegrees: number }
   /** Null without an atmosphere. */
@@ -911,6 +916,7 @@ export class Earth extends Group<EarthEventMap> {
       camera: this.camera.ready ? this.camera.getView() : null,
       loaded: this.events.loaded,
       idle: this.events.idle,
+      shadersCompiling: backgroundCompilationsPending(),
       view: this.view.inspect(),
       atmosphere:
         this.atmosphere === null

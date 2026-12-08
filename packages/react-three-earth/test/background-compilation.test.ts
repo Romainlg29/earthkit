@@ -7,6 +7,7 @@ import {
   compileInBackground,
   compilesInBackground,
   enableBackgroundCompilation,
+  holdBackgroundCompilation,
   onBackgroundCompilationSettled,
 } from '../src/core/backgroundCompilation.js'
 
@@ -206,6 +207,15 @@ describe('background compilation', () => {
     pipelines.getForRender({ material })
     expect(backgroundCompilationsPending()).toBe(before + 1)
     await new Promise(resolve => setTimeout(resolve, 0))
+    expect(backgroundCompilationsPending()).toBe(before)
+  })
+
+  it('counts a hold as pending until it is released, once', () => {
+    const before = backgroundCompilationsPending()
+    const release = holdBackgroundCompilation()
+    expect(backgroundCompilationsPending()).toBe(before + 1)
+    release()
+    release()
     expect(backgroundCompilationsPending()).toBe(before)
   })
 })

@@ -58,6 +58,7 @@ export function report(earth: Earth) {
 | `atmosphere` | null without `<Atmosphere>`; `ready` turns true once lookup textures exist |
 | `camera` | `earth.camera.getView()`: centre, MapLibre `zoom`, heading, pitch (null before the first frame) |
 | `loaded`, `idle` | the `load` event fired; nothing is moving, loading or composing (see `camera-and-events`) |
+| `shadersCompiling` | shaders compiling in the background: what they draw is not on screen yet (a new atmosphere or render pass shows once its composite compiled, the previous output staying meanwhile) |
 
 In React, get the Earth with `useEarth()`; for a HUD use `useEarthState` (see
 `react-hooks-and-frame-loop`).
