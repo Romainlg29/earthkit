@@ -59,6 +59,7 @@ All packages are versioned together: the same version of each works with the oth
 | [`@earthkit/clouds`](packages/clouds) | [![npm](https://img.shields.io/npm/v/@earthkit/clouds/alpha?label=)](https://www.npmjs.com/package/@earthkit/clouds) | A global cloud layer lit and hazed by the atmosphere, procedural or from your coverage data |
 | [`@earthkit/scatter`](packages/scatter) | [![npm](https://img.shields.io/npm/v/@earthkit/scatter/alpha?label=)](https://www.npmjs.com/package/@earthkit/scatter) | Ground scattering: forests, rocks or any instanced object placed on the terrain |
 | [`@earthkit/weather`](packages/weather) | [![npm](https://img.shields.io/npm/v/@earthkit/weather/alpha?label=)](https://www.npmjs.com/package/@earthkit/weather) | One weather setting (clear to storm, rain, snow, fog) driving the clouds, the sea, the haze, the fog and the rain or snow together |
+| [`@earthkit/controls`](packages/controls) | [![npm](https://img.shields.io/npm/v/@earthkit/controls/alpha?label=)](https://www.npmjs.com/package/@earthkit/controls) | Camera controllers: first-person walking, drone flight, orbiting a place or a moving object, and the helpers to write more |
 | [`@earthkit/postprocessing`](packages/postprocessing) | [![npm](https://img.shields.io/npm/v/@earthkit/postprocessing/alpha?label=)](https://www.npmjs.com/package/@earthkit/postprocessing) | Screen effects as plugins: bloom, colour grading, vignette, and a base class for your own |
 
 Each package's README has its own quick start, and each ships [agent skills](#agent-skills).
@@ -274,6 +275,12 @@ The postprocessing package, `@earthkit/postprocessing`, ships its own skill:
 | Skill | Use when |
 | --- | --- |
 | `add-screen-effects` | bloom, colour grading, a vignette, or a full-screen effect of your own added and removed at runtime |
+
+The controls package, `@earthkit/controls`, ships its own skill:
+
+| Skill | Use when |
+| --- | --- |
+| `custom-camera-controller` | a first-person, drone or orbiting camera (following a moving object), switching cameras, or a camera controller of your own |
 
 Without Intent, point your agent at `node_modules/@earthkit/globe/skills/<name>/SKILL.md`.
 

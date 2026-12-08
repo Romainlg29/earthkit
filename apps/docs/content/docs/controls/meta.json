@@ -1,0 +1,13 @@
+{
+  "title": "Controls",
+  "description": "@earthkit/controls: first-person, drone and orbit cameras",
+  "icon": "Gamepad2",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

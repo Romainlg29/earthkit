@@ -12,6 +12,7 @@
   "dependencies": {
     "@earthkit/clouds": "workspace:*",
     "@earthkit/compare": "workspace:*",
+    "@earthkit/controls": "workspace:*",
     "@earthkit/draw": "workspace:*",
     "@earthkit/geocoder": "workspace:*",
     "@earthkit/globe": "workspace:*",
