@@ -238,7 +238,9 @@ At `'high'` and `'ultra'` the clouds are drawn at half the screen's width and he
 `resolutionScale`) and rebuilt at full resolution from the frames before: each frame offsets the rays and the steps a
 little, and each pixel blends in what it showed the frame before, moved with the camera. While the view or the settings
 change (or tiles load in front of them), the earth draws about 32 more frames for the clouds to settle, then stops. A fast turn can leave a soft edge on
-a cloud for a few frames; `'low'` draws every pixel every frame.
+a cloud for a few frames; `'low'` draws every pixel every frame. At these two the clouds' shader (the largest of the frame)
+compiles in the background (`compileInBackground`): the map keeps moving and the clouds appear once it is ready, a few
+seconds on a first load (longer on WebGL 2), instead of freezing the page.
 
 `'ultra'` is what `'auto'` picks on desktops: within `CLOUD_VOLUME_RANGE_METERS`
 (50 km) of the camera the clouds are a 3D volume: the layer's clouds set how much of the sky 3D noise covers and how
@@ -251,7 +253,7 @@ away they cross-fade into the layer drawn as at `'high'`. The 3D noise is genera
 (a factory for your bundler's worker), or `createNoiseWorker: null` to generate it on the main thread, a row at a time.
 If the worker fails to load, the clouds warn and fall back to the main thread. It costs
 several times `'high'` wherever clouds are near the camera. So with `'auto'`, the clouds measure the first
-`CLOUD_FRAME_SAMPLES` (90) frames drawn with the volume within reach, and if their median is slower than
+`CLOUD_FRAME_SAMPLES` (90) frames drawn once compiled, with the volume within reach, and if their median is slower than
 `CLOUD_SLOWEST_FRAME_SECONDS` (50 frames per second) they drop to `'high'` for good, logging why (`clouds.quality` then
 reads `'high'`). Pass `'ultra'` to keep the volume regardless, or `'high'` to skip it and the measuring.
 
