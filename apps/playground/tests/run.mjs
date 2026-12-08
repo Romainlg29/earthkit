@@ -122,6 +122,52 @@ async function map(atmosphere, view = '3d') {
 }
 
 /**
+ * The stand-in sky (`<Atmosphere standInSky>`): an approximate sky and haze from the first frames, while the lookup
+ * textures generate slowly, then faded into the real ones once they are ready.
+ */
+async function standInSky() {
+  // A 1 ms budget keeps generation running for a while, even on a GPU: look once the stand-in has filled, terrain loaded
+  // or not (the stand-in draws the missing ground too).
+  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=1&nocache&standInSky&atmosphereBudget=1')
+  await page.waitForFunction(() => window.earth?.atmosphere?.generating === true && window.earth.atmosphere.context.standInSky.radiusKilometers.value > 0, null, { timeout: 120_000, polling: 100 })
+  await page.waitForTimeout(500) // the filled texture uploads and draws
+  const before = await page.evaluate(() => ({ ready: window.earth.inspect().atmosphere.ready, share: window.earth.atmosphere.context.standInSky.share.value }))
+  const standInPng = await page.screenshot()
+  writeFileSync(new URL('map-stand-in-sky.png', OUT), standInPng)
+  // Then the real sky, once generated and faded in.
+  await page.waitForFunction(() => window.earth.inspect().atmosphere.ready === true && window.earth.atmosphere.context.standInSky.share.value === 0, null, { timeout: 600_000, polling: 500 })
+  await page.waitForTimeout(1000)
+  const realPng = await page.screenshot()
+  writeFileSync(new URL('map-stand-in-sky-after.png', OUT), realPng)
+  const comparison = await page.evaluate(async ({ first, second }) => {
+    const decode = async data => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
+      const context = canvas.getContext('2d')
+      context.drawImage(image, 0, 0)
+      return context.getImageData(0, 0, image.width, image.height).data
+    }
+    const [a, b] = [await decode(first), await decode(second)]
+    let standInSky = 0, realSky = 0, black = 0, difference = 0
+    const isSky = (px, i) => px[i + 2] > px[i] + 15 && px[i + 2] > px[i + 1]
+    // The sky: the top tenth of the view, above the horizon whether the terrain has loaded or not.
+    const skyEnd = Math.floor(a.length / 4 / 10) * 4
+    for (let i = 0; i < a.length; i += 4) {
+      if (i < skyEnd && isSky(a, i)) standInSky++
+      if (isSky(b, i)) realSky++
+      if (a[i] + a[i + 1] + a[i + 2] < 15) black++
+      if (i < skyEnd) difference += (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])) / 3
+    }
+    const n = a.length / 4
+    return { standInTopBlueShare: +(standInSky / (skyEnd / 4)).toFixed(3), realBlueSkyShare: +(realSky / n).toFixed(3), standInBlackShare: +(black / n).toFixed(3), skyDifferenceLevels: +(difference / (skyEnd / 4)).toFixed(1) }
+  }, { first: standInPng.toString('base64'), second: realPng.toString('base64') })
+  await page.close()
+  results.push({ check: 'stand-in sky', readyBefore: before.ready, shareBefore: before.share, ...comparison, errors })
+}
+
+/**
  * Precomputed atmosphere textures (`<Atmosphere precomputedTextures>`): textures generated in one page and exported with
  * `atmosphere.exportTextures()` load in a second page instead of being generated, and draw the same sky and haze.
  */
@@ -3765,6 +3811,7 @@ const CHECKS = [
   ['map/atmosphere-on', () => map(true)],
   ['map/height-fog', () => heightFog()],
   ['map/precomputed-atmosphere', () => precomputedAtmosphere()],
+  ['map/stand-in-sky', () => standInSky()],
   ['2d/atmosphere-off', () => map(false, '2d')],
   ['2d/atmosphere-on', () => map(true, '2d')],
   ['vector/overview', () => vectorMap('overview', '')],
