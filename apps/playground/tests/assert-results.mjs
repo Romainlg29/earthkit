@@ -628,11 +628,11 @@ expectations['gallery example, sdf'] = r => [
 ]
 expectations['gallery example, effects'] = r => [
   ['the vignette darkens the corners', r.effects.on.ratio < r.effects.off.ratio * 0.8],
-  ['a click on the map places the glow', r.effects.status.startsWith('Glow at')],
+  ['a click on the map places the glow there', r.effects.status.startsWith('Glow at') && r.effects.glowAfter > r.effects.glowBefore + 100],
 ]
 expectations['gallery example, afterburner'] = r => [
   ['the sidebar shows the example and lists the gallery', r.sidebar > 0 && r.listed > 0],
-  ['the plume is lit by the atmosphere', r.lit],
+  ['the plume is lit by the atmosphere', [r.lighting?.sunLight].flat().some(value => value > 0)],
 ]
 expectations['gallery example, geocoder'] = r => [
   ['typing a word searches once, after the pause, and lists the fixture places', JSON.stringify(r.geocoder.searches) === '["fixture"]' && r.geocoder.options.length === 3 && r.geocoder.options[0].startsWith('Fixture Peak') && r.geocoder.expanded === 'true'],

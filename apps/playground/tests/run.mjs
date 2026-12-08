@@ -4344,11 +4344,24 @@ const CHECKS = [
     const off = await corners()
     // A click on the map, right of the sidebar, places the glow there.
     const box = page.viewportSize()
-    await page.mouse.click(Math.round(box.width * 0.7), Math.round(box.height * 0.5))
+    const [x, y] = [Math.round(box.width * 0.7), Math.round(box.height * 0.5)]
+    // The mean brightness (0 to 765) around the click point, before and after: the glow is white over the fixture ground.
+    const glow = async () => analyse(page, await page.screenshot(), `
+      let sum = 0
+      for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) {
+        const i = ((${y} + dy) * width + ${x} + dx) * 4
+        sum += px[i] + px[i + 1] + px[i + 2]
+      }
+      return sum / 441
+    `)
+    const glowBefore = await glow()
+    await page.mouse.click(x, y)
     await page.waitForTimeout(500)
     await idle()
+    await page.waitForTimeout(500)
+    const glowAfter = await glow()
     const status = await page.locator('.example-status').first().textContent()
-    return { effects: { on, off, status } }
+    return { effects: { on, off, status, glowBefore, glowAfter } }
   })],
   ['examples/afterburner', async () => {
     const { page, errors } = await open('/?fixtures&example=afterburner')
@@ -4362,7 +4375,7 @@ const CHECKS = [
     const listed = await page.getByRole('link', { name: 'SDF shapes' }).count()
     const lighting = await page.evaluate(() => window.afterburnerDemo.lighting)
     await page.close()
-    results.push({ check: 'gallery example, afterburner', sidebar, listed, lit: lighting !== null, errors })
+    results.push({ check: 'gallery example, afterburner', sidebar, listed, lighting, errors })
   }],
   ['examples/embedded', () => galleryExample('embedded', '', async page => {
     // A plain wheel over the map scrolls the page and leaves the camera where it was.
