@@ -1,4 +1,4 @@
-import { CanvasTexture, LinearFilter, NoColorSpace, RepeatWrapping, ClampToEdgeWrapping, type Texture } from 'three'
+import { DataTexture, LinearFilter, NoColorSpace, RepeatWrapping, ClampToEdgeWrapping, type Texture } from 'three'
 
 /** Which part of a pixel holds the cloud cover. */
 export type CloudCoverageChannel = 'luminance' | 'red' | 'green' | 'blue' | 'alpha'
@@ -164,10 +164,11 @@ export class CloudCoverageMap {
     } else {
       await this.stitch(canvas, tiles!)
     }
-    this.toCoverage(canvas)
-    if (url === undefined && (tiles!.projection ?? 'EPSG:3857') === 'EPSG:3857') clearBeyondMercator(canvas)
-    this.keepCoverageSamples(canvas)
-    const texture = new CanvasTexture(canvas as HTMLCanvasElement)
+    // One read of the canvas, converted in place and uploaded as data: no write back into the canvas, no second read.
+    const pixels = context2D(canvas).getImageData(0, 0, canvas.width, canvas.height).data
+    this.toCoverage(pixels, canvas.width, url === undefined && (tiles!.projection ?? 'EPSG:3857') === 'EPSG:3857')
+    this.keepCoverageSamples(pixels, canvas.width, canvas.height)
+    const texture = new DataTexture(new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength), canvas.width, canvas.height)
     texture.colorSpace = NoColorSpace
     texture.wrapS = RepeatWrapping
     texture.wrapT = ClampToEdgeWrapping
@@ -226,17 +227,16 @@ export class CloudCoverageMap {
     }
   }
 
-  /** Keeps the cover on a coarser grid, for `coverageAt`. */
-  protected keepCoverageSamples(canvas: Canvas2D): void {
-    const image = context2D(canvas).getImageData(0, 0, canvas.width, canvas.height)
-    const width = Math.min(COVERAGE_SAMPLE_WIDTH, canvas.width)
-    const height = Math.max(1, Math.round((width * canvas.height) / canvas.width))
+  /** Keeps the cover (the red byte of `pixels`, `width` × `height`) on a coarser grid, for `coverageAt`. */
+  protected keepCoverageSamples(pixels: Uint8ClampedArray, imageWidth: number, imageHeight: number): void {
+    const width = Math.min(COVERAGE_SAMPLE_WIDTH, imageWidth)
+    const height = Math.max(1, Math.round((width * imageHeight) / imageWidth))
     const samples = new Uint8Array(width * height)
     for (let y = 0; y < height; y++) {
-      const sourceRow = Math.min(canvas.height - 1, Math.floor(((y + 0.5) * canvas.height) / height))
+      const sourceRow = Math.min(imageHeight - 1, Math.floor(((y + 0.5) * imageHeight) / height))
       for (let x = 0; x < width; x++) {
-        const sourceColumn = Math.min(canvas.width - 1, Math.floor(((x + 0.5) * canvas.width) / width))
-        samples[y * width + x] = image.data[(sourceRow * canvas.width + sourceColumn) * 4]!
+        const sourceColumn = Math.min(imageWidth - 1, Math.floor(((x + 0.5) * imageWidth) / width))
+        samples[y * width + x] = pixels[(sourceRow * imageWidth + sourceColumn) * 4]!
       }
     }
     this.coverageSamples = samples
@@ -244,27 +244,47 @@ export class CloudCoverageMap {
     this.coverageSampleHeight = height
   }
 
-  /** Replaces each pixel with its coverage in red (and the rest alike), from the chosen channel. */
-  protected toCoverage(canvas: Canvas2D): void {
+  /**
+   * Replaces each pixel of `pixels` (RGBA, `width` wide) with its coverage, grey and opaque, from the chosen channel;
+   * rows beyond Web Mercator's latitude limit are clear (no cover) with `clearBeyondMercator`. A table of the coverage curve and one
+   * 32-bit write per pixel: about 2 million pixels at the default width.
+   */
+  protected toCoverage(pixels: Uint8ClampedArray, width: number, clearBeyondMercator: boolean): void {
     const { channel = 'luminance', clearValue = 0, overcastValue = 1 } = this.options
-    const context = context2D(canvas)
-    const image = context.getImageData(0, 0, canvas.width, canvas.height)
-    const data = image.data
+    // The opaque grey of each coverage byte, for one 32-bit write (RGBA bytes in memory: little-endian on every platform
+    // the library runs on, and checked below).
+    const grey = new Uint32Array(256)
+    for (let level = 0; level < 256; level++) grey[level] = LITTLE_ENDIAN ? (0xff000000 | (level << 16) | (level << 8) | level) >>> 0 : ((level << 24) | (level << 16) | (level << 8) | 0xff) >>> 0
+    // Coverage by value, on a grid finer than a byte: the value comes from weighted channels, and a steep curve (a narrow
+    // range between `clearValue` and `overcastValue`) would show steps on a byte grid.
+    const table = new Uint8Array(COVERAGE_TABLE_SIZE + 1)
+    for (let index = 0; index <= COVERAGE_TABLE_SIZE; index++) table[index] = Math.round(coverageFromValue(index / COVERAGE_TABLE_SIZE, clearValue, overcastValue) * 255)
+    const words = new Uint32Array(pixels.buffer, pixels.byteOffset, pixels.byteLength >> 2)
+    const height = words.length / width
     // Colour channels are read as composited over black: white cloud on a transparent overlay counts by its opacity.
-    const weights = CHANNEL_WEIGHTS[channel]
-    for (let i = 0; i < data.length; i += 4) {
-      const alpha = data[i + 3]! / 255
-      const colour = (weights[0] * data[i]! + weights[1] * data[i + 1]! + weights[2] * data[i + 2]!) * alpha
-      const value = channel === 'alpha' ? alpha : colour / 255
-      const coverage = Math.round(coverageFromValue(value, clearValue, overcastValue) * 255)
-      data[i] = coverage
-      data[i + 1] = coverage
-      data[i + 2] = coverage
-      data[i + 3] = 255
+    const [red, green, blue] = CHANNEL_WEIGHTS[channel]
+    const alphaOnly = channel === 'alpha'
+    const scale = COVERAGE_TABLE_SIZE / (255 * 255)
+    for (let row = 0; row < height; row++) {
+      const start = row * width
+      const end = start + width
+      if (clearBeyondMercator && Math.abs(90 - ((row + 0.5) / height) * 180) > MERCATOR_LATITUDE_LIMIT_DEGREES) {
+        words.fill(grey[0]!, start, end)
+        continue
+      }
+      for (let pixel = start, byte = start * 4; pixel < end; pixel++, byte += 4) {
+        const alpha = pixels[byte + 3]!
+        const value = alphaOnly ? alpha * 255 : (red * pixels[byte]! + green * pixels[byte + 1]! + blue * pixels[byte + 2]!) * alpha
+        words[pixel] = grey[table[Math.round(value * scale)]!]!
+      }
     }
-    context.putImageData(image, 0, 0)
   }
+
 }
+
+/** Steps of the coverage curve's table in `toCoverage`. */
+const COVERAGE_TABLE_SIZE = 4096
+const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1
 
 /** Columns of the grid `coverageAt` reads: about 80 km apart at the equator. */
 const COVERAGE_SAMPLE_WIDTH = 512
@@ -281,17 +301,9 @@ const CHANNEL_WEIGHTS: Readonly<Record<CloudCoverageChannel, readonly [number, n
 type Canvas2D = HTMLCanvasElement | OffscreenCanvas
 
 /** Clears the rows beyond Web Mercator's ±85.05°, which no tile covers, whatever the channel's mapping. */
-function clearBeyondMercator(canvas: Canvas2D): void {
-  const context = context2D(canvas)
-  context.fillStyle = '#000'
-  for (let row = 0; row < canvas.height; row++) {
-    const latitude = 90 - ((row + 0.5) / canvas.height) * 180
-    if (Math.abs(latitude) > MERCATOR_LATITUDE_LIMIT_DEGREES) context.fillRect(0, row, canvas.width, 1)
-  }
-}
-
 function context2D(canvas: Canvas2D): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D {
-  const context = canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
+  // Read back once (`build`): kept on the CPU, so the read does not wait for the GPU.
+  const context = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
   if (context === null) throw new Error('CloudCoverageMap: this browser gives no 2D canvas to stitch the map in.')
   return context
 }

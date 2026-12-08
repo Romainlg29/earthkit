@@ -176,3 +176,42 @@ describe('Clouds volume', () => {
     expect(clouds.inspect().volume).toBe('off')
   })
 })
+
+describe('CloudCoverageMap conversion', () => {
+  class Converter extends CloudCoverageMap {
+    convert(pixels: Uint8ClampedArray, width: number, clearBeyondMercator = false): void {
+      this.toCoverage(pixels, width, clearBeyondMercator)
+    }
+  }
+
+  it('turns each pixel into its grey, opaque coverage through the curve, as the per-pixel formula does', () => {
+    const map = new Converter({ url: 'https://example.com/c.png', clearValue: 0.2, overcastValue: 0.6 })
+    const source = [
+      [255, 255, 255, 255],
+      [0, 0, 0, 255],
+      [128, 128, 128, 255],
+      [255, 255, 255, 128],
+      [90, 200, 30, 200],
+    ]
+    const pixels = new Uint8ClampedArray(source.flat())
+    map.convert(pixels, 5)
+    source.forEach(([r, g, b, a], index) => {
+      const value = ((0.2126 * r! + 0.7152 * g! + 0.0722 * b!) * (a! / 255)) / 255
+      const expected = Math.round(Math.min(Math.max((value - 0.2) / 0.4, 0), 1) * 255)
+      const got = Array.from(pixels.slice(index * 4, index * 4 + 4))
+      expect(Math.abs(got[0]! - expected)).toBeLessThanOrEqual(1)
+      expect(got.slice(1)).toEqual([got[0], got[0], 255])
+    })
+  })
+
+  it('clears the rows beyond Web Mercator for Mercator tiles', () => {
+    const map = new Converter({ tiles: { url: 'https://example.com/{z}/{x}/{y}.png', zoom: 0 } })
+    // 1 × 400 rows: the first and last (beyond ±85.05°) clear, the middle kept.
+    const pixels = new Uint8ClampedArray(400 * 4).fill(255)
+    map.convert(pixels, 1, true)
+    expect(pixels[0]).toBe(0)
+    expect(pixels[399 * 4]).toBe(0)
+    expect(pixels[200 * 4]).toBe(255)
+    expect(pixels[3]).toBe(255)
+  })
+})
