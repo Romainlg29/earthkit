@@ -3574,10 +3574,12 @@ async function measuring(name, { touch = false, flat = false } = {}) {
  * the point under it and out keeping heading and pitch, a double click halves the distance, the right button turns and
  * tilts about the point under it.
  */
-async function ownGlobeControls() {
-  const result = { check: 'own globe controls' }
-  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&controls=own&camera=-90,0,0,60000,30,-60', { width: 1000, height: 640 })
+async function ownGlobeControls({ flat = false } = {}) {
+  const result = { check: flat ? 'own flat map controls' : 'own globe controls' }
+  const address = flat ? '/?fixtures&stats=0&atmosphere=0&controls=own&view=2d&camera=-90,0,0,60000,0,-90' : '/?fixtures&stats=0&atmosphere=0&controls=own&camera=-90,0,0,60000,30,-60'
+  const { page, errors } = await open(address, { width: 1000, height: 640 })
   await page.waitForFunction(() => window.earth?.inspect().loaded === true, null, { timeout: 240_000, polling: 500 })
+  if (flat) await page.waitForFunction(() => window.earth.view.morph === 1, null, { timeout: 60_000, polling: 200 })
   const view = () => page.evaluate(() => window.earth.camera.getView())
   const under = (x, y) => page.evaluate(([x, y]) => window.earth.camera.unproject({ xPixels: x, yPixels: y }), [x, y])
   const offsetDegrees = (a, b) => Math.hypot(a.longitudeDegrees - b.longitudeDegrees, a.latitudeDegrees - b.latitudeDegrees)
@@ -3627,7 +3629,7 @@ async function ownGlobeControls() {
   await page.mouse.move(700, 340, { steps: 10 })
   await frames()
   result.pivotMarkerShown = await page.evaluate(() => window.earth.getObjectByName('pivot marker') !== undefined)
-  writeFileSync(new URL('own-globe-controls-turn.png', OUT), await page.screenshot())
+  writeFileSync(new URL(`own-${flat ? 'flat-map' : 'globe'}-controls-turn.png`, OUT), await page.screenshot())
   await page.mouse.up({ button: 'right' })
   await frames()
   const afterTurn = await view()
@@ -3652,7 +3654,20 @@ async function ownGlobeControls() {
   await page.waitForTimeout(500)
   const settled = await view()
   result.flingStillMovingDegrees = offsetDegrees(settled, afterFling)
-  writeFileSync(new URL('own-globe-controls.png', OUT), await page.screenshot())
+
+  if (flat) {
+    // Out to the map's top height: a wheel step out there leaves the map where it is, not sliding it from the pointer.
+    await page.mouse.move(300, 250)
+    for (let step = 0; step < 8; step++) {
+      await page.mouse.wheel(0, 3000)
+      await frames()
+    }
+    const top = await under(300, 250)
+    await page.mouse.wheel(0, 400)
+    await frames()
+    result.topWheelOutOffsetDegrees = offsetDegrees(await under(300, 250), top)
+  }
+  writeFileSync(new URL(`own-${flat ? 'flat-map' : 'globe'}-controls.png`, OUT), await page.screenshot())
   await page.close()
   results.push({ ...result, errors })
 }
@@ -3673,6 +3688,7 @@ const CHECKS = [
   ['attribution', () => attribution()],
   ['controls', () => controls()],
   ['controls/own-globe', () => ownGlobeControls()],
+  ['controls/own-flat-map', () => ownGlobeControls({ flat: true })],
   ['accessibility', () => accessibility()],
   ['gestures', () => gestures()],
   ['invalidate', () => vectorInvalidate()],
