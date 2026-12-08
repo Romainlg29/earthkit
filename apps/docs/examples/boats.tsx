@@ -32,7 +32,7 @@ const motorboatPaint = new MeshStandardNodeMaterial({ color: '#b8202f', roughnes
 const trawlerPaint = new MeshStandardNodeMaterial({ color: '#1d3557', roughness: 0.5 })
 const wheelhousePaint = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
 // Compiled in the background: the boats show a few frames late instead of freezing the page as they appear.
-for (const paint of [motorboatPaint, trawlerPaint, wheelhousePaint]) compileInBackground(paint)
+for (const paint of [motorboatPaint, trawlerPaint, wheelhousePaint]) compileInBackground(paint, { onlyBeforeFirstDraw: true })
 
 /** A plain hull and wheelhouse in the boat's frame: x starboard, y forward, z up, the keel at 0. */
 function Hull({ lengthMeters, beamMeters, depthMeters, paint }: { lengthMeters: number; beamMeters: number; depthMeters: number; paint: MeshStandardNodeMaterial }) {

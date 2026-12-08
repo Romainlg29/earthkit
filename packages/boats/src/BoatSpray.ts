@@ -74,6 +74,8 @@ export class BoatSpray {
   protected owed = 0
   /** The bow's height last frame, metres, for its descent; null before the boat floated. */
   protected previousBowHeight: number | null = null
+  /** Whether its pipeline compiled: until then it is drawn with no clump, to compile it before the first spray. */
+  protected pipelineReady = false
 
   constructor(capacity = BOAT_SPRAY_CAPACITY, seed = 1) {
     this.particles = new SprayParticles(capacity)
@@ -86,8 +88,14 @@ export class BoatSpray {
     this.mesh.name = 'BoatSpray'
     this.mesh.material.name = 'BoatSpray'
     // Its shader compiles in the background, from the frame the boat is added (drawn with no clump, so it is ready by
-    // the first spray): no freeze as a boat first throws spray.
-    compileInBackground(this.mesh.material)
+    // the first spray): no GPU compile stalls the frame when a boat first throws spray.
+    compileInBackground(this.mesh.material, {
+      onReady: () => {
+        this.pipelineReady = true
+        // Hidden again while idle: a drawn mesh with no clump still costs a little every frame.
+        if (this.particles.count === 0) this.mesh.visible = false
+      },
+    })
     this.mesh.count = 0
     // The clumps move every frame anywhere around the boat: no bounds to keep.
     this.mesh.frustumCulled = false
@@ -106,7 +114,7 @@ export class BoatSpray {
     this.particles.clear()
     // Drawn with no clump until the first, which compiles its shader ahead (`draw` hides it once a spray has ended).
     this.mesh.count = 0
-    this.mesh.visible = true
+    this.mesh.visible = !this.pipelineReady
     return anchor
   }
 

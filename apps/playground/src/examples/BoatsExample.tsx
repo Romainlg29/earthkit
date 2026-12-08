@@ -55,7 +55,7 @@ function createModel(lengthMeters: number, beamMeters: number, depthMeters: numb
   const hullMaterial = new MeshStandardNodeMaterial({ color: hullColor, roughness: 0.5 })
   const white = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
   // Compiled in the background: the boat shows a few frames late instead of freezing the page as it appears.
-  for (const material of [hullMaterial, white]) compileInBackground(material)
+  for (const material of [hullMaterial, white]) compileInBackground(material, { onlyBeforeFirstDraw: true })
   const body = new Mesh(new BoxGeometry(beamMeters, lengthMeters, depthMeters), hullMaterial)
   body.position.z = depthMeters / 2
   const bow = new Mesh(new BoxGeometry(beamMeters * 0.7, lengthMeters * 0.2, depthMeters), hullMaterial)
