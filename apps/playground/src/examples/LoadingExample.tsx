@@ -48,19 +48,33 @@ export function LoadingExample() {
   const [loadedAt, setLoadedAt] = useState<number | null>(null)
   const [status, setStatus] = useState<AtmosphereStatus | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
   const style = useMemo(() => rasterBasemapStyle(), [])
 
-  const atmosphereKey = `${standInSky}-${cache}-${useBakedFile}-${restarts}`
+  // The cache is read before a baked file: off while the file is used, so the file is what loads.
+  const cacheOn = cache && !useBakedFile
+  const atmosphereKey = `${standInSky}-${cacheOn}-${useBakedFile}-${restarts}`
   useEffect(() => {
-    const timer = setInterval(() => setStatus(readStatus(earth)), 250)
+    // Keeps the same object while nothing changed, so the example renders only on a change.
+    const poll = () =>
+      setStatus(previous => {
+        const next = readStatus(earth)
+        const same = previous !== null && next !== null && previous.generating === next.generating && previous.milliseconds === next.milliseconds && previous.source === next.source
+        return same ? previous : next
+      })
+    const timer = setInterval(poll, 250)
     return () => clearInterval(timer)
   }, [earth])
 
   const exportTextures = async () => {
     if (earth?.atmosphere == null) return
     setExporting(true)
+    setExportError(null)
     try {
       setBakedFile(await earth.atmosphere.exportTextures())
+    } catch (error) {
+      // WebGL 2 may not read half floats back, and a restart during the export cancels it.
+      setExportError(error instanceof Error ? error.message : String(error))
     } finally {
       setExporting(false)
     }
@@ -69,7 +83,8 @@ export function LoadingExample() {
     if (bakedFile === null) return
     const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([bakedFile])), download: 'atmosphere.bin' })
     link.click()
-    URL.revokeObjectURL(link.href)
+    // Later: some browsers read the URL after the click returns.
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   }
 
   const seconds = (milliseconds: number) => `${(milliseconds / 1000).toFixed(2)} s`
@@ -93,17 +108,17 @@ export function LoadingExample() {
       camera={VIEW.view}
       onEarth={setEarth}
       atmosphereKey={atmosphereKey}
-      atmosphereLoading={{ standInSky, cache, precomputedTextures: useBakedFile && bakedFile !== null ? bakedFile : undefined }}
+      atmosphereLoading={{ standInSky, cache: cacheOn, precomputedTextures: useBakedFile && bakedFile !== null ? bakedFile : undefined }}
       panel={
         <>
           <SwitchControl label="Stand-in sky" checked={standInSky} onCheckedChange={setStandInSky} description="An approximate sky from the first frame, faded into the real one." />
-          <SwitchControl label="Cache (IndexedDB)" checked={cache} onCheckedChange={setCache} description="Keeps the textures for the next visit." />
+          <SwitchControl label="Cache (IndexedDB)" checked={cache} onCheckedChange={setCache} description={useBakedFile ? 'Off while the baked file is used: the cache is read first.' : 'Keeps the textures for the next visit.'} />
           <SwitchControl
             label="Baked file"
             checked={useBakedFile}
             onCheckedChange={setUseBakedFile}
             disabled={bakedFile === null}
-            description={bakedFile === null ? 'Export the textures first.' : `The exported file (${(bakedFile.byteLength / 1e6).toFixed(1)} MB) instead of generating.`}
+            description={bakedFile === null ? 'Export the textures first.' : `The exported file (${(bakedFile.byteLength / 1e6).toFixed(1)} MB) instead of generating; a new export applies at the next restart.`}
           />
           <ActionButtons label="Load">
             <ActionButton onClick={() => setRestarts(count => count + 1)}>Restart the sky</ActionButton>
@@ -118,6 +133,12 @@ export function LoadingExample() {
             {atmosphereLine}
             <br />
             {loadedAt === null ? 'Map: loading the first view' : `Map: first view loaded at ${seconds(loadedAt)} after the page opened`}
+            {exportError === null ? null : (
+              <>
+                <br />
+                Export failed: {exportError}
+              </>
+            )}
           </ControlStatus>
         </>
       }

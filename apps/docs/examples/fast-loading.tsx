@@ -17,21 +17,29 @@ function LoadingStatus() {
 function ExportButton() {
   const atmosphere = useAtmosphere()
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const save = async () => {
     setBusy(true)
+    setError(null)
     try {
       const file = await atmosphere.exportTextures() // waits until the textures are ready
       const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([file])), download: 'atmosphere.bin' })
       link.click()
-      URL.revokeObjectURL(link.href)
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000) // some browsers read it after the click returns
+    } catch (failure) {
+      // On WebGL 2 the read-back can fail: export on a WebGPU browser.
+      setError(failure instanceof Error ? failure.message : String(failure))
     } finally {
       setBusy(false)
     }
   }
   return (
-    <button type="button" onClick={() => void save()} disabled={busy}>
-      {busy ? 'Exporting…' : 'Export atmosphere.bin'}
-    </button>
+    <>
+      <button type="button" onClick={() => void save()} disabled={busy}>
+        {busy ? 'Exporting…' : 'Export atmosphere.bin'}
+      </button>
+      {error === null ? null : <span>{error}</span>}
+    </>
   )
 }
 

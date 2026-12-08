@@ -579,7 +579,7 @@ expectations['3d buildings, draped'] = r => [
 
 // Gallery examples (`?example=<name>`, src/examples/) on the fixtures.
 expectations['gallery example, loading'] = r => [
-  ['the sky generates with the stand-in on', /Atmosphere: ready in [\d.]+ s, generated/.test(r.first)],
+  ['the sky generates (status text), the stand-in on', /Atmosphere: ready in [\d.]+ s, generated/.test(r.first)],
   ['the exported textures load from the baked file after a restart', /from the baked file/.test(r.second)],
   ['useEarthLoaded reports the first view loaded', /first view loaded/.test(r.second)],
 ]
