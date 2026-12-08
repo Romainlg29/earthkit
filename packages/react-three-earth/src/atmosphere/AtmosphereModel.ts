@@ -240,6 +240,14 @@ export class AtmosphereModel {
 
   // Transmittance
 
+  /** The light taken out per kilometre at an altitude (scattered or absorbed), by the air, the aerosols and the ozone. */
+  getExtinctionCoefficient(altitude: FloatNode): Vec3Node {
+    return this.rayleighScatteringPerKilometer
+      .mul(this.rayleighDensity(altitude))
+      .add(this.mieExtinctionPerKilometer.mul(this.mieDensity(altitude)))
+      .add(this.ozoneAbsorptionPerKilometer.mul(this.ozoneDensity(altitude)))
+  }
+
   /** Optical lengths (Rayleigh, Mie, ozone) from a point to the top of the atmosphere, by the trapezoidal rule. */
   computeOpticalLengthsToTopAtmosphereBoundary(radius: FloatNode, viewZenithCosine: FloatNode): Vec3Node {
     const sampleCount = 500

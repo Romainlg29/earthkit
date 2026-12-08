@@ -112,6 +112,11 @@ function getScatteringCoefficient(model: AtmosphereModel, altitude: FloatNode): 
  * `L₂ / (1 − f)` with `f` the share of isotropic light the air around scatters back (the same for every order, and the
  * ground reflecting the sun but not the sky: a close approximation). By day within about a percent of the iterated orders,
  * at a small fraction of their cost.
+ *
+ * Each step along a direction takes the light scattered over its whole length, `(σs / σt)(T_start − T_end)` with the
+ * coefficients at its middle (Hillaire's own integration), not a sample times the step: the steps are tens of kilometres
+ * along low directions, much longer than a thick haze's height, where a sample per step counted many times the light
+ * there is (`f` over 1 at a visibility of 10 km, and a white sky).
  */
 export function computeMultipleScatteringTableTexel(model: AtmosphereModel, transmittance: Texture, fragmentCoordinate: Vec2Node): Vec3Node {
   const size = MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS
@@ -139,20 +144,24 @@ export function computeMultipleScatteringTableTexel(model: AtmosphereModel, tran
       const viewSunCosine = direction.dot(sunDirection).toConst()
       const light = vec3(0).toVar()
       const scattered = vec3(0).toVar()
-      Loop({ start: 0, end: MULTIPLE_SCATTERING_STEPS, type: 'int', condition: '<=' }, ({ i }) => {
-        const distance = float(i).mul(stepLength).toConst()
+      const startTransmittance = vec3(1).toVar()
+      Loop({ start: 0, end: MULTIPLE_SCATTERING_STEPS, type: 'int' }, ({ i }) => {
+        const distance = float(i).add(0.5).mul(stepLength).toConst()
         const sampleRadius = model.radiusAlongRay(radius, cosTheta, distance).toConst()
+        const altitude = sampleRadius.sub(model.bottomRadiusKilometers).toConst()
         const sampleSunCosine = model.clampCosine(radius.mul(sunZenithCosine).add(distance.mul(viewSunCosine)).div(sampleRadius))
-        const weighted = model
-          .getTransmittance(transmittance, radius, cosTheta, distance, hitsGround)
-          .mul(getScatteringCoefficient(model, sampleRadius.sub(model.bottomRadiusKilometers)))
-          .mul(trapezoidWeight(i, MULTIPLE_SCATTERING_STEPS))
+        const endTransmittance = model.getTransmittance(transmittance, radius, cosTheta, float(i).add(1).mul(stepLength), hitsGround).toConst()
+        // ∫ T σs over the step, at most the light the step takes out of the ray.
+        const weighted = getScatteringCoefficient(model, altitude)
+          .div(model.getExtinctionCoefficient(altitude).max(1e-9))
+          .mul(startTransmittance.sub(endTransmittance).max(0))
           .toConst()
         light.addAssign(weighted.mul(model.getTransmittanceToSun(transmittance, sampleRadius, sampleSunCosine)))
         scattered.addAssign(weighted)
+        startTransmittance.assign(endTransmittance)
       })
       // Isotropic phase function for the single scattering; the sunlit ground reflects as a Lambertian surface.
-      const fromAir = light.mul(stepLength).mul(1 / (4 * Math.PI))
+      const fromAir = light.mul(1 / (4 * Math.PI))
       const fromGround = vec3(0).toVar()
       If(hitsGround, () => {
         const groundSunCosine = model.clampCosine(radius.mul(sunZenithCosine).add(length.mul(viewSunCosine)).div(model.bottomRadiusKilometers)).toConst()
@@ -166,7 +175,7 @@ export function computeMultipleScatteringTableTexel(model: AtmosphereModel, tran
         )
       })
       secondOrder.addAssign(fromAir.add(fromGround))
-      transfer.addAssign(scattered.mul(stepLength))
+      transfer.addAssign(scattered)
     })
   })
   // Means over the sphere, each direction weighted by the isotropic phase function (1 / 4π over 4π steradians).

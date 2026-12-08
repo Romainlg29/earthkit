@@ -7,7 +7,7 @@ import type { AtmosphereParameters } from './AtmosphereParameters.js'
  *
  * Changing it also invalidates `@earthkit/baked-atmosphere`'s file: bake it again (`packages/baked-atmosphere/scripts/bake.mjs`).
  */
-export const ATMOSPHERE_PRECOMPUTE_VERSION = 2
+export const ATMOSPHERE_PRECOMPUTE_VERSION = 3
 
 /** The contents of the three lookup textures, as read back from the GPU (RGBA, rows bottom-up). */
 export interface AtmosphereTextureData {
