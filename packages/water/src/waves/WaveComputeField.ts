@@ -105,6 +105,7 @@ export class WaveComputeField {
   /** Every storage buffer, freed with the field. */
   protected readonly buffers: ReadonlyArray<{ readonly value: { dispose(): void } }>
   protected uploadedVersion = -1
+  protected uploadedDispersionVersion = -1
 
   constructor(field: WaveField) {
     this.field = field
@@ -283,10 +284,14 @@ export class WaveComputeField {
 
   /** Advances the waves to `timeSeconds` on the GPU, uploading the spectrum first if the sea state changed. */
   update(renderer: WebGPURenderer, timeSeconds: number): void {
-    if (this.uploadedVersion !== this.field.seaStateVersion) {
-      this.field.writeSpectrum(this.spectrum.value.array as Float32Array, this.waves.value.array as Float32Array)
-      this.spectrum.value.needsUpdate = true
+    if (this.uploadedDispersionVersion !== this.field.dispersionVersion) {
+      this.field.writeWaves(this.waves.value.array as Float32Array)
       this.waves.value.needsUpdate = true
+      this.uploadedDispersionVersion = this.field.dispersionVersion
+    }
+    if (this.uploadedVersion !== this.field.seaStateVersion) {
+      this.field.writeSpectrum(this.spectrum.value.array as Float32Array)
+      this.spectrum.value.needsUpdate = true
       const spreads = this.cascadeSpreads.value.array as Float32Array
       this.field.cascades.forEach((cascade, index) => {
         spreads[index] = Math.sqrt(cascade.meanSquareSlope)

@@ -49,8 +49,10 @@ export interface RenderPassInputs {
 
 /**
  * A screen effect in `EarthRenderPipeline`, registered with `context.registerRenderPass` (or
- * `earth.renderPasses.register`). The pipeline calls `build` once each time its output is rebuilt (when a
- * pass is added or removed, the atmosphere or the camera changes), never per frame.
+ * `earth.renderPasses.register`). The pipeline calls `build` when its output is rebuilt and something the pass reads
+ * changed: its input colour (a pass added or removed before it), the depth, the camera, the scene or the atmosphere.
+ * Otherwise it keeps the last build, with what it owns. Never per frame. To build again with new settings that are not
+ * uniforms, register the pass again.
  *
  * @example
  * context.registerRenderPass({

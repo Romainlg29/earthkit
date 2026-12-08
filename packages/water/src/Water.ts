@@ -601,6 +601,8 @@ export class Water implements EarthPlugin {
       // the GPU's compiles: those frames say nothing of its cost).
       this.adaptQuality(deltaSeconds, renderer, this.waveMesh.mesh.visible || (this.wavesAnimated && this.waveSurface.compute === null && !this.waveSurface.computeCompiling && this.waveMesh.cameraNearSurface))
       this.followSun(earth)
+      // The gloss follows a new wind on the flat map too, where the waves do not update.
+      this.waveSurface.followSeaState()
       const animating = this.stateValue.waves && morph < 1 && this.waveSurface.update(deltaSeconds, camera, earth, renderer)
       this.followPlane()
       this.wavesAnimated = animating

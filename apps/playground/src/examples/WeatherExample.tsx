@@ -27,6 +27,8 @@ const VIEWS = placesFor<Place>(
 )
 
 const PRESETS = Object.keys(WEATHER_PRESETS) as WeatherPreset[]
+const PRESET_OPTIONS = PRESETS.map(preset => ({ value: preset, label: preset }))
+const VIEW_OPTIONS = VIEWS.map(place => ({ value: place.name, label: place.name }))
 
 /** `?weather=storm` opens on a preset, for the browser checks and shared links. */
 const requestedPreset = new URLSearchParams(location.search).get('weather') as WeatherPreset | null
@@ -63,6 +65,38 @@ export function WeatherExample() {
   useEffect(() => {
     window.setWeatherSettings = setSettings
   }, [])
+  // Made again only when what they show changes, not on every step of a slider: Radix's selects are costly to render.
+  const placeSelect = useMemo(
+    () => (
+      <SelectControl
+        label="Place"
+        value={view.name}
+        options={VIEW_OPTIONS}
+        onValueChange={name => {
+          const place = VIEWS.find(candidate => candidate.name === name)!
+          setView(place)
+          flyToPlace(earth, place)
+        }}
+      />
+    ),
+    [view, earth],
+  )
+  const presetValue = settings.preset !== undefined && Object.keys(settings).length === 1 ? settings.preset : ''
+  const presetSelect = useMemo(
+    () => (
+      <SelectControl
+        label="Weather"
+        placeholder="Custom"
+        value={presetValue}
+        options={PRESET_OPTIONS}
+        onValueChange={preset => {
+          setVisibilityDraft(null)
+          setSettings({ preset: preset as WeatherPreset })
+        }}
+      />
+    ),
+    [presetValue],
+  )
 
   return (
     <ExampleShell
@@ -83,26 +117,8 @@ export function WeatherExample() {
       atmosphereHeightFog={weather.heightFog}
       panel={
         <>
-          <SelectControl
-            label="Place"
-            value={view.name}
-            options={VIEWS.map(place => ({ value: place.name, label: place.name }))}
-            onValueChange={name => {
-              const place = VIEWS.find(candidate => candidate.name === name)!
-              setView(place)
-              flyToPlace(earth, place)
-            }}
-          />
-          <SelectControl
-            label="Weather"
-            placeholder="Custom"
-            value={settings.preset !== undefined && Object.keys(settings).length === 1 ? settings.preset : ''}
-            options={PRESETS.map(preset => ({ value: preset, label: preset }))}
-            onValueChange={preset => {
-              setVisibilityDraft(null)
-              setSettings({ preset: preset as WeatherPreset })
-            }}
-          />
+          {placeSelect}
+          {presetSelect}
           <SwitchControl label="Cloud layer" checked={cloudLayer} onCheckedChange={setCloudLayer} />
           <SliderControl label="Cloud cover" value={state.cloudCover} min={0} max={1} step={0.05} onValueChange={cloudCover => setSettings({ ...settings, cloudCover })} format={value => `${Math.round(value * 100)} %`} />
           <SliderControl label="Wind" value={state.windSpeedMetersPerSecond} min={0} max={30} step={1} onValueChange={windSpeedMetersPerSecond => setSettings({ ...settings, windSpeedMetersPerSecond })} format={value => `${value} m/s`} />

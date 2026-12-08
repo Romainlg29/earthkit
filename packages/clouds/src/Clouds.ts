@@ -847,7 +847,8 @@ export class Clouds implements EarthPlugin {
     console.info(
       `Clouds: frames near the volumetric clouds took ${medianMilliseconds.toFixed(1)} ms, so 'auto' now draws them as at 'high'; pass quality="ultra" to keep them volumetric, or quality="high" to skip this.`,
     )
-    // The ultra shader with the volume off draws as high does; a rebuild later builds high itself.
+    // The ultra shader with the volume off draws as high does; the pass builds high once it is built again (registered
+    // again, or something before it changed).
     this.qualityValue = 'high'
     this.followVolumeRange()
     this.requestSettledFrames()

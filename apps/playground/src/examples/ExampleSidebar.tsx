@@ -1,5 +1,5 @@
 import { BookOpen, Search } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
@@ -160,7 +160,8 @@ function ExampleList({ filter, detail }: { filter: string; detail: ReactNode }) 
   ))
 }
 
-function ExampleLink({ entry, active }: { entry: CatalogEntry; active: boolean }) {
+/** Memoised: an example's controls re-render the sidebar on every slider step, and the hundred links never change with them. */
+const ExampleLink = memo(function ExampleLink({ entry, active }: { entry: CatalogEntry; active: boolean }) {
   const navigation = useExampleNavigation()
   const href = entryHref(entry)
   return (
@@ -182,7 +183,7 @@ function ExampleLink({ entry, active }: { entry: CatalogEntry; active: boolean }
       {entry.hint ? <span className="ml-auto font-mono text-[10.5px] text-muted-foreground/70">{entry.hint}</span> : null}
     </a>
   )
-}
+})
 
 function ExampleDetail({ description, panel, footer }: { description: ReactNode; panel?: ReactNode; footer?: ReactNode }) {
   return (

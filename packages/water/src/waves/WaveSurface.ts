@@ -109,6 +109,11 @@ export class WaveSurface {
   protected computeSpectrum: WaveField | null = null
   protected readonly fieldOptions: WaveFieldOptions
   protected seaState: SeaStateOptions | null = null
+  /**
+   * Whether the GPU's spectrum lags `seaState`: it follows on the next `update`, once however many sea states came
+   * since, so a slider dragged across many winds in a frame computes the 256² spectrum once.
+   */
+  protected computeSeaStateStale = false
   /** Per cascade: the metres a texel spans in the simulation drawn now (CPU or GPU). */
   protected readonly texelSizes: UniformNode<'float', number>[]
   /** The GPU simulation while a WebGPU renderer runs `update`; null on the CPU path (WebGL2). */
@@ -340,6 +345,7 @@ export class WaveSurface {
 
   /** Draws another sea from `seed` (any integer), in the same sea state. */
   setSeed(seed: number): void {
+    if (seed === this.field.seed) return
     this.cpuStepped = false
     this.field.setSeed(seed)
     this.computeSpectrum?.setSeed(seed)
@@ -348,12 +354,28 @@ export class WaveSurface {
   }
 
   setSeaState(options: SeaStateOptions): void {
-    this.seaState = { ...options }
+    // The same sea (a setting that left the waves as they were): nothing to compute again.
+    if (this.seaState !== null && sameSeaState(this.seaState, options)) return
+    this.seaState = { ...options, swell: options.swell === undefined || options.swell === null ? options.swell : { ...options.swell } }
     // The CPU's texture shows the new sea on the next update, with the roughness that already follows it.
     this.cpuStepped = false
     this.field.setSeaState(options)
-    this.computeSpectrum?.setSeaState(options)
-    this.pendingCompute?.spectrum.setSeaState(options)
+    if (this.computeSpectrum === null) this.useField(this.field)
+    if (this.computeSpectrum === null && this.pendingCompute === null) return
+    // The GPU's larger spectrum follows on the next update (`followSeaState`).
+    this.computeSeaStateStale = true
+  }
+
+  /**
+   * Brings the GPU's spectrum, and the uniforms read from it, to the last sea state set: `update` does, once a frame
+   * however many came since. Call it where `update` is skipped (the flat map) for the gloss to follow.
+   */
+  followSeaState(): void {
+    if (!this.computeSeaStateStale) return
+    this.computeSeaStateStale = false
+    if (this.seaState === null) return
+    this.computeSpectrum?.setSeaState(this.seaState)
+    this.pendingCompute?.spectrum.setSeaState(this.seaState)
     this.useField(this.computeSpectrum ?? this.field)
   }
 
@@ -378,6 +400,8 @@ export class WaveSurface {
    */
   update(deltaSeconds: number, camera: Camera, earth: Object3D, renderer?: WebGPURenderer): boolean {
     this.timeSecondsValue += deltaSeconds
+    // Before the height test: the far sea's gloss follows the spectrum too.
+    this.followSeaState()
     const cameraWorld = scratchCamera.setFromMatrixPosition(camera.matrixWorld)
     const cameraEarth = scratchCameraEarth.copy(cameraWorld).applyMatrix4(scratchMatrix.copy(earth.matrixWorld).invert())
     const { latitude, height } = geodeticLatitudeAndHeight(cameraEarth)
@@ -1036,3 +1060,19 @@ export function geodeticLatitudeAndHeight(point: Vector3): { latitude: number; h
   return { latitude, height: heightMeters }
 }
 
+/** Whether two sea states draw the same waves. */
+function sameSeaState(a: SeaStateOptions, b: SeaStateOptions): boolean {
+  if (
+    a.windSpeedMetersPerSecond !== b.windSpeedMetersPerSecond ||
+    a.windDirectionDegrees !== b.windDirectionDegrees ||
+    a.fetchKilometers !== b.fetchKilometers ||
+    a.temperatureCelsius !== b.temperatureCelsius ||
+    a.salinityPartsPerThousand !== b.salinityPartsPerThousand
+  ) {
+    return false
+  }
+  const swellA = a.swell ?? null
+  const swellB = b.swell ?? null
+  if (swellA === null || swellB === null) return swellA === swellB
+  return swellA.heightMeters === swellB.heightMeters && swellA.periodSeconds === swellB.periodSeconds && swellA.directionDegrees === swellB.directionDegrees
+}
