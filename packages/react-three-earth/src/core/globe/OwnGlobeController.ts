@@ -1,10 +1,10 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { MathUtils, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
+import { MathUtils, Vector2, Vector3, type Camera, type Material, type Mesh, type PerspectiveCamera } from 'three'
 
 import { toCartesian } from '../camera.js'
 import type { CameraController } from '../CameraController.js'
 import type { Earth } from '../Earth.js'
-import { getScreenRay } from '../TouchGestures.js'
+import { applyTwoFingerTilt, applyTwoFingerTransformOnGlobe, getScreenRay, type TwoFingerFrame } from '../TouchGestures.js'
 import {
   dragGlobe,
   EARTH_RADIUS_METERS,
@@ -15,9 +15,11 @@ import {
   levelCamera,
   maximumGlobeDistanceMeters,
   riseAroundPoint,
+  rotateAroundPivot,
   zoomOutFromCenter,
   zoomTowards,
 } from './globeMotion.js'
+import { createPivotMarker } from './pivotMarker.js'
 
 /** A wheel notch (100 pixels) zooms in by 6.25 % of the distance; pixels compound, so a frame's sum is a frame rate's. */
 const WHEEL_SCALE_PER_PIXEL = Math.log(1 - 0.0625) / 100
@@ -33,16 +35,28 @@ const ZOOM_OUT_AROUND_POINT_MAXIMUM_HEIGHT_METERS = 600_000
 
 const screenPoint = new Vector2()
 const pointerDirection = new Vector3()
-const grabbed = new Vector3()
+const gesturePivot = new Vector3()
+const gestureUp = new Vector3()
+const screenCenter = new Vector2(0, 0)
 const zoomPoint = new Vector3()
 const cartographic = { lat: 0, lon: 0, height: 0 }
 
 interface Press {
+  /** `pan` drags the globe; `rotate` (the right button, or Ctrl with the left) turns and tilts about the pivot. */
+  mode: 'pan' | 'rotate'
   pointerId: number
   startX: number
   startY: number
-  /** The globe point grabbed at the press, on the terrain where it shows: a drag keeps it under the pointer. */
-  grabbedPoint: Vector3
+  /**
+   * Pan: the globe point grabbed at the press, on the terrain where it shows, which a drag keeps under the pointer.
+   * Rotate: the point turned about, under the pointer at the press.
+   */
+  point: Vector3
+  /** Rotate: the ground's normal at the pivot. */
+  groundUp: Vector3
+  /** Rotate: the pointer's travel since the last frame, in client pixels. */
+  pendingXPixels: number
+  pendingYPixels: number
 }
 
 interface DoubleClickZoom {
@@ -59,8 +73,11 @@ interface DoubleClickZoom {
  * from the Earth's centre, turning the camera towards it so the globe stays in view. The camera stays above the terrain
  * (one height read per frame, no raycast), and the near and far planes follow it.
  *
- * Not yet: rotating and tilting with the right button, the fling after a drag, the pivot marker. Internal until it
- * replaces `GlobeController`; the playground's `?controls=own` uses it.
+ * The right button (or Ctrl with the left) turns the view about the point under the pointer, marked by a ring: across
+ * turns the heading, up and down tilts, within `maximumTiltRadians` and the camera's tilt limits. Two fingers pan, pinch,
+ * twist and tilt.
+ *
+ * Not yet: the fling after a drag. Internal until it replaces `GlobeController`; the playground's `?controls=own` uses it.
  */
 export class OwnGlobeController implements CameraController {
   enabled = true
@@ -82,11 +99,13 @@ export class OwnGlobeController implements CameraController {
   protected wheelPixels = 0
   protected lastTap: { timeMilliseconds: number; xPixels: number; yPixels: number } | null = null
   protected doubleClick: DoubleClickZoom | null = null
+  /** The ring at the pivot while the mouse turns the view; made on the first turn. */
+  protected pivotMarker: Mesh | null = null
 
   constructor(protected readonly earth: Earth) {}
 
   get panning(): boolean {
-    return this.press !== null
+    return this.press?.mode === 'pan'
   }
 
   setCamera(camera: Camera): void {
@@ -119,7 +138,7 @@ export class OwnGlobeController implements CameraController {
     window.removeEventListener('pointercancel', this.handlePointerUp)
     this.element = null
     this.stopMotion()
-    this.press = null
+    this.endPress()
     this.lastTap = null
   }
 
@@ -129,13 +148,18 @@ export class OwnGlobeController implements CameraController {
   }
 
   protected readonly handlePointerDown = (event: PointerEvent): void => {
-    if (!this.enabled || event.button > 0 || !event.isPrimary || this.camera === null) return
+    if (!this.enabled || !event.isPrimary || this.camera === null || this.press !== null) return
+    const rotate = event.button === 2 || (event.button === 0 && event.ctrlKey)
+    if (event.button !== 0 && !rotate) return
     // No text selection when a drag crosses the page.
     event.preventDefault()
     this.pointer = { xPixels: event.clientX, yPixels: event.clientY }
-    const grabbedPoint = this.grabPoint(event.clientX, event.clientY, new Vector3())
-    if (grabbedPoint === null) return
-    this.press = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, grabbedPoint }
+    // A turn needs ground under the pointer; a pan grabs the horizon on the sky.
+    const point = rotate ? this.pointUnder(event.clientX, event.clientY, new Vector3()) : this.grabPoint(event.clientX, event.clientY, new Vector3())
+    if (point === null) return
+    const groundUp = WGS84_ELLIPSOID.getPositionToNormal(point, new Vector3())
+    this.press = { mode: rotate ? 'rotate' : 'pan', pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, point, groundUp, pendingXPixels: 0, pendingYPixels: 0 }
+    if (rotate && event.pointerType === 'mouse') this.showPivotMarker(point)
     this.pointerMoved = false
     this.doubleClick = null
     this.wheelPixels = 0
@@ -148,24 +172,43 @@ export class OwnGlobeController implements CameraController {
     if (press !== null && event.pointerId !== press.pointerId) return
     // A lift the page never saw (released over an iframe, or away from the window) ends the drag.
     if (press !== null && event.pointerType === 'mouse' && event.buttons === 0) {
-      this.press = null
+      this.endPress()
       return
     }
+    const previous = this.pointer
     this.pointer = { xPixels: event.clientX, yPixels: event.clientY }
-    if (press !== null) this.pointerMoved = true
+    if (press === null) return
+    this.pointerMoved = true
+    if (press.mode === 'rotate' && previous !== null) {
+      press.pendingXPixels += event.clientX - previous.xPixels
+      press.pendingYPixels += event.clientY - previous.yPixels
+    }
   }
 
   protected readonly handlePointerUp = (event: PointerEvent): void => {
     const press = this.press
     if (press === null || event.pointerId !== press.pointerId) return
-    this.press = null
-    // A synthetic lift (the touch gestures taking over from one finger) is not a tap.
-    if (event.button < 0) return
+    this.endPress()
+    // A turn is never a tap; nor is a synthetic lift (the touch gestures taking over from one finger) is not a tap.
+    if (press.mode === 'rotate' || event.button < 0) return
     if (Math.hypot(event.clientX - press.startX, event.clientY - press.startY) > TAP_TOLERANCE_PIXELS) {
       this.lastTap = null
       return
     }
     this.handleTap(event.clientX, event.clientY, event.timeStamp)
+  }
+
+  /** Ends the press, and hides the pivot marker. */
+  protected endPress(): void {
+    this.press = null
+    this.pivotMarker?.removeFromParent()
+  }
+
+  protected showPivotMarker(point: Vector3): void {
+    const marker = (this.pivotMarker ??= createPivotMarker())
+    marker.position.copy(point)
+    marker.updateMatrixWorld()
+    this.earth.add(marker)
   }
 
   protected handleTap(xPixels: number, yPixels: number, timeMilliseconds: number): void {
@@ -198,14 +241,16 @@ export class OwnGlobeController implements CameraController {
     if (camera === null || camera.isPerspectiveCamera !== true) return
     if (!this.enabled) {
       // Handed to the other view (or a morph): input from before stays there.
-      this.press = null
+      this.endPress()
       this.stopMotion()
       return
     }
     camera.updateMatrixWorld()
     let moved = false
-    if (this.press !== null && this.pointerMoved && this.pointer !== null) {
-      dragGlobe(camera, this.press.grabbedPoint, this.screenRay(this.pointer.xPixels, this.pointer.yPixels))
+    const press = this.press
+    if (press !== null && this.pointerMoved && this.pointer !== null) {
+      if (press.mode === 'pan') dragGlobe(camera, press.point, this.screenRay(this.pointer.xPixels, this.pointer.yPixels))
+      else this.rotate(camera, press)
       this.pointerMoved = false
       moved = true
     }
@@ -222,6 +267,43 @@ export class OwnGlobeController implements CameraController {
     if (moved) levelCamera(camera)
     this.keepAboveTerrain(camera)
     fitGlobeClippingPlanes(camera)
+  }
+
+  /**
+   * A turn's step: the pointer's travel since the last frame, a full turn per element height, about the pivot. Across
+   * turns the heading; up tilts towards the horizon.
+   */
+  protected rotate(camera: Camera, press: Press): void {
+    const radiansPerPixel = (2 * Math.PI) / Math.max(this.element?.clientHeight ?? 1, 1)
+    const { minimumTiltRadians, maximumTiltRadians } = this.tiltRange()
+    rotateAroundPivot(camera, press.point, press.groundUp, press.pendingXPixels * radiansPerPixel, -press.pendingYPixels * radiansPerPixel, minimumTiltRadians, maximumTiltRadians)
+    press.pendingXPixels = 0
+    press.pendingYPixels = 0
+  }
+
+  /**
+   * The tilt range, in radians from looking straight down: up to `maximumTiltRadians`, narrowed to the camera's tilt
+   * limits (`earth.camera.setLimits`), which win when the two do not overlap.
+   */
+  protected tiltRange(): { minimumTiltRadians: number; maximumTiltRadians: number } {
+    const { minimumTiltDegrees, maximumTiltDegrees } = this.earth.camera.getLimits()
+    const minimumTiltRadians = minimumTiltDegrees === undefined ? 0 : Math.max(0, MathUtils.degToRad(minimumTiltDegrees))
+    const maximumTiltRadians = maximumTiltDegrees === undefined ? this.maximumTiltRadians : Math.min(this.maximumTiltRadians, MathUtils.degToRad(maximumTiltDegrees))
+    return { minimumTiltRadians, maximumTiltRadians: Math.max(maximumTiltRadians, minimumTiltRadians) }
+  }
+
+  applyTwoFingerGesture(gesture: TwoFingerFrame): void {
+    const camera = this.camera as PerspectiveCamera | null
+    if (camera === null || camera.isPerspectiveCamera !== true) return
+    this.stopMotion()
+    if (gesture.mode === 'transform') {
+      const maximumHeightMeters = Math.max(maximumGlobeDistanceMeters(camera) - WGS84_ELLIPSOID.radius.x, this.minimumHeightMeters)
+      applyTwoFingerTransformOnGlobe(camera, gesture, { minimumHeightMeters: this.minimumHeightMeters, maximumHeightMeters })
+      return
+    }
+    if (WGS84_ELLIPSOID.intersectRay(getScreenRay(camera, screenCenter), gesturePivot) === null) return
+    WGS84_ELLIPSOID.getPositionToNormal(gesturePivot, gestureUp)
+    applyTwoFingerTilt(camera, gesture, gesturePivot, gestureUp, this.tiltRange().maximumTiltRadians)
   }
 
   /**
@@ -297,5 +379,10 @@ export class OwnGlobeController implements CameraController {
 
   dispose(): void {
     this.detach()
+    if (this.pivotMarker !== null) {
+      this.pivotMarker.geometry.dispose()
+      ;(this.pivotMarker.material as Material).dispose()
+      this.pivotMarker = null
+    }
   }
 }

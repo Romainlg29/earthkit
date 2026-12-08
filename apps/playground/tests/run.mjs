@@ -3571,7 +3571,8 @@ async function measuring(name, { touch = false, flat = false } = {}) {
 
 /**
  * Our own globe controller (`?controls=own`): a drag keeps the grabbed point under the pointer, the wheel zooms in to
- * the point under it and out keeping heading and pitch, a double click halves the distance.
+ * the point under it and out keeping heading and pitch, a double click halves the distance, the right button turns and
+ * tilts about the point under it.
  */
 async function ownGlobeControls() {
   const result = { check: 'own globe controls' }
@@ -3617,6 +3618,23 @@ async function ownGlobeControls() {
   await page.waitForTimeout(1000)
   result.doubleClickZoomDelta = (await view()).zoom - beforeDouble.zoom
   result.doubleClickOffsetDegrees = offsetDegrees(await under(500, 320), doublePoint)
+
+  // The right button turns about the point under the pointer: across turns the heading, up tilts towards the horizon.
+  const beforeTurn = await view()
+  const pivot = await under(600, 380)
+  await page.mouse.move(600, 380)
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move(700, 340, { steps: 10 })
+  await frames()
+  result.pivotMarkerShown = await page.evaluate(() => window.earth.getObjectByName('pivot marker') !== undefined)
+  writeFileSync(new URL('own-globe-controls-turn.png', OUT), await page.screenshot())
+  await page.mouse.up({ button: 'right' })
+  await frames()
+  const afterTurn = await view()
+  result.pivotMarkerRemoved = await page.evaluate(() => window.earth.getObjectByName('pivot marker') === undefined)
+  result.turnHeadingChange = ((afterTurn.headingDegrees - beforeTurn.headingDegrees + 540) % 360) - 180
+  result.turnPitchChange = afterTurn.pitchDegrees - beforeTurn.pitchDegrees
+  result.turnPivotOffsetDegrees = offsetDegrees(await under(600, 380), pivot)
   writeFileSync(new URL('own-globe-controls.png', OUT), await page.screenshot())
   await page.close()
   results.push({ ...result, errors })
