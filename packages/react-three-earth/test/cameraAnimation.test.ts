@@ -1,4 +1,4 @@
-import { Object3D, PerspectiveCamera, type EventDispatcher } from 'three'
+import { Object3D, PerspectiveCamera } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -212,8 +212,8 @@ describe('cancelling animations', () => {
 
     const controls = new EarthViewControls(earth)
     const fourth = earth.camera.flyTo({ ...TOKYO, zoom: 12 })
-    const globeControls = (controls.globe as unknown as { controls: EventDispatcher }).controls
-    globeControls.dispatchEvent({ type: 'start' } as never)
+    // What the controller calls when a press or a wheel step begins.
+    controls.globe.onStart?.()
     await expect(fourth).resolves.toBe(false)
     controls.dispose()
   })

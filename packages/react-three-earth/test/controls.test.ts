@@ -1,5 +1,5 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { PerspectiveCamera, Plane, Sphere, Vector2, Vector3, type Raycaster } from 'three'
+import { PerspectiveCamera, Plane, Sphere, Vector2, Vector3, type Ray } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 
@@ -104,10 +104,10 @@ describe('wheel zoom on the globe', () => {
   }
 
   /**
-   * Wheel steps (`zoomDelta`, as the controls' wheel listener adds them, one a frame) with the pointer at `cursor`. With
-   * `hillRadiusMeters`, the controls meet a round hill that wide, centred on the view's centre, before the ellipsoid.
+   * Wheel steps of `pixels` (one a frame, positive out) with the pointer at `cursor`. With `hillRadiusMeters`, the
+   * point under the pointer is on a round hill that wide, centred on the view's centre, before the ellipsoid.
    */
-  function wheel(zoomDelta: number, steps: number, cursor: [number, number], view: MapViewChange = ALPS, hillRadiusMeters?: number) {
+  function wheel(pixels: number, steps: number, cursor: [number, number], view: MapViewChange = ALPS, hillRadiusMeters?: number) {
     const earth = new Earth()
     const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
     earth.camera.setCamera(camera)
@@ -115,58 +115,65 @@ describe('wheel zoom on the globe', () => {
     earth.camera.jumpTo(view)
     const controls = new EarthViewControls(earth)
     controls.setCamera(camera)
-    const globe = (controls.globe as unknown as { controls: unknown }).controls as { domElement: object; pointerTracker: { getLatestPoint(target: Vector2): boolean }; zoomDelta: number; needsUpdate: boolean; _raycast(raycaster: Raycaster): { point: Vector3; distance: number } | null }
+    const globe = controls.globe as unknown as {
+      element: object | null
+      wheelPixels: number
+      setPointer(xPixels: number, yPixels: number): void
+      screenRay(clientX: number, clientY: number): Ray
+      pointUnder(clientX: number, clientY: number, target: Vector3): Vector3 | null
+    }
+    globe.element = { clientHeight: heightPixels, getBoundingClientRect: () => ({ left: 0, top: 0, width: widthPixels, height: heightPixels }) }
+    globe.setPointer(cursor[0], cursor[1])
     let pointHeightMeters = 0
     if (hillRadiusMeters !== undefined) {
       const hill = new Sphere(earth.camera.toScenePosition({ longitudeDegrees: view.longitudeDegrees!, latitudeDegrees: view.latitudeDegrees! }), hillRadiusMeters)
-      globe._raycast = raycaster => {
-        const onHill = raycaster.ray.intersectSphere(hill, new Vector3())
+      globe.pointUnder = (clientX, clientY, target) => {
+        const ray = globe.screenRay(clientX, clientY)
+        const onHill = ray.intersectSphere(hill, target)
         if (onHill !== null) pointHeightMeters = Math.max(pointHeightMeters, heightMeters(onHill))
-        const point = onHill ?? WGS84_ELLIPSOID.intersectRay(raycaster.ray, new Vector3())
-        if (point === null) return null
-        return { point, distance: point.distanceTo(raycaster.ray.origin) }
+        return onHill ?? WGS84_ELLIPSOID.intersectRay(ray, target)
       }
     }
-    globe.domElement = { clientWidth: widthPixels, clientHeight: heightPixels }
-    globe.pointerTracker.getLatestPoint = target => (target.set(cursor[0], cursor[1]), true)
     earth.update(camera, renderer, 1 / 60)
     const before = { ...earth.camera.getView(), heightMeters: heightMeters(camera.position) }
     const underPointer = earth.camera.unproject({ xPixels: cursor[0], yPixels: cursor[1] })
     for (let frame = 0; frame < steps + 10; frame++) {
-      if (frame < steps) {
-        globe.zoomDelta += zoomDelta
-        globe.needsUpdate = true
-      }
+      if (frame < steps) globe.wheelPixels += pixels
       controls.update(1 / 60)
       earth.update(camera, renderer, 1 / 60)
     }
     const after = { ...earth.camera.getView(), heightMeters: heightMeters(camera.position) }
     const pointer = underPointer === null ? null : earth.camera.project(underPointer)
+    // Never attached: nothing to detach from.
+    globe.element = null
     controls.dispose()
     return { before, after, pointHeightMeters, pointerSlipPixels: pointer === null ? NaN : Math.hypot(pointer.xPixels - cursor[0], pointer.yPixels - cursor[1]) }
   }
 
   it('zooms out over a tilted view keeping the pitch and the ground under the pointer', () => {
-    // GlobeControls alone tilts the camera about 2.5° towards looking down over these three steps (31° over the next test's).
-    const { before, after, pointerSlipPixels } = wheel(-25, 3, [700, 200])
+    const { before, after, pointerSlipPixels } = wheel(100, 3, [700, 200])
     expect(after.heightMeters / before.heightMeters).toBeGreaterThan(1.15)
     expect(Math.abs(after.pitchDegrees - before.pitchDegrees)).toBeLessThan(0.5)
-    expect(Math.abs(after.headingDegrees - before.headingDegrees)).toBeLessThan(0.5)
+    // The view's centre moves tens of kilometres east as the camera rises about the point at the right: north turns
+    // there by the meridians' convergence, half a degree over these three steps.
+    expect(Math.abs(after.headingDegrees - before.headingDegrees)).toBeLessThan(1)
     expect(pointerSlipPixels).toBeLessThan(1)
   })
 
   it('keeps zooming out with the pointer towards the horizon, rather than sliding the map', () => {
-    const { before, after } = wheel(-25, 20, [400, 120])
+    const { before, after } = wheel(100, 20, [400, 120])
     expect(after.heightMeters / before.heightMeters).toBeGreaterThan(2.5)
-    expect(Math.abs(after.pitchDegrees - before.pitchDegrees)).toBeLessThan(6)
+    // Over 20 steps, the view's centre moves far enough that the ground's curve tilts it a few degrees.
+    expect(Math.abs(after.pitchDegrees - before.pitchDegrees)).toBeLessThan(7)
   })
   it('zooms out with the pointer on a hillside higher than the camera', () => {
     // 440 m up, 5 km from a 3 km high hill, the pointer near the top of the screen, on the hill above the camera (its
     // highest hit is above the camera)
     const view = { longitudeDegrees: 7.1, latitudeDegrees: 45.35, heightMeters: 0, distanceMeters: 5000, pitchDegrees: -5, headingDegrees: 15 }
-    const { before, after, pointHeightMeters } = wheel(-25, 5, [400, 60], view, 3000)
+    const { before, after, pointHeightMeters } = wheel(100, 5, [400, 60], view, 3000)
     expect(pointHeightMeters).toBeGreaterThan(before.heightMeters)
-    expect(after.heightMeters - before.heightMeters).toBeGreaterThan(250)
+    // Not held at its height by the hill above it: five notches raise it by about half its height.
+    expect(after.heightMeters - before.heightMeters).toBeGreaterThan(150)
   })
 })
 

@@ -32,7 +32,7 @@ const screenPoint = new Vector2()
 
 /** A press of the pointer on the map, from `pointerdown` to its lift. */
 export interface PointerPress {
-  /** `pan` drags the map; `rotate` (the right button, or Ctrl with the left) turns and tilts about the pivot. */
+  /** `pan` drags the map; `rotate` (the right button, or Ctrl or Shift with the left) turns and tilts about the pivot. */
   mode: 'pan' | 'rotate'
   pointerId: number
   startX: number
@@ -60,14 +60,14 @@ interface DoubleClickZoom {
 
 /**
  * The pointer input of a map camera controller, for any surface: a mouse or one-finger drag pans (the point grabbed
- * stays under the pointer), the right button (or Ctrl with the left) turns the view about the point under the pointer,
+ * stays under the pointer), the right button (or Ctrl or Shift with the left) turns the view about the point under the pointer,
  * marked by a ring (across turns the heading, up and down tilts, within `maximumTiltRadians` and the camera's tilt
  * limits), the wheel zooms to the pointer, and a double click or a double tap zooms in on that point. With `damping`, a
  * drag or a turn let go while moving goes on, slowing down by `dampingFactor`.
  *
  * A subclass says what the surface is: where the pointer meets it (`pointUnder`, `grabPoint`, `groundUpAt`), how a drag
  * moves the camera and flings on (`drag`, `stepPanFling`), how the wheel zooms (`zoom`), and what holds after each frame
- * (`settle`: the ground, the clipping planes). `OwnGlobeController` and `OwnFlatMapController` are the two. What the
+ * (`settle`: the ground, the clipping planes). `GlobeController` and `FlatMapController` are the two. What the
  * hooks may count on:
  *
  * - `beginFrame` runs before each frame's input and before a press picks its point, so it must not mind running twice
@@ -226,7 +226,8 @@ export abstract class PointerCameraController implements CameraController {
       if (event.pointerId !== this.press.pointerId && event.pointerType !== 'mouse') return
       this.endPress()
     }
-    const rotate = event.button === 2 || (event.button === 0 && event.ctrlKey)
+    // `Shift` + drag reaches here only with box zoom off, which gives it back to turning.
+    const rotate = event.button === 2 || (event.button === 0 && (event.ctrlKey || event.shiftKey))
     if (event.button !== 0 && !rotate) return
     // No text selection when a drag crosses the page.
     event.preventDefault()

@@ -12,7 +12,7 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/view/ViewMorph.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Earth.ts'
-  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/EarthControls.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/FlatMapController.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Earth.tsx'
   - 'Romainlg29/earthkit:docs/spike/SPIKE.md'
 requires:

@@ -103,7 +103,7 @@ What each piece does:
 import { AgXToneMapping, PerspectiveCamera, Scene, Timer } from 'three'
 import { pass } from 'three/tsl'
 import { RenderPipeline, WebGPURenderer } from 'three/webgpu'
-import { Atmosphere, AttributionControl, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, appendAttribution, prefersWebGLBackend, setCameraView } from '@earthkit/globe'
+import { Atmosphere, AttributionControl, Earth, EarthViewControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, appendAttribution, prefersWebGLBackend, setCameraView } from '@earthkit/globe'
 
 const renderer = new WebGPURenderer({ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() })
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -154,9 +154,10 @@ const scenePass = pass(scene, camera)
 const pipeline = new RenderPipeline(renderer)
 pipeline.outputNode = atmosphere.createAerialPerspective(scenePass.getTextureNode('output'), scenePass.getTextureNode('depth'), camera)
 
-const controls = new EarthControls(earth, camera, renderer.domElement)
-controls.enableDamping = true
-controls.setEllipsoid(terrain.tiles.ellipsoid, terrain.tiles.group)
+// Pan, zoom and turn on the globe and the flat map, with the keyboard, touch and box zoom.
+const controls = new EarthViewControls(earth)
+controls.setCamera(camera)
+controls.attach(renderer.domElement)
 
 const timer = new Timer()
 renderer.setAnimationLoop(() => {

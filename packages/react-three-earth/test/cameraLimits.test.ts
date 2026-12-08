@@ -167,16 +167,17 @@ describe('camera limits on EarthCamera', () => {
     const controls = new EarthViewControls(earth)
     controls.setCamera(camera)
     earth.camera.jumpTo({ longitudeDegrees: 0, latitudeDegrees: 0, zoom: 10, pitchDegrees: -90 })
-    const globeControls = (controls.globe as unknown as { controls: { minAltitude: number; maxAltitude: number } }).controls
+    // The range a turn (and a two-finger tilt) keeps to, worked out as each starts.
+    const globe = controls.globe as unknown as { updateTiltRange(): void; minimumTiltRadians: number; rangeMaximumTiltRadians: number }
     const ownMaximum = controls.globe.maximumTiltRadians
     earth.camera.setLimits({ minimumTiltDegrees: 10, maximumTiltDegrees: 45 })
-    controls.update(1 / 60)
-    expect(globeControls.maxAltitude).toBeCloseTo(Math.PI / 4, 9)
-    expect(globeControls.minAltitude).toBeCloseTo(Math.PI / 18, 9)
+    globe.updateTiltRange()
+    expect(globe.rangeMaximumTiltRadians).toBeCloseTo(Math.PI / 4, 9)
+    expect(globe.minimumTiltRadians).toBeCloseTo(Math.PI / 18, 9)
     earth.camera.setLimits({})
-    controls.update(1 / 60)
-    expect(globeControls.maxAltitude).toBe(ownMaximum)
-    expect(globeControls.minAltitude).toBe(0)
+    globe.updateTiltRange()
+    expect(globe.rangeMaximumTiltRadians).toBe(ownMaximum)
+    expect(globe.minimumTiltRadians).toBe(0)
     controls.dispose()
   })
 })

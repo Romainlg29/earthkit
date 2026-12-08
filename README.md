@@ -123,7 +123,7 @@ The canvas needs a sized parent (`html, body, #root { height: 100%; margin: 0 }`
 import { AgXToneMapping, PerspectiveCamera, Scene, Timer } from 'three'
 import { pass } from 'three/tsl'
 import { RenderPipeline, WebGPURenderer } from 'three/webgpu'
-import { Atmosphere, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, prefersWebGLBackend, setCameraView } from '@earthkit/globe'
+import { Atmosphere, Earth, EarthViewControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, prefersWebGLBackend, setCameraView } from '@earthkit/globe'
 
 const renderer = new WebGPURenderer({ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() })
 renderer.setSize(innerWidth, innerHeight)
@@ -151,8 +151,10 @@ const scenePass = pass(scene, camera)
 const pipeline = new RenderPipeline(renderer)
 pipeline.outputNode = atmosphere.createAerialPerspective(scenePass.getTextureNode('output'), scenePass.getTextureNode('depth'), camera)
 
-const controls = new EarthControls(earth, camera, renderer.domElement)
-controls.setEllipsoid(terrain.tiles.ellipsoid, terrain.tiles.group)
+// Pan, zoom and turn on the globe and the flat map, with the keyboard, touch and box zoom.
+const controls = new EarthViewControls(earth)
+controls.setCamera(camera)
+controls.attach(renderer.domElement)
 
 const timer = new Timer()
 renderer.setAnimationLoop(() => {
@@ -174,7 +176,7 @@ renderer.setAnimationLoop(() => {
 | `<Imagery opacity>` | `new Imagery({ sources, opacity })` | a raster layer; layers stack |
 | `<RasterTileSource url levels tileDimensionPixels projection attribution>` | `new RasterTileSource({ … })` | XYZ raster tiles |
 | `<Atmosphere exposure parameters>` | `new Atmosphere({ parameters })`, `install`, `createAerialPerspective` | sky, sun, haze |
-| `<EarthControls enableDamping>` | `new EarthControls(scene, camera, element)` | orbit, pan, zoom |
+| `<EarthControls enableDamping globe flatMap>` | `new EarthViewControls(earth, { globe, flatMap })`, `GlobeController`, `FlatMapController`, `PointerCameraController` | pan, zoom, turn; bring your own `CameraController` |
 | `<AttributionControl className compact customAttribution>`, `useAttributionControl()` | `new AttributionControl({ earth, container, compact })` (`getState`, `subscribe`), `appendAttribution`, `earth.getAttributions()` | credit line, unstyled, compact on small screens |
 | `<Marker longitudeDegrees latitudeDegrees draggable>`, `<Popup>` | `new Marker({ … })`, `new Popup({ … })`, `marker.addTo(earth, container)` | HTML pinned to a place; popups open on click |
 | `useEarth`, `useEarthFrame`, `useEarthState` | | hooks |
