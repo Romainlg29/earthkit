@@ -158,6 +158,48 @@ export function alignUpTowards(camera: Camera, worldUp: Vector3, amount: number)
 
 const identity = new Quaternion()
 
+/**
+ * Tilt of the camera at a point: the angle between where it looks and straight down the ground's normal there, in
+ * radians (0 looks straight down, π/2 at the horizon).
+ */
+export function tiltAtRadians(camera: Camera, groundUp: Vector3): number {
+  camera.updateMatrixWorld()
+  forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
+  return Math.acos(MathUtils.clamp(-forward.dot(groundUp), -1, 1))
+}
+
+/**
+ * Turns the camera about a point of the ground (`pivot`, with the ground's normal `groundUp` there): `headingRadians`
+ * about that normal (positive turns the view clockwise seen from above), then `tiltRadians` about the camera's right
+ * (positive towards the horizon), keeping the tilt between `minimumTiltRadians` and `maximumTiltRadians`. A tilt
+ * already outside them is not pushed back, only kept from going farther.
+ */
+export function rotateAroundPivot(
+  camera: Camera,
+  pivot: Vector3,
+  groundUp: Vector3,
+  headingRadians: number,
+  tiltRadians: number,
+  minimumTiltRadians: number,
+  maximumTiltRadians: number,
+): void {
+  if (headingRadians !== 0) {
+    turn.setFromAxisAngle(groundUp, -headingRadians)
+    camera.position.sub(pivot).applyQuaternion(turn).add(pivot)
+    camera.quaternion.premultiply(turn)
+    camera.updateMatrixWorld()
+  }
+  if (tiltRadians === 0) return
+  const tilt = tiltAtRadians(camera, groundUp)
+  const step = tiltRadians > 0 ? Math.max(Math.min(tiltRadians, maximumTiltRadians - tilt), 0) : Math.min(Math.max(tiltRadians, minimumTiltRadians - tilt), 0)
+  if (step === 0) return
+  cameraUp.set(1, 0, 0).transformDirection(camera.matrixWorld)
+  turn.setFromAxisAngle(cameraUp, step)
+  camera.position.sub(pivot).applyQuaternion(turn).add(pivot)
+  camera.quaternion.premultiply(turn)
+  camera.updateMatrixWorld()
+}
+
 /** Rolls the camera level with the ground under it (no roll), unless it looks nearly straight down or up. */
 export function levelCamera(camera: Camera): void {
   WGS84_ELLIPSOID.getPositionToNormal(camera.position, up)
