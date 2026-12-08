@@ -2,6 +2,7 @@ import { ClampToEdgeWrapping, DataTexture, HalfFloatType, LinearFilter, RGBAForm
 import { cos, exp, float, floor, instancedArray, int, ivec2, Loop, max, min, select, sin, smoothstep, sqrt, storageTexture, texture, uniform, vec2, vec4 } from 'three/tsl'
 import { StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type TextureNode, type WebGPURenderer } from 'three/webgpu'
 
+import { ComputeCompilation } from './computeCompilation.js'
 import { createFourierTwiddles, fourierPass } from './fourierPass.js'
 import {
   interactionStepCoefficients,
@@ -136,6 +137,8 @@ export class WaveInteraction {
   protected readonly sampler: TextureNode
   protected readonly emptyTexture: DataTexture
   protected resources: InteractionResources | null = null
+  /** The kernels compile in the background before the first step: the waves stay asleep meanwhile. */
+  protected readonly compilation: ComputeCompilation
   /** The corner in ECEF metres, so it holds still when the plane is laid again. */
   protected readonly originEarthCentered = new Vector3()
   protected laidAnchorVersion = -1
@@ -160,6 +163,7 @@ export class WaveInteraction {
     checkGridSize(gridSize)
     this.surface = surface
     this.gridSizeValue = gridSize
+    this.compilation = new ComputeCompilation(surface.compilationHooks)
     this.texelMeters.value = this.lengthMeters / gridSize
     this.emptyTexture = new DataTexture(new Uint16Array(4), 1, 1, RGBAFormat, HalfFloatType)
     // The GPU's sampling, which shaders built before the swap keep: filtered like the waves' texture. Nearest here would
@@ -200,6 +204,15 @@ export class WaveInteraction {
   /** The pressures pressing, in order of creation. */
   get activePressures(): readonly WavePressure[] {
     return this.pressures
+  }
+
+  /**
+   * Compiles the waves' shaders now, in the background (they otherwise compile on the first pressure, which makes no
+   * waves until they are ready): settles once they are. For a boat that appears later, or a test that steps at once.
+   */
+  compileAsync(renderer: WebGPURenderer): Promise<void> {
+    this.resources ??= this.createResources()
+    return this.compilation.whenReady(renderer, this.resources.kernels)
   }
 
   /**
@@ -252,6 +265,10 @@ export class WaveInteraction {
       return
     }
     const resources = (this.resources ??= this.createResources())
+    if (!this.compilation.ready(renderer, resources.kernels)) {
+      this.sleep()
+      return
+    }
     this.sampler.value = resources.texture
     this.keep.value = fresh ? 0 : 1
     this.stepSeconds.value = step
@@ -377,9 +394,11 @@ export class WaveInteraction {
   protected releaseResources(): void {
     const resources = this.resources
     if (resources === null) return
-    for (const kernel of resources.kernels) kernel.dispose()
-    for (const buffer of resources.buffers) buffer.value.dispose()
-    resources.texture.dispose()
+    this.compilation.afterCompile(() => {
+      for (const kernel of resources.kernels) kernel.dispose()
+      for (const buffer of resources.buffers) buffer.value.dispose()
+      resources.texture.dispose()
+    })
     this.resources = null
     this.sampler.value = this.emptyTexture
     this.sleep()

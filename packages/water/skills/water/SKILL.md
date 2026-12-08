@@ -333,7 +333,7 @@ than `WATER_SLOW_FRAME_SECONDS` (50 a second) for `WATER_SLOW_SECONDS` (5 s, aft
 never raises the level again and never drops to minimal, which would take the mesh's waves away. `water.quality` says
 the level drawn now; `water.setQuality(level)` changes it yourself, for a quality picker: everything at once (the
 simulation, the mesh and its resolution, the close-up detail, with no new shaders), and the level picked stays, as it
-turns `adaptiveQuality` off.
+turns `adaptiveQuality` off. Its shaders compile in the background (CPU waves, then the terrain's sea, stand in), as loading.
 
 ```tsx
 import { Water } from '@earthkit/water/react'
