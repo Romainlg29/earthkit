@@ -4,6 +4,8 @@ import type { AtmosphereParameters } from './AtmosphereParameters.js'
  * Part of every cache key: bump it whenever the precomputation's output changes for the same parameters
  * (AtmosphereModel.ts, precompute.ts, AtmosphereTextures.ts), so that cached textures from an older version
  * are never used. A unit test fails when those files change, as a reminder.
+ *
+ * Changing it also invalidates `@earthkit/baked-atmosphere`'s file: bake it again (`packages/baked-atmosphere/scripts/bake.mjs`).
  */
 export const ATMOSPHERE_PRECOMPUTE_VERSION = 2
 

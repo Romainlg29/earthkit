@@ -1808,10 +1808,19 @@ async function loadingExample() {
   await waitForStatus('from the baked file')
   await waitForStatus('first view loaded')
   const second = await status()
+  // The default sky of @earthkit/baked-atmosphere, fetched from the package's file by a new atmosphere.
+  const previous = await page.evaluateHandle(() => window.earth.atmosphere)
+  const download = page.waitForResponse(response => /\/atmosphere\.bin\.gz(\?|$)/.test(new URL(response.url()).pathname + new URL(response.url()).search) && response.ok(), { timeout: 120_000 })
+  await page.getByRole('switch', { name: /^Default baked file/ }).click()
+  // Its bytes as the page received them (Vite's dev server sends the .gz with Content-Encoding: gzip, so decompressed).
+  const defaultFileBytes = (await (await download).body()).length
+  await page.waitForFunction(previous => window.earth.atmosphere !== previous && window.earth.atmosphere.loadedFromPrecomputed && !window.earth.atmosphere.generating, previous, { timeout: 300_000, polling: 300 })
+  await waitForStatus('from the default baked file')
+  const third = await status()
   const png = await page.screenshot()
   writeFileSync(new URL('example-loading.png', OUT), png)
   await page.close()
-  results.push({ check: 'gallery example, loading', first, second, errors })
+  results.push({ check: 'gallery example, loading', first, second, third, defaultFileBytes, errors })
 }
 
 /**

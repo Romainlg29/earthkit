@@ -61,6 +61,7 @@ All packages are versioned together: the same version of each works with the oth
 | [`@earthkit/weather`](packages/weather) | [![npm](https://img.shields.io/npm/v/@earthkit/weather/alpha?label=)](https://www.npmjs.com/package/@earthkit/weather) | One weather setting (clear to storm, rain, snow, fog) driving the clouds, the sea, the haze, the fog and the rain or snow together |
 | [`@earthkit/controls`](packages/controls) | [![npm](https://img.shields.io/npm/v/@earthkit/controls/alpha?label=)](https://www.npmjs.com/package/@earthkit/controls) | Camera controllers: first-person walking, drone flight, orbiting a place or a moving object, and the helpers to write more |
 | [`@earthkit/postprocessing`](packages/postprocessing) | [![npm](https://img.shields.io/npm/v/@earthkit/postprocessing/alpha?label=)](https://www.npmjs.com/package/@earthkit/postprocessing) | Screen effects as plugins: bloom, colour grading, vignette, and a base class for your own |
+| [`@earthkit/baked-atmosphere`](packages/baked-atmosphere) | [![npm](https://img.shields.io/npm/v/@earthkit/baked-atmosphere/alpha?label=)](https://www.npmjs.com/package/@earthkit/baked-atmosphere) | The default sky's lookup textures baked into a 3 MB file, so a first visit skips generating them |
 
 Each package's README has its own quick start, and each ships [agent skills](#agent-skills).
 
@@ -281,6 +282,12 @@ The controls package, `@earthkit/controls`, ships its own skill:
 | Skill | Use when |
 | --- | --- |
 | `custom-camera-controller` | a first-person, drone or orbiting camera (following a moving object), switching cameras, or a camera controller of your own |
+
+The baked atmosphere package, `@earthkit/baked-atmosphere`, ships its own skill:
+
+| Skill | Use when |
+| --- | --- |
+| `use-baked-atmosphere` | the default sky should show on a first visit without generating its lookup textures |
 
 Without Intent, point your agent at `node_modules/@earthkit/globe/skills/<name>/SKILL.md`.
 

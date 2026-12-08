@@ -20,6 +20,7 @@
     "@earthkit/globe": "workspace:*",
     "@earthkit/measure": "workspace:*",
     "@earthkit/postprocessing": "workspace:*",
+    "@earthkit/baked-atmosphere": "workspace:*",
     "@earthkit/scatter": "workspace:*",
     "@earthkit/terrain-style": "workspace:*",
     "@earthkit/water": "workspace:*",

@@ -53,6 +53,7 @@ export default defineConfig({
       { find: /^@earthkit\/boats$/, replacement: boatsLibrary('index.ts') },
       { find: /^@earthkit\/postprocessing\/react$/, replacement: postprocessingLibrary('react/index.tsx') },
       { find: /^@earthkit\/postprocessing$/, replacement: postprocessingLibrary('index.ts') },
+      { find: /^@earthkit\/baked-atmosphere$/, replacement: fileURLToPath(new URL('../../packages/baked-atmosphere/src/index.ts', import.meta.url)) },
       { find: /^@earthkit\/weather\/effects\/react$/, replacement: weatherLibrary('effects/react.tsx') },
       { find: /^@earthkit\/weather\/effects$/, replacement: weatherLibrary('effects/index.ts') },
       { find: /^@earthkit\/weather\/react$/, replacement: weatherLibrary('react/index.ts') },

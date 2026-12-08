@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "paths": {
+      "@earthkit/globe": ["../react-three-earth/src/index.ts"]
+    }
+  },
+  "include": ["src", "test"]
+}
