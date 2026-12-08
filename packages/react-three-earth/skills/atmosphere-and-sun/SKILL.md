@@ -14,6 +14,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Atmosphere.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Atmosphere.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/StandInSky.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/EarthRenderPipeline.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/screenNodes.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/sceneNodes.ts'
@@ -299,6 +300,25 @@ In React, `<Atmosphere precomputedTextures="/atmosphere.bin" />`; `useAtmosphere
 serves only the parameters it was made with and this version of the library: for others (or a failed download) the
 textures generate as before, with a warning, so re-export after changing `parameters` or upgrading. `loadedFromPrecomputed`
 tells which happened. The textures are cached in IndexedDB as usual, so later visits skip the download too.
+
+### Show a sky from the first frame (stand-in sky)
+
+Opt-in. Until the lookup textures are ready the scene shows unhazed over the canvas's clear colour. `standInSky` draws an
+approximate sky and haze instead, computed on the CPU in a few milliseconds (single scattering from the same
+parameters, refilled as the camera climbs or the sun moves), then fades it and the terrain's lighting into the real ones
+over `STAND_IN_SKY_FADE_MILLISECONDS` once the textures are ready. It pairs with precomputed textures and the cache:
+when they make the textures ready before the first frame, the stand-in never shows.
+
+```ts
+import { Atmosphere } from '@earthkit/globe'
+
+export const atmosphere = new Atmosphere({ standInSky: true })
+```
+
+In React, `<Atmosphere standInSky />`. Read once, at construction (it adds a branch to the sky's and the lit materials'
+shaders). It is a little darker than the real sky by day and much darker at twilight, since it leaves out the light
+scattered more than once; the ground where tiles have not loaded shows in a flat grey-brown. `Atmosphere.update` returns
+true while it fades, so a host with its own frame loop renders until it ends (`Earth` does this itself).
 
 ### Combine with your own post-processing
 

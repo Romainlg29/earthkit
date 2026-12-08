@@ -58,7 +58,7 @@ export function useAtmosphere(): AtmosphereImpl {
 /**
  * Sky, sunlight and aerial perspective. Takes over the canvas's render pipeline (unless `renderPipeline` is
  * false) and sets AgX tone mapping (restored on unmount). `parameters`, `cache`, `precomputedTextures`,
- * `generationBudgetMillisecondsPerFrame`, `aerialPerspectiveVolume`, `lightShafts` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
+ * `generationBudgetMillisecondsPerFrame`, `aerialPerspectiveVolume`, `lightShafts`, `standInSky` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
  * parameters (or loaded from the cache). `heightFog`, `moonlightIntensity`, `stars.starIntensity` and `stars.airglowIntensity` follow their props. Create the canvas renderer with `reversedDepthBuffer: true` for clean
  * haze at long range.
  */
@@ -73,6 +73,7 @@ export function Atmosphere({
   aerialPerspectiveVolume,
   heightFog,
   lightShafts,
+  standInSky,
   sunOcclusion,
   antialiasing = 'fxaa',
   dithering = true,
@@ -81,7 +82,7 @@ export function Atmosphere({
 }: AtmosphereProps) {
   const earth = useEarth()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
-  const [atmosphere] = useState(() => new AtmosphereImpl({ parameters, cache, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, aerialPerspectiveVolume, lightShafts }))
+  const [atmosphere] = useState(() => new AtmosphereImpl({ parameters, cache, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, aerialPerspectiveVolume, lightShafts, standInSky }))
 
   const starIntensity = stars?.starIntensity ?? 1
   useLayoutEffect(() => {

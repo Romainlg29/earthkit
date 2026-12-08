@@ -8,6 +8,7 @@ import type { AtmosphereParameters } from './AtmosphereParameters.js'
 import { AtmosphereTextures } from './AtmosphereTextures.js'
 import { HeightFog } from './HeightFog.js'
 import { MOONLIGHT_MINIMUM_SHARE, NightSky } from './NightSky.js'
+import type { StandInSky } from './StandInSky.js'
 
 /**
  * Moves an Earth-centred position radially so that its distance from the centre minus
@@ -168,8 +169,14 @@ export class AtmosphereContext {
   readonly nightSky: NightSky
   /** Fog that pools at low altitude (valleys, the sea), drawn by the aerial perspective; off by default. */
   readonly heightFog: HeightFog
+  /** The approximate sky shown while the lookup textures load (`AtmosphereOptions.standInSky`), or null. */
+  readonly standInSky: StandInSky | null
 
-  constructor(parameters: AtmosphereParameters, { nightSky = new NightSky(), heightFog = new HeightFog() }: { nightSky?: NightSky; heightFog?: HeightFog } = {}) {
+  constructor(
+    parameters: AtmosphereParameters,
+    { nightSky = new NightSky(), heightFog = new HeightFog(), standInSky = null }: { nightSky?: NightSky; heightFog?: HeightFog; standInSky?: StandInSky | null } = {},
+  ) {
+    this.standInSky = standInSky
     this.model = new AtmosphereModel(parameters)
     const radii = parameters.ellipsoidRadiiMeters
     this.inverseSquaredRadii = vec3(
@@ -278,8 +285,9 @@ export class AtmosphereContext {
     const moon = moonlit('sun', this.sunLuminanceFactor)
     const moonSky = moonlit('sky', this.skyLuminanceFactor)
     const clearSky = sky.mul(this.skyLuminanceFactor).add(moonSky).toConst()
+    const fallbackSky = unattenuated.mul(FALLBACK_SKY_SHARE)
     if (options.overcast === false) {
-      return { sun: select(ready, sun.mul(this.sunLuminanceFactor), unattenuated), sky: select(ready, clearSky, unattenuated.mul(FALLBACK_SKY_SHARE)), moon }
+      return { sun: this.fromTextures(ready, sun.mul(this.sunLuminanceFactor), unattenuated), sky: this.fromTextures(ready, clearSky, fallbackSky), moon }
     }
     // Under an overcast, the covered share of the sky gives the deck's diffuse light (`getOvercastSkyIlluminance`): the
     // sun's and the Moon's light on the deck pass through it as skylight.
@@ -290,8 +298,8 @@ export class AtmosphereContext {
       .add(moon.mul(max(up.dot(this.nightSky.moonDirection), 0)))
     const overcastSky = clearSky.add(onHorizontal.mul(skyFactor)).mul(OVERCAST_DIFFUSE_TRANSMITTANCE)
     return {
-      sun: select(ready, sun.mul(this.sunLuminanceFactor), unattenuated),
-      sky: select(ready, mix(clearSky, overcastSky, this.sunOcclusion), unattenuated.mul(FALLBACK_SKY_SHARE)),
+      sun: this.fromTextures(ready, sun.mul(this.sunLuminanceFactor), unattenuated),
+      sky: this.fromTextures(ready, mix(clearSky, overcastSky, this.sunOcclusion), fallbackSky),
       moon: moon.mul(this.uncovered),
     }
   }
@@ -408,6 +416,15 @@ export class AtmosphereContext {
     })() as Node<'vec3'>
   }
 
+  /**
+   * The lit value once the lookup textures are ready, the fallback before; with a stand-in sky, faded from the fallback
+   * over the stand-in's fade, so the lighting changes with the sky instead of at once.
+   */
+  protected fromTextures(ready: Node<'bool'>, lit: Node<'vec3'>, fallback: Node<'vec3'>): Node<'vec3'> {
+    if (this.standInSky === null) return select(ready, lit, fallback)
+    return select(ready, mix(lit, fallback, this.standInSky.share), fallback)
+  }
+
   /** Whether the moonlight is bright enough to draw (`MOONLIGHT_MINIMUM_SHARE`): a uniform branch, the same for every pixel. */
   get moonlightOn(): Node<'bool'> {
     return this.nightSky.moonlight.greaterThan(MOONLIGHT_MINIMUM_SHARE)
@@ -458,6 +475,7 @@ export class AtmosphereContext {
   dispose(): void {
     this.texturesReady.value = 0
     this.textures.dispose()
+    this.standInSky?.dispose()
     for (const volume of this.volumes.values()) volume.dispose()
     this.volumes.clear()
     this.volumeReferences.clear()

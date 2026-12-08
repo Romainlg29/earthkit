@@ -46,6 +46,13 @@ const expectations = {
     ['the sky and haze render (over 50 % blue pixels)', r.blueSkyShare > 0.5],
     ['the same image as with generated textures (under 2 % of pixels differ)', r.differingShare < 0.02],
   ],
+  'stand-in sky': r => [
+    ['the stand-in shows while the textures generate', r.readyBefore === false && r.shareBefore === 1],
+    ['it draws a blue sky (over 80 % of the top tenth blue), over the ground where tiles are missing', r.standInTopBlueShare > 0.8],
+    ['no black frame (under 5 % black pixels)', r.standInBlackShare < 0.05],
+    ['it fades into the real sky (over 50 % blue pixels after)', r.realBlueSkyShare > 0.5],
+    ['close to the real sky (its top tenth under 30 levels apart on average)', r.skyDifferenceLevels < 30],
+  ],
   'map with fixtures, height fog': r => [
     ['fog fills the lowlands (over 50 % of the lower third bright and grey)', r.fogShare > 0.5],
     ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],

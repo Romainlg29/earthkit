@@ -5,6 +5,7 @@ import type { Node, WebGPURenderer } from 'three/webgpu'
 import { AerialPerspectiveNode } from '../atmosphere/AerialPerspectiveNode.js'
 import {
   AtmosphereContext,
+  correctPositionForEllipsoid,
   getOvercastSkyIlluminance,
   type AerialPerspectiveNodes,
   type AtmosphereCameraNodes,
@@ -21,6 +22,7 @@ import { isPlausible } from '../atmosphere/AtmosphereTextures.js'
 import { getSunDirectionECEF } from '../atmosphere/ephemeris.js'
 import { HeightFog, type HeightFogOptions } from '../atmosphere/HeightFog.js'
 import { NightSky, type NightSkyOptions } from '../atmosphere/NightSky.js'
+import { StandInSky } from '../atmosphere/StandInSky.js'
 import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection } from './screenNodes.js'
 
 export interface AtmosphereOptions {
@@ -71,12 +73,21 @@ export interface AtmosphereOptions {
    * otherwise (see `AerialPerspectiveOptions.lightShafts`). Read when the passes are built. Default: false.
    */
   lightShafts?: boolean
+  /**
+   * Opt-in: an approximate sky, computed on the CPU in a few milliseconds, drawn from the first frame while the lookup
+   * textures load, then faded into the real sky (`STAND_IN_SKY_FADE_MILLISECONDS`), with the terrain's lighting. Single
+   * scattering only: a little darker than the real sky, and much darker at twilight. Without it the scene shows unhazed
+   * over the canvas's clear colour until the textures are ready. It adds a branch to the aerial perspective's shader and
+   * the lit materials', so it is read once, at construction. Default: false.
+   */
+  standInSky?: boolean
 }
 
 let sharedCache: AtmosphereTextureCache | null = null
 
 const cameraPositionScratch = /*#__PURE__*/ new Vector3()
 const upScratch = /*#__PURE__*/ new Vector3()
+const modelPositionScratch = /*#__PURE__*/ new Vector3()
 
 /** Options of `Atmosphere.createAerialPerspective`. */
 export interface AerialPerspectiveOptions {
@@ -149,10 +160,14 @@ export class Atmosphere {
 
   protected generation: AbortController | null = null
 
-  constructor({ parameters = new AtmosphereParameters(), cache = true, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog, lightShafts = false }: AtmosphereOptions = {}) {
+  constructor({ parameters = new AtmosphereParameters(), cache = true, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog, lightShafts = false, standInSky = false }: AtmosphereOptions = {}) {
     this.aerialPerspectiveVolume = aerialPerspectiveVolume
     this.lightShafts = lightShafts
-    this.context = new AtmosphereContext(parameters, { nightSky: new NightSky({ ...stars, moonlightIntensity }), heightFog: new HeightFog(heightFog) })
+    this.context = new AtmosphereContext(parameters, {
+      nightSky: new NightSky({ ...stars, moonlightIntensity }),
+      heightFog: new HeightFog(heightFog),
+      standInSky: standInSky ? new StandInSky(parameters) : null,
+    })
     if (generationBudgetMillisecondsPerFrame !== undefined && generationBudgetMillisecondsPerFrame > 0) {
       this.context.textures.budgetMillisecondsPerFrame = generationBudgetMillisecondsPerFrame
     }
@@ -373,16 +388,26 @@ export class Atmosphere {
 
   /**
    * Points the sun and its light for this date, places the Moon and the stars, and adapts the moonlight's brightness to
-   * the sun's elevation at the camera (see `NightSky.updateAdaptation`). Cheap.
+   * the sun's elevation at the camera (see `NightSky.updateAdaptation`). Cheap. With `standInSky`, also refills the
+   * stand-in for the camera and fades it out once the lookup textures are ready.
+   *
+   * @returns True while the stand-in sky fades, when the host should render another frame.
    */
-  update(camera: Camera, date: Date): void {
+  update(camera: Camera, date: Date): boolean {
     const sunDirection = getSunDirectionECEF(date, this.context.sunDirection.value)
     const nightSky = this.context.nightSky
     nightSky.update(date, sunDirection)
     camera.updateMatrixWorld()
-    nightSky.updateAdaptation(cameraPositionScratch.setFromMatrixPosition(camera.matrixWorld), sunDirection)
+    const cameraPosition = cameraPositionScratch.setFromMatrixPosition(camera.matrixWorld)
+    nightSky.updateAdaptation(cameraPosition, sunDirection)
     this.light.position.copy(sunDirection)
     this.light.updateMatrixWorld()
+    const standInSky = this.context.standInSky
+    if (standInSky === null || !standInSky.active) return false
+    const { ellipsoidRadiiMeters, bottomRadiusMeters } = this.parameters
+    const sunZenithCosine = StandInSky.sunZenithCosine(cameraPosition, ellipsoidRadiiMeters, sunDirection)
+    const modelPosition = correctPositionForEllipsoid(cameraPosition, ellipsoidRadiiMeters, bottomRadiusMeters, modelPositionScratch)
+    return standInSky.update(modelPosition, sunZenithCosine, this.context.texturesReady.value === 1)
   }
 
   /**

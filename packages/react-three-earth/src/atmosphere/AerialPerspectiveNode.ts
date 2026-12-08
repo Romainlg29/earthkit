@@ -63,7 +63,7 @@ const BACKGROUND_FOG_DISTANCE_KILOMETERS = 1e5
  * draws a full-screen quad with its own camera. Perspective cameras only. Works with standard, reversed
  * and logarithmic depth buffers; use a reversed one, since a standard float depth buffer with a far plane
  * at 1e8 m resolves distances from orbit only in steps of hundreds of kilometres, and the haze bands.
- * Until the lookup textures are generated it passes the scene colour through.
+ * Until the lookup textures are generated it passes the scene colour through, or draws the context's stand-in sky.
  *
  * Geometry within `AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS` reads the haze from the camera's
  * `AerialPerspectiveVolume`, which this node fills before it draws, when built with `volume: true`.
@@ -226,6 +226,25 @@ export class AerialPerspectiveNode extends Node {
           })
         }
       })
+      // The stand-in sky (`AtmosphereOptions.standInSky`) while the lookup textures load, then faded into the real one.
+      const standInSky = this.context.standInSky
+      if (standInSky !== null) {
+        If(standInSky.share.greaterThan(0).and(opacity.greaterThan(0)), () => {
+          const ray = standInSky.sample(cameraPosition, viewDirectionModel, sunDirectionModel)
+          const standIn = vec3(0).toVar()
+          If(isBackgroundDepth(depth), () => {
+            const sun = standInSky.sunTransmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk)
+            // Premultiplied geometry that writes no depth goes over the sky, as above.
+            standIn.assign(colorNode.rgb.add(ray.radiance.mul(skyLuminanceFactor).add(sun).mul(float(1).sub(colorNode.a))))
+          }).Else(() => {
+            const viewZ = viewZFromDepth(depth, near, far)
+            const distanceKilometers = viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS)
+            const between = standInSky.getAerialPerspective(cameraPosition, viewDirectionModel, distanceKilometers, ray)
+            standIn.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance.mul(skyLuminanceFactor)))
+          })
+          luminance.assign(mix(luminance, standIn, standInSky.share))
+        })
+      }
       // The sky covers every pixel the scene left empty, so the result is opaque. Keeping the scene's cleared
       // alpha (0) would show the page behind the canvas where the sky should be.
       return vec4(mix(colorNode.rgb, luminance, opacity), 1)

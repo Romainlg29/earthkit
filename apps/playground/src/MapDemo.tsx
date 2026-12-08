@@ -126,6 +126,8 @@ if (params.get('map') === 'vector' && mapStyleUrl === undefined) console.warn('S
 const atmosphereCache = !params.has('nocache')
 // `?precomputedAtmosphere=<url>` loads lookup textures exported with `earth.atmosphere.exportTextures()` instead of generating them.
 const precomputedAtmosphere = params.get('precomputedAtmosphere') ?? undefined
+// `?standInSky` draws an approximate sky from the first frame while the lookup textures load.
+const standInSky = params.has('standInSky')
 // `?atmosphereBudget=<milliseconds>` (or Infinity) sets the GPU time per frame spent generating them.
 const atmosphereBudget = params.has('atmosphereBudget') ? Number(params.get('atmosphereBudget')) : undefined
 const showStatistics = params.get('stats') !== '0'
@@ -432,7 +434,7 @@ export function MapDemo() {
             </Imagery>
           ) : null}
           {withAtmosphere ? (
-            <Atmosphere cache={atmosphereCache} precomputedTextures={precomputedAtmosphere} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} sunOcclusion={sunOcclusion} stars={stars} />
+            <Atmosphere cache={atmosphereCache} precomputedTextures={precomputedAtmosphere} standInSky={standInSky} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} sunOcclusion={sunOcclusion} stars={stars} />
           ) : (
             <PlainLights />
           )}

@@ -666,12 +666,14 @@ export class Earth extends Group<EarthEventMap> {
     this.view.updateWorldCopies(camera)
     this.updateAnchors()
     this.terrain?.update(camera, renderer)
+    let atmosphereNeedsFrame = false
     if (this.atmosphere !== null) {
       // The sky and haze belong to the globe: they fade out on the flat map.
       this.atmosphere.opacity = 1 - this.view.morph
       // The sun keeps lighting the ground the unroll has not reached yet; the flat map is unlit.
       this.atmosphere.light.intensity = this.view.morph < 1 ? 1 : 0
-      this.atmosphere.update(camera, this.date)
+      // True while the stand-in sky fades into the real one.
+      atmosphereNeedsFrame = this.atmosphere.update(camera, this.date)
     }
     const symbolsNeedFrame = this.updateSymbols(camera, delta, now)
     const cameraMoved = this.dispatchFrameEvents(camera, morphing)
@@ -680,7 +682,7 @@ export class Earth extends Group<EarthEventMap> {
     this.frameEllipsoidView = null
     this.lastUpdateMilliseconds = performance.now() - now
     // After a move, one more frame tells whether the camera stopped (`moveend`).
-    return morphing || this.view.transitioning || cameraMoved || animating || pluginsNeedFrame || symbolsNeedFrame
+    return morphing || this.view.transitioning || cameraMoved || animating || pluginsNeedFrame || symbolsNeedFrame || atmosphereNeedsFrame
   }
 
   /**
