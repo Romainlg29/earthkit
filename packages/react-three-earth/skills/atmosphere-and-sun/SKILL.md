@@ -307,7 +307,8 @@ Opt-in. Until the lookup textures are ready the scene shows unhazed over the can
 approximate sky and haze instead, computed on the CPU in a few milliseconds (single scattering from the same
 parameters, refilled as the camera climbs or the sun moves), then fades it and the terrain's lighting into the real ones
 over `STAND_IN_SKY_FADE_MILLISECONDS` once the textures are ready. It pairs with precomputed textures and the cache:
-when they make the textures ready before the first frame, the stand-in never shows.
+when they make the textures ready within a quarter of a second of the first frame, the real sky replaces the stand-in
+at once, without a fade.
 
 ```ts
 import { Atmosphere } from '@earthkit/globe'

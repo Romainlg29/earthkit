@@ -235,7 +235,7 @@ export class AerialPerspectiveNode extends Node {
           If(isBackgroundDepth(depth), () => {
             const sun = standInSky.sunTransmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk)
             // Premultiplied geometry that writes no depth goes over the sky, as above.
-            standIn.assign(colorNode.rgb.add(ray.radiance.mul(skyLuminanceFactor).add(sun).mul(float(1).sub(colorNode.a))))
+            standIn.assign(colorNode.rgb.add(ray.radiance.add(ray.ground).mul(skyLuminanceFactor).add(sun).mul(float(1).sub(colorNode.a))))
           }).Else(() => {
             const viewZ = viewZFromDepth(depth, near, far)
             const distanceKilometers = viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS)

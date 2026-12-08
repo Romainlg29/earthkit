@@ -9,6 +9,11 @@ import type { AtmosphereParameters } from './AtmosphereParameters.js'
 
 /** How long the stand-in takes to fade into the real sky once the lookup textures are ready. */
 export const STAND_IN_SKY_FADE_MILLISECONDS = 600
+/**
+ * Textures ready within this time of the stand-in's first frame (the cache, precomputed textures) replace it at once:
+ * a fade would only show its darker sky for longer.
+ */
+const NO_FADE_WITHIN_MILLISECONDS = 250
 
 /** Texels of the sky texture: azimuth from the sun (0 to π) by zenith angle (denser near the horizon). */
 const AZIMUTH_TEXELS = 24
@@ -31,24 +36,51 @@ const REFILL_SUN_COSINE = 0.005
 
 const upScratch = /*#__PURE__*/ new Vector3()
 
+function createTexture(texels: Uint16Array, name: string): DataTexture {
+  const texture = new DataTexture(texels, AZIMUTH_TEXELS, ZENITH_TEXELS, RGBAFormat, HalfFloatType)
+  texture.name = name
+  texture.minFilter = LinearFilter
+  texture.magFilter = LinearFilter
+  texture.wrapS = ClampToEdgeWrapping
+  texture.wrapT = ClampToEdgeWrapping
+  texture.colorSpace = NoColorSpace
+  texture.generateMipmaps = false
+  return texture
+}
+
 function smoothstepNumber(edge0: number, edge1: number, value: number): number {
   const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
   return t * t * (3 - 2 * t)
+}
+
+/** The stand-in sky along one view ray (`StandInSky.sample`), as shader nodes. */
+export interface StandInSkyRay {
+  /** The air's light along the ray, the model's units (times `skyLuminanceFactor`). */
+  radiance: Node<'vec3'>
+  /** The sunlit ground behind the air where the ray meets it (0 above the horizon), the model's units. */
+  ground: Node<'vec3'>
+  /** The green transmittance of the whole ray. */
+  transmittance: Node<'float'>
 }
 
 /**
  * An approximate sky drawn while the lookup textures load (`AtmosphereOptions.standInSky`), then faded into the real one.
  *
  * On the CPU, a single-scattering integral (molecules, haze and ozone, from the same parameters) fills a small sky
- * texture as seen from the camera's altitude with the sun at its elevation: 32 by 64 texels, in a couple of milliseconds,
+ * texture as seen from the camera's altitude with the sun at its elevation: 24 by 48 texels, in a few milliseconds,
  * refilled while the camera climbs or the sun moves. The aerial perspective reads it for the background, with the sun's
  * disc, and hazes geometry with an exponential air of the same profiles. It leaves out the light scattered more than
  * once: the sky is a little darker, twilight much darker, than the real one it fades into.
  */
 export class StandInSky {
   readonly parameters: AtmosphereParameters
-  /** Sky radiance (the model's units: times `skyLuminanceFactor`) in rgb, the green transmittance of the whole ray in a. */
+  /**
+   * The air's light along each ray (the model's units: times `skyLuminanceFactor`) in rgb, the green transmittance of
+   * the whole ray in a.
+   */
   readonly texture: DataTexture
+  /** The sunlit ground where a ray meets it, seen through the air (the model's units), in rgb; 0 above the horizon. */
+  readonly groundTexture: DataTexture
   /** How much of the stand-in shows: 1 until the lookup textures are ready, then down to 0 over the fade. */
   readonly share: UniformNode<'float', number> = uniform(1)
   /** The camera's radius the texture was filled for, kilometres in the model's frame. */
@@ -57,6 +89,7 @@ export class StandInSky {
   readonly sunTransmittance: UniformNode<'vec3', Vector3> = uniform(new Vector3())
 
   protected readonly texels = new Uint16Array(AZIMUTH_TEXELS * ZENITH_TEXELS * 4)
+  protected readonly groundTexels = new Uint16Array(AZIMUTH_TEXELS * ZENITH_TEXELS * 4)
   /** Rayleigh, Mie and ozone densities per altitude step, interleaved. */
   protected densities: Float32Array | null = null
   /** Transmittance to the top of the atmosphere, rgb per texel, radius-major. */
@@ -65,20 +98,15 @@ export class StandInSky {
   protected filledSunCosine = 2
   protected lastFillMilliseconds = -Infinity
   protected readyAtMilliseconds: number | null = null
-  /** Whether the stand-in was drawn before the lookup textures were ready (otherwise nothing fades). */
-  protected shown = false
+  /** When the stand-in was first drawn, or null before. */
+  protected shownAtMilliseconds: number | null = null
+  /** Whether a change of the camera or the sun waits for the refill interval: another frame is needed for it. */
+  protected refillPending = false
 
   constructor(parameters: AtmosphereParameters) {
     this.parameters = parameters
-    const texture = new DataTexture(this.texels, AZIMUTH_TEXELS, ZENITH_TEXELS, RGBAFormat, HalfFloatType)
-    texture.name = 'StandInSky'
-    texture.minFilter = LinearFilter
-    texture.magFilter = LinearFilter
-    texture.wrapS = ClampToEdgeWrapping
-    texture.wrapT = ClampToEdgeWrapping
-    texture.colorSpace = NoColorSpace
-    texture.generateMipmaps = false
-    this.texture = texture
+    this.texture = createTexture(this.texels, 'StandInSky')
+    this.groundTexture = createTexture(this.groundTexels, 'StandInSkyGround')
   }
 
   /** Whether the stand-in still shows (until its fade has finished). */
@@ -97,8 +125,8 @@ export class StandInSky {
   update(cameraPositionModelMeters: Vector3, sunZenithCosine: number, ready: boolean, now = performance.now()): boolean {
     if (this.share.value <= 0) return false
     if (ready) {
-      // Ready before the stand-in was ever drawn (the cache): straight to the real sky.
-      if (!this.shown) {
+      // Ready before the stand-in was drawn, or soon after (the cache): straight to the real sky.
+      if (this.readyAtMilliseconds === null && (this.shownAtMilliseconds === null || now - this.shownAtMilliseconds < NO_FADE_WITHIN_MILLISECONDS)) {
         this.share.value = 0
         return false
       }
@@ -106,7 +134,7 @@ export class StandInSky {
       this.share.value = Math.max(1 - (now - this.readyAtMilliseconds) / STAND_IN_SKY_FADE_MILLISECONDS, 0)
       return this.share.value > 0
     }
-    this.shown = true
+    this.shownAtMilliseconds ??= now
     const radius = cameraPositionModelMeters.length()
     const altitude = Math.max(radius - this.parameters.bottomRadiusMeters, 0)
     const filledAltitude = this.filledRadiusMeters - this.parameters.bottomRadiusMeters
@@ -116,8 +144,10 @@ export class StandInSky {
     if (first || ((altitudeChanged || sunChanged) && now - this.lastFillMilliseconds >= REFILL_INTERVAL_MILLISECONDS)) {
       this.fill(radius, sunZenithCosine)
       this.lastFillMilliseconds = now
-    }
-    return false
+      this.refillPending = false
+    } else this.refillPending = altitudeChanged || sunChanged
+    // A refill held back by the interval needs a frame of its own once the interval has passed (on-demand rendering).
+    return this.refillPending
   }
 
   /** The sun's zenith cosine at an ECEF position, against the ellipsoid's normal (`update`'s argument). */
@@ -169,6 +199,7 @@ export class StandInSky {
     const sunSine = Math.sqrt(Math.max(1 - sunZenithCosine * sunZenithCosine, 0))
     const horizonZenith = Math.PI - Math.asin(Math.min(bottom / radius, 1))
     const texels = this.texels
+    const groundTexels = this.groundTexels
     const samples = this.rowSamples
 
     for (let row = 0; row < ZENITH_TEXELS; row++) {
@@ -240,16 +271,23 @@ export class StandInSky {
         let radianceR = scattered[0]! * solar.x
         let radianceG = scattered[1]! * solar.y
         let radianceB = scattered[2]! * solar.z
+        const offset = (row * AZIMUTH_TEXELS + column) * 4
+        // The ground where tiles have not loaded yet, apart from the air (geometry stands in front of it): lit by the
+        // sun after the air above it, seen through the air.
+        let groundLightR = 0
+        let groundLightG = 0
+        let groundLightB = 0
         if (hitsGround) {
-          // The ground where tiles have not loaded yet: lit by the sun after the air above it, seen through the air.
           const groundSunCosine = (radius * sunZenithCosine + end * viewSunCosine) / bottom
           this.lookUpTransmittanceToSun(transmittances, bottom, groundSunCosine, sunTransmittance)
           const lit = Math.max(groundSunCosine, 0) / Math.PI
-          radianceR += albedo.x * lit * solar.x * sunTransmittance[0]! * groundR
-          radianceG += albedo.y * lit * solar.y * sunTransmittance[1]! * groundG
-          radianceB += albedo.z * lit * solar.z * sunTransmittance[2]! * groundB
+          groundLightR = albedo.x * lit * solar.x * sunTransmittance[0]! * groundR
+          groundLightG = albedo.y * lit * solar.y * sunTransmittance[1]! * groundG
+          groundLightB = albedo.z * lit * solar.z * sunTransmittance[2]! * groundB
         }
-        const offset = (row * AZIMUTH_TEXELS + column) * 4
+        groundTexels[offset] = DataUtils.toHalfFloat(groundLightR)
+        groundTexels[offset + 1] = DataUtils.toHalfFloat(groundLightG)
+        groundTexels[offset + 2] = DataUtils.toHalfFloat(groundLightB)
         texels[offset] = DataUtils.toHalfFloat(radianceR)
         texels[offset + 1] = DataUtils.toHalfFloat(radianceG)
         texels[offset + 2] = DataUtils.toHalfFloat(radianceB)
@@ -257,6 +295,7 @@ export class StandInSky {
       }
     }
     this.texture.needsUpdate = true
+    this.groundTexture.needsUpdate = true
   }
 
   protected readonly sunTransmittanceScratch = new Float32Array(3)
@@ -406,12 +445,13 @@ export class StandInSky {
   }
 
   /**
-   * The stand-in sky along a view ray from the camera, in the model's frame: its radiance (the model's units, without
-   * the sun's disc) and the green transmittance of the whole ray.
+   * The stand-in sky along a view ray from the camera, in the model's frame: the air's light (the model's units, without
+   * the sun's disc), the sunlit ground behind it where the ray meets the ground (for empty background pixels only), and
+   * the green transmittance of the whole ray.
    *
    * @param cameraPosition The camera in the model's frame, kilometres.
    */
-  sample(cameraPosition: Node<'vec3'>, viewDirection: Node<'vec3'>, sunDirection: Node<'vec3'>): { radiance: Node<'vec3'>; transmittance: Node<'float'> } {
+  sample(cameraPosition: Node<'vec3'>, viewDirection: Node<'vec3'>, sunDirection: Node<'vec3'>): StandInSkyRay {
     const up = cameraPosition.normalize().toConst()
     const viewCosine = clamp(viewDirection.dot(up), -1, 1).toConst()
     const zenith = acos(viewCosine)
@@ -428,7 +468,7 @@ export class StandInSky {
     // Texel centres at the ends, as the fill.
     const coordinates = vec2(u.mul((AZIMUTH_TEXELS - 1) / AZIMUTH_TEXELS).add(0.5 / AZIMUTH_TEXELS), v.mul((ZENITH_TEXELS - 1) / ZENITH_TEXELS).add(0.5 / ZENITH_TEXELS))
     const texel = texture(this.texture, coordinates).toConst()
-    return { radiance: texel.rgb, transmittance: texel.a }
+    return { radiance: texel.rgb, ground: texture(this.groundTexture, coordinates).rgb, transmittance: texel.a }
   }
 
   /**
@@ -442,7 +482,7 @@ export class StandInSky {
     cameraPosition: Node<'vec3'>,
     viewDirection: Node<'vec3'>,
     distanceKilometers: Node<'float'>,
-    ray: { radiance: Node<'vec3'>; transmittance: Node<'float'> },
+    ray: StandInSkyRay,
   ): AerialPerspectiveNodes {
     const parameters = this.parameters
     const bottom = parameters.bottomRadiusMeters / LENGTH_UNIT_METERS
@@ -475,8 +515,10 @@ export class StandInSky {
   /** Releases the texture and starts over: shown again until the lookup textures are ready (they were released). */
   dispose(): void {
     this.texture.dispose()
+    this.groundTexture.dispose()
     this.share.value = 1
-    this.shown = false
+    this.shownAtMilliseconds = null
+    this.refillPending = false
     this.readyAtMilliseconds = null
     this.filledRadiusMeters = -1
     this.filledSunCosine = 2

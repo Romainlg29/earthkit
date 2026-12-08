@@ -62,10 +62,26 @@ describe('StandInSky', () => {
     expect(sky.active).toBe(false)
   })
 
-  it('never shows when the textures are ready before its first frame (the cache)', () => {
+  it('never fades when the textures are ready before its first frame or soon after (the cache)', () => {
     const sky = new StandInSky(parameters)
     expect(sky.update(groundCamera, 0.5, true, 0)).toBe(false)
     expect(sky.share.value).toBe(0)
+    const soon = new StandInSky(parameters)
+    soon.update(groundCamera, 0.5, false, 0)
+    expect(soon.update(groundCamera, 0.5, true, 100)).toBe(false)
+    expect(soon.share.value).toBe(0)
+  })
+
+  it('keeps the ground light apart from the air, for the geometry in front of it', () => {
+    const sky = new StandInSky(parameters)
+    sky.update(groundCamera, 0.5, false, 0)
+    const ground = (zenith: number) => {
+      const data = sky.groundTexture.image.data as Uint16Array
+      const { width, height } = sky.groundTexture.image
+      return DataUtils.fromHalfFloat(data[(Math.round(zenith * (height - 1)) * width + Math.round(0.5 * (width - 1))) * 4 + 1]!)
+    }
+    expect(ground(0)).toBe(0)
+    expect(ground(0.75)).toBeGreaterThan(0)
   })
 
   it('refills for a climbing camera at most every 100 ms, and starts over after dispose', () => {
@@ -73,7 +89,8 @@ describe('StandInSky', () => {
     sky.update(groundCamera, 0.5, false, 0)
     const groundRadius = sky.radiusKilometers.value
     const high = new Vector3(0, 0, parameters.bottomRadiusMeters + 400_000)
-    sky.update(high, 0.5, false, 50)
+    // Held back by the interval: another frame is asked for, to refill once it has passed.
+    expect(sky.update(high, 0.5, false, 50)).toBe(true)
     expect(sky.radiusKilometers.value).toBe(groundRadius)
     sky.update(high, 0.5, false, 150)
     expect(sky.radiusKilometers.value).toBeCloseTo(high.length() / 1000, 6)

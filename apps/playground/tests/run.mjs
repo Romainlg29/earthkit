@@ -126,11 +126,11 @@ async function map(atmosphere, view = '3d') {
  * textures generate slowly, then faded into the real ones once they are ready.
  */
 async function standInSky() {
-  // The default paced generation takes a few seconds on SwiftShader: look before it ends, terrain loaded or not (the
-  // stand-in draws the missing ground too).
-  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=1&nocache&standInSky')
-  await page.waitForFunction(() => window.earth?.atmosphere?.generating === true, null, { timeout: 120_000, polling: 100 })
-  await page.waitForTimeout(1500)
+  // A 1 ms budget keeps generation running for a while, even on a GPU: look once the stand-in has filled, terrain loaded
+  // or not (the stand-in draws the missing ground too).
+  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=1&nocache&standInSky&atmosphereBudget=1')
+  await page.waitForFunction(() => window.earth?.atmosphere?.generating === true && window.earth.atmosphere.context.standInSky.radiusKilometers.value > 0, null, { timeout: 120_000, polling: 100 })
+  await page.waitForTimeout(500) // the filled texture uploads and draws
   const before = await page.evaluate(() => ({ ready: window.earth.inspect().atmosphere.ready, share: window.earth.atmosphere.context.standInSky.share.value }))
   const standInPng = await page.screenshot()
   writeFileSync(new URL('map-stand-in-sky.png', OUT), standInPng)
