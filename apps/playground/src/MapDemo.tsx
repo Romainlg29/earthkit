@@ -35,6 +35,8 @@ import {
   VideoSource,
 } from '@earthkit/globe/react'
 import { useEffect, useLayoutEffect, useState } from 'react'
+// Internal until it replaces GlobeController: from the library's source.
+import { OwnGlobeController } from '../../../packages/react-three-earth/src/core/globe/OwnGlobeController.ts'
 import { useThree } from '@react-three/fiber'
 
 import { capsule, smoothUnion, sphere, torus, translate, union } from './sdf/distance'
@@ -157,6 +159,8 @@ const atmosphereParameters = params.has('aerosol')
 const showMarkers = params.has('markers')
 // `?cooperative` turns on cooperative gestures: Ctrl + wheel and two fingers move the map, for a map in a scrolling page.
 const cooperativeGestures = params.has('cooperative')
+// `?controls=own` moves the camera on the globe with our own controller (pan and zoom so far) instead of GlobeControls'.
+const ownControls = params.get('controls') === 'own'
 // `?sdf` installs the example plugin (src/sdf/) and puts a raymarched shape on the peak, half buried in it.
 const showSdfShapes = params.has('sdf')
 const sdfShapesPlugin = sdfShapes()
@@ -239,6 +243,12 @@ declare global {
     layerClicks?: RenderedFeature[][]
     hoveredFeatures?: RenderedFeature[]
   }
+}
+
+function OwnEarthControls() {
+  const earth = useEarth()
+  const [globe] = useState(() => new OwnGlobeController(earth))
+  return <EarthControls cooperativeGestures={cooperativeGestures} globe={globe} />
 }
 
 function InitialView() {
@@ -434,7 +444,7 @@ export function MapDemo() {
           ) : (
             <PlainLights />
           )}
-          <EarthControls cooperativeGestures={cooperativeGestures} />
+          {ownControls ? <OwnEarthControls /> : <EarthControls cooperativeGestures={cooperativeGestures} />}
           <MapControls onViewChange={setView} geolocate />
           {showMarkers ? <Markers /> : null}
           {showSdfShapes ? <SdfShapes /> : null}
