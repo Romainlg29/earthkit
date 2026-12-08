@@ -1788,6 +1788,33 @@ async function galleryExample(name, query = '', interact = null) {
 }
 
 /**
+ * The fast-loading example (`?example=loading`): the sky loads with the stand-in, its textures export from the panel,
+ * and a restart with the exported file loads them from it instead of generating them.
+ */
+async function loadingExample() {
+  const { page, errors } = await open('/?fixtures&example=loading')
+  const status = () => page.locator('.example-status').innerText()
+  const waitForStatus = text => page.waitForFunction(text => document.querySelector('.example-status')?.textContent.includes(text), text, { timeout: 300_000, polling: 300 })
+  await waitForStatus('Atmosphere: ready')
+  const first = await status()
+  await page.getByRole('button', { name: 'Export textures' }).click()
+  // Enabled once the export has finished.
+  const bakedFile = page.getByRole('switch', { name: /^Baked file/ })
+  for (const deadline = Date.now() + 120_000; !(await bakedFile.isEnabled()); ) {
+    if (Date.now() > deadline) throw new Error('the export did not finish within 2 minutes')
+    await page.waitForTimeout(300)
+  }
+  await bakedFile.click()
+  await waitForStatus('from the baked file')
+  await waitForStatus('first view loaded')
+  const second = await status()
+  const png = await page.screenshot()
+  writeFileSync(new URL('example-loading.png', OUT), png)
+  await page.close()
+  results.push({ check: 'gallery example, loading', first, second, errors })
+}
+
+/**
  * The drawing plugin (`?example=draw`, @earthkit/draw): a polygon, a line and a point drawn by tapping, with a
  * mouse or a finger, on the globe or the flat map. Finished features drape on the terrain (green fill, red line and
  * point); the feature in progress shows in the overlay; one-finger drags between taps still pan.
@@ -4002,6 +4029,7 @@ const CHECKS = [
     return { framed, follow, orbit, limited: { zoom: limited.zoom, longitudeDegrees: limited.longitudeDegrees, latitudeDegrees: limited.latitudeDegrees } }
   })],
   ['examples/heatmap', () => galleryExample('heatmap')],
+  ['examples/loading', () => loadingExample()],
   ['examples/terrain', () => galleryExample('terrain', '&camera=-77.15,0.02,0,30000,20,-30', async (page, idle) => {
     await page.getByRole('slider', { name: 'Exaggeration' }).fill('3')
     await page.getByRole('button', { name: 'Map and hillshade' }).click()

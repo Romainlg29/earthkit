@@ -27,6 +27,7 @@ export const catalog: CatalogGroup[] = [
       { title: 'Boats and wakes', example: 'boats' },
       { title: 'Clouds', example: 'clouds' },
       { title: 'Weather', example: 'weather' },
+      { title: 'Fast loading', example: 'loading', hint: 'sky' },
       { title: 'Trees and rocks', example: 'scatter' },
     ],
   },

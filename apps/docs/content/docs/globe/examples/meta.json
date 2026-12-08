@@ -3,6 +3,7 @@
   "pages": [
     "first-globe",
     "city-buildings",
-    "markers-and-popups"
+    "markers-and-popups",
+    "fast-loading"
   ]
 }
