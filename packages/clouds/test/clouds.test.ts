@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   cloudDiffuseTransmittance,
+  cloudDriftMeters,
   cloudNearFade,
   Clouds,
   CLOUD_FADE_END_METERS,
@@ -78,12 +79,28 @@ describe('wind', () => {
     expect(read.x).toBeCloseTo(1, 12)
     expect(read.y).toBeCloseTo(0, 12)
   })
+
+  it('blows by the change of the date, so scrubbing the time of day moves the clouds and scrubbing back returns them', () => {
+    const forward = cloudDriftMeters(10, 0.016, 6 * 3600, 0)
+    expect(forward).toBe(216_000)
+    expect(forward + cloudDriftMeters(10, 0.016, -6 * 3600, 0)).toBe(0)
+  })
+
+  it('blows by the frame time while the date stays, and takes it into account at the next change', () => {
+    // A clock ticking once a second at 60 frames per second: 59 frames by frame time, then the tick.
+    let free = 0
+    for (let frame = 0; frame < 59; frame++) free += cloudDriftMeters(10, 1 / 60, null, free)
+    expect(free).toBeCloseTo(59 / 6, 9)
+    expect(free + cloudDriftMeters(10, 1 / 60, 1, free)).toBeCloseTo(10, 9)
+    // A pause (a hidden tab) is no frame time.
+    expect(cloudDriftMeters(10, 5, null, 0)).toBe(0)
+  })
 })
 
 describe('settings', () => {
   it('fills in the defaults with no input', () => {
     const state = resolveCloudState({})
-    expect(state).toMatchObject({ altitudeMeters: 3000, coverage: 0.5, densityScale: 1, windMetersPerSecond: 0, seed: 1, cloudType: 'varied', shadows: true, thicknessMeters: 1500 })
+    expect(state).toMatchObject({ altitudeMeters: 3000, coverage: 0.5, densityScale: 1, windMetersPerSecond: 0, windFollowsDate: true, seed: 1, cloudType: 'varied', shadows: true, thicknessMeters: 1500 })
     expect(new Clouds({ quality: 'low' }).inspect()).toMatchObject({ coverage: 0.5, quality: 'low' })
   })
 
@@ -96,6 +113,7 @@ describe('settings', () => {
     expect(() => resolveCloudState({ cloudType: 'nimbus' as unknown as 'stratus' })).toThrow(/cloudType must be 'varied' or one of 'cirrus', 'stratus', 'stratocumulus', 'cumulus'/)
     expect(resolveCloudState({ cloudType: 'stratus' }).cloudType).toBe('stratus')
     expect(() => resolveCloudState({ shadows: 'yes' as unknown as boolean })).toThrow(/shadows must be true or false/)
+    expect(() => resolveCloudState({ windFollowsDate: 1 as unknown as boolean })).toThrow(/windFollowsDate must be true or false/)
     expect(() => resolveCloudState({ thicknessMeters: -1 })).toThrow(/thicknessMeters must be between 0 \(a flat sheet\) and 10000/)
     expect(() => resolveCloudState({ cloudSizeMeters: 100 })).toThrow(/cloudSizeMeters must be at least 500/)
     expect(() => resolveCloudState({ weatherSizeMeters: 10_000, cloudSizeMeters: 20_000 })).toThrow(/weatherSizeMeters must be at least cloudSizeMeters/)
