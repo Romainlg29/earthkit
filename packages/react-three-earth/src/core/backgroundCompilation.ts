@@ -3,6 +3,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 
 /** The part of three's `Pipelines` (r187) that `enableBackgroundCompilation` wraps. */
 interface RenderPipelines {
+  get(renderObject: object): { pipeline?: object }
   getForRender(renderObject: { material: Material | null }, promises?: Promise<void>[] | null): object
   isReady(renderObject: { material: Material | null }): boolean
 }
@@ -110,7 +111,9 @@ export function enableBackgroundCompilation(renderer: WebGPURenderer): boolean {
       const settle = (): void => {
         compilingPipelines.delete(pipeline)
         pendingCompilations--
-        notifyReady(marked)
+        // Only for the pipeline the object draws with now, compiled: one replaced meanwhile (a change of shader) or a failed
+        // compile leaves `onReady` to the draw that finds the current one ready.
+        if (this.get(renderObject).pipeline === pipeline && this.isReady(renderObject)) notifyReady(marked)
         for (const listener of settledListeners) listener()
       }
       // Three settles its own promises on a failed compile; a throw in its completion settles here too, so the count drops.

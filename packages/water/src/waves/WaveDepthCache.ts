@@ -3,6 +3,7 @@ import { Color, FloatType, HalfFloatType, LinearFilter, Matrix4, OrthographicCam
 import { abs, clamp, float, Fn, fract, If, instancedArray, instanceIndex, int, ivec2, max, min, select, smoothstep, storageTexture, texture, uint, uniform, vec2, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, NoBlending, StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
 
+import { ComputeCompilation } from './computeCompilation.js'
 import type { WaveBathymetry } from './WaveBathymetry.js'
 import type { WaveSurface } from './WaveSurface.js'
 
@@ -128,6 +129,9 @@ export class WaveDepthCache {
   /** Copy a strip drawn into `target` to the wrapping `tiles`, or to the `seafloor`. */
   protected readonly copyTiles: ComputeNode
   protected readonly copySeafloor: ComputeNode
+  /** Every kernel above, compiled in the background before the first draw of the cache. */
+  protected readonly allKernels: readonly ComputeNode[]
+  protected readonly compilation: ComputeCompilation
   /** The strip being copied: its size in texels and the wrapping textures' texel of its south-west corner. */
   protected readonly stripWidth = uniform(1, 'int')
   protected readonly stripHeight = uniform(1, 'int')
@@ -192,6 +196,8 @@ export class WaveDepthCache {
     this.copySeafloor = this.createCopyKernel(size, (column, row, texel) => {
       storageTexture(this.seafloor, ivec2(column, row), texel).toStack()
     })
+    this.allKernels = [...this.kernels, this.copyTiles, this.copySeafloor]
+    this.compilation = new ComputeCompilation(surface.compilationHooks)
   }
 
   /**
@@ -419,6 +425,8 @@ export class WaveDepthCache {
    * strips the move uncovered, or the whole square. `earth` is the object whose frame is ECEF.
    */
   update(renderer: WebGPURenderer | undefined, terrain: Terrain | null, earth: Object3D, centre: Vector2, halfSizeMeters: number, bathymetry: WaveBathymetry | null = null): void {
+    // Nothing drawn until the kernels compiled in the background: the depth is unknown (`valid` 0) meanwhile.
+    if (renderer !== undefined && !this.compilation.ready(renderer, this.allKernels)) return
     const { surface, texels } = this
     const texelMeters = (2 * halfSizeMeters) / texels
     // On whole texels, so the strips drawn at different times line up texel for texel.
@@ -625,7 +633,19 @@ export class WaveDepthCache {
     return this.kernels
   }
 
+  /**
+   * True once its kernels compiled, starting them in the background on the first call (`update` does too): the mesh waits
+   * for it, so it never shows without its shores.
+   */
+  compiled(renderer: WebGPURenderer): boolean {
+    return this.compilation.ready(renderer, this.allKernels)
+  }
+
   dispose(): void {
+    this.compilation.afterCompile(() => this.disposeResources())
+  }
+
+  protected disposeResources(): void {
     for (const kernel of this.kernels) kernel.dispose()
     this.copyTiles.dispose()
     this.copySeafloor.dispose()

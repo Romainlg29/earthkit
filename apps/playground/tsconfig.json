@@ -32,6 +32,7 @@
       "@earthkit/weather/effects": ["../../packages/weather/src/effects/index.ts"],
       "@earthkit/weather/effects/react": ["../../packages/weather/src/effects/react.tsx"],
       "@earthkit/postprocessing": ["../../packages/postprocessing/src/index.ts"],
+      "@earthkit/baked-atmosphere": ["../../packages/baked-atmosphere/src/index.ts"],
       "@earthkit/postprocessing/react": ["../../packages/postprocessing/src/react/index.tsx"]
     }
   },

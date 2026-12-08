@@ -591,10 +591,15 @@ export class Water implements EarthPlugin {
     if (this.bathymetry !== null) this.removeBathymetryObject = context.addObject(this.bathymetry.object)
     context.registerTerrainShading(this.createShading())
     context.addObject(this.waveMesh.mesh)
+    // The sea's shaders compile in the background: the earth counts them as loading, and draws again once each is ready.
+    const hooks = this.waveSurface.compilationHooks
+    hooks.onStart = compiled => context.trackLoading(compiled)
+    hooks.onReady = () => earth.requestFrame()
     // Animates only while waves can show: not on the flat map, not from high above (the frames stop there too).
     context.onUpdate(({ deltaSeconds, camera, morph, renderer }) => {
-      // The sea's costly part: the mesh, or on WebGL2 (no mesh) the CPU's simulation where the mesh would show.
-      this.adaptQuality(deltaSeconds, renderer, this.waveMesh.mesh.visible || (this.wavesAnimated && this.waveSurface.compute === null && this.waveMesh.cameraNearSurface))
+      // The sea's costly part: the mesh, or on WebGL2 (no mesh) the CPU's simulation where the mesh would show (not while
+      // the GPU's compiles: those frames say nothing of its cost).
+      this.adaptQuality(deltaSeconds, renderer, this.waveMesh.mesh.visible || (this.wavesAnimated && this.waveSurface.compute === null && !this.waveSurface.computeCompiling && this.waveMesh.cameraNearSurface))
       this.followSun(earth)
       const animating = this.stateValue.waves && morph < 1 && this.waveSurface.update(deltaSeconds, camera, earth, renderer)
       this.followPlane()
@@ -614,6 +619,8 @@ export class Water implements EarthPlugin {
     })
     context.onDispose(() => {
       if (this.earth === earth) this.earth = null
+      hooks.onStart = null
+      hooks.onReady = null
       this.addObject = null
       this.removeBathymetryObject = null
     })

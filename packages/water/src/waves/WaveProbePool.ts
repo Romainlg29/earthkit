@@ -2,6 +2,7 @@ import { Vector2, Vector3 } from 'three'
 import { float, Fn, instancedArray, instanceIndex, vec4 } from 'three/tsl'
 import type { ComputeNode, Node, StorageBufferNode, WebGPURenderer } from 'three/webgpu'
 
+import { ComputeCompilation } from './computeCompilation.js'
 import type { WaveMesh } from './WaveMesh.js'
 import type { WaveSurface } from './WaveSurface.js'
 
@@ -96,6 +97,8 @@ export class WaveProbePool {
   protected readonly slots = new WaveProbeSlots()
   protected readonly members = new Map<WaveProbePoolMember, { offset: number; length: number }>()
   protected resources: PoolResources | null = null
+  /** The kernel compiles in the background before the first reading (after each growth): the samples wait meanwhile. */
+  protected readonly compilation: ComputeCompilation
   /** Buffers replaced while a reading was in flight: freed once it lands. */
   protected readonly retired: PoolResources[] = []
   protected pending = false
@@ -108,6 +111,7 @@ export class WaveProbePool {
   constructor(surface: WaveSurface, mesh: WaveMesh) {
     this.surface = surface
     this.mesh = mesh
+    this.compilation = new ComputeCompilation(surface.compilationHooks)
   }
 
   /** Gives `member` `length` slots and returns the first. The buffers grow (to at least twice their size) when it needs. */
@@ -122,7 +126,7 @@ export class WaveProbePool {
       if (current !== null) {
         // A reading in flight reads the old buffer: its slots did not move.
         if (this.pending) this.retired.push(current)
-        else disposeResources(current)
+        else this.compilation.afterCompile(() => disposeResources(current))
       }
     }
     return offset
@@ -150,12 +154,14 @@ export class WaveProbePool {
   update(renderer: WebGPURenderer | undefined): void {
     const resources = this.resources
     if (this.disposed || resources === null || this.members.size === 0) return
+    // Compiled in the background from the first frame with probes, even while the mesh does not draw yet.
+    const compiled = renderer !== undefined && this.compilation.ready(renderer, resources.kernel)
     if (renderer === undefined || this.surface.compute === null || this.mesh.active.value === 0 || this.surface.planePosition(origin, scratchPlane) === null) {
       // Nothing displaces the sea: it is drawn flat.
       for (const member of this.members.keys()) member.setFlat()
       return
     }
-    if (this.pending) return
+    if (this.pending || !compiled) return
     const targets = resources.targets.value.array as Float32Array
     const members = this.inFlightMembers
     const offsets = this.inFlightOffsets
@@ -197,7 +203,8 @@ export class WaveProbePool {
     if (this.disposed) return
     this.disposed = true
     this.members.clear()
-    if (this.resources !== null) disposeResources(this.resources)
+    const resources = this.resources
+    if (resources !== null) this.compilation.afterCompile(() => disposeResources(resources))
     this.resources = null
     for (const old of this.retired) disposeResources(old)
     this.retired.length = 0

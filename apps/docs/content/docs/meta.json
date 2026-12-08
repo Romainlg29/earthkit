@@ -12,6 +12,7 @@
     "scatter",
     "weather",
     "postprocessing",
-    "controls"
+    "controls",
+    "baked-atmosphere"
   ]
 }

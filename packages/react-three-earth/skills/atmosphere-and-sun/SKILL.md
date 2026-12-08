@@ -303,6 +303,9 @@ serves only the parameters it was made with and this version of the library: for
 textures generate as before, with a warning, so re-export after changing `parameters` or upgrading. `loadedFromPrecomputed`
 tells which happened. The textures are cached in IndexedDB as usual, so later visits skip the download too.
 
+With the default parameters there is nothing to export: `@earthkit/baked-atmosphere` ships the file
+(`<Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />`, see its use-baked-atmosphere skill).
+
 ### Show a sky from the first frame (stand-in sky)
 
 Opt-in. Until the lookup textures are ready the scene shows unhazed over the canvas's clear colour. `standInSky` draws an

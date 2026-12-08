@@ -215,16 +215,25 @@ describe('WaveField', () => {
     const gaussiansOf = (field: WaveField) => (field as unknown as { gaussians: Float64Array[] }).gaussians
     const small = new WaveField({ seed: 3, gridSize: 32 })
     const large = new WaveField({ seed: 3, gridSize: 256 })
-    for (const [waveX, waveY] of [[1, 0], [-3, 5], [7, -7], [-16, -2]] as const) {
+    let compared = 0
+    for (const [waveX, waveY] of [[1, 0], [-3, 5], [7, -7], [-16, -2], [2, 1], [-4, 3]] as const) {
       const at = (field: WaveField) => {
         const size = field.gridSize
         const index = ((waveY + size) % size) * size + ((waveX + size) % size)
         return gaussiansOf(field).map(values => [values[index * 2], values[index * 2 + 1]])
       }
-      expect(at(small)).toEqual(at(large))
+      // Drawn only in each cascade's band (elsewhere no wave, 0): compared where both grids hold the wave.
+      const [smallValues, largeValues] = [at(small), at(large)]
+      smallValues.forEach((values, cascade) => {
+        if (values[0] === 0 || largeValues[cascade]![0] === 0) return
+        compared++
+        expect(values).toEqual(largeValues[cascade])
+      })
     }
+    expect(compared).toBeGreaterThan(2)
     // Another seed, another sea.
     expect(gaussiansOf(new WaveField({ seed: 4, gridSize: 32 }))[0]![2]).not.toBe(gaussiansOf(small)[0]![2])
+    expect(gaussiansOf(small)[0]![2]).not.toBe(0)
   })
 })
 
@@ -540,6 +549,56 @@ describe('WaveComputeField', () => {
     expect(surface.compute).toBeNull()
     expect(samplers.surfaceSampler.value).toBe(surface.field.texture)
     expect(samplers.foldSampler.value).toBe(cpuFold)
+    surface.dispose()
+  })
+
+  it('draws the CPU waves while the GPU simulation compiles in the background, then moves to the GPU', async () => {
+    const surface = new WaveSurface()
+    surface.setSeaState(openOcean)
+    const earth = new Group()
+    earth.updateMatrixWorld()
+    const camera = new PerspectiveCamera()
+    camera.position.set(6378137 + 300, 0, 0)
+    camera.updateMatrixWorld()
+    const dispatched: unknown[] = []
+    let finish = (): void => {}
+    const compiling: unknown[][] = []
+    const started: Promise<unknown>[] = []
+    let readied = 0
+    Object.assign(surface.compilationHooks, { onStart: (compiled: Promise<unknown>) => void started.push(compiled), onReady: () => void readied++ })
+    const webgpu = {
+      backend: { isWebGPUBackend: true },
+      compute: (kernels: unknown) => void dispatched.push(kernels),
+      compileComputeAsync: (nodes: unknown[]) => {
+        compiling.push(nodes)
+        return new Promise<void>(resolve => (finish = resolve))
+      },
+    } as unknown as WebGPURenderer
+    const cpuTexture = surface.field.texture
+    const samplers = surface as unknown as { surfaceSampler: { value: Texture } }
+    surface.update(0.016, camera, earth, webgpu)
+    surface.update(0.016, camera, earth, webgpu)
+    // Nothing dispatched, the CPU's sea drawn, one compilation of the whole simulation started.
+    expect(surface.compute).toBeNull()
+    expect(dispatched).toHaveLength(0)
+    expect(samplers.surfaceSampler.value).toBe(cpuTexture)
+    expect(compiling).toHaveLength(1)
+    expect(compiling[0]).toHaveLength(2 + 8)
+    expect(started).toHaveLength(1)
+    // A sea state set meanwhile reaches the simulation that will draw.
+    const pending = (surface as unknown as { pendingCompute: { spectrum: WaveField } }).pendingCompute.spectrum
+    const calmerVariance = pending.cascades[3]!.heightVariance
+    surface.setSeaState({ ...openOcean, windSpeedMetersPerSecond: 25 })
+    finish()
+    await started[0]
+    expect(readied).toBe(1)
+    surface.update(0.016, camera, earth, webgpu)
+    const compute = surface.compute!
+    expect(compute).not.toBeNull()
+    expect(dispatched).toHaveLength(1)
+    expect(samplers.surfaceSampler.value).toBe(compute.surfaceTexture)
+    expect((surface as unknown as { computeSpectrum: WaveField }).computeSpectrum).toBe(pending)
+    expect(pending.cascades[3]!.heightVariance).toBeGreaterThan(calmerVariance)
     surface.dispose()
   })
 

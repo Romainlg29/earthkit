@@ -87,6 +87,8 @@ async function run(): Promise<InteractionTestResult> {
   const pressure = interaction.createPressure({ lengthMeters: LENGTH_METERS, widthMeters: WIDTH_METERS, pressurePascals: PRESSURE_PASCALS })
   // Clockwise from north, for HEADING_RADIANS from east.
   pressure.setPose({ longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 90 - (HEADING_RADIANS * 180) / Math.PI })
+  // Its kernels compile in the background before its first step: compiled first, so every step runs.
+  await interaction.compileAsync(renderer)
   const grid = createInteractionGrid(SIZE)
   const halfWidth = Math.max(WIDTH_METERS / 2, 1.5 * TEXEL_METERS)
   const spread = (LENGTH_METERS * WIDTH_METERS) / (4 * (LENGTH_METERS / 2) * halfWidth)
