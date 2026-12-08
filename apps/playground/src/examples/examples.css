@@ -359,30 +359,93 @@
   }
 }
 
+/* Off phones the sheet's scroller and its stops are not there: the card is the sidebar. */
+.example-sheet {
+  display: contents;
+}
+
+.example-sheet-stop {
+  display: none;
+}
+
 /*
- * On a phone the sidebar is a bottom sheet: docked to the bottom edge, the full width, its lower part of the screen,
- * with the map, its controls and the credits above it. CSS only: the list and the example's controls scroll inside it.
+ * On a phone the sidebar is a bottom sheet that resizes like iOS's: drag its header up or down and it settles at a
+ * peek (the title and the filter), half the screen, or nearly all of it. CSS only: `.example-sheet` is a scroller over
+ * the whole screen, which lets taps through to the map, holding an empty band and the card below it. Dragging the card
+ * scrolls it, with the browser's momentum, and `scroll-snap` stops it at one of three stops. The list and the
+ * example's controls scroll inside the card. The map's scale and credits ride above it on a scroll-driven animation.
  */
 @media (max-width: 600px) {
   :root {
-    --example-sheet-height: 45svh;
+    --example-sheet-peek: 112px;
+    --example-sheet-half: 45svh;
+    --example-sheet-full: 88svh;
+  }
+
+  .example-sheet {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+    pointer-events: none;
+    scroll-timeline: --example-sheet y;
+  }
+
+  .example-sheet::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* The band above the card at its lowest: the card starts with only its peek on screen */
+  .example-sheet::before {
+    content: '';
+    display: block;
+    height: calc(100svh - var(--example-sheet-peek));
+  }
+
+  /* The stops, measured from the top of the scroller: snapping one to the top shows the card at that height */
+  .example-sheet-stop {
+    display: block;
+    position: absolute;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    scroll-snap-align: start;
+    scroll-snap-stop: normal;
+  }
+
+  .example-sheet-stop-peek {
+    top: 0;
+  }
+
+  .example-sheet-stop-half {
+    top: calc(var(--example-sheet-half) - var(--example-sheet-peek));
+    /* Where the browser supports it, the sheet opens at half height; elsewhere at its peek */
+    scroll-initial-target: nearest;
+  }
+
+  .example-sheet-stop-full {
+    top: calc(var(--example-sheet-full) - var(--example-sheet-peek));
   }
 
   .example-card {
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
+    position: relative;
+    inset: auto;
     width: auto;
-    height: var(--example-sheet-height);
+    height: var(--example-sheet-full);
     padding-top: 4px;
     padding-bottom: env(safe-area-inset-bottom, 0px);
     border-width: 1px 0 0;
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -12px 32px -8px rgb(0 0 0 / 0.55);
+    pointer-events: auto;
   }
 
-  /* The grabber: the sheet reads as one, though it does not drag */
+  /* The grabber */
   .example-card::before {
     content: '';
     position: absolute;
@@ -400,16 +463,78 @@
     padding-right: max(16px, env(safe-area-inset-right, 0px));
   }
 
-  body:has(.example-card) .map-corner-bottom-left {
-    bottom: var(--example-sheet-height);
-  }
-
+  /* The scale and the credits above the sheet at its peek, where the sheet cannot drive them */
+  body:has(.example-card) .map-corner-bottom-left,
   body:has(.example-card) .map-attribution {
-    bottom: var(--example-sheet-height);
+    bottom: var(--example-sheet-peek);
   }
 
-  /* The compare grip, in the middle of the map left above the sheet */
+  /* The compare grip, in the middle of the map above the sheet at half height */
   body:has(.example-card) .compare-handle:not([aria-orientation='vertical']) .compare-grip {
-    top: calc(50% - var(--example-sheet-height) / 2);
+    top: calc(50% - var(--example-sheet-half) / 2);
+  }
+}
+
+/* Where scroll-driven animations run, the scale and the credits follow the sheet's edge as it moves */
+@supports (animation-timeline: scroll()) {
+  @media (max-width: 600px) {
+    body:has(.example-sheet) {
+      timeline-scope: --example-sheet;
+    }
+
+    body:has(.example-card) .map-corner-bottom-left,
+    body:has(.example-card) .map-attribution {
+      animation: example-sheet-lift linear both;
+      animation-timeline: --example-sheet;
+    }
+
+    /*
+     * The card is as tall as the sheet at full height, so below it the part off screen: the list gets that much room
+     * at its end, shrinking as the sheet rises, so its last entries and the example's controls scroll into view.
+     */
+    .example-card nav {
+      animation: example-sheet-list-room linear both;
+      animation-timeline: --example-sheet;
+    }
+  }
+}
+
+@keyframes example-sheet-list-room {
+  from {
+    padding-bottom: calc(var(--example-sheet-full) - var(--example-sheet-peek));
+  }
+
+  to {
+    padding-bottom: 12px;
+  }
+}
+
+/* Up with the sheet's edge, fading out on the way to full height, where they would sit over the map's top controls */
+@keyframes example-sheet-lift {
+  from {
+    bottom: var(--example-sheet-peek);
+    opacity: 1;
+  }
+
+  60% {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Hidden, so not tappable, well before full height: a snap can stop a fraction short of the end */
+  80% {
+    opacity: 0;
+    visibility: visible;
+  }
+
+  81% {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  to {
+    bottom: var(--example-sheet-full);
+    opacity: 0;
+    visibility: hidden;
   }
 }
