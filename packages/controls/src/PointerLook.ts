@@ -76,6 +76,8 @@ export class PointerLook {
 
   protected readonly handlePointerDown = (event: PointerEvent): void => {
     if (!this.enabledValue || !event.isPrimary || event.button !== 0 || this.element === null) return
+    // A press gives the map focus, so the keys move the camera: the default it prevents below would have.
+    this.element.focus({ preventScroll: true })
     if (this.pointerLock && event.pointerType === 'mouse') {
       if (document.pointerLockElement !== this.element) {
         // Refused right after Escape, for example: the next click asks again.
