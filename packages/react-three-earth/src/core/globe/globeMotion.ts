@@ -125,7 +125,8 @@ const zoomRay = new Ray()
 const carry = new Quaternion()
 
 /**
- * A zoom-in step on the globe: `zoomTowards` the point under the pointer, keeping the camera's angles to the ground.
+ * A zoom step on the globe: `zoomTowards` the point under the pointer (away from it for a negative `share`), keeping
+ * the camera's angles to the ground.
  * Along the line alone, the camera would keep its direction in space while the ground under it turns: from far out,
  * a north-up view looking straight down comes down tilted sideways, and levelling it then spins the heading. So the
  * camera turns with the ground it crossed (about the Earth's centre, from its old position to its new one), then
