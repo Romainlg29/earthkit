@@ -8,6 +8,7 @@ export {
   CLOUD_VOLUME_FADE_SHARE,
   CLOUD_VOLUME_RANGE_METERS,
   Clouds,
+  cloudDriftSeconds,
   cloudSunOcclusion,
   detectCloudQuality,
   framesTooSlow,
