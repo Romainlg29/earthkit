@@ -17,7 +17,7 @@ import {
   riseAroundPoint,
   spinAboutCenter,
   zoomOutFromCenter,
-  zoomTowards,
+  zoomTowardsOnGlobe,
 } from './globe/globeMotion.js'
 
 /** Above this height a zoom out moves away from the Earth's centre rather than around the point under the pointer. */
@@ -117,7 +117,7 @@ export class GlobeController extends PointerCameraController {
     const point = pointer === null ? null : this.pointUnder(pointer.xPixels, pointer.yPixels, zoomPoint)
     if (pixels < 0) {
       const share = 1 - Math.exp(-pixels * WHEEL_SCALE_PER_PIXEL)
-      if (point !== null) zoomTowards(camera, point, share, this.minimumHeightMeters)
+      if (point !== null) zoomTowardsOnGlobe(camera, point, share, this.minimumHeightMeters)
       // Into the sky: towards the Earth's centre, by the share of the height.
       else zoomOutFromCenter(camera, -share, Infinity)
       return
