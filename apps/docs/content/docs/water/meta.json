@@ -1,7 +1,7 @@
 {
   "title": "Water",
   "description": "@earthkit/water: a physically based sea",
-  "icon": "Waves",
+  "icon": "WavesHorizontal",
   "root": true,
   "pages": [
     "index",
