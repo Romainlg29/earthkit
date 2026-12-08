@@ -61,9 +61,26 @@ export function groupVelocity(wavenumber: number, surfaceTensionOverDensity: num
  */
 export function jonswapSpectrum(frequency: number, windSpeedMetersPerSecond: number, fetchMeters: number): number {
   if (frequency <= 0 || windSpeedMetersPerSecond <= 0) return 0
+  return jonswapSpectrumWith(frequency, jonswapConstants(windSpeedMetersPerSecond, fetchMeters))
+}
+
+/** What `jonswapSpectrum` takes from the wind and the fetch alone: computed once for a whole grid. */
+export interface JonswapConstants {
+  peakFrequency: number
+  phillips: number
+}
+
+export function jonswapConstants(windSpeedMetersPerSecond: number, fetchMeters: number): JonswapConstants {
   const gravity = GRAVITY_METERS_PER_SECOND_SQUARED
-  const peakFrequency = 22 * (gravity ** 2 / (windSpeedMetersPerSecond * fetchMeters)) ** (1 / 3)
-  const phillips = 0.076 * (windSpeedMetersPerSecond ** 2 / (fetchMeters * gravity)) ** 0.22
+  return {
+    peakFrequency: 22 * (gravity ** 2 / (windSpeedMetersPerSecond * fetchMeters)) ** (1 / 3),
+    phillips: 0.076 * (windSpeedMetersPerSecond ** 2 / (fetchMeters * gravity)) ** 0.22,
+  }
+}
+
+/** `jonswapSpectrum` with its constants given, for a wind over 0 and `frequency` over 0. */
+export function jonswapSpectrumWith(frequency: number, { peakFrequency, phillips }: JonswapConstants): number {
+  const gravity = GRAVITY_METERS_PER_SECOND_SQUARED
   const width = frequency <= peakFrequency ? 0.07 : 0.09
   const peakEnhancement = 3.3 ** Math.exp(-((frequency - peakFrequency) ** 2) / (2 * width ** 2 * peakFrequency ** 2))
   return phillips * gravity ** 2 * frequency ** -5 * Math.exp(-1.25 * (peakFrequency / frequency) ** 4) * peakEnhancement
