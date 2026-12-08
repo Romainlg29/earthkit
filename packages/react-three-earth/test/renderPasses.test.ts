@@ -382,10 +382,20 @@ describe('EarthRenderPipeline', () => {
       expect(withPass).not.toBe(shown)
       expect(earth.inspect().shadersCompiling).toBe(0)
 
-      // Removing it shows the new output at once: its plugin may have freed what the old one draws with.
+      // The same pass registered again (a setting that changes its shader): in the background too.
       remove()
+      const again = earth.renderPasses.register({ name: 'grade', stage: 'radiance', build: ({ color }) => color.mul(0.25) as unknown as Node })
       await Promise.resolve()
-      expect(renderPipeline.outputNode).not.toBe(withPass)
+      expect(renderPipeline.outputNode).toBe(withPass)
+      expect(earth.inspect().shadersCompiling).toBe(1)
+      vi.advanceTimersByTime(10_000)
+      const regraded = renderPipeline.outputNode
+      expect(regraded).not.toBe(withPass)
+
+      // Removing it shows the new output at once: its plugin may have freed what the old one draws with.
+      again()
+      await Promise.resolve()
+      expect(renderPipeline.outputNode).not.toBe(regraded)
       expect(earth.inspect().shadersCompiling).toBe(0)
       pipeline.dispose()
     } finally {
