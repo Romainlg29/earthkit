@@ -139,10 +139,10 @@ export interface AtmosphereTexturesGenerateOptions {
   /** Loads the textures from this cache when it holds them, and stores them in it otherwise. */
   cache?: AtmosphereTextureCache | null
   /**
-   * Textures made earlier for these parameters (`decodeAtmosphereTextures`): uploaded instead of generated, ahead of the
-   * cache. Ignored, with generation as usual, when their sizes do not match.
+   * Loads textures made earlier for these parameters (`decodeAtmosphereTextures`), called only when the cache does not
+   * hold them: uploaded instead of generated, then stored in the cache. Null, or textures of other sizes, generate as usual.
    */
-  precomputed?: AtmosphereTextureData | null
+  precomputed?: (() => Promise<AtmosphereTextureData | null>) | null
 }
 
 /**
@@ -266,20 +266,25 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     }
     const disposables: { dispose(): void }[] = []
     let loadedFromCache = false
-    let precomputedUsed = false
+    let precomputed: AtmosphereTextureData | null = null
     try {
       let units: WorkUnit[] | null = null
-      const precomputed = options.precomputed ?? null
-      if (precomputed !== null) {
-        units = this.createUploadUnits(precomputed, scatteringType, createMaterial, disposables)
-        if (units === null) console.warn('Atmosphere: the precomputed textures have other sizes than these parameters; generating them instead.')
-        precomputedUsed = units !== null
-      }
-      const cached = units !== null || cache === null || cacheKey === null ? null : await cache.read(cacheKey)
+      // The cache first (local, and it holds what a precomputed file gave on an earlier visit), then the file, then generation.
+      let cached = cache === null || cacheKey === null ? null : await cache.read(cacheKey)
+      if (cached === null && cache !== null && scatteringType !== HalfFloatType) cached = await cache.read(createAtmosphereCacheKey(this.model.parameters, true))
       throwIfAborted(signal)
       if (cached !== null) {
         units = this.createUploadUnits(cached, scatteringType, createMaterial, disposables)
         loadedFromCache = units !== null
+      }
+      if (units === null && options.precomputed != null) {
+        precomputed = await options.precomputed()
+        throwIfAborted(signal)
+        if (precomputed !== null) {
+          units = this.createUploadUnits(precomputed, scatteringType, createMaterial, disposables)
+          if (units === null) console.warn('Atmosphere: the precomputed textures have other sizes than these parameters; generating them instead.')
+        }
+        if (units === null) precomputed = null
       }
       if (units === null) {
         const transient = new TransientTargets(this.model, scatteringType, this.model.hardwareFiltering)
@@ -299,9 +304,13 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
       for (const disposable of disposables) disposable.dispose()
     }
     this.loadedFromCache = loadedFromCache
-    this.loadedFromPrecomputed = precomputedUsed
+    this.loadedFromPrecomputed = precomputed !== null
     this.generationTimeMilliseconds = performance.now() - start
-    if (cache !== null && cacheKey !== null && !loadedFromCache && !precomputedUsed) void this.store(renderer, cache, cacheKey, signal)
+    if (cache !== null && precomputed !== null) {
+      // Stored as given (half floats), so later visits skip the download; no readback needed.
+      const data = precomputed
+      void cache.write(createAtmosphereCacheKey(this.model.parameters, true), data).catch((error: unknown) => console.warn('Atmosphere: could not cache the lookup textures.', error))
+    } else if (cache !== null && cacheKey !== null && !loadedFromCache) void this.store(renderer, cache, cacheKey, signal)
     return this.generationTimeMilliseconds
   }
 

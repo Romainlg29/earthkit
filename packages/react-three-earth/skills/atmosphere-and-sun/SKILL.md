@@ -291,14 +291,14 @@ export async function saveAtmosphereTextures(atmosphere: Atmosphere) {
   link.click()
 }
 
-// Then: fetched as soon as the atmosphere is created, uploaded instead of generated.
+// Then: fetched when generation would start (unless IndexedDB holds the textures), uploaded instead of generated.
 export const atmosphere = new Atmosphere({ precomputedTextures: '/atmosphere.bin' })
 ```
 
 In React, `<Atmosphere precomputedTextures="/atmosphere.bin" />`; `useAtmosphere().exportTextures()` exports. A file
 serves only the parameters it was made with and this version of the library: for others (or a failed download) the
 textures generate as before, with a warning, so re-export after changing `parameters` or upgrading. `loadedFromPrecomputed`
-tells which happened. Later visits use the IndexedDB cache either way.
+tells which happened. The textures are cached in IndexedDB as usual, so later visits skip the download too.
 
 ### Combine with your own post-processing
 

@@ -40,7 +40,7 @@ const expectations = {
     ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],
   ],
   'precomputed atmosphere textures': r => [
-    ['the exported file holds the textures (8 to 9 MB)', r.fileBytes > 8e6 && r.fileBytes < 9.5e6],
+    ['the exported file holds the textures (8 to 9.5 MB)', r.fileBytes > 8e6 && r.fileBytes < 9.5e6],
     ['the second page loads them instead of generating them', r.fromPrecomputed === true],
     ['loading them is faster than generating them', r.loadedMilliseconds < r.generatedMilliseconds],
     ['the sky and haze render (over 50 % blue pixels)', r.blueSkyShare > 0.5],

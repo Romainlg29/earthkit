@@ -59,7 +59,7 @@ export function decodeAtmosphereTextures(buffer: ArrayBuffer, parameters: Atmosp
     return 'format'
   }
   const { key, transmittance, irradiance, scattering } = header
-  if (typeof transmittance !== 'number' || typeof irradiance !== 'number' || typeof scattering !== 'number') return 'format'
+  if (!isCount(transmittance) || !isCount(irradiance) || !isCount(scattering)) return 'format'
   if (key !== createAtmosphereCacheKey(parameters, true)) return 'parameters'
   const transmittanceOffset = align4(MAGIC_BYTES + 4 + headerLength)
   const irradianceOffset = transmittanceOffset + transmittance * 4
@@ -71,6 +71,10 @@ export function decodeAtmosphereTextures(buffer: ArrayBuffer, parameters: Atmosp
     scattering: new Uint16Array(buffer, scatteringOffset, scattering),
     scatteringHalfFloat: true,
   }
+}
+
+function isCount(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 0
 }
 
 function align4(byteOffset: number): number {
