@@ -153,6 +153,8 @@ high: elsewhere the boat still floats and moves, and makes no wake.
 - **Creating the boat before the sea.** `<Boat water={null}>` renders nothing until the `<Water>`'s ref is set; vanilla,
   install the `Water` plugin first.
 - **A model off the keel.** Put the model's keel at z = 0 and its bow along +y, or it floats too high or sideways.
+- **A freeze as a boat appears.** Its model's materials compile on its first frame: mark them with `compileInBackground(material,
+  { onlyBeforeFirstDraw: true })` from `@earthkit/globe` and the boat shows a few frames later instead (the spray's own shader already does).
 - **Moving it with the anchor.** Steer with `setCourse` and `setPosition`; the boat writes its anchor every frame.
 - **Expecting a wake from far away.** The wakes run on the square around the camera: a boat 1 km off floats and moves but
   its wake shows when the camera comes near (it builds up over a second or two).

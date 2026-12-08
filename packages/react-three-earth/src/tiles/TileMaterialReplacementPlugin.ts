@@ -1,6 +1,7 @@
 // Adapted from takram three-geospatial (MIT, (c) 2024 Shota Matsuda), storybook-webgpu at b012ad06.
 import type { Tile, TilesRenderer } from '3d-tiles-renderer'
 import { Mesh, type Material, type Object3D } from 'three'
+import { float } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
 import { BackgroundCompilationGroup, compileInBackground, compilesInBackground } from '../core/backgroundCompilation.js'
@@ -8,7 +9,15 @@ import { attachTerrainShadings, type TerrainShadingSet } from './terrainMaterial
 
 export type MaterialFactory = () => Material
 
-const defaultMaterialFactory: MaterialFactory = () => new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })
+// Roughness as a constant node: the atmosphere's light leaves the sky's mirror reflection (and the clouds' lookup in it)
+// out of a matte material's shader. A terrain shading can still give the terrain its own roughness. One node for every
+// tile: a node's cache key is its id, so a node per tile would give each tile its own shader build.
+const MATTE_ROUGHNESS = float(1)
+const defaultMaterialFactory: MaterialFactory = () => {
+  const material = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })
+  material.roughnessNode = MATTE_ROUGHNESS
+  return material
+}
 
 /**
  * Replaces every tile's material with a node material, keeping its `map`. Loaders such as the
