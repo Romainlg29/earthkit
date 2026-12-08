@@ -14,7 +14,9 @@ export interface ScreenEffectOptions {
    * Keeps the pass built while the settings make the effect invisible (a zero strength, no rain), skipping its work by
    * a uniform branch, instead of removing it: turning it visible again then compiles no shader, where adding the pass
    * would rebuild the pipeline's output (a hitch of up to a second on some GPUs, mid-drag of a slider). For effects
-   * whose settings move in and out of their visible range at run time. Default: the effect's (false for most).
+   * whose settings move in and out of their visible range at run time. The branch skips per-pixel work only: an effect
+   * that renders a target of its own (an `rtt`, a blur) stops it itself while `isDrawing` is false, as `@earthkit/weather`'s
+   * lens droplets do. `Bloom` does not, so it still blurs while standing by. Default: the effect's (false for most).
    */
   standby?: boolean
 }

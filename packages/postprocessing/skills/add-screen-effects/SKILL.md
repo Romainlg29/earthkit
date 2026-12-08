@@ -66,7 +66,7 @@ export function addEffects(earth: Earth) {
   earth.addPlugin(new Vignette())
   bloom.setSettings({ threshold: 1.5 }) // a uniform: nothing rebuilds
   bloom.enabled = false // its pass is removed: no cost until turned on again
-  bloom.setSettings({ strength: 0 }) // the same: a zero strength drops the pass too (`Bloom` and `Vignette`; `ColorGrading` at 1, 1, 1)
+  bloom.setSettings({ strength: 0 }) // the same: a zero strength drops the pass too, unless it stands by (`Bloom` and `Vignette`; `ColorGrading` at 1, 1, 1)
   return () => earth.removePlugin(bloom)
 }
 ```
@@ -142,9 +142,11 @@ same pixels glow at noon and at dusk. It renders its stage to a half-float targe
 ## Standing by
 
 An effect whose settings move in and out of their visible range at run time (rain starting, a slider through 0) takes
-`standby: true` (`new Bloom({ standby: true })`, `<Bloom standby />`): its pass stays built, skipped by a uniform branch
+`standby: true` (`new Vignette({ standby: true })`, `<Vignette standby />`): its pass stays built, skipped by a uniform branch
 while there is nothing to draw, so turning it visible compiles no shader. Without it, adding the pass rebuilds the output
 (a hitch of up to a second on some GPUs). `inspect().drawing` says whether it draws; `@earthkit/weather`'s effects stand by by default.
+The branch skips per-pixel work only: an effect that renders a target of its own (an `rtt`) sets that target's `autoUpdate`
+from `isDrawing` in an overridden `syncPass`. `Bloom` does not, so a standing-by `Bloom` still pays for its blur.
 
 ## Common Mistakes
 
