@@ -49,6 +49,7 @@ export const catalog: CatalogGroup[] = [
       { title: 'Shapes and solids', example: 'shapes' },
       { title: 'Compare', example: 'compare' },
       { title: 'Camera helpers', example: 'camera' },
+      { title: 'Walk, fly, orbit', example: 'controllers' },
       { title: 'Performance', example: 'performance', hint: 'fps' },
     ],
   },

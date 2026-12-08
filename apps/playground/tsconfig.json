@@ -16,6 +16,7 @@
       "@earthkit/measure/react": ["../../packages/measure/src/react/index.ts"],
       "@earthkit/compare": ["../../packages/compare/src/index.ts"],
       "@earthkit/compare/react": ["../../packages/compare/src/react/index.ts"],
+      "@earthkit/controls": ["../../packages/controls/src/index.ts"],
       "@earthkit/terrain-style": ["../../packages/terrain-style/src/index.ts"],
       "@earthkit/terrain-style/react": ["../../packages/terrain-style/src/react/index.ts"],
       "@earthkit/clouds": ["../../packages/clouds/src/index.ts"],
