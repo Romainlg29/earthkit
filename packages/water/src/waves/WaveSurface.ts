@@ -10,6 +10,7 @@ import { createFoamTexture, FOAM_TEXTURE_CELLS } from './foamTexture.js'
 import { cascadeMipLevelNode, filteredSlopeVarianceNode } from './slopeFiltering.js'
 import { tileVariationWeightsNode, WAVE_TILE_VARIATION_OFFSET, WAVE_TILE_VARIATION_SCALE } from './tileVariation.js'
 import { WaveComputeField } from './WaveComputeField.js'
+import { ComputeCompilation, type ComputeCompilationHooks } from './computeCompilation.js'
 import { WaveField, type WaveFieldOptions } from './WaveField.js'
 
 /** WGS84 semi-axes, metres. */
@@ -112,6 +113,14 @@ export class WaveSurface {
   protected readonly texelSizes: UniformNode<'float', number>[]
   /** The GPU simulation while a WebGPU renderer runs `update`; null on the CPU path (WebGL2). */
   protected computeField: WaveComputeField | null = null
+  /** The GPU simulation built but not drawn yet, while its shaders compile in the background (the CPU's draws meanwhile). */
+  protected pendingCompute: { spectrum: WaveField; field: WaveComputeField } | null = null
+  /**
+   * What the compute shaders of the sea call as they compile in the background (`ComputeCompilation`): the GPU simulation's,
+   * and those of the mesh's depth cache, surf, wakes and probes. The `Water` plugin counts them as loading.
+   */
+  readonly compilationHooks: ComputeCompilationHooks = {}
+  protected readonly computeCompilation = new ComputeCompilation(this.compilationHooks)
   /** 1 draws the waves, 0 leaves the sea flat. */
   readonly weight = uniform(1)
   /** The share of the sea white with whitecaps. */
@@ -279,7 +288,7 @@ export class WaveSurface {
     checkFramesPerSimulationStep(framesPerSimulationStep)
     if (computeGridSize !== this.computeGridSize) {
       this.computeGridSize = computeGridSize
-      if (this.computeField !== null) this.stopCompute()
+      if (this.computeField !== null || this.pendingCompute !== null) this.stopCompute()
       if (!this.cpuGridSizeFixed) this.resizeCpuField(cpuGridSizeFor(computeGridSize))
     }
     this.framesPerSimulationStep = framesPerSimulationStep
@@ -329,6 +338,7 @@ export class WaveSurface {
     this.cpuStepped = false
     this.field.setSeed(seed)
     this.computeSpectrum?.setSeed(seed)
+    this.pendingCompute?.spectrum.setSeed(seed)
     this.useField(this.computeSpectrum ?? this.field)
   }
 
@@ -338,6 +348,7 @@ export class WaveSurface {
     this.cpuStepped = false
     this.field.setSeaState(options)
     this.computeSpectrum?.setSeaState(options)
+    this.pendingCompute?.spectrum.setSeaState(options)
     this.useField(this.computeSpectrum ?? this.field)
   }
 
@@ -372,22 +383,30 @@ export class WaveSurface {
     const climb = Math.min(Math.max((this.cameraHeightAboveSeaMeters / WAVE_MAXIMUM_CAMERA_HEIGHT_METERS - 0.6) / 0.3, 0), 1)
     this.farWeight.value = this.weight.value * (1 - climb * climb * (3 - 2 * climb))
     if (height > WAVE_MAXIMUM_CAMERA_HEIGHT_METERS) return false
-    if (renderer !== undefined && isWebGPUBackend(renderer)) {
-      const starting = this.computeField === null
-      this.computeField ??= this.startCompute()
+    const webgpu = renderer !== undefined && isWebGPUBackend(renderer)
+    let starting = false
+    if (webgpu && this.computeField === null) {
+      // Built at once, drawn once its shaders compiled in the background: the CPU's waves stand in meanwhile.
+      const pending = (this.pendingCompute ??= this.createCompute())
+      if (this.computeCompilation.ready(renderer, pending.field.computeNodes)) {
+        this.pendingCompute = null
+        this.startCompute(pending.spectrum, pending.field)
+        starting = true
+      }
+    } else if (!webgpu && (this.computeField !== null || this.pendingCompute !== null)) {
+      // No WebGPU (or another renderer took over): back to the CPU, stepping as often as the GPU would.
+      this.stopCompute()
+    }
+    if (webgpu && this.computeField !== null) {
       // Every `framesPerSimulationStep` updates: the textures hold the sea meanwhile, as fixed on the plane as ever.
       if (starting || ++this.framesSinceStep >= this.framesPerSimulationStep) {
         this.framesSinceStep = 0
         this.computeField.update(renderer, this.timeSecondsValue)
       }
-    } else {
-      // No WebGPU (or another renderer took over): back to the CPU, stepping as often as the GPU would.
-      if (this.computeField !== null) this.stopCompute()
-      if (!this.cpuStepped || ++this.framesSinceStep >= this.framesPerSimulationStep) {
-        this.framesSinceStep = 0
-        this.cpuStepped = true
-        this.cpuField.update(this.timeSecondsValue)
-      }
+    } else if (!this.cpuStepped || ++this.framesSinceStep >= this.framesPerSimulationStep) {
+      this.framesSinceStep = 0
+      this.cpuStepped = true
+      this.cpuField.update(this.timeSecondsValue)
     }
     this.followCamera(cameraWorld, cameraEarth, earth)
     const forward = camera.getWorldDirection(scratchForward).transformDirection(scratchMatrix)
@@ -395,13 +414,18 @@ export class WaveSurface {
     return true
   }
 
-  /** Moves the simulation to the GPU: the shaders already built sample its textures from now on. */
-  protected startCompute(): WaveComputeField {
+  /** The GPU simulation at `computeGridSize`, for the seed and sea state drawn now, not drawn yet (`startCompute`). */
+  protected createCompute(): { spectrum: WaveField; field: WaveComputeField } {
     const spectrum = new WaveField({ ...this.fieldOptions, seed: this.field.seed, gridSize: this.computeGridSize })
     if (this.seaState !== null) spectrum.setSeaState(this.seaState)
+    return { spectrum, field: new WaveComputeField(spectrum) }
+  }
+
+  /** Moves the simulation to the GPU, its shaders compiled: the shaders already built sample its textures from now on. */
+  protected startCompute(spectrum: WaveField, compute: WaveComputeField): void {
     this.computeSpectrum = spectrum
+    this.computeField = compute
     this.useField(spectrum)
-    const compute = new WaveComputeField(spectrum)
     this.surfaceSampler.value = compute.surfaceTexture
     this.foldSampler.value = compute.foldTexture
     this.foamSampler.value = compute.foamTexture
@@ -410,7 +434,6 @@ export class WaveSurface {
     compute.choppiness.value = this.choppiness.value
     compute.foamDriftMetersPerSecond.copy(this.foamDriftMetersPerSecond)
     this.foamFromWaves.value = 1
-    return compute
   }
 
   /** Moves the simulation back to the CPU and frees the GPU's. */
@@ -424,6 +447,10 @@ export class WaveSurface {
     this.computeField = null
     this.computeSpectrum?.dispose()
     this.computeSpectrum = null
+    this.pendingCompute?.field.dispose()
+    this.pendingCompute?.spectrum.dispose()
+    this.pendingCompute = null
+    this.computeCompilation.reset()
     this.cpuStepped = false
     this.useField(this.field)
   }

@@ -2,6 +2,7 @@ import { Vector2, Vector3 } from 'three'
 import { float, Fn, instancedArray, instanceIndex, vec4 } from 'three/tsl'
 import type { ComputeNode, Node, StorageBufferNode, WebGPURenderer } from 'three/webgpu'
 
+import { ComputeCompilation } from './computeCompilation.js'
 import type { WaveMesh } from './WaveMesh.js'
 import type { WaveSurface } from './WaveSurface.js'
 
@@ -96,6 +97,8 @@ export class WaveProbePool {
   protected readonly slots = new WaveProbeSlots()
   protected readonly members = new Map<WaveProbePoolMember, { offset: number; length: number }>()
   protected resources: PoolResources | null = null
+  /** The kernel compiles in the background before the first reading (after each growth): the samples wait meanwhile. */
+  protected readonly compilation: ComputeCompilation
   /** Buffers replaced while a reading was in flight: freed once it lands. */
   protected readonly retired: PoolResources[] = []
   protected pending = false
@@ -108,6 +111,7 @@ export class WaveProbePool {
   constructor(surface: WaveSurface, mesh: WaveMesh) {
     this.surface = surface
     this.mesh = mesh
+    this.compilation = new ComputeCompilation(surface.compilationHooks)
   }
 
   /** Gives `member` `length` slots and returns the first. The buffers grow (to at least twice their size) when it needs. */
@@ -155,7 +159,7 @@ export class WaveProbePool {
       for (const member of this.members.keys()) member.setFlat()
       return
     }
-    if (this.pending) return
+    if (this.pending || !this.compilation.ready(renderer, resources.kernel)) return
     const targets = resources.targets.value.array as Float32Array
     const members = this.inFlightMembers
     const offsets = this.inFlightOffsets

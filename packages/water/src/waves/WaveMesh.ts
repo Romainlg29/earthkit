@@ -1,4 +1,4 @@
-import type { Terrain } from '@earthkit/globe'
+import { compileInBackground, enableBackgroundCompilation, type Terrain } from '@earthkit/globe'
 import { BufferAttribute, BufferGeometry, DoubleSide, Frustum, Matrix4, Mesh, Vector2, Vector3, type Camera, type GeometryGroup, type Object3D } from 'three'
 import { abs, ceil, clamp, cos, exp, exp2, float, floor, fract, frontFacing, log2, max, min, mix, positionGeometry, select, sin, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshPhysicalNodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu'
@@ -267,6 +267,15 @@ export class WaveMesh {
     material.name = 'WaveMesh'
     this.buildNodes(material, shade)
     this.material = material
+    // Its shader is large: it compiles in the background, the terrain's sea drawn meanwhile (`active` stays 0 until then,
+    // so the terrain does not give way). Only before its first draw: a later change compiles at once, as the mesh shows.
+    compileInBackground(material, {
+      onlyBeforeFirstDraw: true,
+      onReady: () => {
+        this.materialReady = true
+        this.surface.compilationHooks.onReady?.()
+      },
+    })
     this.mesh = new Mesh(createRings(resolution, levels), [material])
     this.mesh.name = 'WaveMesh'
     // The vertices move on the GPU: the bounds on the CPU do not hold them. `update` culls its blocks instead.
@@ -280,6 +289,9 @@ export class WaveMesh {
    * WebGL2 (no mesh) it says when the close sea is in view, what `adaptiveQuality` judges.
    */
   cameraNearSurface = false
+
+  /** Whether the material's pipeline compiled (in the background): `active` stays 0 until then. */
+  protected materialReady = false
 
   /**
    * Lays the mesh under the camera and shows it while it can: on the GPU path, below
@@ -295,7 +307,11 @@ export class WaveMesh {
     this.terrainExaggeration = source?.terrain?.exaggeration ?? 1
     const shown = this.cameraNearSurface && surface.compute !== null
     this.mesh.visible = shown
-    this.active.value = shown ? 1 : 0
+    // Drawn (to start its compile) but fully discarded until its pipeline is ready: the terrain's sea stands in. A renderer
+    // that compiles nothing in the background (not initialised, a stand-in) compiles it at the first draw, as before.
+    const renderer = source?.renderer
+    const compiling = !this.materialReady && renderer !== undefined && enableBackgroundCompilation(renderer)
+    this.active.value = shown && !compiling ? 1 : 0
     this.easeShallows(shown, height)
     if (!shown) return
     this.surfTimePhase.value = (this.surfAngularFrequency * surface.timeSeconds) % (2 * Math.PI)

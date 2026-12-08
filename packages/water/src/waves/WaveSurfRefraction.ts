@@ -2,6 +2,7 @@ import { ClampToEdgeWrapping, FloatType, LinearFilter, Vector2, Vector3, Vector4
 import { float, Fn, If, instancedArray, instanceIndex, int, ivec2, Loop, max, min, pow, select, smoothstep, sqrt, storageTexture, tanh, texture, uniform, vec2, vec4 } from 'three/tsl'
 import { StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
 
+import { ComputeCompilation } from './computeCompilation.js'
 import type { WaveDepthCache } from './WaveDepthCache.js'
 import type { WaveSurface } from './WaveSurface.js'
 import {
@@ -114,6 +115,9 @@ export class WaveSurfRefraction {
   /** `iterate` repeated for one frame's dispatches, one `renderer.compute` call. */
   protected readonly iterationBatch: ComputeNode[]
   protected readonly finish: ComputeNode[]
+  /** Every kernel above, compiled in the background before the first solve. */
+  protected readonly allKernels: readonly ComputeNode[]
+  protected readonly compilation: ComputeCompilation
   protected readonly iterations: number
   protected iterationsLeft = 0
   protected solving = false
@@ -163,6 +167,8 @@ export class WaveSurfRefraction {
     this.iterate = this.createIterate()
     this.iterationBatch = Array.from({ length: SURF_REFRACTION_ITERATIONS_PER_FRAME }, () => this.iterate)
     this.finish = this.createFinish()
+    this.allKernels = [this.prepare, ...this.edgeKernels, this.iterate, ...this.finish]
+    this.compilation = new ComputeCompilation(surface.compilationHooks)
   }
 
   /** The sample's column and row (from the south-west), and a neighbour's index held inside the map. */
@@ -358,6 +364,8 @@ export class WaveSurfRefraction {
     // The plane was laid again: the published solve moves with it, and a running one starts over.
     if (this.publishedAnchorVersion !== surface.anchorVersion) this.reproject()
     if (this.solving && this.solveAnchorVersion !== surface.anchorVersion) this.solving = false
+    // No solve until the kernels compiled in the background: the surf runs straight in from offshore meanwhile.
+    if (!this.compilation.ready(renderer, this.allKernels)) return
     const wanted = cache.version !== this.solveCacheVersion || deepWavenumber !== this.solveDeep || directionRadians !== this.solveDirectionRadians
     if (!this.solving && wanted && cache.valid.value === 1) this.start(renderer, deepWavenumber, directionRadians)
     if (!this.solving) return
