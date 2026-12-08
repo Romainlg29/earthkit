@@ -173,7 +173,7 @@ describe('wheel zoom on the globe', () => {
     const { before, after, pointHeightMeters } = wheel(100, 5, [400, 60], view, 3000)
     expect(pointHeightMeters).toBeGreaterThan(before.heightMeters)
     // Not held at its height by the hill above it: five notches raise it by about half its height.
-    expect(after.heightMeters - before.heightMeters).toBeGreaterThan(150)
+    expect(after.heightMeters - before.heightMeters).toBeGreaterThan(180)
   })
 })
 
@@ -215,5 +215,107 @@ describe('EarthViewControls with an app\'s own controller', () => {
     controls.dispose()
     expect(calls.detached).toBe(1)
     expect(calls.disposed).toBe(1)
+  })
+})
+
+describe('the default globe controller\'s pointer input', () => {
+  const widthPixels = 800
+  const heightPixels = 600
+  const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(widthPixels, heightPixels) } as unknown as WebGPURenderer
+
+  interface PointerInput {
+    element: object | null
+    handlePointerDown(event: object): void
+    handlePointerMove(event: object): void
+    handlePointerUp(event: object): void
+  }
+
+  function createGlobe() {
+    const earth = new Earth()
+    const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
+    earth.camera.setCamera(camera)
+    earth.camera.setViewportSize(widthPixels, heightPixels)
+    earth.camera.jumpTo({ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 10, pitchDegrees: -90 })
+    const controls = new EarthViewControls(earth)
+    controls.setCamera(camera)
+    const input = controls.globe as unknown as PointerInput
+    input.element = { clientHeight: heightPixels, getBoundingClientRect: () => ({ left: 0, top: 0, width: widthPixels, height: heightPixels }) }
+    let starts = 0
+    controls.globe.onStart = () => starts++
+    const frame = () => {
+      controls.update(1 / 60)
+      earth.update(camera, renderer, 1 / 60)
+    }
+    frame()
+    const press = (clientX: number, clientY: number, button = 0) =>
+      input.handlePointerDown({ isPrimary: true, button, pointerType: 'mouse', pointerId: 1, clientX, clientY, ctrlKey: false, shiftKey: false, preventDefault() {} })
+    const move = (clientX: number, clientY: number, buttons = 1) => input.handlePointerMove({ pointerId: 1, pointerType: 'mouse', buttons, clientX, clientY })
+    const release = (clientX: number, clientY: number, button = 0) => input.handlePointerUp({ pointerId: 1, button, clientX, clientY, timeStamp: 0 })
+    const dispose = () => {
+      // Never attached: nothing to detach from.
+      input.element = null
+      controls.dispose()
+    }
+    return { earth, controls, frame, press, move, release, dispose, starts: () => starts }
+  }
+
+  it('drags the point grabbed under the pointer, flings on after a release while moving, then stops', () => {
+    const { earth, controls, frame, press, move, release, dispose, starts } = createGlobe()
+    const grabbed = earth.camera.unproject({ xPixels: 400, yPixels: 300 })!
+    press(400, 300)
+    expect(controls.globe.panning).toBe(true)
+    expect(starts()).toBe(1)
+    for (let step = 1; step <= 5; step++) {
+      move(400 + step * 20, 300)
+      frame()
+    }
+    const seen = earth.camera.project(grabbed)!
+    expect(Math.hypot(seen.xPixels - 500, seen.yPixels - 300)).toBeLessThan(1)
+    release(500, 300)
+    expect(controls.globe.panning).toBe(false)
+    const atRelease = earth.camera.getView()
+    for (let step = 0; step < 5; step++) frame()
+    const flung = earth.camera.getView()
+    // On past the release, the way the drag went: the pointer moved right, so the camera goes west.
+    expect(flung.longitudeDegrees).toBeLessThan(atRelease.longitudeDegrees)
+    for (let step = 0; step < 120; step++) frame()
+    const stopped = earth.camera.getView()
+    frame()
+    expect(earth.camera.getView().longitudeDegrees).toBe(stopped.longitudeDegrees)
+    dispose()
+  })
+
+  it('flings nothing after a press held still, and ends a press when turned off', () => {
+    const { earth, controls, frame, press, move, release, dispose } = createGlobe()
+    press(400, 300)
+    for (let step = 1; step <= 5; step++) {
+      move(400 + step * 20, 300)
+      frame()
+    }
+    for (let step = 0; step < 10; step++) frame()
+    release(500, 300)
+    const atRelease = earth.camera.getView()
+    for (let step = 0; step < 10; step++) frame()
+    expect(earth.camera.getView().longitudeDegrees).toBe(atRelease.longitudeDegrees)
+    press(400, 300)
+    controls.globe.enabled = false
+    expect(controls.globe.panning).toBe(false)
+    dispose()
+  })
+
+  it('turns with the right button, held at the camera\'s tilt limit', () => {
+    const { earth, frame, press, move, release, dispose } = createGlobe()
+    earth.camera.setLimits({ maximumTiltDegrees: 45 })
+    press(400, 300, 2)
+    for (let step = 1; step <= 30; step++) {
+      move(400 + step * 2, 300 - step * 10, 2)
+      frame()
+    }
+    release(460, 0, 2)
+    const view = earth.camera.getView()
+    expect(view.pitchDegrees).toBeGreaterThan(-90 + 30)
+    expect(view.pitchDegrees).toBeLessThanOrEqual(-45 + 0.1)
+    expect(Math.abs(view.headingDegrees)).toBeGreaterThan(5)
+    dispose()
   })
 })

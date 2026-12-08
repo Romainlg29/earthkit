@@ -39,7 +39,7 @@ const frameVelocity = new Vector3()
  * from the Earth's centre, turning the camera towards it so the globe stays in view. The camera stays above the terrain
  * (one height read when it moves, no raycast), and the near and far planes follow it.
  *
- * The right button (or Ctrl with the left) turns the view about the point under the pointer, marked by a ring: across
+ * The right button (or Ctrl, or Shift without box zoom, with the left) turns the view about the point under the pointer, marked by a ring: across
  * turns the heading, up and down tilts, within `maximumTiltRadians` and the camera's tilt limits. Two fingers pan, pinch,
  * twist and tilt. With `damping`, a drag or a turn let go while moving goes on, slowing down by `dampingFactor`.
  */
@@ -54,10 +54,14 @@ export class GlobeController extends PointerCameraController {
   protected groundTilesVersion = -1
   protected groundTerrain: unknown = null
 
-  /** The point under the pointer: on the loaded terrain, or the ellipsoid where none is loaded. Null on the sky. */
+  /**
+   * The point under the pointer: on the `pickableObjects`, the loaded terrain, or the ellipsoid where none is loaded.
+   * Null on the sky.
+   */
   protected pointUnder(clientX: number, clientY: number, target: Vector3): Vector3 | null {
     const element = this.element
     if (element === null || !this.earth.camera.ready) return null
+    if (this.pickObject(clientX, clientY, target) !== null) return target
     const rect = element.getBoundingClientRect()
     const position = this.earth.unproject({ xPixels: clientX - rect.left, yPixels: clientY - rect.top })
     return position === null ? null : toCartesian(position, target)

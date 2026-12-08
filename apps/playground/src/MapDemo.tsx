@@ -35,7 +35,6 @@ import {
   VideoSource,
 } from '@earthkit/globe/react'
 import { useEffect, useLayoutEffect, useState } from 'react'
-// Internal until it replaces GlobeController: from the library's source.
 import { useThree } from '@react-three/fiber'
 
 import { capsule, smoothUnion, sphere, torus, translate, union } from './sdf/distance'

@@ -20,7 +20,7 @@ const MAXIMUM_DRAG_STEP_PER_HEIGHT = 10
 
 /**
  * The default controller on the flat map (`earth.setView('2d')`): the same input as on the globe (`PointerCameraController`) on the map plane. A drag slides the map under the pointer,
- * the wheel and a double click zoom to the pointer, and the right button (or Ctrl with the left) turns the view about
+ * the wheel and a double click zoom to the pointer, and the right button (or Ctrl, or Shift without box zoom, with the left) turns the view about
  * the point under the pointer, looking straight down unless `maximumTiltRadians` allows a tilt. Like MapLibre, no
  * zooming out past the map's height or panning past its poles, and the world repeats east and west. The camera stays
  * above the loaded terrain, and the near and far planes follow its height.
@@ -45,12 +45,13 @@ export class FlatMapController extends PointerCameraController {
   }
 
   /**
-   * The point under the pointer: on the loaded terrain as drawn, or where the pointer's ray meets the map plane where
-   * none is loaded. Null on the sky above a tilted map.
+   * The point under the pointer: on the `pickableObjects`, the loaded terrain as drawn, or where the pointer's ray meets
+   * the map plane where none is loaded. Null on the sky above a tilted map.
    */
   protected pointUnder(clientX: number, clientY: number, target: Vector3): Vector3 | null {
     const element = this.element
     if (element === null || this.camera === null) return null
+    if (this.pickObject(clientX, clientY, target) !== null) return target
     const onPlane = this.screenRay(clientX, clientY).intersectPlane(this.plane, planeHit)
     if (this.earth.camera.ready) {
       const rect = element.getBoundingClientRect()

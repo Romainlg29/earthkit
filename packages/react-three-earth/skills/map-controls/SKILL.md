@@ -391,7 +391,10 @@ export const controls = new EarthViewControls(earth, { globe: new RiseController
 `maximumTiltRadians`, `minimumHeightMeters`, `damping`, `dampingFactor` (the share of a fling's speed lost every
 sixtieth of a second, 0.15) and `doubleClickZoom`. With them, a left drag pans (the point grabbed stays under the
 pointer), the right button or `Ctrl` + drag turns about the point under the pointer (marked by a ring), the wheel and a
-double click zoom to the pointer, and a drag let go while moving flings on. In React, pass it once:
+double click zoom to the pointer, and a drag let go while moving flings on. The pointer meets the terrain and the
+ellipsoid only: for the app's own models (or its own 3D tiles) to be grabbed, turned about and zoomed to, list them in
+`pickableObjects` (`controls.globe.pickableObjects = [model]`, the same on `controls.flatMap`); they are raycast once per
+press or wheel step. The camera is kept above the terrain, not above them. In React, pass it once:
 `<EarthControls globe={controller} />` (read on mount; remount with a new `key` to change it).
 
 `detach` must remove every listener `attach` added: the controls attach again when the camera or element changes.

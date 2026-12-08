@@ -703,7 +703,16 @@ async function cameraAndEvents() {
   writeFileSync(new URL('camera-3d.png', OUT), await page.screenshot())
   // Look straight down before the morph: the morph anchors on the ellipsoid, so with relief under a
   // pitched camera the screen centre would move by the relief's parallax.
-  await page.evaluate(() => window.earth.camera.jumpTo({ pitchDegrees: -90 }))
+  // Until the jump's own move has ended: `idle` can still be true from before it, and a move still running when the
+  // morph starts would take the morph's `movestart`.
+  await page.evaluate(() => new Promise(resolve => {
+    const ended = () => {
+      window.earth.removeEventListener('moveend', ended)
+      resolve()
+    }
+    window.earth.addEventListener('moveend', ended)
+    window.earth.camera.jumpTo({ pitchDegrees: -90 })
+  }))
   await page.waitForFunction(() => window.earth.inspect().idle === true, null, { timeout: 240_000, polling: 500 })
   const topDownView = await page.evaluate(() => window.earth.camera.getView())
   await page.evaluate(() => {
@@ -3639,15 +3648,27 @@ async function pointerControls({ flat = false } = {}) {
   result.turnPitchChange = afterTurn.pitchDegrees - beforeTurn.pitchDegrees
   result.turnPivotOffsetDegrees = offsetDegrees(await under(600, 380), pivot)
 
-  // A fling: a drag let go while moving goes on past the pointer, slowing down, then stops.
+  // A fling: a drag let go while moving goes on past the pointer, slowing down, then stops. The moves are sent from the
+  // page, one a frame, as a hand moves: from here, a slow frame on the software renderer would read as a pause.
   const flung = await under(500, 400)
   await page.mouse.move(500, 400)
   await page.mouse.down()
-  for (let step = 1; step <= 8; step++) {
-    await page.mouse.move(500 - step * 15, 400)
-    await page.waitForTimeout(30)
-  }
-  await page.mouse.move(380, 400)
+  await page.evaluate(() => new Promise(resolve => {
+    const pointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true, clientY: 400 }
+    let step = 0
+    const tick = () => {
+      step++
+      const clientX = 500 - step * 15
+      window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, buttons: 1, clientX }))
+      if (step < 8) {
+        requestAnimationFrame(tick)
+        return
+      }
+      window.dispatchEvent(new PointerEvent('pointerup', { ...pointer, button: 0, buttons: 0, clientX }))
+      resolve()
+    }
+    requestAnimationFrame(tick)
+  }))
   await page.mouse.up()
   await page.waitForTimeout(2000)
   const afterFling = await view()

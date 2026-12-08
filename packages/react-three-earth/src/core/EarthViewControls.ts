@@ -112,8 +112,9 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     }
     this.pressPosition = null
     this.touchGestures.detach()
-    this.globe.detach()
+    // In the reverse order of `attach`, so the element's own `touch-action` is the one put back last.
     this.flatMap.detach()
+    this.globe.detach()
     this.keyboard.detach()
     this.boxZoom.detach()
     this.cooperativeGestures.detach()
