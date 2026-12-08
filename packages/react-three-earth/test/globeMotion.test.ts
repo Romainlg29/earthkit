@@ -185,4 +185,12 @@ describe('globe camera moves', () => {
     rotateAroundPivot(camera, pivot, up, 0, -3, 0.1, Math.PI / 3)
     expect(tiltAtRadians(camera, up)).toBeCloseTo(0.1, 6)
   })
+  it('keeps the camera above a pivot that sits high on the screen while tilting to the horizon', () => {
+    const camera = cameraAt({ longitudeDegrees: 6.86, latitudeDegrees: 45.83, distanceMeters: 2000, pitchDegrees: -50 })
+    // The point 2 km away along the ray through the top of the screen.
+    const pivot = new Vector3(0, 0.8, 0.5).unproject(camera).sub(camera.position).setLength(2000).add(camera.position)
+    const up = WGS84_ELLIPSOID.getPositionToNormal(pivot, new Vector3())
+    for (let step = 0; step < 40; step++) rotateAroundPivot(camera, pivot, up, 0, 0.05, 0, (80 * Math.PI) / 180)
+    expect(camera.position.clone().sub(pivot).dot(up)).toBeGreaterThan(0)
+  })
 })

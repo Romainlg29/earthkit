@@ -191,13 +191,26 @@ export function rotateAroundPivot(
   }
   if (tiltRadians === 0) return
   const tilt = tiltAtRadians(camera, groundUp)
-  const step = tiltRadians > 0 ? Math.max(Math.min(tiltRadians, maximumTiltRadians - tilt), 0) : Math.min(Math.max(tiltRadians, minimumTiltRadians - tilt), 0)
+  // Towards the horizon, the line from the camera to the pivot is held to the limit too: with the pivot above the
+  // screen's centre it reaches the horizon before the view does, and the orbit would carry the camera underground.
+  const step =
+    tiltRadians > 0
+      ? Math.max(Math.min(tiltRadians, maximumTiltRadians - Math.max(tilt, pivotRayTiltRadians(camera, pivot, groundUp))), 0)
+      : Math.min(Math.max(tiltRadians, minimumTiltRadians - tilt), 0)
   if (step === 0) return
   cameraUp.set(1, 0, 0).transformDirection(camera.matrixWorld)
   turn.setFromAxisAngle(cameraUp, step)
   camera.position.sub(pivot).applyQuaternion(turn).add(pivot)
   camera.quaternion.premultiply(turn)
   camera.updateMatrixWorld()
+}
+
+/** The angle between the line from the camera to `pivot` and straight down `groundUp`, in radians. */
+function pivotRayTiltRadians(camera: Camera, pivot: Vector3, groundUp: Vector3): number {
+  to.copy(pivot).sub(camera.position)
+  const length = to.length()
+  if (length === 0) return 0
+  return Math.acos(MathUtils.clamp(-to.dot(groundUp) / length, -1, 1))
 }
 
 /** Rolls the camera level with the ground under it (no roll), unless it looks nearly straight down or up. */
