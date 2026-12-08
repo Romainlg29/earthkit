@@ -66,6 +66,8 @@ export default function Boats() {
             encoding="terrarium"
             maximumZoom={15}
             flattenBelowSeaLevel
+            // Terrarium holds the seafloor only to zoom 10 near coasts: closer tiles keep it, for the depth below
+            seafloorMaximumZoom={10}
             attribution='Elevation: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain Tiles</a>'
           />
         </Terrain>
@@ -77,7 +79,8 @@ export default function Boats() {
           />
         </Imagery>
         <Atmosphere />
-        <Water ref={setWater} preset="calm" />
+        {/* The seafloor shows through the Solent's shallows, from the elevation's depth */}
+        <Water ref={setWater} preset="calm" depthFromElevation />
         {/* The motorboat is 11 m long and light: past Froude 0.5 it starts to plane and its wake narrows */}
         <Boat
           water={water}
