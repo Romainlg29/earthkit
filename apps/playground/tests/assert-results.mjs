@@ -90,6 +90,8 @@ const expectations = {
     ['the wheel zooms in to the point under the pointer', r.wheelInZoomDelta > 0.3 && r.wheelInOffsetDegrees < 0.002],
     ['the wheel zooms out keeping heading and pitch', r.wheelOutZoomDelta < -0.3 && Math.abs(r.wheelOutHeadingChange) < 0.5 && Math.abs(r.wheelOutPitchChange) < 0.5],
     ['a double click halves the distance to the point under it', Math.abs(r.doubleClickZoomDelta - 1) < 0.15 && r.doubleClickOffsetDegrees < 0.002],
+    ['the right button turns the heading and tilts towards the horizon about the point under it', Math.abs(r.turnHeadingChange) > 5 && r.turnPitchChange > 2 && r.turnPivotOffsetDegrees < 0.002],
+    ['the pivot marker shows while turning, and goes after', r.pivotMarkerShown && r.pivotMarkerRemoved],
   ],
   'box zoom and cooperative gestures': r => [
     ['Shift + drag draws the box and removes it on release', r.boxShown && r.boxRemoved],
