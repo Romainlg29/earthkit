@@ -255,8 +255,8 @@ export class CloudCoverageMap {
     // the library runs on, and checked below).
     const grey = new Uint32Array(256)
     for (let level = 0; level < 256; level++) grey[level] = LITTLE_ENDIAN ? (0xff000000 | (level << 16) | (level << 8) | level) >>> 0 : ((level << 24) | (level << 16) | (level << 8) | 0xff) >>> 0
-    // Coverage by value, on a grid finer than a byte: the value comes from weighted channels, and a steep curve (a narrow
-    // range between `clearValue` and `overcastValue`) would show steps on a byte grid.
+    // Coverage by value, one entry per step of the weighted channels times the opacity (255 × 255 of them): within half
+    // a byte of the formula for any curve, however narrow the range between `clearValue` and `overcastValue`.
     const table = new Uint8Array(COVERAGE_TABLE_SIZE + 1)
     for (let index = 0; index <= COVERAGE_TABLE_SIZE; index++) table[index] = Math.round(coverageFromValue(index / COVERAGE_TABLE_SIZE, clearValue, overcastValue) * 255)
     const words = new Uint32Array(pixels.buffer, pixels.byteOffset, pixels.byteLength >> 2)
@@ -264,7 +264,6 @@ export class CloudCoverageMap {
     // Colour channels are read as composited over black: white cloud on a transparent overlay counts by its opacity.
     const [red, green, blue] = CHANNEL_WEIGHTS[channel]
     const alphaOnly = channel === 'alpha'
-    const scale = COVERAGE_TABLE_SIZE / (255 * 255)
     for (let row = 0; row < height; row++) {
       const start = row * width
       const end = start + width
@@ -275,15 +274,15 @@ export class CloudCoverageMap {
       for (let pixel = start, byte = start * 4; pixel < end; pixel++, byte += 4) {
         const alpha = pixels[byte + 3]!
         const value = alphaOnly ? alpha * 255 : (red * pixels[byte]! + green * pixels[byte + 1]! + blue * pixels[byte + 2]!) * alpha
-        words[pixel] = grey[table[Math.round(value * scale)]!]!
+        words[pixel] = grey[table[Math.round(value)]!]!
       }
     }
   }
 
 }
 
-/** Steps of the coverage curve's table in `toCoverage`. */
-const COVERAGE_TABLE_SIZE = 4096
+/** Steps of the coverage curve's table in `toCoverage`: a value is a channel (or the weighted channels) times the opacity. */
+const COVERAGE_TABLE_SIZE = 255 * 255
 const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1
 
 /** Columns of the grid `coverageAt` reads: about 80 km apart at the equator. */

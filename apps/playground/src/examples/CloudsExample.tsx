@@ -62,7 +62,7 @@ function useClimateCoverage(mapped: boolean): string | null {
     void paintClimateCoverage().then(painted => {
       if (cancelled) URL.revokeObjectURL(painted)
       else setUrl(painted)
-    })
+    }, (error: unknown) => console.warn('The example could not paint its coverage map.', error))
     return () => void (cancelled = true)
   }, [mapped, url])
   useEffect(() => () => void (url !== null && URL.revokeObjectURL(url)), [url])
