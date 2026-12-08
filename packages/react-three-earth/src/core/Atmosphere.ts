@@ -15,7 +15,9 @@ import { AtmosphereIlluminance, type SunAndSkyIlluminance } from '../atmosphere/
 import { LENGTH_UNIT_METERS } from '../atmosphere/AtmosphereModel.js'
 import { AtmosphereLight } from '../atmosphere/AtmosphereLight.js'
 import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
-import { AtmosphereTextureCache } from '../atmosphere/AtmosphereTextureCache.js'
+import { AtmosphereTextureCache, type AtmosphereTextureData } from '../atmosphere/AtmosphereTextureCache.js'
+import { decodeAtmosphereTextures, encodeAtmosphereTextures } from '../atmosphere/AtmosphereTextureFile.js'
+import { isPlausible } from '../atmosphere/AtmosphereTextures.js'
 import { getSunDirectionECEF } from '../atmosphere/ephemeris.js'
 import { HeightFog, type HeightFogOptions } from '../atmosphere/HeightFog.js'
 import { NightSky, type NightSkyOptions } from '../atmosphere/NightSky.js'
@@ -31,6 +33,15 @@ export interface AtmosphereOptions {
    * your own `AtmosphereTextureCache`.
    */
   cache?: boolean | AtmosphereTextureCache
+  /**
+   * Opt-in: lookup textures generated earlier, so that even a first visit skips generation (2 to 3 s on a desktop GPU,
+   * more on a phone) and only downloads and uploads them. The URL of a file `atmosphere.exportTextures()` wrote (fetched
+   * when generation would start, unless the IndexedDB cache already holds the textures; host it with your app, gzip
+   * helps), or its bytes. The textures it gives are cached like generated ones, so later visits skip the download. It
+   * serves only the parameters it was made with: for others, or when it fails to load, the textures are generated as
+   * usual, with a warning. Default: none.
+   */
+  precomputedTextures?: string | URL | ArrayBuffer
   /**
    * GPU time spent generating the lookup textures per frame, in milliseconds (see
    * `AtmosphereTextures.budgetMillisecondsPerFrame`). Default: 4. Infinity generates them in one frame.
@@ -138,7 +149,7 @@ export class Atmosphere {
 
   protected generation: AbortController | null = null
 
-  constructor({ parameters = new AtmosphereParameters(), cache = true, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog, lightShafts = false }: AtmosphereOptions = {}) {
+  constructor({ parameters = new AtmosphereParameters(), cache = true, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog, lightShafts = false }: AtmosphereOptions = {}) {
     this.aerialPerspectiveVolume = aerialPerspectiveVolume
     this.lightShafts = lightShafts
     this.context = new AtmosphereContext(parameters, { nightSky: new NightSky({ ...stars, moonlightIntensity }), heightFog: new HeightFog(heightFog) })
@@ -148,7 +159,54 @@ export class Atmosphere {
     this.light = new AtmosphereLight(this.context)
     this.illuminance = new AtmosphereIlluminance(parameters)
     this.cache = cache === false ? null : cache === true ? (sharedCache ??= new AtmosphereTextureCache()) : cache
+    this.precomputedTextures = precomputedTextures ?? null
   }
+
+  /** `AtmosphereOptions.precomputedTextures`: loaded when generation starts and the cache does not hold the textures. */
+  protected readonly precomputedTextures: string | URL | ArrayBuffer | null
+
+  /** The textures of `source` for these parameters, or null (with a warning saying why) when they cannot serve. */
+  protected async loadPrecomputedTextures(source: string | URL | ArrayBuffer, signal: AbortSignal): Promise<AtmosphereTextureData | null> {
+    try {
+      let buffer: ArrayBuffer
+      if (typeof source === 'string' || source instanceof URL) {
+        const response = await fetch(source, { signal })
+        if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${String(source)}`)
+        buffer = await response.arrayBuffer()
+      } else buffer = source
+      const data = decodeAtmosphereTextures(buffer, this.parameters)
+      if (data === 'format') console.warn('Atmosphere: precomputedTextures is not a file from atmosphere.exportTextures(); generating the textures instead.')
+      else if (data === 'parameters') {
+        console.warn('Atmosphere: precomputedTextures were made for other parameters or another version of the library; generating the textures instead. Export them again with atmosphere.exportTextures().')
+      } else if (!isPlausible(data)) {
+        console.warn('Atmosphere: precomputedTextures hold values no sky can have (a failed export); generating the textures instead. Export them again on another device.')
+      } else return data
+    } catch (error) {
+      if (!signal.aborted) console.warn('Atmosphere: precomputedTextures did not load; generating the textures instead.', error)
+    }
+    return null
+  }
+
+  /**
+   * The lookup textures as one file for `AtmosphereOptions.precomputedTextures` (see `encodeAtmosphereTextures`), read
+   * back from the GPU once they are ready. Run it once with your app's parameters and serve the file with the app.
+   * @example
+   * const file = await atmosphere.exportTextures()
+   * const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([file])), download: 'atmosphere.bin' })
+   * link.click()
+   */
+  async exportTextures(): Promise<ArrayBuffer> {
+    const renderer = this.renderer
+    if (this.ready === null || renderer === null) throw new Error('Atmosphere: exportTextures needs the atmosphere installed on a renderer (inside <Atmosphere>, or after install).')
+    if (!(await this.ready)) throw new Error('Atmosphere: exportTextures needs the lookup textures, which failed to generate or were cancelled.')
+    const data = await this.context.textures.readBack(renderer)
+    // WebGL 2 does not guarantee half-float reads: a failed one leaves zeros, which must never ship to every visitor.
+    if (!isPlausible(data)) throw new Error('Atmosphere: exportTextures read the textures back wrong on this device (WebGL 2 half floats); export them on a WebGPU browser.')
+    return encodeAtmosphereTextures(data, this.parameters)
+  }
+
+  /** The renderer of `install`, or null before. */
+  protected renderer: WebGPURenderer | null = null
 
   get parameters(): AtmosphereParameters {
     return this.context.parameters
@@ -248,6 +306,11 @@ export class Atmosphere {
     return this.context.textures.loadedFromCache
   }
 
+  /** Whether the lookup textures came from `AtmosphereOptions.precomputedTextures` instead of being generated. */
+  get loadedFromPrecomputed(): boolean {
+    return this.context.textures.loadedFromPrecomputed
+  }
+
   /**
    * Starts generating the lookup textures on this renderer (or loading them from `cache`), spending about
    * `context.textures.budgetMillisecondsPerFrame` of GPU time per frame (see `ready` and
@@ -256,6 +319,7 @@ export class Atmosphere {
    * textures are kept until `dispose`, since generating them again would cost the same.
    */
   install(renderer: WebGPURenderer): () => void {
+    this.renderer = renderer
     this.warnAboutDepthBuffer(renderer)
     if (this.ready === null) {
       const generation = new AbortController()
@@ -278,7 +342,9 @@ export class Atmosphere {
       await renderer.init()
       if (signal.aborted) return false
       this.context.prepare(renderer)
-      const milliseconds = await this.context.textures.generate(renderer, signal, { cache: this.cache })
+      const source = this.precomputedTextures
+      const precomputed = source === null ? null : () => this.loadPrecomputedTextures(source, signal)
+      const milliseconds = await this.context.textures.generate(renderer, signal, { cache: this.cache, precomputed })
       if (milliseconds === null) return false
       this.context.texturesReady.value = 1
       // The skylight's CPU copy (4 KB). Sunlight on the CPU needs no texture. A failure here leaves the

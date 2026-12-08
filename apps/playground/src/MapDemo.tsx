@@ -124,6 +124,8 @@ if (params.get('map') === 'vector' && mapStyleUrl === undefined) console.warn('S
 // ATMOSPHERE_PRECOMPUTE_VERSION, which a unit test makes you bump when the generating shaders change.
 // `?nocache` always generates them, for timing generation on a device.
 const atmosphereCache = !params.has('nocache')
+// `?precomputedAtmosphere=<url>` loads lookup textures exported with `earth.atmosphere.exportTextures()` instead of generating them.
+const precomputedAtmosphere = params.get('precomputedAtmosphere') ?? undefined
 // `?atmosphereBudget=<milliseconds>` (or Infinity) sets the GPU time per frame spent generating them.
 const atmosphereBudget = params.has('atmosphereBudget') ? Number(params.get('atmosphereBudget')) : undefined
 const showStatistics = params.get('stats') !== '0'
@@ -430,7 +432,7 @@ export function MapDemo() {
             </Imagery>
           ) : null}
           {withAtmosphere ? (
-            <Atmosphere cache={atmosphereCache} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} sunOcclusion={sunOcclusion} stars={stars} />
+            <Atmosphere cache={atmosphereCache} precomputedTextures={precomputedAtmosphere} generationBudgetMillisecondsPerFrame={atmosphereBudget} antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} sunOcclusion={sunOcclusion} stars={stars} />
           ) : (
             <PlainLights />
           )}
