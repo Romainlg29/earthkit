@@ -1,5 +1,21 @@
 # @earthkit/clouds
 
+## 0.1.0-alpha.7
+
+### Minor Changes
+
+- 06c1983: The volumetric clouds' noise is generated in a worker, so the page no longer spends about a second of its main thread on it (in long tasks of 100 to 250 ms) when the clouds first appear. Where no worker can start, it is generated on the main thread as before, a row at a time. The worker is bundled as `dist/noise-worker.js` and started with `new Worker(new URL(…, import.meta.url))`, which Vite, webpack 5 and Rollup follow; new `CloudOptions.createNoiseWorker` (and `<Clouds createNoiseWorker>`) takes another factory, or null for the main thread, and `createCloudNoiseWorker` starts the package's own.
+- b47dff1: The wind now also blows by the earth's date as it changes: scrubbing the time of day carries the clouds as far as the wind would in that time, and back again to the same sky. `windFollowsDate: false` keeps the drift by frame time only.
+
+### Patch Changes
+
+- 80ac933: Shaders can compile in the background: `compileInBackground(material)` marks a material whose GPU pipeline the renderer creates asynchronously (WebGPU's `createRenderPipelineAsync`, or WebGL 2's `KHR_parallel_shader_compile` where the browser has it), skipping its draws until it is ready instead of freezing the frame while the driver compiles it; `onReady` is called once it is. The earth turns it on for its renderer in `update` (`enableBackgroundCompilation` for renderers drawn without an earth). The clouds use it for their render pass, the largest shader of the frame: the layer appears once it has compiled (with a frame requested), the map keeps moving meanwhile, and `quality: 'auto'` measures frames only once the clouds draw.
+- f2fa9e0: The clouds' render pass compiles faster again: the three reads of the weather and the heaping along each ray run as a loop in the shader instead of three inlined copies of their noise (16 noise calls in the pass down to 10). The clouds look the same.
+- b0d65e5: The clouds' shaders compile much faster: their texture lookups (the coverage map and the volume's 3D noise) read level 0 explicitly instead of with implicit derivatives. Inside the ray marches' loops, a lookup with implicit derivatives made shader compilers unroll the loops, which took seconds per pipeline on WebGPU and over a minute on WebGL 2. The textures have no mipmaps, so the clouds look the same.
+- 7fff192: The clouds no longer recompute their wind uniforms every frame while the wind is still, and the diffuse transmittance used in three places of the shader is one shared helper.
+- 776055c: The clouds' render pass compiles about three times faster: their fractal noise runs its octaves as a loop in the shader instead of one inlined copy of the noise per octave (shader compilers inline every function). On a desktop GPU the pass took 8 s to compile on WebGPU and 98 s on WebGL 2, freezing the page when the clouds first appeared; now 3 s and 32 s. The lit materials' cloud shadow compiles faster the same way. The clouds look the same.
+- 5ef4ce5: `Clouds.setSettings` does nothing when the settings resolve to what the clouds already have, so a weather change that leaves them as they were no longer restarts their settling or asks for a frame. The clouds also let go of their reflection camera when removed, and no longer allocate each frame to update the overcast.
+
 ## 0.1.0-alpha.6
 
 ## 0.1.0-alpha.5

@@ -1,5 +1,13 @@
 # @earthkit/scatter
 
+## 0.1.0-alpha.7
+
+### Patch Changes
+
+- 74a7cbb: Fixed objects placed on a `surface` with overlapping triangles (or `topmost` meshes) sometimes standing a little off the surface, where a triangle that just missed the point overwrote the weights of the one found. Placement also does less repeated trigonometry per candidate.
+- 0a0dcd3: Scatter does less work on the main thread: tiles of a surface are no longer copied into an array every frame, disposing a tile builds its shared-attribute set once, and density maps hoist their per-pixel constants and visit each polygon vertex's row once.
+- 2a68ff0: Placing objects on a tile is about 15% faster: the instances are sorted and grouped by variant with typed arrays and a counting sort, and the per-instance matrix and length maths no longer allocate. The placed objects are the same (up to last-bit rounding), and objects whose `variant` expression gives NaN now count as variant 0 instead of upsetting the variant groups.
+
 ## 0.1.0-alpha.6
 
 ## 0.1.0-alpha.5

@@ -1,5 +1,16 @@
 # @earthkit/weather
 
+## 0.1.0-alpha.7
+
+### Minor Changes
+
+- b2a55b5: Screen effects take a `standby` option: the pass stays registered while the effect has nothing to draw, behind a uniform branch, so turning it on builds no pipeline. The weather's rain and snow, lightning and lens droplets stand by by default, so the first rain or storm no longer hitches.
+
+### Patch Changes
+
+- 14b6738: The precipitation effect drops its pass at an intensity of 0 too and does no per-frame work while its pass is off, catching up with the camera when it comes back; the drops on the lens do none while disabled or at an amount of 0.
+- f4dd491: The precipitation effect no longer allocates a wind tuple every frame, and the weather's drivers share one helper to apply their settings.
+
 ## 0.1.0-alpha.6
 
 ## 0.1.0-alpha.5
