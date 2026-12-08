@@ -176,6 +176,7 @@ const expectations = {
   ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`sky reflection, ${name}`, r => [
     ['below the horizon, the smooth sea mirrors the brighter horizon sky (10 levels over the matte sea; measured 204 against 185)', r.glossy?.horizonLuminance > r.matte?.horizonLuminance + 10],
     ['below the camera, the smooth sea shows the blue sky overhead (blue minus red 15 over the matte sea; measured 70 against 40)', r.glossy?.belowBlueness > r.matte?.belowBlueness + 15],
+    ['from below sea level (under the ellipsoid), no black line along the horizon: every stretch of it over 60 in luminance (a black line measured 23)', r.belowSeaLevel?.darkestHorizonLuminance > 60],
   ]])),
   'water interaction, exactness': r => [
     ['the GPU ran every step of the eWave solver (no error)', r.steps > 0 && r.error === undefined],

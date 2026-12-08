@@ -2641,7 +2641,32 @@ async function skyReflection(name, query) {
   }
   const glossy = await measure('glossy')
   const matte = await measure('matte')
-  results.push({ check: `sky reflection, ${name}`, glossy, matte, errors: [...glossy.errors, ...matte.errors] })
+  // From under the ellipsoid (26 m over the fixture's basin floor, which is 692 m below it, looking 5° down), the sky meets
+  // the basin along the horizon with no black line: the darkest of the 10-column blocks in the band around the horizon
+  // (rows at 25 to 60 % of the height; the horizon is near 43 %).
+  const { page, errors: belowErrors } = await open(`/?fixtures&test=water&shade=glossy&atmosphereBudget=Infinity&camera=-60,-7.5,-692,300,0,-5&date=2026-06-21T13:00:00Z${query}`)
+  await page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    const t = inspection?.terrain
+    return inspection?.atmosphere?.ready && t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
+  }, null, { timeout: 300_000, polling: 500 })
+  await page.waitForTimeout(3000)
+  const belowPng = await page.screenshot()
+  writeFileSync(new URL(`sky-reflection-${name.replace(/[^a-z0-9]+/g, '-')}-below-sea-level.png`, OUT), belowPng)
+  const belowSeaLevel = await analyse(page, belowPng, `
+    let darkest = 255
+    const blockWidth = Math.floor(width / 10)
+    for (let y = Math.floor(height * 0.25); y < Math.floor(height * 0.6); y++) {
+      for (let block = 0; block < 10; block++) {
+        let sum = 0, count = 0
+        for (let x = block * blockWidth; x < (block + 1) * blockWidth; x += 4) { const i = (y * width + x) * 4; sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; count++ }
+        darkest = Math.min(darkest, sum / count)
+      }
+    }
+    return { darkestHorizonLuminance: Math.round(darkest) }
+  `)
+  await page.close()
+  results.push({ check: `sky reflection, ${name}`, glossy, matte, belowSeaLevel, errors: [...glossy.errors, ...matte.errors, ...belowErrors] })
 }
 
 /**
