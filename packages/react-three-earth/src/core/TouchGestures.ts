@@ -1,6 +1,8 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { MathUtils, Plane, Quaternion, Ray, Vector2, Vector3, type Camera } from 'three'
 
+import { zoomTowardsOnGlobe } from './globe/globeMotion.js'
+
 /** A finger on the screen, in normalized device coordinates (x right, y up, -1 to 1). */
 export type ScreenPoint = Vector2
 
@@ -327,7 +329,7 @@ const upAtMiddle = new Vector3()
 /**
  * The globe's version of `applyTwoFingerTransformOnPlane`, on the WGS84 ellipsoid around the origin: the
  * camera turns about the Earth's centre to bring the fingers' midpoint back under them, twists about the
- * vertical there, and moves towards or away from it with the fingers' spread. When a finger misses the
+ * vertical there, and moves towards or away from it with the fingers' spread, keeping its angles to the ground. When a finger misses the
  * globe (seen from orbit), it only zooms with the spread, towards the Earth's centre.
  */
 export function applyTwoFingerTransformOnGlobe(camera: Camera, frame: TwoFingerFrame, limits: DistanceLimits = {}): void {
@@ -371,7 +373,10 @@ export function applyTwoFingerTransformOnGlobe(camera: Camera, frame: TwoFingerF
   // Pinch: towards or away from the midpoint.
   const height = Math.max(camera.position.dot(upAtMiddle), 0)
   const scale = clampScale(spanPrevious.length() / currentLength, height, limits)
-  camera.position.multiplyScalar(scale).add(middlePrevious)
+  // Along the line to the midpoint, turning with the ground crossed: from far out, a pinch would otherwise come down
+  // tilted sideways, and levelling it would spin the view.
+  camera.position.add(middlePrevious)
+  zoomTowardsOnGlobe(camera, middlePrevious, 1 - scale, 0)
   // The height above was measured from the midpoint's tangent plane, which near the limb understates the
   // altitude: hold the zoom-out cap against the distance from the Earth's centre too.
   const maximumDistance = WGS84_ELLIPSOID.radius.x + (limits.maximumHeightMeters ?? Infinity)

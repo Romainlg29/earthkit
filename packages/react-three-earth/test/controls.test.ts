@@ -1,5 +1,5 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { PerspectiveCamera, Plane, Sphere, Vector2, Vector3, type Ray } from 'three'
+import { MathUtils, PerspectiveCamera, Plane, Sphere, Vector2, Vector3, type Ray } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 
@@ -8,6 +8,7 @@ import { Earth } from '../src/core/Earth.js'
 import type { MapViewChange } from '../src/core/EarthCamera.js'
 import type { CameraController } from '../src/core/CameraController.js'
 import { EarthViewControls } from '../src/core/EarthViewControls.js'
+import { levelCamera } from '../src/core/globe/globeMotion.js'
 import { applyTwoFingerTilt, applyTwoFingerTransformOnGlobe, applyTwoFingerTransformOnPlane, getScreenRay, getTiltRadians, type TwoFingerFrame } from '../src/core/TouchGestures.js'
 
 function frame(previous: [number, number, number, number], current: [number, number, number, number], mode: TwoFingerFrame['mode'] = 'transform'): TwoFingerFrame {
@@ -78,6 +79,28 @@ describe('two-finger gestures on the globe', () => {
     // Within a few metres over a ~10 km span: the globe is not quite a plane
     expect(groundOnGlobe(camera, -0.3, 0.2).distanceTo(ground0)).toBeLessThan(20)
     expect(groundOnGlobe(camera, 0.3, -0.1).distanceTo(ground1)).toBeLessThan(20)
+  })
+
+  // Regression: the pinch came down along the line to the fingers keeping its direction in space, so from far out it
+  // reached the ground tilted sideways, and levelling it spun the view.
+  it('pinches in from far out without turning or tilting the view', () => {
+    const camera = new PerspectiveCamera(60, 0.6, 1, 1e9)
+    setCameraView(camera, { longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 2e7, pitchDegrees: -90 })
+    const north = new Vector3(0, 0, 1)
+    for (let step = 0; step < 60; step++) {
+      const middle = groundOnGlobe(camera, 0.1, 0.25)
+      applyTwoFingerTransformOnGlobe(camera, frame([0, 0.25, 0.2, 0.25], [-0.01, 0.25, 0.21, 0.25]))
+      levelCamera(camera)
+      expect(groundOnGlobe(camera, 0.1, 0.25).distanceTo(middle) / camera.position.distanceTo(middle)).toBeLessThan(1e-3)
+      const up = WGS84_ELLIPSOID.getPositionToNormal(camera.position, new Vector3())
+      const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld)
+      expect(getTiltRadians(camera, up)).toBeLessThan(MathUtils.degToRad(0.5))
+      // The top of the screen stays within a few degrees of north (the meridians close in a little on the way).
+      const screenUp = new Vector3(0, 1, 0).transformDirection(camera.matrixWorld)
+      const northOnScreen = north.clone().projectOnPlane(up).projectOnPlane(forward).normalize()
+      expect(MathUtils.radToDeg(screenUp.angleTo(northOnScreen))).toBeLessThan(10)
+    }
+    expect(WGS84_ELLIPSOID.getPositionElevation(camera.position)).toBeLessThan(500_000)
   })
 
   it('zooms towards the Earth from orbit when the fingers miss the globe', () => {
