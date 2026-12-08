@@ -78,8 +78,10 @@ export interface CloudSettings {
   windMetersPerSecond?: number
   /**
    * Whether the wind blows by the earth's `date` as it changes, not only by the time between frames: scrubbing the time of
-   * day carries the clouds as far as the wind would in that time (and back again, to the same sky), so their shadows
-   * stay under them. Frames that leave the date as it was drift by the time between them, as without it. Default: true.
+   * day carries the clouds as far as the wind would in that time, and back again to the same sky (a coverage map too).
+   * Between changes they drift by the time between frames, as without it, and the next change takes that drift into
+   * account, so a clock that ticks every second moves them at the wind's speed. A jump of hours carries them hundreds of
+   * kilometres; one of days draws an unrelated sky. Default: true.
    */
   windFollowsDate?: boolean
   /**
@@ -220,15 +222,15 @@ export function cloudSunOcclusion(coverage: number, densityScale: number): numbe
 }
 
 /**
- * The time, seconds, the wind blows over a frame: with `followDate`, the change of the earth's date since the last frame
- * (`previousDateMilliseconds`, NaN on the first) when it changed, negative when it went back; otherwise, and on frames that
- * leave the date as it was, `deltaSeconds` when it is a usable frame time (over 0 and under a second: not a pause).
+ * How far, metres, the wind carries the clouds over a frame. When the earth's date changed (`dateChangeSeconds`, negative
+ * when it went back), as far as the wind blows in that change, less `freeDriftMeters`, the drift by frame time since the
+ * date last changed: at each change the clouds stand where the date puts them, so a clock ticking slower than the frames
+ * moves them at the wind's speed, and the same date draws the same sky. Otherwise (`dateChangeSeconds` null) by
+ * `deltaSeconds` when it is a usable frame time (over 0 and under a second: not a pause).
  */
-export function cloudDriftSeconds(previousDateMilliseconds: number, dateMilliseconds: number, deltaSeconds: number, followDate: boolean): number {
-  if (followDate && Number.isFinite(dateMilliseconds) && Number.isFinite(previousDateMilliseconds) && dateMilliseconds !== previousDateMilliseconds) {
-    return (dateMilliseconds - previousDateMilliseconds) / 1000
-  }
-  return deltaSeconds > 0 && deltaSeconds < 1 ? deltaSeconds : 0
+export function cloudDriftMeters(windMetersPerSecond: number, deltaSeconds: number, dateChangeSeconds: number | null, freeDriftMeters: number): number {
+  if (dateChangeSeconds !== null) return windMetersPerSecond * dateChangeSeconds - freeDriftMeters
+  return deltaSeconds > 0 && deltaSeconds < 1 ? windMetersPerSecond * deltaSeconds : 0
 }
 
 /** `densityScale` as the optical depth it gives `cloudType`'s clouds: cirrus' a share of the others'. */
@@ -477,6 +479,8 @@ export class Clouds implements EarthPlugin {
   protected windAngleRadians = 0
   /** The earth's date at the last update, milliseconds since 1970 (NaN before the first): `windFollowsDate` drifts by its change. */
   protected lastDateMilliseconds = Number.NaN
+  /** How far the wind carried the clouds by frame time since the date last changed, metres (`cloudDriftMeters`). */
+  protected freeDriftMeters = 0
   /** Moves the finer octaves through the noise, so small clouds form and fade as they drift. */
   protected readonly evolution = uniform(0)
   /** 1 once the layer's pass has compiled (it compiles in the background), 0 before. */
@@ -763,17 +767,19 @@ export class Clouds implements EarthPlugin {
     context.onUpdate(({ deltaSeconds, morph, camera }) => {
       const { windMetersPerSecond, windFollowsDate, cloudSizeMeters } = this.stateValue
       const dateMilliseconds = earth.date.getTime()
-      const seconds = cloudDriftSeconds(this.lastDateMilliseconds, dateMilliseconds, deltaSeconds, windFollowsDate)
+      const dateChanged = windFollowsDate && Number.isFinite(this.lastDateMilliseconds) && Number.isFinite(dateMilliseconds) && dateMilliseconds !== this.lastDateMilliseconds
+      const dateChangeSeconds = dateChanged ? (dateMilliseconds - this.lastDateMilliseconds) / 1000 : null
+      const advanceMeters = cloudDriftMeters(windMetersPerSecond, deltaSeconds, dateChangeSeconds, this.freeDriftMeters)
+      this.freeDriftMeters = windFollowsDate && !dateChanged ? this.freeDriftMeters + advanceMeters : 0
       this.lastDateMilliseconds = dateMilliseconds
-      const advanceMeters = windMetersPerSecond * seconds
       // Nothing to move while the wind is still or the frame has no usable time: the uniforms already hold the angle.
       if (advanceMeters !== 0) {
         this.windAngleRadians = (this.windAngleRadians + advanceMeters / WGS84_EQUATORIAL_RADIUS_METERS) % (2 * Math.PI)
         this.windCosine.value = Math.cos(this.windAngleRadians)
         this.windSine.value = Math.sin(this.windAngleRadians)
         this.updateMapWind()
-        // Signed by the time, so the clouds unform as the date goes back. Kept within [0, EVOLUTION_PERIOD).
-        const evolution = (this.evolution.value + (Math.abs(windMetersPerSecond) * seconds * EVOLUTION_RATE) / cloudSizeMeters) % EVOLUTION_PERIOD
+        // Signed by the time (the drift against the wind's direction), so the clouds unform as the date goes back. Kept within [0, EVOLUTION_PERIOD).
+        const evolution = (this.evolution.value + (advanceMeters * Math.sign(windMetersPerSecond) * EVOLUTION_RATE) / cloudSizeMeters) % EVOLUTION_PERIOD
         this.evolution.value = evolution < 0 ? evolution + EVOLUTION_PERIOD : evolution
       }
       this.morphVisibility = 1 - morph
@@ -807,6 +813,7 @@ export class Clouds implements EarthPlugin {
       this.reflectionCamera = null
       this.askedForFrame = false
       this.lastDateMilliseconds = Number.NaN
+      this.freeDriftMeters = 0
       if (this.earth === earth) this.earth = null
       if (this.context === context) {
         this.context = null

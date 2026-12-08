@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   cloudDiffuseTransmittance,
-  cloudDriftSeconds,
+  cloudDriftMeters,
   cloudNearFade,
   Clouds,
   CLOUD_FADE_END_METERS,
@@ -81,20 +81,19 @@ describe('wind', () => {
   })
 
   it('blows by the change of the date, so scrubbing the time of day moves the clouds and scrubbing back returns them', () => {
-    const noon = Date.UTC(2026, 5, 21, 12)
-    const evening = noon + 6 * 3600_000
-    const forward = cloudDriftSeconds(noon, evening, 0.016, true)
-    expect(forward).toBe(6 * 3600)
-    expect(forward + cloudDriftSeconds(evening, noon, 0.016, true)).toBe(0)
+    const forward = cloudDriftMeters(10, 0.016, 6 * 3600, 0)
+    expect(forward).toBe(216_000)
+    expect(forward + cloudDriftMeters(10, 0.016, -6 * 3600, 0)).toBe(0)
   })
 
-  it('blows by the frame time when the date stays, on the first frame, and without windFollowsDate', () => {
-    const noon = Date.UTC(2026, 5, 21, 12)
-    expect(cloudDriftSeconds(noon, noon, 0.016, true)).toBe(0.016)
-    expect(cloudDriftSeconds(Number.NaN, noon, 0.016, true)).toBe(0.016)
-    expect(cloudDriftSeconds(noon, noon + 3600_000, 0.016, false)).toBe(0.016)
+  it('blows by the frame time while the date stays, and takes it into account at the next change', () => {
+    // A clock ticking once a second at 60 frames per second: 59 frames by frame time, then the tick.
+    let free = 0
+    for (let frame = 0; frame < 59; frame++) free += cloudDriftMeters(10, 1 / 60, null, free)
+    expect(free).toBeCloseTo(59 / 6, 9)
+    expect(free + cloudDriftMeters(10, 1 / 60, 1, free)).toBeCloseTo(10, 9)
     // A pause (a hidden tab) is no frame time.
-    expect(cloudDriftSeconds(noon, noon, 5, true)).toBe(0)
+    expect(cloudDriftMeters(10, 5, null, 0)).toBe(0)
   })
 })
 

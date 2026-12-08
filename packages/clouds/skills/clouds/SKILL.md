@@ -101,8 +101,9 @@ export function Weather() {
 - `windMetersPerSecond`: carries the clouds eastward (negative westward) and slowly reshapes them. Default 0. Non-zero
   keeps frames coming while the clouds show, on hosts that render on demand.
 - `windFollowsDate`: the wind also blows by the `<Earth date>` as it changes, so scrubbing the time of day carries the
-  clouds as far as the wind would in that time (and back again, to the same sky), and their shadows stay under them.
-  Frames that leave the date as it was drift by the time between them. Default true; false drifts by frame time only.
+  clouds as far as the wind would in that time, and back again to the same sky. Between changes they drift by frame
+  time, which the next change takes into account (a clock ticking every second moves them at the wind's speed). A jump
+  of days draws an unrelated sky. Default true; false drifts by frame time only.
 - `weatherSizeMeters` (default 1 000 000) and `cloudSizeMeters` (default 20 000): the coarsest scales of the two noises.
   Smaller `cloudSizeMeters` makes smaller, more scattered clouds.
 - `seed`: an integer from 0 to `MAXIMUM_SEED` (2³¹ - 1); the same seed draws the same clouds. Default 1.
