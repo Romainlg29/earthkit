@@ -68,11 +68,42 @@ function intersectNear(sceneRay: Ray, radiusMeters: number, target: Vector3): bo
  * A drag's step: turns the camera about the Earth's centre so the grabbed point lies on the pointer's ray again (on the
  * sphere through it, so a grabbed summit stays under the pointer, not the sea level below it).
  */
-export function dragGlobe(camera: Camera, grabbedPoint: Vector3, pointerRay: Ray): void {
+export function dragGlobe(camera: Camera, grabbedPoint: Vector3, pointerRay: Ray, appliedRotation?: Quaternion): void {
   intersectSphereOrHorizon(pointerRay, grabbedPoint.length(), hit)
   turn.setFromUnitVectors(from.copy(hit).normalize(), to.copy(grabbedPoint).normalize())
   turnAboutCenter(camera, turn)
   camera.updateMatrixWorld()
+  appliedRotation?.copy(turn)
+}
+
+/**
+ * The angular velocity of a turn about the Earth's centre that took `deltaSeconds`, into `target`: along the turn's axis,
+ * its length in radians per second.
+ */
+export function angularVelocityOf(rotation: Quaternion, deltaSeconds: number, target: Vector3): Vector3 {
+  // The shorter way round: q and -q are the same turn.
+  const sign = rotation.w < 0 ? -1 : 1
+  const halfSine = Math.hypot(rotation.x, rotation.y, rotation.z)
+  if (halfSine < 1e-12 || deltaSeconds <= 0) return target.set(0, 0, 0)
+  const angle = 2 * Math.atan2(halfSine, sign * rotation.w)
+  return target.set(rotation.x, rotation.y, rotation.z).multiplyScalar((sign * angle) / (halfSine * deltaSeconds))
+}
+
+/** Turns the camera about the Earth's centre at `angularVelocity` (radians per second along its axis) for `seconds`. */
+export function spinAboutCenter(camera: Camera, angularVelocity: Vector3, seconds: number): void {
+  const speed = angularVelocity.length()
+  if (speed === 0) return
+  turn.setFromAxisAngle(from.copy(angularVelocity).divideScalar(speed), speed * seconds)
+  turnAboutCenter(camera, turn)
+  camera.updateMatrixWorld()
+}
+
+/**
+ * The share of a velocity left after `deltaSeconds` of damping that keeps `1 - dampingPerFrame` of it every sixtieth of a
+ * second, whatever the frame rate.
+ */
+export function dampingRetention(dampingPerFrame: number, deltaSeconds: number): number {
+  return Math.pow(1 - MathUtils.clamp(dampingPerFrame, 0, 1), deltaSeconds * 60)
 }
 
 /**

@@ -3635,6 +3635,23 @@ async function ownGlobeControls() {
   result.turnHeadingChange = ((afterTurn.headingDegrees - beforeTurn.headingDegrees + 540) % 360) - 180
   result.turnPitchChange = afterTurn.pitchDegrees - beforeTurn.pitchDegrees
   result.turnPivotOffsetDegrees = offsetDegrees(await under(600, 380), pivot)
+
+  // A fling: a drag let go while moving goes on past the pointer, slowing down, then stops.
+  const flung = await under(500, 400)
+  await page.mouse.move(500, 400)
+  await page.mouse.down()
+  for (let step = 1; step <= 8; step++) {
+    await page.mouse.move(500 - step * 15, 400)
+    await page.waitForTimeout(30)
+  }
+  await page.mouse.move(380, 400)
+  await page.mouse.up()
+  await page.waitForTimeout(2000)
+  const afterFling = await view()
+  result.flingPastPointerDegrees = offsetDegrees(await under(380, 400), flung)
+  await page.waitForTimeout(500)
+  const settled = await view()
+  result.flingStillMovingDegrees = offsetDegrees(settled, afterFling)
   writeFileSync(new URL('own-globe-controls.png', OUT), await page.screenshot())
   await page.close()
   results.push({ ...result, errors })
