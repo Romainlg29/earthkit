@@ -67,14 +67,36 @@ export function compileInBackground(material: Material, options: BackgroundCompi
   backgroundMaterials.set(material, { onReady, group })
 }
 
+/** Takes the mark of `compileInBackground` off: the material's next draw compiles at once, as unmarked ones do. */
+export function stopCompilingInBackground(material: Material): void {
+  backgroundMaterials.delete(material)
+}
+
 /** Whether `compileInBackground` marked this material. */
 export function compilesInBackground(material: Material): boolean {
   return backgroundMaterials.has(material)
 }
 
-/** The number of pipelines compiling in the background, on every renderer (an earth counts them all as loading). */
+/**
+ * The number of pipelines compiling in the background, on every renderer, plus the earths' outputs waiting for their
+ * composite to compile (an earth counts them all as loading).
+ */
 export function backgroundCompilationsPending(): number {
   return pendingCompilations
+}
+
+/**
+ * Counts a wait in `backgroundCompilationsPending` until the returned function is called (once; later calls do
+ * nothing): for what is not on screen until a material compiles, before its pipeline has been asked for.
+ */
+export function holdBackgroundCompilation(): () => void {
+  pendingCompilations++
+  let held = true
+  return () => {
+    if (!held) return
+    held = false
+    pendingCompilations--
+  }
 }
 
 /** Calls `listener` each time a pipeline compiled in the background settles. Returns the function that removes it. */

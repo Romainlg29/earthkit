@@ -3055,6 +3055,10 @@ async function cloudLayer(name, query) {
   // The share of pixels in a box whose luminance moved over 20 levels from the base screenshot (`base: true` keeps
   // this one as the base): what the clouds changed, whatever the ground and haze look like.
   const changedShare = async (page, label, { base = false, top = 0, bottom = 600, left = 0, right = 800 } = {}) => {
+    // Adding or removing the plugin rebuilds the frame's composite, which compiles in the background (the previous one
+    // stays on screen meanwhile): wait until it shows.
+    await page.waitForTimeout(100)
+    await page.waitForFunction(() => window.earth.inspect().shadersCompiling === 0, null, { timeout: 300_000, polling: 250 })
     await page.waitForTimeout(1500)
     const png = await page.screenshot()
     writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)

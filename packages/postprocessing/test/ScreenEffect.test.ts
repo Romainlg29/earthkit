@@ -119,7 +119,7 @@ describe('ready-made effects', () => {
     earth.addPlugin(bloom)
     const pipeline = attachedPipeline(earth)
     expect(pipeline.inspect()).toContainEqual(expect.objectContaining({ name: 'bloom', stage: 'radiance', active: true, timing: 'unavailable' }))
-    const resources = (pipeline as unknown as { resources: Array<{ dispose(): void }> }).resources
+    const resources = (pipeline as unknown as { shown: { resources: Array<{ dispose(): void }> } }).shown.resources
     expect(resources.length).toBe(2)
     const disposals = resources.map(resource => vi.spyOn(resource, 'dispose'))
     bloom.enabled = false

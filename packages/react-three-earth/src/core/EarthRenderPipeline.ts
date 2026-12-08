@@ -1,7 +1,7 @@
-import { UnsignedByteType, type Camera, type Object3D } from 'three'
+import { RenderTarget, UnsignedByteType, type Camera, type Material, type Object3D } from 'three'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
 import { renderOutput, rtt, vec3, vec4 } from 'three/tsl'
-import type { Node, PassNode, RenderPipeline } from 'three/webgpu'
+import { NodeMaterial, QuadMesh, type Node, type PassNode, type RenderPipeline } from 'three/webgpu'
 
 import {
   sortRenderPasses,
@@ -12,6 +12,7 @@ import {
   type RenderPassStage,
 } from '../plugins/renderPasses.js'
 import type { Atmosphere } from './Atmosphere.js'
+import { compileInBackground, holdBackgroundCompilation, stopCompilingInBackground } from './backgroundCompilation.js'
 import type { Earth } from './Earth.js'
 import { interleavedGradientNoise } from './screenNodes.js'
 
@@ -59,20 +60,52 @@ export interface EarthRenderPipelineOutput {
   outputColorTransform: boolean
 }
 
-/** The built-in antialiasing, registered in the `display` stage after every other pass. */
-const FXAA_RENDER_PASS: RenderPassDefinition = {
-  name: 'fxaa',
-  stage: 'display',
-  order: Number.MAX_SAFE_INTEGER,
-  build: ({ color, disposeOnRebuild }) => {
-    // FXAA samples neighbours, so it needs a texture. 8 bits are enough for display-referred colour: a quarter
-    // of the default half-float target's memory.
-    const input = (color as Node & { isTextureNode?: boolean }).isTextureNode === true ? color : rtt(color, null, null, { type: UnsignedByteType })
-    if (input !== color) disposeOnRebuild(input as unknown as RenderPassResource)
-    return fxaa(input as never) as unknown as Node
-  },
+/**
+ * The built-in antialiasing, registered in the `display` stage after every other pass. `onComposite` receives the
+ * material that draws everything before it into FXAA's input (the frame's largest shader: aerial perspective, sky,
+ * the passes), to compile in the background.
+ */
+function createFxaaEntry(onComposite: (material: Material) => void): RegisteredRenderPass {
+  const definition: RenderPassDefinition = {
+    name: 'fxaa',
+    stage: 'display',
+    order: Number.MAX_SAFE_INTEGER,
+    build: ({ color, disposeOnRebuild }) => {
+      // FXAA samples neighbours, so it needs a texture. 8 bits are enough for display-referred colour: a quarter
+      // of the default half-float target's memory.
+      if ((color as Node & { isTextureNode?: boolean }).isTextureNode === true) return fxaa(color as never) as unknown as Node
+      const input = rtt(color, null, null, { type: UnsignedByteType })
+      disposeOnRebuild(input as unknown as RenderPassResource)
+      // Three r187's RTTNode draws with its `_quadMesh`.
+      const material = (input as unknown as { _quadMesh?: { material?: Material } })._quadMesh?.material
+      if (material !== undefined) onComposite(material)
+      return fxaa(input as never) as unknown as Node
+    },
+  }
+  return { definition, order: Number.MAX_SAFE_INTEGER, sequence: 0 }
 }
-const FXAA_ENTRY: RegisteredRenderPass = { definition: FXAA_RENDER_PASS, order: Number.MAX_SAFE_INTEGER, sequence: 0 }
+
+/** One build of the output: what `buildOutput` returns, what it owns, and the composite to compile first. */
+interface BuiltOutput extends EarthRenderPipelineOutput {
+  /** What it was built from: a fallback only while the scene pass and camera are the same. */
+  inputs: EarthRenderPipelineInputs
+  resources: RenderPassResource[]
+  report: RenderPassInspection[]
+  composite: Material | null
+}
+
+interface PendingOutput {
+  output: BuiltOutput
+  /** Ends the output's count in `backgroundCompilationsPending`. */
+  release: () => void
+  timeout: ReturnType<typeof setTimeout>
+}
+
+/**
+ * How long a new output waits for its composite to compile in the background before it is shown regardless, the
+ * composite then compiling at once (a compile that never reports, or frames that never came: a hidden tab).
+ */
+const COMPOSITE_COMPILATION_LIMIT_MILLISECONDS = 10_000
 
 /**
  * Display-referred colour plus noise of up to half an 8-bit step either way, from Jimenez's interleaved gradient
@@ -112,11 +145,19 @@ export class EarthRenderPipeline {
   protected _dithering: boolean
   protected renderPipeline: RenderPipeline | null = null
   protected inputs: EarthRenderPipelineInputs | null = null
-  /** What the last build created that owns GPU memory: freed by the next build. */
-  protected resources: RenderPassResource[] = []
   protected report: RenderPassInspection[] = []
   protected rebuildScheduled = false
   protected unsubscribe: (() => void) | null = null
+  /** Set by the FXAA pass while a build runs: the composite material of that build. */
+  protected buildingComposite: Material | null = null
+  protected readonly fxaaEntry = createFxaaEntry(material => void (this.buildingComposite = material))
+  /** The output the pipeline shows, while a newer one compiles (`rebuild`). */
+  protected shown: BuiltOutput | null = null
+  /** A newer output compiling in the background, shown once its composite is ready. */
+  protected pending: PendingOutput | null = null
+  /** Draws a pending output into a pixel of its own each frame (`drawPending`). Created on first use. */
+  protected compiler: { mesh: QuadMesh; material: NodeMaterial; target: RenderTarget } | null = null
+  protected stopDrawingPending: (() => void) | null = null
 
   constructor(earth: Earth, { atmosphere = null, antialiasing = 'fxaa', dithering = true }: EarthRenderPipelineOptions = {}) {
     this.earth = earth
@@ -183,6 +224,13 @@ export class EarthRenderPipeline {
   detach(): void {
     this.unsubscribe?.()
     this.unsubscribe = null
+    // A pending output is shown now (compiling at once if the pipeline renders again): the pipeline's output draws it
+    // already, so freeing it would only have it allocated again.
+    const pending = this.pending
+    if (pending !== null && this.renderPipeline !== null) {
+      stopCompilingInBackground(pending.output.composite!)
+      this.showPending(pending)
+    }
     this.renderPipeline = null
     this.inputs = null
     this.setReport([])
@@ -204,18 +252,125 @@ export class EarthRenderPipeline {
     const renderPipeline = this.renderPipeline
     const inputs = this.inputs
     if (renderPipeline === null || inputs === null) return
-    const { outputNode, outputColorTransform } = this.buildOutput(inputs)
-    renderPipeline.outputNode = outputNode as never
-    renderPipeline.outputColorTransform = outputColorTransform
-    renderPipeline.needsUpdate = true
+    const output = this.build(inputs)
+    this.setReport(output.report)
+    this.dropPending(output)
+    // Without a composite, or when a pass was removed (its plugin may have freed what the output shown draws with), the
+    // new output shows at once, its composite compiling in the frame as before.
+    if (output.composite === null || this.removesPass(output)) return this.show(renderPipeline, output)
+    // The composite (the frame's largest shader) compiles in the background while the pipeline keeps showing what it
+    // showed, untouched (on the first build, the scene as it is, as before the atmosphere is ready): compiled at once, it
+    // blocked the page for half a second or more on an integrated GPU. The new output is drawn each frame meanwhile into
+    // a pixel of its own (`drawPending`), so that its composite's pass runs, and so compiles. Rebuilding the output shown
+    // instead (both in one output) would set its composite up again: compiled again, or nothing on screen meanwhile.
+    if (this.shown === null || !sameInputs(this.shown.inputs, inputs)) {
+      renderPipeline.outputNode = renderOutput(inputs.color as never) as never
+      renderPipeline.outputColorTransform = false
+      renderPipeline.needsUpdate = true
+    }
+    const compiler = (this.compiler ??= createCompiler())
+    compiler.material.fragmentNode = output.outputNode as never
+    compiler.material.needsUpdate = true
+    this.stopDrawingPending ??= listen(this.earth, 'update', () => this.drawPending())
+    const composite = output.composite
+    const pending: PendingOutput = {
+      output,
+      release: holdBackgroundCompilation(),
+      timeout: setTimeout(() => {
+        stopCompilingInBackground(composite)
+        this.showPending(pending)
+      }, COMPOSITE_COMPILATION_LIMIT_MILLISECONDS),
+    }
+    this.pending = pending
+    // Only until it is first drawn: a later change of its shader (a sky layer, the light shafts) compiles at once, as the
+    // frame needs it. `onReady` is called from within a render: shown after it.
+    compileInBackground(composite, { onReady: () => queueMicrotask(() => this.showPending(pending)), onlyBeforeFirstDraw: true })
     this.earth.requestFrame()
+  }
+
+  protected showPending(pending: PendingOutput): void {
+    if (this.pending !== pending || this.renderPipeline === null) return
+    clearTimeout(pending.timeout)
+    pending.release()
+    this.pending = null
+    this.stopPendingDraws()
+    this.show(this.renderPipeline, pending.output)
+  }
+
+  /** Shows `output`, freeing what the output shown before owned and `output` does not. */
+  protected show(renderPipeline: RenderPipeline, output: BuiltOutput): void {
+    renderPipeline.outputNode = output.outputNode as never
+    renderPipeline.outputColorTransform = output.outputColorTransform
+    renderPipeline.needsUpdate = true
+    const previous = this.shown
+    this.shown = output
+    if (previous !== null) {
+      const kept = new Set(output.resources)
+      disposeAll(previous.resources.filter(resource => !kept.has(resource)))
+    }
+    this.earth.requestFrame()
+  }
+
+  /** Draws the pending output into the compiler's pixel, before the frame: its composite then compiles (`rebuild`). */
+  protected drawPending(): void {
+    const renderer = this.renderPipeline?.renderer
+    const compiler = this.compiler
+    if (this.pending === null || renderer === undefined || compiler === null) return
+    const target = renderer.getRenderTarget()
+    renderer.setRenderTarget(compiler.target)
+    compiler.mesh.render(renderer)
+    renderer.setRenderTarget(target)
+    // Until it is ready, every frame counts.
+    this.earth.requestFrame()
+  }
+
+  /** Stops drawing a pending output, letting go of its nodes. */
+  protected stopPendingDraws(): void {
+    this.stopDrawingPending?.()
+    this.stopDrawingPending = null
+    if (this.compiler !== null) this.compiler.material.fragmentNode = null
+  }
+
+  /** Whether the output shown has a pass that `output` lacks. */
+  protected removesPass(output: BuiltOutput): boolean {
+    const shown = this.shown
+    if (shown === null) return false
+    const names = new Set(output.report.map(entry => entry.name))
+    return shown.report.some(entry => !names.has(entry.name))
+  }
+
+  /** Drops the pending output, freeing what neither the shown one nor `next` (a newer build) holds. */
+  protected dropPending(next: BuiltOutput | null = null): void {
+    const pending = this.pending
+    if (pending === null) return
+    clearTimeout(pending.timeout)
+    pending.release()
+    this.pending = null
+    this.stopPendingDraws()
+    const kept = new Set([...(this.shown?.resources ?? []), ...(next?.resources ?? [])])
+    disposeAll(pending.output.resources.filter(resource => !kept.has(resource)))
   }
 
   /**
    * Builds the output node from colour and depth, running every stage, without touching a pipeline. For apps
    * that compose the result further. What owns GPU memory is freed by the next build or `dispose`.
    */
-  buildOutput({ color, depth, camera, scene = null }: EarthRenderPipelineInputs): EarthRenderPipelineOutput {
+  buildOutput(inputs: EarthRenderPipelineInputs): EarthRenderPipelineOutput {
+    const output = this.build(inputs)
+    this.setReport(output.report)
+    this.dropPending(output)
+    const previous = this.shown
+    this.shown = output
+    if (previous !== null) {
+      const kept = new Set(output.resources)
+      disposeAll(previous.resources.filter(resource => !kept.has(resource)))
+    }
+    return { outputNode: output.outputNode, outputColorTransform: output.outputColorTransform }
+  }
+
+  /** Builds an output, freeing nothing: `rebuild` and `buildOutput` decide when the previous one goes. */
+  protected build({ color, depth, camera, scene = null }: EarthRenderPipelineInputs): BuiltOutput {
+    this.buildingComposite = null
     const atmosphere = this._atmosphere
     const passes = this.collectPasses()
     const report: RenderPassInspection[] = []
@@ -268,13 +423,10 @@ export class EarthRenderPipeline {
       current = runStage('display', dithers ? dither(displayColor) : displayColor)
       outputColorTransform = false
     }
-    // A pass may hand back a resource it kept from the previous build: free only what this build dropped.
-    const kept = new Set(resources)
-    const dropped = this.resources.filter(resource => !kept.has(resource))
-    this.resources = resources
-    disposeAll(dropped)
-    this.setReport(report)
-    return { outputNode: current, outputColorTransform }
+    // A pass may hand back a resource it kept from the previous build: `show` frees only what this build dropped.
+    const composite = this.buildingComposite
+    this.buildingComposite = null
+    return { outputNode: current, outputColorTransform, inputs: { color, depth, camera, scene }, resources, report, composite }
   }
 
   /** The passes of the last build, in the order they ran. */
@@ -288,14 +440,17 @@ export class EarthRenderPipeline {
    */
   dispose(): void {
     this.detach()
-    disposeAll(this.resources)
-    this.resources = []
+    this.compiler?.material.dispose()
+    this.compiler?.target.dispose()
+    this.compiler = null
+    disposeAll(this.shown?.resources ?? [])
+    this.shown = null
   }
 
   /** Registered passes plus the built-in ones, in the order they run within each stage. FXAA always runs last. */
   protected collectPasses(): RegisteredRenderPass[] {
     const passes = sortRenderPasses(this.earth.renderPasses.entries())
-    if (this._antialiasing === 'fxaa' && this._atmosphere !== null) passes.push(FXAA_ENTRY)
+    if (this._antialiasing === 'fxaa' && this._atmosphere !== null) passes.push(this.fxaaEntry)
     return passes
   }
 
@@ -303,6 +458,21 @@ export class EarthRenderPipeline {
     this.report = report
     this.earth.renderPasses.setBuildReport(this, report.length === 0 ? null : report)
   }
+}
+
+function createCompiler(): { mesh: QuadMesh; material: NodeMaterial; target: RenderTarget } {
+  const material = new NodeMaterial()
+  material.name = 'EarthRenderPipeline pending output'
+  return { mesh: new QuadMesh(material), material, target: new RenderTarget(1, 1, { type: UnsignedByteType, depthBuffer: false }) }
+}
+
+function listen(earth: Earth, type: 'update', listener: () => void): () => void {
+  earth.addEventListener(type, listener)
+  return () => earth.removeEventListener(type, listener)
+}
+
+function sameInputs(a: EarthRenderPipelineInputs, b: EarthRenderPipelineInputs): boolean {
+  return a.color === b.color && a.depth === b.depth && a.camera === b.camera
 }
 
 function disposeAll(resources: readonly RenderPassResource[]): void {
