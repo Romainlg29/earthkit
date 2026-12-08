@@ -1,5 +1,5 @@
 import type { FeatureCollection, Geometry } from 'geojson'
-import { PerspectiveCamera, type EventDispatcher } from 'three'
+import { PerspectiveCamera } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Earth } from '../src/core/Earth.js'
@@ -222,12 +222,12 @@ describe('follow', () => {
     }
     earth.camera.follow({ longitudeDegrees: 2.35, latitudeDegrees: 48.86 }, { durationSeconds: 0 })
     await arrive(earth)
-    const globeControls = (controls.globe as unknown as { controls: EventDispatcher & { setState(state: number): void } }).controls
-    globeControls.dispatchEvent({ type: 'start' } as never)
+    // A press or a wheel step begins: not yet a drag.
+    controls.globe.onStart?.()
     expect(earth.camera.trackingMode).toBe('follow')
-    // The controls enter their drag state on the press itself: a tap or the first click of a double click.
+    // The controller is panning from the press itself: a tap or the first click of a double click.
     pointer.handlePointerDown({ clientX: 100, clientY: 100 })
-    globeControls.setState(1)
+    ;(controls.globe as unknown as { press: { mode: 'pan' } }).press = { mode: 'pan' }
     pointer.handlePointerMove({ clientX: 102, clientY: 101 })
     expect(earth.camera.trackingMode).toBe('follow')
     pointer.handlePointerMove({ clientX: 120, clientY: 110 })

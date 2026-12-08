@@ -1,145 +1,179 @@
-import { MathUtils, Plane, Vector2, Vector3, type Camera } from 'three'
+import { MathUtils, Plane, Vector2, Vector3, type Camera, type PerspectiveCamera, type Ray } from 'three'
 
-import { mercatorScaleFactor } from '../view/webMercator.js'
-import type { CameraController } from './CameraController.js'
-import type { Earth } from './Earth.js'
-import { FlatMapControls, isDragState, stopInertia } from './EarthControls.js'
+import { mercatorScaleFactor, mercatorXToLongitude, mercatorYToLatitude, wrapMercatorXNear } from '../view/webMercator.js'
+import { zoomTowards } from './globe/globeMotion.js'
+import { PointerCameraController, WHEEL_SCALE_PER_PIXEL } from './PointerCameraController.js'
 import { applyTwoFingerTilt, applyTwoFingerTransformOnPlane, getScreenRay, type TwoFingerFrame } from './TouchGestures.js'
 
 const cameraFlat = new Vector3()
 const screenCenter = new Vector2(0, 0)
-const gesturePlane = new Plane()
 const gesturePivot = new Vector3()
+const dragPlane = new Plane()
+const hit = new Vector3()
+const offset = new Vector3()
+const forward = new Vector3()
+const zoomPoint = new Vector3()
+const planeHit = new Vector3()
+const pointFlat = new Vector3()
+/** A drag step moves the camera at most this many times its height: a ray near the horizon meets the map very far off. */
+const MAXIMUM_DRAG_STEP_PER_HEIGHT = 10
 
 /**
- * The default controller on the flat map (`earth.setView('2d')`): pan, zoom and rotate on the map plane, looking straight
- * down unless `maximumTiltRadians` allows a tilt. Like MapLibre, no zooming out past the map's height or panning past
- * its poles, and the world repeats east and west. The camera stays above the loaded terrain.
- *
- * Built on 3DTilesRenderer's `EnvironmentControls` for now (`FlatMapControls`); the members here stay as that is replaced.
+ * The default controller on the flat map (`earth.setView('2d')`): the same input as on the globe (`PointerCameraController`) on the map plane. A drag slides the map under the pointer,
+ * the wheel and a double click zoom to the pointer, and the right button (or Ctrl, or Shift without box zoom, with the left) turns the view about
+ * the point under the pointer, looking straight down unless `maximumTiltRadians` allows a tilt. Like MapLibre, no
+ * zooming out past the map's height or panning past its poles, and the world repeats east and west. The camera stays
+ * above the loaded terrain, and the near and far planes follow its height.
  */
-export class FlatMapController implements CameraController {
-  onStart: (() => void) | null = null
-  /** The controls underneath (3DTilesRenderer's, going away): not part of the public API. */
-  protected readonly controls = new FlatMapControls()
-  /** Set when this frame's two-finger gesture already took the view, so `update` does not take it again. */
-  protected viewFollowed = false
-
-  constructor(protected readonly earth: Earth) {
-    this.controls.addEventListener('start', () => this.onStart?.())
-  }
-
+export class FlatMapController extends PointerCameraController {
   /** Steepest tilt away from looking straight down, in radians. Default: 0 (a flat 2D map). */
-  get maximumTiltRadians(): number {
-    return this.controls.maximumTiltRadians
+  maximumTiltRadians = 0
+
+  /** The map plane for this frame, from the view's anchor. */
+  protected readonly plane = new Plane()
+  /** Highest terrain under the camera, in map metres above the plane, with what it was worked out for. */
+  protected terrainHeightMeters = 0
+  protected terrainCameraX = Number.NaN
+  protected terrainCameraY = Number.NaN
+  protected terrainTilesVersion = -1
+  protected terrainSource: unknown = null
+
+  protected override beginFrame(camera: PerspectiveCamera): void {
+    const view = this.earth.view
+    this.plane.setFromNormalAndCoplanarPoint(view.anchorUp, view.anchorPosition)
+    this.updateTerrainHeight(camera)
   }
 
-  set maximumTiltRadians(value: number) {
-    this.controls.maximumTiltRadians = value
+  /**
+   * The point under the pointer: on the `pickableObjects`, the loaded terrain as drawn, or where the pointer's ray meets
+   * the map plane where none is loaded. Null on the sky above a tilted map.
+   */
+  protected pointUnder(clientX: number, clientY: number, target: Vector3): Vector3 | null {
+    const element = this.element
+    if (element === null || this.camera === null) return null
+    if (this.pickObject(clientX, clientY, target) !== null) return target
+    const onPlane = this.screenRay(clientX, clientY).intersectPlane(this.plane, planeHit)
+    if (this.earth.camera.ready) {
+      const rect = element.getBoundingClientRect()
+      const position = this.earth.unproject({ xPixels: clientX - rect.left, yPixels: clientY - rect.top })
+      if (position !== null) {
+        const view = this.earth.view
+        view.geodeticToFlat(MathUtils.degToRad(position.longitudeDegrees), MathUtils.degToRad(position.latitudeDegrees), position.heightMeters, pointFlat)
+        // The copy of the world under the pointer, not the one nearest the camera: far out, the screen spans several.
+        const reference = cameraFlat.copy(onPlane ?? this.camera.position).applyMatrix4(view.earthToFlat).x
+        pointFlat.x = wrapMercatorXNear(pointFlat.x, reference)
+        return target.copy(pointFlat).applyMatrix4(view.flatToEarth)
+      }
+    }
+    return onPlane === null ? null : target.copy(onPlane)
   }
 
-  get enabled(): boolean {
-    return this.controls.enabled
+  /** The point under the pointer: a press on the sky above a tilted map grabs nothing. */
+  protected grabPoint(clientX: number, clientY: number, target: Vector3): Vector3 | null {
+    return this.pointUnder(clientX, clientY, target)
   }
 
-  set enabled(value: boolean) {
-    this.controls.enabled = value
+  protected groundUpAt(_point: Vector3, target: Vector3): Vector3 {
+    return target.copy(this.plane.normal)
   }
 
-  get panning(): boolean {
-    return isDragState(this.controls)
+  /** Slides the camera along the map so the point is back under the pointer; its velocity is in metres per second. */
+  protected drag(camera: PerspectiveCamera, point: Vector3, ray: Ray, travelSeconds: number, smoothing: number): void {
+    dragPlane.setFromNormalAndCoplanarPoint(this.plane.normal, point)
+    if (ray.intersectPlane(dragPlane, hit) === null) return
+    offset.subVectors(point, hit)
+    const maximumStep = MAXIMUM_DRAG_STEP_PER_HEIGHT * Math.max(this.plane.distanceToPoint(camera.position), this.minimumHeightMeters)
+    if (offset.length() > maximumStep) offset.setLength(maximumStep)
+    camera.position.add(offset)
+    camera.updateMatrixWorld()
+    if (travelSeconds > 0) this.panVelocity.lerp(offset.divideScalar(travelSeconds), smoothing)
   }
 
-  get doubleClickZoom(): boolean {
-    return this.controls.enableDoubleTapZoom
+  protected stepPanFling(camera: PerspectiveCamera, deltaSeconds: number): void {
+    camera.position.addScaledVector(this.panVelocity, deltaSeconds)
+    camera.updateMatrixWorld()
   }
 
-  set doubleClickZoom(value: boolean) {
-    this.controls.enableDoubleTapZoom = value
+  /**
+   * One zoom step to the pointer, for a wheel's `pixels` (negative in, positive out), along the line through the point
+   * under the pointer, which stays under it. On the sky, along where the camera looks.
+   */
+  protected zoom(camera: PerspectiveCamera, pixels: number): void {
+    const pointer = this.pointer
+    const point = pointer === null ? null : this.pointUnder(pointer.xPixels, pointer.yPixels, zoomPoint)
+    const share = pixels < 0 ? 1 - Math.exp(-pixels * WHEEL_SCALE_PER_PIXEL) : Math.exp(-pixels * WHEEL_SCALE_PER_PIXEL) - 1
+    if (point !== null) {
+      if (pixels < 0) zoomTowards(camera, point, share, this.minimumHeightMeters)
+      else {
+        // Out no higher than the map's top height, where the step would otherwise be clamped and slide the map.
+        const height = this.plane.distanceToPoint(camera.position)
+        const pointHeight = this.plane.distanceToPoint(point)
+        const room = this.earth.view.maximumFlatCameraHeightMeters(camera) - pointHeight
+        const limitedShare = height - pointHeight > 0 ? Math.min(share, room / (height - pointHeight) - 1) : 0
+        if (limitedShare > 0) camera.position.sub(point).multiplyScalar(1 + limitedShare).add(point)
+      }
+    } else {
+      const height = Math.max(this.plane.distanceToPoint(camera.position), this.minimumHeightMeters)
+      forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
+      camera.position.addScaledVector(forward, (pixels < 0 ? share : -share) * height)
+    }
+    camera.updateMatrixWorld()
   }
 
-  get damping(): boolean {
-    return this.controls.enableDamping
-  }
-
-  set damping(value: boolean) {
-    this.controls.enableDamping = value
-  }
-
-  /** Lowest the camera goes above the terrain, in map metres. Default: 10. */
-  get minimumHeightMeters(): number {
-    return this.controls.minDistance
-  }
-
-  set minimumHeightMeters(value: number) {
-    this.controls.minDistance = value
-  }
-
-  setCamera(camera: Camera): void {
-    this.controls.setCamera(camera)
-  }
-
-  attach(domElement: HTMLElement): void {
-    this.controls.attach(domElement)
-  }
-
-  detach(): void {
-    this.controls.detach()
-  }
-
-  stopMotion(): void {
-    stopInertia(this.controls)
-  }
-
-  update(deltaSeconds?: number): void {
-    if (!this.viewFollowed) this.followView()
-    this.viewFollowed = false
-    this.controls.update(deltaSeconds)
-  }
-
-  /** Takes the map plane, its tilt range and the terrain under the camera for this frame. */
-  protected followView(): void {
-    const controls = this.controls
-    controls.followView(this.earth.view)
-    controls.terrainHeightMeters = this.findTerrainHeightUnderCamera()
-    // `followView` set the map's own steepest tilt; the camera's tilt limits narrow the range, and win when the two do
-    // not overlap.
-    const { minimumTiltDegrees, maximumTiltDegrees } = this.earth.camera.getLimits()
-    controls.minAltitude = minimumTiltDegrees === undefined ? 0 : Math.max(0, MathUtils.degToRad(minimumTiltDegrees))
-    if (maximumTiltDegrees !== undefined) controls.maxAltitude = Math.min(controls.maxAltitude, MathUtils.degToRad(maximumTiltDegrees))
-    if (controls.maxAltitude < controls.minAltitude) controls.maxAltitude = controls.minAltitude
+  protected settle(camera: PerspectiveCamera): void {
+    // Not while dragging or flinging: the grabbed point and the fling's pivot are world points that would not follow
+    // a wrap back to the middle copy of the world.
+    const busy = this.press !== null || this.fling !== 'none'
+    // A fling into the poles' bound would push against it for nothing, and hold off the wrap.
+    if (this.earth.view.constrainFlatCamera(camera, { wrap: !busy }) && this.fling === 'pan') this.fling = 'none'
+    // The map is not raycast, so the camera is kept out of the relief by hand.
+    this.updateTerrainHeight(camera)
+    const height = this.plane.distanceToPoint(camera.position)
+    const lowest = this.terrainHeightMeters + this.minimumHeightMeters
+    if (height < lowest) {
+      camera.position.addScaledVector(this.plane.normal, lowest - height)
+      camera.updateMatrixWorld()
+    }
+    fitClippingPlanes(camera, Math.max(height, lowest) - this.terrainHeightMeters)
   }
 
   applyTwoFingerGesture(gesture: TwoFingerFrame): void {
-    const controls = this.controls
-    const camera = controls.camera
-    if (camera === null) return
-    this.followView()
-    this.viewFollowed = true
-    stopInertia(controls)
-    const view = this.earth.view
-    gesturePlane.setFromNormalAndCoplanarPoint(view.anchorUp, view.anchorPosition)
+    const camera = this.camera as PerspectiveCamera | null
+    if (camera === null || camera.isPerspectiveCamera !== true) return
+    this.beginFrame(camera)
+    this.stopMotion()
     if (gesture.mode === 'transform') {
-      applyTwoFingerTransformOnPlane(camera, gesturePlane, gesture, {
-        minimumHeightMeters: controls.terrainHeightMeters + controls.minDistance,
-        maximumHeightMeters: view.maximumFlatCameraHeightMeters(camera),
+      applyTwoFingerTransformOnPlane(camera, this.plane, gesture, {
+        minimumHeightMeters: this.terrainHeightMeters + this.minimumHeightMeters,
+        maximumHeightMeters: this.earth.view.maximumFlatCameraHeightMeters(camera),
       })
       return
     }
-    if (getScreenRay(camera, screenCenter).intersectPlane(gesturePlane, gesturePivot) === null) return
-    applyTwoFingerTilt(camera, gesture, gesturePivot, view.anchorUp, controls.maximumTiltRadians)
+    if (getScreenRay(camera, screenCenter).intersectPlane(this.plane, gesturePivot) === null) return
+    this.updateTiltRange()
+    applyTwoFingerTilt(camera, gesture, gesturePivot, this.plane.normal, this.rangeMaximumTiltRadians)
   }
 
-  /** Highest point of the visible tiles under the camera, from their regions, in map metres. */
-  protected findTerrainHeightUnderCamera(): number {
-    const view = this.earth.view
-    const camera = this.controls.camera
+  /**
+   * Highest point of the visible tiles under the camera, from their regions, in map metres: worked out again only when
+   * the camera moved across the map or the visible tiles changed.
+   */
+  protected updateTerrainHeight(camera: PerspectiveCamera): void {
     const terrain = this.earth.terrain
     const tiles = terrain?.tiles
-    if (camera === null || tiles === undefined) return 0
-    const geodetic = view.flatToGeodetic(cameraFlat.copy(camera.position).applyMatrix4(view.earthToFlat))
-    const longitudeRadians = MathUtils.euclideanModulo(geodetic.longitudeRadians + Math.PI, 2 * Math.PI) - Math.PI
-    const latitudeRadians = geodetic.latitudeRadians
+    if (terrain === null || terrain === undefined || tiles === undefined) {
+      this.terrainHeightMeters = 0
+      return
+    }
+    const view = this.earth.view
+    cameraFlat.copy(camera.position).applyMatrix4(view.earthToFlat)
+    if (cameraFlat.x === this.terrainCameraX && cameraFlat.y === this.terrainCameraY && terrain.visibleTilesVersion === this.terrainTilesVersion && terrain === this.terrainSource) return
+    this.terrainCameraX = cameraFlat.x
+    this.terrainCameraY = cameraFlat.y
+    this.terrainTilesVersion = terrain.visibleTilesVersion
+    this.terrainSource = terrain
+    const longitudeRadians = MathUtils.euclideanModulo(mercatorXToLongitude(cameraFlat.x) + Math.PI, 2 * Math.PI) - Math.PI
+    const latitudeRadians = mercatorYToLatitude(cameraFlat.y)
     let highest = 0
     for (const tile of tiles.visibleTiles as Set<{ boundingVolume?: { region?: number[] } }>) {
       const region = tile.boundingVolume?.region
@@ -149,10 +183,17 @@ export class FlatMapController implements CameraController {
       highest = Math.max(highest, maximumHeight)
     }
     // The ground as drawn: exaggerated (raw tile regions hold the data's heights).
-    return highest * (terrain?.exaggeration ?? 1) * mercatorScaleFactor(latitudeRadians) * view.scale
+    this.terrainHeightMeters = highest * (terrain.exaggeration ?? 1) * mercatorScaleFactor(latitudeRadians) * view.scale
   }
+}
 
-  dispose(): void {
-    this.controls.dispose()
-  }
+/** Near and far planes for a camera at this height above the map: the whole visible map, with depth to spare. */
+export function fitClippingPlanes(camera: Camera & { near: number; far: number; updateProjectionMatrix?: () => void }, heightMeters: number): void {
+  const height = Math.max(Math.abs(heightMeters), 1)
+  const near = Math.max(0.1, height * 1e-3)
+  const far = Math.max(height * 100, 1e8)
+  if (camera.near === near && camera.far === far) return
+  camera.near = near
+  camera.far = far
+  camera.updateProjectionMatrix?.()
 }

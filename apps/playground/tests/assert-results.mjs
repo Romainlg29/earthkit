@@ -85,7 +85,7 @@ const expectations = {
     ['nor with a popup open', r.popupViolations.length === 0],
     ['with prefers-reduced-motion the view switches without a morph', r.reducedMotionInBetweenFrames === 0],
   ],
-  'own globe controls': r => [
+  'globe pointer controls': r => [
     ['a drag keeps the grabbed point under the pointer', r.dragOffsetDegrees < 0.002],
     ['the wheel zooms in to the point under the pointer', r.wheelInZoomDelta > 0.3 && r.wheelInOffsetDegrees < 0.002],
     ['the wheel zooms out keeping heading and pitch', r.wheelOutZoomDelta < -0.3 && Math.abs(r.wheelOutHeadingChange) < 0.5 && Math.abs(r.wheelOutPitchChange) < 0.5],
@@ -95,7 +95,7 @@ const expectations = {
     ['a drag let go while moving flings on past the pointer, then stops', r.flingPastPointerDegrees > 0.002 && r.flingStillMovingDegrees < 1e-6],
   ],
   // The same on the flat map, looking straight down: a turn changes the heading only.
-  'own flat map controls': r => [
+  'flat map pointer controls': r => [
     ['a drag keeps the grabbed point under the pointer', r.dragOffsetDegrees < 0.002],
     ['the wheel zooms in to the point under the pointer', r.wheelInZoomDelta > 0.3 && r.wheelInOffsetDegrees < 0.002],
     ['the wheel zooms out keeping heading and pitch', r.wheelOutZoomDelta < -0.3 && Math.abs(r.wheelOutHeadingChange) < 0.5 && Math.abs(r.wheelOutPitchChange) < 0.5],
