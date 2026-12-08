@@ -17,7 +17,7 @@ import { LENGTH_UNIT_METERS } from '../atmosphere/AtmosphereModel.js'
 import { AtmosphereLight } from '../atmosphere/AtmosphereLight.js'
 import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
 import { AtmosphereTextureCache, type AtmosphereTextureData } from '../atmosphere/AtmosphereTextureCache.js'
-import { decodeAtmosphereTextures, encodeAtmosphereTextures } from '../atmosphere/AtmosphereTextureFile.js'
+import { encodeAtmosphereTextures, gzipAtmosphereTextures, readAtmosphereTextureFile } from '../atmosphere/AtmosphereTextureFile.js'
 import { isPlausible } from '../atmosphere/AtmosphereTextures.js'
 import { getSunDirectionECEF } from '../atmosphere/ephemeris.js'
 import { HeightFog, type HeightFogOptions } from '../atmosphere/HeightFog.js'
@@ -38,8 +38,8 @@ export interface AtmosphereOptions {
   /**
    * Opt-in: lookup textures generated earlier, so that even a first visit skips generation (2 to 3 s on a desktop GPU,
    * more on a phone) and only downloads and uploads them. The URL of a file `atmosphere.exportTextures()` wrote (fetched
-   * when generation would start, unless the IndexedDB cache already holds the textures; host it with your app, gzip
-   * helps), or its bytes. The textures it gives are cached like generated ones, so later visits skip the download. It
+   * when generation would start, unless the IndexedDB cache already holds the textures; host it with your app: about
+   * 3 MB, gzipped already), or its bytes. The textures it gives are cached like generated ones, so later visits skip the download. It
    * serves only the parameters it was made with: for others, or when it fails to load, the textures are generated as
    * usual, with a warning. Default: none.
    */
@@ -189,7 +189,7 @@ export class Atmosphere {
         if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${String(source)}`)
         buffer = await response.arrayBuffer()
       } else buffer = source
-      const data = decodeAtmosphereTextures(buffer, this.parameters)
+      const data = await readAtmosphereTextureFile(buffer, this.parameters)
       if (data === 'format') console.warn('Atmosphere: precomputedTextures is not a file from atmosphere.exportTextures(); generating the textures instead.')
       else if (data === 'parameters') {
         console.warn('Atmosphere: precomputedTextures were made for other parameters or another version of the library; generating the textures instead. Export them again with atmosphere.exportTextures().')
@@ -203,11 +203,13 @@ export class Atmosphere {
   }
 
   /**
-   * The lookup textures as one file for `AtmosphereOptions.precomputedTextures` (see `encodeAtmosphereTextures`), read
-   * back from the GPU once they are ready. Run it once with your app's parameters and serve the file with the app.
+   * The lookup textures as one gzipped file for `AtmosphereOptions.precomputedTextures` (`encodeAtmosphereTextures`,
+   * then gzip: about 3 MB with the default sizes), read back from the GPU once they are ready. Run it once with your
+   * app's parameters and serve the file with the app as it is (`atmosphere.bin.gz`; a server that adds
+   * `Content-Encoding: gzip` to it works too).
    * @example
    * const file = await atmosphere.exportTextures()
-   * const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([file])), download: 'atmosphere.bin' })
+   * const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([file])), download: 'atmosphere.bin.gz' })
    * link.click()
    */
   async exportTextures(): Promise<ArrayBuffer> {
@@ -217,7 +219,7 @@ export class Atmosphere {
     const data = await this.context.textures.readBack(renderer)
     // WebGL 2 does not guarantee half-float reads: a failed one leaves zeros, which must never ship to every visitor.
     if (!isPlausible(data)) throw new Error('Atmosphere: exportTextures read the textures back wrong on this device (WebGL 2 half floats); export them on a WebGPU browser.')
-    return encodeAtmosphereTextures(data, this.parameters)
+    return gzipAtmosphereTextures(encodeAtmosphereTextures(data, this.parameters))
   }
 
   /** The renderer of `install`, or null before. */

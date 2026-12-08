@@ -81,7 +81,7 @@ export function LoadingExample() {
   }
   const download = () => {
     if (bakedFile === null) return
-    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([bakedFile])), download: 'atmosphere.bin' })
+    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([bakedFile])), download: 'atmosphere.bin.gz' })
     link.click()
     // Later: some browsers read the URL after the click returns.
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
@@ -126,7 +126,7 @@ export function LoadingExample() {
               {exporting ? 'Exporting…' : 'Export textures'}
             </ActionButton>
             <ActionButton onClick={download} disabled={bakedFile === null}>
-              Download atmosphere.bin
+              Download atmosphere.bin.gz
             </ActionButton>
           </ActionButtons>
           <ControlStatus>
