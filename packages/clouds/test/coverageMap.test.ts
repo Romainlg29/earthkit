@@ -102,12 +102,14 @@ describe('Clouds shadows', () => {
     expect(shadowsOn(clouds)).toBe(1)
   })
 
-  it('registers it turned off when installed with shadows off', () => {
+  it('registers none when installed with shadows off, until they are first turned on', () => {
     const clouds = new Clouds({ shadows: false })
     const context = fakeContext()
     clouds.install(context)
+    expect(context.shadows.size).toBe(0)
+    clouds.setSettings({ ...clouds.settings, shadows: true })
     expect([...context.shadows]).toEqual(['clouds'])
-    expect(shadowsOn(clouds)).toBe(0)
+    expect(shadowsOn(clouds)).toBe(1)
   })
 })
 
