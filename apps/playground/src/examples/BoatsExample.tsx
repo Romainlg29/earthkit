@@ -104,7 +104,7 @@ export function BoatsExample() {
         useFixtures ? (
           <QuantizedMeshSource url={`${import.meta.env.BASE_URL}fixtures/terrain-water/`} />
         ) : (
-          <RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={15} flattenBelowSeaLevel attribution={elevationAttribution} />
+          <RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={15} flattenBelowSeaLevel seafloorMaximumZoom={10} attribution={elevationAttribution} />
         )
       }
       panel={
@@ -122,7 +122,7 @@ export function BoatsExample() {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <Water quality={requestedQuality} ref={setWater} preset="calm" />
+      <Water quality={requestedQuality} ref={setWater} preset="calm" depthFromElevation={!useFixtures} />
       <Boat
         key={`motorboat-${round}`}
         ref={setMotorboat}
