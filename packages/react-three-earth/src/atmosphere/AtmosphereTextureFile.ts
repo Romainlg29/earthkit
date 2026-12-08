@@ -50,8 +50,11 @@ export function encodeAtmosphereTextures(data: AtmosphereTextureData, parameters
   return buffer
 }
 
-/** Why `decodeAtmosphereTextures` could not use a file. */
-export type AtmosphereTextureFileProblem = 'format' | 'parameters'
+/**
+ * Why a file could not serve: `'format'` (not such a file, or a broken one), `'parameters'` (other parameters or another
+ * version of the precomputation) or `'decompression'` (gzipped, and this browser has no `DecompressionStream`).
+ */
+export type AtmosphereTextureFileProblem = 'format' | 'parameters' | 'decompression'
 
 /**
  * The lookup textures of a file `encodeAtmosphereTextures` wrote, or why it cannot serve these parameters: `'format'`
@@ -73,15 +76,19 @@ export function decodeAtmosphereTextures(buffer: ArrayBuffer, parameters: Atmosp
   const { key, transmittance, irradiance, scattering, scatteringRowValues: rowValues } = header
   if (!isCount(transmittance) || !isCount(irradiance) || !isCount(scattering)) return 'format'
   const predicted = magic === MAGIC
-  if (predicted && (!isCount(rowValues) || rowValues === 0 || scattering % rowValues !== 0)) return 'format'
+  if (predicted && (!isCount(rowValues) || rowValues === 0 || scattering % rowValues !== 0 || (scattering > 0 && rowValues > scattering))) return 'format'
   if (key !== createAtmosphereCacheKey(parameters, true)) return 'parameters'
   const transmittanceOffset = align4(MAGIC_BYTES + 4 + headerLength)
   const irradianceOffset = transmittanceOffset + transmittance * 4
   const scatteringOffset = irradianceOffset + irradiance * 4
   if (scatteringOffset + scattering * 2 > buffer.byteLength) return 'format'
+  // Version 2 decodes the scattering into an array of its own: the small arrays are copied out too, so the encoded bytes
+  // are not kept alive with them (nor written to IndexedDB, which stores a view's whole buffer).
+  const transmittanceValues = new Float32Array(buffer, transmittanceOffset, transmittance)
+  const irradianceValues = new Float32Array(buffer, irradianceOffset, irradiance)
   return {
-    transmittance: new Float32Array(buffer, transmittanceOffset, transmittance),
-    irradiance: new Float32Array(buffer, irradianceOffset, irradiance),
+    transmittance: predicted ? transmittanceValues.slice() : transmittanceValues,
+    irradiance: predicted ? irradianceValues.slice() : irradianceValues,
     scattering: predicted
       ? decodeScattering(new Uint8Array(buffer, scatteringOffset, scattering * 2), scattering, rowValues as number)
       : new Uint16Array(buffer, scatteringOffset, scattering),
@@ -98,6 +105,7 @@ export function isGzipped(buffer: ArrayBuffer): boolean {
 
 /** Gzips a file for serving (`CompressionStream`), as `atmosphere.exportTextures()` does. */
 export async function gzipAtmosphereTextures(buffer: ArrayBuffer): Promise<ArrayBuffer> {
+  if (typeof CompressionStream === 'undefined') throw new Error('gzipAtmosphereTextures needs CompressionStream: export the textures on a current browser.')
   return new Response(new Blob([buffer]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()
 }
 
@@ -107,6 +115,7 @@ export async function gzipAtmosphereTextures(buffer: ArrayBuffer): Promise<Array
  */
 export async function readAtmosphereTextureFile(buffer: ArrayBuffer, parameters: AtmosphereParameters): Promise<AtmosphereTextureData | AtmosphereTextureFileProblem> {
   if (!isGzipped(buffer)) return decodeAtmosphereTextures(buffer, parameters)
+  if (typeof DecompressionStream === 'undefined') return 'decompression'
   let decompressed: ArrayBuffer
   try {
     decompressed = await new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
@@ -125,9 +134,10 @@ function scatteringRowValues(parameters: AtmosphereParameters, count: number): n
 /**
  * Writes each half float's bits as their difference (modulo 2¹⁶) from a prediction from the same channel's neighbours
  * (left + up - up-left, as PNG's and lossless JPEG's gradient), then all the low bytes and all the high bytes: smooth
- * data becomes small numbers in long runs, which gzip packs well. `decodeScattering` undoes it exactly.
+ * data becomes small numbers in long runs, which gzip packs well. `decodeScattering` undoes it exactly. Internal: exported
+ * for the tests.
  */
-function encodeScattering(values: Uint16Array, rowValues: number, target: Uint8Array): void {
+export function encodeScattering(values: Uint16Array, rowValues: number, target: Uint8Array): void {
   const count = values.length
   for (let index = 0; index < count; index++) {
     const column = index % rowValues
@@ -141,7 +151,7 @@ function encodeScattering(values: Uint16Array, rowValues: number, target: Uint8A
 }
 
 /** The half floats `encodeScattering` wrote. About 20 ms for the default 4 million values on a desktop. */
-function decodeScattering(bytes: Uint8Array, count: number, rowValues: number): Uint16Array {
+export function decodeScattering(bytes: Uint8Array, count: number, rowValues: number): Uint16Array {
   const values = new Uint16Array(count)
   // The first row: from the left only. Stores wrap modulo 2¹⁶, as the encoder's residuals did.
   for (let index = 0; index < rowValues; index++) values[index] = bytes[index]! + (bytes[count + index]! << 8) + (index >= 4 ? values[index - 4]! : 0)

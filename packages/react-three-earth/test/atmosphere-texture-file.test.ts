@@ -3,7 +3,7 @@ import { DataUtils } from 'three'
 
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
 import type { AtmosphereTextureData } from '../src/atmosphere/AtmosphereTextureCache.js'
-import { decodeAtmosphereTextures, encodeAtmosphereTextures, gzipAtmosphereTextures, readAtmosphereTextureFile } from '../src/atmosphere/AtmosphereTextureFile.js'
+import { decodeAtmosphereTextures, decodeScattering, encodeAtmosphereTextures, encodeScattering, gzipAtmosphereTextures, readAtmosphereTextureFile } from '../src/atmosphere/AtmosphereTextureFile.js'
 
 function sampleData(halfFloat: boolean): AtmosphereTextureData {
   const transmittance = Float32Array.from({ length: 12 }, (_, index) => index / 12)
@@ -85,5 +85,49 @@ describe('atmosphere texture files', () => {
     if (typeof decoded === 'string') throw new Error(decoded)
     expect(Array.from(decoded.scattering)).toEqual(Array.from(data.scattering))
     expect(await readAtmosphereTextureFile(new Uint8Array([0x1f, 0x8b, 1, 2, 3]).buffer, parameters)).toBe('format')
+  })
+
+  it('predicts and restores any half floats exactly, for any row length', () => {
+    let seed = 1
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    for (const rowValues of [1, 3, 4, 5, 8, 13]) {
+      for (const rows of [0, 1, 2, 5]) {
+        const values = Uint16Array.from({ length: rowValues * rows }, (_, index) => (index % 7 === 0 ? 65535 : Math.floor(random() * 65536)))
+        const bytes = new Uint8Array(values.length * 2)
+        encodeScattering(values, rowValues, bytes)
+        expect(decodeScattering(bytes, values.length, rowValues)).toEqual(values)
+      }
+    }
+  })
+
+  it('refuses version 2 headers with a bad row length', () => {
+    const parameters = new AtmosphereParameters()
+    const file = encodeAtmosphereTextures(sampleData(true), parameters)
+    const withRowValues = (rowValues: unknown): ArrayBuffer => {
+      const bytes = new Uint8Array(file)
+      const headerLength = new DataView(file).getUint32(8, true)
+      const header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + headerLength))) as Record<string, unknown>
+      header.scatteringRowValues = rowValues
+      // The same length, so the arrays stay where they are.
+      const text = JSON.stringify(header).padEnd(headerLength, ' ')
+      if (text.length !== headerLength) throw new Error('header grew')
+      const copy = file.slice(0)
+      new Uint8Array(copy).set(new TextEncoder().encode(text), 12)
+      return copy
+    }
+    for (const bad of [-1, 0, 5, 32]) expect(decodeAtmosphereTextures(withRowValues(bad), parameters)).toBe('format')
+  })
+
+  it('says when this browser cannot decompress a gzipped file', async () => {
+    const parameters = new AtmosphereParameters()
+    const gzipped = await gzipAtmosphereTextures(encodeAtmosphereTextures(sampleData(true), parameters))
+    const original = globalThis.DecompressionStream
+    // @ts-expect-error: a browser without it
+    delete globalThis.DecompressionStream
+    try {
+      expect(await readAtmosphereTextureFile(gzipped, parameters)).toBe('decompression')
+    } finally {
+      globalThis.DecompressionStream = original
+    }
   })
 })

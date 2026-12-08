@@ -191,7 +191,9 @@ export class Atmosphere {
       } else buffer = source
       const data = await readAtmosphereTextureFile(buffer, this.parameters)
       if (data === 'format') console.warn('Atmosphere: precomputedTextures is not a file from atmosphere.exportTextures(); generating the textures instead.')
-      else if (data === 'parameters') {
+      else if (data === 'decompression') {
+        console.warn('Atmosphere: this browser cannot decompress precomputedTextures (no DecompressionStream); generating the textures instead. Serve the file with Content-Encoding: gzip so the browser decompresses it.')
+      } else if (data === 'parameters') {
         console.warn('Atmosphere: precomputedTextures were made for other parameters or another version of the library; generating the textures instead. Export them again with atmosphere.exportTextures().')
       } else if (!isPlausible(data)) {
         console.warn('Atmosphere: precomputedTextures hold values no sky can have (a failed export); generating the textures instead. Export them again on another device.')
