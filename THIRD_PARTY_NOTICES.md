@@ -33,7 +33,7 @@ earthkit depends on, and in places adapts code from, the projects below.
 - Project: https://github.com/takram-design-engineering/three-geospatial
   (npm `@takram/three-atmosphere`, `@takram/three-geospatial`)
 - License: MIT, Copyright (c) takram design engineering
-- Not a dependency. The files in `packages/react-three-earth/src/tiles/` and `src/core/EarthControls.ts`
+- Not a dependency. The files in `packages/react-three-earth/src/tiles/` and `src/core/globe/pivotMarker.ts`
   adapt the TSL ports of the 3DTilesRenderer plugins from its `storybook-webgpu` package, and
   `src/atmosphere/` follows the structure of its TSL atmosphere. Each adapted file says so in its header.
 

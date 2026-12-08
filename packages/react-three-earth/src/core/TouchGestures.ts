@@ -30,7 +30,7 @@ export const SYNTHETIC_TOUCH_EVENTS = new WeakSet<Event>()
  * ground under both fingers staying under them, and a two-finger drag up or down tilts. One finger is
  * left to the controls (pan with fling, double tap to zoom).
  *
- * It listens on the window in the capture phase, ahead of 3DTilesRenderer's controls, and hides the
+ * It listens on the window in the capture phase, ahead of the camera controllers, and hides the
  * second finger from them: when it lands, the controls are told the first finger lifted, and when one
  * finger is left, that it touched down again where it is, so their own drag restarts cleanly.
  */

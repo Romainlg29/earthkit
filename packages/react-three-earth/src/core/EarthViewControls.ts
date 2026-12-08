@@ -4,8 +4,7 @@ import { BoxZoom } from './BoxZoom.js'
 import type { CameraController } from './CameraController.js'
 import { CooperativeGestures } from './CooperativeGestures.js'
 import type { Earth } from './Earth.js'
-import { fitClippingPlanes } from './EarthControls.js'
-import { FlatMapController } from './FlatMapController.js'
+import { FlatMapController, fitClippingPlanes } from './FlatMapController.js'
 import { GlobeController } from './GlobeController.js'
 import { KeyboardControls } from './KeyboardControls.js'
 import { TouchGestures } from './TouchGestures.js'
@@ -113,8 +112,9 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     }
     this.pressPosition = null
     this.touchGestures.detach()
-    this.globe.detach()
+    // In the reverse order of `attach`, so the element's own `touch-action` is the one put back last.
     this.flatMap.detach()
+    this.globe.detach()
     this.keyboard.detach()
     this.boxZoom.detach()
     this.cooperativeGestures.detach()

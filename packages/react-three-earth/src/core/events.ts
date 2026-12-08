@@ -222,7 +222,7 @@ export class CameraMotionDetector {
       viewportHeightPixels !== this.lastHeightPixels
     for (let index = 0; index < 16; index++) {
       const value = elements[index]!
-      // A few units in the last place is float noise, not motion: GlobeControls can re-derive the same pose
+      // A few units in the last place is float noise, not motion: a controller can re-derive the same pose
       // every frame with the last bits flipping, which would hold `idle` back forever.
       if (first || Math.abs(value - this.lastMatrix[index]!) > MATRIX_NOISE_RELATIVE * Math.max(1, Math.abs(value))) {
         moved = true

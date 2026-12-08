@@ -703,7 +703,16 @@ async function cameraAndEvents() {
   writeFileSync(new URL('camera-3d.png', OUT), await page.screenshot())
   // Look straight down before the morph: the morph anchors on the ellipsoid, so with relief under a
   // pitched camera the screen centre would move by the relief's parallax.
-  await page.evaluate(() => window.earth.camera.jumpTo({ pitchDegrees: -90 }))
+  // Until the jump's own move has ended: `idle` can still be true from before it, and a move still running when the
+  // morph starts would take the morph's `movestart`.
+  await page.evaluate(() => new Promise(resolve => {
+    const ended = () => {
+      window.earth.removeEventListener('moveend', ended)
+      resolve()
+    }
+    window.earth.addEventListener('moveend', ended)
+    window.earth.camera.jumpTo({ pitchDegrees: -90 })
+  }))
   await page.waitForFunction(() => window.earth.inspect().idle === true, null, { timeout: 240_000, polling: 500 })
   const topDownView = await page.evaluate(() => window.earth.camera.getView())
   await page.evaluate(() => {
@@ -3570,13 +3579,17 @@ async function measuring(name, { touch = false, flat = false } = {}) {
 }
 
 /**
- * Our own globe controller (`?controls=own`): a drag keeps the grabbed point under the pointer, the wheel zooms in to
- * the point under it and out keeping heading and pitch, a double click halves the distance.
+ * The default controllers' pointer input, on the globe or the flat map: a drag keeps the grabbed point under the
+ * pointer, the wheel zooms in to the point under it and out keeping heading and pitch, a double click halves the
+ * distance, the right button turns (and on the globe tilts) about the point under it, and a drag let go while moving
+ * flings on, then stops.
  */
-async function ownGlobeControls() {
-  const result = { check: 'own globe controls' }
-  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&controls=own&camera=-90,0,0,60000,30,-60', { width: 1000, height: 640 })
+async function pointerControls({ flat = false } = {}) {
+  const result = { check: flat ? 'flat map pointer controls' : 'globe pointer controls' }
+  const address = flat ? '/?fixtures&stats=0&atmosphere=0&view=2d&camera=-90,0,0,60000,0,-90' : '/?fixtures&stats=0&atmosphere=0&camera=-90,0,0,60000,30,-60'
+  const { page, errors } = await open(address, { width: 1000, height: 640 })
   await page.waitForFunction(() => window.earth?.inspect().loaded === true, null, { timeout: 240_000, polling: 500 })
+  if (flat) await page.waitForFunction(() => window.earth.view.morph === 1, null, { timeout: 60_000, polling: 200 })
   const view = () => page.evaluate(() => window.earth.camera.getView())
   const under = (x, y) => page.evaluate(([x, y]) => window.earth.camera.unproject({ xPixels: x, yPixels: y }), [x, y])
   const offsetDegrees = (a, b) => Math.hypot(a.longitudeDegrees - b.longitudeDegrees, a.latitudeDegrees - b.latitudeDegrees)
@@ -3617,7 +3630,66 @@ async function ownGlobeControls() {
   await page.waitForTimeout(1000)
   result.doubleClickZoomDelta = (await view()).zoom - beforeDouble.zoom
   result.doubleClickOffsetDegrees = offsetDegrees(await under(500, 320), doublePoint)
-  writeFileSync(new URL('own-globe-controls.png', OUT), await page.screenshot())
+
+  // The right button turns about the point under the pointer: across turns the heading, up tilts towards the horizon.
+  const beforeTurn = await view()
+  const pivot = await under(600, 380)
+  await page.mouse.move(600, 380)
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move(700, 340, { steps: 10 })
+  await frames()
+  result.pivotMarkerShown = await page.evaluate(() => window.earth.getObjectByName('pivot marker') !== undefined)
+  writeFileSync(new URL(`pointer-controls-${flat ? 'flat-map' : 'globe'}-turn.png`, OUT), await page.screenshot())
+  await page.mouse.up({ button: 'right' })
+  await frames()
+  const afterTurn = await view()
+  result.pivotMarkerRemoved = await page.evaluate(() => window.earth.getObjectByName('pivot marker') === undefined)
+  result.turnHeadingChange = ((afterTurn.headingDegrees - beforeTurn.headingDegrees + 540) % 360) - 180
+  result.turnPitchChange = afterTurn.pitchDegrees - beforeTurn.pitchDegrees
+  result.turnPivotOffsetDegrees = offsetDegrees(await under(600, 380), pivot)
+
+  // A fling: a drag let go while moving goes on past the pointer, slowing down, then stops. The moves are sent from the
+  // page, one a frame, as a hand moves: from here, a slow frame on the software renderer would read as a pause.
+  const flung = await under(500, 400)
+  await page.mouse.move(500, 400)
+  await page.mouse.down()
+  await page.evaluate(() => new Promise(resolve => {
+    const pointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true, clientY: 400 }
+    let step = 0
+    const tick = () => {
+      step++
+      const clientX = 500 - step * 15
+      window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, buttons: 1, clientX }))
+      if (step < 8) {
+        requestAnimationFrame(tick)
+        return
+      }
+      window.dispatchEvent(new PointerEvent('pointerup', { ...pointer, button: 0, buttons: 0, clientX }))
+      resolve()
+    }
+    requestAnimationFrame(tick)
+  }))
+  await page.mouse.up()
+  await page.waitForTimeout(2000)
+  const afterFling = await view()
+  result.flingPastPointerDegrees = offsetDegrees(await under(380, 400), flung)
+  await page.waitForTimeout(500)
+  const settled = await view()
+  result.flingStillMovingDegrees = offsetDegrees(settled, afterFling)
+
+  if (flat) {
+    // Out to the map's top height: a wheel step out there leaves the map where it is, not sliding it from the pointer.
+    await page.mouse.move(300, 250)
+    for (let step = 0; step < 8; step++) {
+      await page.mouse.wheel(0, 3000)
+      await frames()
+    }
+    const top = await under(300, 250)
+    await page.mouse.wheel(0, 400)
+    await frames()
+    result.topWheelOutOffsetDegrees = offsetDegrees(await under(300, 250), top)
+  }
+  writeFileSync(new URL(`pointer-controls-${flat ? 'flat-map' : 'globe'}.png`, OUT), await page.screenshot())
   await page.close()
   results.push({ ...result, errors })
 }
@@ -3637,7 +3709,8 @@ const CHECKS = [
   ['patterns/webgl2', () => vectorPatterns('webgl2', '&webgl')],
   ['attribution', () => attribution()],
   ['controls', () => controls()],
-  ['controls/own-globe', () => ownGlobeControls()],
+  ['controls/globe-pointer', () => pointerControls()],
+  ['controls/flat-map-pointer', () => pointerControls({ flat: true })],
   ['accessibility', () => accessibility()],
   ['gestures', () => gestures()],
   ['invalidate', () => vectorInvalidate()],

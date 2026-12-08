@@ -23,7 +23,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/controls/locale.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/controls.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/KeyboardControls.ts'
-  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/EarthControls.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/PointerCameraController.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/CameraController.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/EarthViewControls.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/GlobeController.ts'
@@ -388,12 +388,25 @@ export const controls = new EarthViewControls(earth, { globe: new RiseController
 ```
 
 `controls.globe` keeps your controller's type. `dispose` disposes both controllers. The default ones also take
-`maximumTiltRadians`, `minimumHeightMeters`, `damping` and `doubleClickZoom`. In React, pass it once:
+`maximumTiltRadians`, `minimumHeightMeters`, `damping`, `dampingFactor` (the share of a fling's speed lost every
+sixtieth of a second, 0.15) and `doubleClickZoom`. With them, a left drag pans (the point grabbed stays under the
+pointer), the right button or `Ctrl` + drag turns about the point under the pointer (marked by a ring), the wheel and a
+double click zoom to the pointer, and a drag let go while moving flings on. The pointer meets the terrain and the
+ellipsoid only: for the app's own models (or its own 3D tiles) to be grabbed, turned about and zoomed to, list them in
+`pickableObjects` (`controls.globe.pickableObjects = [model]`, the same on `controls.flatMap`); they are raycast once per
+press or wheel step. The camera is kept above the terrain, not above them. In React, pass it once:
 `<EarthControls globe={controller} />` (read on mount; remount with a new `key` to change it).
 
 `detach` must remove every listener `attach` added: the controls attach again when the camera or element changes.
 Leave out `applyTwoFingerGesture` and the controller gets every touch, its own pinch included. Leave out `panning` and
 a drag never ends `earth.camera.follow`. The keyboard still moves the camera: `controls.keyboard.enabled = false`.
+
+To keep the default input (drag, turn, wheel, double click, fling) on a surface of your own, extend
+`PointerCameraController`, the base of `GlobeController` and `FlatMapController`, and say what the surface is:
+`pointUnder` and `grabPoint` (where the pointer meets it), `groundUpAt` (the axis turns go about), `drag` and
+`stepPanFling` (how a drag moves the camera, and its velocity), `zoom` and `settle` (what holds after each frame).
+Subclassing `GlobeController` and overriding one of them (for example `settle`, to keep the camera over a region) is
+the shorter way when the surface is the globe.
 
 ## Common Mistakes
 
