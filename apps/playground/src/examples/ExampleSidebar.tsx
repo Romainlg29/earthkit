@@ -61,7 +61,13 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
     sidebarMemory.refocus = false
   }, [])
   return (
-    <section
+    // On a phone, `.example-sheet` is the bottom sheet's scroller (examples.css): dragging the card scrolls it between
+    // the stops, with the browser's own momentum and snapping. Elsewhere it lays out as if it were not there.
+    <div className="example-sheet">
+      <span className="example-sheet-stop example-sheet-stop-peek" aria-hidden="true" />
+      <span className="example-sheet-stop example-sheet-stop-half" aria-hidden="true" />
+      <span className="example-sheet-stop example-sheet-stop-full" aria-hidden="true" />
+      <section
       className={cn(
         'example-card absolute z-10 flex flex-col overflow-hidden rounded-xl border bg-[oklch(0.17_0_0)] text-[13px] leading-normal text-foreground shadow-2xl shadow-black/50 [contain:layout_paint]',
         'top-[max(12px,env(safe-area-inset-top))] bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] w-[min(340px,calc(100vw-84px))]',
@@ -92,7 +98,8 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
       <nav ref={nav} onScroll={event => (sidebarMemory.scrollTop = event.currentTarget.scrollTop)} aria-label="Examples" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin]">
         <ExampleList filter={filter} detail={<ExampleDetail description={description} panel={panel} footer={footer} />} />
       </nav>
-    </section>
+      </section>
+    </div>
   )
 }
 
