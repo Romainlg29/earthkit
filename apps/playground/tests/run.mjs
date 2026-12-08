@@ -4065,29 +4065,44 @@ const CHECKS = [
   ['examples/controllers', () => galleryExample('controllers', '', async page => {
     // Each controller of @earthkit/controls takes over the camera when its button is pressed.
     const probe = () => page.evaluate(() => ({ height: window.controllersExample.heightAboveGroundMeters(), summit: window.controllersExample.distanceToSummitMeters(), position: window.controllersExample.position() }))
+    const distance = (from, to) => Math.hypot(...to.position.map((value, index) => value - from.position[index]))
+    /** Waits for `condition` in the page; true when it timed out, so a failure says which step it was. */
+    const waitFor = (condition, argument) => page.waitForFunction(condition, argument, { timeout: 60_000, polling: 300 }).then(() => false, () => true)
+    const press = name => page.getByRole('button', { name, exact: true }).click()
     const viewport = page.viewportSize()
     // Walk: the eyes come down to 1.7 m above the ground.
-    await page.getByRole('button', { name: 'Walk' }).click()
-    await page.waitForFunction(() => Math.abs(window.controllersExample.heightAboveGroundMeters() - 1.7) < 0.3, null, { timeout: 60_000, polling: 300 }).catch(() => {})
+    await press('Walk')
+    const walkTimedOut = await waitFor(() => Math.abs(window.controllersExample.heightAboveGroundMeters() - 1.7) < 0.3)
     const walk = await probe()
-    // Fly: W held flies where the camera looks, never below 2 m (slowly: SwiftShader's frames are long, and capped).
-    await page.getByRole('button', { name: 'Fly' }).click()
+    // Fly: lifted to its 2 m floor, it holds still without keys, then W held flies where the camera looks.
+    await press('Fly')
     await page.mouse.click(viewport.width * 0.7, viewport.height / 2)
+    const floorTimedOut = await waitFor(() => window.controllersExample.heightAboveGroundMeters() >= 1.99)
     const flyStart = await probe()
+    await page.waitForTimeout(1000)
+    const stillWithoutKeys = distance(flyStart, await probe())
     await page.keyboard.down('KeyW')
-    await page.waitForTimeout(3000)
+    const flyTimedOut = await waitFor(start => {
+      const position = window.controllersExample.position()
+      return Math.hypot(position[0] - start[0], position[1] - start[1], position[2] - start[2]) > 5
+    }, flyStart.position)
     await page.keyboard.up('KeyW')
-    await page.waitForTimeout(500)
     const flyEnd = await probe()
-    const flown = Math.hypot(...flyEnd.position.map((value, index) => value - flyStart.position[index]))
-    // Orbit: the camera eases to 3 km from the fixture's peak.
-    await page.getByRole('button', { name: 'Orbit' }).click()
-    await page.waitForFunction(() => Math.abs(window.controllersExample.distanceToSummitMeters() - 3000) < 150, null, { timeout: 60_000, polling: 300 }).catch(() => {})
+    // Orbit: the camera takes over at 3 km from the fixture's peak.
+    await press('Orbit')
+    const orbitTimedOut = await waitFor(() => Math.abs(window.controllersExample.distanceToSummitMeters() - 3000) < 150)
     const orbit = await probe()
-    // Back to the map's own controls.
-    await page.getByRole('button', { name: 'Map' }).click()
+    // Back to the map's own controls, the keyboard on again: + zooms in.
+    await press('Map')
     await page.waitForTimeout(500)
-    return { controllers: { walkHeight: walk.height, flown, flyHeight: flyEnd.height, orbitDistance: orbit.summit } }
+    const zoomBefore = await page.evaluate(() => window.earth.camera.getView().zoom)
+    await page.focus('[role="region"][aria-label="Map"]')
+    await page.keyboard.press('Equal')
+    const zoomTimedOut = await waitFor(before => window.earth.camera.getView().zoom > before + 0.3, zoomBefore)
+    return {
+      controllers: { walkHeight: walk.height, stillWithoutKeys, flown: distance(flyStart, flyEnd), flyHeight: flyEnd.height, orbitDistance: orbit.summit, mapZoomed: !zoomTimedOut },
+      timedOut: { walk: walkTimedOut, floor: floorTimedOut, fly: flyTimedOut, orbit: orbitTimedOut, zoom: zoomTimedOut },
+    }
   })],
   ['examples/embedded', () => galleryExample('embedded', '', async page => {
     // A plain wheel over the map scrolls the page and leaves the camera where it was.

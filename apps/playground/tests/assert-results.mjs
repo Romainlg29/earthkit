@@ -618,8 +618,10 @@ expectations['gallery example, compare'] = r => [
 ]
 expectations['gallery example, controllers'] = r => [
   ['walking puts the eyes 1.7 m above the ground', Math.abs(r.controllers.walkHeight - 1.7) < 0.3],
-  ['W held flies the drone forward, above its 2 m floor', r.controllers.flown > 0.5 && r.controllers.flyHeight > 1.9],
-  ['the orbit settles 3 km from the summit', Math.abs(r.controllers.orbitDistance - 3000) < 150],
+  ['the drone holds still without keys', r.controllers.stillWithoutKeys < 0.05],
+  ['W held flies the drone forward, above its 2 m floor', r.controllers.flown > 5 && r.controllers.flyHeight > 1.9],
+  ['the orbit takes over, 3 km from the summit', Math.abs(r.controllers.orbitDistance - 3000) < 150],
+  ['back on the map, the keyboard zooms again', r.controllers.mapZoomed],
 ]
 expectations['gallery example, embedded'] = r => [
   ['a plain wheel over the map scrolls the page, not the map', r.wheel.after.scroll > r.wheel.before.scroll && Math.abs(r.wheel.after.distance - r.wheel.before.distance) < r.wheel.before.distance * 0.01],
