@@ -224,6 +224,66 @@ export function sampleRaster({ width, height, elevations }: ElevationRaster, u: 
   return top * (1 - ty) + bottom * ty
 }
 
+/** Heights within this of the floor are the sea filled with sea level, holding no seafloor (Terrarium's 0 exactly). */
+export const FILLED_SEA_TOLERANCE_METERS = 0.01
+
+/** Whether a raster holds the sea filled at the floor anywhere within `subview`: only then is a seafloor worth decoding. */
+export function holdsFilledSea({ width, height, elevations }: ElevationRaster, subview: readonly [number, number, number, number], floorHeightMeters: number): boolean {
+  const [west, top, east, bottom] = subview
+  const x0 = Math.max(0, Math.floor(west * width) - 1)
+  const x1 = Math.min(width - 1, Math.ceil(east * width))
+  const y0 = Math.max(0, Math.floor(top * height) - 1)
+  const y1 = Math.min(height - 1, Math.ceil(bottom * height))
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) if (Math.abs(elevations[y * width + x]! - floorHeightMeters) <= FILLED_SEA_TOLERANCE_METERS) return true
+  }
+  return false
+}
+
+/**
+ * Gives the grid's filled sea (heights at the floor, `FILLED_SEA_TOLERANCE_METERS`) the seafloor's heights below the
+ * floor, sampled from `seafloor` over `subview`: the true heights only, as the ground is drawn at the floor there either
+ * way. A vertex next to one above the floor (the coast) keeps the floor, so the coastline stays this tile's;
+ * `heightOutside` gives the heights one vertex past the grid's edges (column or row -1 or `size`).
+ */
+export function fillSeafloor(
+  heights: Float32Array,
+  size: number,
+  seafloor: ElevationRaster,
+  subview: readonly [number, number, number, number],
+  floorHeightMeters: number,
+  heightOutside: (column: number, row: number) => number = () => floorHeightMeters,
+): void {
+  const [west, top, east, bottom] = subview
+  const segments = size - 1
+  const filled = (height: number) => Math.abs(height - floorHeightMeters) <= FILLED_SEA_TOLERANCE_METERS
+  const coastal = (height: number) => height > floorHeightMeters + FILLED_SEA_TOLERANCE_METERS
+  const source = heights.slice()
+  for (let row = 0; row < size; row++) {
+    for (let column = 0; column < size; column++) {
+      const vertex = row * size + column
+      if (!filled(source[vertex]!)) continue
+      let nearLand = false
+      for (let dy = -1; dy <= 1 && !nearLand; dy++) {
+        const neighbourRow = row + dy
+        for (let dx = -1; dx <= 1; dx++) {
+          const neighbourColumn = column + dx
+          // Past the tile's edge, the neighbour tile's side: both tiles judge an edge vertex alike, so no depth step.
+          const inside = neighbourRow >= 0 && neighbourRow < size && neighbourColumn >= 0 && neighbourColumn < size
+          if (coastal(inside ? source[neighbourRow * size + neighbourColumn]! : heightOutside(neighbourColumn, neighbourRow))) {
+            nearLand = true
+            break
+          }
+        }
+      }
+      if (nearLand) continue
+      // Rows run south to north, as the grid's.
+      const height = sampleRaster(seafloor, west + (east - west) * (column / segments), bottom + (top - bottom) * (row / segments))
+      if (height < floorHeightMeters) heights[vertex] = height
+    }
+  }
+}
+
 /** The bounds of an XYZ tile (Web Mercator, rows from the north), radians. */
 export function webMercatorTileBounds(x: number, y: number, z: number): { west: number; south: number; east: number; north: number } {
   const count = 2 ** z
@@ -251,10 +311,20 @@ export interface DemTileRequest {
   skirtLengthMeters: number
   /** See `SurfaceGrid.floorHeightMeters`. */
   floorHeightMeters?: number | null
+  /**
+   * The part of the seafloor raster (an ancestor's, `RasterDemSource.seafloorMaximumZoom`) this tile covers, as
+   * `subview`: where the tile holds only `floorHeightMeters` (a sea filled with sea level), its true heights come from
+   * there. Read only with a seafloor raster and a floor.
+   */
+  seafloorSubview?: readonly [number, number, number, number]
 }
 
 /** A terrain tile from an elevation raster: a grid uniform in Web Mercator, skirts on every edge. */
-export function buildDemTileSurface(raster: ElevationRaster, { x, y, z, subview, segments, skirtLengthMeters, floorHeightMeters = null }: DemTileRequest): TerrainSurface {
+export function buildDemTileSurface(
+  raster: ElevationRaster,
+  { x, y, z, subview, segments, skirtLengthMeters, floorHeightMeters = null, seafloorSubview }: DemTileRequest,
+  seafloor: ElevationRaster | null = null,
+): TerrainSurface {
   const count = 2 ** z
   const size = segments + 1
   const longitudes = new Float64Array(size)
@@ -272,6 +342,11 @@ export function buildDemTileSurface(raster: ElevationRaster, { x, y, z, subview,
       const u = subviewWest + (subviewEast - subviewWest) * (column / segments)
       heights[row * size + column] = sampleRaster(raster, u, v)
     }
+  }
+  if (seafloor !== null && seafloorSubview !== undefined && floorHeightMeters !== null) {
+    const outside = (column: number, row: number) =>
+      sampleRaster(raster, subviewWest + (subviewEast - subviewWest) * (column / segments), subviewBottom + (subviewTop - subviewBottom) * (row / segments))
+    fillSeafloor(heights, size, seafloor, seafloorSubview, floorHeightMeters, outside)
   }
   // Neighbours sample their own edge pixels, so a shared edge can differ by about a pixel's step: the skirt reaches
   // at least three times the steepest half-pixel step across this tile's edges.

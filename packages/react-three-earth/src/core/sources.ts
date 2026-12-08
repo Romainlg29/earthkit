@@ -141,6 +141,15 @@ export interface RasterDemSourceOptions {
    */
   flattenBelowSeaLevel?: boolean
   /**
+   * The deepest zoom whose tiles hold the seafloor, for `flattenBelowSeaLevel`. Some tiles stop holding it past a zoom
+   * and fill the sea with sea level instead (Terrarium on AWS past zoom 10 near most coasts): a deeper tile that holds
+   * only sea level at a point keeps the seafloor of its ancestor at this zoom in `terrainElevationMeters`, so the depth
+   * a sea shows (`@earthkit/water`'s `depthFromElevation`) does not vanish as the camera comes close. The coast stays
+   * the deeper tile's, and the ground as drawn does not change. Costs a request for that ancestor's tile where it is not
+   * loaded. 10 for Terrarium on AWS. Default: none (each tile's own heights).
+   */
+  seafloorMaximumZoom?: number
+  /**
    * Credit for the data, as `RasterTileSource`'s. Most elevation tiles require it.
    * @example 'Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen, AWS Terrain Tiles</a>'
    */
@@ -172,12 +181,18 @@ export class RasterDemSource extends AttributionTracker implements TerrainSource
     if (url !== undefined && (!url.includes('{z}') || !url.includes('{x}') || !/{-?y}/.test(url))) {
       throw new Error(`RasterDemSource: the url needs {z}, {x} and {y} (or {-y}) placeholders, got "${url}". For a TileJSON document, pass it as \`tileJsonUrl\`.`)
     }
-    const { seaLevelMeters = 0, flattenBelowSeaLevel = false } = options
+    const { seaLevelMeters = 0, flattenBelowSeaLevel = false, seafloorMaximumZoom } = options
     if (seaLevelMeters !== null && !Number.isFinite(seaLevelMeters)) {
       throw new Error(`RasterDemSource: seaLevelMeters must be a finite number of metres, or null for no water, got ${seaLevelMeters}.`)
     }
     if (flattenBelowSeaLevel && seaLevelMeters === null) {
       throw new Error('RasterDemSource: flattenBelowSeaLevel needs a sea level; pass seaLevelMeters (0 for tiles holding heights above sea level).')
+    }
+    if (seafloorMaximumZoom !== undefined) {
+      if (!Number.isInteger(seafloorMaximumZoom) || seafloorMaximumZoom < 0) {
+        throw new Error(`RasterDemSource: seafloorMaximumZoom must be a zoom level, a whole number from 0 (10 for Terrarium on AWS), got ${seafloorMaximumZoom}.`)
+      }
+      if (!flattenBelowSeaLevel) throw new Error('RasterDemSource: seafloorMaximumZoom keeps the seafloor under a flat sea; pass flattenBelowSeaLevel too.')
     }
     this.url = (url ?? tileJsonUrl)!
     this.options = options
@@ -185,7 +200,7 @@ export class RasterDemSource extends AttributionTracker implements TerrainSource
   }
 
   createPlugins(): object[] {
-    const { url, tileJsonUrl, maximumZoom, createWorker, seaLevelMeters = 0, flattenBelowSeaLevel = false } = this.options
+    const { url, tileJsonUrl, maximumZoom, createWorker, seaLevelMeters = 0, flattenBelowSeaLevel = false, seafloorMaximumZoom } = this.options
     return [
       new RasterDemTerrainPlugin({
         factors: this.factors,
@@ -194,6 +209,7 @@ export class RasterDemSource extends AttributionTracker implements TerrainSource
         ...(maximumZoom !== undefined ? { maximumZoom } : {}),
         ...(createWorker !== undefined ? { createWorker } : {}),
         ...(flattenBelowSeaLevel && seaLevelMeters !== null ? { floorHeightMeters: seaLevelMeters } : {}),
+        ...(seafloorMaximumZoom !== undefined ? { seafloorMaximumZoom } : {}),
       }),
       new TerrainWaterMaskPlugin({ seaLevelMeters }),
     ]

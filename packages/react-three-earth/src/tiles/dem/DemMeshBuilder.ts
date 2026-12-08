@@ -15,6 +15,7 @@ interface Pending {
   reject: (reason: unknown) => void
   /** A copy of the bytes sent, to build on the main thread if the worker fails before answering. */
   bytes: ArrayBuffer
+  seafloorBytes: ArrayBuffer | undefined
   task: DemTask
 }
 
@@ -56,19 +57,22 @@ export class DemMeshBuilder {
       )
       const pending = [...this.pending.values()]
       this.stopWorker(null)
-      for (const { bytes, task, resolve, reject } of pending) runDemTask({ bytes, factors: this.factors, task }, this.decode).then(resolve, reject)
+      for (const { bytes, seafloorBytes, task, resolve, reject } of pending) runDemTask({ bytes, seafloorBytes, factors: this.factors, task }, this.decode).then(resolve, reject)
     }
   }
 
-  /** Decodes `bytes` and builds the task's mesh. `bytes` is transferred to the worker: pass a copy to keep it. */
-  build(bytes: ArrayBuffer, task: DemTask): Promise<DemTaskResult> {
+  /**
+   * Decodes `bytes` and builds the task's mesh, its sea filled from `seafloorBytes` (an ancestor's image) when given.
+   * Both are transferred to the worker: pass copies to keep them.
+   */
+  build(bytes: ArrayBuffer, task: DemTask, seafloorBytes?: ArrayBuffer): Promise<DemTaskResult> {
     const worker = this.worker
-    if (worker === null) return runDemTask({ bytes, factors: this.factors, task }, this.decode)
+    if (worker === null) return runDemTask({ bytes, seafloorBytes, factors: this.factors, task }, this.decode)
     const id = this.nextId++
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, bytes: bytes.slice(0), task })
-      const request: DemTaskRequest = { id, bytes, factors: this.factors, task }
-      worker.postMessage(request, [bytes])
+      this.pending.set(id, { resolve, reject, bytes: bytes.slice(0), seafloorBytes: seafloorBytes?.slice(0), task })
+      const request: DemTaskRequest = { id, bytes, factors: this.factors, task, ...(seafloorBytes !== undefined ? { seafloorBytes } : {}) }
+      worker.postMessage(request, seafloorBytes !== undefined ? [bytes, seafloorBytes] : [bytes])
     })
   }
 

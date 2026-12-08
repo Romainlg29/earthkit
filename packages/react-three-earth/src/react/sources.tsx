@@ -59,13 +59,14 @@ export function RasterDemSource({
   createWorker,
   seaLevelMeters,
   flattenBelowSeaLevel,
+  seafloorMaximumZoom,
   attribution,
 }: RasterDemSourceProps) {
   const source = useMemo(
     () =>
-      new RasterDemSourceImpl({ url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, createWorker, seaLevelMeters, flattenBelowSeaLevel, attribution }),
+      new RasterDemSourceImpl({ url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, createWorker, seaLevelMeters, flattenBelowSeaLevel, seafloorMaximumZoom, attribution }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, createWorker, seaLevelMeters, flattenBelowSeaLevel],
+    [url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, createWorker, seaLevelMeters, flattenBelowSeaLevel, seafloorMaximumZoom],
   )
   useAttribution(source, attribution)
   useRegisterSource(use(TerrainSourceContext), source, 'RasterDemSource', 'Terrain')

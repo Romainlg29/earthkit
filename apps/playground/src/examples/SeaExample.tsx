@@ -144,7 +144,7 @@ export function SeaExample() {
         useFixtures ? (
           <QuantizedMeshSource url={`${import.meta.env.BASE_URL}fixtures/terrain-water/`} />
         ) : (
-          <RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={15} flattenBelowSeaLevel attribution={elevationAttribution} />
+          <RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={15} flattenBelowSeaLevel seafloorMaximumZoom={10} attribution={elevationAttribution} />
         )
       }
       panel={

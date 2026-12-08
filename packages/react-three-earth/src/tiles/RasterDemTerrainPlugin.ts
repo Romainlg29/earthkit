@@ -19,6 +19,10 @@ const INITIAL_MINIMUM_HEIGHT_METERS = -11_000
 const INITIAL_MAXIMUM_HEIGHT_METERS = 9_000
 /** Encoded elevation tiles kept at the data's deepest zoom, for the tiles drawn deeper than the data. */
 const RETAINED_RASTER_COUNT = 64
+/** Seafloor rasters (`seafloorMaximumZoom`) kept, encoded: each serves every deeper tile under it. */
+const SEAFLOOR_RASTER_COUNT = 16
+/** How long a seafloor raster whose request failed is not asked for again, milliseconds. */
+const SEAFLOOR_RETRY_MILLISECONDS = 30_000
 /** Skirt along the edge of Web Mercator, where tiles meet the polar caps (which follow the coarse zoom 0 row). */
 const POLAR_EDGE_SKIRT_LENGTH_METERS = 3000
 /** The cap's skirt reaches below the Web Mercator tiles' edges, which are finer than the zoom 0 row it follows. */
@@ -79,6 +83,11 @@ export interface RasterDemTerrainPluginOptions {
   onTileJson?: (info: TileJsonInfo) => void
   /** Ground below this height, metres, is drawn at it (a flat sea over bathymetry). Default: none. */
   floorHeightMeters?: number | null
+  /**
+   * The deepest zoom whose tiles hold the seafloor (`RasterDemSource.seafloorMaximumZoom`): with `floorHeightMeters`,
+   * a deeper tile's sea filled with the floor takes its true heights from its ancestor at this zoom. Default: none.
+   */
+  seafloorMaximumZoom?: number
 }
 
 /**
@@ -109,6 +118,10 @@ export class RasterDemTerrainPlugin {
   protected readonly substitutes = new Map<string, { x: number; y: number; z: number }>()
   /** Zooms already warned about missing tiles. */
   protected readonly warnedMissingZooms = new Set<number>()
+  /** The rasters at `seafloorMaximumZoom` deeper tiles fill their sea from, encoded, by URL (null: none could load). */
+  protected readonly seafloorRasters = new Map<string, Promise<ArrayBuffer | null>>()
+  /** When the request for a seafloor raster last failed, by URL (`performance.now`, milliseconds). */
+  protected readonly seafloorFailures = new Map<string, number>()
 
   constructor(protected readonly options: RasterDemTerrainPluginOptions) {
     this.template = options.url ?? ''
@@ -186,12 +199,15 @@ export class RasterDemTerrainPlugin {
     }
     // Keep the raster when descendants will read it: at the data's deepest zoom, or standing in for a missing tile.
     if (info.cap === null && (info.z >= this.maximumZoom || info.sourceZ < info.z)) this.retainRaster(this.tileUrl(info.sourceX, info.sourceY, info.sourceZ), buffer)
+    const task = this.taskFor(tile, info)
+    const seafloorBytes = task.kind === 'tile' ? await this.seafloorFor(info, task, buffer) : undefined
+    if (abortSignal.aborted) return null
 
     let surface: TerrainSurface
     let rasterWidth: number
     try {
       // Transferred to the worker: the tile renderer does not read the buffer again, and `retainRaster` kept a copy.
-      ;({ surface, rasterWidth } = await this.builder.build(buffer, this.taskFor(tile, info)))
+      ;({ surface, rasterWidth } = await this.builder.build(buffer, task, seafloorBytes))
     } catch (error) {
       if ((error as Error).name === 'AbortError' || abortSignal.aborted) return null
       throw new Error(`RasterDemSource: the elevation tile ${url} could not be decoded (${(error as Error).message}); check that the URL serves PNG or WebP tiles in the source's encoding.`)
@@ -210,6 +226,8 @@ export class RasterDemTerrainPlugin {
   dispose(): void {
     this.builder.dispose()
     this.retainedRasters.clear()
+    this.seafloorRasters.clear()
+    this.seafloorFailures.clear()
   }
 
   protected taskFor(tile: DemTile, info: DemTileInfo): DemTask {
@@ -228,6 +246,51 @@ export class RasterDemTerrainPlugin {
       skirtLengthMeters: info.y === 0 || info.y === 2 ** info.z - 1 ? Math.max(tile.geometricError, POLAR_EDGE_SKIRT_LENGTH_METERS) : tile.geometricError,
       floorHeightMeters,
     }
+  }
+
+  /**
+   * The seafloor raster a tile deeper than `seafloorMaximumZoom` fills its sea from (a copy, to transfer), setting the
+   * task's `seafloorSubview`; none for a tile whose own raster holds the seafloor, or when it cannot load. A tile at
+   * that zoom keeps its own raster for its descendants.
+   */
+  protected async seafloorFor(info: DemTileInfo, task: DemTask & { kind: 'tile' }, buffer: ArrayBuffer): Promise<ArrayBuffer | undefined> {
+    const zoom = this.options.seafloorMaximumZoom
+    if (zoom === undefined || task.floorHeightMeters === null || task.floorHeightMeters === undefined) return undefined
+    if (info.sourceZ === zoom && info.z === zoom) this.keepSeafloor(this.tileUrl(info.x, info.y, zoom), Promise.resolve(buffer.slice(0)))
+    if (info.sourceZ <= zoom) return undefined
+    const scale = 2 ** (info.z - zoom)
+    const ancestorX = Math.floor(info.x / scale)
+    const ancestorY = Math.floor(info.y / scale)
+    const west = (info.x - ancestorX * scale) / scale
+    const top = (info.y - ancestorY * scale) / scale
+    const url = this.tileUrl(ancestorX, ancestorY, zoom)
+    let raster = this.seafloorRasters.get(url)
+    if (raster !== undefined) this.keepSeafloor(url, raster)
+    else {
+      // A server that failed is asked again only after a while, not by every tile under it.
+      const failedAt = this.seafloorFailures.get(url)
+      if (failedAt !== undefined && performance.now() - failedAt < SEAFLOOR_RETRY_MILLISECONDS) return undefined
+      raster = fetch(url, this.tiles?.fetchOptions)
+        .then(response => (response.ok ? response.arrayBuffer() : null))
+        .catch(() => null)
+      this.keepSeafloor(url, raster)
+    }
+    const bytes = await raster
+    if (bytes === null) {
+      if (this.seafloorRasters.get(url) === raster) {
+        this.seafloorRasters.delete(url)
+        this.seafloorFailures.set(url, performance.now())
+      }
+      return undefined
+    }
+    task.seafloorSubview = [west, top, west + 1 / scale, top + 1 / scale]
+    return bytes.slice(0)
+  }
+
+  protected keepSeafloor(url: string, raster: Promise<ArrayBuffer | null>): void {
+    this.seafloorRasters.delete(url)
+    this.seafloorRasters.set(url, raster)
+    while (this.seafloorRasters.size > SEAFLOOR_RASTER_COUNT) this.seafloorRasters.delete(this.seafloorRasters.keys().next().value!)
   }
 
   protected takeRetained(url: string): ArrayBuffer | undefined {
