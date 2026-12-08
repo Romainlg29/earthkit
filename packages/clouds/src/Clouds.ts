@@ -1,4 +1,5 @@
 import {
+  compileInBackground,
   createScreenCameraNodes,
   getHeightAboveEllipsoidMeters,
   henyeyGreenstein,
@@ -15,7 +16,7 @@ import {
   type SkyLayerInputs,
   type SunShadowInputs,
 } from '@earthkit/globe'
-import { DataTexture, HalfFloatType, LinearFilter, MathUtils, Matrix4, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
+import { DataTexture, HalfFloatType, LinearFilter, MathUtils, Matrix4, Vector2, Vector3, type Camera, type Material, type PerspectiveCamera } from 'three'
 import {
   abs,
   asin,
@@ -455,6 +456,10 @@ export class Clouds implements EarthPlugin {
   protected windAngleRadians = 0
   /** Moves the finer octaves through the noise, so small clouds form and fade as they drift. */
   protected readonly evolution = uniform(0)
+  /** 1 once the layer's pass has compiled (it compiles in the background), 0 before. */
+  protected readonly layerShown = uniform(1)
+  /** The low-resolution pass's material while it compiles in the background, null once it is ready. */
+  protected compilingMaterial: Material | null = null
   protected readonly sunDirection = uniform(new Vector3(0, 0, 1))
   /** At the `'ultra'` quality: true once the 3D noise is generated. */
   protected volumeNoiseReady = false
@@ -759,7 +764,7 @@ export class Clouds implements EarthPlugin {
       const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
       // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles
       // loading later, as the camera moves, are counted: they may never stop while it does.)
-      if (this.adaptiveQuality && showing && this.askedForFrame && earth.loaded) this.measureFrame(deltaSeconds)
+      if (this.adaptiveQuality && showing && this.askedForFrame && earth.loaded && this.compilingMaterial === null) this.measureFrame(deltaSeconds)
       const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
       this.drawingSettleFrame = settling
       if (this.settleFrames > 0) this.settleFrames--
@@ -1014,6 +1019,21 @@ export class Clouds implements EarthPlugin {
     if (temporal) {
       const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType })
       disposeOnRebuild(lowResolution as unknown as { dispose(): void })
+      // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles
+      // in the background, and the layer stays clear until it is ready instead of freezing the frame. Reads three r187's
+      // RTTNode `_quadMesh`.
+      const quad = (lowResolution as unknown as { _quadMesh?: { material?: Material } })._quadMesh
+      if (quad?.material !== undefined) {
+        const material = quad.material
+        this.compilingMaterial = material
+        this.layerShown.value = 0
+        compileInBackground(material, () => {
+          if (this.compilingMaterial !== material) return
+          this.compilingMaterial = null
+          this.layerShown.value = 1
+          this.requestSettledFrames()
+        })
+      }
       // Reprojected at the layer's mid-height shell, where most of the clouds' light comes from. The volume's clouds are
       // nearer: a little past where the ray enters the layer (inside it, a little ahead of the camera), within its range.
       const reprojectionDistance = (direction: Node<'vec3'>): Node<'float'> => {
@@ -1031,10 +1051,15 @@ export class Clouds implements EarthPlugin {
       const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, reprojectionDistance)
       disposeOnRebuild(rebuilt)
       layer = rebuilt as unknown as Node<'vec4'>
-    } else layer = clouds as unknown as Node<'vec4'>
+    } else {
+      layer = clouds as unknown as Node<'vec4'>
+      this.compilingMaterial = null
+      this.layerShown.value = 1
+    }
 
     return Fn(() => {
-      const cloud = vec4(layer).toVar()
+      // Until the low-resolution pass has compiled its target holds the renderer's clear colour, not clouds.
+      const cloud = vec4(layer).mul(this.layerShown).toVar()
       if (temporal) {
         // The low-resolution clouds spill a pixel over the edges of terrain in front of them: none in front of the layer.
         const viewDirection = screenViewDirection(screenUV, projectionMatrixInverse).toConst()

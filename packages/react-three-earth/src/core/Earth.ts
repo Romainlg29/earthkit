@@ -10,6 +10,7 @@ import { EarthCamera, type MapView, type MapViewChange } from './EarthCamera.js'
 import { CameraMotionDetector, EarthEventTracker, type EarthEventMap, type EarthPointerEvent, type ViewSample } from './events.js'
 import type { Imagery } from './Imagery.js'
 import { screenClipKeeps } from './screenClip.js'
+import { enableBackgroundCompilation } from './backgroundCompilation.js'
 import { screenToMercatorQuery, type RenderedFeature, type RenderedFeatureQueryOptions, type ScreenQueryGeometry } from './featureQuery.js'
 import { LayerEvents } from './LayerEvents.js'
 import { RasterDemSource, type MapStyleSource } from './sources.js'
@@ -204,6 +205,8 @@ export class Earth extends Group<EarthEventMap> {
    * canvas by `attachPointerEvents`. See `PointerInteractions`.
    */
   readonly interactions: PointerInteractions = new PointerInteractions(this.camera)
+  /** The renderer that compiles `compileInBackground` materials asynchronously, once `update` has seen it initialised. */
+  protected backgroundCompilationRenderer: WebGPURenderer | null = null
   /** Whether `sunShadows` changed since the renderer's shaders were last marked for a rebuild. */
   protected litShadersStale = false
   /** Whether `skyLayers` changed since the renderer's shaders were last marked for a rebuild. */
@@ -629,6 +632,7 @@ export class Earth extends Group<EarthEventMap> {
     this.lastUpdateTimestamp = now
     this.frameEllipsoidView = null
     renderer.getSize(this.viewportSize)
+    if (this.backgroundCompilationRenderer !== renderer && enableBackgroundCompilation(renderer)) this.backgroundCompilationRenderer = renderer
     if (this.litShadersStale) {
       // Once per change of `sunShadows`: every shader of this renderer rebuilds (a register or removal, not per frame).
       this.litShadersStale = false
