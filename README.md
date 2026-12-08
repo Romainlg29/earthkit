@@ -29,7 +29,15 @@ JSON.
 - **Imagery** from any XYZ raster server, decoded off the main thread and composed onto terrain tiles on
   the GPU within a per-frame time budget. Layers stack and fade at no cost.
 - **Atmosphere**: our own TSL port of Bruneton's precomputed scattering. Sky, sunlight, aerial perspective
-  and a solar ephemeris, with lookup textures generated on the device. No network requests.
+  and a solar ephemeris, with lookup textures generated on the device (2 to 3 s on a desktop GPU), or loaded from a
+  baked file. No network requests of its own.
+- **Fast first load, opt-in**: the baked default sky from [`@earthkit/baked-atmosphere`](packages/baked-atmosphere), a
+  stand-in sky drawn from the first frame while the real one gets ready, and `useEarthLoaded()` /
+  `earth.whenLoaded()` to know when the first view has loaded (with Suspense if you like). See
+  [Fast first load](#fast-first-load).
+- **No frozen frames**: the large shaders (terrain shadings, the sea, the clouds, the spray, the screen effects, the
+  frame's composite) compile in the background while the map keeps moving, and the clouds' noise is generated in a
+  worker.
 - **Centimetre precision anywhere on Earth**: the scene is ECEF metres and model-view matrices are computed
   in 64-bit on the CPU.
 - **Vector map styles**: MapLibre styles (vector tiles, XYZ, TileJSON, PMTiles, GeoJSON with clusters) draped on the
@@ -37,6 +45,8 @@ JSON.
   relief, and `queryRenderedFeatures` with layer events.
 - **Globe and flat map**: a flat 2D Web Mercator map like MapLibre's, a transition between globe and map, and MapLibre's
   camera API (`jumpTo`, `easeTo`, `flyTo`, `fitBounds`) with headless map controls.
+- **Cameras**: the globe and flat map controllers are our own, and any `CameraController` plugs into `<EarthControls>`.
+  [`@earthkit/controls`](packages/controls) adds walking, drone flight and orbiting a place or a moving object.
 - **Markers and popups**: HTML pins and popups on the globe and the flat map, like MapLibre's, that sit on the terrain,
   hide behind the horizon and fade behind ridges.
 - **React and vanilla are equal**: every component has a three.js class of the same name.
@@ -167,6 +177,49 @@ renderer.setAnimationLoop(() => {
 })
 ```
 
+## Fast first load
+
+Out of the box, the atmosphere generates its lookup textures on the device the first time (then caches them in
+IndexedDB), and the sky appears once they are ready. Three opt-in pieces make the first visit look finished sooner:
+
+```tsx
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
+import { Atmosphere, useEarthLoaded } from '@earthkit/globe/react'
+import { useEffect } from 'react'
+
+/** Removes the page's splash once terrain, imagery, the sky, the plugins and the shaders are ready. */
+function HideSplashWhenLoaded() {
+  const loaded = useEarthLoaded()
+  useEffect(() => {
+    if (loaded) document.getElementById('splash')?.remove()
+  }, [loaded])
+  return null
+}
+
+// Inside <Earth>:
+<Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} standInSky />
+<HideSplashWhenLoaded />
+```
+
+- `precomputedTextures` loads the default sky's textures from a 3 MB file instead of generating them. The file in
+  `@earthkit/baked-atmosphere` serves the default parameters only; for others, write your own with
+  `atmosphere.exportTextures()`.
+- `standInSky` draws an approximate sky and haze from the first frame, computed on the CPU in a few milliseconds, then
+  fades into the real one.
+- `useEarthLoaded()` turns true once the first view has loaded; `useEarthLoaded({ suspend: true })` suspends instead,
+  for a `<Suspense>` placed inside `<Earth>`. In vanilla, `await earth.whenLoaded()`.
+
+## Tips
+
+- **Terrarium and the sea**: Terrarium on AWS stops holding the seafloor past zoom 10 near most coasts, so
+  `@earthkit/water`'s shallows would turn to deep water as the camera comes close. Keep them with
+  `<RasterDemSource encoding="terrarium" flattenBelowSeaLevel seafloorMaximumZoom={10} …>`.
+- **Clouds and the time of day**: `@earthkit/clouds`' wind follows the earth's date, so scrubbing the time of day moves the
+  clouds as far as the wind would carry them, and back again. `windFollowsDate={false}` drifts them by frame time
+  only.
+- **Your own camera**: `<EarthControls globe={controller}>` takes any `CameraController`, such as the walking, flying
+  and orbiting ones from `@earthkit/controls` (`useCameraController` builds one per `<Earth>`).
+
 ## API at a glance
 
 | React (`@earthkit/globe/react`) | Vanilla (`@earthkit/globe`) | Role |
@@ -174,14 +227,14 @@ renderer.setAnimationLoop(() => {
 | `<Earth date>` | `new Earth({ date })`, `connect`, `update`, `inspect` | root; ECEF metres; drives the sun |
 | `<Terrain exaggeration errorTargetPixels memoryBudgetBytes createMaterial …>` | `new Terrain({ sources, … })` | the ground, one terrain source; `exaggeration` scales heights |
 | `<QuantizedMeshSource url attribution>` | `new QuantizedMeshSource({ url, attribution })` | quantized-mesh terrain |
-| `<RasterDemSource url encoding attribution>` | `new RasterDemSource({ url, encoding, attribution })` | terrain from raster-dem tiles (Terrarium, Terrain-RGB) |
+| `<RasterDemSource url encoding flattenBelowSeaLevel seafloorMaximumZoom attribution>` | `new RasterDemSource({ url, encoding, … })` | terrain from raster-dem tiles (Terrarium, Terrain-RGB) |
 | `<Imagery opacity>` | `new Imagery({ sources, opacity })` | a raster layer; layers stack |
 | `<RasterTileSource url levels tileDimensionPixels projection attribution>` | `new RasterTileSource({ … })` | XYZ raster tiles |
-| `<Atmosphere exposure parameters>` | `new Atmosphere({ parameters })`, `install`, `createAerialPerspective` | sky, sun, haze |
+| `<Atmosphere exposure parameters precomputedTextures standInSky>` | `new Atmosphere({ parameters, precomputedTextures, standInSky })`, `install`, `createAerialPerspective`, `exportTextures` | sky, sun, haze; baked textures and a stand-in sky |
 | `<EarthControls enableDamping globe flatMap>` | `new EarthViewControls(earth, { globe, flatMap })`, `GlobeController`, `FlatMapController`, `PointerCameraController` | pan, zoom, turn; bring your own `CameraController` |
 | `<AttributionControl className compact customAttribution>`, `useAttributionControl()` | `new AttributionControl({ earth, container, compact })` (`getState`, `subscribe`), `appendAttribution`, `earth.getAttributions()` | credit line, unstyled, compact on small screens |
 | `<Marker longitudeDegrees latitudeDegrees draggable>`, `<Popup>` | `new Marker({ … })`, `new Popup({ … })`, `marker.addTo(earth, container)` | HTML pinned to a place; popups open on click |
-| `useEarth`, `useEarthFrame`, `useEarthState` | | hooks |
+| `useEarth`, `useEarthFrame`, `useEarthState`, `useEarthLoaded` | `earth.whenLoaded()`, `earth.loaded` | hooks; when the first view has loaded |
 | | `setCameraView`, `toCartesian`, `AtmosphereParameters` | helpers |
 
 Units are SI and spelled out in names: `heightMeters`, `memoryBudgetBytes`,
