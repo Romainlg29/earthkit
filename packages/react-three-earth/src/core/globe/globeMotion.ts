@@ -203,7 +203,7 @@ export function tiltAtRadians(camera: Camera, groundUp: Vector3): number {
  * Turns the camera about a point of the ground (`pivot`, with the ground's normal `groundUp` there): `headingRadians`
  * about that normal (positive turns the view clockwise seen from above), then `tiltRadians` about the camera's right
  * (positive towards the horizon), keeping the tilt between `minimumTiltRadians` and `maximumTiltRadians`. A tilt
- * already outside them is not pushed back, only kept from going farther.
+ * already outside them is not pushed back, only kept from going farther. Returns the tilt applied, in radians.
  */
 export function rotateAroundPivot(
   camera: Camera,
@@ -213,14 +213,14 @@ export function rotateAroundPivot(
   tiltRadians: number,
   minimumTiltRadians: number,
   maximumTiltRadians: number,
-): void {
+): number {
   if (headingRadians !== 0) {
     turn.setFromAxisAngle(groundUp, -headingRadians)
     camera.position.sub(pivot).applyQuaternion(turn).add(pivot)
     camera.quaternion.premultiply(turn)
     camera.updateMatrixWorld()
   }
-  if (tiltRadians === 0) return
+  if (tiltRadians === 0) return 0
   const tilt = tiltAtRadians(camera, groundUp)
   // Towards the horizon, the line from the camera to the pivot is held to the limit too: with the pivot above the
   // screen's centre it reaches the horizon before the view does, and the orbit would carry the camera underground.
@@ -228,12 +228,13 @@ export function rotateAroundPivot(
     tiltRadians > 0
       ? Math.max(Math.min(tiltRadians, maximumTiltRadians - Math.max(tilt, pivotRayTiltRadians(camera, pivot, groundUp))), 0)
       : Math.min(Math.max(tiltRadians, minimumTiltRadians - tilt), 0)
-  if (step === 0) return
+  if (step === 0) return 0
   cameraUp.set(1, 0, 0).transformDirection(camera.matrixWorld)
   turn.setFromAxisAngle(cameraUp, step)
   camera.position.sub(pivot).applyQuaternion(turn).add(pivot)
   camera.quaternion.premultiply(turn)
   camera.updateMatrixWorld()
+  return step
 }
 
 /** The angle between the line from the camera to `pivot` and straight down `groundUp`, in radians. */

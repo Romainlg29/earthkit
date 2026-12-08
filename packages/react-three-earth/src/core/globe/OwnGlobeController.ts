@@ -39,8 +39,10 @@ const ZOOM_OUT_AROUND_POINT_MAXIMUM_HEIGHT_METERS = 600_000
 const FLING_MAXIMUM_PAUSE_SECONDS = 0.08
 /** A fling ends once its speed falls below this share of its speed at the release. */
 const FLING_STOP_SHARE = 0.02
-/** How much of a frame's measured speed goes into the drag's velocity; the rest is the frames before. */
+/** How much of the speed measured over a sixtieth of a second goes into the drag's velocity; the rest is the time before. */
 const VELOCITY_SMOOTHING = 0.6
+/** After a pause, this many frames with travel before a release flings: a twitch is not a fling. */
+const FLING_MINIMUM_MOVING_FRAMES = 2
 
 const screenPoint = new Vector2()
 const pointerDirection = new Vector3()
@@ -103,7 +105,7 @@ export class OwnGlobeController implements CameraController {
   minimumHeightMeters = 10
   /**
    * With `damping`, the share of a fling's speed lost every sixtieth of a second after a drag or a turn is let go
-   * moving. Default: 0.15.
+   * moving; 0 (or less) flings nothing. Default: 0.15.
    */
   dampingFactor = 0.15
 
@@ -122,8 +124,18 @@ export class OwnGlobeController implements CameraController {
   /** The tilt range `updateTiltRange` last worked out, in radians from looking straight down. */
   protected minimumTiltRadians = 0
   protected rangeMaximumTiltRadians = 0
-  /** How long the press has been held still, in frames' time (so a slow frame between two moves is not a pause). */
+  /**
+   * Frames' time since the press last travelled (so a slow frame between two moves is not a pause): the time a move's
+   * travel took, and how long the press has been held still.
+   */
   protected stillSeconds = 0
+  /** The last frame's length, in seconds: a pause is longer than one and a half of them. */
+  protected lastDeltaSeconds = 1 / 60
+  /** Frames with travel since the press began or last paused. */
+  protected movingFrames = 0
+  /** Where the press last travelled to, in client pixels. */
+  protected appliedXPixels = 0
+  protected appliedYPixels = 0
   /** A drag's angular velocity about the Earth's centre (radians per second along its axis), smoothed over frames. */
   protected panVelocity = new Vector3()
   /** A turn's heading and tilt speeds, in radians per second, smoothed over frames. */
@@ -139,6 +151,7 @@ export class OwnGlobeController implements CameraController {
   protected groundLongitudeRadians = Number.NaN
   protected groundLatitudeRadians = Number.NaN
   protected groundTilesVersion = -1
+  protected groundTerrain: unknown = null
 
   constructor(protected readonly earth: Earth) {}
 
@@ -233,20 +246,24 @@ export class OwnGlobeController implements CameraController {
   protected readonly handlePointerUp = (event: PointerEvent): void => {
     const press = this.press
     if (press === null || event.pointerId !== press.pointerId) return
-    // The travel since the last frame still moves the camera.
-    if (this.pointerMoved) this.stillSeconds = 0
-    if (this.enabled && this.camera !== null && this.pointerMoved) {
+    // The travel since the last frame still moves the camera, and means the press was still moving.
+    const pointer = this.pointer
+    if (this.enabled && this.camera !== null && this.pointerMoved && pointer !== null && (pointer.xPixels !== this.appliedXPixels || pointer.yPixels !== this.appliedYPixels)) {
       if (press.mode === 'rotate') this.rotate(this.camera, press)
-      else if (this.pointer !== null) dragGlobe(this.camera, press.point, this.screenRay(this.pointer.xPixels, this.pointer.yPixels))
-      this.pointerMoved = false
+      else dragGlobe(this.camera, press.point, this.screenRay(pointer.xPixels, pointer.yPixels))
+      this.stillSeconds = 0
     }
+    this.pointerMoved = false
     this.endPress()
     // A synthetic lift is the touch gestures taking over from one finger: no fling, and no tap.
     if (event.button < 0) return
-    if (this.stillSeconds <= FLING_MAXIMUM_PAUSE_SECONDS) this.startFling(press)
+    const travelledPixels = Math.hypot(event.clientX - press.startX, event.clientY - press.startY)
+    const paused = this.stillSeconds > Math.max(FLING_MAXIMUM_PAUSE_SECONDS, 1.5 * this.lastDeltaSeconds)
+    // A tap (or a double click's second press) never flings.
+    if (!paused && travelledPixels > TAP_TOLERANCE_PIXELS && this.movingFrames >= FLING_MINIMUM_MOVING_FRAMES) this.startFling(press)
     // A turn is never a tap.
     if (press.mode === 'rotate') return
-    if (Math.hypot(event.clientX - press.startX, event.clientY - press.startY) > TAP_TOLERANCE_PIXELS) {
+    if (travelledPixels > TAP_TOLERANCE_PIXELS) {
       this.lastTap = null
       return
     }
@@ -264,11 +281,15 @@ export class OwnGlobeController implements CameraController {
     this.spinHeadingRadiansPerSecond = 0
     this.spinTiltRadiansPerSecond = 0
     this.stillSeconds = 0
+    this.movingFrames = 0
+    const pointer = this.pointer
+    this.appliedXPixels = pointer?.xPixels ?? 0
+    this.appliedYPixels = pointer?.yPixels ?? 0
   }
 
   /** Lets the drag or the turn just released go on, slowing down, when `damping` is on and it was moving. */
   protected startFling(press: Press): void {
-    if (!this.damping || !this.enabled) return
+    if (!this.damping || !this.enabled || this.dampingFactor <= 0) return
     if (press.mode === 'pan') {
       const speed = this.panVelocity.length()
       if (speed === 0) return
@@ -314,6 +335,8 @@ export class OwnGlobeController implements CameraController {
     event.preventDefault()
     this.setPointer(event.clientX, event.clientY)
     this.doubleClick = null
+    // The fling turns about the Earth's centre: closer in, it would only speed up on screen.
+    this.fling = 'none'
     const pixels = event.deltaMode === 2 ? event.deltaY * 800 : event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY
     this.wheelPixels += pixels
     this.onStart?.()
@@ -333,24 +356,36 @@ export class OwnGlobeController implements CameraController {
       return
     }
     camera.updateMatrixWorld()
+    this.lastDeltaSeconds = deltaSeconds
     // A turn about the pivot's normal is already level; levelling it again about the camera's would drift the pivot.
     let moved = false
     const press = this.press
-    if (press !== null && this.pointerMoved && this.pointer !== null) {
+    const pointer = this.pointer
+    // A move that did not travel (pressure only, or the same place again) measures nothing.
+    const travelled = press !== null && this.pointerMoved && pointer !== null && (pointer.xPixels !== this.appliedXPixels || pointer.yPixels !== this.appliedYPixels)
+    if (press !== null) this.stillSeconds += deltaSeconds
+    if (travelled) {
+      // The travel took the time since the last one, not one frame: events and frames come at their own rates.
+      const travelSeconds = this.stillSeconds
+      const smoothing = 1 - (1 - VELOCITY_SMOOTHING) ** (travelSeconds * 60)
       if (press.mode === 'pan') {
-        dragGlobe(camera, press.point, this.screenRay(this.pointer.xPixels, this.pointer.yPixels), appliedTurn)
-        this.panVelocity.lerp(angularVelocityOf(appliedTurn, deltaSeconds, frameVelocity), VELOCITY_SMOOTHING)
+        dragGlobe(camera, press.point, this.screenRay(pointer.xPixels, pointer.yPixels), appliedTurn)
+        this.panVelocity.lerp(angularVelocityOf(appliedTurn, travelSeconds, frameVelocity), smoothing)
         moved = true
-      } else this.rotate(camera, press, deltaSeconds)
+      } else this.rotate(camera, press, travelSeconds, smoothing)
+      this.appliedXPixels = pointer.xPixels
+      this.appliedYPixels = pointer.yPixels
       this.pointerMoved = false
       this.stillSeconds = 0
+      this.movingFrames++
     } else if (press !== null) {
-      // Held still long enough, the press stops: a later release, even after a twitch, flings nothing.
-      this.stillSeconds += deltaSeconds
-      if (this.stillSeconds > FLING_MAXIMUM_PAUSE_SECONDS) {
+      this.pointerMoved = false
+      // Held still long enough, the press stops: a release flings nothing until it moves again for a few frames.
+      if (this.stillSeconds > Math.max(FLING_MAXIMUM_PAUSE_SECONDS, 1.5 * deltaSeconds)) {
         this.panVelocity.set(0, 0, 0)
         this.spinHeadingRadiansPerSecond = 0
         this.spinTiltRadiansPerSecond = 0
+        this.movingFrames = 0
       }
     } else if (this.fling !== 'none') {
       moved = this.stepFling(camera, deltaSeconds)
@@ -374,17 +409,18 @@ export class OwnGlobeController implements CameraController {
    * A turn's step: the pointer's travel since the last frame, a full turn per element height, about the pivot. Across
    * turns the heading; up tilts towards the horizon.
    */
-  protected rotate(camera: Camera, press: Press, deltaSeconds = 0): void {
+  protected rotate(camera: Camera, press: Press, travelSeconds = 0, smoothing = VELOCITY_SMOOTHING): void {
     const radiansPerPixel = (2 * Math.PI) / Math.max(this.element?.clientHeight ?? 1, 1)
     const headingRadians = press.pendingXPixels * radiansPerPixel
     const tiltRadians = -press.pendingYPixels * radiansPerPixel
     this.updateTiltRange()
-    rotateAroundPivot(camera, press.point, press.groundUp, headingRadians, tiltRadians, this.minimumTiltRadians, this.rangeMaximumTiltRadians)
+    // The tilt a limit held back is not part of the speed.
+    const appliedTiltRadians = rotateAroundPivot(camera, press.point, press.groundUp, headingRadians, tiltRadians, this.minimumTiltRadians, this.rangeMaximumTiltRadians)
     press.pendingXPixels = 0
     press.pendingYPixels = 0
-    if (deltaSeconds <= 0) return
-    this.spinHeadingRadiansPerSecond = MathUtils.lerp(this.spinHeadingRadiansPerSecond, headingRadians / deltaSeconds, VELOCITY_SMOOTHING)
-    this.spinTiltRadiansPerSecond = MathUtils.lerp(this.spinTiltRadiansPerSecond, tiltRadians / deltaSeconds, VELOCITY_SMOOTHING)
+    if (travelSeconds <= 0) return
+    this.spinHeadingRadiansPerSecond = MathUtils.lerp(this.spinHeadingRadiansPerSecond, headingRadians / travelSeconds, smoothing)
+    this.spinTiltRadiansPerSecond = MathUtils.lerp(this.spinTiltRadiansPerSecond, appliedTiltRadians / travelSeconds, smoothing)
   }
 
   /**
@@ -484,7 +520,13 @@ export class OwnGlobeController implements CameraController {
     const terrain = this.earth.terrain
     if (terrain === null || terrain === undefined) return
     WGS84_ELLIPSOID.getPositionToCartographic(camera.position, cartographic)
-    if (cartographic.lon !== this.groundLongitudeRadians || cartographic.lat !== this.groundLatitudeRadians || terrain.visibleTilesVersion !== this.groundTilesVersion) {
+    if (
+      cartographic.lon !== this.groundLongitudeRadians ||
+      cartographic.lat !== this.groundLatitudeRadians ||
+      terrain !== this.groundTerrain ||
+      terrain.visibleTilesVersion !== this.groundTilesVersion
+    ) {
+      this.groundTerrain = terrain
       this.groundHeightMeters = terrain.sampleElevation(cartographic.lon, cartographic.lat)
       this.groundLongitudeRadians = cartographic.lon
       this.groundLatitudeRadians = cartographic.lat
