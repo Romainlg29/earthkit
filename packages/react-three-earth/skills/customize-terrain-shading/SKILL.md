@@ -227,7 +227,8 @@ export function glossySea() {
 
 - `shade` runs once per shader (per terrain material variant), never per frame: build nodes there, animate through
   your own `uniform`s updated in `context.onUpdate` (return true while it animates).
-- Registering or removing a shading rebuilds every loaded tile's shader (no reload); register once at install.
+- Registering or removing a shading rebuilds every loaded tile's shader (no reload), compiled in the background before
+  the tiles switch (up to 10 s, then at once); register once at install.
 - Read the terrain nodes (`terrainWaterMask`, `terrainElevationMeters`, `terrainSlopeDegrees`) for where to shade.
 - A shading that throws is logged and skipped; the terrain draws without it.
 - On the fully unrolled flat map the terrain shows its colour unlit, so only a shading's `color` shows there. Fade to
@@ -291,7 +292,9 @@ Building the node graph inside the factory makes every tile compile its own shad
 so tiles appear late while panning. Build nodes once, assign them per material. This holds for `colorNode` too:
 the imagery blend is cached per base node, so a new node per tile means a new shader per tile. (A tile's first
 shader compiles in the background, `compileInBackground` with `onlyBeforeFirstDraw`: the tile shows once it is
-ready. A change of shader on tiles already drawn compiles at once and freezes the frame meanwhile.)
+ready. A terrain shading registered or removed once tiles are on screen compiles in the background too: the tiles keep
+their shader until the new one is ready, then take it over. A change of the factory's own nodes on tiles already drawn
+compiles at once and freezes the frame meanwhile.)
 
 ### MEDIUM: Moving vertices with `positionNode`
 

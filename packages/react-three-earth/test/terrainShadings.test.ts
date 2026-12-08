@@ -1,6 +1,6 @@
 import { BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three'
 import { color, float, mix, vec3, vec4 } from 'three/tsl'
-import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Earth } from '../src/core/Earth.js'
@@ -12,6 +12,7 @@ import { isMatte } from '../src/atmosphere/AtmosphereLight.js'
 import { TileMaterialReplacementPlugin } from '../src/tiles/TileMaterialReplacementPlugin.js'
 import {
   attachTerrainShadings,
+  cloneRecomposedTerrainMaterial,
   getTerrainMaterialBase,
   recomposeTerrainMaterial,
   setTerrainMaterialBase,
@@ -236,6 +237,35 @@ describe('terrain material slots', () => {
     expect(material.roughnessNode).not.toBeNull()
     expect(material.customProgramCacheKey()).not.toBe(before)
     expect(material.version).toBeGreaterThan(version)
+  })
+
+  it('build a recomposed copy to compile before the swap, with the nodes and program key the material gets after', () => {
+    const set = setOf()
+    const material = new MeshStandardNodeMaterial()
+    wrapOverlaysNodeMaterial(material)
+    layerCount(material, 2)
+    attachTerrainShadings(material, set)
+    const before = { key: material.customProgramCacheKey(), color: material.colorNode, roughness: material.roughnessNode }
+    set.setDefinitions([glossy])
+    const copy = cloneRecomposedTerrainMaterial(material) as MeshStandardNodeMaterial
+    // The material itself keeps drawing with its shader meanwhile.
+    expect(material.customProgramCacheKey()).toBe(before.key)
+    expect(material.roughnessNode).toBe(before.roughness)
+    expect(copy.roughnessNode).not.toBeNull()
+    expect(copy.customProgramCacheKey()).not.toBe(before.key)
+    recomposeTerrainMaterial(material)
+    expect(material.customProgramCacheKey()).toBe(copy.customProgramCacheKey())
+    expect(material.colorNode).toBe(copy.colorNode)
+    expect(material.roughnessNode).toBe(copy.roughnessNode)
+    // three's material cache key hashes the own properties in order: the same order, so the same build.
+    expect(Object.keys(copy)).toEqual(Object.keys(material))
+    expect(cloneRecomposedTerrainMaterial(new MeshStandardNodeMaterial())).toBeNull()
+
+    // A factory whose material has no defines until the imagery wraps it: the same order still.
+    const basic = new MeshBasicNodeMaterial()
+    attachTerrainShadings(basic, set)
+    wrapOverlaysNodeMaterial(basic)
+    expect(Object.keys(cloneRecomposedTerrainMaterial(basic)!)).toEqual(Object.keys(basic))
   })
 
   it('skip a shading that throws, stating the fix', () => {

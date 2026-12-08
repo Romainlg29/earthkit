@@ -53,6 +53,10 @@ const expectations = {
     ['it fades into the real sky (over 50 % blue pixels after)', r.realBlueSkyShare > 0.5],
     ['close to the real sky (its top tenth under 30 levels apart on average)', r.skyDifferenceLevels < 30],
   ],
+  'terrain shading added after the first draw': r => [
+    ['the terrain\'s new shader compiled in the background: no terrain pipeline created synchronously, at least one asynchronously', r.synchronousTerrainPipelines === 0 && r.asynchronousTerrainPipelines > 0],
+    ['the tiles took the shading over (the ground under half as bright)', r.after < r.before * 0.5],
+  ],
   'map with fixtures, height fog': r => [
     ['fog fills the lowlands (over 50 % of the lower third bright and grey)', r.fogShare > 0.5],
     ['no black frame (under 5 % black pixels)', r.blackShare < 0.05],

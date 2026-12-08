@@ -168,6 +168,59 @@ async function standInSky() {
 }
 
 /**
+ * A terrain shading added once the tiles are on screen (`earth.terrainShadings.register`, as `<Water>` does): the tiles
+ * keep their shader while the new one compiles in the background (`Terrain.warmUpShadings`), then take it over. Counts
+ * the terrain pipelines created after the change, synchronously and asynchronously, and the darkening it applies.
+ */
+async function shadingAfterDraw() {
+  // Without the atmosphere, whose haze would hide the darkening.
+  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0', undefined, page => page.addInitScript(() => {
+    window.__pipelines = []
+    const prototype = globalThis.GPUDevice?.prototype
+    if (prototype === undefined) return
+    for (const name of ['createRenderPipeline', 'createRenderPipelineAsync']) {
+      const create = prototype[name]
+      prototype[name] = function (descriptor) {
+        window.__pipelines.push({ name, label: descriptor.label ?? '' })
+        return create.call(this, descriptor)
+      }
+    }
+  }))
+  await page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    const t = inspection?.terrain
+    return t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
+  }, null, { timeout: 300_000, polling: 500 })
+  await page.waitForTimeout(3000) // tiles fade in
+  const beforePng = await page.screenshot()
+  const centre = `
+    let sum = 0, count = 0
+    for (let y = Math.floor(height * 0.6); y < Math.floor(height * 0.9); y += 4) for (let x = Math.floor(width * 0.2); x < Math.floor(width * 0.8); x += 4) { const i = (y * width + x) * 4; sum += (px[i] + px[i + 1] + px[i + 2]) / 3; count++ }
+    return Math.round(sum / count)
+  `
+  const before = await analyse(page, beforePng, centre)
+  const pipelinesBefore = await page.evaluate(() => {
+    window.earth.terrainShadings.register({ name: 'darken', shade: ({ color }) => ({ color: color.mul(0.25) }) })
+    return window.__pipelines.length
+  })
+  await page.waitForFunction(() => window.earth.terrain.shadingWarmUp === null && window.earth.terrain.retiredWarmUp === null, null, { timeout: 120_000, polling: 250 })
+  await page.waitForTimeout(1000)
+  const afterPng = await page.screenshot()
+  writeFileSync(new URL('map-shading-after-draw.png', OUT), afterPng)
+  const after = await analyse(page, afterPng, centre)
+  const created = await page.evaluate(count => window.__pipelines.slice(count).filter(pipeline => pipeline.label.includes('MeshStandardNodeMaterial')), pipelinesBefore)
+  await page.close()
+  results.push({
+    check: 'terrain shading added after the first draw',
+    before,
+    after,
+    synchronousTerrainPipelines: created.filter(pipeline => pipeline.name === 'createRenderPipeline').length,
+    asynchronousTerrainPipelines: created.filter(pipeline => pipeline.name === 'createRenderPipelineAsync').length,
+    errors,
+  })
+}
+
+/**
  * Precomputed atmosphere textures (`<Atmosphere precomputedTextures>`): textures generated in one page and exported with
  * `atmosphere.exportTextures()` load in a second page instead of being generated, and draw the same sky and haze.
  */
@@ -3848,6 +3901,7 @@ const CHECKS = [
   ['map/height-fog', () => heightFog()],
   ['map/precomputed-atmosphere', () => precomputedAtmosphere()],
   ['map/stand-in-sky', () => standInSky()],
+  ['map/shading-after-draw', () => shadingAfterDraw()],
   ['2d/atmosphere-off', () => map(false, '2d')],
   ['2d/atmosphere-on', () => map(true, '2d')],
   ['vector/overview', () => vectorMap('overview', '')],

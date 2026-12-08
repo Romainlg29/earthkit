@@ -132,9 +132,11 @@ function ensureState(material: TerrainMaterial): TerrainMaterialState {
   const current = Object.fromEntries(SLOTS.map(slot => [slot, slotNode(material, slot)])) as SlotNodes
   const origin = color === null ? undefined : (chainLevel(origins, current, false)?.get(NO_NODE) as SlotNodes | undefined)
   const bases = origin === undefined ? current : { ...origin }
-  const state: TerrainMaterialState = { bases, overlay: null, overlayKey: 'none', shadings: null, key: '' }
-  material[STATE] = state
+  return setState(material, { bases, overlay: null, overlayKey: 'none', shadings: null, key: '' })
+}
 
+function setState(material: TerrainMaterial, state: TerrainMaterialState): TerrainMaterialState {
+  material[STATE] = state
   const baseProgramCacheKey = material.customProgramCacheKey.bind(material)
   material.customProgramCacheKey = () => `${baseProgramCacheKey()}:terrain:${state.key}`
   return state
@@ -177,6 +179,32 @@ export function setTerrainMaterialOverlay(material: Material, key: string, blend
   state.overlay = blend
   state.overlayKey = key
   compose(material, state)
+}
+
+/**
+ * A copy of a terrain material with its slots built for its terrain's current shadings, leaving the material as it is:
+ * what `recomposeTerrainMaterial` would make of it, to compile before the swap. Its nodes and program cache key are the
+ * ones the material gets once recomposed, so that build and pipeline are reused then. Null for other materials.
+ */
+export function cloneRecomposedTerrainMaterial(material: Material): NodeMaterial | null {
+  const state = (material as TerrainMaterial)[STATE]
+  if (state === undefined || !isNodeMaterial(material)) return null
+  const copy = material.clone() as TerrainMaterial
+  // What the plugins hang on the material (the imagery's layer parameters, the fade's) and its defines, as they are.
+  const source = material as unknown as Record<symbol, unknown>
+  for (const key of Object.getOwnPropertySymbols(material)) if (key !== STATE) (copy as unknown as Record<symbol, unknown>)[key] = source[key]
+  copy.defines = Object.defineProperties({}, Object.getOwnPropertyDescriptors(material.defines ?? {}))
+  compose(copy, setState(copy, { ...state, bases: { ...state.bases }, key: '' }))
+  // Its own properties in the material's order: three's material cache key hashes them in that order, and the material's
+  // slots, defines and program key were added in another order than here.
+  const values = copy as unknown as Record<string, unknown>
+  const copied = new Map(Object.keys(copy).map(key => [key, values[key]]))
+  for (const key of Object.keys(material)) {
+    const value = copied.has(key) ? copied.get(key) : (material as unknown as Record<string, unknown>)[key]
+    delete values[key]
+    values[key] = value
+  }
+  return copy
 }
 
 /** Rebuilds a terrain material's slots after its terrain's shadings changed. Does nothing to other materials. */
