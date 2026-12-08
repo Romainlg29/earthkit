@@ -92,6 +92,7 @@ const expectations = {
     ['a double click halves the distance to the point under it', Math.abs(r.doubleClickZoomDelta - 1) < 0.15 && r.doubleClickOffsetDegrees < 0.002],
     ['the right button turns the heading and tilts towards the horizon about the point under it', Math.abs(r.turnHeadingChange) > 5 && r.turnPitchChange > 2 && r.turnPivotOffsetDegrees < 0.002],
     ['the pivot marker shows while turning, and goes after', r.pivotMarkerShown && r.pivotMarkerRemoved],
+    ['a drag let go while moving flings on past the pointer, then stops', r.flingPastPointerDegrees > 0.002 && r.flingStillMovingDegrees < 1e-6],
   ],
   'box zoom and cooperative gestures': r => [
     ['Shift + drag draws the box and removes it on release', r.boxShown && r.boxRemoved],

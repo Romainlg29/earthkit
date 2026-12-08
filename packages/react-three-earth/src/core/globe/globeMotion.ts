@@ -68,11 +68,42 @@ function intersectNear(sceneRay: Ray, radiusMeters: number, target: Vector3): bo
  * A drag's step: turns the camera about the Earth's centre so the grabbed point lies on the pointer's ray again (on the
  * sphere through it, so a grabbed summit stays under the pointer, not the sea level below it).
  */
-export function dragGlobe(camera: Camera, grabbedPoint: Vector3, pointerRay: Ray): void {
+export function dragGlobe(camera: Camera, grabbedPoint: Vector3, pointerRay: Ray, appliedRotation?: Quaternion): void {
   intersectSphereOrHorizon(pointerRay, grabbedPoint.length(), hit)
   turn.setFromUnitVectors(from.copy(hit).normalize(), to.copy(grabbedPoint).normalize())
   turnAboutCenter(camera, turn)
   camera.updateMatrixWorld()
+  appliedRotation?.copy(turn)
+}
+
+/**
+ * The angular velocity of a turn about the Earth's centre that took `deltaSeconds`, into `target`: along the turn's axis,
+ * its length in radians per second.
+ */
+export function angularVelocityOf(rotation: Quaternion, deltaSeconds: number, target: Vector3): Vector3 {
+  // The shorter way round: q and -q are the same turn.
+  const sign = rotation.w < 0 ? -1 : 1
+  const halfSine = Math.hypot(rotation.x, rotation.y, rotation.z)
+  if (halfSine < 1e-12 || deltaSeconds <= 0) return target.set(0, 0, 0)
+  const angle = 2 * Math.atan2(halfSine, sign * rotation.w)
+  return target.set(rotation.x, rotation.y, rotation.z).multiplyScalar((sign * angle) / (halfSine * deltaSeconds))
+}
+
+/** Turns the camera about the Earth's centre at `angularVelocity` (radians per second along its axis) for `seconds`. */
+export function spinAboutCenter(camera: Camera, angularVelocity: Vector3, seconds: number): void {
+  const speed = angularVelocity.length()
+  if (speed === 0) return
+  turn.setFromAxisAngle(from.copy(angularVelocity).divideScalar(speed), speed * seconds)
+  turnAboutCenter(camera, turn)
+  camera.updateMatrixWorld()
+}
+
+/**
+ * The share of a velocity left after `deltaSeconds` of damping that keeps `1 - dampingPerFrame` of it every sixtieth of a
+ * second, whatever the frame rate.
+ */
+export function dampingRetention(dampingPerFrame: number, deltaSeconds: number): number {
+  return Math.pow(1 - MathUtils.clamp(dampingPerFrame, 0, 1), deltaSeconds * 60)
 }
 
 /**
@@ -172,7 +203,7 @@ export function tiltAtRadians(camera: Camera, groundUp: Vector3): number {
  * Turns the camera about a point of the ground (`pivot`, with the ground's normal `groundUp` there): `headingRadians`
  * about that normal (positive turns the view clockwise seen from above), then `tiltRadians` about the camera's right
  * (positive towards the horizon), keeping the tilt between `minimumTiltRadians` and `maximumTiltRadians`. A tilt
- * already outside them is not pushed back, only kept from going farther.
+ * already outside them is not pushed back, only kept from going farther. Returns the tilt applied, in radians.
  */
 export function rotateAroundPivot(
   camera: Camera,
@@ -182,14 +213,14 @@ export function rotateAroundPivot(
   tiltRadians: number,
   minimumTiltRadians: number,
   maximumTiltRadians: number,
-): void {
+): number {
   if (headingRadians !== 0) {
     turn.setFromAxisAngle(groundUp, -headingRadians)
     camera.position.sub(pivot).applyQuaternion(turn).add(pivot)
     camera.quaternion.premultiply(turn)
     camera.updateMatrixWorld()
   }
-  if (tiltRadians === 0) return
+  if (tiltRadians === 0) return 0
   const tilt = tiltAtRadians(camera, groundUp)
   // Towards the horizon, the line from the camera to the pivot is held to the limit too: with the pivot above the
   // screen's centre it reaches the horizon before the view does, and the orbit would carry the camera underground.
@@ -197,12 +228,13 @@ export function rotateAroundPivot(
     tiltRadians > 0
       ? Math.max(Math.min(tiltRadians, maximumTiltRadians - Math.max(tilt, pivotRayTiltRadians(camera, pivot, groundUp))), 0)
       : Math.min(Math.max(tiltRadians, minimumTiltRadians - tilt), 0)
-  if (step === 0) return
+  if (step === 0) return 0
   cameraUp.set(1, 0, 0).transformDirection(camera.matrixWorld)
   turn.setFromAxisAngle(cameraUp, step)
   camera.position.sub(pivot).applyQuaternion(turn).add(pivot)
   camera.quaternion.premultiply(turn)
   camera.updateMatrixWorld()
+  return step
 }
 
 /** The angle between the line from the camera to `pivot` and straight down `groundUp`, in radians. */

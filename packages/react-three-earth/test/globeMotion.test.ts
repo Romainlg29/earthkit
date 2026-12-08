@@ -1,9 +1,11 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { PerspectiveCamera, Vector2, Vector3 } from 'three'
+import { PerspectiveCamera, Quaternion, Vector2, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { setCameraView, toCartesian } from '../src/core/camera.js'
 import {
+  angularVelocityOf,
+  dampingRetention,
   dragGlobe,
   EARTH_RADIUS_METERS,
   fitGlobeClippingPlanes,
@@ -13,6 +15,7 @@ import {
   maximumGlobeDistanceMeters,
   riseAroundPoint,
   rotateAroundPivot,
+  spinAboutCenter,
   tiltAtRadians,
   zoomOutFromCenter,
   zoomTowards,
@@ -192,5 +195,33 @@ describe('globe camera moves', () => {
     const up = WGS84_ELLIPSOID.getPositionToNormal(pivot, new Vector3())
     for (let step = 0; step < 40; step++) rotateAroundPivot(camera, pivot, up, 0, 0.05, 0, (80 * Math.PI) / 180)
     expect(camera.position.clone().sub(pivot).dot(up)).toBeGreaterThan(0)
+  })
+  it('measures a drag turn as an angular velocity, and a fling goes on along it', () => {
+    const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 0.01)
+    const velocity = angularVelocityOf(turn, 1 / 60, new Vector3())
+    expect(velocity.x).toBeCloseTo(0, 9)
+    expect(velocity.y).toBeCloseTo(0, 9)
+    expect(velocity.z).toBeCloseTo(0.6, 9)
+    // The same turn written as -q is measured the same way round.
+    const negated = new Quaternion(-turn.x, -turn.y, -turn.z, -turn.w)
+    expect(angularVelocityOf(negated, 1 / 60, new Vector3()).z).toBeCloseTo(0.6, 9)
+    expect(angularVelocityOf(new Quaternion(), 1 / 60, new Vector3()).length()).toBe(0)
+
+    // A drag, then a fling of one frame at its speed, turns the camera again by as much.
+    const camera = cameraAt({ longitudeDegrees: 2, latitudeDegrees: 48, distanceMeters: 20000, pitchDegrees: -90 })
+    const grabbed = toCartesian({ longitudeDegrees: 2, latitudeDegrees: 48, heightMeters: 0 })
+    const applied = new Quaternion()
+    const before = camera.position.clone()
+    dragGlobe(camera, grabbed, getScreenRay(camera, new Vector2(0.1, 0)), applied)
+    const dragged = camera.position.clone()
+    const dragVelocity = angularVelocityOf(applied, 1 / 60, new Vector3())
+    spinAboutCenter(camera, dragVelocity, 1 / 60)
+    expect(camera.position.distanceTo(dragged)).toBeCloseTo(dragged.distanceTo(before), 1)
+    expect(camera.position.clone().sub(dragged).dot(dragged.clone().sub(before))).toBeGreaterThan(0)
+  })
+  it('damps a fling the same over a second at any frame rate', () => {
+    expect(dampingRetention(0.15, 1 / 60)).toBeCloseTo(0.85, 12)
+    expect(dampingRetention(0.15, 1 / 120) ** 120).toBeCloseTo(dampingRetention(0.15, 1 / 30) ** 30, 12)
+    expect(dampingRetention(0, 1)).toBe(1)
   })
 })
