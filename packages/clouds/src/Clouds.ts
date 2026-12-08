@@ -1,4 +1,5 @@
 import {
+  compileInBackground,
   createScreenCameraNodes,
   getHeightAboveEllipsoidMeters,
   henyeyGreenstein,
@@ -15,7 +16,7 @@ import {
   type SkyLayerInputs,
   type SunShadowInputs,
 } from '@earthkit/globe'
-import { DataTexture, HalfFloatType, LinearFilter, MathUtils, Matrix4, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
+import { DataTexture, HalfFloatType, LinearFilter, MathUtils, Matrix4, Vector2, Vector3, type Camera, type Material, type PerspectiveCamera } from 'three'
 import {
   abs,
   asin,
@@ -455,6 +456,10 @@ export class Clouds implements EarthPlugin {
   protected windAngleRadians = 0
   /** Moves the finer octaves through the noise, so small clouds form and fade as they drift. */
   protected readonly evolution = uniform(0)
+  /** 1 once the layer's pass has compiled (it compiles in the background), 0 before. */
+  protected readonly layerShown = uniform(1)
+  /** The low-resolution pass's material while it compiles in the background, null once it is ready. */
+  protected compilingMaterial: Material | null = null
   protected readonly sunDirection = uniform(new Vector3(0, 0, 1))
   /** At the `'ultra'` quality: true once the 3D noise is generated. */
   protected volumeNoiseReady = false
@@ -759,7 +764,7 @@ export class Clouds implements EarthPlugin {
       const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
       // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles
       // loading later, as the camera moves, are counted: they may never stop while it does.)
-      if (this.adaptiveQuality && showing && this.askedForFrame && earth.loaded) this.measureFrame(deltaSeconds)
+      if (this.adaptiveQuality && showing && this.askedForFrame && earth.loaded && this.compilingMaterial === null) this.measureFrame(deltaSeconds)
       const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
       this.drawingSettleFrame = settling
       if (this.settleFrames > 0) this.settleFrames--
@@ -1014,6 +1019,21 @@ export class Clouds implements EarthPlugin {
     if (temporal) {
       const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType })
       disposeOnRebuild(lowResolution as unknown as { dispose(): void })
+      // The clouds' shader is the largest of the frame (seconds for the driver to compile, tens on WebGL 2): it compiles
+      // in the background, and the layer stays clear until it is ready instead of freezing the frame. Reads three r187's
+      // RTTNode `_quadMesh`.
+      const quad = (lowResolution as unknown as { _quadMesh?: { material?: Material } })._quadMesh
+      if (quad?.material !== undefined) {
+        const material = quad.material
+        this.compilingMaterial = material
+        this.layerShown.value = 0
+        compileInBackground(material, () => {
+          if (this.compilingMaterial !== material) return
+          this.compilingMaterial = null
+          this.layerShown.value = 1
+          this.requestSettledFrames()
+        })
+      }
       // Reprojected at the layer's mid-height shell, where most of the clouds' light comes from. The volume's clouds are
       // nearer: a little past where the ray enters the layer (inside it, a little ahead of the camera), within its range.
       const reprojectionDistance = (direction: Node<'vec3'>): Node<'float'> => {
@@ -1031,10 +1051,15 @@ export class Clouds implements EarthPlugin {
       const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, reprojectionDistance)
       disposeOnRebuild(rebuilt)
       layer = rebuilt as unknown as Node<'vec4'>
-    } else layer = clouds as unknown as Node<'vec4'>
+    } else {
+      layer = clouds as unknown as Node<'vec4'>
+      this.compilingMaterial = null
+      this.layerShown.value = 1
+    }
 
     return Fn(() => {
-      const cloud = vec4(layer).toVar()
+      // Until the low-resolution pass has compiled its target holds the renderer's clear colour, not clouds.
+      const cloud = vec4(layer).mul(this.layerShown).toVar()
       if (temporal) {
         // The low-resolution clouds spill a pixel over the edges of terrain in front of them: none in front of the layer.
         const viewDirection = screenViewDirection(screenUV, projectionMatrixInverse).toConst()
@@ -1179,9 +1204,26 @@ export class Clouds implements EarthPlugin {
       const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
       return sample(point, this.driftedPoint(point), distanceKilometers.mul(pixelPerKilometer)).toConst() as unknown as Node<'float'>
     }
-    const first = sampleAt(start)
-    const middle = sampleAt(start.add(end).mul(0.5))
-    const last = sampleAt(end)
+    // The three reads in a loop in the shader rather than three copies: shader compilers inline every noise call, and
+    // each read is a fractal noise or two.
+    const first = float(0).toVar()
+    const middle = float(0).toVar()
+    const last = float(0).toVar()
+    const halfway = start.add(end).mul(0.5).toConst()
+    Loop(loopBound(3), ({ i }) => {
+      // A constant before the reads: their own noise loops count with an `i` of their own, which would shadow this one.
+      const distanceKilometers = select(i.equal(0), start, select(i.equal(1), halfway, end)).toConst() as unknown as Node<'float'>
+      const value = sampleAt(distanceKilometers).toConst()
+      If(i.equal(0), () => {
+        first.assign(value)
+      })
+        .ElseIf(i.equal(1), () => {
+          middle.assign(value)
+        })
+        .Else(() => {
+          last.assign(value)
+        })
+    })
     const inverseLength = float(1).div(max(end.sub(start), 1e-6)).toConst()
     return distanceKilometers => {
       // 0 to 2 along the ray: the first half mixes the first two reads, the second half the last two.
@@ -1672,18 +1714,27 @@ export class Clouds implements EarthPlugin {
     // Normalised over `normalizingOctaves`: fewer octaves read are the full noise without its finest detail.
     let amplitudes = 0
     for (let octave = 0; octave < normalizingOctaves; octave++) amplitudes += persistence ** octave
-    for (let octave = 0; octave < octaves; octave++) {
-      const frequency = 2 ** octave
-      const amplitude = persistence ** octave
-      const wavelengthKilometers = sizeKilometers.div(frequency)
-      const weight = saturate(wavelengthKilometers.div(footprintKilometers.mul(SMALLEST_OCTAVE_PIXELS)).sub(1)).toConst()
-      If(weight.greaterThan(0), () => {
-        // Each octave from its own corner of the noise; the clouds' octaves drift through it as they reshape.
-        const corner = vec3(offset + octave * 17.13, offset + octave * 31.71, offset + octave * 7.37).add(vec3(0, 0, this.evolution.mul(evolution / (1 + octave))))
-        sum.addAssign(mx_noise_float(position.mul(frequency).add(corner)).mul(weight.mul(amplitude)))
-        shown.addAssign(weight.mul(amplitude))
+    // A loop in the shader, not one unrolled here: shader compilers inline every noise call, and unrolled, the octaves
+    // of every fractal in both marches made the clouds' pass take seconds to compile (over a minute on WebGL 2). The
+    // octaves only get finer, so the first one too fine to show ends it, as skipping every later one did.
+    const frequency = float(1).toVar()
+    const amplitude = float(1).toVar()
+    // Its counter shadows the `i` of a march that calls this, which WGSL and GLSL allow: nothing passed in reads it.
+    Loop(loopBound(octaves), ({ i }) => {
+      const octave = float(i).toConst()
+      const weight = saturate(sizeKilometers.div(frequency).div(footprintKilometers.mul(SMALLEST_OCTAVE_PIXELS)).sub(1)).toConst()
+      If(weight.lessThanEqual(0), () => {
+        Break()
       })
-    }
+      // Each octave from its own corner of the noise; the clouds' octaves drift through it as they reshape.
+      const corner = vec3(octave.mul(17.13), octave.mul(31.71), octave.mul(7.37))
+        .add(offset)
+        .add(vec3(0, 0, this.evolution.mul(float(evolution).div(octave.add(1)))))
+      sum.addAssign(mx_noise_float(position.mul(frequency).add(corner)).mul(weight.mul(amplitude)))
+      shown.addAssign(weight.mul(amplitude))
+      frequency.mulAssign(2)
+      amplitude.mulAssign(persistence)
+    })
     return { value: sum.div(amplitudes).mul(NOISE_GAIN).add(0.5), shown: shown.div(amplitudes) }
   }
 
@@ -1872,6 +1923,14 @@ const VOLUME_MEAN_DENSITY = 0.75
  */
 const VOLUME_LONGEST_LIGHT_PATH_KILOMETERS = 1.5
 const VOLUME_LOWEST_LIGHT_COSINE = 0.05
+/**
+ * A loop's iteration count as a uniform rather than a constant, so that shader compilers do not unroll the loop (and
+ * copy its body, inlined noise calls included, once per iteration). The loops end on their own conditions.
+ */
+function loopBound(count: number): UniformNode<'int', number> {
+  return uniform(count, 'int') as unknown as UniformNode<'int', number>
+}
+
 /** The steps towards the sun from each lit point in the volume, and how far they reach, kilometres. */
 const LIGHT_STEPS = 5
 /** Past this distance from the camera, kilometres, the light march takes `FAR_LIGHT_STEPS` steps over the same reach. */

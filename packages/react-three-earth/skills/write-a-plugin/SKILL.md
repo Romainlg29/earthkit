@@ -11,7 +11,7 @@ description: >
   sort against terrain and take the atmosphere's haze, per-frame plugin code, label looks (registerSymbolEffect:
   see map-labels), or reading plugin state from earth.inspect().
 metadata:
-  purpose: 'Documents the plugin API (EarthPlugin, PluginContext, addPlugin / removePlugin, <Earth plugins>, usePlugin), custom style layer types (registerStyleLayerType, worker modules), render passes (registerRenderPass, EarthRenderPipeline), draped layers (registerDrapedLayer), terrain shadings (registerTerrainShading), sun shadows (registerSunShadow), sky layers for reflections (registerSkyLayer, earth.skyLayers), pointer interactions (addPointerInteraction, holdDoubleClickZoom), GeographicAnchor, the scene helpers (createLocalCameraPositionNode, depthFromViewZ, createFlatMapEmissionNode) and the screen helpers (createScreenCameraNodes, viewZFromDepth: see atmosphere-and-sun), with the sdf-shapes, sdf-glow, striped-fill, vignette and selection-glow example plugins.'
+  purpose: 'Documents the plugin API (EarthPlugin, PluginContext, addPlugin / removePlugin, <Earth plugins>, usePlugin), custom style layer types (registerStyleLayerType, worker modules), render passes (registerRenderPass, EarthRenderPipeline, compileInBackground), draped layers (registerDrapedLayer), terrain shadings (registerTerrainShading), sun shadows (registerSunShadow), sky layers for reflections (registerSkyLayer, earth.skyLayers), pointer interactions (addPointerInteraction, holdDoubleClickZoom), GeographicAnchor, the scene helpers (createLocalCameraPositionNode, depthFromViewZ, createFlatMapEmissionNode) and the screen helpers (createScreenCameraNodes, viewZFromDepth: see atmosphere-and-sun), with the sdf-shapes, sdf-glow, striped-fill, vignette and selection-glow example plugins.'
   type: framework
   framework: 'react'
   library: '@earthkit/globe'
@@ -36,6 +36,7 @@ sources:
   - 'Romainlg29/earthkit:apps/playground/src/styleLayers/stripedFill.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/renderPasses.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/EarthRenderPipeline.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/backgroundCompilation.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/RenderPipeline.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/drapedLayers.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/imagery/DrapedLayerOverlay.ts'
@@ -365,14 +366,13 @@ export function screenEffects(): EarthPlugin {
 - `color` is a texture node only for the first pass of the `scene` stage. After a fused pass it is a plain node:
   to sample neighbours (blur, edge detection), wrap it in `convertToTexture(color)` or `rtt(color)` from
   `three/tsl` and hand that to `disposeOnRebuild`, as the built-in FXAA does.
-- Without `<Atmosphere>` or `<EarthRenderPipelineHost>` (both claim the pipeline), `<Earth>` hosts it itself
-  while a pass is registered, so plain maps keep rendering the scene directly. An app with its own
-  `useRenderPipeline` opts out with `<Earth renderPipeline={false}>` (or `useClaimRenderPipeline()` in that
-  component), as with `<Atmosphere renderPipeline={false}>`: attach an `EarthRenderPipeline` there
-  (atmosphere-and-sun skill) or the passes do not run.
-- Cost: pure node passes are fused by three into the stage's fullscreen shader (`timing: 'fused'` in
-  `earth.inspect().renderPasses`). Passes that own targets (`disposeOnRebuild`, FXAA) report `'unavailable'`:
-  v1 has no GPU timestamp queries yet. Every pass costs fill rate on a phone; prefer one fused pass.
+- Without `<Atmosphere>` or `<EarthRenderPipelineHost>` (both claim the pipeline), `<Earth>` hosts it itself while a pass is
+  registered. An app with its own `useRenderPipeline` opts out with `<Earth renderPipeline={false}>` (or `useClaimRenderPipeline()`),
+  as with `<Atmosphere renderPipeline={false}>`: attach an `EarthRenderPipeline` there (atmosphere-and-sun) or the passes do not run.
+- Cost: pure node passes are fused by three into the stage's fullscreen shader (`timing: 'fused'` in `earth.inspect().renderPasses`);
+  passes that own targets report `'unavailable'`. Every pass costs fill rate on a phone; prefer one fused pass.
+- A shader that takes seconds to compile, drawn into a target of its own (a `QuadMesh`): `compileInBackground(material, onReady)`
+  compiles it without freezing frames. Its target stays cleared until `onReady`: hide what it adds until then.
 
 ### Draped layers
 
