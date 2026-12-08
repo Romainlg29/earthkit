@@ -2,11 +2,11 @@
 name: react-hooks-and-frame-loop
 description: >
   Use when React UI or per-frame code needs the earthkit globe: reading tile counts or other
-  Earth state into components (HUD, loading indicator), running code every frame after tiles update,
+  Earth state into components (HUD, loading indicator, a loading screen or Suspense until the first view loads), running code every frame after tiles update,
   getting the vanilla Earth object inside R3F, ordering frame callbacks, or using frameloop="demand"
   to save battery.
 metadata:
-  purpose: 'Documents useEarth, useEarthFrame and useEarthState, the R3F v10 scheduler ids the library registers, and on-demand rendering.'
+  purpose: 'Documents useEarth, useEarthFrame, useEarthState and useEarthLoaded (with Suspense), the R3F v10 scheduler ids the library registers, and on-demand rendering.'
   type: framework
   framework: 'react'
   library: '@earthkit/globe'
@@ -79,6 +79,49 @@ export function App() {
 }
 ```
 
+### Wait for the first view to load
+
+`useEarthLoaded()` is false until the first view has finished loading (the `load` event: terrain and imagery,
+the atmosphere's lookup textures, the plugins' own loading such as the clouds' noise, and the shaders that
+compile in the background), then true, rendering once more. `useEarthLoaded({ suspend: true })` suspends the
+component instead, so the `<Suspense>` around it shows its fallback meanwhile. In vanilla, `await earth.whenLoaded()`.
+
+```tsx
+import { Suspense, useEffect, useRef, type ReactNode } from 'react'
+import { useEarthLoaded } from '@earthkit/globe/react'
+
+// Inside <Earth>: tells the app's DOM (outside <Canvas>) to hide its loading screen, once.
+export function LoadingReporter({ onLoaded }: { onLoaded: () => void }) {
+  const loaded = useEarthLoaded()
+  const latest = useRef(onLoaded)
+  latest.current = onLoaded
+  useEffect(() => {
+    if (loaded) latest.current()
+  }, [loaded])
+  return null
+}
+
+// Inside <Earth>, next to the layers: overlays and UI that mount once the first view has loaded.
+function AfterLoad({ children }: { children: ReactNode }) {
+  useEarthLoaded({ suspend: true })
+  return <>{children}</>
+}
+
+export function WhenLoaded({ children }: { children: ReactNode }) {
+  return (
+    <Suspense fallback={null}>
+      <AfterLoad>{children}</AfterLoad>
+    </Suspense>
+  )
+}
+```
+
+The `<Suspense>` must sit inside `<Earth>`, right around what suspends. Without one there, the `<Canvas>`'s own
+boundary catches the suspension: `<Earth>` never mounts, never loads, and the canvas stays blank with no warning.
+Never put `<Terrain>`, `<Imagery>`, `<Atmosphere>`, their sources or the plugins they use inside `<WhenLoaded>`:
+they would wait for a load they are part of, and `load` would fire at once on an empty globe. `load` fires once;
+`idle` (`useEarthEvent('idle', …)`) fires after every change settles.
+
 ### Run code every frame, after tiles update
 
 ```tsx
@@ -150,6 +193,11 @@ times a second. Use `useEarthState` with a primitive selector and a low `hz`.
 
 Tiles are selected for the previous camera, so the first frame after a jump shows coarse or missing
 tiles. Order camera code `before: 'earth:update'`.
+
+### HIGH: `useEarthLoaded({ suspend: true })` without its own `<Suspense>` inside `<Earth>`
+
+The `<Canvas>`'s own boundary catches it: `<Earth>` never mounts, so it never loads, and the canvas stays blank.
+Wrap the suspending component in a `<Suspense>` inside `<Earth>` (see "Wait for the first view to load").
 
 ### MEDIUM: Returning DOM from a component inside `<Canvas>`
 

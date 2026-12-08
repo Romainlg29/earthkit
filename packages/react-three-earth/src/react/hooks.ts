@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber/extension'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { use, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Earth } from '../core/Earth.js'
 import type { EarthCamera } from '../core/EarthCamera.js'
@@ -33,6 +33,36 @@ export function useEarthState<T>(selector: (earth: Earth) => T, { hz = 10 }: { h
     return () => clearInterval(id)
   }, [earth, hz])
   return value
+}
+
+/** Options of `useEarthLoaded`. */
+export interface UseEarthLoadedOptions {
+  /**
+   * Suspend the component until the first view has loaded, so the nearest `<Suspense>` shows its fallback meanwhile.
+   * That `<Suspense>` must sit inside `<Earth>`, around this component only: without one there, the `<Canvas>`'s own
+   * boundary catches it, `<Earth>` never mounts and never loads. Default false: the hook returns false, then true.
+   */
+  suspend?: boolean
+}
+
+/**
+ * Whether the first view of the nearest `<Earth>` has finished loading (the `load` event): terrain and imagery, the
+ * atmosphere, the plugins' own loading and the shaders compiling in the background. Renders once more when it has.
+ * With `{ suspend: true }` the component suspends until then instead (in a `<Suspense>` inside `<Earth>`), and the hook
+ * returns true. Outside the canvas, report it to the app's own state from a component inside `<Earth>`.
+ */
+export function useEarthLoaded(options: UseEarthLoadedOptions = {}): boolean {
+  const earth = useEarth()
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      earth.addEventListener('load', onChange)
+      return () => earth.removeEventListener('load', onChange)
+    },
+    [earth],
+  )
+  const loaded = useSyncExternalStore(subscribe, () => earth.loaded)
+  if (options.suspend === true && !loaded) use(earth.whenLoaded())
+  return loaded
 }
 
 /**
