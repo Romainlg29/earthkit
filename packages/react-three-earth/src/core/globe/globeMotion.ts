@@ -129,7 +129,9 @@ const carry = new Quaternion()
  * Along the line alone, the camera would keep its direction in space while the ground under it turns: from far out,
  * a north-up view looking straight down comes down tilted sideways, and levelling it then spins the heading. So the
  * camera turns with the ground it crossed (about the Earth's centre, from its old position to its new one), then
- * turns about the centre to bring the point back under the pointer, as a drag does.
+ * turns about the centre to bring the point back under the pointer. That last turn takes the crossing of the pointer's
+ * ray with the sphere through the point nearest the distance the step left, so a point seen nearly level, or above the
+ * camera, stays put; a ray that misses that sphere keeps the plain step.
  */
 export function zoomTowardsOnGlobe(camera: Camera, point: Vector3, share: number, minimumDistanceMeters: number): void {
   zoomStart.copy(camera.position)
@@ -138,12 +140,24 @@ export function zoomTowardsOnGlobe(camera: Camera, point: Vector3, share: number
   zoomAlong.normalize()
   zoomTowards(camera, point, share, minimumDistanceMeters)
   if (zoomStart.equals(camera.position)) return
+  const distanceLeft = camera.position.distanceTo(point)
   carry.setFromUnitVectors(zoomStart.normalize(), zoomRay.origin.copy(camera.position).normalize())
-  camera.quaternion.premultiply(carry)
   zoomAlong.applyQuaternion(carry)
+  // The carried pointer ray against the sphere through the point: the crossing nearest the distance left.
+  const pointRadius = point.length()
+  const b = camera.position.dot(zoomAlong)
+  const discriminant = b * b - (camera.position.lengthSq() - pointRadius * pointRadius)
+  if (discriminant < 0) return
+  const root = Math.sqrt(discriminant)
+  const near = -b - root
+  const far = -b + root
+  if (far < 0) return
+  const distance = near >= 0 && Math.abs(near - distanceLeft) <= Math.abs(far - distanceLeft) ? near : far
+  camera.quaternion.premultiply(carry)
+  zoomRay.set(camera.position, zoomAlong).at(distance, hit)
+  turn.setFromUnitVectors(hit.normalize(), to.copy(point).normalize())
+  turnAboutCenter(camera, turn)
   camera.updateMatrixWorld()
-  zoomRay.set(camera.position, zoomAlong)
-  dragGlobe(camera, point, zoomRay)
 }
 
 /**

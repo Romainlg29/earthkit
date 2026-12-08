@@ -123,6 +123,29 @@ describe('globe camera moves', () => {
     expect(seen.y).toBeCloseTo(pointer.y, 6)
   })
 
+  it('zooms in on a far slope seen nearly level, and on a summit above the camera, by the step and under the pointer', () => {
+    const cases = [
+      // Nearly level, 3 km up: the pointer's ray dips below the point's sphere before reaching it.
+      { view: { longitudeDegrees: 7, latitudeDegrees: 46, heightMeters: 3000, distanceMeters: 0.001, pitchDegrees: -0.2, headingDegrees: 40 }, along: 50_000 },
+      // In a valley, a summit 500 m and 2 km away, above the camera.
+      { view: { longitudeDegrees: 7, latitudeDegrees: 46, heightMeters: 1000, distanceMeters: 0.001, pitchDegrees: 10, headingDegrees: 200 }, along: 500 },
+      { view: { longitudeDegrees: 7, latitudeDegrees: 46, heightMeters: 1000, distanceMeters: 0.001, pitchDegrees: 10, headingDegrees: 200 }, along: 2000 },
+    ]
+    for (const { view, along } of cases) {
+      const camera = cameraAt(view)
+      const pointer = new Vector2(0.1, 0.2)
+      const ray = getScreenRay(camera, pointer)
+      const point = ray.at(along, new Vector3())
+      const before = camera.position.distanceTo(point)
+      zoomTowardsOnGlobe(camera, point, 0.25, 10)
+      // By the step, within the small shift of turning with the ground crossed.
+      expect(camera.position.distanceTo(point) / ((before - 10) * 0.75 + 10)).toBeCloseTo(1, 1)
+      const seen = screenPointOf(camera, point)
+      expect(seen.x).toBeCloseTo(pointer.x, 5)
+      expect(seen.y).toBeCloseTo(pointer.y, 5)
+    }
+  })
+
   // Regression: from far out, the camera came down along the line to the point keeping its direction in space, so it
   // reached the ground tilted sideways and levelling it spun the view (a north-up view ended 139° round).
   it('zooms in from far out without turning or tilting the view', () => {
