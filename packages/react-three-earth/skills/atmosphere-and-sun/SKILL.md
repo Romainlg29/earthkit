@@ -60,8 +60,8 @@ atmospheric scattering (2017). It provides three things:
 
 Lookup textures are generated on the GPU at startup, within a GPU-time budget per frame
 (`generationBudgetMillisecondsPerFrame`, default 4 ms), and cached in IndexedDB so later page loads with
-the same parameters skip generation (`cache={false}` turns it off). Until they are ready, the scene renders
-with neutral sunlight and no sky. No network request is made.
+the same parameters skip generation (`cache={false}` turns it off). Until they are ready, the stand-in sky
+draws an approximate sky (`standInSky={false}`: neutral sunlight and no sky). No network request is made.
 
 ## Core Patterns
 
@@ -308,8 +308,7 @@ With the default parameters there is nothing to export: `@earthkit/baked-atmosph
 
 ### Show a sky from the first frame (stand-in sky)
 
-Opt-in. Until the lookup textures are ready the scene shows unhazed over the canvas's clear colour. `standInSky` draws an
-approximate sky and haze instead, computed on the CPU in a few milliseconds (single scattering from the same
+On by default. Until the lookup textures are ready, the stand-in sky draws an approximate sky and haze, computed on the CPU in a few milliseconds (single scattering from the same
 parameters, refilled as the camera climbs or the sun moves), then fades it and the terrain's lighting into the real ones
 over `STAND_IN_SKY_FADE_MILLISECONDS` once the textures are ready. It pairs with precomputed textures and the cache:
 when they make the textures ready within a quarter of a second of the first frame, the real sky replaces the stand-in
@@ -318,13 +317,15 @@ at once, without a fade.
 ```ts
 import { Atmosphere } from '@earthkit/globe'
 
-export const atmosphere = new Atmosphere({ standInSky: true })
+// Turned off: the scene shows unhazed over the canvas's clear colour until the textures are ready.
+export const atmosphere = new Atmosphere({ standInSky: false })
 ```
 
-In React, `<Atmosphere standInSky />`. Read once, at construction (it adds a branch to the sky's and the lit materials'
+In React, `<Atmosphere standInSky={false} />`. Read once, at construction (it adds a branch to the sky's and the lit materials'
 shaders). It is a little darker than the real sky by day and much darker at twilight, since it leaves out the light
 scattered more than once; the ground where tiles have not loaded shows in a flat grey-brown. `Atmosphere.update` returns
-true while it fades, so a host with its own frame loop renders until it ends (`Earth` does this itself).
+true while it fades, so a host with its own frame loop renders until it ends (`Earth` does this itself). Once the
+textures are ready it costs only a slightly larger shader (a skipped branch) and one `mix` per lit fragment.
 
 ### Combine with your own post-processing
 
@@ -456,7 +457,7 @@ Haze bands on distant terrain seen from orbit, and a one-time warning. Create th
 
 ### MEDIUM: Screenshots taken before `ready`
 
-The first frames have no sky. On a CPU rasteriser (SwiftShader in automated browser tests) paced generation takes minutes, so
+The first frames show the approximate stand-in sky, not the real one. On a CPU rasteriser (SwiftShader in automated browser tests) paced generation takes minutes, so
 tests pass `generationBudgetMillisecondsPerFrame={Infinity}`; on a real GPU it is much shorter. Wait for `ready`.
 
 ### MEDIUM: Expecting haze on objects that write no depth

@@ -102,8 +102,8 @@ describe('StandInSky', () => {
     expect(sky.share.value).toBe(1)
   })
 
-  it('is off unless asked for', () => {
-    expect(new Atmosphere().context.standInSky).toBeNull()
-    expect(new Atmosphere({ standInSky: true }).context.standInSky).toBeInstanceOf(StandInSky)
+  it('is on by default, off when asked', () => {
+    expect(new Atmosphere().context.standInSky).toBeInstanceOf(StandInSky)
+    expect(new Atmosphere({ standInSky: false }).context.standInSky).toBeNull()
   })
 })

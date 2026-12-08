@@ -42,7 +42,7 @@ import { Atmosphere } from '@earthkit/globe/react'
 
 export function Sky() {
   // The stand-in sky covers the download; the cache (on by default) skips it on later visits.
-  return <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} standInSky />
+  return <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
 }
 ```
 

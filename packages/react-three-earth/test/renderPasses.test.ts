@@ -366,13 +366,9 @@ describe('EarthRenderPipeline', () => {
       const color = vec4(0.5) as unknown as Node
       const pipeline = new EarthRenderPipeline(earth, { atmosphere: fakeAtmosphere().atmosphere })
       pipeline.attach(renderPipeline, fakeScenePass(color, float(0) as never), camera)
-      // First build: the scene as it is until the composite compiles, counted as compiling.
-      const first = renderPipeline.outputNode
-      expect(earth.inspect().shadersCompiling).toBe(1)
-      vi.advanceTimersByTime(10_000)
+      // First build: shown at once (the sky from the first frame).
       expect(earth.inspect().shadersCompiling).toBe(0)
       const shown = renderPipeline.outputNode
-      expect(shown).not.toBe(first)
 
       // A new pass: the output shown stays, untouched, until the new one is ready.
       renderPipeline.needsUpdate = false
