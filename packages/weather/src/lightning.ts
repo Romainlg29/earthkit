@@ -2,7 +2,7 @@ import { withoutUndefined } from './precipitation.js'
 
 /** What the `Lightning` effect (`@earthkit/weather/effects`) takes. */
 export interface LightningSettings {
-  /** How often the clouds flash, per minute, 0 to 60: 0 none (and no pass), a few in a thunderstorm. Default: 4. */
+  /** How often the clouds flash, per minute, 0 to 60: 0 none (the pass stands by), a few in a thunderstorm. Default: 4. */
   flashesPerMinute?: number
   /** Scales how bright a flash is: 1 lights the sky about as bright as white on screen. Default: 1. */
   intensity?: number

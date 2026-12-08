@@ -36,8 +36,9 @@ const scratchPosition = new Vector3()
 /**
  * Raindrops on the camera's lens, as a screen effect at the end of the `radiance` stage: round drops that bend the picture
  * behind them (upside down, as a drop does), with a dark rim, coming and going over a few seconds. It renders the stage to
- * a half-float target to read it at the drops' offsets. It fades on the flat map and above `ceilingMeters`, and drops its
- * pass while the lens stays dry there or at an amount of 0.
+ * a half-float target to read it at the drops' offsets. It fades on the flat map and above `ceilingMeters`, and stands its
+ * pass by while the lens stays dry there or at an amount of 0 (`standby`, on by default here: no texture rendered then;
+ * without it the pass is dropped).
  *
  * ```ts
  * earth.addPlugin(new LensDroplets({ amount: 0.5 }))
@@ -51,9 +52,11 @@ export class LensDroplets extends ScreenEffect {
   protected readonly wetness = uniform(0)
   /** Seconds the lens has been dry (above the ceiling or on the flat map); past `DRY_SECONDS_BEFORE_DROP` the pass goes. */
   protected secondsDry = 0
+  /** The stage rendered to a texture by the last build: rendered only while the drops draw (`syncPass`). */
+  protected sceneTexture: ReturnType<typeof rtt> | null = null
 
-  constructor({ name, order = LENS_DROPLETS_PASS_ORDER, enabled, ...settings }: LensDropletsOptions = {}) {
-    super({ name: 'lens-droplets', stage: 'radiance', order: LENS_DROPLETS_PASS_ORDER }, { name, order, enabled })
+  constructor({ name, order = LENS_DROPLETS_PASS_ORDER, enabled, standby, ...settings }: LensDropletsOptions = {}) {
+    super({ name: 'lens-droplets', stage: 'radiance', order: LENS_DROPLETS_PASS_ORDER, standby: true }, { name, order, enabled, standby })
     this.settingsValue = resolveLensDropletsSettings(settings)
     this.applySettings()
   }
@@ -63,7 +66,7 @@ export class LensDroplets extends ScreenEffect {
     return this.settingsValue
   }
 
-  /** Changes the settings given, leaving the others (uniforms only). Throws, stating the fix, on a value out of range. An amount of 0 removes the pass. */
+  /** Changes the settings given, leaving the others (uniforms only). Throws, stating the fix, on a value out of range. An amount of 0 stands the pass by. */
   setSettings(settings: LensDropletsSettings): void {
     this.settingsValue = resolveLensDropletsSettings({ ...this.settingsValue, ...withoutUndefined(settings) })
     this.applySettings()
@@ -78,6 +81,12 @@ export class LensDroplets extends ScreenEffect {
 
   override inspect(): LensDropletsInspection {
     return { ...super.inspect(), wetness: this.wetness.value }
+  }
+
+  /** Also renders the stage to its texture only while the drops draw: standing by, the pass costs a branch. */
+  protected override syncPass(): void {
+    super.syncPass()
+    if (this.sceneTexture !== null) this.sceneTexture.autoUpdate = this.drawing.value > 0
   }
 
   protected override wantsPass(): boolean {
@@ -108,13 +117,17 @@ export class LensDroplets extends ScreenEffect {
     this.secondsDry = this.wetness.value > 0 ? 0 : this.secondsDry + Math.min(Math.max(deltaSeconds, 0), 0.25)
     if (wasDropped !== this.secondsDry >= DRY_SECONDS_BEFORE_DROP) this.syncPass()
     // While drying, keep drawing until the pass is dropped.
-    return this.removePass !== null && (this.wetness.value > 0 || !wasDropped)
+    return this.isDrawing && (this.wetness.value > 0 || !wasDropped)
   }
 
   protected build({ color, disposeOnRebuild }: RenderPassInputs): Node {
     // The stage as a texture, read at the drops' offsets.
     const scene = rtt(color)
     disposeOnRebuild(scene)
+    // Rendered once now (compiling its shader with the rebuild, not when the drops first show), then only while they draw.
+    scene.textureNeedsUpdate = true
+    scene.autoUpdate = this.drawing.value > 0
+    this.sceneTexture = scene
     return Fn(() => {
       const result = vec4(scene).toVar()
       If(this.wetness.greaterThan(0), () => {

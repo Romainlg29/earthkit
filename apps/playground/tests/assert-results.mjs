@@ -201,7 +201,8 @@ const expectations = {
     ['their wakes run and the water sinks under the slow, deep trawler (over 0.5 m below the water beside it: the fixture\'s probes read 0.25 m steps)', r.awake === 1 && r.sea?.trawler.under < r.sea?.trawler.sides - 0.5],
   ],
   ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`precipitation, ${name}`, r => [
-    ['a dry weather registers no pass', r.dryPasses?.length === 0 && r.dryAgainPasses?.length === 0],
+    ['a dry weather draws no pass', r.dryPasses?.length === 0 && r.dryAgainPasses?.length === 0],
+    ['the effects stand by: the passes registered when dry are those of the storm', typeof r.dryRegistered === 'string' && r.dryRegistered.includes('precipitation') && r.dryRegistered === r.stormRegistered],
     ['rain adds one fused radiance pass after the clouds, and the drops on the lens last', r.rainPasses?.join() === 'precipitation:radiance:-50:fused,lens-droplets:radiance:50:unavailable'],
     ['the rain streaks the sky (over 0.5 % of its pixels beyond the noise, under 40 %)', r.rain > r.noise + 0.005 && r.rain < 0.4],
     ['snow streaks it too, on the same pass (uniforms only)', r.snow > r.noise + 0.005 && r.snowKeptPass === true],

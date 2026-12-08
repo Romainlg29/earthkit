@@ -139,6 +139,13 @@ height around the camera.
 `Bloom` (`strength` 0.3, `radius` 0.4, `threshold` 1) glows pixels brighter than `threshold` after exposure, so the
 same pixels glow at noon and at dusk. It renders its stage to a half-float target and blurs at five sizes.
 
+## Standing by
+
+An effect whose settings move in and out of their visible range at run time (rain starting, a slider through 0) takes
+`standby: true` (`new Bloom({ standby: true })`, `<Bloom standby />`): its pass stays built, skipped by a uniform branch
+while there is nothing to draw, so turning it visible compiles no shader. Without it, adding the pass rebuilds the output
+(a hitch of up to a second on some GPUs). `inspect().drawing` says whether it draws; `@earthkit/weather`'s effects stand by by default.
+
 ## Common Mistakes
 
 - **Two effects with one name.** Names are unique on an earth: give a second `Vignette` its own `name`.

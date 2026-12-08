@@ -50,10 +50,36 @@ describe('LightningSchedule', () => {
 })
 
 describe('Lightning and LensDroplets', () => {
-  it('register fused and target passes in the radiance stage, and none at a rate or amount of 0', () => {
+  it('stand by at a rate or amount of 0: the same passes stay, drawing nothing, and the lens texture stops rendering', () => {
     const earth = new Earth()
     const lightning = new Lightning()
     const lens = new LensDroplets()
+    earth.addPlugin(lightning)
+    earth.addPlugin(lens)
+    const pipeline = attachedPipeline(earth)
+    const lightningPass = earth.renderPasses.get('lightning')
+    const lensPass = earth.renderPasses.get('lens-droplets')
+    const texture = () => (lens as unknown as { sceneTexture: { autoUpdate: boolean } }).sceneTexture
+    expect(texture().autoUpdate).toBe(true)
+    lightning.setSettings({ flashesPerMinute: 0 })
+    lens.setSettings({ amount: 0 })
+    expect(earth.renderPasses.get('lightning')).toBe(lightningPass)
+    expect(earth.renderPasses.get('lens-droplets')).toBe(lensPass)
+    expect(lightning.inspect()).toMatchObject({ active: true, drawing: false })
+    expect(lens.inspect()).toMatchObject({ active: true, drawing: false })
+    expect(texture().autoUpdate).toBe(false)
+    lightning.setSettings({ flashesPerMinute: 6 })
+    lens.setSettings({ amount: 0.5 })
+    expect(earth.renderPasses.get('lightning')).toBe(lightningPass)
+    expect(lightning.inspect()).toMatchObject({ active: true, drawing: true })
+    expect(texture().autoUpdate).toBe(true)
+    pipeline.dispose()
+  })
+
+  it('register fused and target passes in the radiance stage, and without standby none at a rate or amount of 0', () => {
+    const earth = new Earth()
+    const lightning = new Lightning({ standby: false })
+    const lens = new LensDroplets({ standby: false })
     earth.addPlugin(lightning)
     earth.addPlugin(lens)
     const pipeline = attachedPipeline(earth)
@@ -67,9 +93,9 @@ describe('Lightning and LensDroplets', () => {
     pipeline.dispose()
   })
 
-  it('drop the lens pass once it has stayed dry a moment, and bring it back as soon as it is wet', () => {
+  it('without standby, drop the lens pass once it has stayed dry a moment, and bring it back as soon as it is wet', () => {
     const earth = new Earth()
-    const lens = new LensDroplets()
+    const lens = new LensDroplets({ standby: false })
     earth.addPlugin(lens)
     const pipeline = attachedPipeline(earth)
     const camera = new PerspectiveCamera()
@@ -105,8 +131,8 @@ describe('Lightning and LensDroplets', () => {
     weather.setSettings({ preset: 'snow' })
     expect(lightning.settings.flashesPerMinute).toBe(0)
     expect(lens.settings.amount).toBe(0)
-    expect(earth.renderPasses.has('lightning')).toBe(false)
-    expect(earth.renderPasses.has('lens-droplets')).toBe(false)
+    expect(lightning.inspect().drawing).toBe(false)
+    expect(lens.inspect().drawing).toBe(false)
     expect(lensDropletsSettingsForWeather(resolveWeatherState({ preset: 'clear' })).amount).toBe(0)
   })
 })

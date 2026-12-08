@@ -63,7 +63,8 @@ const scratchDisplacement = new Vector3()
  * Rain or snow falling around the camera, as a screen effect in the `radiance` stage: streaks or flakes on a few shells
  * around the camera, carried by the wind, hidden behind the scene, lit by the atmosphere's sun and sky (white light without
  * one), fading on the flat map and above the clouds' base. Its settings are uniforms: changing them, rain to snow included,
- * rebuilds nothing; a rate or an intensity of 0 drops the pass, and with it every per-frame cost.
+ * rebuilds nothing; at a rate or an intensity of 0 the pass stands by (`ScreenEffectOptions.standby`, on by default here: skipped by a
+ * uniform branch, so rain starts without a shader compile), and every per-frame cost stops.
  *
  * ```ts
  * const rain = new Precipitation({ millimetersPerHour: 6, windSpeedMetersPerSecond: 8 })
@@ -103,8 +104,8 @@ export class Precipitation extends ScreenEffect {
    */
   protected lastFrameCamera: Camera | null = null
 
-  constructor({ name, order = PRECIPITATION_PASS_ORDER, enabled, ...settings }: PrecipitationOptions = {}) {
-    super({ name: 'precipitation', stage: 'radiance', order: PRECIPITATION_PASS_ORDER }, { name, order, enabled })
+  constructor({ name, order = PRECIPITATION_PASS_ORDER, enabled, standby, ...settings }: PrecipitationOptions = {}) {
+    super({ name: 'precipitation', stage: 'radiance', order: PRECIPITATION_PASS_ORDER, standby: true }, { name, order, enabled, standby })
     this.settingsValue = resolvePrecipitationSettings(settings)
     this.applySettings()
   }
@@ -116,7 +117,7 @@ export class Precipitation extends ScreenEffect {
 
   /**
    * Changes the settings given, leaving the others (uniforms only). Throws, stating the fix, on a value out of range
-   * (nothing changes then). A rate or an intensity of 0 removes the pass, and one over 0 adds it back.
+   * (nothing changes then). A rate or an intensity of 0 stands the pass by (removes it without `standby`), and one over 0 draws again.
    */
   setSettings(settings: PrecipitationSettings): void {
     this.settingsValue = resolvePrecipitationSettings({ ...this.settingsValue, ...withoutUndefined(settings) })
@@ -141,7 +142,7 @@ export class Precipitation extends ScreenEffect {
    * camera's height: as of the last frame while the pass is on, computed now for the last frame's camera while it is off.
    */
   override inspect(): PrecipitationInspection {
-    if (this.removePass === null) this.catchUp()
+    if (!this.isDrawing) this.catchUp()
     return { ...super.inspect(), visibility: this.visibility.value, cameraHeightMeters: this.cameraHeightMeters.value }
   }
 
@@ -155,9 +156,9 @@ export class Precipitation extends ScreenEffect {
    * camera, so a frame drawn before the next `update` (a setting changed after the earth's update) is right too.
    */
   protected override syncPass(): void {
-    const wasActive = this.removePass !== null
+    const wasDrawing = this.isDrawing
     super.syncPass()
-    if (wasActive || this.removePass === null) return
+    if (wasDrawing || !this.isDrawing) return
     // The drops' pattern starts over where the camera is: it did not follow the camera while the pass was off.
     this.hasLastCameraPosition = false
     this.catchUp()
@@ -198,7 +199,7 @@ export class Precipitation extends ScreenEffect {
    */
   protected update({ deltaSeconds, morph, camera, earth }: PluginFrame): boolean {
     this.lastFrameCamera = camera
-    if (this.removePass === null) return false
+    if (!this.isDrawing) return false
     const position = this.followCamera(camera, morph, earth.atmosphere)
 
     // A drop keeps its place in the world while the camera moves, and moves with the air.

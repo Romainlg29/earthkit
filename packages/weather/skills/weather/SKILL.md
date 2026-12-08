@@ -200,8 +200,8 @@ value.
 
 `<Precipitation>` (`@earthkit/weather/effects/react`) draws the rain or snow around the camera as a `radiance` screen
 effect: streaks or flakes carried by the wind, hidden behind the scene, lit by the atmosphere, fading on the flat map and
-above the clouds' base (`ceilingMeters`). Install `@earthkit/postprocessing` with it. A dry weather gives a rate of 0,
-which drops the pass, so keep it mounted. The fog goes on `<Atmosphere heightFog>`, live:
+above the clouds' base (`ceilingMeters`). Install `@earthkit/postprocessing` with it. A dry weather gives a rate of 0:
+the pass stands by (built once, skipped by a uniform branch), so rain starts without a shader compile. Keep it mounted. The fog goes on `<Atmosphere heightFog>`, live:
 
 ```sh
 pnpm add @earthkit/postprocessing
@@ -230,8 +230,8 @@ Lightning and drops on the lens come the same way, from the same entry: `<Lightn
 the sky and the clouds at `lightningFlashesPerMinute` (from one side, flickering, measured against the exposure so it
 reads by day and night), and `<LensDroplets {...weather.lensDroplets} />` wets the lens as it rains harder (none in snow
 or dry weather; `LENS_WETNESS_IN_DOWNPOUR` at most). Both fade on the flat map and above their ceiling (the lens above
-the clouds' base, the lightning above 10 km) and drop their pass when there is nothing to draw (a rate or amount of 0, or
-a lens that stays dry), so keep them mounted. Without a weather, `<Lightning>` takes `flashesPerMinute` (0 to 60),
+the clouds' base, the lightning above 10 km) and stand by when there is nothing to draw (a rate or amount of 0, or
+a lens that stays dry): their pass stays built and skipped, the lens renders no texture, so keep them mounted. Without a weather, `<Lightning>` takes `flashesPerMinute` (0 to 60),
 `intensity` (1) and `seed` (the same seed gives the same storm), and `<LensDroplets>` takes `amount` (0 to 1), `radius`
 (a large drop's, as a share of the screen's height, 0.025) and `ceilingMeters`. `LensDroplets` renders the stage to a texture to bend it, the one of the three with a real cost; leave it out on
 a phone if frames are tight.
@@ -252,7 +252,7 @@ function StormEffects() {
 }
 ```
 
-`<Precipitation>` also takes `intensity` (opacity, default 1; a rate or an intensity of 0 drops its pass and its per-frame work, so keep it mounted), and works without a weather
+`<Precipitation>` also takes `intensity` (opacity, default 1; a rate or an intensity of 0 stands its pass by and stops its per-frame work, so keep it mounted; `standby={false}` drops the pass instead), and works without a weather
 (`<Precipitation kind="snow" millimetersPerHour={2} />`). Its settings are uniforms: rain to snow, the rate and the wind
 change without rebuilding anything. Vanilla: `new Precipitation(settings)` from `@earthkit/weather/effects`, added with
 `earth.addPlugin`, then `weather.drivePrecipitation(precipitation)` and `weather.driveHeightFog(atmosphere)`; likewise
@@ -348,7 +348,7 @@ falls up to 10 km (`PRECIPITATION_MAXIMUM_HEIGHT_METERS`) unless given `ceilingM
 
 ### MEDIUM: Mounting `<Precipitation>` only while it rains
 
-It costs nothing at a rate of 0 (its pass is removed). Keep it mounted and let the weather set the rate, rather than
+It costs next to nothing at a rate of 0 (its pass stands by, a uniform branch), and starting the rain then compiles no shader. Keep it mounted and let the weather set the rate, rather than
 mounting and unmounting it, which reinstalls the plugin.
 
 ### MEDIUM: Spreading the weather before a prop it should override

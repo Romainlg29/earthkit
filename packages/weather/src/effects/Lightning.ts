@@ -37,8 +37,8 @@ const scratchUp = new Vector3()
  * Flashes of lightning inside the clouds, as a screen effect in the `radiance` stage: at random times (`flashesPerMinute`),
  * each flickering two to four times, the sky and the clouds flare from one side and the ground takes a little of it. The
  * flash is measured against the exposure, so it reads the same by day and by night. It fades on the flat map and above
- * `PRECIPITATION_MAXIMUM_HEIGHT_METERS` (10 km), where the storm is far below. Its settings are uniforms; a rate or an
- * intensity of 0 drops the pass.
+ * `PRECIPITATION_MAXIMUM_HEIGHT_METERS` (10 km), where the storm is far below. Its settings are uniforms; at a rate or an
+ * intensity of 0 the pass stands by (`ScreenEffectOptions.standby`, on by default here).
  *
  * ```ts
  * earth.addPlugin(new Lightning({ flashesPerMinute: 6 }))
@@ -59,8 +59,8 @@ export class Lightning extends ScreenEffect {
   /** The world direction the flash lights from. */
   protected readonly flashDirection = uniform(new Vector3(0, 0, 1))
 
-  constructor({ name, order = LIGHTNING_PASS_ORDER, enabled, ...settings }: LightningOptions = {}) {
-    super({ name: 'lightning', stage: 'radiance', order: LIGHTNING_PASS_ORDER }, { name, order, enabled })
+  constructor({ name, order = LIGHTNING_PASS_ORDER, enabled, standby, ...settings }: LightningOptions = {}) {
+    super({ name: 'lightning', stage: 'radiance', order: LIGHTNING_PASS_ORDER, standby: true }, { name, order, enabled, standby })
     this.settingsValue = resolveLightningSettings(settings)
     this.intensity.value = this.settingsValue.intensity
     this.schedule = new LightningSchedule(this.settingsValue.flashesPerMinute, this.settingsValue.seed)
@@ -74,7 +74,7 @@ export class Lightning extends ScreenEffect {
 
   /**
    * Changes the settings given, leaving the others. A new rate or seed starts a new storm from now. Throws, stating the
-   * fix, on a value out of range (nothing changes then). A rate of 0 removes the pass.
+   * fix, on a value out of range (nothing changes then). A rate of 0 stands the pass by.
    */
   setSettings(settings: LightningSettings): void {
     const previous = this.settingsValue
@@ -110,7 +110,7 @@ export class Lightning extends ScreenEffect {
    * none and its clock waits.
    */
   protected update({ deltaSeconds, camera, morph }: PluginFrame): boolean {
-    if (this.removePass === null) {
+    if (!this.isDrawing) {
       this.brightness.value = 0
       return false
     }

@@ -275,7 +275,7 @@ export function atmosphereParametersForWeather(state: WeatherState, overrides?: 
 /** The weather's settings for the `Precipitation` effect: what falls and how hard, the wind, and the clouds' base as its ceiling. */
 export type WeatherPrecipitationSettings = Required<Omit<PrecipitationSettings, 'intensity'>>
 
-/** The `Precipitation` effect's settings for a weather (a rate of 0 when nothing falls, which drops its pass). */
+/** The `Precipitation` effect's settings for a weather (a rate of 0 when nothing falls, which stands its pass by). */
 export function precipitationSettingsForWeather(state: WeatherState): WeatherPrecipitationSettings {
   return {
     kind: state.precipitation === 'none' ? 'rain' : state.precipitation,
@@ -289,7 +289,7 @@ export function precipitationSettingsForWeather(state: WeatherState): WeatherPre
 /** The weather's settings for the `Lightning` effect. */
 export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashesPerMinute'>>
 
-/** The `Lightning` effect's settings for a weather (0 flashes when it has none, which drops its pass). */
+/** The `Lightning` effect's settings for a weather (0 flashes when it has none, which stands its pass by). */
 export function lightningSettingsForWeather(state: WeatherState): WeatherLightningSettings {
   return { flashesPerMinute: state.lightningFlashesPerMinute }
 }
@@ -444,7 +444,7 @@ export class Weather {
 
   /**
    * Applies the weather to a `Precipitation` effect (`@earthkit/weather/effects`) now and on every `setSettings`: what
-   * falls, how hard, the wind and the clouds' base. A dry weather sets a rate of 0, which drops the effect's pass. Returns a
+   * falls, how hard, the wind and the clouds' base. A dry weather sets a rate of 0, which stands the effect's pass by. Returns a
    * function that stops; the effect keeps the last weather.
    */
   drivePrecipitation(precipitation: WeatherTarget<Partial<WeatherPrecipitationSettings>>): () => void {
@@ -470,7 +470,7 @@ export class Weather {
 
   /**
    * Applies the weather's lightning to a `Lightning` effect (`@earthkit/weather/effects`) now and on every `setSettings`.
-   * A weather with none sets 0 flashes, which drops the effect's pass. Returns a function that stops.
+   * A weather with none sets 0 flashes, which stands the effect's pass by. Returns a function that stops.
    */
   driveLightning(lightning: WeatherTarget<Partial<WeatherLightningSettings>>): () => void {
     return this.drive(this.lightnings, lightning, () => lightningSettingsForWeather(this.stateValue))
@@ -478,7 +478,7 @@ export class Weather {
 
   /**
    * Wets a `LensDroplets` effect (`@earthkit/weather/effects`) with the weather's rain now and on every `setSettings`. Dry
-   * weather and snow set an amount of 0, which drops the effect's pass. Returns a function that stops.
+   * weather and snow set an amount of 0, which stands the effect's pass by. Returns a function that stops.
    */
   driveLensDroplets(lens: WeatherTarget<Partial<WeatherLensDropletsSettings>>): () => void {
     return this.drive(this.lenses, lens, () => lensDropletsSettingsForWeather(this.stateValue))

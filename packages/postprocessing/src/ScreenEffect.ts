@@ -1,4 +1,5 @@
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type RenderPassInputs, type RenderPassStage } from '@earthkit/globe'
+import { Fn, If, uniform, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 /** What every screen effect takes, besides its own settings. */
@@ -9,6 +10,13 @@ export interface ScreenEffectOptions {
   order?: number
   /** False keeps the effect installed but registers no pass, so it costs nothing until turned on again. Default: true. */
   enabled?: boolean
+  /**
+   * Keeps the pass built while the settings make the effect invisible (a zero strength, no rain), skipping its work by
+   * a uniform branch, instead of removing it: turning it visible again then compiles no shader, where adding the pass
+   * would rebuild the pipeline's output (a hitch of up to a second on some GPUs, mid-drag of a slider). For effects
+   * whose settings move in and out of their visible range at run time. Default: the effect's (false for most).
+   */
+  standby?: boolean
 }
 
 /** The fixed part of an effect, given by the subclass. */
@@ -19,6 +27,8 @@ export interface ScreenEffectDefinition {
   stage: RenderPassStage
   /** The default order within the stage. Default: 0. */
   order?: number
+  /** The default of `ScreenEffectOptions.standby`. Default: false. */
+  standby?: boolean
 }
 
 /** What `inspect()` reports, read in `earth.inspect().plugins`. */
@@ -26,8 +36,10 @@ export interface ScreenEffectInspection {
   stage: RenderPassStage
   order: number
   enabled: boolean
-  /** True while the effect's pass is registered: installed, enabled and with something to draw. */
+  /** True while the effect's pass is registered: installed, enabled and with something to draw, or in `standby`. */
   active: boolean
+  /** True while the effect draws: installed, enabled and with something to draw. */
+  drawing: boolean
 }
 
 /**
@@ -56,12 +68,22 @@ export abstract class ScreenEffect implements EarthPlugin {
   protected context: PluginContext | null = null
   protected removePass: (() => void) | null = null
   protected _enabled: boolean
+  /** `ScreenEffectOptions.standby`. */
+  readonly standby: boolean
+  /** 1 while the effect draws, 0 while its pass stands by (`standby`): the branch that skips its work. */
+  protected readonly drawing = uniform(1)
 
-  constructor(definition: ScreenEffectDefinition, { name = definition.name, order = definition.order ?? 0, enabled = true }: ScreenEffectOptions = {}) {
+  constructor(definition: ScreenEffectDefinition, { name = definition.name, order = definition.order ?? 0, enabled = true, standby = definition.standby ?? false }: ScreenEffectOptions = {}) {
     this.name = name
     this.stage = definition.stage
     this.order = order
     this._enabled = enabled
+    this.standby = standby
+  }
+
+  /** Whether the effect draws now: its pass registered and not standing by. Its per-frame work can stop otherwise. */
+  protected get isDrawing(): boolean {
+    return this.removePass !== null && this.drawing.value > 0
   }
 
   get enabled(): boolean {
@@ -92,7 +114,7 @@ export abstract class ScreenEffect implements EarthPlugin {
   }
 
   inspect(): ScreenEffectInspection {
-    return { stage: this.stage, order: this.order, enabled: this._enabled, active: this.removePass !== null }
+    return { stage: this.stage, order: this.order, enabled: this._enabled, active: this.removePass !== null, drawing: this.isDrawing }
   }
 
   /**
@@ -119,17 +141,32 @@ export abstract class ScreenEffect implements EarthPlugin {
   }
 
   /**
-   * Registers the pass while installed and wanted (`wantsPass`), and removes it otherwise. It goes through the earth's registry, not
-   * `context.registerRenderPass`, which would keep one clean-up step per registration until the plugin is removed: an
-   * effect toggled on every change of state would collect them. `uninstall` removes the pass.
+   * Registers the pass while installed and wanted (`wantsPass`), or enabled in `standby`, and removes it otherwise. It
+   * goes through the earth's registry, not `context.registerRenderPass`, which would keep one clean-up step per
+   * registration until the plugin is removed: an effect toggled on every change of state would collect them.
+   * `uninstall` removes the pass.
    */
   protected syncPass(): void {
-    const wanted = this.context !== null && this.wantsPass()
+    const drawing = this.context !== null && this.wantsPass()
+    this.drawing.value = drawing ? 1 : 0
+    const wanted = drawing || (this.context !== null && this.standby && this._enabled)
     if (wanted && this.removePass === null) {
-      this.removePass = this.context!.earth.renderPasses.register({ name: this.name, stage: this.stage, order: this.order, build: inputs => this.build(inputs) })
+      this.removePass = this.context!.earth.renderPasses.register({ name: this.name, stage: this.stage, order: this.order, build: inputs => (this.standby ? this.buildWithStandby(inputs) : this.build(inputs)) })
     } else if (!wanted && this.removePass !== null) {
       this.removePass()
       this.removePass = null
     }
+  }
+
+  /** `build` behind the `drawing` branch: the stage's colour as it came while the effect stands by. */
+  protected buildWithStandby(inputs: RenderPassInputs): Node {
+    const effect = this.build(inputs) as Node<'vec4'>
+    return Fn(() => {
+      const result = vec4(inputs.color).toVar()
+      If(this.drawing.greaterThan(0.5), () => {
+        result.assign(effect)
+      })
+      return result
+    })() as unknown as Node
   }
 }

@@ -72,7 +72,7 @@ export interface BloomProps extends BloomOptions {
 }
 
 /**
- * Light spilling around bright pixels, inside `<Earth>`: a `Bloom` plugin while mounted. `name` and `order` are read once.
+ * Light spilling around bright pixels, inside `<Earth>`: a `Bloom` plugin while mounted. `name`, `order` and `standby` are read once.
  *
  * ```tsx
  * <Earth>
@@ -81,8 +81,8 @@ export interface BloomProps extends BloomOptions {
  * </Earth>
  * ```
  */
-export function Bloom({ ref, name, order, ...settings }: BloomProps) {
-  useScreenEffect(() => new BloomImpl({ name, order, ...settings }), BLOOM_DEFAULTS, settings, ref)
+export function Bloom({ ref, name, order, standby, ...settings }: BloomProps) {
+  useScreenEffect(() => new BloomImpl({ name, order, standby, ...settings }), BLOOM_DEFAULTS, settings, ref)
   return null
 }
 
@@ -90,9 +90,9 @@ export interface ColorGradingProps extends ColorGradingOptions {
   ref?: Ref<ColorGradingImpl>
 }
 
-/** Brightness, contrast and saturation, inside `<Earth>`: a `ColorGrading` plugin while mounted. `name` and `order` are read once. */
-export function ColorGrading({ ref, name, order, ...settings }: ColorGradingProps) {
-  useScreenEffect(() => new ColorGradingImpl({ name, order, ...settings }), COLOR_GRADING_DEFAULTS, settings, ref)
+/** Brightness, contrast and saturation, inside `<Earth>`: a `ColorGrading` plugin while mounted. `name`, `order` and `standby` are read once. */
+export function ColorGrading({ ref, name, order, standby, ...settings }: ColorGradingProps) {
+  useScreenEffect(() => new ColorGradingImpl({ name, order, standby, ...settings }), COLOR_GRADING_DEFAULTS, settings, ref)
   return null
 }
 
@@ -100,8 +100,8 @@ export interface VignetteProps extends VignetteOptions {
   ref?: Ref<VignetteImpl>
 }
 
-/** Darkened corners, inside `<Earth>`: a `Vignette` plugin while mounted. `name` and `order` are read once. */
-export function Vignette({ ref, name, order, ...settings }: VignetteProps) {
-  useScreenEffect(() => new VignetteImpl({ name, order, ...settings }), VIGNETTE_DEFAULTS, settings, ref)
+/** Darkened corners, inside `<Earth>`: a `Vignette` plugin while mounted. `name`, `order` and `standby` are read once. */
+export function Vignette({ ref, name, order, standby, ...settings }: VignetteProps) {
+  useScreenEffect(() => new VignetteImpl({ name, order, standby, ...settings }), VIGNETTE_DEFAULTS, settings, ref)
   return null
 }

@@ -28,7 +28,7 @@ describe('ScreenEffect', () => {
     const tint = new Tint()
     earth.addPlugin(tint)
     expect(earth.renderPasses.get('tint')).toMatchObject({ name: 'tint', stage: 'radiance', order: 5 })
-    expect(tint.inspect()).toEqual({ stage: 'radiance', order: 5, enabled: true, active: true })
+    expect(tint.inspect()).toEqual({ stage: 'radiance', order: 5, enabled: true, active: true, drawing: true })
     earth.removePlugin(tint)
     expect(earth.renderPasses.has('tint')).toBe(false)
     expect(tint.inspect().active).toBe(false)
