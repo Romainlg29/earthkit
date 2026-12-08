@@ -3203,6 +3203,10 @@ async function precipitation(name, query) {
   }, null, { timeout: 480_000, polling: 500 })
   const passes = () => page.evaluate(() => window.earth.inspect().renderPasses.filter(pass => pass.name !== 'fxaa').map(pass => `${pass.name}:${pass.stage}:${pass.order}:${pass.timing}`))
   const changedShare = async (label, { base = false } = {}) => {
+    // A new effect rebuilds the frame's composite, which compiles in the background (the previous output stays on
+    // screen meanwhile): wait until it shows.
+    await page.waitForTimeout(100)
+    await page.waitForFunction(() => window.earth.inspect().shadersCompiling === 0, null, { timeout: 300_000, polling: 250 })
     await page.waitForTimeout(2000)
     const png = await page.screenshot()
     writeFileSync(new URL(`precipitation-${name}-${label}.png`, OUT), png)
