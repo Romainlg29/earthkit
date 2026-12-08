@@ -358,3 +358,58 @@
     width: min(440px, calc(100vw - 352px - 72px));
   }
 }
+
+/*
+ * On a phone the sidebar is a bottom sheet: docked to the bottom edge, the full width, its lower part of the screen,
+ * with the map, its controls and the credits above it. CSS only: the list and the example's controls scroll inside it.
+ */
+@media (max-width: 600px) {
+  :root {
+    --example-sheet-height: 45svh;
+  }
+
+  .example-card {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    height: var(--example-sheet-height);
+    padding-top: 4px;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 32px -8px rgb(0 0 0 / 0.55);
+  }
+
+  /* The grabber: the sheet reads as one, though it does not drag */
+  .example-card::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    border-radius: 2px;
+    background: var(--muted);
+  }
+
+  .example-card header {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+
+  body:has(.example-card) .map-corner-bottom-left {
+    bottom: var(--example-sheet-height);
+  }
+
+  body:has(.example-card) .map-attribution {
+    bottom: var(--example-sheet-height);
+  }
+
+  /* The compare grip, in the middle of the map left above the sheet */
+  body:has(.example-card) .compare-handle:not([aria-orientation='vertical']) .compare-grip {
+    top: calc(50% - var(--example-sheet-height) / 2);
+  }
+}
