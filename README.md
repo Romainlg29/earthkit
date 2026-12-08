@@ -33,7 +33,7 @@ JSON.
   baked file. No network requests of its own.
 - **Fast first load, opt-in**: the baked default sky from [`@earthkit/baked-atmosphere`](packages/baked-atmosphere), a
   stand-in sky drawn from the first frame while the real one gets ready, and `useEarthLoaded()` /
-  `earth.whenLoaded()` to know when the first view has loaded (with Suspense if you like). See
+  `earth.whenLoaded()` to know when the first view has loaded (or suspend with `useEarthLoaded({ suspend: true })`). See
   [Fast first load](#fast-first-load).
 - **No frozen frames**: the large shaders (terrain shadings, the sea, the clouds, the spray, the screen effects, the
   frame's composite) compile in the background while the map keeps moving, and the clouds' noise is generated in a
@@ -196,9 +196,15 @@ function HideSplashWhenLoaded() {
   return null
 }
 
-// Inside <Earth>:
-<Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} standInSky />
-<HideSplashWhenLoaded />
+/** Place inside <Earth>. */
+export function FastFirstLoad() {
+  return (
+    <>
+      <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} standInSky />
+      <HideSplashWhenLoaded />
+    </>
+  )
+}
 ```
 
 - `precomputedTextures` loads the default sky's textures from a 3 MB file instead of generating them. The file in
