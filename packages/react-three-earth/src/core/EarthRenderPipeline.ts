@@ -288,12 +288,13 @@ export class EarthRenderPipeline {
     const output = this.build(inputs)
     this.setReport(output.report)
     this.dropPending(output)
-    // Without a composite, or when a pass was removed (its plugin may have freed what the output shown draws with), the
-    // new output shows at once, its composite compiling in the frame as before.
-    if (output.composite === null || this.replacesShown(output)) return this.show(renderPipeline, output)
+    // Without a composite, on the first build (nothing on screen yet: the sky, or the stand-in sky, shows from the first
+    // frame, which waits for it), or when a pass was removed (its plugin may have freed what the output shown draws
+    // with), the new output shows at once, its composite compiling in the frame.
+    if (output.composite === null || this.shown === null || this.replacesShown(output)) return this.show(renderPipeline, output)
     // The composite (the frame's largest shader) compiles in the background while the pipeline keeps showing what it
-    // showed, untouched (on the first build, the scene as it is, as before the atmosphere is ready): compiled at once, it
-    // blocked the page for half a second or more on an integrated GPU. The new output is drawn each frame meanwhile into
+    // showed, untouched (the scene as it is when the inputs changed): compiled at once, it blocked the page for half a
+    // second or more on an integrated GPU. The new output is drawn each frame meanwhile into
     // a pixel of its own (`drawPending`), so that its composite's pass runs, and so compiles. Rebuilding the output shown
     // instead (both in one output) would set its composite up again: compiled again, or nothing on screen meanwhile.
     if (this.shown === null || !sameInputs(this.shown.inputs, inputs)) {
