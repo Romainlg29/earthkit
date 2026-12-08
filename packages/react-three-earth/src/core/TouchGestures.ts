@@ -330,8 +330,8 @@ const upAtMiddle = new Vector3()
  * The globe's version of `applyTwoFingerTransformOnPlane`, on the WGS84 ellipsoid around the origin: the
  * camera turns about the Earth's centre to bring the fingers' midpoint back under them, twists about the
  * vertical there, and moves towards or away from it with the fingers' spread, keeping its angles to the
- * ground. When a finger misses the
- * globe (seen from orbit), it only zooms with the spread, towards the Earth's centre.
+ * ground. When a finger misses the globe (seen from orbit), it only zooms with the spread, towards the Earth's
+ * centre.
  */
 export function applyTwoFingerTransformOnGlobe(camera: Camera, frame: TwoFingerFrame, limits: DistanceLimits = {}): void {
   const [previous0, previous1, current0, current1] = globeHits
