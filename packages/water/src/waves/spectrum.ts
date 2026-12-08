@@ -133,15 +133,31 @@ export function directionalSpreading(angleFromDownwind: number, exponent = SPREA
  * run in long crests while the ripples cross them.
  */
 export function donelanBannerSpreading(angleFromDownwind: number, frequency: number, peakFrequency: number): number {
-  const ratio = frequency / peakFrequency
-  let beta: number
-  if (ratio < 0.95) beta = 2.61 * Math.max(ratio, 0.56) ** 1.3
-  else if (ratio < 1.6) beta = 2.28 * ratio ** -1.3
-  else beta = 10 ** (-0.4 + 0.8393 * Math.exp(-0.567 * Math.log(ratio * ratio)))
-  // Wrapped to a half turn either way: sech² is not periodic.
-  const angle = Math.atan2(Math.sin(angleFromDownwind), Math.cos(angleFromDownwind))
-  const sech = 1 / Math.cosh(beta * angle)
-  return (beta / (2 * Math.tanh(beta * Math.PI))) * sech * sech
+  const beta = donelanBannerBeta(frequency / peakFrequency)
+  return donelanBannerScale(beta) * sechSquared(beta * wrapAngle(angleFromDownwind))
+}
+
+/** `donelanBannerSpreading`'s β for a frequency over the peak's: how narrow the spreading is at that frequency. */
+export function donelanBannerBeta(ratio: number): number {
+  if (ratio < 0.95) return 2.61 * Math.max(ratio, 0.56) ** 1.3
+  if (ratio < 1.6) return 2.28 * ratio ** -1.3
+  return 10 ** (-0.4 + 0.8393 * Math.exp(-0.567 * Math.log(ratio * ratio)))
+}
+
+/** `donelanBannerSpreading`'s normalisation for its β, `β / (2 tanh(βπ))`: the spreading is this times `sech²(βΔθ)`. */
+export function donelanBannerScale(beta: number): number {
+  return beta / (2 * Math.tanh(beta * Math.PI))
+}
+
+/** `sech²(x)`. */
+export function sechSquared(x: number): number {
+  const sech = 1 / Math.cosh(x)
+  return sech * sech
+}
+
+/** An angle wrapped to a half turn either way, radians: sech² is not periodic. */
+export function wrapAngle(angle: number): number {
+  return angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI))
 }
 
 /** Peak enhancement of a swell's spectrum: far narrower than a growing sea's 3.3, as a swell is sorted by distance. */

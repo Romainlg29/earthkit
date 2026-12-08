@@ -59,6 +59,25 @@ export interface EarthRenderPipelineOutput {
   outputColorTransform: boolean
 }
 
+/** One step of a build, with what it was built from, for the next build to reuse (`EarthRenderPipeline.builtSteps`). */
+interface BuiltStep {
+  input: Node
+  depth: Node
+  camera: Camera
+  scene: Object3D | null
+  atmosphere: Atmosphere | null
+  /** Anything else the step read when built (the atmosphere's aerial-perspective options). */
+  variant: string
+  output: Node
+  /** What it owns that holds GPU memory, freed by the build that no longer reuses it. */
+  owned: RenderPassResource[]
+}
+
+/** Keys of the steps that are not passes: the aerial perspective, the tone mapping to display colour, the dithering. */
+const AERIAL_PERSPECTIVE_STEP = {}
+const DISPLAY_STEP = {}
+const DITHER_STEP = {}
+
 /** The built-in antialiasing, registered in the `display` stage after every other pass. */
 const FXAA_RENDER_PASS: RenderPassDefinition = {
   name: 'fxaa',
@@ -117,6 +136,12 @@ export class EarthRenderPipeline {
   protected report: RenderPassInspection[] = []
   protected rebuildScheduled = false
   protected unsubscribe: (() => void) | null = null
+  /**
+   * What the last build made, by what it was made from: a rebuild reuses each step whose inputs are the same nodes, so
+   * adding or removing one pass (a weather's rain starting) rebuilds the passes after it and the output, not the
+   * passes before it with their render targets and shaders (the clouds', the aerial perspective's).
+   */
+  protected builtSteps = new Map<object, BuiltStep>()
 
   constructor(earth: Earth, { atmosphere = null, antialiasing = 'fxaa', dithering = true }: EarthRenderPipelineOptions = {}) {
     this.earth = earth
@@ -220,12 +245,35 @@ export class EarthRenderPipeline {
     const passes = this.collectPasses()
     const report: RenderPassInspection[] = []
     const resources: RenderPassResource[] = []
+    const previousSteps = this.builtSteps
+    const steps = new Map<object, BuiltStep>()
+    /** The step `key` built from `input` last time, if every input is the same; it is then kept for the next build. */
+    const reuse = (key: object, input: Node, variant = ''): BuiltStep | null => {
+      const step = previousSteps.get(key)
+      if (step === undefined || step.input !== input || step.depth !== depth || step.camera !== camera || step.scene !== scene || step.atmosphere !== atmosphere || step.variant !== variant) return null
+      steps.set(key, step)
+      resources.push(...step.owned)
+      return step
+    }
+    const keep = (key: object, input: Node, output: Node, owned: RenderPassResource[], variant = ''): Node => {
+      steps.set(key, { input, depth, camera, scene, atmosphere, variant, output, owned })
+      return output
+    }
     const runStage = (stage: RenderPassStage, input: Node): Node => {
       let current = input
-      for (const { definition, order } of passes) {
+      for (const registered of passes) {
+        const { definition, order } = registered
         if (definition.stage !== stage) continue
         const owned: RenderPassResource[] = []
         const entry: RenderPassInspection = { name: definition.name, stage, order, active: true, timing: 'fused' }
+        // Keyed by the registration: a pass registered again (with new settings in its build) builds again.
+        const built = reuse(registered, current)
+        if (built !== null) {
+          current = built.output
+          if (built.owned.length > 0) entry.timing = 'unavailable'
+          report.push(entry)
+          continue
+        }
         try {
           const output = definition.build({
             color: current as Node<'vec4'>,
@@ -236,7 +284,7 @@ export class EarthRenderPipeline {
             disposeOnRebuild: resource => void owned.push(resource),
           })
           if ((output as { isNode?: boolean } | null | undefined)?.isNode !== true) throw new Error('build must return a node (the stage\'s new colour)')
-          current = output
+          current = keep(registered, current, output, owned)
           resources.push(...owned)
           if (owned.length > 0) entry.timing = 'unavailable'
         } catch (error) {
@@ -252,9 +300,16 @@ export class EarthRenderPipeline {
 
     let current = runStage('scene', color)
     if (atmosphere !== null) {
-      current = atmosphere.createAerialPerspective(current, depth, camera)
-      // Freed by the next build: it holds a reference on its camera's aerial-perspective volume, when it reads one.
-      resources.push(current as unknown as RenderPassResource)
+      // The options it reads when built: one changed since builds it again.
+      const variant = `${atmosphere.aerialPerspectiveVolume}:${atmosphere.lightShafts}`
+      const built = reuse(AERIAL_PERSPECTIVE_STEP, current, variant)
+      if (built !== null) current = built.output
+      else {
+        const aerialPerspective = atmosphere.createAerialPerspective(current, depth, camera)
+        // Freed by the build that drops it: it holds a reference on its camera's aerial-perspective volume, when it reads one.
+        current = keep(AERIAL_PERSPECTIVE_STEP, current, aerialPerspective, [aerialPerspective as unknown as RenderPassResource], variant)
+        resources.push(aerialPerspective as unknown as RenderPassResource)
+      }
     }
     current = runStage('radiance', current)
     const hasDisplayPasses = passes.some(({ definition }) => definition.stage === 'display')
@@ -264,14 +319,17 @@ export class EarthRenderPipeline {
       // Display passes and the dithering work on tone-mapped colour in the output colour space, so that transform
       // runs first, here. The dithering goes before the display passes: FXAA reads an 8-bit copy, which would
       // band the sky before any later noise could help.
-      const displayColor = renderOutput(current as never) as unknown as Node
-      current = runStage('display', dithers ? dither(displayColor) : displayColor)
+      const radiance = current
+      const displayColor = reuse(DISPLAY_STEP, radiance)?.output ?? keep(DISPLAY_STEP, radiance, renderOutput(radiance as never) as unknown as Node, [])
+      const dithered = dithers ? (reuse(DITHER_STEP, displayColor)?.output ?? keep(DITHER_STEP, displayColor, dither(displayColor), [])) : displayColor
+      current = runStage('display', dithered)
       outputColorTransform = false
     }
     // A pass may hand back a resource it kept from the previous build: free only what this build dropped.
     const kept = new Set(resources)
     const dropped = this.resources.filter(resource => !kept.has(resource))
     this.resources = resources
+    this.builtSteps = steps
     disposeAll(dropped)
     this.setReport(report)
     return { outputNode: current, outputColorTransform }
@@ -290,6 +348,7 @@ export class EarthRenderPipeline {
     this.detach()
     disposeAll(this.resources)
     this.resources = []
+    this.builtSteps.clear()
   }
 
   /** Registered passes plus the built-in ones, in the order they run within each stage. FXAA always runs last. */

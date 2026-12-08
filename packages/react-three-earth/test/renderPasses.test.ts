@@ -248,11 +248,45 @@ describe('EarthRenderPipeline', () => {
     pipeline.buildOutput(inputs)
     expect(pipeline.inspect()[0]!.timing).toBe('unavailable')
     expect(resources[0]!.dispose).not.toHaveBeenCalled()
+    // The same inputs: the build is reused, its resource kept.
     pipeline.buildOutput(inputs)
+    expect(resources).toHaveLength(1)
+    expect(pipeline.inspect()[0]!.timing).toBe('unavailable')
+    // New inputs: built again, the first build's resource freed.
+    pipeline.buildOutput({ ...inputs, color: vec4(0.25) as never })
     expect(resources[0]!.dispose).toHaveBeenCalledTimes(1)
     expect(resources[1]!.dispose).not.toHaveBeenCalled()
     pipeline.dispose()
     expect(resources[1]!.dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('rebuilds only the passes after one added or removed, keeping those before with what they own', () => {
+    const earth = new Earth()
+    const owned = { dispose: vi.fn() }
+    const clouds = vi.fn(({ color, disposeOnRebuild }: { color: Node; disposeOnRebuild: (resource: { dispose(): void }) => void }) => {
+      disposeOnRebuild(owned)
+      return vec4(color as never).mul(0.5) as unknown as Node
+    })
+    const bloom = vi.fn(({ color }: { color: Node }) => vec4(color as never).add(0.1) as unknown as Node)
+    earth.renderPasses.register({ name: 'clouds', stage: 'radiance', order: -100, build: clouds })
+    earth.renderPasses.register({ name: 'bloom', stage: 'radiance', build: bloom })
+    const pipeline = new EarthRenderPipeline(earth, { atmosphere: fakeAtmosphere().atmosphere })
+    const inputs = { color: vec4(0.5) as never, depth: float(0) as never, camera }
+    const first = pipeline.buildOutput(inputs).outputNode
+    const rain = vi.fn(({ color }: { color: Node }) => vec4(color as never).add(0.2) as unknown as Node)
+    const removeRain = earth.renderPasses.register({ name: 'rain', stage: 'radiance', order: -50, build: rain })
+    const second = pipeline.buildOutput(inputs).outputNode
+    expect(second).not.toBe(first)
+    expect(clouds).toHaveBeenCalledTimes(1)
+    expect(rain).toHaveBeenCalledTimes(1)
+    expect(bloom).toHaveBeenCalledTimes(2)
+    removeRain()
+    pipeline.buildOutput(inputs)
+    expect(clouds).toHaveBeenCalledTimes(1)
+    expect(bloom).toHaveBeenCalledTimes(3)
+    expect(owned.dispose).not.toHaveBeenCalled()
+    pipeline.dispose()
+    expect(owned.dispose).toHaveBeenCalledTimes(1)
   })
 
   it('keeps a resource a pass hands back again on the next build', () => {
@@ -300,21 +334,27 @@ describe('EarthRenderPipeline', () => {
     pipeline.atmosphere = fakeAtmosphere().atmosphere
     pipeline.antialiasing = 'none'
     await Promise.resolve()
-    expect(builds).toHaveBeenCalledTimes(4)
+    expect(builds).toHaveBeenCalledTimes(4) // both read the new atmosphere
 
-    // A direct rebuild while one is queued builds once.
+    // A direct rebuild while one is queued builds once; FXAA runs after both passes, whose inputs did not change.
     pipeline.antialiasing = 'fxaa'
     pipeline.rebuild()
+    expect(renderPipeline.outputNode).not.toBe(color)
     await Promise.resolve()
-    expect(builds).toHaveBeenCalledTimes(6)
+    expect(builds).toHaveBeenCalledTimes(4)
     pipeline.antialiasing = 'none'
     await Promise.resolve()
-    expect(builds).toHaveBeenCalledTimes(8)
+    expect(builds).toHaveBeenCalledTimes(4)
+
+    // A pass registered again builds again.
+    first()
+    earth.renderPasses.register({ name: 'a', stage: 'scene', build: builds })
+    await Promise.resolve()
+    expect(builds).toHaveBeenCalledTimes(5) // 'a' only: it hands 'b' the same colour, so 'b' is kept
 
     pipeline.detach()
-    first()
     await Promise.resolve()
-    expect(builds).toHaveBeenCalledTimes(8)
+    expect(builds).toHaveBeenCalledTimes(5)
     expect(earth.inspect().renderPasses.every(entry => !entry.active)).toBe(true)
   })
 

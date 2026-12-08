@@ -369,7 +369,8 @@ function simulateGpu(field: WaveField, timeSeconds: number): { surface: Float64A
   const count = cells * field.cascades.length
   const spectrum = new Float32Array(count * 4)
   const waves = new Float32Array(count * 4)
-  field.writeSpectrum(spectrum, waves)
+  field.writeSpectrum(spectrum)
+  field.writeWaves(waves)
   const surface = new Float64Array(count * 4)
   const fold = new Float64Array(count * 4)
   for (let index = 0; index < count; index++) {
