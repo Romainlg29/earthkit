@@ -4062,6 +4062,33 @@ const CHECKS = [
     const horizontal = { orientation: await handle.getAttribute('aria-orientation'), bands: await green([['y', 0.15, 0.45], ['y', 0.55, 0.95]]) }
     return { compare: { initial, dragged, keyboard, horizontal } }
   })],
+  ['examples/controllers', () => galleryExample('controllers', '', async page => {
+    // Each controller of @earthkit/controls takes over the camera when its button is pressed.
+    const probe = () => page.evaluate(() => ({ height: window.controllersExample.heightAboveGroundMeters(), summit: window.controllersExample.distanceToSummitMeters(), position: window.controllersExample.position() }))
+    const viewport = page.viewportSize()
+    // Walk: the eyes come down to 1.7 m above the ground.
+    await page.getByRole('button', { name: 'Walk' }).click()
+    await page.waitForFunction(() => Math.abs(window.controllersExample.heightAboveGroundMeters() - 1.7) < 0.3, null, { timeout: 60_000, polling: 300 }).catch(() => {})
+    const walk = await probe()
+    // Fly: W held flies where the camera looks, never below 2 m (slowly: SwiftShader's frames are long, and capped).
+    await page.getByRole('button', { name: 'Fly' }).click()
+    await page.mouse.click(viewport.width * 0.7, viewport.height / 2)
+    const flyStart = await probe()
+    await page.keyboard.down('KeyW')
+    await page.waitForTimeout(3000)
+    await page.keyboard.up('KeyW')
+    await page.waitForTimeout(500)
+    const flyEnd = await probe()
+    const flown = Math.hypot(...flyEnd.position.map((value, index) => value - flyStart.position[index]))
+    // Orbit: the camera eases to 3 km from the fixture's peak.
+    await page.getByRole('button', { name: 'Orbit' }).click()
+    await page.waitForFunction(() => Math.abs(window.controllersExample.distanceToSummitMeters() - 3000) < 150, null, { timeout: 60_000, polling: 300 }).catch(() => {})
+    const orbit = await probe()
+    // Back to the map's own controls.
+    await page.getByRole('button', { name: 'Map' }).click()
+    await page.waitForTimeout(500)
+    return { controllers: { walkHeight: walk.height, flown, flyHeight: flyEnd.height, orbitDistance: orbit.summit } }
+  })],
   ['examples/embedded', () => galleryExample('embedded', '', async page => {
     // A plain wheel over the map scrolls the page and leaves the camera where it was.
     const before = await page.evaluate(() => ({ scroll: scrollY, distance: window.earth.camera.getView().distanceMeters }))

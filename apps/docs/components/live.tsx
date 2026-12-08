@@ -24,6 +24,7 @@ const EXAMPLES = {
   forest: load(() => import('@/examples/forest')),
   'weather-presets': load(() => import('@/examples/weather-presets')),
   'screen-effects': load(() => import('@/examples/screen-effects')),
+  'camera-modes': load(() => import('@/examples/camera-modes')),
 } satisfies Record<string, ComponentType>
 
 export type ExampleName = keyof typeof EXAMPLES

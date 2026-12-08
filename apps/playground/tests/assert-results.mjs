@@ -616,6 +616,11 @@ expectations['gallery example, compare'] = r => [
   ['Home puts the line at the left edge: imagery everywhere', r.compare.keyboard.valueNow === 0 && r.compare.keyboard.bands[0] > 0.3],
   ['top and bottom: the street map above, the imagery below', r.compare.horizontal.orientation === 'vertical' && r.compare.horizontal.bands[0] < 0.05 && r.compare.horizontal.bands[1] > 0.3],
 ]
+expectations['gallery example, controllers'] = r => [
+  ['walking puts the eyes 1.7 m above the ground', Math.abs(r.controllers.walkHeight - 1.7) < 0.3],
+  ['W held flies the drone forward, above its 2 m floor', r.controllers.flown > 0.5 && r.controllers.flyHeight > 1.9],
+  ['the orbit settles 3 km from the summit', Math.abs(r.controllers.orbitDistance - 3000) < 150],
+]
 expectations['gallery example, embedded'] = r => [
   ['a plain wheel over the map scrolls the page, not the map', r.wheel.after.scroll > r.wheel.before.scroll && Math.abs(r.wheel.after.distance - r.wheel.before.distance) < r.wheel.before.distance * 0.01],
 ]

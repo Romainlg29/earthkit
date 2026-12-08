@@ -132,6 +132,9 @@ importers:
       '@earthkit/compare':
         specifier: workspace:*
         version: link:../../packages/compare
+      '@earthkit/controls':
+        specifier: workspace:*
+        version: link:../../packages/controls
       '@earthkit/draw':
         specifier: workspace:*
         version: link:../../packages/draw

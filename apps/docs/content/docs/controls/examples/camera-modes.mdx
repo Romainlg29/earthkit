@@ -1,0 +1,10 @@
+---
+title: Camera modes
+description: 'Walk, fly a drone or orbit Mont Blanc, and switch back to the map’s own controls.'
+---
+
+<Example name="camera-modes" />
+
+Click the map, then use `W` `A` `S` `D` to move and drag to look. In fly mode, `E` or `Space` climbs, `Q` or `C` descends, and `Shift` goes faster. Each mode passes its controller to `<EarthControls globe>` through `useCameraController`. A controller is read once, on mount, so the `key` remounts the controls when the mode changes. The keyboard is off for the package's controllers, because the map's arrow keys would fight them.
+
+See [Custom camera controller](../guides/custom-camera-controller.md) to write a controller of your own.

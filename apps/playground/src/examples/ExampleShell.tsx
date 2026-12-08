@@ -1,5 +1,5 @@
 import { Canvas, useThree } from '@react-three/fiber'
-import { setCameraView, type AtmosphereParameters, type CameraView, type Earth as EarthImpl, type EarthPlugin, type HeightFogOptions } from '@earthkit/globe'
+import { setCameraView, type AtmosphereParameters, type CameraController, type CameraView, type Earth as EarthImpl, type EarthPlugin, type HeightFogOptions } from '@earthkit/globe'
 import {
   Atmosphere,
   Earth,
@@ -54,6 +54,13 @@ function InitialView({ view, onEarth }: { view: CameraView; onEarth?: (earth: Ea
   return null
 }
 
+/** `<EarthControls>`, with the globe controller `create` makes once on mount (none: the map's own). */
+function ShellControls({ create, ...props }: ComponentProps<typeof EarthControls> & { create?: (earth: EarthImpl) => CameraController }) {
+  const earth = useEarth()
+  const [globe] = useState(() => create?.(earth))
+  return <EarthControls globe={globe} {...props} />
+}
+
 export interface ExampleShellProps {
   title: string
   /** One or two sentences on what the example shows; plain text or inline elements. */
@@ -85,6 +92,10 @@ export interface ExampleShellProps {
   atmosphereHeightFog?: HeightFogOptions
   /** Props for `<EarthControls>`. */
   controls?: ComponentProps<typeof EarthControls>
+  /** Makes the controller `<EarthControls globe>` uses instead of the map's own, on mount. Change `controlsKey` with it. */
+  createGlobeController?: (earth: EarthImpl) => CameraController
+  /** Remounts `<EarthControls>` when it changes, so a new `createGlobeController` takes effect. */
+  controlsKey?: string
   /** Receives the vanilla `Earth` once mounted: the panel's buttons drive `earth.camera`. */
   onEarth?: (earth: EarthImpl) => void
   /** Shows the sidebar and the time-of-day bar. Default: true. */
@@ -106,7 +117,7 @@ export interface ExampleShellProps {
  * the sidebar listing every example with this one's description and controls, and the time-of-day bar. The sidebar
  * collapses to its title on narrow screens so the map stays usable on a phone.
  */
-export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereKey, atmosphereSunOcclusion, atmosphereHeightFog, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) {
+export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, createGlobeController, controlsKey, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereKey, atmosphereSunOcclusion, atmosphereHeightFog, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) {
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).longitudeDegrees)
@@ -140,7 +151,7 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
           <Terrain exaggeration={exaggeration} createMaterial={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>
           {children}
           {atmosphere ? <Atmosphere key={atmosphereKey} exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} heightFog={atmosphereHeightFog} lightShafts={lightShafts} /> : <PlainLights />}
-          <EarthControls {...controls} />
+          <ShellControls key={controlsKey} create={createGlobeController} {...controls} />
           <MapControls viewSwitch={viewSwitch} />
         </Earth>
       </Canvas>
