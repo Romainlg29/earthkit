@@ -65,7 +65,7 @@ export const PackagePicker = ({ options }: { options: PackageOption[] }) => {
                   key={option.slug}
                   href={option.url}
                   onClick={() => setOpen(false)}
-                  aria-current={active ? 'page' : undefined}
+                  aria-current={active ? 'true' : undefined}
                   className="flex min-h-8 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-fd-accent hover:text-fd-accent-foreground"
                 >
                   <span className="package-icon size-4 shrink-0 text-fd-muted-foreground empty:hidden">{option.icon}</span>
