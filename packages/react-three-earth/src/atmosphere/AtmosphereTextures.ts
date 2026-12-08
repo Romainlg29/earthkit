@@ -163,7 +163,8 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
    * generation adds about this much to a frame: the app keeps its frame rate while the textures fill. A
    * single slice is never split, so one batch can exceed a very small budget. Raise it for a faster
    * startup when the app has headroom, lower it if frames still drop. Infinity generates everything in
-   * one frame, for a loading screen (a long frame, the shortest total time).
+   * one frame, for a loading screen (a long frame, the shortest total time). Textures from the cache or a
+   * precomputed file ignore it: their upload takes one frame (about 30 ms on an integrated GPU).
    */
   budgetMillisecondsPerFrame = 4
 
@@ -291,7 +292,9 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
         disposables.push(transient)
         units = this.createUnits(transient, createMaterial)
       }
-      this.generationFrames = await this.runPaced(renderer, units, signal)
+      // Uploaded textures (from the cache or a file) are a few copies: no GPU work worth pacing.
+      const uploading = loadedFromCache || precomputed !== null
+      this.generationFrames = uploading ? await this.runInOneFrame(renderer, units, signal) : await this.runPaced(renderer, units, signal)
       // Reading one texel back waits for every pass to finish on the GPU.
       await renderer.readRenderTargetPixelsAsync(this.irradianceTarget, 0, 0, 1, 1)
       throwIfAborted(signal)
@@ -388,6 +391,18 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
       next += count
     }
     return frames
+  }
+
+  /**
+   * Runs every unit in the next animation frame, untimed: for uploads (the cache, a precomputed file), three copy passes
+   * and their uploads, about 30 ms on an integrated GPU. Pacing them cost several frames of waiting on the GPU for no
+   * gain (the latency samples alone took over 100 ms). Returns 1, the frames used.
+   */
+  protected async runInOneFrame(renderer: Renderer, units: WorkUnit[], signal?: AbortSignal): Promise<number> {
+    await nextFrame()
+    throwIfAborted(signal)
+    this.runUnits(renderer, units)
+    return 1
   }
 
   /**
@@ -701,28 +716,55 @@ function reverseRows<Data extends Float32Array | Uint16Array>(data: Data, rowLen
  * scattering not all zero.
  */
 export function isPlausible(data: AtmosphereTextureData): boolean {
+  const transmittance = data.transmittance
   let transmittanceMaximum = 0
-  for (const value of data.transmittance) {
+  for (let index = 0; index < transmittance.length; index++) {
+    const value = transmittance[index]!
     if (!(value >= 0 && value <= 1.001)) return false
     if (value > transmittanceMaximum) transmittanceMaximum = value
   }
   if (transmittanceMaximum < 0.999) return false
-  for (const value of data.irradiance) if (!(value >= 0) || !Number.isFinite(value)) return false
-  // A failed readback (WebGL 2 does not guarantee half-float reads) leaves zeros: a sky must have light.
-  let scatteringNonZero = false
-  if (data.scatteringHalfFloat) {
-    // Half floats: exponent bits all set is infinity or NaN; the sign bit is negative (or -0).
-    for (const word of data.scattering) {
-      if ((word & 0x7c00) === 0x7c00 || (word & 0x8000) !== 0) return false
-      if (word !== 0) scatteringNonZero = true
-    }
-  } else {
-    for (const value of data.scattering) {
-      if (!(value >= 0) || !Number.isFinite(value)) return false
-      if (value > 0) scatteringNonZero = true
-    }
+  const irradiance = data.irradiance
+  for (let index = 0; index < irradiance.length; index++) {
+    const value = irradiance[index]!
+    if (!(value >= 0) || value === Infinity) return false
   }
-  return scatteringNonZero
+  // A failed readback (WebGL 2 does not guarantee half-float reads) leaves zeros: a sky must have light.
+  return data.scatteringHalfFloat ? halfFloatsPlausible(data.scattering as Uint16Array) : floatsPlausible(data.scattering as Float32Array)
+}
+
+/**
+ * Half floats none negative (sign bit, -0 included), infinite or NaN (exponent bits all set), and not all zero. Two
+ * at a time through a 32-bit view where aligned: millions of values, read on the main thread when a file loads.
+ */
+function halfFloatsPlausible(words: Uint16Array): boolean {
+  let any = 0
+  let index = 0
+  if (words.byteOffset % 4 === 0) {
+    const pairs = new Uint32Array(words.buffer, words.byteOffset, words.length >>> 1)
+    for (let pair = 0; pair < pairs.length; pair++) {
+      const value = pairs[pair]!
+      if ((value & 0x80008000) !== 0 || (value & 0x7c00) === 0x7c00 || (value & 0x7c000000) === 0x7c000000) return false
+      any |= value
+    }
+    index = pairs.length * 2
+  }
+  for (; index < words.length; index++) {
+    const word = words[index]!
+    if ((word & 0x8000) !== 0 || (word & 0x7c00) === 0x7c00) return false
+    any |= word
+  }
+  return any !== 0
+}
+
+function floatsPlausible(values: Float32Array): boolean {
+  let nonZero = false
+  for (let index = 0; index < values.length; index++) {
+    const value = values[index]!
+    if (!(value >= 0) || value === Infinity) return false
+    if (value > 0) nonZero = true
+  }
+  return nonZero
 }
 
 /** Intermediate textures, released once the lookup textures are generated. */
