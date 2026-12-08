@@ -106,7 +106,9 @@ export function Ground() {
 - Sea: heights at or below `seaLevelMeters` (default 0; `null` for none) are water in `terrainWaterMask`
   (`customize-terrain-shading`). Terrarium holds bathymetry, so by default the seafloor's relief is drawn under the
   imagery's sea; `flattenBelowSeaLevel` draws it at sea level instead (height queries, markers and the camera meet the
-  sea's surface) while `terrainElevationMeters` keeps the true depth.
+  sea's surface) while `terrainElevationMeters` keeps the true depth. Terrarium on AWS holds the seafloor only to zoom
+  10 near most coasts (deeper tiles fill the sea with 0 m): `seafloorMaximumZoom={10}` keeps zoom 10's seafloor in
+  `terrainElevationMeters` under deeper tiles' flat sea (the coast and the ground drawn stay theirs).
 - Heights are used as ellipsoidal heights: these tiles hold heights above sea level, so the ground sits up to about
   100 m off true WGS84 heights. It only shows next to other geo-referenced 3D content. Quantized-mesh with an
   `ellipsoid` endpoint is the exact option.

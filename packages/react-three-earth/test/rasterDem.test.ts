@@ -146,6 +146,28 @@ describe('terrain surfaces from elevation rasters', () => {
     expect(Math.min(...triangleUps(flat, 81))).toBeGreaterThan(0)
   })
 
+  it("fills a sea held at sea level with an ancestor's seafloor, keeping the coast and the ground as drawn", () => {
+    // The west quarter land at 50 m, a real hollow 5 m deep in the far east, the rest the sea filled with sea level.
+    const raster = rasterOf(256, u => (u < 0.25 ? 50 : u > 0.9 ? -5 : 0))
+    const seafloor = rasterOf(256, () => -20)
+    const request = { x: 3, y: 2, z: 3, subview: [0, 0, 1, 1] as const, segments: 8, skirtLengthMeters: 20, floorHeightMeters: 0, seafloorSubview: [0, 0, 1, 1] as const }
+    const own = buildDemTileSurface(raster, request)
+    const filled = buildDemTileSurface(raster, request, seafloor)
+    // The ground as drawn does not change.
+    expect(Array.from(filled.positions)).toEqual(Array.from(own.positions))
+    const column = (index: number) => index % 9
+    for (let index = 0; index < 81; index++) {
+      const u = column(index) / 8
+      if (u < 0.25) expect(filled.elevations![index]).toBeCloseTo(own.elevations![index]!, 3)
+      else if (u === 0.25 || u === 0.375) expect(filled.elevations![index]).toBe(own.elevations![index]) // the coast and the vertex beside it
+      else if (u === 1) expect(filled.elevations![index]).toBeCloseTo(-5, 3) // the tile's own seafloor wins
+      else if (u >= 0.5 && u <= 0.875) expect(filled.elevations![index]).toBeCloseTo(-20, 3)
+    }
+    // Without a seafloor raster, or without a floor, the tile keeps its own heights.
+    expect(Array.from(buildDemTileSurface(raster, { ...request, floorHeightMeters: null }, seafloor).positions)).not.toEqual(Array.from(own.positions))
+    expect(buildDemTileSurface(raster, { ...request, floorHeightMeters: null }, seafloor).elevations).toBeUndefined()
+  })
+
   it('gives a tile deeper than the data the heights of its ancestor at the same places', () => {
     const raster = rasterOf(256, (u, v) => 3000 * Math.sin(7 * u) * Math.cos(5 * v))
     const parent = buildDemTileSurface(raster, { x: 4, y: 6, z: 4, subview: [0, 0, 1, 1], segments: 64, skirtLengthMeters: 0 })
@@ -215,6 +237,9 @@ describe('RasterDemSource', () => {
     const url = 'https://example.com/{z}/{x}/{y}.png'
     expect(() => new RasterDemSource({ url, seaLevelMeters: Number.NaN })).toThrow(/seaLevelMeters/)
     expect(() => new RasterDemSource({ url, seaLevelMeters: null, flattenBelowSeaLevel: true })).toThrow(/needs a sea level/)
+    expect(() => new RasterDemSource({ url, seafloorMaximumZoom: 10 })).toThrow(/pass flattenBelowSeaLevel/)
+    expect(() => new RasterDemSource({ url, flattenBelowSeaLevel: true, seafloorMaximumZoom: 10.5 })).toThrow(/seafloorMaximumZoom must be a zoom level/)
+    expect(() => new RasterDemSource({ url, flattenBelowSeaLevel: true, seafloorMaximumZoom: 10 })).not.toThrow()
     const plugins = new RasterDemSource({ url, flattenBelowSeaLevel: true }).createPlugins()
     expect(plugins.map(plugin => (plugin as { name: string }).name)).toEqual(['RASTER_DEM_TERRAIN_PLUGIN', 'TERRAIN_WATER_MASK_PLUGIN'])
   })
@@ -361,6 +386,44 @@ describe('RasterDemTerrainPlugin', () => {
     const tileset = (await plugin.loadRootTileset()) as { root: { children: PluginTile[] } }
     expect(tileset.root.children[0]!.content!.uri).toBe('https://example.com/dem/0/0/0.webp')
     expect(onTileJson).toHaveBeenCalledWith(expect.objectContaining({ attribution: '© DEM', levels: 13 }))
+  })
+
+  it("fills deeper tiles' sea from the seafloor zoom's raster, kept or fetched once", async () => {
+    // Bytes starting with 1 hold a seafloor 30 m down; others the sea filled with sea level.
+    const decodeImage: DemImageDecoder = async bytes => terrariumDecoder(new Uint8Array(bytes)[0] === 1 ? -30 : 0)(bytes)
+    const requested: string[] = []
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      requested.push(String(input))
+      return new Response(new Uint8Array([1, 0, 0, 0]))
+    })
+    try {
+      const plugin = new RasterDemTerrainPlugin({ url: 'https://example.com/dem/{z}/{x}/{y}.png', maximumZoom: 3, factors: demUnpackFactors({ encoding: 'terrarium' }), createWorker: null, decodeImage, floorHeightMeters: 0, seafloorMaximumZoom: 1 })
+      plugin.init(fakeTiles() as never)
+      const tileset = (await plugin.loadRootTileset()) as { root: { children: PluginTile[] } }
+      const parseWith = async (tile: PluginTile, first: number) => {
+        ;(tile as unknown as { engineData: object }).engineData = { boundingVolume: { setRegionData: vi.fn() } }
+        const mesh = (await plugin.parseToMesh(new Uint8Array([first, 0, 0, 0]).buffer, tile, 'png', tile.content!.uri, new AbortController().signal)) as unknown as { geometry: { getAttribute(name: string): { array: Float32Array } } }
+        return Math.min(...mesh.geometry.getAttribute('terrainElevation').array)
+      }
+      const level0 = tileset.root.children[0]!
+      // At or above the seafloor's zoom, a tile keeps its own heights.
+      expect(await parseWith(level0, 0)).toBeCloseTo(0, 3)
+      const level1 = level0.children[0]!
+      expect(await parseWith(level1, 1)).toBeCloseTo(-30, 3)
+      // Below it, the kept raster fills the sea: no request.
+      const level2 = level1.children[0]!
+      expect(await parseWith(level2, 0)).toBeCloseTo(-30, 3)
+      expect(requested).toEqual([])
+      // Under a zoom 1 tile whose raster is no longer kept, it is fetched once for all its descendants.
+      const other = level0.children[3]!
+      await parseWith(other, 0)
+      ;(plugin as unknown as { seafloorRasters: Map<string, unknown> }).seafloorRasters.clear()
+      expect(await parseWith(other.children[0]!, 0)).toBeCloseTo(-30, 3)
+      expect(await parseWith(other.children[1]!, 0)).toBeCloseTo(-30, 3)
+      expect(requested).toEqual([other.content!.uri])
+    } finally {
+      fetchMock.mockRestore()
+    }
   })
 
   it('names the source when a tile cannot be decoded', async () => {
