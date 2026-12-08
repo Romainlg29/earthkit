@@ -15,11 +15,11 @@ const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 
 /**
  * Walking on the terrain, as in a first-person game: `W` `A` `S` `D` walk and strafe (`Shift` runs), the mouse looks
  * (a drag, or every move with `pointerLock`), and the eyes stay `eyeHeightMeters` above the ground under them. From
- * high up, the camera comes down to the ground over about a second.
+ * high up, the camera comes down to the ground in about a third of a second (`heightFollowPerSecond`).
  *
  * ```ts
  * const controls = new EarthViewControls(earth, { globe: new FirstPersonController(earth) })
- * controls.keyboard.enabled = false // the arrows would fly the camera instead
+ * controls.keyboard.enabled = false // its arrows would turn the view against the walk
  * ```
  */
 export class FirstPersonController extends LookController {

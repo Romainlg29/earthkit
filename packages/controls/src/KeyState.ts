@@ -6,6 +6,8 @@
 export class KeyState {
   /** Called on the first key down of a press, the moment input begins. */
   onKeyDown: ((code: string) => void) | null = null
+  /** Keys whose default the browser skips while held on the element (`Space` would scroll the page). */
+  readonly preventDefaultKeys = new Set<string>()
   protected readonly held = new Set<string>()
   protected element: HTMLElement | null = null
 
@@ -50,8 +52,13 @@ export class KeyState {
   }
 
   protected readonly handleKeyDown = (event: KeyboardEvent): void => {
-    // Shortcuts belong to the page and the browser.
-    if (event.ctrlKey || event.metaKey || event.altKey) return
+    if (isEditable(event.target)) return
+    // Shortcuts belong to the page and the browser. On macOS a key let go while Command is held fires no keyup.
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      if (event.metaKey) this.held.clear()
+      return
+    }
+    if (this.preventDefaultKeys.has(event.code)) event.preventDefault()
     if (event.repeat || this.held.has(event.code)) return
     this.held.add(event.code)
     this.onKeyDown?.(event.code)
@@ -60,4 +67,10 @@ export class KeyState {
   protected readonly handleKeyUp = (event: KeyboardEvent): void => {
     this.held.delete(event.code)
   }
+}
+
+/** True for a text field or an editable element: typing there is not a move. */
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
 }

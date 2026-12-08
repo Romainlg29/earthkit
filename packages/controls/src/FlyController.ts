@@ -20,6 +20,7 @@ const here: Geodetic = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 
  *
  * ```ts
  * const controls = new EarthViewControls(earth, { globe: new FlyController(earth) })
+ * controls.keyboard.enabled = false // its arrows would stop the flight's momentum
  * ```
  */
 export class FlyController extends LookController {
@@ -38,10 +39,10 @@ export class FlyController extends LookController {
 
   constructor(earth: Earth) {
     super(earth)
+    this.keys.preventDefaultKeys.add('Space')
   }
 
   override stopMotion(): void {
-    super.stopMotion()
     this.velocity.set(0, 0, 0)
   }
 

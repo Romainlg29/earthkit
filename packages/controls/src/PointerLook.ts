@@ -17,6 +17,22 @@ export class PointerLook {
   protected lastY = 0
   protected element: HTMLElement | null = null
   protected savedTouchAction = ''
+  protected enabledValue = true
+
+  /** False to ignore the pointer: a drag in progress ends, the travel is dropped and a lock is released. Default: true. */
+  get enabled(): boolean {
+    return this.enabledValue
+  }
+
+  set enabled(value: boolean) {
+    if (value === this.enabledValue) return
+    this.enabledValue = value
+    if (value) return
+    this.pointerId = null
+    this.yawPixels = 0
+    this.pitchPixels = 0
+    if (this.element !== null && document.pointerLockElement === this.element) document.exitPointerLock()
+  }
 
   /** True while a drag looks, or the pointer is locked to the element. */
   get looking(): boolean {
@@ -59,10 +75,12 @@ export class PointerLook {
   }
 
   protected readonly handlePointerDown = (event: PointerEvent): void => {
-    if (!event.isPrimary || event.button !== 0 || this.element === null) return
+    if (!this.enabledValue || !event.isPrimary || event.button !== 0 || this.element === null) return
     if (this.pointerLock && event.pointerType === 'mouse') {
       if (document.pointerLockElement !== this.element) {
-        this.element.requestPointerLock?.()
+        // Refused right after Escape, for example: the next click asks again.
+        const request = this.element.requestPointerLock?.() as Promise<void> | undefined
+        request?.catch?.(() => {})
         this.onStart?.()
       }
       return
@@ -75,6 +93,7 @@ export class PointerLook {
   }
 
   protected readonly handlePointerMove = (event: PointerEvent): void => {
+    if (!this.enabledValue) return
     if (this.element !== null && document.pointerLockElement === this.element) {
       this.yawPixels += event.movementX
       this.pitchPixels += event.movementY

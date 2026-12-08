@@ -40,7 +40,7 @@ export abstract class LookController implements CameraController {
   /** Moves the camera for this frame from the keys held, in its local frame; `view` is where it looks. */
   protected abstract move(camera: Camera, deltaSeconds: number): void
 
-  /** True while it may move the camera (`EarthViewControls` sets it). Turned off, every key and look is let go. */
+  /** True while it may move the camera (`EarthViewControls` sets it). Turned off, every key and look is let go, and the pointer ignored. */
   get enabled(): boolean {
     return this.enabledValue
   }
@@ -48,9 +48,10 @@ export abstract class LookController implements CameraController {
   set enabled(value: boolean) {
     if (value === this.enabledValue) return
     this.enabledValue = value
+    this.look.enabled = value
     if (!value) {
       this.keys.release()
-      this.look.take(look)
+      this.stopMotion()
     }
   }
 
@@ -68,6 +69,7 @@ export abstract class LookController implements CameraController {
   }
 
   attach(domElement: HTMLElement): void {
+    if (this.element !== null) this.detach()
     this.element = domElement
     this.keys.attach(domElement)
     this.look.attach(domElement)
@@ -79,9 +81,8 @@ export abstract class LookController implements CameraController {
     this.element = null
   }
 
-  stopMotion(): void {
-    this.keys.release()
-  }
+  /** Drops momentum (a subclass's velocity); the keys held stay held. `EarthViewControls` calls it when other input begins. */
+  stopMotion(): void {}
 
   update(deltaSeconds = 1 / 60): void {
     const camera = this.camera

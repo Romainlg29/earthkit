@@ -107,7 +107,7 @@ export function createWalker(earth: Earth) {
 }
 ```
 
-From high up, the camera comes down to the ground over about a second (`heightFollowPerSecond`); it never goes below
+From high up, the camera comes down to the ground in about a third of a second (`heightFollowPerSecond`, 10 per second); it never goes below
 the eyes' height. Where no terrain tile is loaded under it, it keeps its height.
 
 ### Follow a moving object
@@ -184,8 +184,9 @@ surface of your own, extend `PointerCameraController` from `@earthkit/globe` ins
 
 ## Common Mistakes
 
-- Leaving the default keyboard on with `FlyController` or `FirstPersonController`: the arrows start camera animations
-  that fight the controller. Pass `keyboard={false}` (or `controls.keyboard.enabled = false`).
+- Leaving the default keyboard on with these controllers: its arrows start camera animations of their own, which
+  `OrbitTargetController` undoes each frame and which stop `FlyController`'s momentum. Pass `keyboard={false}` (or
+  `controls.keyboard.enabled = false`).
 - Expecting keys before the map has focus: the controllers listen on the map's element. Click it, or focus it.
 - Passing a new controller to a mounted `<EarthControls>`: it reads `globe` once. Change `key` to swap.
 - Disposing the controller yourself while `EarthControls` (or `EarthViewControls`) holds it: they dispose it.
