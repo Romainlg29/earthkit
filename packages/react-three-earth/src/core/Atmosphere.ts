@@ -78,7 +78,8 @@ export interface AtmosphereOptions {
    * textures load, then faded into the real sky (`STAND_IN_SKY_FADE_MILLISECONDS`), with the terrain's lighting. Single
    * scattering only: a little darker than the real sky, and much darker at twilight. Turned off, the scene shows unhazed
    * over the canvas's clear colour until the textures are ready. It adds a branch to the aerial perspective's shader and
-   * the lit materials', so it is read once, at construction. Default: true.
+   * the lit materials', so it is read once, at construction; once the textures are ready that branch is skipped, at the
+   * cost of a slightly larger shader. Default: true.
    */
   standInSky?: boolean
 }
@@ -333,7 +334,7 @@ export class Atmosphere {
   /**
    * Starts generating the lookup textures on this renderer (or loading them from `cache`), spending about
    * `context.textures.budgetMillisecondsPerFrame` of GPU time per frame (see `ready` and
-   * `generationTimeMilliseconds`). Until they are ready the scene renders with neutral sunlight and no sky.
+   * `generationTimeMilliseconds`). Until they are ready the stand-in sky shows (`standInSky`), or, without it, neutral sunlight and no sky.
    * Nothing else on the renderer changes, so the returned undo function has nothing to restore; the
    * textures are kept until `dispose`, since generating them again would cost the same.
    */

@@ -60,8 +60,8 @@ atmospheric scattering (2017). It provides three things:
 
 Lookup textures are generated on the GPU at startup, within a GPU-time budget per frame
 (`generationBudgetMillisecondsPerFrame`, default 4 ms), and cached in IndexedDB so later page loads with
-the same parameters skip generation (`cache={false}` turns it off). Until they are ready, the scene renders
-with neutral sunlight and no sky. No network request is made.
+the same parameters skip generation (`cache={false}` turns it off). Until they are ready, the stand-in sky
+draws an approximate sky (`standInSky={false}`: neutral sunlight and no sky). No network request is made.
 
 ## Core Patterns
 
@@ -324,7 +324,10 @@ export const atmosphere = new Atmosphere({ standInSky: false })
 In React, `<Atmosphere standInSky={false} />`. Read once, at construction (it adds a branch to the sky's and the lit materials'
 shaders). It is a little darker than the real sky by day and much darker at twilight, since it leaves out the light
 scattered more than once; the ground where tiles have not loaded shows in a flat grey-brown. `Atmosphere.update` returns
-true while it fades, so a host with its own frame loop renders until it ends (`Earth` does this itself).
+true while it fades, so a host with its own frame loop renders until it ends (`Earth` does this itself). Its cost once
+the textures are ready is small: a slightly larger aerial-perspective shader (two more texture bindings, a branch skipped
+on one shared value) and one `mix` per fragment in the lit materials; turn it off when every visit loads precomputed
+textures from the cache within the first frames anyway and the compile time matters.
 
 ### Combine with your own post-processing
 
@@ -456,7 +459,7 @@ Haze bands on distant terrain seen from orbit, and a one-time warning. Create th
 
 ### MEDIUM: Screenshots taken before `ready`
 
-The first frames have no sky. On a CPU rasteriser (SwiftShader in automated browser tests) paced generation takes minutes, so
+The first frames show the approximate stand-in sky, not the real one. On a CPU rasteriser (SwiftShader in automated browser tests) paced generation takes minutes, so
 tests pass `generationBudgetMillisecondsPerFrame={Infinity}`; on a real GPU it is much shorter. Wait for `ready`.
 
 ### MEDIUM: Expecting haze on objects that write no depth
