@@ -13,7 +13,7 @@ function LoadingStatus() {
   return <span>{loaded ? 'Loaded' : 'Loading the view…'}</span>
 }
 
-/** Saves the sky's lookup textures as atmosphere.bin, to serve with the app as `precomputedTextures`. */
+/** Saves the sky's lookup textures as atmosphere.bin.gz, to serve with the app as `precomputedTextures`. */
 function ExportButton() {
   const atmosphere = useAtmosphere()
   const [busy, setBusy] = useState(false)
@@ -23,7 +23,7 @@ function ExportButton() {
     setError(null)
     try {
       const file = await atmosphere.exportTextures() // waits until the textures are ready
-      const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([file])), download: 'atmosphere.bin' })
+      const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([file])), download: 'atmosphere.bin.gz' })
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 1000) // some browsers read it after the click returns
     } catch (failure) {
@@ -36,7 +36,7 @@ function ExportButton() {
   return (
     <>
       <button type="button" onClick={() => void save()} disabled={busy}>
-        {busy ? 'Exporting…' : 'Export atmosphere.bin'}
+        {busy ? 'Exporting…' : 'Export atmosphere.bin.gz'}
       </button>
       {error === null ? null : <span>{error}</span>}
     </>
@@ -46,7 +46,7 @@ function ExportButton() {
 /**
  * The atmosphere's loading options. `standInSky` draws an approximate sky from the first frame while the lookup
  * textures generate, then fades into the real one. `cache={false}` here so that every visit shows it; leave the cache
- * on in an app. Add `precomputedTextures="/atmosphere.bin"` with the exported file to skip generation altogether.
+ * on in an app. Add `precomputedTextures="/atmosphere.bin.gz"` with the exported file to skip generation altogether.
  */
 export default function FastLoading() {
   return (
