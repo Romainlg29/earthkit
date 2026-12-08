@@ -1,7 +1,8 @@
 // Bakes atmosphere.bin.gz: the default parameters' lookup textures, generated in the playground and exported with
 // `atmosphere.exportTextures()` (which gzips them). Run it when `pnpm test` here says the file is stale (the precomputation
 // changed): start the playground (`pnpm dev` at the root), then `node packages/baked-atmosphere/scripts/bake.mjs`
-// (under `xvfb-run -a` without a display; `BROWSER_CHECKS_GPU=1` to generate on the machine's GPU).
+// (under `xvfb-run -a` without a display). Prefer `BROWSER_CHECKS_GPU=1` on a machine with a GPU: every visitor downloads
+// this file, and SwiftShader, the CPU rasteriser used otherwise, is only close to a GPU's results.
 import { writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
@@ -19,7 +20,8 @@ try {
   page.on('pageerror', error => console.error(String(error)))
   // The full demo map with the default parameters, generated in one go, never from the cache.
   await page.goto(`${BASE}/?fixtures&stats=0&nocache&atmosphereBudget=Infinity&webgpu`)
-  await page.waitForFunction(() => window.earth?.atmosphere != null, null, { timeout: 120_000 })
+  // exportTextures needs the atmosphere installed: wait for the textures themselves.
+  await page.waitForFunction(() => window.earth?.atmosphere?.generationTimeMilliseconds != null, null, { timeout: 300_000 })
   const base64 = await page.evaluate(async () => {
     const bytes = new Uint8Array(await window.earth.atmosphere.exportTextures())
     let text = ''

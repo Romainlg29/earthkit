@@ -24,7 +24,8 @@ import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 </Earth>
 ```
 
-- The URL is resolved by your bundler (`new URL(..., import.meta.url)`): webpack 5, Next.js and Vite in a build. Under
+- The URL is resolved by your bundler (`new URL(..., import.meta.url)`): webpack 5 (Next.js on webpack) and Vite in a
+  build; with another bundler (Turbopack), check that the built app fetches it, or copy the file. Under
   Vite's dev server, add the package to `optimizeDeps.exclude`, or import the file directly:
   `import url from '@earthkit/baked-atmosphere/atmosphere.bin.gz?url'`. You can also copy `atmosphere.bin.gz` to your
   public folder and pass its path.

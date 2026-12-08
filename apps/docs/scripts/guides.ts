@@ -53,6 +53,7 @@ const SECTIONS: Section[] = [
   { packageFolder: 'weather', section: 'weather', packageName: '@earthkit/weather', order: ['weather'] },
   { packageFolder: 'controls', section: 'controls', packageName: '@earthkit/controls', order: ['custom-camera-controller'] },
   { packageFolder: 'postprocessing', section: 'postprocessing', packageName: '@earthkit/postprocessing', order: ['add-screen-effects'] },
+  { packageFolder: 'baked-atmosphere', section: 'baked-atmosphere', packageName: '@earthkit/baked-atmosphere', order: ['use-baked-atmosphere'] },
 ]
 
 const root = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url))

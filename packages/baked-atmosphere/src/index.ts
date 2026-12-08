@@ -7,8 +7,8 @@
  * <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
  * ```
  *
- * The URL is resolved by the app's bundler (`new URL(..., import.meta.url)`: webpack 5, Next.js and Vite in a
- * build; under Vite's dev server, exclude this package from `optimizeDeps`). Or import the file itself
+ * The URL is resolved by the app's bundler (`new URL(..., import.meta.url)`: webpack 5, Next.js on webpack and
+ * Vite in a build; under Vite's dev server, exclude this package from `optimizeDeps`). Or import the file itself
  * (`@earthkit/baked-atmosphere/atmosphere.bin.gz?url` with Vite), or copy it to the app's public folder. Nothing is fetched
  * until `<Atmosphere>` needs the textures, and only when the IndexedDB cache does not hold them.
  *

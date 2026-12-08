@@ -14,13 +14,14 @@ const VIEW: Place = { name: 'Lake Geneva', view: { longitudeDegrees: 6.6, latitu
 interface AtmosphereStatus {
   generating: boolean
   milliseconds: number | null
-  source: 'generated' | 'the cache' | 'the baked file'
+  source: 'generated' | 'the cache' | 'the baked file' | 'the default baked file'
 }
 
-function readStatus(earth: EarthImpl | null): AtmosphereStatus | null {
+function readStatus(earth: EarthImpl | null, fromDefaultFile: boolean): AtmosphereStatus | null {
   const atmosphere = earth?.atmosphere
   if (atmosphere == null) return null
-  const source = atmosphere.loadedFromPrecomputed ? 'the baked file' : atmosphere.loadedFromCache ? 'the cache' : 'generated'
+  const file = fromDefaultFile ? 'the default baked file' : 'the baked file'
+  const source = atmosphere.loadedFromPrecomputed ? file : atmosphere.loadedFromCache ? 'the cache' : 'generated'
   return { generating: atmosphere.generating, milliseconds: atmosphere.generationTimeMilliseconds, source }
 }
 
@@ -63,13 +64,13 @@ export function LoadingExample() {
     // Keeps the same object while nothing changed, so the example renders only on a change.
     const poll = () =>
       setStatus(previous => {
-        const next = readStatus(earth)
+        const next = readStatus(earth, useDefaultBakedFile)
         const same = previous !== null && next !== null && previous.generating === next.generating && previous.milliseconds === next.milliseconds && previous.source === next.source
         return same ? previous : next
       })
     const timer = setInterval(poll, 250)
     return () => clearInterval(timer)
-  }, [earth])
+  }, [earth, useDefaultBakedFile])
 
   const exportTextures = async () => {
     if (earth?.atmosphere == null) return

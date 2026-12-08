@@ -1,0 +1,11 @@
+{
+  "title": "Baked atmosphere",
+  "description": "@earthkit/baked-atmosphere: the default sky's lookup textures, baked",
+  "icon": "Sun",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides"
+  ]
+}

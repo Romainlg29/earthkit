@@ -36,6 +36,8 @@ export const areaOf = id => id.split('/')[0]
  */
 const ENVIRONMENT = [
   [/^apps\/playground\/public\/georef\//, ['georef']],
+  // Fetched by the loading example, never run.
+  [/^packages\/baked-atmosphere\/atmosphere\.bin\.gz$/, ['examples']],
   [/^apps\/playground\/(fixtures|public)\//, null],
   [/^apps\/playground\/(index\.html|examples\.html|vite\.config\.ts|package\.json)$/, null],
   [/^packages\/[^/]+\/test\/helpers\//, null],

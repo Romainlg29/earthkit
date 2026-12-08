@@ -50,8 +50,9 @@ Vanilla: `new Atmosphere({ precomputedTextures: bakedAtmosphereTexturesUrl })`.
 
 ### Resolve the file with your bundler
 
-`bakedAtmosphereTexturesUrl` is `new URL('../atmosphere.bin.gz', import.meta.url)`. Webpack 5, Next.js and a Vite build
-copy the file and rewrite the URL. Vite's dev server pre-bundles dependencies and loses the file, so either exclude the
+`bakedAtmosphereTexturesUrl` is `new URL('../atmosphere.bin.gz', import.meta.url)`. Webpack 5 (Next.js on webpack) and a
+Vite build copy the file and rewrite the URL; with another bundler (Turbopack), check the built app fetches it, or copy
+the file. It is a `URL`: pass `bakedAtmosphereTexturesUrl.href` where a string is needed (a prop from a server component). Vite's dev server pre-bundles dependencies and loses the file, so either exclude the
 package there or import the file itself:
 
 ```ts no-check
@@ -72,8 +73,8 @@ path (`precomputedTextures="/atmosphere.bin.gz"`).
 - **Other parameters.** The file holds the default `AtmosphereParameters`. With `parameters={...}` (an aerosol type,
   a visibility, other sizes), it does not apply: the atmosphere warns and generates. Export your own file with
   `atmosphere.exportTextures()` instead (see the atmosphere-and-sun skill).
-- **Mismatched versions.** A newer `@earthkit/globe` whose precomputation changed refuses an older file, with a warning.
-  Upgrade both packages together.
+- **Mismatched versions.** A newer `@earthkit/globe` whose precomputation version changed refuses an older file, with a
+  warning. Upgrade both packages together.
 - **Expecting it on every visit.** The IndexedDB cache is read first: once the textures are cached, the file is not
   downloaded again.
 
