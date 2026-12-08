@@ -57,7 +57,6 @@ export const catalog: CatalogGroup[] = [
   {
     title: 'Plugins',
     entries: [
-      { title: 'Glowing roads, neon names', example: 'night' },
       { title: 'SDF shapes', search: '?sdf' },
       { title: 'Render passes', search: '?effects' },
       { title: 'Afterburner', search: '?test=afterburner' },

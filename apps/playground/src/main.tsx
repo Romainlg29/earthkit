@@ -21,7 +21,6 @@ import { GeocoderExample } from './examples/GeocoderExample'
 import { EmbeddedExample } from './examples/EmbeddedExample'
 import { HeatmapExample } from './examples/HeatmapExample'
 import { MeasureExample } from './examples/MeasureExample'
-import { NightCityExample } from './examples/NightCityExample'
 import { OverlayExample } from './examples/OverlayExample'
 import { PeaksExample } from './examples/PeaksExample'
 import { PerformanceExample } from './examples/PerformanceExample'
@@ -39,7 +38,7 @@ const test = params.get('test')
 
 const scenes = { precision: PrecisionTest, afterburner: AfterburnerDemo, atmosphere: AtmosphereTest, water: WaterTest, interaction: InteractionTest }
 // `?example=<name>`: the gallery's focused examples (src/examples/), on live data or `?fixtures`.
-const examples = { earth: EarthExample, camera: CameraExample, city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, night: NightCityExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, controllers: ControllersExample, sea: SeaExample, boats: BoatsExample, clouds: CloudsExample, scatter: ScatterExample, weather: WeatherExample, performance: PerformanceExample, loading: LoadingExample }
+const examples = { earth: EarthExample, camera: CameraExample, city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, controllers: ControllersExample, sea: SeaExample, boats: BoatsExample, clouds: CloudsExample, scatter: ScatterExample, weather: WeatherExample, performance: PerformanceExample, loading: LoadingExample }
 type ExampleName = keyof typeof examples
 const isExample = (name: string | null): name is ExampleName => name !== null && name !== 'embedded' && Object.hasOwn(examples, name)
 /** The gallery example an address opens: `?example=<name>`, or the first one for the bare address. */
