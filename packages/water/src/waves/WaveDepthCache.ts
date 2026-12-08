@@ -1,4 +1,4 @@
-import { terrainElevationMeters, terrainWaterLevelMeters, terrainWaterMask, type Terrain } from '@earthkit/globe'
+import { compileInBackground, enableBackgroundCompilation, onBackgroundCompilationSettled, terrainElevationMeters, terrainWaterLevelMeters, terrainWaterMask, type Terrain } from '@earthkit/globe'
 import { Color, FloatType, HalfFloatType, LinearFilter, Matrix4, OrthographicCamera, RenderTarget, RepeatWrapping, RGBAFormat, Vector2, type Object3D } from 'three'
 import { abs, clamp, float, Fn, fract, If, instancedArray, instanceIndex, int, ivec2, max, min, select, smoothstep, storageTexture, texture, uint, uniform, vec2, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, NoBlending, StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
@@ -132,6 +132,9 @@ export class WaveDepthCache {
   /** Every kernel above, compiled in the background before the first draw of the cache. */
   protected readonly allKernels: readonly ComputeNode[]
   protected readonly compilation: ComputeCompilation
+  /** The draw materials whose pipelines are ready (`compileInBackground`): a draw with another is skipped. */
+  protected readonly compiledMaterials = new Set<MeshBasicNodeMaterial>()
+  protected readonly stopListening: () => void
   /** The strip being copied: its size in texels and the wrapping textures' texel of its south-west corner. */
   protected readonly stripWidth = uniform(1, 'int')
   protected readonly stripHeight = uniform(1, 'int')
@@ -198,6 +201,23 @@ export class WaveDepthCache {
     })
     this.allKernels = [...this.kernels, this.copyTiles, this.copySeafloor]
     this.compilation = new ComputeCompilation(surface.compilationHooks)
+    // The tiles' draws into the cache compile in the background too, until their first draw (later shaders compile at
+    // once, as before): skipped meanwhile, the cache stays invalid and is drawn whole once the pipeline is ready.
+    for (const material of [this.material, this.bathymetryMaterial]) {
+      compileInBackground(material, {
+        onlyBeforeFirstDraw: true,
+        onReady: () => {
+          this.compiledMaterials.add(material)
+          this.laidHalfSizeMeters = -1
+          surface.compilationHooks.onReady?.()
+        },
+      })
+    }
+    // A tile whose own shader (another geometry, another material's position) still compiled in the background was
+    // skipped in a draw after the first: drawn whole again as compiles settle, while the earth loads.
+    this.stopListening = onBackgroundCompilationSettled(() => {
+      if (this.compiledMaterials.size > 0) this.laidHalfSizeMeters = -1
+    })
   }
 
   /**
@@ -496,6 +516,12 @@ export class WaveDepthCache {
       }
     }
     this.target.viewport.set(0, 0, texels, texels)
+    // A draw skipped while its material compiles drew nothing: invalid until it is ready, which draws the whole square.
+    if (!this.materialReady(renderer, this.material) || (bathymetryDrawn && !this.materialReady(renderer, this.bathymetryMaterial))) {
+      this.valid.value = 0
+      this.bathymetryValid.value = 0
+      return
+    }
     if (drawn) {
       void renderer.compute(this.kernels)
       this.versionValue++
@@ -633,15 +659,22 @@ export class WaveDepthCache {
     return this.kernels
   }
 
+  /** Whether a draw with `material` draws: its pipeline compiled, or the renderer compiles none in the background. */
+  protected materialReady(renderer: WebGPURenderer, material: MeshBasicNodeMaterial): boolean {
+    return this.compiledMaterials.has(material) || !enableBackgroundCompilation(renderer)
+  }
+
   /**
    * True once its kernels compiled, starting them in the background on the first call (`update` does too): the mesh waits
    * for it, so it never shows without its shores.
    */
   compiled(renderer: WebGPURenderer): boolean {
-    return this.compilation.ready(renderer, this.allKernels)
+    // Not the bathymetry's draws: its tiles may never load, and the cache stands in without them.
+    return this.compilation.ready(renderer, this.allKernels) && this.materialReady(renderer, this.material)
   }
 
   dispose(): void {
+    this.stopListening()
     this.compilation.afterCompile(() => this.disposeResources())
   }
 
