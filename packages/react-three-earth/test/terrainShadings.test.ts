@@ -8,6 +8,7 @@ import { QuantizedMeshSource } from '../src/core/sources.js'
 import { Terrain } from '../src/core/Terrain.js'
 import { PLUGIN_API_VERSION } from '../src/plugins/plugin.js'
 import { TerrainShadingRegistry, type TerrainShadingDefinition, type TerrainShadingInputs } from '../src/plugins/terrainShadings.js'
+import { isMatte } from '../src/atmosphere/AtmosphereLight.js'
 import { TileMaterialReplacementPlugin } from '../src/tiles/TileMaterialReplacementPlugin.js'
 import {
   attachTerrainShadings,
@@ -262,6 +263,14 @@ describe('terrain material slots', () => {
 })
 
 describe('Terrain with shadings', () => {
+  function lateMeshMaterial(replacement: TileMaterialReplacementPlugin): unknown {
+    const mesh = new Mesh(new BufferGeometry(), new MeshStandardMaterial())
+    const scene = new Group()
+    scene.add(mesh)
+    replacement.processTileModel(scene, {} as never)
+    return mesh.material
+  }
+
   it('applies the shadings to new tile materials and to loaded ones when the earth registry changes', () => {
     const earth = new Earth()
     const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://example.com/terrain' })] })
@@ -275,12 +284,16 @@ describe('Terrain with shadings', () => {
     replacement.processTileModel(scene, {} as never)
     vi.spyOn(terrain.tiles, 'forEachLoadedModel').mockImplementation(callback => callback(scene, {} as never))
     const material = mesh.material as unknown as MeshStandardNodeMaterial
-    expect(material.roughnessNode).toBeNull()
+    // The default factory's roughness: one constant node for every tile, so tiles share their shader build.
+    const matte = material.roughnessNode
+    expect(isMatte(material)).toBe(true)
 
     const remove = earth.terrainShadings.register({ name: 'wet', shade: ({ roughness }) => ({ roughness: mix(roughness, float(0.2), 0.5) as unknown as Node<'float'> }) })
-    expect(material.roughnessNode).not.toBeNull()
+    expect(material.roughnessNode).not.toBe(matte)
+    expect(isMatte(material)).toBe(false)
     remove()
-    expect(material.roughnessNode).toBeNull()
+    expect(material.roughnessNode).toBe(matte)
+    expect((lateMeshMaterial(replacement) as MeshStandardNodeMaterial).roughnessNode).toBe(matte)
 
     // A tile its plugins were still processing when the shadings changed catches up when it loads.
     const late = new Group()
@@ -295,6 +308,6 @@ describe('Terrain with shadings', () => {
     // A terrain taken off the earth stops following its registry.
     earth.setTerrain(null)
     earth.terrainShadings.register(glossy)
-    expect(material.roughnessNode).toBeNull()
+    expect(material.roughnessNode).toBe(matte)
   })
 })

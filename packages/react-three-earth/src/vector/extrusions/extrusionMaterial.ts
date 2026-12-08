@@ -77,6 +77,8 @@ export function createExtrusionMaterials(clipPlane: { readonly value: Vector3 } 
   const create = (transparent: boolean) => {
     const material = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0, transparent })
     material.name = transparent ? 'ExtrusionTranslucent' : 'ExtrusionOpaque'
+    // A constant: the atmosphere's light leaves the sky's mirror reflection out of the shader (`isMatte`).
+    material.roughnessNode = float(1)
     material.positionNode = extrusionPosition
     material.normalNode = extrusionNormal
     material.colorNode = colorLinear

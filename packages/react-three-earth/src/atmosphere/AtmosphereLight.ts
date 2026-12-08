@@ -68,8 +68,11 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
     lighting.irradiance.addAssign(ambient.mul(this.colorNode))
     // Only the physically based model reads the reflected light (Lambert and Phong would leave roughness unset, at 0
     // in WGSL, and pay for a lookup they never use).
+    // A material whose roughness is a constant above the reflection's range (the default terrain and buildings) gets the
+    // even sky without the mirror branch: compiled, that branch costs the sky layers' (clouds') whole lookup in the shader.
     if (lighting.lightingModel instanceof PhysicalLightingModel) {
-      lighting.radiance.addAssign(this.skyReflection(positionKilometers, offsetWorld, ambient).mul(this.colorNode))
+      const reflected = isMatte(builder.material) ? ambient.div(Math.PI) : this.skyReflection(positionKilometers, offsetWorld, ambient)
+      lighting.radiance.addAssign(reflected.mul(this.colorNode))
     }
 
     // One direct light carries both: from the sun's direction while it outshines the Moon here, from the Moon's at night
@@ -86,9 +89,20 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
 
 /**
  * Below this roughness a surface reflects the sky along its mirror direction, fading to the even sky above. The
- * lookup costs two 3D texture samples per pixel, so matte ground (the default terrain, roughness 1) skips it.
+ * lookup costs two 3D texture samples per pixel, so matte ground (the default terrain, roughness 1) skips it, and a
+ * constant roughness above it (`isMatte`) leaves it out of the shader.
  */
 export const SKY_REFLECTION_MAXIMUM_ROUGHNESS = 0.6
+
+/**
+ * Whether a material's roughness is a constant node (`roughnessNode = float(1)`) at or above
+ * `SKY_REFLECTION_MAXIMUM_ROUGHNESS`, so its shader can leave the mirror reflection out. A `roughness` property or a
+ * computed node may change without a rebuild, so it keeps the branch.
+ */
+export function isMatte(material: unknown): boolean {
+  const node = (material as { roughnessNode?: { isConstNode?: boolean; value?: unknown } | null } | null)?.roughnessNode
+  return node?.isConstNode === true && typeof node.value === 'number' && node.value >= SKY_REFLECTION_MAXIMUM_ROUGHNESS
+}
 
 /**
  * The sky light the surface reflects, for the lighting model's indirect specular term (which applies the Fresnel and
