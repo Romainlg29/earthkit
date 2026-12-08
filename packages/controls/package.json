@@ -1,0 +1,76 @@
+{
+  "name": "@earthkit/controls",
+  "version": "0.0.0",
+  "description": "Camera controllers for @earthkit/globe: first-person, drone flight and orbiting a target, on the public CameraController interface, with the helpers to write more",
+  "keywords": [
+    "earthkit",
+    "three",
+    "react-three-fiber",
+    "webgpu",
+    "map",
+    "camera",
+    "controls",
+    "first-person",
+    "drone",
+    "tanstack-intent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Romainlg29/earthkit.git",
+    "directory": "packages/controls"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:changed": "vitest run --changed origin/master --passWithNoTests",
+    "validate:skills": "intent validate skills"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "happy-dom": "^20.0.0",
+    "react": "~19.3.1",
+    "@earthkit/globe": "workspace:*",
+    "three": "0.187.0",
+    "tsdown": "^0.23.7",
+    "typescript": "~6.0.2",
+    "vitest": "^5.1.1",
+    "@tanstack/intent": "0.5.6",
+    "@react-three/fiber": "10.0.0-alpha.6",
+    "@types/react-dom": "^19.3.0"
+  },
+  "peerDependencies": {
+    "react": ">=19.0 <19.4",
+    "@earthkit/globe": ">=0.1.0-alpha.0 <1.0.0",
+    "three": ">=0.187.0 <0.188.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}

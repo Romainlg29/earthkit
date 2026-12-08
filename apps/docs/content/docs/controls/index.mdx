@@ -1,0 +1,26 @@
+---
+title: Overview
+description: 'First-person, drone and orbit cameras.'
+---
+
+Camera controllers for the globe, built only on the public `CameraController` interface: walk the terrain in first person, fly like a drone, or orbit a place or a moving object. The touch gestures, box zoom and the map's accessibility keep working around them, and the helpers they are made of (held keys, pointer look, the terrain's height without a raycast) are there to write your own.
+
+## Installation
+
+```sh
+pnpm add @earthkit/controls
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx).
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/controls` | The controllers and the helpers, for vanilla three.js and React alike. |
+| `@earthkit/controls/react` | `useCameraController`, to make one per `<Earth>` and pass it to `<EarthControls globe>`. |
+
+## Next
+
+- [Custom camera controllers](./guides/custom-camera-controller.md): the setup and the patterns, from the skill an agent reads.
+- [Reference](./reference/core.md): every export.

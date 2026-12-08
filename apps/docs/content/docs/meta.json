@@ -11,6 +11,7 @@
     "clouds",
     "scatter",
     "weather",
-    "postprocessing"
+    "postprocessing",
+    "controls"
   ]
 }

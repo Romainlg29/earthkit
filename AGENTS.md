@@ -42,6 +42,9 @@ instead.
   height fog; installs nothing. Its rain and snow, lightning and lens droplets are `ScreenEffect`s in `src/effects` (`@earthkit/weather/effects`,
   `@earthkit/postprocessing` an optional peer).
   Ships its skill in `packages/weather/skills/`.
+- `packages/controls`: `@earthkit/controls`, camera controllers on the public `CameraController` interface:
+  `FirstPersonController`, `FlyController`, `OrbitTargetController`, the `LookController` base (pointer look, held keys)
+  and helpers (`KeyState`, `PointerLook`, terrain height without a raycast). Ships its skill in `packages/controls/skills/`.
 - `packages/postprocessing`: `@earthkit/postprocessing`, screen effects as plugins on the public API: `ScreenEffect` (one
   effect, one render pass, off at no cost) and `Bloom`, `ColorGrading`, `Vignette` built on it. Other packages write their own
   effects on `ScreenEffect`. Ships its skill in `packages/postprocessing/skills/`.

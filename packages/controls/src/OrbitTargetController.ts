@@ -1,0 +1,142 @@
+import { placeCameraAround, toCartesian, type CameraController, type Earth, type GeographicPosition } from '@earthkit/globe'
+import { MathUtils, Vector3, type Camera } from 'three'
+
+import { clampAboveTerrain } from './geodesy.js'
+import { localFrameAt } from './orientation.js'
+import { PointerLook } from './PointerLook.js'
+
+const east = new Vector3()
+const north = new Vector3()
+const up = new Vector3()
+const center = new Vector3()
+const look = { xPixels: 0, yPixels: 0 }
+
+/** What `OrbitTargetController` orbits: a place, or a function read every frame (a moving object), null to hold. */
+export type OrbitTarget = GeographicPosition | (() => GeographicPosition | null)
+
+/**
+ * Orbits a place or a moving object, for showcases and games: the camera stays `distanceMeters` from the target, at
+ * `headingRadians` and `pitchRadians`, and follows it as it moves. A drag turns around it, the wheel moves closer or
+ * farther, and `autoRotateRadiansPerSecond` turns on its own. The camera stays above the terrain.
+ *
+ * ```ts
+ * const orbit = new OrbitTargetController(earth, { target: () => boat.position })
+ * const controls = new EarthViewControls(earth, { globe: orbit })
+ * ```
+ */
+export class OrbitTargetController implements CameraController {
+  onStart: (() => void) | null = null
+  /** What the camera orbits; null holds the camera where it is. */
+  target: OrbitTarget | null
+  /** Distance from the target, in metres. Default: 500. */
+  distanceMeters: number
+  /** Closest and farthest the wheel goes, in metres. Defaults: 20 and 20 000 000. */
+  minimumDistanceMeters = 20
+  maximumDistanceMeters = 20_000_000
+  /** Compass direction the camera faces, clockwise from north, in radians. Default: 0. */
+  headingRadians: number
+  /** Angle below the horizon, negative looks down, in radians, held between -89° and -1°. Default: -30°. */
+  pitchRadians: number
+  /** Turns around the target on its own, in radians per second (positive clockwise from above). Default: 0. */
+  autoRotateRadiansPerSecond = 0
+  /** How far a pixel of drag turns, in radians. Default: 0.005. */
+  lookRadiansPerPixel = 0.005
+  /** How fast the camera catches up with a moving target and a wheel step, per second; Infinity for at once. Default: 8. */
+  followPerSecond = 8
+  /** Lowest the camera goes above the ground, in metres. Default: 2. */
+  minimumHeightMeters = 2
+  /** The pointer's drag. */
+  readonly look = new PointerLook()
+  protected enabledValue = true
+  protected camera: Camera | null = null
+  protected element: HTMLElement | null = null
+  /** The distance the wheel asked for, which `distanceMeters` eases to. */
+  protected targetDistanceMeters: number
+  /** The point orbited as the camera sees it, easing to the target. */
+  protected readonly followed = new Vector3()
+  protected hasFollowed = false
+
+  constructor(
+    protected readonly earth: Earth,
+    { target = null, distanceMeters = 500, headingDegrees = 0, pitchDegrees = -30 }: { target?: OrbitTarget | null; distanceMeters?: number; headingDegrees?: number; pitchDegrees?: number } = {},
+  ) {
+    this.target = target
+    this.distanceMeters = distanceMeters
+    this.targetDistanceMeters = distanceMeters
+    this.headingRadians = MathUtils.degToRad(headingDegrees)
+    this.pitchRadians = MathUtils.degToRad(pitchDegrees)
+    this.look.onStart = () => {
+      if (this.enabledValue) this.onStart?.()
+    }
+  }
+
+  get enabled(): boolean {
+    return this.enabledValue
+  }
+
+  set enabled(value: boolean) {
+    if (value === this.enabledValue) return
+    this.enabledValue = value
+    this.look.enabled = value
+  }
+
+  setCamera(camera: Camera): void {
+    this.camera = camera
+  }
+
+  attach(domElement: HTMLElement): void {
+    if (this.element !== null) this.detach()
+    this.element = domElement
+    this.look.attach(domElement)
+    domElement.addEventListener('wheel', this.handleWheel, { passive: false })
+  }
+
+  detach(): void {
+    this.look.detach()
+    this.element?.removeEventListener('wheel', this.handleWheel)
+    this.element = null
+  }
+
+  /** Moves to the target at once, without easing (after setting a new `target` far away, for example). */
+  jumpToTarget(): void {
+    this.hasFollowed = false
+    this.distanceMeters = this.targetDistanceMeters
+  }
+
+  update(deltaSeconds = 1 / 60): void {
+    const camera = this.camera
+    if (!this.enabledValue || camera === null || this.target === null) return
+    const position = typeof this.target === 'function' ? this.target() : this.target
+    if (position === null) {
+      this.look.take(look)
+      return
+    }
+    const seconds = Math.min(deltaSeconds, 0.1)
+    this.look.take(look)
+    this.headingRadians += look.xPixels * this.lookRadiansPerPixel + this.autoRotateRadiansPerSecond * seconds
+    this.pitchRadians = MathUtils.clamp(this.pitchRadians + look.yPixels * this.lookRadiansPerPixel, MathUtils.degToRad(-89), MathUtils.degToRad(-1))
+    const ease = this.followPerSecond === Infinity ? 1 : 1 - Math.exp(-this.followPerSecond * seconds)
+    toCartesian(position, center)
+    // A target far away is jumped to: easing there would pass through the Earth.
+    if (this.hasFollowed && this.followed.distanceToSquared(center) < (20 * this.distanceMeters) ** 2) this.followed.lerp(center, ease)
+    else this.followed.copy(center)
+    this.hasFollowed = true
+    this.distanceMeters += (this.targetDistanceMeters - this.distanceMeters) * ease
+    localFrameAt(this.followed, east, north, up)
+    placeCameraAround(camera, this.followed, east, north, up, this.headingRadians, this.pitchRadians, this.distanceMeters)
+    clampAboveTerrain(this.earth, camera, this.minimumHeightMeters)
+  }
+
+  dispose(): void {
+    this.detach()
+  }
+
+  protected readonly handleWheel = (event: WheelEvent): void => {
+    if (!this.enabledValue) return
+    event.preventDefault()
+    const pixels = event.deltaMode === 2 ? event.deltaY * 800 : event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY
+    // A notch (100 pixels) is 12 % closer or farther.
+    this.targetDistanceMeters = MathUtils.clamp(this.targetDistanceMeters * Math.exp(pixels * 0.0012), this.minimumDistanceMeters, this.maximumDistanceMeters)
+    this.onStart?.()
+  }
+}

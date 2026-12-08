@@ -14,7 +14,8 @@
     "@earthkit/water": "0.0.0",
     "@earthkit/weather": "0.0.0",
     "@earthkit/postprocessing": "0.1.0-alpha.2",
-    "@earthkit/boats": "0.0.0"
+    "@earthkit/boats": "0.0.0",
+    "@earthkit/controls": "0.0.0"
   },
   "changesets": [
     "atmosphere-aerial-perspective-volume",

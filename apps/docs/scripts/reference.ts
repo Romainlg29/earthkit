@@ -65,6 +65,7 @@ const SECTIONS: Section[] = [
         { importPath: '@earthkit/weather/effects/react', file: 'packages/weather/src/effects/react.tsx', slug: 'effects-react', title: 'Effects (React)', description: 'The weather effects\' components in @earthkit/weather/effects/react.' },
       ],
     },
+    { folder: 'controls', title: 'Controls' },
     { folder: 'postprocessing', title: 'Postprocessing', react: 'tsx' },
   ].map(({ folder, title, react = 'ts', extra = [] }: { folder: string; title: string; react?: string; extra?: Section['entryPoints'] }): Section => ({
     section: folder,
