@@ -31,12 +31,12 @@ JSON.
 - **Atmosphere**: our own TSL port of Bruneton's precomputed scattering. Sky, sunlight, aerial perspective
   and a solar ephemeris, with lookup textures generated on the device (2 to 3 s on a desktop GPU), or loaded from a
   baked file. No network requests of its own.
-- **Fast first load, opt-in**: the baked default sky from [`@earthkit/baked-atmosphere`](packages/baked-atmosphere), a
-  stand-in sky drawn from the first frame while the real one gets ready, and `useEarthLoaded()` /
+- **Fast first load**: a stand-in sky drawn from the first frame while the real one gets ready (on by default), the
+  baked default sky from [`@earthkit/baked-atmosphere`](packages/baked-atmosphere), and `useEarthLoaded()` /
   `earth.whenLoaded()` to know when the first view has loaded (or suspend with `useEarthLoaded({ suspend: true })`). See
   [Fast first load](#fast-first-load).
-- **No frozen frames**: the large shaders (terrain shadings, the sea, the clouds, the spray, the screen effects, the
-  frame's composite) compile in the background while the map keeps moving, and the clouds' noise is generated in a
+- **No frozen frames**: the large shaders (terrain shadings, the sea, the clouds, the spray, the
+  screen effects added later) compile in the background while the map keeps moving, and the clouds' noise is generated in a
   worker.
 - **Centimetre precision anywhere on Earth**: the scene is ECEF metres and model-view matrices are computed
   in 64-bit on the CPU.
@@ -180,7 +180,8 @@ renderer.setAnimationLoop(() => {
 ## Fast first load
 
 Out of the box, the atmosphere generates its lookup textures on the device the first time (then caches them in
-IndexedDB), and the sky appears once they are ready. Three opt-in pieces make the first visit look finished sooner:
+IndexedDB). Meanwhile a stand-in sky shows from the first frame, then fades into the real one. Two more pieces make
+the first visit look finished sooner:
 
 ```tsx
 import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
@@ -200,7 +201,7 @@ function HideSplashWhenLoaded() {
 export function FastFirstLoad() {
   return (
     <>
-      <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} standInSky />
+      <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
       <HideSplashWhenLoaded />
     </>
   )
@@ -210,8 +211,9 @@ export function FastFirstLoad() {
 - `precomputedTextures` loads the default sky's textures from a 3 MB file instead of generating them. The file in
   `@earthkit/baked-atmosphere` serves the default parameters only; for others, write your own with
   `atmosphere.exportTextures()`.
-- `standInSky` draws an approximate sky and haze from the first frame, computed on the CPU in a few milliseconds, then
-  fades into the real one.
+- The stand-in sky is an approximate sky and haze, computed on the CPU in a few milliseconds. It is on by default;
+  `standInSky={false}` (or `new Atmosphere({ standInSky: false })`) turns it off, and the sky then appears once its
+  textures are ready.
 - `useEarthLoaded()` turns true once the first view has loaded; `useEarthLoaded({ suspend: true })` suspends instead,
   for a `<Suspense>` placed inside `<Earth>`. In vanilla, `await earth.whenLoaded()`.
 
@@ -236,7 +238,7 @@ export function FastFirstLoad() {
 | `<RasterDemSource url encoding flattenBelowSeaLevel seafloorMaximumZoom attribution>` | `new RasterDemSource({ url, encoding, … })` | terrain from raster-dem tiles (Terrarium, Terrain-RGB) |
 | `<Imagery opacity>` | `new Imagery({ sources, opacity })` | a raster layer; layers stack |
 | `<RasterTileSource url levels tileDimensionPixels projection attribution>` | `new RasterTileSource({ … })` | XYZ raster tiles |
-| `<Atmosphere exposure parameters precomputedTextures standInSky>` | `new Atmosphere({ parameters, precomputedTextures, standInSky })`, `install`, `createAerialPerspective`, `exportTextures` | sky, sun, haze; baked textures and a stand-in sky |
+| `<Atmosphere exposure parameters precomputedTextures standInSky>` | `new Atmosphere({ parameters, precomputedTextures, standInSky })`, `install`, `createAerialPerspective`, `exportTextures` | sky, sun, haze; baked textures; a stand-in sky by default |
 | `<EarthControls enableDamping globe flatMap>` | `new EarthViewControls(earth, { globe, flatMap })`, `GlobeController`, `FlatMapController`, `PointerCameraController` | pan, zoom, turn; bring your own `CameraController` |
 | `<AttributionControl className compact customAttribution>`, `useAttributionControl()` | `new AttributionControl({ earth, container, compact })` (`getState`, `subscribe`), `appendAttribution`, `earth.getAttributions()` | credit line, unstyled, compact on small screens |
 | `<Marker longitudeDegrees latitudeDegrees draggable>`, `<Popup>` | `new Marker({ … })`, `new Popup({ … })`, `marker.addTo(earth, container)` | HTML pinned to a place; popups open on click |
