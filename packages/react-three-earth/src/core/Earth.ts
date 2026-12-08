@@ -10,7 +10,7 @@ import { EarthCamera, type MapView, type MapViewChange } from './EarthCamera.js'
 import { CameraMotionDetector, EarthEventTracker, type EarthEventMap, type EarthPointerEvent, type ViewSample } from './events.js'
 import type { Imagery } from './Imagery.js'
 import { screenClipKeeps } from './screenClip.js'
-import { enableBackgroundCompilation } from './backgroundCompilation.js'
+import { backgroundCompilationsPending, enableBackgroundCompilation, onBackgroundCompilationSettled } from './backgroundCompilation.js'
 import { screenToMercatorQuery, type RenderedFeature, type RenderedFeatureQueryOptions, type ScreenQueryGeometry } from './featureQuery.js'
 import { LayerEvents } from './LayerEvents.js'
 import { RasterDemSource, type MapStyleSource } from './sources.js'
@@ -207,6 +207,8 @@ export class Earth extends Group<EarthEventMap> {
   readonly interactions: PointerInteractions = new PointerInteractions(this.camera)
   /** The renderer that compiles `compileInBackground` materials asynchronously, once `update` has seen it initialised. */
   protected backgroundCompilationRenderer: WebGPURenderer | null = null
+  /** Removes the request for a frame when a background compile settles. */
+  protected removeCompilationListener: (() => void) | null = null
   /** Whether `sunShadows` changed since the renderer's shaders were last marked for a rebuild. */
   protected litShadersStale = false
   /** Whether `skyLayers` changed since the renderer's shaders were last marked for a rebuild. */
@@ -632,7 +634,11 @@ export class Earth extends Group<EarthEventMap> {
     this.lastUpdateTimestamp = now
     this.frameEllipsoidView = null
     renderer.getSize(this.viewportSize)
-    if (this.backgroundCompilationRenderer !== renderer && enableBackgroundCompilation(renderer)) this.backgroundCompilationRenderer = renderer
+    if (this.backgroundCompilationRenderer !== renderer && enableBackgroundCompilation(renderer)) {
+      this.backgroundCompilationRenderer = renderer
+      // A pipeline done compiling: draw it, and fire `load` or `idle` if it was all that was left.
+      this.removeCompilationListener ??= onBackgroundCompilationSettled(() => this.requestFrame())
+    }
     if (this.litShadersStale) {
       // Once per change of `sunShadows`: every shader of this renderer rebuilds (a register or removal, not per frame).
       this.litShadersStale = false
@@ -745,10 +751,12 @@ export class Earth extends Group<EarthEventMap> {
     return this.viewSample
   }
 
-  /** True while terrain tiles or imagery are loading or waiting to be composed, or the atmosphere is generating. */
+  /** True while terrain tiles or imagery are loading or waiting to be composed, shaders compile in the background, or the atmosphere is generating. */
   protected isLoading(): boolean {
     if (this.terrain?.loading === true) return true
     if (this.plugins.loading) return true
+    // Shaders compiling in the background: what they draw is not on screen yet.
+    if (this.backgroundCompilationRenderer !== null && backgroundCompilationsPending() > 0) return true
     // A failed generation leaves the atmosphere off for good: it must not hold `idle` back.
     return this.atmosphere !== null && this.atmosphere.generating && this.atmosphere.context.texturesReady.value !== 1
   }
@@ -900,6 +908,8 @@ export class Earth extends Group<EarthEventMap> {
   }
 
   override dispose(): void {
+    this.removeCompilationListener?.()
+    this.removeCompilationListener = null
     this.layerEvents.dispose()
     this.plugins.clear()
     for (const anchor of this.anchors) anchor.dispose()

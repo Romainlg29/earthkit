@@ -15,6 +15,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/TileMaterialReplacementPlugin.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/terrainMaterialSlots.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/backgroundCompilation.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/terrainShadings.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/terrainSurface.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/terrainWaterMask.ts'
@@ -284,8 +285,10 @@ classic materials ignore, so imagery disappears. Return a `NodeMaterial` from `t
 ### MEDIUM: New TSL nodes per call
 
 Building the node graph inside the factory makes every tile compile its own shader on first sight,
-which stutters while panning. Build nodes once, assign them per material. This holds for `colorNode` too:
-the imagery blend is cached per base node, so a new node per tile means a new shader per tile.
+so tiles appear late while panning. Build nodes once, assign them per material. This holds for `colorNode` too:
+the imagery blend is cached per base node, so a new node per tile means a new shader per tile. (A tile's first
+shader compiles in the background, `compileInBackground` with `onlyBeforeFirstDraw`: the tile shows once it is
+ready. A change of shader on tiles already drawn compiles at once and freezes the frame meanwhile.)
 
 ### MEDIUM: Moving vertices with `positionNode`
 

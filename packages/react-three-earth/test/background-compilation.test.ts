@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MeshBasicMaterial, type Material } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
-import { compileInBackground, compilesInBackground, enableBackgroundCompilation } from '../src/core/backgroundCompilation.js'
+import {
+  backgroundCompilationsPending,
+  compileInBackground,
+  compilesInBackground,
+  enableBackgroundCompilation,
+  onBackgroundCompilationSettled,
+} from '../src/core/backgroundCompilation.js'
 
 interface FakeRenderObject {
   material: Material | null
@@ -67,7 +73,7 @@ describe('background compilation', () => {
     enableBackgroundCompilation(renderer)
     const material = new MeshBasicMaterial()
     const onReady = vi.fn()
-    compileInBackground(material, onReady)
+    compileInBackground(material, { onReady })
     pipelines.getForRender({ material })
     pipelines.getForRender({ material })
     await Promise.resolve()
@@ -85,7 +91,7 @@ describe('background compilation', () => {
     const material = new MeshBasicMaterial()
     pipelines.getForRender({ material })
     const onReady = vi.fn()
-    compileInBackground(material, onReady)
+    compileInBackground(material, { onReady })
     pipelines.getForRender({ material })
     expect(onReady).toHaveBeenCalledTimes(1)
   })
@@ -104,5 +110,41 @@ describe('background compilation', () => {
     const other = {}
     backend.destroyPipeline(other)
     expect(destroyed).toEqual([pipeline, other])
+  })
+
+  it('counts the pending compiles and tells when each settles', async () => {
+    const { renderer, pipelines, pipelineOf } = fakeRenderer()
+    enableBackgroundCompilation(renderer)
+    const material = new MeshBasicMaterial()
+    compileInBackground(material)
+    const settled = vi.fn()
+    const remove = onBackgroundCompilationSettled(settled)
+    const before = backgroundCompilationsPending()
+    pipelines.getForRender({ material })
+    expect(backgroundCompilationsPending()).toBe(before + 1)
+    pipelineOf.get(material)!.finish()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(backgroundCompilationsPending()).toBe(before)
+    expect(settled).toHaveBeenCalledTimes(1)
+    remove()
+  })
+
+  it('compiles at once after the first draw with onlyBeforeFirstDraw', async () => {
+    const { renderer, pipelines, pipelineOf, calls } = fakeRenderer()
+    enableBackgroundCompilation(renderer)
+    const material = new MeshBasicMaterial()
+    compileInBackground(material, { onlyBeforeFirstDraw: true })
+    pipelines.getForRender({ material })
+    expect(calls.at(-1)).not.toBeNull()
+    pipelineOf.get(material)!.finish()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    // The first draw once ready.
+    pipelines.getForRender({ material })
+    expect(calls.at(-1)).not.toBeNull()
+    // A changed shader now compiles at once.
+    pipelineOf.delete(material)
+    pipelines.getForRender({ material })
+    expect(calls.at(-1)).toBeNull()
+    expect(pipelines.isReady({ material })).toBe(true)
   })
 })

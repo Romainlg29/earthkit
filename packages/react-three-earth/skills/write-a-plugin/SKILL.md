@@ -371,7 +371,7 @@ export function screenEffects(): EarthPlugin {
   as with `<Atmosphere renderPipeline={false}>`: attach an `EarthRenderPipeline` there (atmosphere-and-sun) or the passes do not run.
 - Cost: pure node passes are fused by three into the stage's fullscreen shader (`timing: 'fused'` in `earth.inspect().renderPasses`);
   passes that own targets report `'unavailable'`. Every pass costs fill rate on a phone; prefer one fused pass.
-- A shader that takes seconds to compile, drawn into a target of its own (a `QuadMesh`): `compileInBackground(material, onReady)`
+- A shader that takes seconds to compile, drawn into a target of its own (a `QuadMesh`): `compileInBackground(material, { onReady })`
   compiles it without freezing frames. Its target stays cleared until `onReady`: hide what it adds until then.
 
 ### Draped layers

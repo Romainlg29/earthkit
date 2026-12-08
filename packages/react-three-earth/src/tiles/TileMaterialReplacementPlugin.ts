@@ -3,6 +3,7 @@ import type { Tile, TilesRenderer } from '3d-tiles-renderer'
 import { Mesh, type Material, type Object3D } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
+import { compileInBackground } from '../core/backgroundCompilation.js'
 import { attachTerrainShadings, type TerrainShadingSet } from './terrainMaterialSlots.js'
 
 export type MaterialFactory = () => Material
@@ -37,6 +38,9 @@ export class TileMaterialReplacementPlugin {
       const next = this.createMaterial() as Material & { map?: unknown }
       if ('map' in previous && previous.map != null && 'map' in next) next.map = previous.map
       attachTerrainShadings(next, this.shadings)
+      // The terrain's shader is large (the atmosphere's light, the sun shadows): a tile waits for its first compile
+      // instead of freezing the frame, as it waits for its imagery. Once drawn, a change of shader compiles at once.
+      compileInBackground(next, { onlyBeforeFirstDraw: true })
       object.material = next
       previous.dispose()
     })
