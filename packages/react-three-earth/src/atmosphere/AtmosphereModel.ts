@@ -585,10 +585,18 @@ export class AtmosphereModel {
 
   /**
    * Radiance of the sky along a view ray to infinity, from `camera` (relative to the planet centre, in
-   * shader units), and the transmittance along it (zero for rays that hit the ground).
+   * shader units), and the transmittance along it (zero for rays that hit the ground, except as `viewCamera` says).
+   *
+   * @param viewCamera The rendered camera's own sky (the background). A camera under the model's ground (below the
+   *   ellipsoid: a basin under sea level) is clamped onto it, where every ray below the horizontal meets it, but the real
+   *   ground's horizon is lower, so the background pixels in between see sky: they read the sky at the horizontal, with
+   *   its transmittance, rather than the ground, which drew a black line along the horizon. Leave it false for a lookup
+   *   from a surface point (a mirror): one at sea level sits on the model's ground within float precision (half a metre
+   *   at 6378 km) and would flip between the two from fragment to fragment.
    */
-  getSkyRadiance(textures: AtmosphereTextureSet, cameraPosition: Vec3Node, viewDirection: Vec3Node, sunDirection: Vec3Node): RadianceAndTransmittance {
-    const camera = this.clampToGround(cameraPosition).toVar()
+  getSkyRadiance(textures: AtmosphereTextureSet, cameraPosition: Vec3Node, viewDirection: Vec3Node, sunDirection: Vec3Node, viewCamera = false): RadianceAndTransmittance {
+    const cameraRadius = cameraPosition.length().toConst()
+    const camera = cameraPosition.mul(max(cameraRadius, this.bottomRadiusKilometers + 1e-4).div(cameraRadius)).toVar()
     const radius = camera.length().toVar()
     const radiusTimesCosine = camera.dot(viewDirection).toVar()
     const discriminant = radiusTimesCosine.mul(radiusTimesCosine).sub(radius.mul(radius)).add(this.topRadiusKilometers ** 2).toConst()
@@ -602,7 +610,15 @@ export class AtmosphereModel {
     })
     const missesAtmosphere = radius.greaterThan(this.topRadiusKilometers + 1e-3)
 
-    const coordinates = this.viewCoordinates(camera, radius, radiusTimesCosine, viewDirection, sunDirection)
+    let coordinates = this.viewCoordinates(camera, radius, radiusTimesCosine, viewDirection, sunDirection)
+    if (viewCamera) {
+      const underGround = cameraRadius.lessThan(this.bottomRadiusKilometers + 1e-4)
+      coordinates = {
+        ...coordinates,
+        viewZenithCosine: select(underGround, max(coordinates.viewZenithCosine, 0), coordinates.viewZenithCosine),
+        rayIntersectsGround: coordinates.rayIntersectsGround.and(underGround.not()),
+      }
+    }
     const transmittance = select(
       coordinates.rayIntersectsGround,
       vec3(0),

@@ -396,9 +396,10 @@ export class AtmosphereContext {
    * @param position The point, in the model's frame (`toAtmosphereFrame`), in kilometres.
    * @param direction The view direction, in the model's frame.
    * @param directionRotation From `createCameraNodes`, to turn the Moon's direction into the model's frame.
+   * @param viewCamera The rendered camera's own sky (see `AtmosphereModel.getSkyRadiance`).
    */
-  getMoonlitSkyRadiance(position: Node<'vec3'>, direction: Node<'vec3'>, directionRotation: Node<'mat3'>): Node<'vec3'> {
-    return this.whenMoonlit(() => this.model.getSkyRadiance(this.textures, position, direction, directionRotation.mul(this.nightSky.moonDirection)).radiance)
+  getMoonlitSkyRadiance(position: Node<'vec3'>, direction: Node<'vec3'>, directionRotation: Node<'mat3'>, viewCamera = false): Node<'vec3'> {
+    return this.whenMoonlit(() => this.model.getSkyRadiance(this.textures, position, direction, directionRotation.mul(this.nightSky.moonDirection), viewCamera).radiance)
   }
 
   /**
