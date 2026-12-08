@@ -65,8 +65,7 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
       className={cn(
         'example-card absolute z-10 flex flex-col overflow-hidden rounded-xl border bg-[oklch(0.17_0_0)] text-[13px] leading-normal text-foreground shadow-2xl shadow-black/50 [contain:layout_paint]',
         'top-[max(12px,env(safe-area-inset-top))] bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] w-[min(340px,calc(100vw-84px))]',
-        // On a phone, the top part of the screen only, so the map stays in view below it
-        'max-[600px]:bottom-auto max-[600px]:max-h-[45svh]',
+        // On a phone, a bottom sheet: examples.css docks it to the bottom edge, the map in view above it
       )}
       aria-label={title}
     >
