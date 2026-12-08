@@ -189,7 +189,7 @@ one point (a few noise reads, cheap per pixel) with the drawn clouds' coverage, 
 the point and the clouds. Call it from a material drawn with the scene's camera. Rays into the ground see none.
 
 A shadow costs about the noise reads of a cloud pixel per lit pixel, with the same octaves skipped from far away. Turning
-`shadows` on or off rebuilds the lit shaders once. Without an atmosphere there are no shadows (nothing is sunlit).
+`shadows` on or off is a uniform: it compiles nothing. Without an atmosphere there are no shadows (nothing is sunlit).
 `<Atmosphere lightShafts>` lets the shadows fall on the haze too: shafts of light between the clouds at sunset, dimmer
 haze under an overcast, for twelve more shadow reads per pixel (see the globe's `atmosphere-and-sun` skill).
 

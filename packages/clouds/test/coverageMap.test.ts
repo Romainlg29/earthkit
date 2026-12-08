@@ -86,24 +86,28 @@ describe('Clouds reflections', () => {
 })
 
 describe('Clouds shadows', () => {
-  it('registers its sun shadow when installed, and follows the shadows setting', () => {
+  const shadowsOn = (clouds: Clouds) => (clouds as unknown as { shadowsOn: { value: number } }).shadowsOn.value
+
+  it('registers its sun shadow once installed, and turns it on and off without removing it', () => {
     const clouds = new Clouds()
     const context = fakeContext()
     clouds.install(context)
     expect([...context.shadows]).toEqual(['clouds'])
+    expect(shadowsOn(clouds)).toBe(1)
     clouds.setSettings({ ...clouds.settings, shadows: false })
-    expect(context.shadows.size).toBe(0)
-    clouds.setSettings({ ...clouds.settings, coverage: 0.7 })
-    expect(context.shadows.size).toBe(0)
+    expect([...context.shadows]).toEqual(['clouds'])
+    expect(shadowsOn(clouds)).toBe(0)
     clouds.setSettings({ ...clouds.settings, shadows: true })
     expect([...context.shadows]).toEqual(['clouds'])
+    expect(shadowsOn(clouds)).toBe(1)
   })
 
-  it('registers none when installed with shadows off', () => {
+  it('registers it turned off when installed with shadows off', () => {
     const clouds = new Clouds({ shadows: false })
     const context = fakeContext()
     clouds.install(context)
-    expect(context.shadows.size).toBe(0)
+    expect([...context.shadows]).toEqual(['clouds'])
+    expect(shadowsOn(clouds)).toBe(0)
   })
 })
 

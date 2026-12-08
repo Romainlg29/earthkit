@@ -105,8 +105,8 @@ export interface CloudSettings {
 
   /**
    * Whether the clouds shade the ground, the sea and models from the sun (`registerSunShadow`): about as many noise reads
-   * per lit pixel as the clouds take per sky pixel. Needs an atmosphere. Turning it on or off rebuilds the lit shaders
-   * once. Default: true.
+   * per lit pixel as the clouds take per sky pixel. Needs an atmosphere. The shadow stays registered while the clouds are
+   * installed, turned off by a uniform, so turning it on or off compiles nothing. Default: true.
    */
   shadows?: boolean
   /**
@@ -433,7 +433,7 @@ export class Clouds implements EarthPlugin {
   protected context: PluginContext | null = null
   protected coverageMapValue: CloudCoverageMap | null = null
   protected coverageMapFailed = false
-  /** Removes the sun shadow registered while `shadows` is on and the clouds are installed. */
+  /** Removes the sun shadow registered while the clouds are installed (`shadows` turns it off without removing it). */
   protected removeShadow: (() => void) | null = null
   /** The render pass's registration and its order among the earth's cloud layers (`followLayerOrder`). */
   protected removePass: (() => void) | null = null
@@ -459,6 +459,8 @@ export class Clouds implements EarthPlugin {
   protected morphVisibility = 1
   /** The clouds' fade on the way to the flat map, for their shadows (the light stays on until the map is flat). */
   protected readonly shadowVisibility = uniform(1)
+  /** 1 while `shadows` is on: the sun shadow is read only then. */
+  protected readonly shadowsOn = uniform(1)
   /** The clouds' visibility in the last frame drawn, 0 to 1: frames are only asked for while they show. */
   protected lastVisibility = 1
   protected readonly coverage = uniform(DEFAULTS.coverage)
@@ -580,14 +582,13 @@ export class Clouds implements EarthPlugin {
     this.volumeRangeKilometers.value = volumetric ? CLOUD_VOLUME_RANGE_METERS / 1000 : 0
   }
 
-  /** Registers the clouds' sun shadow, or removes it, as `shadows` says. */
+  /**
+   * Registers the clouds' sun shadow once installed, and turns it on or off as `shadows` says with a uniform: registering
+   * or removing it changes every lit shader and the frame's composite, which would compile again.
+   */
   protected followShadowSetting(context: PluginContext): void {
-    if (this.stateValue.shadows && this.removeShadow === null) {
-      this.removeShadow = context.registerSunShadow({ name: this.name, transmittance: inputs => this.sunTransmittance(inputs) })
-    } else if (!this.stateValue.shadows && this.removeShadow !== null) {
-      this.removeShadow()
-      this.removeShadow = null
-    }
+    this.shadowsOn.value = this.stateValue.shadows ? 1 : 0
+    this.removeShadow ??= context.registerSunShadow({ name: this.name, transmittance: inputs => this.sunTransmittance(inputs) })
   }
 
   /** The coverage map given with `setCoverageMap`, loaded or not; null for the procedural weather. */
@@ -1603,7 +1604,7 @@ export class Clouds implements EarthPlugin {
   protected sunTransmittance({ positionKilometers, lightDirection, pixelSizeKilometers }: SunShadowInputs): Node<'float'> {
     return Fn(() => {
       const transmittance = float(1).toVar()
-      If(this.coverage.greaterThan(0).and(this.shadowVisibility.greaterThan(0)), () => {
+      If(this.coverage.greaterThan(0).and(this.shadowVisibility.greaterThan(0)).and(this.shadowsOn.greaterThan(0.5)), () => {
         // The ray against the shell scaled to a unit sphere, from beneath it: the far root. In float32, the fragment's
         // height under the shell comes out within a metre.
         const scaledOrigin = positionKilometers.mul(this.inverseRadii).toConst()
