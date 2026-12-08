@@ -31,7 +31,10 @@ requires:
 
 Read `terrain-and-imagery-sources` first. Every terrain tile mesh gets a material from
 `createMaterial`, a function returning a three.js node material. The default is
-`new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })`, which the atmosphere's sun lights.
+`new MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })` with `roughnessNode = float(1)`, which the atmosphere's
+sun lights. Give a matte factory a constant `roughnessNode` too, made once outside the factory and shared (a node per tile gives
+each tile its own shader build): the atmosphere then leaves the sky's mirror reflection (and the clouds' lookup in it)
+out of the shader, which compiles faster and runs lighter. With a `roughnessNode` set, the `roughness` property is ignored.
 
 ## Core Patterns
 
