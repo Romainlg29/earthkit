@@ -1,5 +1,12 @@
 # @earthkit/geocoder
 
+## 0.1.0-alpha.7
+
+### Patch Changes
+
+- 04c601f: Searching and reversing in a GeoJSON index is faster: a one-word query no longer splits every candidate text, and distance and containment tests allocate less.
+- 4ccc353: New in `@earthkit/globe`: allocation-free geodesy helpers on plain numbers, `greatCircleDistanceMeters`, `EARTH_MEAN_RADIUS_METERS`, `geodeticToEarthCentered`, `earthCenteredToGeodetic` (with `GeodeticRadians`), `meridianRadiusOfCurvatureMeters` and `primeVerticalRadiusOfCurvatureMeters`. Draw, geocoder, water and boats now use them instead of their own copies, with the same results (positions differ only in the last floating-point digits, well under a micrometre).
+
 ## 0.1.0-alpha.6
 
 ## 0.1.0-alpha.5

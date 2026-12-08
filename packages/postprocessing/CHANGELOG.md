@@ -1,5 +1,17 @@
 # @earthkit/postprocessing
 
+## 0.1.0-alpha.7
+
+### Minor Changes
+
+- b2a55b5: Screen effects take a `standby` option: the pass stays registered while the effect has nothing to draw, behind a uniform branch, so turning it on builds no pipeline. The weather's rain and snow, lightning and lens droplets stand by by default, so the first rain or storm no longer hitches.
+
+### Patch Changes
+
+- 193610d: `ColorGrading` drops its render pass at a brightness, contrast and saturation of 1 (the picture as it is, its defaults), as `Bloom` and `Vignette` do at a strength of 0.
+- 53a3f3d: `Bloom` and `Vignette` at a strength of 0 now register no render pass, so they cost nothing while they change nothing (`Bloom` no longer allocates its half-float target and blur levels for zero glow).
+- 8706fbc: Changing the settings of `Bloom`, `ColorGrading` and `Vignette` now asks for a frame, so the change shows on an on-demand render loop. `<Effect enabled={false}>` no longer adds its pass and removes it again on mount. Effects written on `ScreenEffect` can call the new protected `changed()` after a settings change to do both.
+
 ## 0.1.0-alpha.6
 
 ## 0.1.0-alpha.5

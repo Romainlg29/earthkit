@@ -1,5 +1,14 @@
 # @earthkit/draw
 
+## 0.1.0-alpha.7
+
+### Patch Changes
+
+- cac330b: Fixed the double-click zoom staying switched off after the selected features were deleted, removed with `removeFeatures` or `clear`, or undone away. It now comes back as soon as nothing is selected.
+- 2ce3e85: Hovering over a feature no longer copies every ring of its polygon to test the pointer against it, and the gizmo's hit test no longer builds throwaway arrays, so hovering a large polygon is lighter. The select and drawing modes also share small protected helpers for the gizmo size, starting a drag and remembering a tapped height.
+- 57c49f1: Hovering a selected feature in the select mode does less work: one hit test input per pointer event and view, and each feature version's vertex and midpoint handles computed once instead of every frame.
+- 4ccc353: New in `@earthkit/globe`: allocation-free geodesy helpers on plain numbers, `greatCircleDistanceMeters`, `EARTH_MEAN_RADIUS_METERS`, `geodeticToEarthCentered`, `earthCenteredToGeodetic` (with `GeodeticRadians`), `meridianRadiusOfCurvatureMeters` and `primeVerticalRadiusOfCurvatureMeters`. Draw, geocoder, water and boats now use them instead of their own copies, with the same results (positions differ only in the last floating-point digits, well under a micrometre).
+
 ## 0.1.0-alpha.6
 
 ## 0.1.0-alpha.5

@@ -1,5 +1,11 @@
 # @earthkit/measure
 
+## 0.1.0-alpha.7
+
+### Patch Changes
+
+- e3ccb6a: Measuring a path, densifying it and finding a segment's midpoint solve each geodesic once instead of several times, with the same results.
+
 ## 0.1.0-alpha.6
 
 ## 0.1.0-alpha.5

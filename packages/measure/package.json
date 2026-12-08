@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/measure",
-  "version": "0.1.0-alpha.6",
+  "version": "0.1.0-alpha.7",
   "description": "Headless measuring for @earthkit/globe: geodesic distances, areas and elevation profiles on the globe and the flat map",
   "keywords": [
     "earthkit",

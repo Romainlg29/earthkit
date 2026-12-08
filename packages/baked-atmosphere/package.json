@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/baked-atmosphere",
-  "version": "0.1.0-alpha.6",
+  "version": "0.1.0-alpha.7",
   "description": "The default atmosphere's lookup textures for @earthkit/globe, baked into a 3 MB file, so a first visit shows the real sky without generating them",
   "keywords": [
     "earthkit",

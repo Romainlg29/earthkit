@@ -1,5 +1,21 @@
 # @earthkit/water
 
+## 0.1.0-alpha.7
+
+### Minor Changes
+
+- f82bb0d: The sea's shaders compile in the background instead of stalling the GPU on the frame the waves start (under WebGPU, its dozens of compute shaders and the wave mesh's large shader were all compiled at once). The CPU's waves draw on the terrain while the GPU simulation compiles, the terrain's sea stands in until the wave mesh's shader is ready, and the depth cache, the surf, wakes and probes start once theirs are. The earth counts them as loading (`earth.whenLoaded()`). `WaveInteraction.compileAsync(renderer)` compiles the wakes' shaders ahead of a first pressure.
+
+### Patch Changes
+
+- 157fbe9: Boats and wave probes no longer allocate or re-upload unchanged data every frame: a still hull skips resampling its corners, probes update in place, the wake's pressure buffer sends only the pressures in use, and an idle boat's spray uploads nothing.
+- 4ccc353: New in `@earthkit/globe`: allocation-free geodesy helpers on plain numbers, `greatCircleDistanceMeters`, `EARTH_MEAN_RADIUS_METERS`, `geodeticToEarthCentered`, `earthCenteredToGeodetic` (with `GeodeticRadians`), `meridianRadiusOfCurvatureMeters` and `primeVerticalRadiusOfCurvatureMeters`. Draw, geocoder, water and boats now use them instead of their own copies, with the same results (positions differ only in the last floating-point digits, well under a micrometre).
+- 99e35c8: Dragging a weather slider no longer freezes the page. `EarthRenderPipeline` keeps what it built when a pass is added or removed (rain or lightning starting) and builds again only the steps after it, so the clouds' and the aerial perspective's shaders are not compiled again. The sea computes a new wind's 256² spectrum once a frame however often it is set, three times faster, reuses what a new direction leaves as it was, writes only the cells that hold waves and uploads the waves' wavenumbers only when the water changes, and skips a sea state that did not change. `WaveField.writeSpectrum` takes the spectrum array only, and `writeWaves` the waves'.
+- 6c63407: `RasterDemSource` takes `seafloorMaximumZoom`: with `flattenBelowSeaLevel`, a tile deeper than that zoom keeps the seafloor of its ancestor there in `terrainElevationMeters` wherever it holds only sea level. Terrarium on AWS stops holding the seafloor past zoom 10 near most coasts, so `seafloorMaximumZoom={10}` keeps `@earthkit/water`'s shallows from turning to deep water as the camera comes close. The water skill says so.
+- 03a397c: The wave mesh's depth cache draws the terrain with shaders that now compile in the background too: the cache is drawn again once they are ready, and the mesh shows after them, so no part of the sea compiles a shader on the frame it first draws.
+- fd85189: A new sea state (wind, fetch, swell, a preset) is about 2.5 times faster to apply: the waves' spectrum is built only over each cascade's band, from wavenumbers, directions and dispersion computed once, with the same results (to rounding). About 27 ms instead of 67 ms on a desktop for the GPU's 256-texel simulation, on the main thread at every change and when the GPU waves start.
+- 9f626ec: The wave probes of one sea (and so every buoyancy and boat on it) share one compute dispatch and one GPU read-back a frame, instead of one each. `WaveProbePool`, `WaveProbeSlots` and `WaveProbePoolMember` are now exported; `WaveProbe`'s protected `targets`, `readings`, `kernel` and `pending` moved to its `pool` (a `WaveProbePool`).
+
 ## 0.1.0-alpha.6
 
 ### Patch Changes

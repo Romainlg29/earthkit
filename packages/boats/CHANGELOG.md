@@ -1,5 +1,13 @@
 # @earthkit/boats
 
+## 0.1.0-alpha.7
+
+### Patch Changes
+
+- 157fbe9: Boats and wave probes no longer allocate or re-upload unchanged data every frame: a still hull skips resampling its corners, probes update in place, the wake's pressure buffer sends only the pressures in use, and an idle boat's spray uploads nothing.
+- 1447c4f: The spray's shader compiles in the background from the frame a boat is added, so a boat throwing its first spray no longer stalls the frame on the GPU's compile.
+- 4ccc353: New in `@earthkit/globe`: allocation-free geodesy helpers on plain numbers, `greatCircleDistanceMeters`, `EARTH_MEAN_RADIUS_METERS`, `geodeticToEarthCentered`, `earthCenteredToGeodetic` (with `GeodeticRadians`), `meridianRadiusOfCurvatureMeters` and `primeVerticalRadiusOfCurvatureMeters`. Draw, geocoder, water and boats now use them instead of their own copies, with the same results (positions differ only in the last floating-point digits, well under a micrometre).
+
 ## 0.1.0-alpha.6
 
 ### Minor Changes
