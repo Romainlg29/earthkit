@@ -3,6 +3,7 @@ import type { Tile, TilesRenderer } from '3d-tiles-renderer'
 import { Mesh, type Material, type Object3D } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
+import { BackgroundCompilationGroup, compileInBackground, compilesInBackground } from '../core/backgroundCompilation.js'
 import { attachTerrainShadings, type TerrainShadingSet } from './terrainMaterialSlots.js'
 
 export type MaterialFactory = () => Material
@@ -17,6 +18,8 @@ export class TileMaterialReplacementPlugin {
   readonly name = 'TILE_MATERIAL_REPLACEMENT_PLUGIN'
   readonly priority = -1000
   tiles: TilesRenderer | null = null
+  /** The tiles' materials: they compile in the background until the first tile is drawn. */
+  readonly compilationGroup = new BackgroundCompilationGroup()
 
   constructor(
     protected readonly createMaterial: MaterialFactory = defaultMaterialFactory,
@@ -37,6 +40,11 @@ export class TileMaterialReplacementPlugin {
       const next = this.createMaterial() as Material & { map?: unknown }
       if ('map' in previous && previous.map != null && 'map' in next) next.map = previous.map
       attachTerrainShadings(next, this.shadings)
+      // The terrain's shader is large (the atmosphere's light, the sun shadows): the first tiles wait for its compile
+      // instead of freezing the frame, as they wait for their imagery. Once a tile is drawn, a change compiles at once.
+      // A material the app's factory marked itself keeps its own options (and the terrain waits for no group).
+      if (!compilesInBackground(next)) compileInBackground(next, { onlyBeforeFirstDraw: this.compilationGroup })
+      else this.compilationGroup.drawn = true
       object.material = next
       previous.dispose()
     })

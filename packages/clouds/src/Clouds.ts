@@ -1027,11 +1027,13 @@ export class Clouds implements EarthPlugin {
         const material = quad.material
         this.compilingMaterial = material
         this.layerShown.value = 0
-        compileInBackground(material, () => {
-          if (this.compilingMaterial !== material) return
-          this.compilingMaterial = null
-          this.layerShown.value = 1
-          this.requestSettledFrames()
+        compileInBackground(material, {
+          onReady: () => {
+            if (this.compilingMaterial !== material) return
+            this.compilingMaterial = null
+            this.layerShown.value = 1
+            this.requestSettledFrames()
+          },
         })
       }
       // Reprojected at the layer's mid-height shell, where most of the clouds' light comes from. The volume's clouds are

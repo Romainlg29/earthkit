@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MeshBasicMaterial, type Material } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
-import { compileInBackground, compilesInBackground, enableBackgroundCompilation } from '../src/core/backgroundCompilation.js'
+import {
+  BackgroundCompilationGroup,
+  backgroundCompilationsPending,
+  compileInBackground,
+  compilesInBackground,
+  enableBackgroundCompilation,
+  onBackgroundCompilationSettled,
+} from '../src/core/backgroundCompilation.js'
 
 interface FakeRenderObject {
   material: Material | null
@@ -67,7 +74,7 @@ describe('background compilation', () => {
     enableBackgroundCompilation(renderer)
     const material = new MeshBasicMaterial()
     const onReady = vi.fn()
-    compileInBackground(material, onReady)
+    compileInBackground(material, { onReady })
     pipelines.getForRender({ material })
     pipelines.getForRender({ material })
     await Promise.resolve()
@@ -85,7 +92,7 @@ describe('background compilation', () => {
     const material = new MeshBasicMaterial()
     pipelines.getForRender({ material })
     const onReady = vi.fn()
-    compileInBackground(material, onReady)
+    compileInBackground(material, { onReady })
     pipelines.getForRender({ material })
     expect(onReady).toHaveBeenCalledTimes(1)
   })
@@ -104,5 +111,78 @@ describe('background compilation', () => {
     const other = {}
     backend.destroyPipeline(other)
     expect(destroyed).toEqual([pipeline, other])
+  })
+
+  it('counts the pending compiles and tells when each settles', async () => {
+    const { renderer, pipelines, pipelineOf } = fakeRenderer()
+    enableBackgroundCompilation(renderer)
+    const material = new MeshBasicMaterial()
+    compileInBackground(material)
+    const settled = vi.fn()
+    const remove = onBackgroundCompilationSettled(settled)
+    const before = backgroundCompilationsPending()
+    pipelines.getForRender({ material })
+    expect(backgroundCompilationsPending()).toBe(before + 1)
+    pipelineOf.get(material)!.finish()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(backgroundCompilationsPending()).toBe(before)
+    expect(settled).toHaveBeenCalledTimes(1)
+    remove()
+  })
+
+  it('compiles at once after the first draw with onlyBeforeFirstDraw', async () => {
+    const { renderer, pipelines, pipelineOf, calls } = fakeRenderer()
+    enableBackgroundCompilation(renderer)
+    const material = new MeshBasicMaterial()
+    compileInBackground(material, { onlyBeforeFirstDraw: true })
+    pipelines.getForRender({ material })
+    expect(calls.at(-1)).not.toBeNull()
+    pipelineOf.get(material)!.finish()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    // The first draw once ready.
+    pipelines.getForRender({ material })
+    expect(calls.at(-1)).not.toBeNull()
+    // A changed shader now compiles at once.
+    pipelineOf.delete(material)
+    pipelines.getForRender({ material })
+    expect(calls.at(-1)).toBeNull()
+    expect(pipelines.isReady({ material })).toBe(true)
+  })
+
+  it('compiles a group at once once any of its materials has been drawn', async () => {
+    const { renderer, pipelines, pipelineOf, calls } = fakeRenderer()
+    enableBackgroundCompilation(renderer)
+    const group = new BackgroundCompilationGroup()
+    const first = new MeshBasicMaterial()
+    const second = new MeshBasicMaterial()
+    compileInBackground(first, { onlyBeforeFirstDraw: group })
+    compileInBackground(second, { onlyBeforeFirstDraw: group })
+    pipelines.getForRender({ material: first })
+    pipelineOf.get(first)!.finish()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(group.drawn).toBe(false)
+    pipelines.getForRender({ material: first })
+    expect(group.drawn).toBe(true)
+    // A material of the group never drawn itself now compiles at once too.
+    pipelines.getForRender({ material: second })
+    expect(calls.at(-1)).toBeNull()
+  })
+
+  it('settles the count when a compile fails', async () => {
+    const pipelines = {
+      getForRender(_renderObject: unknown, promises: Promise<void>[] | null = null): object {
+        promises?.push(Promise.reject(new Error('lost context')))
+        return {}
+      },
+      isReady: () => false,
+    }
+    enableBackgroundCompilation({ _pipelines: pipelines, backend: { destroyPipeline() {} } } as unknown as WebGPURenderer)
+    const material = new MeshBasicMaterial()
+    compileInBackground(material)
+    const before = backgroundCompilationsPending()
+    pipelines.getForRender({ material })
+    expect(backgroundCompilationsPending()).toBe(before + 1)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(backgroundCompilationsPending()).toBe(before)
   })
 })

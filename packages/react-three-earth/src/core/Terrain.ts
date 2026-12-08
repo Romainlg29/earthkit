@@ -10,6 +10,7 @@ import { FlatMapPlugin } from '../tiles/FlatMapPlugin.js'
 import { ImageOverlayPlugin } from '../tiles/ImageOverlayPlugin.js'
 import { MAXIMUM_TERRAIN_LAYERS } from '../tiles/wrapOverlaysNodeMaterial.js'
 import { TileMaterialReplacementPlugin, type MaterialFactory } from '../tiles/TileMaterialReplacementPlugin.js'
+import type { BackgroundCompilationGroup } from './backgroundCompilation.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
 import { recomposeTerrainMaterial, TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
 import { sampleTerrainHeight } from '../tiles/terrainHeights.js'
@@ -78,6 +79,8 @@ export class Terrain implements AttributionProvider {
   /** Set when the tiles ask for another `update` (a tile finished loading), cleared by `update`. */
   protected updateRequested = false
   protected visibleTilesVersionValue = 0
+  /** The tiles' materials, which compile in the background until the first tile is drawn. */
+  protected readonly compilationGroup: BackgroundCompilationGroup
   /** The plugins' terrain shadings its tile materials run, from the earth's registry (`setTerrainShadings`). */
   protected readonly shadings = new TerrainShadingSet()
   protected unsubscribeShadings: (() => void) | null = null
@@ -100,7 +103,9 @@ export class Terrain implements AttributionProvider {
     this.source = source
     this.tiles = new EarthTilesRenderer(source.url)
     for (const plugin of source.createPlugins()) this.tiles.registerPlugin(plugin)
-    this.tiles.registerPlugin(new TileMaterialReplacementPlugin(createMaterial, this.shadings))
+    const materials = new TileMaterialReplacementPlugin(createMaterial, this.shadings)
+    this.compilationGroup = materials.compilationGroup
+    this.tiles.registerPlugin(materials)
     this.overlays = new ImageOverlayPlugin({ compositionBudgetMilliseconds: imageryCompositionBudgetMilliseconds, shadings: this.shadings })
     this.tiles.registerPlugin(this.overlays)
     if (fade) this.tiles.registerPlugin(new TilesFadePlugin())
@@ -405,6 +410,14 @@ export class Terrain implements AttributionProvider {
     }
     count += this.overlays.drapedRecompositionsPending
     return count
+  }
+
+  /**
+   * True while tiles are shown but none has been drawn yet: the tiles' first shader compiles in the background (when the
+   * renderer is the earth's). `Earth` reads it with `loading`, since the frame a tile is shown, its compile has not started.
+   */
+  get waitingForFirstCompile(): boolean {
+    return !this.compilationGroup.drawn && this.tiles.visibleTiles.size > 0 && this.tiles.group.visible
   }
 
   /**
