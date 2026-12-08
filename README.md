@@ -31,13 +31,13 @@ JSON.
 - **Atmosphere**: our own TSL port of Bruneton's precomputed scattering. Sky, sunlight, aerial perspective
   and a solar ephemeris, with lookup textures generated on the device (2 to 3 s on a desktop GPU), or loaded from a
   baked file. No network requests of its own.
-- **Fast first load**: a stand-in sky drawn from the first frame while the real one gets ready (on by default), the
+- **Fast first load**: a stand-in sky, on by default, drawn from the first frame while the real one gets ready, the
   baked default sky from [`@earthkit/baked-atmosphere`](packages/baked-atmosphere), and `useEarthLoaded()` /
   `earth.whenLoaded()` to know when the first view has loaded (or suspend with `useEarthLoaded({ suspend: true })`). See
   [Fast first load](#fast-first-load).
-- **No frozen frames**: the large shaders (terrain shadings, the sea, the clouds, the spray, the
-  screen effects added later) compile in the background while the map keeps moving, and the clouds' noise is generated in a
-  worker.
+- **No frozen frames**: the large shaders (terrain shadings, the sea, the clouds, the spray, and the frame's
+  composite when the atmosphere or the screen effects change after the first frame) compile in the background while
+  the map keeps moving, and the clouds' noise is generated in a worker.
 - **Centimetre precision anywhere on Earth**: the scene is ECEF metres and model-view matrices are computed
   in 64-bit on the CPU.
 - **Vector map styles**: MapLibre styles (vector tiles, XYZ, TileJSON, PMTiles, GeoJSON with clusters) draped on the
