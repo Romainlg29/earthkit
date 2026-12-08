@@ -339,10 +339,27 @@ html:has(.hero) {
   overflow: hidden;
 }
 
-/* Except on a screen too short for the title and the buttons (a phone held sideways): there the page scrolls to them */
+/*
+ * A screen too short for the title and the buttons (a phone held sideways): the content tightens to fit, since the
+ * globe takes every drag and the page cannot be scrolled by one. Past that it still scrolls, with the wheel or the keys.
+ */
 @media (max-height: 34rem) {
   html:has(.hero) {
     overflow: auto;
+  }
+
+  .hero-content {
+    gap: 0.6rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .hero-title {
+    font-size: clamp(1.75rem, 4.5vw, 2.5rem);
+  }
+
+  .hero-text {
+    font-size: 0.95rem;
+    line-height: 1.5;
   }
 }
 

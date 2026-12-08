@@ -113,6 +113,18 @@ describe('isPlausible', () => {
     expect(isPlausible({ ...valid(), scattering: new Uint16Array([0x7c00, 0, 0, 0]) })).toBe(false) // half infinity
     expect(isPlausible({ ...valid(), scattering: new Uint16Array([0xbc00, 0, 0, 0]) })).toBe(false) // half -1
     expect(isPlausible({ ...valid(), scattering: new Float32Array([-1, 0, 0, 0]), scatteringHalfFloat: false })).toBe(false)
+    // Half floats are read two at a time: the second of a pair, an odd tail and an unaligned view are checked too.
+    expect(isPlausible({ ...valid(), scattering: new Uint16Array([0x3c00, 0x7e00, 0, 0]) })).toBe(false) // NaN, high half
+    expect(isPlausible({ ...valid(), scattering: new Uint16Array([0x3c00, 0x8000, 0, 0]) })).toBe(false) // -0, high half
+    expect(isPlausible({ ...valid(), scattering: new Uint16Array([0x3c00, 0x7c00, 0, 0]) })).toBe(false) // infinity, high half
+    expect(isPlausible({ ...valid(), irradiance: new Float32Array([0, Number.POSITIVE_INFINITY, 0, 1]) })).toBe(false)
+    expect(isPlausible({ ...valid(), scattering: new Uint16Array([0x3c00, 0, 0, 0, 0xbc00]) })).toBe(false) // odd tail
+    const unaligned = new Uint16Array(new ArrayBuffer(12), 2, 5)
+    unaligned.set([0x3c00, 0, 0, 0, 0x7c00])
+    expect(isPlausible({ ...valid(), scattering: unaligned })).toBe(false)
+    unaligned[4] = 0x3c00
+    expect(isPlausible({ ...valid(), scattering: unaligned })).toBe(true)
+    expect(isPlausible({ ...valid(), scattering: new Uint16Array([0, 0x3c00, 0, 0]) })).toBe(true)
   })
 })
 
@@ -120,7 +132,7 @@ describe('ATMOSPHERE_PRECOMPUTE_VERSION', () => {
   // Cached lookup textures are keyed by this version. When these files change, decide whether the
   // generated textures change: if they do, bump ATMOSPHERE_PRECOMPUTE_VERSION; either way, record the new
   // hash and version here.
-  const recorded = { version: 2, sourceHash: '1d3f6800' }
+  const recorded = { version: 2, sourceHash: '3d2c54da' }
 
   it('is reviewed whenever the code that generates the lookup textures changes', () => {
     const source = [modelSource, precomputeSource, texturesSource].map(text => text.replace(/\r\n/g, '\n')).join('\n')

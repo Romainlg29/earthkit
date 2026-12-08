@@ -4,14 +4,18 @@ import { createFourierPlan, inverseTransform2D, type FourierPlan } from './fft.j
 import {
   angularFrequency,
   directionalSpreading,
-  donelanBannerSpreading,
+  donelanBannerBeta,
+  donelanBannerScale,
+  GRAVITY_METERS_PER_SECOND_SQUARED,
   groupVelocity,
   jonswapConstants,
-  jonswapSpectrumWith,
   seaStateConstants,
+  sechSquared,
   SWELL_SPREADING_EXPONENT,
   swellFrequencySpectrum,
+  wrapAngle,
   type SeaStateOptions,
+  type SwellOptions,
 } from './spectrum.js'
 
 /** Per cascade, what no sea state changes: the cells inside its band (row by row), their wavenumbers and directions. */
@@ -26,6 +30,19 @@ interface WaveBand {
   /** Scratch: the wind's and the swell's height variance per band cell. */
   windVariances: Float64Array
   swellVariances: Float64Array
+  /**
+   * What a new wind direction leaves as it was, per band cell, for the wind speed, fetch and dispersion of
+   * `WaveField.windSpectrumKey`: the wind sea's variance before its spreading (JONSWAP times the cell's area in frequency),
+   * and the spreading's β and normalisation (`donelanBannerBeta`, `donelanBannerScale`).
+   */
+  windFrequencyVariances: Float64Array
+  spreadingBetas: Float64Array
+  spreadingScales: Float64Array
+  /** The swell's variance before its spreading per band cell, for the swell and dispersion of `WaveField.swellSpectrumKey`. */
+  swellFrequencyVariances: Float64Array
+  /** Per band cell, for the dispersion: ω⁻⁵ (JONSWAP's tail) and the cell's area in frequency, `(dω/dk / k) Δk²`. */
+  inverseFifthPowers: Float64Array
+  frequencyAreas: Float64Array
 }
 
 /**
@@ -41,6 +58,19 @@ export const WAVE_GRID_SIZE = 64
  * so the waves stay sharp however long the page runs.
  */
 export const WAVE_REPEAT_PERIOD_SECONDS = 3600
+/** ln 3.3: JONSWAP's peak enhancement, as `exp(ln 3.3 · r)` for `3.3 ** r`. */
+const LOG_PEAK_ENHANCEMENT = Math.log(3.3)
+
+/** `|cosine|^(2 SWELL_SPREADING_EXPONENT)` (the 80th power) by squaring: x² → x¹⁰ → x²⁰ → x⁴⁰ → x⁸⁰. */
+function cosinePower(cosine: number): number {
+  const square = cosine * cosine
+  const fourth = square * square
+  const tenth = fourth * fourth * square
+  const twentieth = tenth * tenth
+  const fortieth = twentieth * twentieth
+  return fortieth * fortieth
+}
+
 /** The most a swell's share is scaled up to its height, when the grid's cells catch little of its narrow peak. */
 const MAXIMUM_SWELL_SCALE = 4
 
@@ -144,6 +174,15 @@ export class WaveField {
   protected readonly bands: WaveBand[]
   /** The surface tension over density the bands' dispersion was computed for (NaN before the first sea state). */
   protected dispersionTension = Number.NaN
+  /**
+   * Counts the dispersion's changes (`setDispersion`): the GPU's copy of each wave's wavenumber and frequency
+   * (`writeWaves`) is written again only then.
+   */
+  dispersionVersion = 0
+  /** The wind speed, fetch and dispersion the bands' `windFrequencyVariances` hold (NaN: none yet). */
+  protected readonly windSpectrumKey = [Number.NaN, Number.NaN, Number.NaN]
+  /** The swell's height, period and dispersion the bands' `swellFrequencyVariances` hold (NaN: none yet). */
+  protected readonly swellSpectrumKey = [Number.NaN, Number.NaN, Number.NaN]
 
   constructor({ lengthsMeters = WAVE_CASCADE_LENGTHS_METERS, gridSize = WAVE_GRID_SIZE, seed = 1 }: WaveFieldOptions = {}) {
     this.gridSize = gridSize
@@ -207,6 +246,12 @@ export class WaveField {
       groupVelocities: new Float64Array(count),
       windVariances: new Float64Array(count),
       swellVariances: new Float64Array(count),
+      windFrequencyVariances: new Float64Array(count),
+      spreadingBetas: new Float64Array(count),
+      spreadingScales: new Float64Array(count),
+      swellFrequencyVariances: new Float64Array(count),
+      inverseFifthPowers: new Float64Array(count),
+      frequencyAreas: new Float64Array(count),
     }
     for (let index = 0; index < count; index++) {
       const cell = cells[index]!
@@ -222,13 +267,17 @@ export class WaveField {
   protected setDispersion(surfaceTensionOverDensity: number): void {
     if (surfaceTensionOverDensity === this.dispersionTension) return
     this.dispersionTension = surfaceTensionOverDensity
+    this.dispersionVersion++
     this.bands.forEach((band, cascadeIndex) => {
       const frequencies = this.frequencies[cascadeIndex]!
+      const step = (2 * Math.PI) / this.cascades[cascadeIndex]!.lengthMeters
       for (let index = 0; index < band.cells.length; index++) {
         const wavenumber = band.wavenumbers[index]!
         const frequency = angularFrequency(wavenumber, surfaceTensionOverDensity)
         band.angularFrequencies[index] = frequency
         band.groupVelocities[index] = groupVelocity(wavenumber, surfaceTensionOverDensity)
+        band.inverseFifthPowers[index] = frequency > 0 ? frequency ** -5 : 0
+        band.frequencyAreas[index] = (band.groupVelocities[index]! / wavenumber) * step * step
         const cycles = Math.max(1, Math.round((frequency * WAVE_REPEAT_PERIOD_SECONDS) / (2 * Math.PI)))
         frequencies[band.cells[index]!] = (2 * Math.PI * cycles) / WAVE_REPEAT_PERIOD_SECONDS
       }
@@ -291,28 +340,34 @@ export class WaveField {
     const swell = options.swell ?? null
     // The variance per cell, the wind's sea and the swell apart: a swell is narrow enough that the grid's few cells near
     // its peak hold more or less of it by chance, so its share is scaled to the height asked for. As
-    // `windWavenumberSpectrum` and `swellWavenumberSpectrum`, from the bands' wavenumbers and dispersion.
+    // `windWavenumberSpectrum` and `swellWavenumberSpectrum`, from the bands' wavenumbers and dispersion. What only the
+    // wind's speed or the swell's shape changes is kept (`prepareWindSpectrum`, `prepareSwellSpectrum`), so a new
+    // direction (a slider dragged) costs one spreading per cell.
     let swellSum = 0
-    const wind = windSpeedMetersPerSecond > 0 && peakFrequency > 0 ? jonswapConstants(windSpeedMetersPerSecond, fetchMeters) : null
-    this.cascades.forEach((cascade, cascadeIndex) => {
-      const band = this.bands[cascadeIndex]!
-      const step = (2 * Math.PI) / cascade.lengthMeters
-      const cellArea = step * step
-      const { wavenumbers, directions, angularFrequencies, groupVelocities, windVariances, swellVariances } = band
-      for (let index = 0; index < wavenumbers.length; index++) {
-        const wavenumber = wavenumbers[index]!
-        const frequency = angularFrequencies[index]!
-        const perArea = (groupVelocities[index]! / wavenumber) * cellArea
-        windVariances[index] =
-          wind === null || !(frequency > 0)
-            ? 0
-            : jonswapSpectrumWith(frequency, wind) * donelanBannerSpreading(directions[index]! - downwindRadians, frequency, peakFrequency) * perArea
-        const swellVariance =
-          swell === null ? 0 : swellFrequencySpectrum(frequency, swell) * directionalSpreading(directions[index]! - swellRadians, SWELL_SPREADING_EXPONENT) * perArea
-        swellVariances[index] = swellVariance
-        swellSum += swellVariance
-      }
-    })
+    const swellSpreading = directionalSpreading(0, SWELL_SPREADING_EXPONENT)
+    const wind = windSpeedMetersPerSecond > 0 && peakFrequency > 0
+    if (wind) this.prepareWindSpectrum(windSpeedMetersPerSecond, fetchMeters, peakFrequency)
+    if (swell !== null) this.prepareSwellSpectrum(swell)
+    for (const band of this.bands) {
+      const { directions, windVariances, swellVariances, windFrequencyVariances, spreadingBetas, spreadingScales, swellFrequencyVariances } = band
+      const count = directions.length
+      if (wind) {
+        for (let index = 0; index < count; index++) {
+          const variance = windFrequencyVariances[index]!
+          const beta = spreadingBetas[index]!
+          windVariances[index] = variance === 0 ? 0 : variance * spreadingScales[index]! * sechSquared(beta * wrapAngle(directions[index]! - downwindRadians))
+        }
+      } else windVariances.fill(0)
+      if (swell !== null) {
+        for (let index = 0; index < count; index++) {
+          const variance = swellFrequencyVariances[index]!
+          // directionalSpreading(Δθ, SWELL_SPREADING_EXPONENT), its power by squaring.
+          const swellVariance = variance === 0 ? 0 : variance * swellSpreading * cosinePower(Math.cos((directions[index]! - swellRadians) / 2))
+          swellVariances[index] = swellVariance
+          swellSum += swellVariance
+        }
+      } else swellVariances.fill(0)
+    }
     const swellHeight = swell?.heightMeters ?? 0
     const swellScale = swellSum > 0 ? Math.min((swellHeight / 4) ** 2 / swellSum, MAXIMUM_SWELL_SCALE) : 0
     this.cascades.forEach((cascade, cascadeIndex) => {
@@ -352,27 +407,97 @@ export class WaveField {
   }
 
   /**
-   * Writes the spectrum in the GPU's layout, cascade after cascade, rows of `gridSize` cells: per cell, `spectrum` gets
-   * h0(k) and conj(h0(-k)) (four floats) and `waves` kx, ky, ω(k) as whole cycles per `WAVE_REPEAT_PERIOD_SECONDS`, and
-   * 1/|k| (0 at k = 0).
+   * Fills the bands' wind sea before its spreading, for this wind speed and fetch, unless they hold it already: as
+   * `jonswapSpectrumWith`, `donelanBannerBeta` and `donelanBannerScale`, with the powers that need no `Math.pow` taken
+   * by products (some 50 000 cells at the GPU's 256²).
    */
-  writeSpectrum(spectrum: Float32Array, waves: Float32Array): void {
+  protected prepareWindSpectrum(windSpeedMetersPerSecond: number, fetchMeters: number, peakFrequency: number): void {
+    const key = this.windSpectrumKey
+    if (key[0] === windSpeedMetersPerSecond && key[1] === fetchMeters && key[2] === this.dispersionTension) return
+    key[0] = windSpeedMetersPerSecond
+    key[1] = fetchMeters
+    key[2] = this.dispersionTension
+    const { phillips } = jonswapConstants(windSpeedMetersPerSecond, fetchMeters)
+    const scale = phillips * GRAVITY_METERS_PER_SECOND_SQUARED * GRAVITY_METERS_PER_SECOND_SQUARED
+    const peakSquared = peakFrequency * peakFrequency
+    // exp(-Δω² / (2 σ² ωp²)) below and above the peak.
+    const belowPeak = -1 / (2 * 0.07 * 0.07 * peakSquared)
+    const abovePeak = -1 / (2 * 0.09 * 0.09 * peakSquared)
+    for (const band of this.bands) {
+      const { angularFrequencies, inverseFifthPowers, frequencyAreas, windFrequencyVariances, spreadingBetas, spreadingScales } = band
+      for (let index = 0; index < angularFrequencies.length; index++) {
+        const frequency = angularFrequencies[index]!
+        if (!(frequency > 0)) {
+          windFrequencyVariances[index] = 0
+          continue
+        }
+        const ratio = peakFrequency / frequency
+        const ratioSquared = ratio * ratio
+        const offset = frequency - peakFrequency
+        const peakEnhancement = Math.exp(LOG_PEAK_ENHANCEMENT * Math.exp(offset * offset * (frequency <= peakFrequency ? belowPeak : abovePeak)))
+        windFrequencyVariances[index] = scale * inverseFifthPowers[index]! * Math.exp(-1.25 * ratioSquared * ratioSquared) * peakEnhancement * frequencyAreas[index]!
+        const beta = donelanBannerBeta(1 / ratio)
+        spreadingBetas[index] = beta
+        spreadingScales[index] = donelanBannerScale(beta)
+      }
+    }
+  }
+
+  /** Fills the bands' swell before its spreading, for this swell's height and period, unless they hold it already. */
+  protected prepareSwellSpectrum(swell: SwellOptions): void {
+    const key = this.swellSpectrumKey
+    if (key[0] === swell.heightMeters && key[1] === swell.periodSeconds && key[2] === this.dispersionTension) return
+    key[0] = swell.heightMeters
+    key[1] = swell.periodSeconds
+    key[2] = this.dispersionTension
+    for (const { angularFrequencies, frequencyAreas, swellFrequencyVariances } of this.bands) {
+      for (let index = 0; index < angularFrequencies.length; index++) {
+        swellFrequencyVariances[index] = swellFrequencySpectrum(angularFrequencies[index]!, swell) * frequencyAreas[index]!
+      }
+    }
+  }
+
+  /**
+   * Writes the spectrum in the GPU's layout, cascade after cascade, rows of `gridSize` cells: per cell, h0(k) and
+   * conj(h0(-k)) (four floats). Only the cells in a band: the others hold no wave, so they keep the zeros the array was
+   * made with (pass a zeroed array, or one this field wrote). Each wave's wavenumber and frequency, which no wind changes, go in `writeWaves`.
+   */
+  writeSpectrum(spectrum: Float32Array): void {
     const size = this.gridSize
     const cells = size * size
     this.cascades.forEach((_, cascadeIndex) => {
       const amplitudes = this.amplitudes[cascadeIndex]!
+      const bandCells = this.bands[cascadeIndex]!.cells
+      const cascadeOffset = cascadeIndex * cells
+      for (let bandIndex = 0; bandIndex < bandCells.length; bandIndex++) {
+        const index = bandCells[bandIndex]!
+        const row = (index / size) | 0
+        const column = index - row * size
+        const mirror = ((size - row) % size) * size + ((size - column) % size)
+        const offset = (cascadeOffset + index) * 4
+        spectrum[offset] = amplitudes[index * 2]!
+        spectrum[offset + 1] = amplitudes[index * 2 + 1]!
+        spectrum[offset + 2] = amplitudes[mirror * 2]!
+        spectrum[offset + 3] = -amplitudes[mirror * 2 + 1]!
+      }
+    })
+  }
+
+  /**
+   * Writes each wave in the GPU's layout, as `writeSpectrum`: per cell kx, ky, ω(k) as whole cycles per
+   * `WAVE_REPEAT_PERIOD_SECONDS`, and 1/|k| (0 at k = 0). Changes only with the dispersion (`dispersionVersion`).
+   */
+  writeWaves(waves: Float32Array): void {
+    const size = this.gridSize
+    const cells = size * size
+    this.cascades.forEach((_, cascadeIndex) => {
       const frequencies = this.frequencies[cascadeIndex]!
       const wavenumbersX = this.wavenumbersX[cascadeIndex]!
       const wavenumbersY = this.wavenumbersY[cascadeIndex]!
       for (let index = 0; index < cells; index++) {
         const row = (index / size) | 0
         const column = index - row * size
-        const mirror = ((size - row) % size) * size + ((size - column) % size)
         const offset = (cascadeIndex * cells + index) * 4
-        spectrum[offset] = amplitudes[index * 2]!
-        spectrum[offset + 1] = amplitudes[index * 2 + 1]!
-        spectrum[offset + 2] = amplitudes[mirror * 2]!
-        spectrum[offset + 3] = -amplitudes[mirror * 2 + 1]!
         const kx = wavenumbersX[column]!
         const ky = wavenumbersY[row]!
         const wavenumber = Math.hypot(kx, ky)

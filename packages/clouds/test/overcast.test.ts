@@ -18,7 +18,7 @@ interface Registrations {
 function install(
   clouds: Clouds,
   atmosphere: FakeAtmosphere,
-  { earth = { requestFrame: () => {}, atmosphere }, camera = groundCamera(), registrations = { passes: new Map(), skyLayers: [] } as Registrations } = {},
+  { earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }, camera = groundCamera(), registrations = { passes: new Map(), skyLayers: [] } as Registrations } = {},
 ): { update: () => void; dispose: () => void } {
   let update = (): void => {}
   let dispose = (): void => {}
@@ -97,7 +97,7 @@ describe('cirrus', () => {
 describe('stacked cloud layers', () => {
   it('share the overcast: the light both let through, up to the higher top; the last out puts it back', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0.1, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
-    const earth = { requestFrame: () => {}, atmosphere }
+    const earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }
     const low = new Clouds({ coverage: 0.5, altitudeMeters: 1000, thicknessMeters: 1000, cloudType: 'cumulus' })
     const high = new Clouds({ name: 'high', coverage: 0.4, altitudeMeters: 6000, thicknessMeters: 1000, cloudType: 'cumulus' })
     const first = install(low, atmosphere, { earth })
@@ -117,7 +117,7 @@ describe('stacked cloud layers', () => {
 
   it('between two decks, only the upper one greys the sky', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
-    const earth = { requestFrame: () => {}, atmosphere }
+    const earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }
     const camera = groundCamera()
     camera.position.set(6_378_137 + 5000, 0, 0)
     const low = new Clouds({ coverage: 0.8, altitudeMeters: 1000, thicknessMeters: 300, cloudType: 'stratus' })
@@ -138,7 +138,7 @@ describe('stacked cloud layers', () => {
 
   it('leave no trace when a second layer without its own name fails to install', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
-    const earth = { requestFrame: () => {}, atmosphere }
+    const earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }
     const registrations: Registrations = { passes: new Map(), skyLayers: [] }
     const first = new Clouds()
     install(first, atmosphere, { earth, registrations })
@@ -163,7 +163,7 @@ describe('stacked cloud layers', () => {
 
   it('draw the layer farthest from the camera first, and reflect the lowest in front', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 8000, sunDirectionECEF: new Vector3(1, 0, 0) }
-    const earth = { requestFrame: () => {}, atmosphere }
+    const earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }
     const camera = groundCamera()
     const registrations: Registrations = { passes: new Map(), skyLayers: [] }
     const high = new Clouds({ name: 'high', altitudeMeters: 6000, thicknessMeters: 1000 })
@@ -231,7 +231,7 @@ describe('Clouds.setSettings with the same settings', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 0, sunDirectionECEF: new Vector3(1, 0, 0) }
     let frames = 0
     const clouds = new ObservableClouds({ coverage: 0.4 })
-    install(clouds, atmosphere, { earth: { requestFrame: () => void frames++, atmosphere } })
+    install(clouds, atmosphere, { earth: { requestFrame: () => void frames++, atmosphere, date: new Date(0) } })
     // The constructor's settings were applied.
     expect(clouds.settling).toBeGreaterThan(0)
     clouds.settling = 0

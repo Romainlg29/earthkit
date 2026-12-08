@@ -1,5 +1,5 @@
 import { BookOpen, Search } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
@@ -56,12 +56,21 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
     else list.scrollTop = sidebarMemory.scrollTop
     if (sidebarMemory.refocus && active !== null) {
       active.focus({ preventScroll: true })
-      active.scrollIntoView({ block: 'nearest' })
+      // The list only, not scrollIntoView: that would also scroll the phone's bottom sheet (.example-sheet) to another height
+      const top = active.offsetTop - list.offsetTop
+      if (top < list.scrollTop) list.scrollTop = top
+      else if (top + active.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + active.offsetHeight - list.clientHeight
     }
     sidebarMemory.refocus = false
   }, [])
   return (
-    <section
+    // On a phone, `.example-sheet` is the bottom sheet's scroller (examples.css): dragging the card scrolls it between
+    // the stops, with the browser's own momentum and snapping. Elsewhere it lays out as if it were not there.
+    <div className="example-sheet">
+      <span className="example-sheet-stop example-sheet-stop-peek" aria-hidden="true" />
+      <span className="example-sheet-stop example-sheet-stop-half" aria-hidden="true" />
+      <span className="example-sheet-stop example-sheet-stop-full" aria-hidden="true" />
+      <section
       className={cn(
         'example-card absolute z-10 flex flex-col overflow-hidden rounded-xl border bg-[oklch(0.17_0_0)] text-[13px] leading-normal text-foreground shadow-2xl shadow-black/50 [contain:layout_paint]',
         'top-[max(12px,env(safe-area-inset-top))] bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] w-[min(340px,calc(100vw-84px))]',
@@ -92,7 +101,8 @@ export function ExampleSidebar({ title, description, panel, footer }: ExampleSid
       <nav ref={nav} onScroll={event => (sidebarMemory.scrollTop = event.currentTarget.scrollTop)} aria-label="Examples" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin]">
         <ExampleList filter={filter} detail={<ExampleDetail description={description} panel={panel} footer={footer} />} />
       </nav>
-    </section>
+      </section>
+    </div>
   )
 }
 
@@ -150,7 +160,8 @@ function ExampleList({ filter, detail }: { filter: string; detail: ReactNode }) 
   ))
 }
 
-function ExampleLink({ entry, active }: { entry: CatalogEntry; active: boolean }) {
+/** Memoised: an example's controls re-render the sidebar on every slider step, and the hundred links never change with them. */
+const ExampleLink = memo(function ExampleLink({ entry, active }: { entry: CatalogEntry; active: boolean }) {
   const navigation = useExampleNavigation()
   const href = entryHref(entry)
   return (
@@ -172,7 +183,7 @@ function ExampleLink({ entry, active }: { entry: CatalogEntry; active: boolean }
       {entry.hint ? <span className="ml-auto font-mono text-[10.5px] text-muted-foreground/70">{entry.hint}</span> : null}
     </a>
   )
-}
+})
 
 function ExampleDetail({ description, panel, footer }: { description: ReactNode; panel?: ReactNode; footer?: ReactNode }) {
   return (
