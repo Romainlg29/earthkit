@@ -105,8 +105,9 @@ export interface CloudSettings {
 
   /**
    * Whether the clouds shade the ground, the sea and models from the sun (`registerSunShadow`): about as many noise reads
-   * per lit pixel as the clouds take per sky pixel. Needs an atmosphere. Turning it on or off rebuilds the lit shaders
-   * once. Default: true.
+   * per lit pixel as the clouds take per sky pixel. Needs an atmosphere. Once on, the shadow stays registered while the
+   * clouds are installed, turned off by a uniform, so turning it off and on again compiles nothing (clouds installed
+   * with it off register none until it is first turned on). Default: true.
    */
   shadows?: boolean
   /**
@@ -433,7 +434,7 @@ export class Clouds implements EarthPlugin {
   protected context: PluginContext | null = null
   protected coverageMapValue: CloudCoverageMap | null = null
   protected coverageMapFailed = false
-  /** Removes the sun shadow registered while `shadows` is on and the clouds are installed. */
+  /** Removes the sun shadow registered once `shadows` was on (turning it off keeps it registered, off by a uniform). */
   protected removeShadow: (() => void) | null = null
   /** The render pass's registration and its order among the earth's cloud layers (`followLayerOrder`). */
   protected removePass: (() => void) | null = null
@@ -459,6 +460,8 @@ export class Clouds implements EarthPlugin {
   protected morphVisibility = 1
   /** The clouds' fade on the way to the flat map, for their shadows (the light stays on until the map is flat). */
   protected readonly shadowVisibility = uniform(1)
+  /** 1 while `shadows` is on: the sun shadow is read only then. */
+  protected readonly shadowsOn = uniform(1)
   /** The clouds' visibility in the last frame drawn, 0 to 1: frames are only asked for while they show. */
   protected lastVisibility = 1
   protected readonly coverage = uniform(DEFAULTS.coverage)
@@ -483,8 +486,6 @@ export class Clouds implements EarthPlugin {
   protected freeDriftMeters = 0
   /** Moves the finer octaves through the noise, so small clouds form and fade as they drift. */
   protected readonly evolution = uniform(0)
-  /** 1 once the layer's pass has compiled (it compiles in the background), 0 before. */
-  protected readonly layerShown = uniform(1)
   /** The low-resolution pass's material while it compiles in the background, null once it is ready. */
   protected compilingMaterial: Material | null = null
   protected readonly sunDirection = uniform(new Vector3(0, 0, 1))
@@ -580,14 +581,14 @@ export class Clouds implements EarthPlugin {
     this.volumeRangeKilometers.value = volumetric ? CLOUD_VOLUME_RANGE_METERS / 1000 : 0
   }
 
-  /** Registers the clouds' sun shadow, or removes it, as `shadows` says. */
+  /**
+   * Registers the clouds' sun shadow the first time `shadows` is on, then turns it on or off with a uniform: registering
+   * or removing it changes every lit shader and the frame's composite, which would compile again. Clouds that never cast
+   * shadows register none, and cost the lit shaders nothing.
+   */
   protected followShadowSetting(context: PluginContext): void {
-    if (this.stateValue.shadows && this.removeShadow === null) {
-      this.removeShadow = context.registerSunShadow({ name: this.name, transmittance: inputs => this.sunTransmittance(inputs) })
-    } else if (!this.stateValue.shadows && this.removeShadow !== null) {
-      this.removeShadow()
-      this.removeShadow = null
-    }
+    this.shadowsOn.value = this.stateValue.shadows ? 1 : 0
+    if (this.stateValue.shadows) this.removeShadow ??= context.registerSunShadow({ name: this.name, transmittance: inputs => this.sunTransmittance(inputs) })
   }
 
   /** The coverage map given with `setCoverageMap`, loaded or not; null for the procedural weather. */
@@ -1052,6 +1053,9 @@ export class Clouds implements EarthPlugin {
     })()
 
     let layer: Node<'vec4'>
+    // 1 once this build's pass has compiled (it compiles in the background), 0 before: one per build, so that an output
+    // still showing an earlier build keeps its clouds while this one compiles.
+    const layerShown = uniform(1)
     if (temporal) {
       const lowResolution = rtt(clouds, null, null, { resolutionScale, type: HalfFloatType })
       disposeOnRebuild(lowResolution as unknown as { dispose(): void })
@@ -1062,12 +1066,12 @@ export class Clouds implements EarthPlugin {
       if (quad?.material !== undefined) {
         const material = quad.material
         this.compilingMaterial = material
-        this.layerShown.value = 0
+        layerShown.value = 0
         compileInBackground(material, {
           onReady: () => {
+            layerShown.value = 1
             if (this.compilingMaterial !== material) return
             this.compilingMaterial = null
-            this.layerShown.value = 1
             this.requestSettledFrames()
           },
         })
@@ -1092,12 +1096,11 @@ export class Clouds implements EarthPlugin {
     } else {
       layer = clouds as unknown as Node<'vec4'>
       this.compilingMaterial = null
-      this.layerShown.value = 1
     }
 
     return Fn(() => {
       // Until the low-resolution pass has compiled its target holds the renderer's clear colour, not clouds.
-      const cloud = vec4(layer).mul(this.layerShown).toVar()
+      const cloud = vec4(layer).mul(layerShown).toVar()
       if (temporal) {
         // The low-resolution clouds spill a pixel over the edges of terrain in front of them: none in front of the layer.
         const viewDirection = screenViewDirection(screenUV, projectionMatrixInverse).toConst()
@@ -1603,7 +1606,7 @@ export class Clouds implements EarthPlugin {
   protected sunTransmittance({ positionKilometers, lightDirection, pixelSizeKilometers }: SunShadowInputs): Node<'float'> {
     return Fn(() => {
       const transmittance = float(1).toVar()
-      If(this.coverage.greaterThan(0).and(this.shadowVisibility.greaterThan(0)), () => {
+      If(this.coverage.greaterThan(0).and(this.shadowVisibility.greaterThan(0)).and(this.shadowsOn.greaterThan(0.5)), () => {
         // The ray against the shell scaled to a unit sphere, from beneath it: the far root. In float32, the fragment's
         // height under the shell comes out within a metre.
         const scaledOrigin = positionKilometers.mul(this.inverseRadii).toConst()

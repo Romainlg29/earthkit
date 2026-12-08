@@ -111,8 +111,8 @@ interface BuiltOutput extends EarthRenderPipelineOutput {
   resources: RenderPassResource[]
   report: RenderPassInspection[]
   composite: Material | null
-  /** The passes and atmosphere it draws with (`replacesShown`). */
-  definitions: ReadonlySet<RenderPassDefinition>
+  /** The names of the passes and the atmosphere it draws with (`replacesShown`). */
+  passNames: ReadonlySet<string>
   atmosphere: Atmosphere | null
 }
 
@@ -374,14 +374,15 @@ export class EarthRenderPipeline {
   }
 
   /**
-   * Whether `output` drops a pass or the atmosphere that the output shown draws with (by identity: a plugin replaced
-   * under the same name too), whose owner may have freed what it samples.
+   * Whether `output` drops a pass (by name) or the atmosphere that the output shown draws with, whose owner may have
+   * freed what it samples. A pass registered again under its name (a plugin's setting that changes its shader: the
+   * clouds' quality) compiles in the background: what its last build owned stays until the output that drew it goes.
    */
   protected replacesShown(output: BuiltOutput): boolean {
     const shown = this.shown
     if (shown === null) return false
     if (shown.atmosphere !== output.atmosphere) return true
-    for (const definition of shown.definitions) if (!output.definitions.has(definition)) return true
+    for (const name of shown.passNames) if (!output.passNames.has(name)) return true
     return false
   }
 
@@ -509,8 +510,8 @@ export class EarthRenderPipeline {
     this.builtSteps = steps
     const composite = this.buildingComposite
     this.buildingComposite = null
-    const definitions = new Set(passes.map(entry => entry.definition))
-    return { outputNode: current, outputColorTransform, inputs: { color, depth, camera, scene }, resources, report, composite, definitions, atmosphere }
+    const passNames = new Set(passes.map(entry => entry.definition.name))
+    return { outputNode: current, outputColorTransform, inputs: { color, depth, camera, scene }, resources, report, composite, passNames, atmosphere }
   }
 
 
