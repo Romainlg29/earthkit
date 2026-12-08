@@ -111,7 +111,7 @@ function VolumePipeline({ children }: { children: ReactNode }) {
 }
 
 /** An afterburner lit by the atmosphere's sun and sky at its position, and hazed by the air in front of it. */
-function AtmosphericAfterburner() {
+function AtmosphericAfterburner({ throttle }: { throttle: number }) {
   const atmosphere = useAtmosphere()
   const batch = useRef<AfterburnerBatchHandle>(null)
   const hooks: AfterburnerHooks = useMemo(() => ({ radiance: createAerialPerspectiveHook(atmosphere) }), [atmosphere])
@@ -124,12 +124,20 @@ function AtmosphericAfterburner() {
   })
   return (
     <AfterburnerBatch ref={batch} preset="afterburner" hooks={hooks} source={null}>
-      <Afterburner position={NOZZLE_POSITION} direction={[EAST.x, EAST.y, EAST.z]} throttle={1.1} source={null} params={{ nozzleRadiusM: 0.55 }} />
+      <Afterburner position={NOZZLE_POSITION} direction={[EAST.x, EAST.y, EAST.z]} throttle={throttle} source={null} params={{ nozzleRadiusM: 0.55 }} />
     </AfterburnerBatch>
   )
 }
 
-export function AfterburnerDemo() {
+export interface AfterburnerCanvasProps {
+  /** The engine's throttle: 1 is full power, more lights the afterburner. Default: 1.1. */
+  throttle?: number
+  /** Draws the plume. Default: true unless `?plume=0`. */
+  plume?: boolean
+}
+
+/** The scene: terrain, imagery, the hazy atmosphere and the plume in @aeronautic's volume pass. */
+export function AfterburnerCanvas({ throttle = 1.1, plume = withPlume }: AfterburnerCanvasProps) {
   return (
     <Canvas renderer={{ antialias: true, reversedDepthBuffer: true }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
       <Earth date={new Date('2026-11-22T03:00:00Z')}>
@@ -142,10 +150,15 @@ export function AfterburnerDemo() {
         </Imagery>
         <Atmosphere parameters={ATMOSPHERE_PARAMETERS} renderPipeline={false}>
           <IlluminanceProbe />
-          <VolumePipeline>{withPlume ? <AtmosphericAfterburner /> : null}</VolumePipeline>
+          <VolumePipeline>{plume ? <AtmosphericAfterburner throttle={throttle} /> : null}</VolumePipeline>
         </Atmosphere>
         <EarthControls />
       </Earth>
     </Canvas>
   )
+}
+
+/** `?test=afterburner`: the scene alone, for the browser checks. */
+export function AfterburnerDemo() {
+  return <AfterburnerCanvas />
 }

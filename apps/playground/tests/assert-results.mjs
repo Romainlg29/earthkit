@@ -621,6 +621,19 @@ expectations['gallery example, overlay'] = r => [
   ['playing steps to other frames: the rain moves', r.radar.played.share > 0.003 && Math.abs(r.radar.played.centreX - r.radar.shown.centreX) > 4],
   ['the opacity slider hides it', r.radar.hidden.share < r.radar.shown.share * 0.1],
 ]
+// The plugin examples in the gallery's frame.
+expectations['gallery example, sdf'] = r => [
+  ['the sidebar shows the example', r.sdf.sidebar > 0],
+  ['the raymarched shape stands on the peak, and the colour buttons turn it from orange to blue', r.sdf.before.blue < 0.0005 && r.sdf.after.blue > 0.002 && r.sdf.before.orange > r.sdf.after.orange * 3],
+]
+expectations['gallery example, effects'] = r => [
+  ['the vignette darkens the corners', r.effects.on.ratio < r.effects.off.ratio * 0.8],
+  ['a click on the map places the glow there', r.effects.status.startsWith('Glow at') && r.effects.glowAfter > r.effects.glowBefore + 100],
+]
+expectations['gallery example, afterburner'] = r => [
+  ['the sidebar shows the example and lists the gallery', r.sidebar > 0 && r.listed > 0],
+  ['the plume is lit by the atmosphere', [r.lighting?.sunLight].flat().some(value => value > 0)],
+]
 expectations['gallery example, geocoder'] = r => [
   ['typing a word searches once, after the pause, and lists the fixture places', JSON.stringify(r.geocoder.searches) === '["fixture"]' && r.geocoder.options.length === 3 && r.geocoder.options[0].startsWith('Fixture Peak') && r.geocoder.expanded === 'true'],
   ['the down arrow picks the first result, announced with aria-activedescendant', r.geocoder.activeDescendant !== null && r.geocoder.activeDescendant === r.geocoder.activeOptionId],

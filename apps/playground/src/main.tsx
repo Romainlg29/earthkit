@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import './styles.css'
 
 import { AfterburnerDemo } from './AfterburnerDemo'
+import { AfterburnerExample } from './examples/AfterburnerExample'
 import { AtmosphereTest } from './AtmosphereTest'
 import { CameraExample } from './examples/CameraExample'
 import { CityExample } from './examples/CityExample'
@@ -24,6 +25,8 @@ import { MeasureExample } from './examples/MeasureExample'
 import { OverlayExample } from './examples/OverlayExample'
 import { PeaksExample } from './examples/PeaksExample'
 import { PerformanceExample } from './examples/PerformanceExample'
+import { RenderPassesExample } from './examples/RenderPassesExample'
+import { SdfShapesExample } from './examples/SdfShapesExample'
 import { ShapesExample } from './examples/ShapesExample'
 import { TerrainExample } from './examples/TerrainExample'
 import { WorldLabelsExample } from './examples/WorldLabelsExample'
@@ -38,7 +41,7 @@ const test = params.get('test')
 
 const scenes = { precision: PrecisionTest, afterburner: AfterburnerDemo, atmosphere: AtmosphereTest, water: WaterTest, interaction: InteractionTest }
 // `?example=<name>`: the gallery's focused examples (src/examples/), on live data or `?fixtures`.
-const examples = { earth: EarthExample, camera: CameraExample, city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, controllers: ControllersExample, sea: SeaExample, boats: BoatsExample, clouds: CloudsExample, scatter: ScatterExample, weather: WeatherExample, performance: PerformanceExample, loading: LoadingExample }
+const examples = { earth: EarthExample, camera: CameraExample, city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, controllers: ControllersExample, sea: SeaExample, boats: BoatsExample, clouds: CloudsExample, scatter: ScatterExample, weather: WeatherExample, performance: PerformanceExample, loading: LoadingExample, sdf: SdfShapesExample, effects: RenderPassesExample, afterburner: AfterburnerExample }
 type ExampleName = keyof typeof examples
 const isExample = (name: string | null): name is ExampleName => name !== null && name !== 'embedded' && Object.hasOwn(examples, name)
 /** The gallery example an address opens: `?example=<name>`, or the first one for the bare address. */
