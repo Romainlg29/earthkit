@@ -57,9 +57,9 @@ export const catalog: CatalogGroup[] = [
   {
     title: 'Plugins',
     entries: [
-      { title: 'SDF shapes', search: '?sdf' },
-      { title: 'Render passes', search: '?effects' },
-      { title: 'Afterburner', search: '?test=afterburner' },
+      { title: 'SDF shapes', example: 'sdf' },
+      { title: 'Render passes', example: 'effects' },
+      { title: 'Afterburner', example: 'afterburner' },
     ],
   },
   {

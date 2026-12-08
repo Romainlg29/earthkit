@@ -4307,6 +4307,63 @@ const CHECKS = [
       timedOut: { walk: walkTimedOut, floor: floorTimedOut, fly: flyTimedOut, orbit: orbitTimedOut, zoom: zoomTimedOut },
     }
   })],
+  // The plugin examples (src/sdf/, src/effects/, the afterburner) in the gallery's frame, with its sidebar.
+  ['examples/sdf', () => galleryExample('sdf', '', async (page, idle) => {
+    const share = async () => analyse(page, await page.screenshot(), `
+      let orange = 0, blue = 0
+      for (let i = 0; i < px.length; i += 4) {
+        const [r, g, b] = [px[i], px[i + 1], px[i + 2]]
+        if (r > 120 && r > g * 1.6 && r > b * 2.5) orange++
+        if (b > 90 && b > r * 1.8 && b > g * 1.1) blue++
+      }
+      return { orange: orange / (width * height), blue: blue / (width * height) }
+    `)
+    const before = await share()
+    await page.getByRole('button', { name: 'Blue' }).click()
+    await page.waitForTimeout(500)
+    await idle()
+    await page.waitForTimeout(500)
+    const after = await share()
+    return { sdf: { before, after, sidebar: await page.getByRole('heading', { name: 'SDF shapes' }).count() } }
+  })],
+  ['examples/effects', () => galleryExample('effects', '', async (page, idle) => {
+    // The darkening near a corner against the centre, with the vignette on and off.
+    const corners = async () => analyse(page, await page.screenshot(), `
+      const luminance = (x, y) => { const i = (y * width + x) * 4; return px[i] + px[i + 1] + px[i + 2] }
+      let corner = 0, centre = 0
+      for (let dy = 0; dy < 20; dy++) for (let dx = 0; dx < 20; dx++) {
+        // Top right, left of the map controls: no DOM over it.
+        corner += luminance(width - 120 - dx, dy)
+        centre += luminance((width >> 1) + dx, (height >> 1) + dy)
+      }
+      return { ratio: corner / Math.max(centre, 1) }
+    `)
+    const on = await corners()
+    await page.getByRole('slider', { name: 'Vignette' }).fill('0')
+    await page.waitForTimeout(500)
+    const off = await corners()
+    // A click on the map, right of the sidebar, places the glow there.
+    const box = page.viewportSize()
+    await page.mouse.click(Math.round(box.width * 0.7), Math.round(box.height * 0.5))
+    await page.waitForTimeout(500)
+    await idle()
+    const status = await page.locator('.example-status').first().textContent()
+    return { effects: { on, off, status } }
+  })],
+  ['examples/afterburner', async () => {
+    const { page, errors } = await open('/?fixtures&example=afterburner')
+    await page.waitForFunction(() => {
+      const t = window.earth?.inspect()?.terrain
+      return t && t.tilesLoaded > 10 && t.tilesDownloading === 0 && t.tilesParsing === 0 && (window.afterburnerDemo?.frames ?? 0) > 30
+    }, null, { timeout: 240_000, polling: 500 })
+    await page.waitForTimeout(3000)
+    writeFileSync(new URL('example-afterburner.png', OUT), await page.screenshot())
+    const sidebar = await page.getByRole('heading', { name: 'Afterburner' }).count()
+    const listed = await page.getByRole('link', { name: 'SDF shapes' }).count()
+    const lighting = await page.evaluate(() => window.afterburnerDemo.lighting)
+    await page.close()
+    results.push({ check: 'gallery example, afterburner', sidebar, listed, lit: lighting !== null, errors })
+  }],
   ['examples/embedded', () => galleryExample('embedded', '', async page => {
     // A plain wheel over the map scrolls the page and leaves the camera where it was.
     const before = await page.evaluate(() => ({ scroll: scrollY, distance: window.earth.camera.getView().distanceMeters }))
