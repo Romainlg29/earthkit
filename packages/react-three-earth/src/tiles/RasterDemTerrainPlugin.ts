@@ -21,6 +21,8 @@ const INITIAL_MAXIMUM_HEIGHT_METERS = 9_000
 const RETAINED_RASTER_COUNT = 64
 /** Seafloor rasters (`seafloorMaximumZoom`) kept, encoded: each serves every deeper tile under it. */
 const SEAFLOOR_RASTER_COUNT = 16
+/** How long a seafloor raster whose request failed is not asked for again, milliseconds. */
+const SEAFLOOR_RETRY_MILLISECONDS = 30_000
 /** Skirt along the edge of Web Mercator, where tiles meet the polar caps (which follow the coarse zoom 0 row). */
 const POLAR_EDGE_SKIRT_LENGTH_METERS = 3000
 /** The cap's skirt reaches below the Web Mercator tiles' edges, which are finer than the zoom 0 row it follows. */
@@ -118,6 +120,8 @@ export class RasterDemTerrainPlugin {
   protected readonly warnedMissingZooms = new Set<number>()
   /** The rasters at `seafloorMaximumZoom` deeper tiles fill their sea from, encoded, by URL (null: none could load). */
   protected readonly seafloorRasters = new Map<string, Promise<ArrayBuffer | null>>()
+  /** When the request for a seafloor raster last failed, by URL (`performance.now`, milliseconds). */
+  protected readonly seafloorFailures = new Map<string, number>()
 
   constructor(protected readonly options: RasterDemTerrainPluginOptions) {
     this.template = options.url ?? ''
@@ -223,6 +227,7 @@ export class RasterDemTerrainPlugin {
     this.builder.dispose()
     this.retainedRasters.clear()
     this.seafloorRasters.clear()
+    this.seafloorFailures.clear()
   }
 
   protected taskFor(tile: DemTile, info: DemTileInfo): DemTask {
@@ -262,16 +267,20 @@ export class RasterDemTerrainPlugin {
     let raster = this.seafloorRasters.get(url)
     if (raster !== undefined) this.keepSeafloor(url, raster)
     else {
-      raster = fetch(url, this.tiles?.fetchOptions).then(
-        response => (response.ok ? response.arrayBuffer() : null),
-        () => null,
-      )
+      // A server that failed is asked again only after a while, not by every tile under it.
+      const failedAt = this.seafloorFailures.get(url)
+      if (failedAt !== undefined && performance.now() - failedAt < SEAFLOOR_RETRY_MILLISECONDS) return undefined
+      raster = fetch(url, this.tiles?.fetchOptions)
+        .then(response => (response.ok ? response.arrayBuffer() : null))
+        .catch(() => null)
       this.keepSeafloor(url, raster)
     }
     const bytes = await raster
-    // Asked again by the next tile under it: a server that failed once may answer later.
     if (bytes === null) {
-      if (this.seafloorRasters.get(url) === raster) this.seafloorRasters.delete(url)
+      if (this.seafloorRasters.get(url) === raster) {
+        this.seafloorRasters.delete(url)
+        this.seafloorFailures.set(url, performance.now())
+      }
       return undefined
     }
     task.seafloorSubview = [west, top, west + 1 / scale, top + 1 / scale]

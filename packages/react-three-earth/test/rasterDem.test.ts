@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { RasterDemSource } from '../src/core/sources.js'
-import { buildDemTileSurface, buildPolarCapSurface, buildSurface, demTileGeometricError, sampleRaster, webMercatorTileBounds, type ElevationRaster, type TerrainSurface } from '../src/tiles/dem/demSurface.js'
+import { buildDemTileSurface, buildPolarCapSurface, buildSurface, holdsFilledSea, demTileGeometricError, sampleRaster, webMercatorTileBounds, type ElevationRaster, type TerrainSurface } from '../src/tiles/dem/demSurface.js'
 import type { DemImageDecoder } from '../src/tiles/dem/demTasks.js'
 import { RasterDemTerrainPlugin } from '../src/tiles/RasterDemTerrainPlugin.js'
 import { DemMeshBuilder } from '../src/tiles/dem/DemMeshBuilder.js'
@@ -166,6 +166,22 @@ describe('terrain surfaces from elevation rasters', () => {
     // Without a seafloor raster, or without a floor, the tile keeps its own heights.
     expect(Array.from(buildDemTileSurface(raster, { ...request, floorHeightMeters: null }, seafloor).positions)).not.toEqual(Array.from(own.positions))
     expect(buildDemTileSurface(raster, { ...request, floorHeightMeters: null }, seafloor).elevations).toBeUndefined()
+  })
+
+  it('judges a coast on a tile edge from both sides, and decodes a seafloor only over a filled sea', () => {
+    // Land past the tile's west edge only (the raster's west fifth, the tile reading its east three quarters).
+    const raster = rasterOf(256, u => (u < 0.2 ? 50 : 0))
+    const seafloor = rasterOf(256, () => -20)
+    const request = { x: 3, y: 2, z: 3, subview: [0.25, 0, 1, 1] as const, segments: 8, skirtLengthMeters: 20, floorHeightMeters: 0, seafloorSubview: [0, 0, 1, 1] as const }
+    const filled = buildDemTileSurface(raster, request, seafloor)
+    // The west edge's vertices lie beside the land of the tile to the west: they keep the floor; the next ones fill.
+    for (let row = 0; row < 9; row++) {
+      expect(filled.elevations![row * 9]).toBe(0)
+      expect(filled.elevations![row * 9 + 1]).toBeLessThan(-19)
+    }
+    expect(holdsFilledSea(raster, [0, 0, 1, 1], 0)).toBe(true)
+    expect(holdsFilledSea(raster, [0, 0, 0.1, 1], 0)).toBe(false)
+    expect(holdsFilledSea(rasterOf(16, () => -5), [0, 0, 1, 1], 0)).toBe(false)
   })
 
   it('gives a tile deeper than the data the heights of its ancestor at the same places', () => {
@@ -420,6 +436,17 @@ describe('RasterDemTerrainPlugin', () => {
       ;(plugin as unknown as { seafloorRasters: Map<string, unknown> }).seafloorRasters.clear()
       expect(await parseWith(other.children[0]!, 0)).toBeCloseTo(-30, 3)
       expect(await parseWith(other.children[1]!, 0)).toBeCloseTo(-30, 3)
+      expect(requested).toEqual([other.content!.uri])
+
+      // A download that fails mid-body leaves the tile its own heights, and is not asked for again at once.
+      ;(plugin as unknown as { seafloorRasters: Map<string, unknown> }).seafloorRasters.clear()
+      requested.length = 0
+      fetchMock.mockImplementation(async input => {
+        requested.push(String(input))
+        return { ok: true, arrayBuffer: () => Promise.reject(new Error('connection reset')) } as unknown as Response
+      })
+      expect(await parseWith(other.children[2]!, 0)).toBeCloseTo(0, 3)
+      expect(await parseWith(other.children[3]!, 0)).toBeCloseTo(0, 3)
       expect(requested).toEqual([other.content!.uri])
     } finally {
       fetchMock.mockRestore()

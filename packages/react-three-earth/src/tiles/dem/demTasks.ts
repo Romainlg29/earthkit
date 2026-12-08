@@ -1,7 +1,7 @@
 // The terrain worker's protocol: a raster-dem tile's bytes in, a terrain mesh out. Shared by the worker and the
 // main-thread fallback.
 import { decodeDemPixels, type DemUnpackFactors } from '../../vector/raster/rasterTiles.js'
-import { buildDemTileSurface, buildPolarCapSurface, type DemTileRequest, type ElevationRaster, type PolarCapRequest, type TerrainSurface } from './demSurface.js'
+import { buildDemTileSurface, buildPolarCapSurface, holdsFilledSea, type DemTileRequest, type ElevationRaster, type PolarCapRequest, type TerrainSurface } from './demSurface.js'
 
 export type DemTask = ({ kind: 'tile' } & DemTileRequest) | ({ kind: 'cap' } & PolarCapRequest)
 
@@ -51,7 +51,9 @@ export const decodeDemImageInBrowser: DemImageDecoder = async bytes => {
 export async function runDemTask({ bytes, seafloorBytes, factors, task }: Omit<DemTaskRequest, 'id'>, decode: DemImageDecoder = decodeDemImageInBrowser): Promise<DemTaskResult> {
   const { width, height, data } = await decode(bytes)
   const raster = { width, height, elevations: decodeDemPixels(data, width, height, factors) }
-  const seafloor = task.kind === 'tile' && seafloorBytes !== undefined ? await decodeSeafloor(seafloorBytes, factors, decode) : null
+  // Decoded only for a tile whose raster holds the sea filled with the floor: none inland, nor over a charted seafloor.
+  const fills = task.kind === 'tile' && seafloorBytes !== undefined && task.floorHeightMeters != null && holdsFilledSea(raster, task.subview, task.floorHeightMeters)
+  const seafloor = fills ? await decodeSeafloor(seafloorBytes!, factors, decode) : null
   const surface = task.kind === 'tile' ? buildDemTileSurface(raster, task, seafloor) : buildPolarCapSurface(raster, task)
   return { surface, rasterWidth: width }
 }
