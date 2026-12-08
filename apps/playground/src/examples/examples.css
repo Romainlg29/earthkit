@@ -402,10 +402,14 @@
 
   body:has(.example-card) .map-corner-bottom-left {
     bottom: var(--example-sheet-height);
-    padding-bottom: 10px;
   }
 
   body:has(.example-card) .map-attribution {
     bottom: var(--example-sheet-height);
+  }
+
+  /* The compare grip, in the middle of the map left above the sheet */
+  body:has(.example-card) .compare-handle:not([aria-orientation='vertical']) .compare-grip {
+    top: calc(50% - var(--example-sheet-height) / 2);
   }
 }
