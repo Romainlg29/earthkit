@@ -128,8 +128,8 @@ export default function HeroGlobe({ onReady }: { onReady: () => void }) {
         <Atmosphere parameters={ATMOSPHERE_PARAMETERS} exposure={5}>
           <Stages onReady={onReady} />
         </Atmosphere>
-        {/* Draggable, but the page keeps the wheel and one finger: Ctrl + wheel zooms, two fingers move the globe */}
-        <EarthControls cooperativeGestures keyboard={false} label="The Earth at dawn" />
+        {/* The landing page does not scroll: the wheel and one finger move the globe directly */}
+        <EarthControls keyboard={false} label="The Earth at dawn" />
       </Earth>
     </Canvas>
   )
