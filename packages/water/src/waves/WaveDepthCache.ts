@@ -1,4 +1,4 @@
-import { terrainElevationMeters, terrainWaterLevelMeters, terrainWaterMask, type Terrain } from '@earthkit/globe'
+import { compileInBackground, enableBackgroundCompilation, terrainElevationMeters, terrainWaterLevelMeters, terrainWaterMask, type Terrain } from '@earthkit/globe'
 import { Color, FloatType, HalfFloatType, LinearFilter, Matrix4, OrthographicCamera, RenderTarget, RepeatWrapping, RGBAFormat, Vector2, type Object3D } from 'three'
 import { abs, clamp, float, Fn, fract, If, instancedArray, instanceIndex, int, ivec2, max, min, select, smoothstep, storageTexture, texture, uint, uniform, vec2, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, NoBlending, StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
@@ -132,6 +132,8 @@ export class WaveDepthCache {
   /** Every kernel above, compiled in the background before the first draw of the cache. */
   protected readonly allKernels: readonly ComputeNode[]
   protected readonly compilation: ComputeCompilation
+  /** The draw materials whose pipelines are ready (`compileInBackground`): a draw with another is skipped. */
+  protected readonly compiledMaterials = new Set<MeshBasicNodeMaterial>()
   /** The strip being copied: its size in texels and the wrapping textures' texel of its south-west corner. */
   protected readonly stripWidth = uniform(1, 'int')
   protected readonly stripHeight = uniform(1, 'int')
@@ -198,6 +200,15 @@ export class WaveDepthCache {
     })
     this.allKernels = [...this.kernels, this.copyTiles, this.copySeafloor]
     this.compilation = new ComputeCompilation(surface.compilationHooks)
+    // The tiles' draws into the cache compile in the background too: skipped until then, so the cache is drawn again.
+    for (const material of [this.material, this.bathymetryMaterial]) {
+      compileInBackground(material, {
+        onReady: () => {
+          this.compiledMaterials.add(material)
+          surface.compilationHooks.onReady?.()
+        },
+      })
+    }
   }
 
   /**
@@ -496,6 +507,13 @@ export class WaveDepthCache {
       }
     }
     this.target.viewport.set(0, 0, texels, texels)
+    // A draw skipped while its material compiled drew nothing: the whole square again next frame, until it is ready.
+    if (!this.materialReady(renderer, this.material) || (bathymetryDrawn && !this.materialReady(renderer, this.bathymetryMaterial))) {
+      this.laidHalfSizeMeters = -1
+      this.valid.value = 0
+      this.bathymetryValid.value = 0
+      return
+    }
     if (drawn) {
       void renderer.compute(this.kernels)
       this.versionValue++
@@ -633,12 +651,17 @@ export class WaveDepthCache {
     return this.kernels
   }
 
+  /** Whether a draw with `material` draws: its pipeline compiled, or the renderer compiles none in the background. */
+  protected materialReady(renderer: WebGPURenderer, material: MeshBasicNodeMaterial): boolean {
+    return this.compiledMaterials.has(material) || !enableBackgroundCompilation(renderer)
+  }
+
   /**
    * True once its kernels compiled, starting them in the background on the first call (`update` does too): the mesh waits
    * for it, so it never shows without its shores.
    */
   compiled(renderer: WebGPURenderer): boolean {
-    return this.compilation.ready(renderer, this.allKernels)
+    return this.compilation.ready(renderer, this.allKernels) && this.materialReady(renderer, this.material)
   }
 
   dispose(): void {
