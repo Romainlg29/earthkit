@@ -74,11 +74,11 @@ export interface AtmosphereOptions {
    */
   lightShafts?: boolean
   /**
-   * Opt-in: an approximate sky, computed on the CPU in a few milliseconds, drawn from the first frame while the lookup
+   * An approximate sky, computed on the CPU in a few milliseconds, drawn from the first frame while the lookup
    * textures load, then faded into the real sky (`STAND_IN_SKY_FADE_MILLISECONDS`), with the terrain's lighting. Single
-   * scattering only: a little darker than the real sky, and much darker at twilight. Without it the scene shows unhazed
+   * scattering only: a little darker than the real sky, and much darker at twilight. Turned off, the scene shows unhazed
    * over the canvas's clear colour until the textures are ready. It adds a branch to the aerial perspective's shader and
-   * the lit materials', so it is read once, at construction. Default: false.
+   * the lit materials', so it is read once, at construction. Default: true.
    */
   standInSky?: boolean
 }
@@ -160,7 +160,7 @@ export class Atmosphere {
 
   protected generation: AbortController | null = null
 
-  constructor({ parameters = new AtmosphereParameters(), cache = true, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog, lightShafts = false, standInSky = false }: AtmosphereOptions = {}) {
+  constructor({ parameters = new AtmosphereParameters(), cache = true, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog, lightShafts = false, standInSky = true }: AtmosphereOptions = {}) {
     this.aerialPerspectiveVolume = aerialPerspectiveVolume
     this.lightShafts = lightShafts
     this.context = new AtmosphereContext(parameters, {

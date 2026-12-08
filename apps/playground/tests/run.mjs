@@ -122,7 +122,7 @@ async function map(atmosphere, view = '3d') {
 }
 
 /**
- * The stand-in sky (`<Atmosphere standInSky>`): an approximate sky and haze from the first frames, while the lookup
+ * The stand-in sky (on by default, `<Atmosphere standInSky={false}>` turns it off): an approximate sky and haze from the first frames, while the lookup
  * textures generate slowly, then faded into the real ones once they are ready.
  */
 async function standInSky() {

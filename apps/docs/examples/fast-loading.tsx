@@ -44,8 +44,8 @@ function ExportButton() {
 }
 
 /**
- * The atmosphere's loading options. `standInSky` draws an approximate sky from the first frame while the lookup
- * textures generate, then fades into the real one. `cache={false}` here so that every visit shows it; leave the cache
+ * The atmosphere's loading options. The stand-in sky (on by default) draws an approximate sky from the first frame
+ * while the lookup textures generate, then fades into the real one. `cache={false}` here so that every visit shows it; leave the cache
  * on in an app. Add `precomputedTextures="/atmosphere.bin.gz"` with the exported file to skip generation altogether.
  */
 export default function FastLoading() {
@@ -62,7 +62,7 @@ export default function FastLoading() {
             attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
           />
         </Imagery>
-        <Atmosphere standInSky cache={false}>
+        <Atmosphere cache={false}>
           {/* Inside <Atmosphere>, for useAtmosphere() */}
           <Controls className="example-panel">
             <LoadingStatus />

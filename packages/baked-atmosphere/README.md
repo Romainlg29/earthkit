@@ -20,7 +20,7 @@ pnpm add -E @earthkit/baked-atmosphere@alpha @earthkit/globe@alpha three@0.187.0
 import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 
 <Earth>
-  <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} standInSky />
+  <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
 </Earth>
 ```
 
