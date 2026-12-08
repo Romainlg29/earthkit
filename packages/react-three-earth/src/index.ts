@@ -147,6 +147,7 @@ export { holdContainerPosition, releaseContainerPosition } from './core/containe
 export { PerformanceMonitor, type PerformanceSample } from './core/PerformanceMonitor.js'
 export { prefersWebGLBackend } from './core/renderer.js'
 export {
+  BackgroundCompilationGroup,
   backgroundCompilationsPending,
   compileInBackground,
   compilesInBackground,

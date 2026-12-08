@@ -12,14 +12,22 @@ interface PipelineBackend {
   destroyPipeline(pipeline: object): void
 }
 
+/**
+ * Materials that compile in the background only until one of them has been drawn (`onlyBeforeFirstDraw`): the tiles of a
+ * terrain share one pipeline per shader, so once some are on screen a change of shader must compile at once for all of
+ * them. Were one still compiling in the background, the others would find its pipeline unready and vanish meanwhile.
+ */
+export class BackgroundCompilationGroup {
+  /** Whether a material of the group has been drawn. Set by the renderer `enableBackgroundCompilation` wraps. */
+  drawn = false
+}
+
 /** What `compileInBackground` keeps for a marked material. */
 interface BackgroundMaterial {
   /** Called once the pipeline is ready, then null (null too when nothing waits). */
   onReady: (() => void) | null
-  /** Whether only its compiles before its first draw run in the background (`onlyBeforeFirstDraw`). */
-  onlyBeforeFirstDraw: boolean
-  /** Whether it has been drawn. */
-  drawn: boolean
+  /** Its group with `onlyBeforeFirstDraw`, else null. */
+  group: BackgroundCompilationGroup | null
 }
 
 /** Options of `compileInBackground`. */
@@ -27,11 +35,11 @@ export interface BackgroundCompilationOptions {
   /** Called once, when the pipeline is ready (at its first draw if it already was): request a frame there when the app renders on demand. */
   onReady?: () => void
   /**
-   * Compile in the background only until the material has been drawn: a later change of its shader then compiles at
-   * once, as before, so what is on screen never disappears. For materials of objects that appear (tiles), where being
-   * missing until compiled is what loading looks like anyway. Default false.
+   * Compile in the background only until the material (true), or any material of the group, has been drawn: a later
+   * change of shader then compiles at once, as before, so what is on screen never disappears. For materials of objects
+   * that appear (tiles), where being missing until compiled is what loading looks like anyway. Default false.
    */
-  onlyBeforeFirstDraw?: boolean
+  onlyBeforeFirstDraw?: boolean | BackgroundCompilationGroup
 }
 
 const backgroundMaterials = new WeakMap<Material, BackgroundMaterial>()
@@ -53,7 +61,9 @@ const startedCompilations: Promise<void>[] = []
  * (no `load` or `idle` event) while a pipeline compiles. Marking a material again replaces its options.
  */
 export function compileInBackground(material: Material, options: BackgroundCompilationOptions = {}): void {
-  backgroundMaterials.set(material, { onReady: options.onReady ?? null, onlyBeforeFirstDraw: options.onlyBeforeFirstDraw ?? false, drawn: false })
+  const { onReady = null, onlyBeforeFirstDraw = false } = options
+  const group = onlyBeforeFirstDraw === false ? null : onlyBeforeFirstDraw === true ? new BackgroundCompilationGroup() : onlyBeforeFirstDraw
+  backgroundMaterials.set(material, { onReady, group })
 }
 
 /** Whether `compileInBackground` marked this material. */
@@ -61,7 +71,7 @@ export function compilesInBackground(material: Material): boolean {
   return backgroundMaterials.has(material)
 }
 
-/** The number of pipelines compiling in the background, on every renderer. */
+/** The number of pipelines compiling in the background, on every renderer (an earth counts them all as loading). */
 export function backgroundCompilationsPending(): number {
   return pendingCompilations
 }
@@ -89,7 +99,7 @@ export function enableBackgroundCompilation(renderer: WebGPURenderer): boolean {
   pipelines.getForRender = function (renderObject, promises = null) {
     const material = renderObject.material
     const marked = promises === null && material !== null ? backgroundMaterials.get(material) : undefined
-    if (marked === undefined || (marked.onlyBeforeFirstDraw && marked.drawn)) return getForRender.call(this, renderObject, promises)
+    if (marked === undefined || marked.group?.drawn === true) return getForRender.call(this, renderObject, promises)
     startedCompilations.length = 0
     const pipeline = getForRender.call(this, renderObject, startedCompilations)
     if (startedCompilations.length > 0) {
@@ -97,15 +107,17 @@ export function enableBackgroundCompilation(renderer: WebGPURenderer): boolean {
       startedCompilations.length = 0
       compilingPipelines.set(pipeline, done)
       pendingCompilations++
-      void done.then(() => {
+      const settle = (): void => {
         compilingPipelines.delete(pipeline)
         pendingCompilations--
         notifyReady(marked)
         for (const listener of settledListeners) listener()
-      })
+      }
+      // Three settles its own promises on a failed compile; a throw in its completion settles here too, so the count drops.
+      void done.then(settle, settle)
     } else if (!compilingPipelines.has(pipeline) && this.isReady(renderObject)) {
       // Drawn this frame (`_renderObjectDirect` draws when ready).
-      marked.drawn = true
+      if (marked.group !== null) marked.group.drawn = true
       notifyReady(marked)
     }
     return pipeline

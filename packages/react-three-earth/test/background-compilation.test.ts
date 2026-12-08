@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { MeshBasicMaterial, type Material } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import {
+  BackgroundCompilationGroup,
   backgroundCompilationsPending,
   compileInBackground,
   compilesInBackground,
@@ -146,5 +147,42 @@ describe('background compilation', () => {
     pipelines.getForRender({ material })
     expect(calls.at(-1)).toBeNull()
     expect(pipelines.isReady({ material })).toBe(true)
+  })
+
+  it('compiles a group at once once any of its materials has been drawn', async () => {
+    const { renderer, pipelines, pipelineOf, calls } = fakeRenderer()
+    enableBackgroundCompilation(renderer)
+    const group = new BackgroundCompilationGroup()
+    const first = new MeshBasicMaterial()
+    const second = new MeshBasicMaterial()
+    compileInBackground(first, { onlyBeforeFirstDraw: group })
+    compileInBackground(second, { onlyBeforeFirstDraw: group })
+    pipelines.getForRender({ material: first })
+    pipelineOf.get(first)!.finish()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(group.drawn).toBe(false)
+    pipelines.getForRender({ material: first })
+    expect(group.drawn).toBe(true)
+    // A material of the group never drawn itself now compiles at once too.
+    pipelines.getForRender({ material: second })
+    expect(calls.at(-1)).toBeNull()
+  })
+
+  it('settles the count when a compile fails', async () => {
+    const pipelines = {
+      getForRender(_renderObject: unknown, promises: Promise<void>[] | null = null): object {
+        promises?.push(Promise.reject(new Error('lost context')))
+        return {}
+      },
+      isReady: () => false,
+    }
+    enableBackgroundCompilation({ _pipelines: pipelines, backend: { destroyPipeline() {} } } as unknown as WebGPURenderer)
+    const material = new MeshBasicMaterial()
+    compileInBackground(material)
+    const before = backgroundCompilationsPending()
+    pipelines.getForRender({ material })
+    expect(backgroundCompilationsPending()).toBe(before + 1)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(backgroundCompilationsPending()).toBe(before)
   })
 })

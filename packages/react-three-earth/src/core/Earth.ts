@@ -756,7 +756,7 @@ export class Earth extends Group<EarthEventMap> {
     if (this.terrain?.loading === true) return true
     if (this.plugins.loading) return true
     // Shaders compiling in the background: what they draw is not on screen yet.
-    if (this.backgroundCompilationRenderer !== null && backgroundCompilationsPending() > 0) return true
+    if (this.backgroundCompilationRenderer !== null && (backgroundCompilationsPending() > 0 || this.terrain?.waitingForFirstCompile === true)) return true
     // A failed generation leaves the atmosphere off for good: it must not hold `idle` back.
     return this.atmosphere !== null && this.atmosphere.generating && this.atmosphere.context.texturesReady.value !== 1
   }
