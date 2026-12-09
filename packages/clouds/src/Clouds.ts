@@ -1413,6 +1413,9 @@ export class Clouds implements EarthPlugin {
       // Through clear air the march strides `VOLUME_CLEAR_STRIDE` steps at a time (on the same lattice of steps). A stride
       // that lands in a cloud steps back and walks into it step by step, and `VOLUME_CLEAR_STEPS_BEFORE_STRIDE` clear steps
       // in a row start striding again. Each stride still reads the clouds' columns, but a third as often in the gaps.
+      // A stride never jumps past the ray's last step: a thin cloud at the end of the ray (a flat layer's clouds, looking
+      // down onto them) would be skipped there for some step counts and not others, as rings around the camera.
+      const index = float(0).toVar()
       const share = jitter.mul(shareStep).toVar()
       const stride = float(1).toVar()
       // The steps the march took to reach this sample: a sample reached by a stride is only a probe.
@@ -1445,7 +1448,8 @@ export class Clouds implements EarthPlugin {
         If(inColumn.greaterThan(0).and(advance.greaterThan(1)), () => {
           // A stride landed in a cloud: back to the step after the last clear one (never sampled yet), and on step by step
           // from there, so this sample is read again, and counted, one step at a time.
-          share.subAssign(shareStep.mul(advance.sub(1)))
+          index.subAssign(advance.sub(1))
+          share.assign(index.add(jitter).mul(shareStep))
           advance.assign(1)
           stride.assign(1)
           clearSteps.assign(0)
@@ -1458,8 +1462,9 @@ export class Clouds implements EarthPlugin {
               stride.assign(VOLUME_CLEAR_STRIDE)
             })
           })
-          advance.assign(stride)
-          share.addAssign(shareStep.mul(stride))
+          advance.assign(max(min(stride, steps.sub(1).sub(index)), 1))
+          index.addAssign(advance)
+          share.assign(index.add(jitter).mul(shareStep))
           If(inColumn.greaterThan(0), () => {
             // Flatter clouds rise a share of the thickness only, as dense: the layer's optical depth, as the far layer draws it, packed into their height.
             const columnExtinction = this.volumeExtinction.div(heapedTop(envelope.heaping)).toConst()
