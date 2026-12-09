@@ -27,8 +27,8 @@ import {
   type Mesh,
   type Object3D,
 } from 'three'
-import { attribute, clamp, exp2, float, floor, fract, max, min, modelViewMatrix, normalize, positionGeometry, positionLocal, pow, select, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
-import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
+import { abs, attribute, clamp, cross, exp2, float, floor, fract, max, min, modelViewMatrix, normalize, positionGeometry, positionLocal, pow, select, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
 
 import { scatterAttributeName } from './attributeName.js'
 import { gridPositionNode, sampleView, ScatterImpostor, viewBasisNode, viewDirectionNode, type ScatterImpostorOptions } from './impostor.js'
@@ -154,6 +154,15 @@ export interface ScatterSettings {
   groundTint: string | null
   /** How much `groundTint` covers the ground under full patches, from 0 to 1. Default: 0.6. */
   groundTintOpacity: number
+  /**
+   * How dark the soft shadow under each object is at its centre, from 0 (none) to 1: a disc lying on the ground
+   * under it, so objects stand on the ground instead of floating over it. Default: 0 (off).
+   */
+  contactShadowOpacity: number
+  /** The contact shadow's radius, as a share of the object's own (its widest reach from its axis, at its scale). Default: 1. */
+  contactShadowRadius: number
+  /** Out to this distance from the camera, in metres, contact shadows show, fading out over its last quarter. Default: 300. */
+  contactShadowDistanceMeters: number
 }
 
 /**
@@ -330,6 +339,8 @@ interface ScatterLevel {
   readonly band: LevelBand
   /** Its baked views, for an impostor level. */
   readonly impostor: ScatterImpostor | null
+  /** The contact shadows' discs, drawn under the objects of every level (not a level of detail). */
+  readonly contactShadow?: boolean
   /**
    * For an impostor level: whether its shader compiled, whether it took over (baked and compiled), and the check that
    * hands over once both are true (`holdImpostors`).
@@ -366,6 +377,51 @@ function objectAxes(matrices: Float32Array): { up: InstancedBufferAttribute; for
     forward[index * 3 + 2] = zz * zInverse
   }
   return { up: new InstancedBufferAttribute(up, 4), forward: new InstancedBufferAttribute(forward, 3), right: new InstancedBufferAttribute(right, 3) }
+}
+
+/** Per object, for its contact shadow: the ground's normal under it (unit, xyz) and its scale (w), in the tile mesh's frame. */
+const GROUND_ATTRIBUTE = 'scatterGround'
+/** Per object, for its contact shadow: where the ground is from its origin, in the tile mesh's frame (xyz), and mesh units per metre (w). */
+const GROUND_OFFSET_ATTRIBUTE = 'scatterGroundOffset'
+
+/** A geometry's widest reach from its vertical axis (y), in metres at scale 1. */
+function horizontalRadius(geometry: BufferGeometry): number {
+  const positions = geometry.getAttribute('position')
+  let reach = 0
+  for (let index = 0; index < (positions?.count ?? 0); index++) reach = Math.max(reach, Math.hypot(positions!.getX(index), positions!.getZ(index)))
+  return Math.max(reach, 1e-3)
+}
+
+/**
+ * The material of the contact shadows: a disc per object lying on the ground under it (its normal there), a little
+ * above it to stay in front, dark under it and soft to its edge, shrinking with the object as it fades, and
+ * faded out over the last quarter of `distance`. Transparent, writing no depth.
+ */
+function createContactShadowMaterial(objectRadius: number, uniforms: FadeUniforms, shadow: { opacity: Node<'float'>; radius: Node<'float'>; distance: Node<'float'> }): NodeMaterial {
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, color: 0x000000 })
+  const instance = attribute(INSTANCE_ATTRIBUTE, 'vec4')
+  const ground = attribute(GROUND_ATTRIBUTE, 'vec4')
+  const normal = normalize(ground.xyz)
+  const { size } = objectFade(instance.xyz, instance.w, uniforms, null)
+  const groundOffset = attribute(GROUND_OFFSET_ATTRIBUTE, 'vec4')
+  const center = instance.xyz.add(groundOffset.xyz)
+  const distance = modelViewMatrix.mul(vec4(center, 1)).xyz.length()
+  // Two axes on the ground, from whichever world axis is least along the normal.
+  const helper = select(abs(normal.y).lessThan(0.9), vec3(0, 1, 0), vec3(1, 0, 0))
+  const tangent = normalize(cross(helper, normal))
+  const bitangent = cross(normal, tangent)
+  const corner = positionGeometry.xy
+  // A uniform, not a constant: the shader is the same for every geometry and scatter (one pipeline).
+  const radius = shadow.radius.mul(uniform(objectRadius)).mul(ground.w).mul(size)
+  // Lifted off the ground by a little more with distance, so depth precision keeps it in front.
+  const lift = distance.mul(0.002).add(0.03).mul(groundOffset.w)
+  material.positionNode = center.add(normal.mul(lift)).add(tangent.mul(corner.x).add(bitangent.mul(corner.y)).mul(radius))
+  const fromCenter = varying(corner, 'scatterShadowCorner').length()
+  // Full over the inner third (mostly under the object), soft out to the edge.
+  const falloff = float(1).sub(smoothstep(0.35, 1, fromCenter))
+  const fade = float(1).sub(smoothstep(shadow.distance.mul(0.75), shadow.distance, varying(distance, 'scatterShadowDistance')))
+  material.opacityNode = falloff.mul(shadow.opacity).mul(fade)
+  return material
 }
 
 let sharedImpostorQuad: BufferGeometry | null = null
@@ -538,6 +594,11 @@ export class Scatter implements EarthPlugin {
   protected readonly thinningCompensation = uniform(0)
   protected readonly levelOfDetailCrossfade = uniform(0)
   protected readonly groundTintUniforms = createGroundTintUniforms()
+  protected readonly contactShadowOpacity = uniform(0)
+  protected readonly contactShadowRadius = uniform(1)
+  protected readonly contactShadowDistance = uniform(300)
+  /** Per geometry, its contact shadows' disc: a quad, and a material with the object's radius. */
+  protected readonly shadowLevels: readonly ScatterLevel[]
   /** The plugin context while installed, to register the ground tint once it is first set. */
   protected context: PluginContext | null = null
   /** Removes the ground tint's terrain shading, while registered. */
@@ -607,6 +668,12 @@ export class Scatter implements EarthPlugin {
       return levels
     })
     this.materials = this.levels.map(levels => levels[0]!.material)
+    this.shadowLevels = geometries.map(each => {
+      const band: LevelBand = { start: null, end: null }
+      const material = createContactShadowMaterial(horizontalRadius(each), uniforms, { opacity: this.contactShadowOpacity, radius: this.contactShadowRadius, distance: this.contactShadowDistance })
+      compileInBackground(material, { onlyBeforeFirstDraw: true })
+      return { geometry: impostorQuad(), material, startMeters: 0, endMeters: Infinity, band, impostor: null, impostorState: null, contactShadow: true }
+    })
     // Objects appear with their tiles: until the shader has compiled, they wait rather than stall the frame. Once drawn,
     // a later change of shader compiles at once, so what is on screen never disappears; the group is shared with the
     // other scatters whose clones build the same pipelines (the same material, the same kind of distance band and
@@ -656,7 +723,9 @@ export class Scatter implements EarthPlugin {
    */
   setSettings(settings: Partial<ScatterSettings>): void {
     const next = resolveScatterSettings(settings)
-    const replace = PLACEMENT_KEYS.some(key => JSON.stringify(next[key]) !== JSON.stringify(this.settingsValue[key]))
+    // Contact shadows turned on or off add or remove their meshes: every tile is placed again.
+    const shadowsToggled = next.contactShadowOpacity > 0 !== this.settingsValue.contactShadowOpacity > 0
+    const replace = shadowsToggled || PLACEMENT_KEYS.some(key => JSON.stringify(next[key]) !== JSON.stringify(this.settingsValue[key]))
     this.settingsValue = next
     this.applyDistances()
     if (replace) this.clearTiles()
@@ -712,7 +781,7 @@ export class Scatter implements EarthPlugin {
   }
 
   uninstall(): void {
-    for (const level of new Set(this.levels.flat().map(each => each.material))) level.dispose()
+    for (const level of new Set([...this.levels.flat(), ...this.shadowLevels].map(each => each.material))) level.dispose()
     for (const impostor of this.ownedImpostors) impostor.dispose()
   }
 
@@ -761,6 +830,9 @@ export class Scatter implements EarthPlugin {
     this.maximumDistance.value = this.settingsValue.maximumDistanceMeters
     this.thinningCompensation.value = this.settingsValue.thinningCompensation
     this.levelOfDetailCrossfade.value = this.settingsValue.levelOfDetailCrossfade
+    this.contactShadowOpacity.value = this.settingsValue.contactShadowOpacity
+    this.contactShadowRadius.value = this.settingsValue.contactShadowRadius
+    this.contactShadowDistance.value = this.settingsValue.contactShadowDistanceMeters
     this.applyGroundTint()
   }
 
@@ -867,7 +939,7 @@ export class Scatter implements EarthPlugin {
 
   /** Holds a terrain tile or a surface mesh seen this frame: draws its objects, or queues it to be placed. */
   protected visit(key: object, terrainMesh: Mesh, region: readonly number[] | null, surface: boolean, exaggeration: number, frame: number, waiting: TileScatter[]): void {
-    const { fullDensityDistanceMeters, maximumDistanceMeters, thinningCompensation, levelOfDetailCrossfade } = this.settingsValue
+    const { fullDensityDistanceMeters, maximumDistanceMeters, thinningCompensation, levelOfDetailCrossfade, contactShadowOpacity, contactShadowDistanceMeters } = this.settingsValue
     // A surface's mesh may move: its sphere is measured each frame (a terrain tile's once).
     const distanceMeters = surface ? distanceToSphere(surfaceSphere(terrainMesh, sphere), cameraPosition) : distanceToMesh(terrainMesh, cameraPosition, region?.[5] ?? 0, exaggeration)
     if (distanceMeters > maximumDistanceMeters) return
@@ -918,6 +990,12 @@ export class Scatter implements EarthPlugin {
       let shown = false
       for (const { mesh, level } of levels) {
         mesh.count = count
+        if (level.contactShadow === true) {
+          // Last of the variant's meshes: drawn only under objects drawn this frame.
+          mesh.visible = shown && contactShadowOpacity > 0 && nearest <= contactShadowDistanceMeters
+          if (mesh.visible) this.statistics.drawCalls++
+          continue
+        }
         const startMeters = level.band.start?.value ?? 0
         const endMeters = level.band.end?.value ?? Infinity
         // An impostor held off is drawn (collapsed) only to compile its shader, where it will take over.
@@ -1098,7 +1176,9 @@ export class Scatter implements EarthPlugin {
         for (let at = 0; at < count; at++) values[at] = result.attributes[(start + at) * attributeNames.length + index]!
         return [scatterAttributeName(attributeName), new InstancedBufferAttribute(values, 1)] as const
       })
-      const levels = this.levels[variant]!
+      // Contact shadows only while on, so that off they cost no mesh at all.
+      const levels = this.settingsValue.contactShadowOpacity > 0 ? [...this.levels[variant]!, this.shadowLevels[variant]!] : this.levels[variant]!
+      const levelCount = this.levels[variant]!.length
       // An impostor faces the camera in the object's own frame: its axes per object, from the matrices.
       const impostorAttributes = levels.some(level => level.impostor !== null) ? objectAxes(matrices.array as Float32Array) : null
       const variantMesh: VariantMesh = { levels: [], lifts: part(result.lifts, 3), ranks: part(result.ranks, 1) }
@@ -1109,6 +1189,10 @@ export class Scatter implements EarthPlugin {
         for (const [attributeName, value] of Object.entries(level.geometry.attributes)) geometry.setAttribute(attributeName, value)
         geometry.setAttribute(INSTANCE_ATTRIBUTE, instances)
         for (const [attributeName, value] of appAttributes) geometry.setAttribute(attributeName, value)
+        if (level.contactShadow === true) {
+          geometry.setAttribute(GROUND_ATTRIBUTE, new InstancedBufferAttribute(part(result.grounds, 4), 4))
+          geometry.setAttribute(GROUND_OFFSET_ATTRIBUTE, new InstancedBufferAttribute(part(result.groundOffsets, 4), 4))
+        }
         if (level.impostor !== null && impostorAttributes !== null) {
           geometry.setAttribute(IMPOSTOR_UP_ATTRIBUTE, impostorAttributes.up)
           geometry.setAttribute(IMPOSTOR_FORWARD_ATTRIBUTE, impostorAttributes.forward)
@@ -1127,7 +1211,7 @@ export class Scatter implements EarthPlugin {
         // Never in the way of a raycast through the terrain (controls, `unproject`).
         mesh.raycast = () => {}
         const variantName = this.geometries.length === 1 ? `${this.name} tile` : `${this.name} tile, variant ${variant}`
-        mesh.name = levels.length === 1 ? variantName : `${variantName}, level ${levelIndex}`
+        mesh.name = level.contactShadow === true ? `${variantName}, contact shadow` : levelCount === 1 ? variantName : `${variantName}, level ${levelIndex}`
         variantMesh.levels.push({ mesh, level })
         this.group.add(mesh)
       })
@@ -1167,7 +1251,7 @@ export class Scatter implements EarthPlugin {
     this.tiles.delete(tile)
     if (state.requestId !== null) this.requests.delete(state.requestId)
     // The tile's own: its instance attribute and the app's numbers, not the object's attributes.
-    const shared = new Set(this.levels.flat().flatMap(level => Object.values(level.geometry.attributes)))
+    const shared = new Set([...this.levels.flat(), ...this.shadowLevels].flatMap(level => Object.values(level.geometry.attributes)))
     const freed = new Set<unknown>()
     for (const { levels } of state.meshes ?? []) {
       for (const { mesh } of levels) {
@@ -1226,6 +1310,9 @@ const DEFAULT_SETTINGS: Readonly<ScatterSettings> = {
   levelOfDetailCrossfade: 0.2,
   groundTint: null,
   groundTintOpacity: 0.6,
+  contactShadowOpacity: 0,
+  contactShadowRadius: 1,
+  contactShadowDistanceMeters: 300,
 }
 
 /** The defaults overridden by `settings`, checked: errors name the setting and the fix. */
@@ -1257,6 +1344,9 @@ export function resolveScatterSettings(settings: Partial<ScatterSettings>): Scat
   share('thinningCompensation')
   share('levelOfDetailCrossfade')
   share('groundTintOpacity')
+  share('contactShadowOpacity')
+  positive('contactShadowRadius')
+  positive('contactShadowDistanceMeters')
   if (resolved.groundTint !== null && typeof resolved.groundTint !== 'string') throw new Error(`Scatter: groundTint must be a CSS colour string or null, got ${JSON.stringify(resolved.groundTint)}.`)
   range('slopeDegrees')
   range('elevationMeters')
@@ -1562,7 +1652,7 @@ function copyGrids(grids: Record<string, Float32Array> | null): Record<string, F
 }
 
 function emptyResult(exaggeration: number): PlacementResult {
-  return { id: -1, matrices: new Float32Array(0), instances: new Float32Array(0), lifts: new Float32Array(0), ranks: new Float32Array(0), candidates: 0, maximumScale: 1, maximumHeightOffsetMeters: 0, variantCounts: new Uint32Array(0), attributes: new Float32Array(0), exaggeration }
+  return { id: -1, matrices: new Float32Array(0), instances: new Float32Array(0), lifts: new Float32Array(0), ranks: new Float32Array(0), grounds: new Float32Array(0), groundOffsets: new Float32Array(0), candidates: 0, maximumScale: 1, maximumHeightOffsetMeters: 0, variantCounts: new Uint32Array(0), attributes: new Float32Array(0), exaggeration }
 }
 
 /** The farthest point of the sphere last measured (`distanceToMesh`, `distanceToSphere`) from the camera, in metres. */
