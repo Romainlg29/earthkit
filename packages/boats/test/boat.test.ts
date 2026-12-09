@@ -1,7 +1,7 @@
 import type { Earth, PluginContext } from '@earthkit/globe'
 import type { Water, WaveBuoyancyHull, WavePressureOptions, WavePressurePose } from '@earthkit/water'
 import { WAVE_INTERACTION_GRAVITY, WAVE_INTERACTION_WATER_DENSITY } from '@earthkit/water'
-import { Object3D } from 'three'
+import { BoxGeometry, Group, Mesh, Object3D, PointLight } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Boat } from '../src/Boat.js'
@@ -248,5 +248,23 @@ describe('Boat', () => {
     expect(() => new Boat({ water, ...shape, responseSeconds: -1, longitudeDegrees: 0, latitudeDegrees: 0 })).toThrow(/responseSeconds must be a finite number of 0 or more/)
     expect(() => new Boat({ water, ...shape, beamMeters: 0, longitudeDegrees: 0, latitudeDegrees: 0 })).toThrow(/beamMeters must be a finite number above 0/)
     expect(() => new Boat({ water, ...shape, blockCoefficient: 1.5, longitudeDegrees: 0, latitudeDegrees: 0 })).toThrow(/blockCoefficient/)
+  })
+})
+
+describe('Boat waterline', () => {
+  it('measures the model put in its hull, ignores lights, and falls back to a pointed bow without one', () => {
+    const { water } = fakeWater()
+    const boat = new Boat({ water, ...shape, longitudeDegrees: 0, latitudeDegrees: 0 })
+    expect(boat.waterline.stemForwardMeters).toBeCloseTo(6, 5)
+    const model = new Mesh(new BoxGeometry(3, 16, 2))
+    model.position.set(0, 1, 1)
+    boat.hull.add(model)
+    expect(boat.waterline.stemForwardMeters).toBeCloseTo(9, 4)
+    expect(boat.waterline.maximumHalfWidthMeters).toBeCloseTo(1.5, 4)
+    const measured = boat.waterline
+    boat.hull.add(new PointLight(), new Group())
+    expect(boat.waterline).toBe(measured)
+    boat.hull.remove(model)
+    expect(boat.waterline.stemForwardMeters).toBeCloseTo(6, 5)
   })
 })

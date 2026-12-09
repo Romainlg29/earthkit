@@ -1,6 +1,6 @@
 import { PLUGIN_API_VERSION, type Earth, type EarthPlugin, type GeographicAnchor, type PluginContext } from '@earthkit/globe'
 import { WAVE_INTERACTION_MAXIMUM_STEP_SECONDS, type Water, type WaveBuoyancy, type WavePressure } from '@earthkit/water'
-import { Group } from 'three'
+import { Group, Mesh, type Object3D } from 'three'
 
 import { BoatSpray, type BoatSprayInput } from './BoatSpray.js'
 import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds, bowFoamPatch, froudeNumber, hullPressurePatch, offsetGeographic, sternFoamPatch, type HullPatch, type HullShape } from './hull.js'
@@ -104,7 +104,13 @@ export class Boat implements EarthPlugin {
   protected waterlineValue: HullWaterline
   /** Whether the model or the draft changed since the waterline was measured: measured again at the next frame. */
   protected waterlineStale = true
-  protected readonly markWaterlineStale = () => {
+  protected readonly markWaterlineStale = ({ child }: { child: Object3D }) => {
+    // A light, a helper or an empty group changes nothing the waterline is measured from.
+    let holdsMesh = false
+    child.traverse(object => {
+      if (object instanceof Mesh) holdsMesh = true
+    })
+    if (!holdsMesh) return
     this.waterlineStale = true
     this.earth?.requestFrame()
   }

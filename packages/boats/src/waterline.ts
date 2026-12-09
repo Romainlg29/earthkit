@@ -83,7 +83,6 @@ export function measureWaterline(root: Object3D, heightMeters: number, stations 
   if (!Number.isInteger(stations) || stations < 2) throw new Error(`measureWaterline: stations must be a whole number of at least 2, got ${stations}.`)
   // Every crossing as segments in the plane (x0, y0, x1, y1), first only their extent along y.
   const segments: number[] = []
-  root.updateMatrix()
   for (const child of root.children) collectSegments(child, new Matrix4(), heightMeters, segments)
   if (segments.length === 0) return null
   let stern = Infinity
