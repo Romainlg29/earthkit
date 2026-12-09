@@ -354,8 +354,6 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
     })
   }
 
-  // Measures the synchronous part only: once the overlay is ready, that is the per-vertex layer UV
-  // generation. With an array, upstream calls this method again for each overlay, which is measured there.
   /**
    * The tile's scene: upstream processes a loading tile (and calls `_updateLayers` for it) before the tiles renderer sets
    * its `engineData.scene`, keeping the scene in `pendingTiles` meanwhile.
@@ -364,6 +362,8 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
     return this.pendingTiles.get(tile) ?? (tile as { engineData?: { scene?: Object3D | null } }).engineData?.scene ?? null
   }
 
+  // Measures the synchronous part only: once the overlay is ready, that is the per-vertex layer UV
+  // generation. With an array, upstream calls this method again for each overlay, which is measured there.
   _initTileSceneOverlayInfo(scene: Object3D | null, tile: object, overlay?: object | object[]): Promise<unknown> {
     // An overlay added while the tile loads: upstream passes its `engineData.scene`, not set yet.
     scene ??= this.pendingTiles.get(tile) ?? null
