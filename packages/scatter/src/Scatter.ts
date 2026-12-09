@@ -1,4 +1,5 @@
 import {
+  compileInBackground,
   HEIGHT_OFFSET_ATTRIBUTE,
   PLUGIN_API_VERSION,
   TERRAIN_SURFACE_ATTRIBUTE,
@@ -437,6 +438,9 @@ export class Scatter implements EarthPlugin {
       let clone = clones.get(key)
       if (clone === undefined) {
         clone = createFadingMaterial(source as NodeMaterial | undefined, each.hasAttribute('color'), this.fullDensityDistance, this.maximumDistance, this.thinningCompensation)
+        // Objects appear with their tiles: until the shader has compiled, they wait rather than stall the frame. Once
+        // drawn, a later change of shader compiles at once, so what is on screen never disappears.
+        compileInBackground(clone, { onlyBeforeFirstDraw: true })
         clones.set(key, clone)
       }
       return clone
