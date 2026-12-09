@@ -58,6 +58,7 @@ import {
 } from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu'
 
+import { compileInBackground } from '../../core/backgroundCompilation.js'
 import type { RasterLayerSummary, RasterLayerType, RasterTileData, TileRequest } from '../worker/types.js'
 import { HILLSHADE_METHODS, MAXIMUM_COLOR_RELIEF_STOPS, MAXIMUM_HILLSHADE_LIGHTS, type ColorReliefPaint, type HillshadePaint, type RasterPaint } from './rasterLayers.js'
 
@@ -422,6 +423,8 @@ export class RasterLayerRenderer {
     this.slopeScene.matrixWorldAutoUpdate = true
     this.slopeQuad = new Mesh(this.regionGeometry, this.slopes.material)
     this.slopeQuad.frustumCulled = false
+    // Drawn in `prepareRegion`, inside the region's composition: a skipped draw defers the region (`MapStyleOverlay`).
+    for (const material of [this.elevationCopyMaterial, this.noDataMaterial, this.slopes.material]) compileInBackground(material)
   }
 
   /**

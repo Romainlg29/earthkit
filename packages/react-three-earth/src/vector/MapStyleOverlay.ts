@@ -1,10 +1,11 @@
 import { XYZTilesOverlay } from '3d-tiles-renderer/three/plugins'
-import { Color, HalfFloatType, LinearFilter, LinearSRGBColorSpace, Mesh, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, SRGBColorSpace, Vector4, type Texture, type Vector3 } from 'three'
+import { Color, HalfFloatType, type Material, LinearFilter, LinearSRGBColorSpace, Mesh, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, SRGBColorSpace, Vector4, type Texture, type Vector3 } from 'three'
 import { texture } from 'three/tsl'
 import type { MeshBasicNodeMaterial, NodeMaterial, WebGPURenderer } from 'three/webgpu'
 
 import type { GeographicBounds } from '../core/camera.js'
-import type { ImageryCompositor } from '../tiles/imagery/ImageryCompositor.js'
+import { COMPOSITION_DEFERRED, type ImageryCompositor } from '../tiles/imagery/ImageryCompositor.js'
+import { backgroundDrawsSkipped, compileInBackground, compilesInBackground, onBackgroundCompilationSettled } from '../core/backgroundCompilation.js'
 import { setRegionVisibleBalanced } from '../tiles/regionVisibility.js'
 import type { StyleLayerTypeDefinition, StyleLayerTypeRegistry } from '../plugins/styleLayerTypes.js'
 import type { SymbolEffectRegistry } from '../plugins/symbolEffects.js'
@@ -300,6 +301,9 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
   protected readonly layerScene = new Scene()
   protected readonly compositeScene = new Scene()
   protected readonly clearColor = new Color()
+  /** A region skipped a draw whose shader still compiles: regions wait (`COMPOSITION_DEFERRED`) until a compile settles. */
+  protected waitingForCompile = false
+  protected removeCompileListener: (() => void) | null = null
   /** Ranges of regions on visible terrain tiles, with how many visible tiles show each (`setRegionVisible`). */
   protected readonly visibleRegions = new Map<string, { range: number[]; count: number }>()
   /** Raster, hillshade and colour relief layers. */
@@ -1178,6 +1182,8 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     this.styleLayerTypes = null
     this.pruneCustomLayerTypes()
     this.heatmap.dispose()
+    this.removeCompileListener?.()
+    this.removeCompileListener = null
     this.layerTarget?.dispose()
     this.placeholderLayerTarget.dispose()
     this.regions.dispose()
@@ -1364,7 +1370,9 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     level: number,
     tiles: readonly RegionTile[],
     buckets: readonly LoadedBucket[],
-  ): void {
+  ): void | typeof COMPOSITION_DEFERRED {
+    // A shader still compiles: every region waits, without placing anything.
+    if (this.waitingForCompile) return COMPOSITION_DEFERRED
     const [minimumX = 0, minimumY = 0, maximumX = 0, maximumY = 0] = range
     const width = maximumX - minimumX
     const height = maximumY - minimumY
@@ -1422,6 +1430,8 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
       const raster = buckets[order]?.bucket.raster
       if (raster != null) rasterTiles.push({ request: tile.request, column: tile.column, textOnly: tile.textOnly, order, raster })
     })
+    // From here, a draw skipped while its shader compiles (elevation fields included) defers the region.
+    const skippedBefore = backgroundDrawsSkipped()
     const rasterLayers = this.summary?.rasterLayers ?? []
     if (rasterLayers.length > 0 && rasterTiles.length > 0) {
       // Elevation fields render into their own targets now, before the region pass.
@@ -1433,10 +1443,15 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     for (const { mesh, offscreen } of placed) if (offscreen === null) scene.add(mesh)
     try {
       if (scene.children.length > 0 || placed.length > 0) {
+        this.markForBackgroundCompile(placed)
         const scratch = this.getScratch(output.width)
         renderer.setRenderTarget(scratch)
         if (placed.some(entry => entry.offscreen !== null)) this.renderWithOffscreenLayers(renderer, scratch, placed, level)
         else renderer.render(scene, this.camera)
+        if (backgroundDrawsSkipped() !== skippedBefore) {
+          this.waitForCompile(compositor)
+          return COMPOSITION_DEFERRED // the output keeps what it held
+        }
         compositor.copyTexture(renderer, scratch.texture, output)
       } else {
         renderer.setRenderTarget(output)
@@ -1447,6 +1462,34 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
       this.layerScene.clear()
       this.compositeScene.clear()
     }
+  }
+
+  /**
+   * Marks the materials a region draws with (the first fill, line, text, raster or heatmap layer, or one whose shader
+   * changed) to compile in the background: the renderer skips their draws until ready instead of stalling the frame for
+   * tens to hundreds of milliseconds per shader, and `drawRegion` draws the region again once they are.
+   */
+  protected markForBackgroundCompile(placed: readonly PlacedMesh[]): void {
+    const mark = (material: Material): void => {
+      if (!compilesInBackground(material)) compileInBackground(material)
+    }
+    for (const child of this.scene.children) mark((child as Mesh).material as Material)
+    for (const { mesh, offscreen } of placed) {
+      if (offscreen === null) continue
+      mark(mesh.material as Material)
+      mark(offscreen.composite!.material as Material)
+    }
+  }
+
+  /** Holds every region back until a background compile settles, then asks the compositor for a frame. */
+  protected waitForCompile(compositor: ImageryCompositor): void {
+    this.waitingForCompile = true
+    this.removeCompileListener ??= onBackgroundCompilationSettled(() => {
+      this.removeCompileListener?.()
+      this.removeCompileListener = null
+      this.waitingForCompile = false
+      if (!this.disposed) compositor.onQueued?.()
+    })
   }
 
   /**
