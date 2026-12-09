@@ -6,6 +6,7 @@ import { isParsedTerrainExpression, parseTerrainExpression, type TerrainExpressi
 
 // TSL's typed nodes do not narrow through a recursive walk over any expression: the walk is untyped, and the two
 // exported functions type their result.
+// oxlint-disable-next-line typescript/no-explicit-any
 type AnyNode = any
 
 const INPUT_NODES: Record<TerrainInput, Node> = {

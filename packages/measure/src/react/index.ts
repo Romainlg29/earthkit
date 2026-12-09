@@ -27,7 +27,7 @@ export function useMeasureState<T>(measure: Measure, selector?: (state: MeasureS
     const state = measure.getState()
     const select = latestSelector.current
     const previous = memory.current
-    if (previous !== null && previous.state === state && previous.selector === select) return previous.selected
+    if (previous?.state === state && previous.selector === select) return previous.selected
     const next = select === undefined ? state : select(state)
     const selected = previous !== null && Object.is(previous.selected, next) ? previous.selected : next
     memory.current = { state, selector: select, selected }

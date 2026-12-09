@@ -314,9 +314,9 @@ export class StandInSky {
         const mieDenominator = 1 + g * g - 2 * g * viewSunCosine
         const miePhase = (mieK * (1 + viewSunCosine * viewSunCosine)) / (mieDenominator * Math.sqrt(mieDenominator))
         const scattered = this.scatterAlongRow(transmittances, radius * sunZenithCosine, viewSunCosine, rayleighPhase, miePhase)
-        let radianceR = scattered[0]! * solar.x
-        let radianceG = scattered[1]! * solar.y
-        let radianceB = scattered[2]! * solar.z
+        const radianceR = scattered[0]! * solar.x
+        const radianceG = scattered[1]! * solar.y
+        const radianceB = scattered[2]! * solar.z
         const offset = (row * AZIMUTH_TEXELS + column) * 4
         // The ground where tiles have not loaded yet, apart from the air (geometry stands in front of it): lit by the
         // sun after the air above it, seen through the air.

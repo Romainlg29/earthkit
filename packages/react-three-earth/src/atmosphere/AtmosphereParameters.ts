@@ -23,7 +23,6 @@ export interface AtmosphereTextureSizes {
 
 /** The writable data fields of `AtmosphereParameters`, all optional: what `AtmosphereParameters.create` takes. */
 export type AtmosphereParametersOverrides = Partial<{
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
   [Key in keyof AtmosphereParameters as AtmosphereParameters[Key] extends Function ? never : Key]: AtmosphereParameters[Key]
 }>
 

@@ -131,13 +131,13 @@ function convexHull(points: Array<[number, number]>): Array<[number, number]> {
   const cross = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
   const lower: Array<[number, number]> = []
   for (const point of sorted) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, point) <= 0) lower.pop()
+    while (lower.length >= 2 && cross(lower.at(-2)!, lower.at(-1)!, point) <= 0) lower.pop()
     lower.push(point)
   }
   const upper: Array<[number, number]> = []
   for (let index = sorted.length - 1; index >= 0; index--) {
     const point = sorted[index]!
-    while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, point) <= 0) upper.pop()
+    while (upper.length >= 2 && cross(upper.at(-2)!, upper.at(-1)!, point) <= 0) upper.pop()
     upper.push(point)
   }
   return [...lower.slice(0, -1), ...upper.slice(0, -1)]

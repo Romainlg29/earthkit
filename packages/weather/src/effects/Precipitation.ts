@@ -245,7 +245,7 @@ export class Precipitation extends ScreenEffect {
 
   protected build({ color, depth, camera, atmosphere }: RenderPassInputs): Node {
     const perspective = camera as PerspectiveCamera
-    if (perspective.isPerspectiveCamera !== true) throw new Error('Precipitation: only perspective cameras are supported; render the earth with a PerspectiveCamera, or remove the effect.')
+    if (!perspective.isPerspectiveCamera) throw new Error('Precipitation: only perspective cameras are supported; render the earth with a PerspectiveCamera, or remove the effect.')
     const { projectionMatrixInverse, worldMatrix, near, far } = createScreenCameraNodes(camera)
     // The projection's vertical scale: one over the tangent of half the field of view.
     const focal = uniform(1).onRenderUpdate(() => camera.projectionMatrix.elements[5])

@@ -23,7 +23,7 @@ export function useDrawState<T>(draw: Draw, selector?: (state: DrawState) => T):
   const getSnapshot = useCallback((): T | DrawState => {
     const state = draw.getState()
     const previous = memory.current
-    if (previous !== null && previous.state === state) return previous.selected
+    if (previous?.state === state) return previous.selected
     const select = latestSelector.current
     const next = select === undefined ? state : select(state)
     const selected = previous !== null && Object.is(previous.selected, next) ? previous.selected : next

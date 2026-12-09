@@ -996,7 +996,7 @@ export class Earth extends Group<EarthEventMap> {
           ? null
           : {
               url: tiles.rootURL ?? '',
-              fromStyle: this.styleTerrain !== null && this.styleTerrain.terrain === terrain,
+              fromStyle: this.styleTerrain?.terrain === terrain,
               tilesLoaded: tiles.stats.loaded,
               tilesVisible: tiles.visibleTiles.size,
               tilesDownloading: tiles.stats.downloading,

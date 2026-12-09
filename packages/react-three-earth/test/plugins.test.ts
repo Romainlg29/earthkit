@@ -243,6 +243,8 @@ describe('plugin frames, loading and inspection', () => {
     earth.addPlugin(plugin('reporter', () => {}, { inspect: () => ({ shapes: 3 }) }))
     const inspection = earth.inspect().plugins
     expect(inspection).toEqual({ reporter: { apiVersion: 1, ready: true, updateMilliseconds: 0, details: { shapes: 3 } } })
+    // The browser checks read the inspection as JSON, so it must survive that round trip
+    // oxlint-disable-next-line unicorn/prefer-structured-clone
     expect(JSON.parse(JSON.stringify(inspection))).toEqual(inspection)
   })
 })

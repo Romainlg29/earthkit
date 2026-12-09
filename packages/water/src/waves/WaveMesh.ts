@@ -389,7 +389,6 @@ export class WaveMesh {
     // Water seen from above lies below the camera (higher, the terrain would hide its underside), the more so the farther
     // as it bends away, so the camera's height bounds every level that can show.
     const highestLevel = Math.max(0, Number.isFinite(underCamera) ? underCamera : 0, surface.cameraPlaneHeight.value)
-    const cameraPlane = surface.cameraPlane.value
     const curvature = this.curvature.value
     const centre = this.centre.value
     let groups = 0

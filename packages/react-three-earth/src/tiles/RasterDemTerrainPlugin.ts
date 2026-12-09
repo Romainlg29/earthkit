@@ -210,7 +210,7 @@ export class RasterDemTerrainPlugin {
       ;({ surface, rasterWidth } = await this.builder.build(buffer, task, seafloorBytes))
     } catch (error) {
       if ((error as Error).name === 'AbortError' || abortSignal.aborted) return null
-      throw new Error(`RasterDemSource: the elevation tile ${url} could not be decoded (${(error as Error).message}); check that the URL serves PNG or WebP tiles in the source's encoding.`)
+      throw new Error(`RasterDemSource: the elevation tile ${url} could not be decoded (${(error as Error).message}); check that the URL serves PNG or WebP tiles in the source's encoding.`, { cause: error })
     }
     if (abortSignal.aborted) return null
 
@@ -382,10 +382,10 @@ export class RasterDemTerrainPlugin {
 
   protected tileUrl(x: number, y: number, z: number): string {
     return this.template
-      .replace(/{z}/g, String(z))
-      .replace(/{x}/g, String(x))
-      .replace(/{y}/g, String(y))
-      .replace(/{-y}/g, String(2 ** z - 1 - y))
+      .replaceAll('{z}', String(z))
+      .replaceAll('{x}', String(x))
+      .replaceAll('{y}', String(y))
+      .replaceAll('{-y}', String(2 ** z - 1 - y))
   }
 }
 
@@ -411,5 +411,5 @@ function pageUrl(): string {
 
 /** Resolves a URL or template against a base, keeping `{z}`-style placeholders (`new URL` would percent-encode them). */
 function absolute(url: string, base: string): string {
-  return new URL(url.replace(/{/g, '__open__').replace(/}/g, '__close__'), base).href.replace(/__open__/g, '{').replace(/__close__/g, '}')
+  return new URL(url.replaceAll('{', '__open__').replaceAll('}', '__close__'), base).href.replaceAll('__open__', '{').replaceAll('__close__', '}')
 }

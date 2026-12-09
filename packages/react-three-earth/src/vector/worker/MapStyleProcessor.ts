@@ -1167,7 +1167,7 @@ export class MapStyleProcessor {
      * Sets the colour of the vertices about to be added; false when there is nothing to draw. A feature whose colour
      * depends on its state gets a slot, and is drawn even while transparent (a hover highlight, for example).
      */
-    const useColor = (role: string, evaluate: (state: FeatureState) => Rgba): boolean => {
+    const claimColor = (role: string, evaluate: (state: FeatureState) => Rgba): boolean => {
       const color = evaluate(state)
       if (slotted) {
         const slot = this.colorTable.allocate(key, `${key}\u0000${layer.id}\u0000${role}\u0000${zoom}`, evaluate, state)
@@ -1207,9 +1207,9 @@ export class MapStyleProcessor {
         shapes.setPattern(null)
         return
       }
-      if (useColor('fill', featureState => layer.evaluateColor(`${prefix}-color`, zoom, feature, opacity(featureState), featureState))) shapes.addPolygons(polygons)
+      if (claimColor('fill', featureState => layer.evaluateColor(`${prefix}-color`, zoom, feature, opacity(featureState), featureState))) shapes.addPolygons(polygons)
       if (layer.type === 'fill' && layer.has('paint', 'fill-outline-color') && layer.evaluate<boolean>('paint', 'fill-antialias', zoom, feature, state)) {
-        if (useColor('outline', featureState => layer.evaluateColor('fill-outline-color', zoom, feature, opacity(featureState), featureState))) {
+        if (claimColor('outline', featureState => layer.evaluateColor('fill-outline-color', zoom, feature, opacity(featureState), featureState))) {
           for (const ring of geometry) shapes.addLine(ring, { width: unitsPerPixel, join: 'miter' })
         }
       }
@@ -1262,7 +1262,7 @@ export class MapStyleProcessor {
         const alpha = Math.round(lineOpacity(state) * 255)
         if (alpha === 0) return
         shapes.setColor([255, 255, 255, alpha])
-      } else if (!useColor('line', featureState => layer.evaluateColor('line-color', zoom, feature, lineOpacity(featureState), featureState))) return
+      } else if (!claimColor('line', featureState => layer.evaluateColor('line-color', zoom, feature, lineOpacity(featureState), featureState))) return
       const width = widthPixels * unitsPerPixel
       // Dashes do not combine with a pattern (MapLibre).
       const dashes = rectangle === null && layer.has('paint', 'line-dasharray') ? layer.evaluate<number[] | { values: number[] }>('paint', 'line-dasharray', zoom, feature, state) : undefined
@@ -1301,8 +1301,8 @@ export class MapStyleProcessor {
       const outerRadius = radius + strokeWidth
       for (const ring of geometry) {
         for (const point of ring) {
-          if (strokeWidth > 0 && useColor('stroke', stroke)) shapes.addCircle(point, outerRadius, blur)
-          if (useColor('circle', fill)) shapes.addCircle(point, radius, radius > 0 ? (blur * outerRadius) / radius : 0)
+          if (strokeWidth > 0 && claimColor('stroke', stroke)) shapes.addCircle(point, outerRadius, blur)
+          if (claimColor('circle', fill)) shapes.addCircle(point, radius, radius > 0 ? (blur * outerRadius) / radius : 0)
         }
       }
     }
@@ -1327,7 +1327,7 @@ export class MapStyleProcessor {
    */
   protected shapeTranslate(layer: CompiledStyleLayer, zoom: number): [number, number] {
     const cached = this.translateByLayer.get(layer)
-    if (cached !== undefined && cached.zoom === zoom) return cached.pixels
+    if (cached?.zoom === zoom) return cached.pixels
     const pixels = shapeTranslatePixels(layer, zoom)
     this.translateByLayer.set(layer, { zoom, pixels })
     if (pixels[0] === 0 && pixels[1] === 0) return pixels
@@ -1500,11 +1500,11 @@ export class MapStyleProcessor {
     const key = bucketKeyOf(request)
     const serial = tileSerial(tile)
     const known = this.placedLabels.get(key)
-    if (known !== undefined && known.tileSerial === serial && known.layers === layers) return known.labels
+    if (known?.tileSerial === serial && known.layers === layers) return known.labels
     await this.processTile(request)
     const laidOut = this.placedLabels.get(key)
     // Laid out from another tile or style (it changed meanwhile): the caller starts the query again.
-    return laidOut !== undefined && laidOut.tileSerial === serial && laidOut.layers === layers ? laidOut.labels : []
+    return laidOut?.tileSerial === serial && laidOut.layers === layers ? laidOut.labels : []
   }
 
   /**
@@ -1813,7 +1813,7 @@ function compileQueryFilter(filter: unknown): FeatureFilter | null {
   try {
     return featureFilter(filter as never, 'filter')
   } catch (error) {
-    throw new Error(`MapStyleSource: the query's \`filter\` is not a valid MapLibre filter expression; check it against the style specification. ${(error as Error).message}`)
+    throw new Error(`MapStyleSource: the query's \`filter\` is not a valid MapLibre filter expression; check it against the style specification. ${(error as Error).message}`, { cause: error })
   }
 }
 
@@ -1924,7 +1924,7 @@ function prefersVerticalText(layer: CompiledStyleLayer, zoom: number, feature: S
 
 /** Replaces `{name}` with the feature's `name` property (empty when missing). */
 export function resolveTokens(text: string, properties: Record<string, unknown>): string {
-  return text.replace(/{([^{}]+)}/g, (_, key: string) => {
+  return text.replaceAll(/{([^{}]+)}/g, (_, key: string) => {
     const value = properties[key]
     return value === undefined || value === null ? '' : String(value)
   })

@@ -5,6 +5,8 @@ import { latitudeToMercatorY, longitudeToMercatorX, mercatorScaleFactor } from '
 import { mercatorRowToLatitude } from '../../view/webMercatorShared.js'
 import { Growable } from './Growable.js'
 import type { Rgba } from './styleLayers.js'
+// Type-only: the cycle with types.ts erases at build time
+// oxlint-disable-next-line import/no-cycle
 import { TILE_EXTENT, type ExtrusionMesh } from './types.js'
 
 /** A point in tile units (0 to `TILE_EXTENT`, y down from the north edge). */
@@ -319,7 +321,7 @@ export function wallShade(top: 0 | 1, baseMeters: number, heightMeters: number):
 
 /** The ring without its closing point. */
 function openRing(ring: readonly ExtrusionPoint[]): ExtrusionPoint[] {
-  const last = ring[ring.length - 1]
+  const last = ring.at(-1)
   const first = ring[0]
   return ring.length > 1 && first !== undefined && last !== undefined && first.x === last.x && first.y === last.y ? ring.slice(0, -1) : [...ring]
 }

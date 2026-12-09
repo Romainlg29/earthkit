@@ -5,7 +5,7 @@ import { BoxGeometry, Group, Mesh, Object3D, PointLight } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Boat } from '../src/Boat.js'
-import { bowFoamPatch, froudeNumber, hullPressurePatch, offsetGeographic, patchWeightAt, sternFoamPatch, type HullShape } from '../src/hull.js'
+import { bowFoamPatch, hullPressurePatch, offsetGeographic, patchWeightAt, sternFoamPatch, type HullShape } from '../src/hull.js'
 
 const shape: Required<HullShape> = { lengthMeters: 12, beamMeters: 4, draftMeters: 0.6, blockCoefficient: 0.5 }
 const METERS_PER_DEGREE_LATITUDE = 110_574

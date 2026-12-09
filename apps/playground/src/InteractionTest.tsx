@@ -12,7 +12,8 @@ import {
   type WaveSurface,
 } from '@earthkit/water'
 import { useEffect, useState } from 'react'
-import { Vector2, Vector3 } from 'three'
+import type { Vector3 } from 'three'
+import { Vector2 } from 'three'
 import { WebGPURenderer, type StorageBufferNode } from 'three/webgpu'
 
 const SIZE = 64
@@ -122,14 +123,14 @@ async function run(): Promise<InteractionTestResult> {
   }
   const scrolledTexels = Math.round(interaction.origin.value.x / TEXEL_METERS)
   interaction.dispose()
-  renderer.dispose()
+  void renderer.dispose()
   return { steps: STEPS, scrolledTexels, maximumHeightMeters, maximumDifferenceMeters, relativeDifference: maximumDifferenceMeters / maximumHeightMeters }
 }
 
 export function InteractionTest() {
   const [result, setResult] = useState<InteractionTestResult | null>(null)
   useEffect(() => {
-    run()
+    void run()
       .catch(error => ({ steps: 0, scrolledTexels: 0, maximumHeightMeters: 0, maximumDifferenceMeters: Infinity, relativeDifference: Infinity, error: String(error) }))
       .then(value => {
         window.interactionTest = value

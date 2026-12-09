@@ -55,7 +55,7 @@ export class DrapedFeatures {
     const next = new Map<string, PreparedFeature>()
     for (const { feature, style } of features) {
       const previous = this.prepared.get(feature.id)
-      next.set(feature.id, previous !== undefined && previous.feature === feature ? { ...previous, style } : prepare(feature, style))
+      next.set(feature.id, previous?.feature === feature ? { ...previous, style } : prepare(feature, style))
     }
     this.prepared = next
   }

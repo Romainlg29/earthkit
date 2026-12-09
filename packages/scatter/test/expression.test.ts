@@ -1,4 +1,5 @@
-import { InstancedMesh, Matrix4, Vector3 } from 'three'
+import type { InstancedMesh } from 'three'
+import { Matrix4, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { compileScatterExpression, resolveScatterSettings, Scatter, type ScatterExpression, type ScatterExpressionContext } from '../src/index.js'

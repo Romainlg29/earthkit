@@ -81,6 +81,9 @@ Each package's README has its own quick start, and each ships [agent skills](#ag
 pnpm add -E @earthkit/globe@alpha three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
 ```
 
+ESM only, ES2024: the packages ship no CommonJS and no polyfills, so use a bundler that handles ES modules and
+target ES2024 or newer.
+
 three is pinned to r187 and React Three Fiber to v10. Vanilla three.js only needs `@earthkit/globe`
 and `three@0.187.0`.
 

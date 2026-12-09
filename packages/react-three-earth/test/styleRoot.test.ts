@@ -140,7 +140,7 @@ describe('Earth following a style root', () => {
     await loaded(source)
     await vi.waitFor(() => expect(earth.terrain).not.toBeNull())
     const terrain = earth.terrain!
-    source.setStyle(style({ terrain: { source: 'dem', exaggeration: 3 } }))
+    void source.setStyle(style({ terrain: { source: 'dem', exaggeration: 3 } }))
     await vi.waitFor(() => expect(terrain.exaggeration).toBe(3))
     expect(earth.terrain).toBe(terrain)
 

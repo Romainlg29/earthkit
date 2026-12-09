@@ -113,7 +113,7 @@ export function applyGeoJsonDiff(features: readonly Feature[], diff: GeoJsonSour
     if (current === undefined) {
       throw new Error(`updateGeoJsonSourceData: source "${sourceId}" has no feature with id ${JSON.stringify(update.id)} to update; add it with \`add\` first.`)
     }
-    let properties: GeoJsonProperties = update.removeAllProperties === true ? {} : { ...(current.properties ?? {}) }
+    let properties: GeoJsonProperties = update.removeAllProperties === true ? {} : { ...current.properties }
     for (const name of update.removeProperties ?? []) delete properties[name]
     if (update.addOrUpdateProperties !== undefined) {
       properties = { ...properties }

@@ -142,7 +142,7 @@ function PopupContent({
     }
     const closed = () => {
       // Closed by this component, or because its marker left the map (unmounting, moving): not the user's doing.
-      if (closingItself.current || (marker !== null && marker.getEarth() === null)) return
+      if (closingItself.current || (marker?.getEarth() === null)) return
       handlers.current.onClose?.()
     }
     popup.addEventListener('open', opened)

@@ -25,11 +25,11 @@ export function createFeatureFilter(filter: unknown): FeatureFilterTest {
   try {
     compiled = featureFilter(filter as never, 'filter')
   } catch (error) {
-    throw new Error(`createFeatureFilter: the filter does not compile (${(error as Error).message}); write it as a MapLibre filter expression, such as ['==', ['get', 'landuse'], 'forest'].`)
+    throw new Error(`createFeatureFilter: the filter does not compile (${(error as Error).message}); write it as a MapLibre filter expression, such as ['==', ['get', 'landuse'], 'forest'].`, { cause: error })
   }
   return (feature, zoom = 0) => {
     // As the map reads GeoJSON (through geojson-vt): a MultiPolygon is a 'Polygon', and so on.
     const styleFeature = { type: SINGLE_GEOMETRY_TYPES[feature.geometry?.type ?? ''] ?? feature.geometry?.type ?? 'Unknown', properties: feature.properties ?? {}, ...(feature.id !== undefined && feature.id !== null ? { id: feature.id } : {}) }
-    return compiled.filter({ zoom }, styleFeature as never) === true
+    return compiled.filter({ zoom }, styleFeature as never)
   }
 }

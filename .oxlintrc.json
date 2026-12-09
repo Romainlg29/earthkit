@@ -1,0 +1,276 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "react",
+    "jsdoc",
+    "jsx-a11y",
+    "promise",
+    "vitest"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true,
+    "node": true
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/out/**",
+    "**/test-results/**",
+    "**/public/**",
+    "apps/docs/.source/**",
+    "apps/docs/content/**"
+  ],
+  "rules": {
+    // Rules that are off because they have hundreds of manual violations, or a fix that changes behaviour (counts when
+    // this file was written). Each turns on in the PR that clears it: no-non-null-assertion 3995, no-unsafe-type-assertion
+    // 1975, no-unnecessary-type-assertion 825 (its autofix disagrees with tsc), no-await-in-loop 100,
+    // consistent-function-scoping 224, require-mock-type-parameters 214, unbound-method 128, no-shadow 106,
+    // no-underscore-dangle 86, no-unsafe-class-instance-assignment 64, no-array-sort and no-array-reverse 65,
+    // react/immutability 48, consistent-return 30, no-useless-spread 25 and the React Compiler rules (about 100).
+    // react-in-jsx-scope is off for good: the automatic JSX runtime needs no React in scope.
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-imports": ["error", { "disallowTypeAnnotations": false }],
+    "typescript/no-non-null-assertion": "off",
+    "typescript/no-require-imports": "error",
+    "import/no-default-export": "error",
+    "import/no-cycle": "error",
+    "import/no-commonjs": "error",
+    "unicorn/prefer-module": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/jsx-key": "error",
+    "logical-assignment-operators": "error",
+    "typescript/prefer-optional-chain": "error",
+    "prefer-object-has-own": "error",
+    "unicorn/prefer-at": "error",
+    "unicorn/prefer-string-replace-all": "error",
+    "unicorn/prefer-structured-clone": "error",
+    "no-var": "error",
+    "prefer-const": ["error", { "destructuring": "all" }],
+    "object-shorthand": "error",
+    "prefer-template": "error",
+    "prefer-exponentiation-operator": "error",
+    "oxc/no-accumulating-spread": "error",
+    "unicorn/prefer-set-has": "error",
+    "no-await-in-loop": "off",
+    "max-lines": [
+      "error",
+      {
+        "max": 400,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "typescript/no-unsafe-type-assertion": "off",
+    "eslint/no-unused-vars": ["error", { "ignoreRestSiblings": true, "varsIgnorePattern": "^_", "argsIgnorePattern": "^_" }],
+    "unicorn/no-useless-spread": "off",
+    "jsdoc/require-yields": "off",
+    "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*"] }],
+    "oxc/no-map-spread": "off",
+    "typescript/prefer-nullish-coalescing": "off",
+    "typescript/consistent-return": "off",
+    "promise/always-return": "off",
+    "react/exhaustive-effect-dependencies": "off",
+    "react/hooks": "off",
+    "react/memo-dependencies": "off",
+    "react/set-state-in-effect": "off",
+    "react/refs": "off",
+    "react/use-memo": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    "vitest/no-conditional-expect": "off",
+    "typescript/no-unnecessary-type-conversion": "off",
+    "unicorn/no-new-array": "off",
+    "unicorn/require-post-message-target-origin": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/no-unsafe-enum-assignment": "off",
+    "typescript/restrict-template-expressions": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "typescript/no-unnecessary-type-parameters": "off",
+    "typescript/require-array-sort-compare": "off",
+    "import/no-unassigned-import": "off",
+    "vitest/valid-expect": "off",
+    "typescript/no-misused-spread": "off",
+    "import/default": "off",
+    "vitest/require-to-throw-message": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/no-unnecessary-type-assertion": "off",
+    "react/react-in-jsx-scope": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "vitest/require-mock-type-parameters": "off",
+    "typescript/unbound-method": "off",
+    "no-shadow": "off",
+    "no-underscore-dangle": "off",
+    "typescript/no-unsafe-class-instance-assignment": "off",
+    "react/immutability": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off"
+  },
+  "overrides": [
+    {
+      "files": [
+        "packages/*/src/react/**/*.tsx"
+      ],
+      "plugins": [
+        "react-perf"
+      ],
+      "rules": {
+        "react-perf/jsx-no-new-object-as-prop": "error",
+        "react-perf/jsx-no-new-array-as-prop": "error",
+        "react-perf/jsx-no-new-function-as-prop": "error",
+        "react-perf/jsx-no-jsx-as-prop": "error"
+      }
+    },
+    {
+      "files": [
+        "**/*.tsx"
+      ],
+      "rules": {
+        "max-lines": [
+          "error",
+          {
+            "max": 200,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/*.config.ts",
+        "**/*.config.mjs",
+        "**/*.config.js",
+        "apps/docs/app/**/{page,layout,not-found,loading,error,route,sitemap,robots}.{ts,tsx}",
+        "apps/docs/**/*.config.{ts,mjs}"
+      ],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/!(react-three-earth)/**/*.{ts,tsx}",
+        "apps/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/react-three-earth/src/**",
+                  "**/react-three-earth/src"
+                ],
+                "message": "Import @earthkit/globe through its public subpaths, never its src/ files."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // The docs load each live example and the landing globe with next/dynamic, which takes a default export
+      "files": ["apps/docs/examples/**", "apps/docs/components/landing/hero-globe.tsx"],
+      "rules": { "import/no-default-export": "off" }
+    },
+    {
+      // The React wrappers' dependency lists are keyed on a value (a JSON key), not on the settings object. The
+      // component redesign rewrites these files; each deletes its line from this list as it does.
+      "files": [
+        "apps/playground/src/examples/ExampleShell.tsx",
+        "packages/boats/src/react/index.tsx",
+        "packages/clouds/src/react/index.tsx",
+        "packages/postprocessing/src/react/index.tsx",
+        "packages/react-three-earth/src/react/Earth.tsx",
+        "packages/react-three-earth/src/react/sources.tsx",
+        "packages/terrain-style/src/react/index.ts",
+        "packages/water/src/react/index.tsx",
+        "packages/weather/src/react/index.ts"
+      ],
+      "rules": { "react/exhaustive-deps": "off" }
+    },
+    {
+      // The attribution list has no stable id to key on yet
+      "files": ["packages/react-three-earth/src/react/AttributionControl.tsx"],
+      "rules": { "react/no-array-index-key": "off" }
+    },
+    // Today's offenders of max-lines. This list only shrinks: split a file, then delete its line. Never add one.
+    {
+      "files": [
+        "apps/playground/src/MapDemo.tsx",
+        "apps/playground/src/examples/ScatterExample.tsx",
+        "apps/playground/src/examples/SeaExample.tsx",
+        "apps/playground/tests/assert-results.mjs",
+        "apps/playground/tests/run.mjs",
+        "packages/clouds/src/Clouds.ts",
+        "packages/draw/src/Draw.ts",
+        "packages/draw/src/modes/SelectMode.ts",
+        "packages/draw/src/render/SolidFeatures.ts",
+        "packages/draw/src/transform.ts",
+        "packages/draw/test/editing.test.ts",
+        "packages/draw/test/shapes.test.ts",
+        "packages/draw/test/transform.test.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
+        "packages/react-three-earth/src/atmosphere/StandInSky.ts",
+        "packages/react-three-earth/src/core/Atmosphere.ts",
+        "packages/react-three-earth/src/core/Earth.ts",
+        "packages/react-three-earth/src/core/EarthCamera.ts",
+        "packages/react-three-earth/src/core/Marker.ts",
+        "packages/react-three-earth/src/core/Terrain.ts",
+        "packages/react-three-earth/src/core/sources.ts",
+        "packages/react-three-earth/src/react/controls.tsx",
+        "packages/react-three-earth/src/vector/MapStyle.ts",
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
+        "packages/react-three-earth/src/vector/extrusions/Extrusions.ts",
+        "packages/react-three-earth/src/vector/raster/RasterLayerRenderer.ts",
+        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
+        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
+        "packages/react-three-earth/src/vector/worker/labels.ts",
+        "packages/react-three-earth/test/cameraAnimation.test.ts",
+        "packages/react-three-earth/test/geojson.test.ts",
+        "packages/react-three-earth/test/invalidate.test.ts",
+        "packages/react-three-earth/test/mapControls.test.ts",
+        "packages/react-three-earth/test/rasterDem.test.ts",
+        "packages/react-three-earth/test/style.test.ts",
+        "packages/react-three-earth/test/symbols.test.ts",
+        "packages/react-three-earth/test/vector.test.ts",
+        "packages/react-three-earth/test/view.test.ts",
+        "packages/scatter/src/Scatter.ts",
+        "packages/scatter/src/gpuCulling.ts",
+        "packages/scatter/src/placementTask.ts",
+        "packages/water/src/Water.ts",
+        "packages/water/src/waves/WaveDepthCache.ts",
+        "packages/water/src/waves/WaveField.ts",
+        "packages/water/src/waves/WaveInteraction.ts",
+        "packages/water/src/waves/WaveMesh.ts",
+        "packages/water/src/waves/WaveSurfRefraction.ts",
+        "packages/water/src/waves/WaveSurface.ts",
+        "packages/water/test/mesh.test.ts",
+        "packages/water/test/waves.test.ts"
+      ],
+      "rules": {
+        "max-lines": "off"
+      }
+    }
+  ]
+}

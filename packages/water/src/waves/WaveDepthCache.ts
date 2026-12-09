@@ -261,7 +261,7 @@ export class WaveDepthCache {
       filled.element(clamp(y as never, 0, size - 1).mul(size).add(clamp(x as never, 0, size - 1) as never)) as unknown as Node<'vec4'>
     const isWater = (texel: Node<'vec4'>) => texel.w.greaterThan(0.5).and(texel.x.greaterThanEqual(0.5))
     const isLand = (texel: Node<'vec4'>) => texel.w.greaterThan(0.5).and(texel.x.lessThan(0.5))
-    const [first, second] = this.seeds as [StorageBufferNode<'uint'>, StorageBufferNode<'uint'>]
+    const [first] = this.seeds as [StorageBufferNode<'uint'>, StorageBufferNode<'uint'>]
 
     // Neighbouring tiles of different detail leave cracks a texel wide that no tile draws, along two of their edges. Taken
     // as unknown, they would cut a line of open sea out of the water mask: each is filled from a drawn neighbour.

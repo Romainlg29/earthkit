@@ -72,6 +72,6 @@ function inverseTransform(data: Float32Array | Float64Array, offset: number, str
  */
 export function inverseTransform2D(data: Float32Array | Float64Array, plan: FourierPlan, nonzeroRows?: Uint8Array): void {
   const { size } = plan
-  for (let row = 0; row < size; row++) if (nonzeroRows === undefined || nonzeroRows[row] !== 0) inverseTransform(data, row * size, 1, plan)
+  for (let row = 0; row < size; row++) if (nonzeroRows?.[row] !== 0) inverseTransform(data, row * size, 1, plan)
   for (let column = 0; column < size; column++) inverseTransform(data, column, size, plan)
 }

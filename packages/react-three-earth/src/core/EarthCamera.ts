@@ -959,6 +959,8 @@ export class EarthCamera {
     const canShowWhole = this.onFlatMap || (longitudeSpan < 180 && bounds.northDegrees - bounds.southDegrees < 180)
     this.camera = scratch
     try {
+      // At most a few steps per fit, never per frame
+      // oxlint-disable oxc/no-accumulating-spread
       let current = change
       let measured = false
       for (let step = 0; step < FIT_REFINEMENT_STEPS + FIT_ZOOM_OUT_STEPS; step++) {
@@ -984,6 +986,7 @@ export class EarthCamera {
         if (center === null) break
         current = { ...current, longitudeDegrees: wrapLongitudeDegrees(center.longitudeDegrees), latitudeDegrees: center.latitudeDegrees, zoom }
       }
+      // oxlint-enable oxc/no-accumulating-spread
     } finally {
       this.camera = camera
     }
@@ -1486,8 +1489,7 @@ export class EarthCamera {
     const { origin, direction } = raycaster.ray
     const last = this.lastTerrainRaycast
     if (
-      last !== null &&
-      last.terrain === terrain &&
+      last?.terrain === terrain &&
       last.visibleTilesVersion === terrain.visibleTilesVersion &&
       last.activeTilesVersion === terrain.activeTilesVersion &&
       last.origin.equals(origin) &&
