@@ -27,7 +27,7 @@ import {
   type Mesh,
   type Object3D,
 } from 'three'
-import { abs, attribute, clamp, cross, exp2, float, floor, fract, max, min, modelViewMatrix, normalize, positionGeometry, positionLocal, pow, select, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
+import { abs, asin, atan, attribute, clamp, cos, cross, exp2, float, floor, Fn, fract, If, max, min, modelViewMatrix, modelWorldMatrix, normalize, sin, positionGeometry, positionLocal, pow, select, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
 
 import { scatterAttributeName } from './attributeName.js'
@@ -163,6 +163,17 @@ export interface ScatterSettings {
   contactShadowRadius: number
   /** Out to this distance from the camera, in metres, contact shadows show, fading out over its last quarter. Default: 300. */
   contactShadowDistanceMeters: number
+  /**
+   * How far the objects lean downwind at most, in degrees (0 to 15), swaying with the wind in gusts that roll across
+   * them: each vertex slides downwind by its height above the object's base (a shear, not a rotation), so the base stays
+   * put. Off at no cost with 0. Impostors are drawn upright: objects come to rest before they take over. While on and
+   * swaying objects are drawn, the earth renders every frame. Default: 0 (off).
+   */
+  windSwayDegrees: number
+  /** The compass direction the wind blows towards, in degrees (0 north, 90 east). Default: 90. */
+  windDirectionDegrees: number
+  /** How often the objects sway, in hertz. Default: 0.4. */
+  windSwayFrequencyHertz: number
 }
 
 /**
@@ -616,6 +627,9 @@ export class Scatter implements EarthPlugin {
   protected readonly contactShadowOpacity = uniform(0)
   protected readonly contactShadowRadius = uniform(1)
   protected readonly contactShadowDistance = uniform(300)
+  protected readonly wind: WindUniforms = { lean: uniform(0), north: uniform(0), east: uniform(1), phase: uniform(0) }
+  /** Instances drawn this frame by levels that sway (not impostors): while any, frames keep coming with wind on. */
+  protected swayingDrawn = 0
   /** Per geometry, its contact shadows' disc: a quad, and a material with the object's radius. */
   protected readonly shadowLevels: readonly ScatterLevel[]
   /** The plugin context while installed, to register the ground tint once it is first set. */
@@ -659,7 +673,7 @@ export class Scatter implements EarthPlugin {
     this.name = name ?? (++defaultNameCount === 1 ? '@earthkit/scatter' : `@earthkit/scatter-${defaultNameCount}`)
     this.geometries = geometries
     this.geometry = geometries[0]!
-    const uniforms: FadeUniforms = { fullDensityDistance: this.fullDensityDistance, maximumDistance: this.maximumDistance, thinningCompensation: this.thinningCompensation, crossfade: this.levelOfDetailCrossfade }
+    const uniforms: FadeUniforms = { fullDensityDistance: this.fullDensityDistance, maximumDistance: this.maximumDistance, thinningCompensation: this.thinningCompensation, crossfade: this.levelOfDetailCrossfade, wind: this.wind }
     // One clone per material passed for the geometries drawn alike at every distance, which share it; a level of
     // detail has its own (its switch distances are its own uniforms).
     const clones = new Map<unknown, NodeMaterial>()
@@ -689,7 +703,12 @@ export class Scatter implements EarthPlugin {
           const key = levelMaterial ?? (vertexColors ? 'default with vertex colours' : 'default')
           material = clones.get(key) ?? createFadingMaterial(levelMaterial as NodeMaterial | undefined, vertexColors, uniforms)
           clones.set(key, material)
-        } else material = createFadingMaterial(levelMaterial as NodeMaterial | undefined, vertexColors, uniforms, band)
+        } else {
+          // Objects still by the time impostors (drawn upright) take over: no doubled crown across the crossfade.
+          const impostorSpec = simpler.find(each => each.impostor !== undefined)
+          const stillFrom = impostorSpec === undefined ? null : (uniform(impostorSpec.distanceMeters) as FloatUniform)
+          material = createFadingMaterial(levelMaterial as NodeMaterial | undefined, vertexColors, uniforms, band, stillFrom)
+        }
         levels.push({ geometry, material, startMeters, endMeters, band, impostor: null, impostorState: null })
       }
       return levels
@@ -907,6 +926,11 @@ export class Scatter implements EarthPlugin {
     this.contactShadowOpacity.value = this.settingsValue.contactShadowOpacity
     this.contactShadowRadius.value = this.settingsValue.contactShadowRadius
     this.contactShadowDistance.value = this.settingsValue.contactShadowDistanceMeters
+    const { windSwayDegrees, windDirectionDegrees } = this.settingsValue
+    ;(this.wind.lean as FloatUniform).value = (windSwayDegrees * Math.PI) / 180
+    ;(this.wind.north as FloatUniform).value = Math.cos((windDirectionDegrees * Math.PI) / 180)
+    ;(this.wind.east as FloatUniform).value = Math.sin((windDirectionDegrees * Math.PI) / 180)
+
     this.applyGroundTint()
   }
 
@@ -941,13 +965,17 @@ export class Scatter implements EarthPlugin {
     ;(terrain?.tiles as unknown as TileEventDispatcher | undefined)?.addEventListener('dispose-model', this.onDisposeModel)
   }
 
-  protected update({ earth, camera, morph, renderer }: PluginFrame): boolean {
+  protected update({ earth, camera, morph, renderer, deltaSeconds }: PluginFrame): boolean {
     this.attachTerrain(earth.terrain)
     // Impostors bake once, in the background (their shaders compile first); the bake keeps the first.
     if (renderer !== undefined) for (const levels of this.levels) for (const { impostor } of levels) impostor?.bake(renderer)
     const terrain = this.terrain
     const surface = this.surfaceValue
     this.statistics = { tiles: this.tiles.size, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, impostorsBaking: 0, placement: this.usesWorker() ? 'worker' : 'main thread' }
+    this.swayingDrawn = 0
+    // The sway's cycle, from this frame's time step (a pause after rendering on demand only skips ahead).
+    const phase = this.wind.phase as FloatUniform
+    phase.value = (phase.value + this.settingsValue.windSwayFrequencyHertz * Math.PI * 2 * Math.min(deltaSeconds ?? 0, 1)) % (Math.PI * 2)
     // On the flat map the terrain is laid flat in its vertex shader; the objects are not (yet).
     this.group.visible = (surface !== null || terrain !== null) && morph === 0
     if (!this.group.visible) return false
@@ -1008,7 +1036,8 @@ export class Scatter implements EarthPlugin {
       const slots = this.usesWorker() ? REQUESTS_IN_FLIGHT - (this.worker?.outstanding(this) ?? 0) : 1
       for (const state of ready.slice(0, Math.max(0, slots))) this.requestPlacement(state, exaggeration)
     }
-    return this.statistics.tilesPending > 0
+    // Swaying objects move every frame.
+    return this.statistics.tilesPending > 0 || (this.settingsValue.windSwayDegrees > 0 && this.swayingDrawn > 0)
   }
 
   /** Holds a terrain tile or a surface mesh seen this frame: draws its objects, or queues it to be placed. */
@@ -1064,6 +1093,7 @@ export class Scatter implements EarthPlugin {
     for (const { levels, ranks } of state.meshes) {
       const count = visibleCount(ranks, ranks.length, distanceMeters, fullDensityDistanceMeters)
       let shown = false
+      let swaying = 0
       for (const { mesh, level } of levels) {
         mesh.count = count
         if (level.contactShadow === true) {
@@ -1080,9 +1110,11 @@ export class Scatter implements EarthPlugin {
         if (mesh.visible) {
           shown = true
           this.statistics.drawCalls++
+          if (level.impostor === null) swaying = count
         }
       }
       if (shown) drawn += count
+      this.swayingDrawn += swaying
     }
     if (drawn > 0) {
       this.statistics.tilesDrawn++
@@ -1484,6 +1516,9 @@ const DEFAULT_SETTINGS: Readonly<ScatterSettings> = {
   contactShadowOpacity: 0,
   contactShadowRadius: 1,
   contactShadowDistanceMeters: 300,
+  windSwayDegrees: 0,
+  windDirectionDegrees: 90,
+  windSwayFrequencyHertz: 0.4,
 }
 
 /** The defaults overridden by `settings`, checked: errors name the setting and the fix. */
@@ -1518,6 +1553,9 @@ export function resolveScatterSettings(settings: Partial<ScatterSettings>): Scat
   share('contactShadowOpacity')
   positive('contactShadowRadius')
   positive('contactShadowDistanceMeters')
+  if (!(resolved.windSwayDegrees >= 0 && resolved.windSwayDegrees <= 15)) throw new Error(`Scatter: windSwayDegrees must be between 0 and 15, got ${resolved.windSwayDegrees}.`)
+  if (!Number.isFinite(resolved.windDirectionDegrees)) throw new Error(`Scatter: windDirectionDegrees must be a number of degrees (0 north, 90 east), got ${resolved.windDirectionDegrees}.`)
+  positive('windSwayFrequencyHertz')
   if (resolved.groundTint !== null && typeof resolved.groundTint !== 'string') throw new Error(`Scatter: groundTint must be a CSS colour string or null, got ${JSON.stringify(resolved.groundTint)}.`)
   range('slopeDegrees')
   range('elevationMeters')
@@ -1598,6 +1636,66 @@ interface FadeUniforms {
   readonly maximumDistance: Node<'float'>
   readonly thinningCompensation: Node<'float'>
   readonly crossfade: Node<'float'>
+  readonly wind: WindUniforms
+}
+
+/** The wind sway's settings, as uniforms shared by a scatter's materials. */
+interface WindUniforms {
+  /** The largest lean, in radians (0: off). */
+  readonly lean: Node<'float'>
+  /** The direction the wind blows towards: its cosine (north) and sine (east). */
+  readonly north: Node<'float'>
+  readonly east: Node<'float'>
+  /** Where the sway is in its cycle, in radians: advanced on the CPU each frame, so a change of frequency never jumps. */
+  readonly phase: Node<'float'>
+}
+
+/** The sphere gusts are measured on, in metres. */
+const EARTH_RADIUS_METERS = 6_371_000
+
+/** How far apart gusts roll across the objects, in metres. */
+const GUST_LENGTH_METERS = 45
+
+/**
+ * How far a vertex of an object moves in the wind, in the tile mesh's frame (zero while the lean is 0, behind a
+ * uniform branch): along the wind's direction on the ground, by its height above the object's base times the lean,
+ * which sways between 0.35 and 1 of the largest lean in gusts rolling downwind, each object a little out of step. With
+ * `stillFrom` (where impostors take over), the lean fades out before it, impostors being drawn upright.
+ */
+function windOffset(origin: Node<'vec3'>, base: Node<'vec3'>, uniforms: FadeUniforms, stillFrom: Node<'float'> | null): Node<'vec3'> {
+  const wind = uniforms.wind
+  return Fn(() => {
+    const offset = vec3(0, 0, 0).toVar()
+    If(wind.lean.greaterThan(0), () => {
+      // The ground's up, north and east at the object, in the world (the earth's centre at its origin); east from the
+      // x axis at the poles, where the polar axis is up.
+      const world = modelWorldMatrix.mul(vec4(origin, 1)).xyz
+      const up = normalize(world)
+      const pole = select(abs(up.z).greaterThan(0.9999), vec3(1, 0, 0), vec3(0, 0, 1))
+      const east = normalize(cross(pole, up))
+      const north = cross(up, east)
+      const towardsWorld = north.mul(wind.north).add(east.mul(wind.east))
+      // Directions into the mesh's frame: the transpose undoes its rotation (and, normalised, a uniform scale).
+      const toMesh = modelWorldMatrix.transpose()
+      const towards = normalize(toMesh.mul(vec4(towardsWorld, 0)).xyz)
+      const upInMesh = normalize(toMesh.mul(vec4(up, 0)).xyz)
+      const height = max(base.sub(origin).dot(upInMesh), 0)
+      // Gusts: fronts square to the wind, GUST_LENGTH_METERS apart, measured on the globe from latitude and longitude.
+      const latitude = asin(clamp(up.z, -1, 1))
+      const longitude = atan(up.y, up.x)
+      const alongWind = latitude.mul(wind.north).add(longitude.mul(cos(latitude)).mul(wind.east)).mul(EARTH_RADIUS_METERS / GUST_LENGTH_METERS)
+      const ownPhase = fract(origin.dot(vec3(0.0713, 0.0519, 0.0617)).mul(17.13))
+      const phase = fract(alongWind).add(ownPhase.mul(0.15)).mul(Math.PI * 2)
+      const sway = sin(wind.phase.sub(phase))
+      let lean: Node<'float'> = wind.lean
+      if (stillFrom !== null) {
+        const distance = modelViewMatrix.mul(vec4(origin, 1)).xyz.length()
+        lean = lean.mul(float(1).sub(smoothstep(stillFrom.mul(0.6), stillFrom.mul(float(1).sub(uniforms.crossfade.mul(0.5))), distance))) as Node<'float'>
+      }
+      offset.assign(towards.mul(height.mul(lean).mul(sway.mul(0.325).add(0.675))))
+    })
+    return offset
+  })() as Node<'vec3'>
 }
 
 /**
@@ -1636,7 +1734,7 @@ function objectFade(origin: Node<'vec3'>, rank: Node<'float'>, uniforms: FadeUni
 }
 
 /** A clone of `source` (or a matte vertex-coloured material) drawn at its `objectFade`. */
-function createFadingMaterial(source: NodeMaterial | undefined, vertexColors: boolean, uniforms: FadeUniforms, band: LevelBand | null = null): NodeMaterial {
+function createFadingMaterial(source: NodeMaterial | undefined, vertexColors: boolean, uniforms: FadeUniforms, band: LevelBand | null = null, stillFrom: Node<'float'> | null = null): NodeMaterial {
   const material = source?.clone() ?? new MeshStandardNodeMaterial({ vertexColors, roughness: 0.9, metalness: 0 })
   const instance = attribute(INSTANCE_ATTRIBUTE, 'vec4')
   const origin = instance.xyz
@@ -1644,7 +1742,8 @@ function createFadingMaterial(source: NodeMaterial | undefined, vertexColors: bo
   const base = (material.positionNode ?? positionLocal) as Node<'vec3'>
   const { size, mask } = objectFade(origin, instance.w, uniforms, band)
   if (mask !== null) material.maskNode = material.maskNode === null ? mask : mask.and(material.maskNode as Node<'bool'>)
-  material.positionNode = origin.add(base.sub(origin).mul(size))
+  const placed = origin.add(base.sub(origin).mul(size))
+  material.positionNode = placed.add(windOffset(origin, placed, uniforms, stillFrom))
   return material
 }
 

@@ -5,7 +5,7 @@ description: >
   simpler levels of detail from a distance (levelsOfDetail), each object switching at its own distance with a dithered
   per-pixel crossfade (levelOfDetailCrossfade), octahedral impostors (billboards baked from every direction,
   ScatterImpostor) for far woods, a ground tint where woods stand past the last object (groundTint), soft contact shadows under objects so they stand on the ground
-  (contactShadowOpacity), and reading how
+  (contactShadowOpacity), wind sway in rolling gusts (windSwayDegrees), and reading how
   many draw calls the scatter makes (inspect().drawCalls).
 metadata:
   purpose: 'Documents how @earthkit/scatter draws its objects: levels of detail, their crossfade, and impostors.'
@@ -134,6 +134,26 @@ export function Forest() {
 }
 ```
 
+### Wind sway
+
+`windSwayDegrees` (0 to 15, default 0: off) leans the objects downwind and sways them in gusts that roll across the
+woods: each vertex moves along the wind by its height above the object's base times the lean, so trunks stay planted (a shear, not a rotation).
+`windDirectionDegrees` is the compass direction the wind blows towards (default 90, east); `windSwayFrequencyHertz`
+how often they sway (default 0.4). It runs in the vertex shader behind a uniform branch, so 0 costs nothing and no
+setting places anything again. Impostors are drawn upright, so objects come to rest before the switch to them.
+While on and swaying objects are drawn, the earth renders every frame.
+
+```tsx
+import { Scatter } from '@earthkit/scatter/react'
+import { ConeGeometry } from 'three'
+
+const tree = new ConeGeometry(2, 9, 6).translate(0, 4.5, 0)
+
+export function WindyForest() {
+  return <Scatter name="trees" geometry={tree} windSwayDegrees={3} windDirectionDegrees={60} />
+}
+```
+
 ### Reading the cost
 
 `scatter.inspect().drawCalls` counts this frame's draws: one per tile, variant and level of detail drawn, plus
@@ -157,6 +177,9 @@ masked to its own distances; out of its band an object is collapsed in the verte
   `contactShadowOpacity` (0.6 to 0.8) or `contactShadowRadius` (1.2 to 1.5) before anything else.
 - Turning contact shadows on or off in an animation: switching between 0 and above 0 builds every tile's meshes
   again. Keep it above 0 and change the opacity instead.
+- A large `windSwayDegrees` (above about 5) on tall objects: tops travel metres and the geometry visibly shears.
+  Keep it to 1 to 4 for trees.
+- Expecting an idle earth with wind on: swaying objects render every frame. Set it to 0 when the scene should rest.
 - Impostors close to the camera: they have no depth, so they look flat up close and cut through each other. Switch
   to them where an object is a few dozen pixels tall at most.
 

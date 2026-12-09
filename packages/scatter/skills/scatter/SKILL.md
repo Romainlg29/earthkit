@@ -224,8 +224,8 @@ export function Ground() {
 
 Pass a node material (`MeshStandardNodeMaterial` from `three/webgpu`): it is cloned, lit by the atmosphere like the
 terrain. Its `positionNode` is kept and the scatter applies its fade after it, but three runs it after instancing:
-`positionLocal` there is in the terrain tile's frame (axes along the globe, not the object). For wind sway, read the
-object's own vertex from `positionGeometry` (its height above the base is `positionGeometry.y`) and keep the offset small.
+`positionLocal` there is in the terrain tile's frame (axes along the globe, not the object). For wind, prefer the built-in
+sway (`windSwayDegrees`, `scatter-rendering`); for your own, read `positionGeometry` and keep the offset small.
 
 Numbers per object for the material: `attributes` names up to four expressions, evaluated per object where it is placed,
 and the material reads each as a float with `scatterAttribute(name)` (the instanced attribute `scatterHue` for `hue`):
