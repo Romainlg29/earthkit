@@ -171,9 +171,16 @@ function getColorNode(layerCount: number, baseColorNode: Node | null): Node {
           .mul(smoothstep(wDelta.add(1), 1, layerUV[i].z))
           .toConst()
 
-        // Apply tint color and opacity
+        // Apply tint color and opacity. A straight-alpha layer takes the opacity on its alpha only: its colour is
+        // multiplied by that alpha below, and scaling both would darken the layer by the opacity once more (upstream's
+        // blend drew a layer at opacity 0.5 at a quarter of its colour over half of what is below).
         tint.rgb.mulAssign(layerColor[i])
-        tint.mulAssign(layerOpacity[i].mul(wOpacity).mul(screenClipFactor(layerScreenClip[i])))
+        const fade = layerOpacity[i].mul(wOpacity).mul(screenClipFactor(layerScreenClip[i]))
+        If(layerPremultipliedAlpha[i], () => {
+          tint.mulAssign(fade)
+        }).Else(() => {
+          tint.a.mulAssign(fade)
+        })
 
         // Invert the alpha
         If(layerAlphaInvert[i], () => {
