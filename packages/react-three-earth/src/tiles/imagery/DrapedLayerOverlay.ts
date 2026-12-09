@@ -316,7 +316,7 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
   }
 
   // Upstream throws when a tile is reported hidden without having been counted shown (`setRegionVisibleBalanced`).
-  setRegionVisible(range: number[], visible: boolean): void {
+  setRegionVisible(range: number[] | null, visible: boolean): void {
     setRegionVisibleBalanced(this, range, visible)
   }
 }

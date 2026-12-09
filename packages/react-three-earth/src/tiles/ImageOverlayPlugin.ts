@@ -1,7 +1,7 @@
 // Adapted from takram three-geospatial (MIT, (c) 2024 Shota Matsuda), storybook-webgpu at b012ad06.
 // Extends 3DTilesRendererJS's ImageOverlayPlugin (Apache-2.0, (c) NASA-AMMOS and contributors), v0.5.4.
 import { ImageOverlayPlugin as ImageOverlayPluginBase } from '3d-tiles-renderer/three/plugins'
-import { BufferAttribute, Mesh, type BufferGeometry, type Color, type Object3D, type Texture, type Vector3 } from 'three'
+import { BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, Mesh, type BufferGeometry, type Color, type Object3D, type Texture, type Vector3 } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
 import type { DrapedLayerRegistry, RegisteredDrapedLayer } from '../plugins/drapedLayers.js'
@@ -105,6 +105,8 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   declare overlays: object[]
   /** Upstream's job queue, null until `init`. */
   declare processQueue: object | null
+  /** Upstream's per-tile abort controllers: a tile has one from its processing until it is disposed. */
+  declare tileControllers: Map<object, AbortController>
   /** Draws composite overlay textures on the GPU. Shared by every GPU-composed overlay of this plugin. */
   readonly compositor: ImageryCompositor
   /** Main-thread imagery work, per frame and in total. */
@@ -323,6 +325,11 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
 
   _updateLayers(tile: object): void {
     this.statistics.measure('layerSetupMilliseconds', () => {
+      const scene = (tile as { engineData?: { scene?: Object3D | null } }).engineData?.scene
+      // Upstream sets a layer's UVs again, and frees the geometry's buffers, unless it finds its own attribute there.
+      scene?.traverse(object => {
+        if (this.meshParams.has(object)) unpackLayerAttributes((object as Mesh).geometry as BufferGeometry)
+      })
       upstream._updateLayers.call(this, tile)
       // Upstream sets the length on the parameters' holder, not on its array: without this, a slot a shader keeps after
       // its layer went would still draw the layer, from its released texture.
@@ -347,7 +354,10 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
 
   // Measures the synchronous part only: once the overlay is ready, that is the per-vertex layer UV
   // generation. With an array, upstream calls this method again for each overlay, which is measured there.
-  _initTileSceneOverlayInfo(scene: Object3D, tile: object, overlay?: object | object[]): Promise<unknown> {
+  _initTileSceneOverlayInfo(scene: Object3D | null, tile: object, overlay?: object | object[]): Promise<unknown> {
+    // Upstream reads the tile's controller and scene without checking: a tile unloaded before an overlay added at runtime
+    // reached it has neither, and upstream's rejection would surface as an unhandled error.
+    if (scene === null || scene === undefined || !this.tileControllers.has(tile)) return Promise.resolve()
     if (overlay === undefined || Array.isArray(overlay)) return upstream._initTileSceneOverlayInfo.call(this, scene, tile, overlay)
     return this.statistics.measure('layerSetupMilliseconds', () => upstream._initTileSceneOverlayInfo.call(this, scene, tile, overlay))
   }
@@ -358,18 +368,83 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   }
 }
 
+/** The layer UVs of a geometry packed into one vertex buffer, and the attributes each slot was copied from. */
+interface PackedLayers {
+  buffer: InterleavedBuffer
+  /** Per slot: the attribute it holds (upstream's), or null for an empty slot (zeros). */
+  sources: Array<BufferAttribute | null>
+}
+
+const packedLayers = new WeakMap<BufferGeometry, PackedLayers>()
+
+/** Whether the attribute is a slot of the geometry's packed layer UVs. */
+function isPackedView(attribute: unknown, packed: PackedLayers | undefined): boolean {
+  return packed !== undefined && attribute instanceof InterleavedBufferAttribute && attribute.data === packed.buffer
+}
+
 /**
  * Gives a tile geometry the layer UVs its shader reads past its own layers (empty slots, skipped in the shader): a tile
  * with fewer layers than the shared count would otherwise build a shader of its own, without them.
+ *
+ * The layer UVs share one vertex buffer (an interleaved one), whatever the layer count: WebGPU draws with 8 vertex buffers
+ * at most and the terrain's own attributes take 6, so one buffer per layer would leave room for 2 layers only (the draw
+ * fails with a third). Repacks only when a slot's attribute changed.
  */
 export function padLayerAttributes(geometry: BufferGeometry, layerCount: number): void {
-  let padded = false
+  if (layerCount === 0) return
+  const packed = packedLayers.get(geometry)
+  const sources: Array<BufferAttribute | null> = []
+  let changed = packed === undefined || packed.sources.length !== layerCount
+  for (let index = 0; index < layerCount; index++) {
+    const attribute = geometry.getAttribute(`layer_uv_${index}`)
+    const source = isPackedView(attribute, packed) ? (packed!.sources[index] ?? null) : attribute instanceof BufferAttribute ? attribute : null
+    if (!changed && packed!.sources[index] !== source) changed = true
+    sources.push(source)
+  }
+  if (!changed) return void setPackedViews(geometry, packed!, layerCount)
+  const vertexCount = geometry.getAttribute('position')?.count ?? 0
+  const stride = layerCount * 3
+  const array = new Float32Array(vertexCount * stride)
+  for (let index = 0; index < layerCount; index++) {
+    const source = sources[index]
+    if (source === null || source === undefined) continue
+    const values = source.array
+    const offset = index * 3
+    const count = Math.min(vertexCount, source.count)
+    for (let vertex = 0; vertex < count; vertex++) {
+      const from = vertex * 3
+      const to = vertex * stride + offset
+      array[to] = values[from]!
+      array[to + 1] = values[from + 1]!
+      array[to + 2] = values[from + 2]!
+    }
+  }
+  const next: PackedLayers = { buffer: new InterleavedBuffer(array, stride), sources }
+  packedLayers.set(geometry, next)
+  setPackedViews(geometry, next, layerCount)
+  geometry.dispose()
+}
+
+function setPackedViews(geometry: BufferGeometry, packed: PackedLayers, layerCount: number): void {
   for (let index = 0; index < layerCount; index++) {
     const name = `layer_uv_${index}`
-    if (geometry.getAttribute(name) !== undefined) continue
-    const vertexCount = geometry.getAttribute('position')?.count ?? 0
-    geometry.setAttribute(name, new BufferAttribute(new Float32Array(vertexCount * 3), 3))
-    padded = true
+    const current = geometry.getAttribute(name)
+    if (current instanceof InterleavedBufferAttribute && current.data === packed.buffer && current.offset === index * 3) continue
+    geometry.setAttribute(name, new InterleavedBufferAttribute(packed.buffer, 3, index * 3))
   }
-  if (padded) geometry.dispose()
+}
+
+/**
+ * Puts back the attributes the packed layer UVs were copied from (`padLayerAttributes`), so upstream finds its own and
+ * leaves the geometry's buffers alone; the next `padLayerAttributes` packs again, copying only if a slot changed.
+ */
+export function unpackLayerAttributes(geometry: BufferGeometry): void {
+  const packed = packedLayers.get(geometry)
+  if (packed === undefined) return
+  packed.sources.forEach((source, index) => {
+    const name = `layer_uv_${index}`
+    if (!isPackedView(geometry.getAttribute(name), packed)) return
+    if (source === null) geometry.deleteAttribute(name)
+    else geometry.attributes[name] = source
+  })
 }

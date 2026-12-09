@@ -1841,6 +1841,54 @@ async function galleryExample(name, query = '', interact = null) {
 }
 
 /**
+ * Imagery layers added at runtime past what the ground's vertex buffers held one per layer (WebGPU draws with 8): on the
+ * overlay example (a basemap and the radar picture), four more raster layers and a red picture, added once the
+ * ground is on screen. The ground keeps drawing, the red picture shows, and nothing throws.
+ */
+async function manyImageryLayers() {
+  const { page, errors } = await open('/?fixtures&atmosphere=0&details=0&example=overlay')
+  const idle = () => page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
+  }, null, { timeout: 240_000, polling: 300 })
+  await idle()
+  await page.waitForFunction(() => window.earth.terrain.imagery.size === 2 && [...window.earth.terrain.imagery][1].sources.length === 1, null, { timeout: 60_000 })
+  const shares = () => page.screenshot().then(png => analyse(page, png, `
+    let ground = 0, red = 0
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i] + px[i + 1] + px[i + 2] > 12) ground++
+      if (px[i] > 60 && px[i] > px[i + 1] * 3 && px[i] > px[i + 2] * 3) red++
+    }
+    return { ground: ground / (width * height), red: red / (width * height) }
+  `))
+  writeFileSync(new URL('imagery-many-layers-before.png', OUT), await page.screenshot())
+  const before = await shares()
+  const layerCount = await page.evaluate(() => {
+    const [basemap, radar] = [...window.earth.terrain.imagery]
+    const Imagery = basemap.constructor
+    const RasterTileSource = basemap.sources[0].constructor
+    const ImageSource = radar.sources[0].constructor
+    for (let index = 0; index < 4; index++) window.earth.addImagery(new Imagery({ sources: [new RasterTileSource({ url: basemap.sources[0].url })], opacity: 0.2 }))
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 64
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#ff0000'
+    context.fillRect(0, 0, 64, 64)
+    const { longitudeDegrees, latitudeDegrees } = window.earth.camera.getView()
+    const corners = [[-0.3, 0.2], [0.3, 0.2], [0.3, -0.2], [-0.3, -0.2]].map(([east, north]) => [longitudeDegrees + east, latitudeDegrees + north])
+    window.earth.addImagery(new Imagery({ sources: [new ImageSource({ url: canvas.toDataURL(), coordinates: corners })] }))
+    return window.earth.terrain.imagery.size
+  })
+  await idle()
+  await page.waitForTimeout(2000)
+  const png = await page.screenshot()
+  writeFileSync(new URL('imagery-many-layers.png', OUT), png)
+  const after = await shares()
+  await page.close()
+  results.push({ check: 'imagery, many layers added at runtime', layerCount, before, after, errors })
+}
+
+/**
  * The fast-loading example (`?example=loading`): the sky loads with the stand-in, its textures export from the panel,
  * and a restart with the exported file loads them from it instead of generating them.
  */
@@ -4176,6 +4224,7 @@ const CHECKS = [
     `)
     return { exaggeration, stylized, monochrome }
   })],
+  ['imagery/many-layers', () => manyImageryLayers()],
   ['examples/overlay', () => galleryExample('overlay', '', async (page, idle) => {
     const radarShare = async () => {
       await idle()

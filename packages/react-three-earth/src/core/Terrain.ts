@@ -613,12 +613,18 @@ const SHADING_WARM_UP_LIMIT_MILLISECONDS = 10_000
  */
 function warmUpGeometry(geometry: BufferGeometry, layerCount: number): BufferGeometry | null {
   const copy = new BufferGeometry()
+  let ownLayers = 0
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
+    // The layer UVs are packed into one buffer: packed again below, as the tiles' are.
+    if (name.startsWith('layer_uv_')) {
+      ownLayers++
+      continue
+    }
     if (!(attribute instanceof BufferAttribute)) return null
     copy.setAttribute(name, new BufferAttribute(attribute.array.slice(0, attribute.itemSize * 3), attribute.itemSize, attribute.normalized))
   }
   // The layer UVs the tiles will have once they take the layer count (`ImageOverlayPlugin.takeWantedShaderLayers`).
-  padLayerAttributes(copy, layerCount)
+  padLayerAttributes(copy, Math.max(layerCount, ownLayers))
   return copy
 }
 
