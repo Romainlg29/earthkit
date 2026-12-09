@@ -10,6 +10,7 @@ import { EarthCamera, type MapView, type MapViewChange } from './EarthCamera.js'
 import { CameraMotionDetector, EarthEventTracker, type EarthEventMap, type EarthPointerEvent, type ViewSample } from './events.js'
 import type { Imagery } from './Imagery.js'
 import { screenClipKeeps } from './screenClip.js'
+import { createStore, type Store } from './store.js'
 import {
   backgroundCompilationsPending,
   enableBackgroundCompilation,
@@ -182,6 +183,28 @@ function inspectImagery(terrain: Terrain) {
 const mapCameraScratch = /*#__PURE__*/ new Vector3()
 const mapAtmosphereScratch = /*#__PURE__*/ new Vector3()
 
+/** What `useEarth(selector)` reads: the instance and its slow-changing status, kept up to date by `Earth.update`. */
+export interface EarthState {
+  /** The vanilla `Earth` itself, so a selector can reach everything else. */
+  instance: Earth
+  /** True once the first view finished loading (the `load` event fired). */
+  loaded: boolean
+  /** True while nothing is moving, loading or composing. */
+  idle: boolean
+  /** The view shown, or being morphed to: `'3d'` globe or `'2d'` map. */
+  viewMode: ViewMode
+  /** 0 on the globe, 1 on the flat map, between while the view morphs. */
+  viewMorph: number
+  /** True while the globe-to-map morph runs. */
+  viewTransitioning: boolean
+}
+
+/** What `useEarthView(selector)` reads: the camera's `MapView`, zeros until the camera is `ready`. */
+export interface EarthViewState extends MapView {
+  /** False until the first `update` placed the camera; the other fields are zeros before. */
+  ready: boolean
+}
+
 /**
  * The root of a map: holds the terrain, imagery and atmosphere, all in Earth-centred, Earth-fixed
  * (ECEF, WGS84) metres. Add it to the scene and call `update` once per frame.
@@ -196,6 +219,29 @@ export class Earth extends Group<EarthEventMap> {
   readonly view = new ViewMorph()
   /** Zoom, centre, bounds and screen conversions for the camera the Earth is seen through. */
   readonly camera = new EarthCamera(this)
+  /**
+   * The Earth's status for UI, read in React with `useEarth(selector)`. `update` writes it only when a field changed, so
+   * an idle map notifies nobody.
+   */
+  readonly store: Store<EarthState> = createStore<EarthState>({
+    instance: this,
+    loaded: false,
+    idle: false,
+    viewMode: '3d',
+    viewMorph: 0,
+    viewTransitioning: false,
+  })
+  /** The camera's view for UI, read in React with `useEarthView(selector)`. Written when the camera moves. */
+  readonly viewStore: Store<EarthViewState> = createStore<EarthViewState>({
+    ready: false,
+    longitudeDegrees: 0,
+    latitudeDegrees: 0,
+    heightMeters: 0,
+    zoom: 0,
+    headingDegrees: 0,
+    pitchDegrees: 0,
+    distanceMeters: 0,
+  })
   /** Main-thread time of the last `update()`, in milliseconds. */
   lastUpdateMilliseconds = 0
   /** The installed plugins, in install order. Add and remove them with `addPlugin` and `removePlugin`. */
@@ -683,6 +729,7 @@ export class Earth extends Group<EarthEventMap> {
     }
     const symbolsNeedFrame = this.updateSymbols(camera, delta, now)
     const cameraMoved = this.dispatchFrameEvents(camera, morphing)
+    this.syncStores(cameraMoved)
     const pluginsNeedFrame = this.plugins.update(camera, delta, renderer)
     // After the plugins, so the shadows' own uniforms (the clouds' wind) are this frame's.
     this.drawAtmosphereMaps(camera, renderer)
@@ -741,6 +788,18 @@ export class Earth extends Group<EarthEventMap> {
       if (anchor.isDisposed) this.anchors.delete(anchor)
       else anchor.update(this.view)
     }
+  }
+
+  /** Mirrors this frame's status and camera into the stores, touching them only when something changed. */
+  protected syncStores(cameraMoved: boolean): void {
+    const state = this.store.getState()
+    const { loaded, idle } = this.events
+    const { mode, morph, transitioning } = this.view
+    if (state.loaded !== loaded || state.idle !== idle || state.viewMode !== mode || state.viewMorph !== morph || state.viewTransitioning !== transitioning) {
+      this.store.setState({ loaded, idle, viewMode: mode, viewMorph: morph, viewTransitioning: transitioning })
+    }
+    const ready = this.camera.ready
+    if (ready && (cameraMoved || !this.viewStore.getState().ready)) this.viewStore.setState({ ...this.camera.getView(), ready })
   }
 
   /** Fires this frame's `move*`, `load` and `idle` events. Returns true when the camera moved. */

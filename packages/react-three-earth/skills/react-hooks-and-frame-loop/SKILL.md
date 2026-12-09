@@ -6,7 +6,7 @@ description: >
   getting the vanilla Earth object inside R3F, ordering frame callbacks, or using frameloop="demand"
   to save battery.
 metadata:
-  purpose: 'Documents useEarth, useEarthFrame, useEarthState and useEarthLoaded (with Suspense), the R3F v10 scheduler ids the library registers, and on-demand rendering.'
+  purpose: 'Documents useEarth and useEarthView (selector hooks on frame-fed stores), useStore, useEarthFrame and useEarthLoaded (with Suspense), the R3F v10 scheduler ids the library registers, and on-demand rendering.'
   type: framework
   framework: 'react'
   library: '@earthkit/globe'
@@ -14,6 +14,8 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/hooks.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/context.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/useStore.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/store.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Earth.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/EarthControls.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Terrain.tsx'
@@ -46,38 +48,52 @@ Everything the vanilla API offers is available from there: `earth.terrain`, `ear
 
 ### Show Earth state in the UI without re-rendering every frame
 
-`useEarthState(selector, { hz })` polls `selector` at most `hz` times a second (default 10) and
-re-renders only when the result changes by `Object.is`. Return primitives or memoised values: a new
-object every call re-renders at every poll.
+`useEarth(selector)` and `useEarthView(selector)` read two stores that the Earth writes from its frame loop,
+and only when a value changed: nothing is written, and no component renders, while the map is idle. A component
+renders again only when the value its selector picked changed, compared one level deep, so an inline tuple
+such as `useEarthView(view => [view.longitudeDegrees, view.latitudeDegrees])` never loops.
+
+| Hook | Picks from | Fields |
+|---|---|---|
+| `useEarth(selector)` | `EarthState` | `instance` (the vanilla `Earth`), `loaded`, `idle`, `viewMode`, `viewMorph`, `viewTransitioning` |
+| `useEarthView(selector)` | `EarthViewState` | `ready`, `longitudeDegrees`, `latitudeDegrees`, `heightMeters`, `zoom`, `headingDegrees`, `pitchDegrees`, `distanceMeters` |
+
+`useEarth()` with no selector returns the vanilla `Earth`. The view store is written when the camera moves
+(a `zoom` readout needs no per-frame code); the numbers are zeros until `ready`. For other numbers (tile counts,
+memory) read `earth.inspect()` in a handler or in `useEarthFrame`, never in render.
 
 A component under `<Canvas>` lives in the R3F renderer and cannot return DOM elements. Keep the HUD
 outside `<Canvas>` and pass values out through a callback or a store:
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, useEarthState } from '@earthkit/globe/react'
+import { Earth, useEarthView } from '@earthkit/globe/react'
 import { useEffect, useState } from 'react'
 
-function ReportTiles({ onChange }: { onChange: (tiles: number) => void }) {
-  const tiles = useEarthState(earth => earth.inspect().terrain?.tilesLoaded ?? 0, { hz: 4 })
-  useEffect(() => onChange(tiles), [tiles, onChange])
+function ReportZoom({ onChange }: { onChange: (zoom: number) => void }) {
+  const zoom = useEarthView(view => Math.round(view.zoom * 10) / 10)
+  useEffect(() => onChange(zoom), [zoom, onChange])
   return null
 }
 
 export function App() {
-  const [tiles, setTiles] = useState(0)
+  const [zoom, setZoom] = useState(0)
   return (
     <>
       <Canvas renderer={{ reversedDepthBuffer: true }}>
         <Earth>
-          <ReportTiles onChange={setTiles} />
+          <ReportZoom onChange={setZoom} />
         </Earth>
       </Canvas>
-      <div style={{ position: 'absolute', top: 8, left: 8 }}>{tiles} tiles</div>
+      <div style={{ position: 'absolute', top: 8, left: 8 }}>zoom {zoom}</div>
     </>
   )
 }
 ```
+
+`createStore(initialState)` and `useStore(store, selector)` are the same machinery for your own state (`getState`,
+`setState`, `subscribe`; `setState` does nothing when every field it sets is unchanged), so a plugin can keep its
+state in a store that apps read the same way.
 
 ### Wait for the first view to load
 
@@ -187,7 +203,7 @@ default loop for interactive maps.
 ### HIGH: Calling `earth.inspect()` in render or in a `setState` every frame
 
 `inspect()` allocates a fresh object; calling it in `useFrame` and setting state re-renders React 60
-times a second. Use `useEarthState` with a primitive selector and a low `hz`.
+times a second. Use `useEarth(selector)` or `useEarthView(selector)`: they render only when the picked value changes.
 
 ### HIGH: Moving the camera after `earth:update`
 

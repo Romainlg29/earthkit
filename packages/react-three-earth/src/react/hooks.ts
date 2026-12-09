@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber/extension'
-import { use, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { use, useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 import type { Earth } from '../core/Earth.js'
 import type { EarthCamera } from '../core/EarthCamera.js'
@@ -14,25 +14,6 @@ export function useEarthFrame(callback: (earth: Earth, deltaSeconds: number) => 
   const latest = useRef(callback)
   latest.current = callback
   useFrame((_, deltaSeconds) => latest.current(earth, deltaSeconds), { phase: 'update', after: 'earth:update' })
-}
-
-/**
- * Reads Earth state for UI. Renders only when the selected value changes, at most `hz` times a second.
- * @example const tilesLoaded = useEarthState(earth => earth.inspect().terrain?.tilesLoaded ?? 0, { hz: 4 })
- */
-export function useEarthState<T>(selector: (earth: Earth) => T, { hz = 10 }: { hz?: number } = {}): T {
-  const earth = useEarth()
-  const [value, setValue] = useState(() => selector(earth))
-  const latest = useRef(selector)
-  latest.current = selector
-  useEffect(() => {
-    const id = setInterval(() => {
-      const next = latest.current(earth)
-      setValue(previous => (Object.is(previous, next) ? previous : next))
-    }, 1000 / hz)
-    return () => clearInterval(id)
-  }, [earth, hz])
-  return value
 }
 
 /** Options of `useEarthLoaded`. */

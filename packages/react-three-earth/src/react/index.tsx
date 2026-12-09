@@ -30,13 +30,13 @@ export {
   type AttributionControlResult,
   type UseAttributionControlOptions,
 } from './AttributionControl.js'
-export { MarkerContext, useEarth, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
+export { MarkerContext, useEarth, useEarthView, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
+export { useStore } from './useStore.js'
 export {
   useEarthCamera,
   useEarthEvent,
   useEarthFrame,
   useEarthLoaded,
-  useEarthState,
   useHoverFeatureState,
   useLayerCursor,
   usePlugin,
