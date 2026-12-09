@@ -1,0 +1,86 @@
+import type { StyleCommand } from './worker/types.js'
+
+/**
+ * Large GeoJSON sent to the vector tile worker in pieces: one structured clone of a whole 100 000 feature collection
+ * holds the main thread for most of 100 ms, the same work spread over several tasks does not. The style command keeps
+ * the collection without its features and this key naming the transfer; the features go first, in `features`
+ * messages, and the worker puts them back before it applies the command.
+ */
+export const TRANSFERRED_FEATURES_KEY = '__earthkitTransferredFeatures__'
+
+/** Collections with more features than this are sent in pieces (sized by how long they take to copy). */
+export const FEATURES_PER_PIECE = 4096
+
+/** The features of one collection, to send before the commands that name them. */
+export interface FeatureTransfer {
+  transfer: number
+  features: readonly unknown[]
+}
+
+type DataMapper = (data: unknown) => unknown
+
+/** A GeoJSON `data` value with a large `features` array, as a transferred stand-in; anything else as it is. */
+function standIn(data: unknown, transfers: FeatureTransfer[], nextTransfer: () => number): unknown {
+  if (typeof data !== 'object' || data === null) return data
+  const features = (data as { features?: unknown }).features
+  if (!Array.isArray(features) || features.length <= FEATURES_PER_PIECE) return data
+  const transfer = nextTransfer()
+  transfers.push({ transfer, features })
+  return { ...data, features: [], [TRANSFERRED_FEATURES_KEY]: transfer }
+}
+
+/** The commands with every GeoJSON `data` mapped (a copy where one changed; the caller's objects stay as they are). */
+export function mapCommandGeoJsonData(commands: readonly StyleCommand[], map: DataMapper): StyleCommand[] {
+  return commands.map(command => {
+    switch (command.command) {
+      case 'setGeoJSONSourceData': {
+        const data = map(command.args[1])
+        return data === command.args[1] ? command : { command: command.command, args: [command.args[0], data as never] }
+      }
+      case 'addSource':
+      case 'setSource': {
+        const source = mapSourceData(command.args[1], map)
+        return source === command.args[1] ? command : { command: command.command, args: [command.args[0], source as object] }
+      }
+      default:
+        return command
+    }
+  })
+}
+
+/** The style document with every GeoJSON source's `data` mapped (a copy where one changed). */
+export function mapStyleGeoJsonData(style: unknown, map: DataMapper): unknown {
+  const sources = (style as { sources?: Record<string, unknown> } | null)?.sources
+  if (typeof sources !== 'object' || sources === null) return style
+  let mapped: Record<string, unknown> | null = null
+  for (const [id, source] of Object.entries(sources)) {
+    const next = mapSourceData(source, map)
+    if (next === source) continue
+    mapped ??= { ...sources }
+    mapped[id] = next
+  }
+  return mapped === null ? style : { ...(style as object), sources: mapped }
+}
+
+function mapSourceData(source: unknown, map: DataMapper): unknown {
+  if (typeof source !== 'object' || source === null || (source as { type?: unknown }).type !== 'geojson') return source
+  const data = (source as { data?: unknown }).data
+  const next = map(data)
+  return next === data ? source : { ...source, data: next }
+}
+
+/** Main thread: the commands with their large collections as stand-ins, and the features to send first. */
+export function splitLargeCollections<T>(value: T, mapValue: (value: T, map: DataMapper) => T, nextTransfer: () => number): { value: T; transfers: FeatureTransfer[] } {
+  const transfers: FeatureTransfer[] = []
+  const mapped = mapValue(value, data => standIn(data, transfers, nextTransfer))
+  return { value: transfers.length === 0 ? value : mapped, transfers }
+}
+
+/** Worker: puts the received features back into a stand-in (and forgets them); anything else as it is. */
+export function restoreTransferredFeatures(data: unknown, received: Map<number, unknown[][]>): unknown {
+  if (typeof data !== 'object' || data === null || typeof (data as Record<string, unknown>)[TRANSFERRED_FEATURES_KEY] !== 'number') return data
+  const { [TRANSFERRED_FEATURES_KEY]: transfer, ...collection } = data as Record<string, unknown>
+  const pieces = received.get(transfer as number) ?? []
+  received.delete(transfer as number)
+  return { ...collection, features: pieces.flat() }
+}
