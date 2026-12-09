@@ -15,10 +15,10 @@ import {
   type Material,
   type Texture,
 } from 'three'
-import { abs, cross, float, max, normalGeometry, normalize, select, texture, vec2, vec3, vec4, vertexColor } from 'three/tsl'
+import { abs, cross, dFdx, dFdy, float, length, log2, max, min, normalGeometry, normalize, select, texture, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node, type NodeMaterial, type WebGPURenderer } from 'three/webgpu'
 
-import { compileInBackground } from '@earthkit/globe'
+import { compileInBackground, enableBackgroundCompilation } from '@earthkit/globe'
 
 import { scatterAttributeName } from './attributeName.js'
 
@@ -54,10 +54,15 @@ interface BakeScene {
   normalMaterial: NodeMaterial
   colorReady: boolean
   normalReady: boolean
+  /** When it started (`performance.now()`, milliseconds). */
+  startedAt: number
 }
 
-/** The margin around the object in each view, as a share of the view, so mipmaps do not bleed between views. */
-const VIEW_MARGIN = 0.92
+/** How long a bake waits for its shaders before giving up, in milliseconds (a CPU rasteriser can take most of it). */
+const BAKE_TIMEOUT_MILLISECONDS = 120_000
+
+/** The object's share of each view: the rest is a margin, so the mipmaps read (`sampleView`) do not bleed between views. */
+const VIEW_MARGIN = 0.86
 
 /**
  * An object baked into views from every direction above the ground (a hemi-octahedral impostor, after Ryan Brucks):
@@ -119,10 +124,19 @@ export class ScatterImpostor {
     return this.normalTarget.texture
   }
 
-  /** Calls `listener` once baked (at once if it is). */
-  onBaked(listener: () => void): void {
-    if (this.baked) listener()
-    else this.listeners.add(listener)
+  /** Whether the bake failed (an error, or shaders not ready in time): it is not drawn, and is not baked again. */
+  get failed(): boolean {
+    return this.bakeState === 'failed'
+  }
+
+  /** Calls `listener` once baked (at once if it is). Returns the function that stops waiting. */
+  onBaked(listener: () => void): () => void {
+    if (this.baked) {
+      listener()
+      return () => {}
+    }
+    this.listeners.add(listener)
+    return () => void this.listeners.delete(listener)
   }
 
   /**
@@ -132,25 +146,29 @@ export class ScatterImpostor {
    */
   bake(renderer: WebGPURenderer): void {
     if (this.bakeState === 'baked' || this.bakeState === 'failed') return
+    // Not before the renderer is initialised (it draws nothing until then); this also makes its pipelines compile in
+    // the background, as the earth does for its own renderer.
+    if (!enableBackgroundCompilation(renderer)) return
     if (this.bakeState === 'waiting') {
       this.bakeState = 'baking'
       this.bakeScene = this.createBakeScene()
     }
     const scene = this.bakeScene!
+    // Shader errors are reported asynchronously and never make a pipeline ready: give up after a while.
+    if (performance.now() - scene.startedAt > BAKE_TIMEOUT_MILLISECONDS) {
+      this.fail(`its shaders were not ready after ${BAKE_TIMEOUT_MILLISECONDS / 1000} s`)
+      return
+    }
     try {
       // While compiling, the draws are skipped (and ask for the pipelines); once both are ready, they draw.
       const ready = scene.colorReady && scene.normalReady
       this.draw(renderer, scene)
       if (!ready) return
     } catch (error) {
-      this.bakeState = 'failed'
-      console.warn(`ScatterImpostor: baking failed (${error instanceof Error ? error.message : String(error)}); objects past it keep their nearer level.`)
+      this.fail(error instanceof Error ? error.message : String(error))
       return
     }
-    scene.colorMaterial.dispose()
-    scene.normalMaterial.dispose()
-    scene.views.dispose()
-    this.bakeScene = null
+    this.disposeBakeScene()
     this.bakeState = 'baked'
     for (const listener of this.listeners) listener()
     this.listeners.clear()
@@ -207,16 +225,33 @@ export class ScatterImpostor {
     const camera = new OrthographicCamera(0, extent, extent, 0, 0, this.viewRadius * 4)
     camera.position.set(0, 0, this.viewRadius * 2)
     camera.updateMatrixWorld(true)
-    const state: BakeScene = { scene, camera, views, colorMaterial, normalMaterial, colorReady: false, normalReady: false }
+    const state: BakeScene = { scene, camera, views, colorMaterial, normalMaterial, colorReady: false, normalReady: false, startedAt: performance.now() }
     compileInBackground(colorMaterial, { onReady: () => void (state.colorReady = true) })
     compileInBackground(normalMaterial, { onReady: () => void (state.normalReady = true) })
     return state
   }
 
+  /** Frees the atlases (and a bake under way): the next `bake` starts again. Who waits for it (`onBaked`) still does. */
   dispose(): void {
+    this.disposeBakeScene()
     this.colorTarget.dispose()
     this.normalTarget.dispose()
-    this.listeners.clear()
+    if (this.bakeState !== 'failed') this.bakeState = 'waiting'
+  }
+
+  protected fail(reason: string): void {
+    this.disposeBakeScene()
+    this.bakeState = 'failed'
+    console.warn(`ScatterImpostor: baking failed (${reason}); objects past it keep their nearer level.`)
+  }
+
+  protected disposeBakeScene(): void {
+    const scene = this.bakeScene
+    if (scene === null) return
+    this.bakeScene = null
+    scene.colorMaterial.dispose()
+    scene.normalMaterial.dispose()
+    scene.views.dispose()
   }
 
   /** The geometry baked: the object's attributes, with normals (flat ones when it has none) and the per-object numbers. */
@@ -239,7 +274,6 @@ export class ScatterImpostor {
       material.color.copy(source?.color ?? new Color(0xffffff))
       material.map = source?.map ?? null
       material.vertexColors = source?.vertexColors ?? this.geometry.hasAttribute('color')
-      if (source === undefined && material.vertexColors) material.colorNode = vertexColor()
     }
     material.alphaTest = Math.max(source?.alphaTest ?? 0, 0)
     material.alphaMap = (source as { alphaMap?: Texture | null } | undefined)?.alphaMap ?? null
@@ -316,6 +350,12 @@ export function viewBasisNode(direction: Node<'vec3'>): [Node<'vec3'>, Node<'vec
  */
 export function sampleView(impostor: ScatterImpostor, atlas: Texture, cell: Node<'vec2'>, local: Node<'vec2'>): Node<'vec4'> {
   const atlasUv = cell.add(local).div(impostor.framesPerSide)
-  return texture(atlas, vec2(atlasUv.x, float(1).sub(atlasUv.y))) as unknown as Node<'vec4'>
+  const uv = vec2(atlasUv.x, float(1).sub(atlasUv.y))
+  // The mipmap level the footprint calls for, capped where a texel would reach past the view's margin into the next.
+  const atlasSize = impostor.framesPerSide * impostor.frameSizePixels
+  const footprint = max(length(dFdx(uv)), length(dFdy(uv))).mul(atlasSize)
+  const marginPixels = (impostor.frameSizePixels * (1 - VIEW_MARGIN)) / 2
+  const level = min(log2(max(footprint, 1)), Math.max(0, Math.floor(Math.log2(marginPixels))))
+  return texture(atlas, uv).level(level) as unknown as Node<'vec4'>
 }
 

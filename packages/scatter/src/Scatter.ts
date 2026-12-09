@@ -27,7 +27,7 @@ import {
   type Mesh,
   type Object3D,
 } from 'three'
-import { attribute, clamp, cross, exp2, float, floor, fract, max, min, modelViewMatrix, normalize, positionGeometry, positionLocal, pow, select, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
+import { attribute, clamp, exp2, float, floor, fract, max, min, modelViewMatrix, normalize, positionGeometry, positionLocal, pow, select, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
 
 import { scatterAttributeName } from './attributeName.js'
@@ -320,15 +320,27 @@ interface ScatterLevel {
   readonly band: LevelBand
   /** Its baked views, for an impostor level. */
   readonly impostor: ScatterImpostor | null
+  /**
+   * For an impostor level: whether its shader compiled, whether it took over (baked and compiled), and the check that
+   * hands over once both are true (`holdImpostors`).
+   */
+  readonly impostorState: { compiled: boolean; released: boolean; update: () => void } | null
 }
 
-/** Per object, from its instance matrix: its +y axis (unit) with its scale, and its +z axis (unit). */
-function objectAxes(matrices: Float32Array): { up: InstancedBufferAttribute; forward: InstancedBufferAttribute } {
+/** Per object, from its instance matrix: its +y axis (unit) with its scale, and its +z and +x axes (unit). */
+function objectAxes(matrices: Float32Array): { up: InstancedBufferAttribute; forward: InstancedBufferAttribute; right: InstancedBufferAttribute } {
   const count = matrices.length / 16
   const up = new Float32Array(count * 4)
   const forward = new Float32Array(count * 3)
+  const right = new Float32Array(count * 3)
   for (let index = 0; index < count; index++) {
     const m = index * 16
+    const xx = matrices[m]!, xy = matrices[m + 1]!, xz = matrices[m + 2]!
+    const xLength = Math.hypot(xx, xy, xz)
+    const xInverse = xLength > 0 ? 1 / xLength : 0
+    right[index * 3] = xx * xInverse
+    right[index * 3 + 1] = xy * xInverse
+    right[index * 3 + 2] = xz * xInverse
     const yx = matrices[m + 4]!, yy = matrices[m + 5]!, yz = matrices[m + 6]!
     const zx = matrices[m + 8]!, zy = matrices[m + 9]!, zz = matrices[m + 10]!
     const scale = Math.hypot(yx, yy, yz)
@@ -343,7 +355,7 @@ function objectAxes(matrices: Float32Array): { up: InstancedBufferAttribute; for
     forward[index * 3 + 1] = zy * zInverse
     forward[index * 3 + 2] = zz * zInverse
   }
-  return { up: new InstancedBufferAttribute(up, 4), forward: new InstancedBufferAttribute(forward, 3) }
+  return { up: new InstancedBufferAttribute(up, 4), forward: new InstancedBufferAttribute(forward, 3), right: new InstancedBufferAttribute(right, 3) }
 }
 
 let sharedImpostorQuad: BufferGeometry | null = null
@@ -363,6 +375,8 @@ type FloatUniform = Node<'float'> & { value: number }
 
 /** Per object, for an impostor: the object's +y axis (unit, xyz) and its scale (w), in the tile mesh's frame. */
 const IMPOSTOR_UP_ATTRIBUTE = 'scatterImpostorUp'
+/** Per object, for an impostor: the object's +x axis (unit), in the tile mesh's frame. */
+const IMPOSTOR_RIGHT_ATTRIBUTE = 'scatterImpostorRight'
 /** Per object, for an impostor: the object's +z axis (unit), in the tile mesh's frame. */
 const IMPOSTOR_FORWARD_ATTRIBUTE = 'scatterImpostorForward'
 /** A switch distance standing for none: past any distance drawn. */
@@ -493,6 +507,8 @@ export class Scatter implements EarthPlugin {
   protected readonly levels: readonly (readonly ScatterLevel[])[]
   /** The impostors this scatter made (from `impostor: true` or options), baked on its first frame and disposed with it. */
   protected readonly ownedImpostors: ScatterImpostor[] = []
+  /** Each material's background compilation group (see the constructor). */
+  protected readonly compilationGroups = new Map<NodeMaterial, BackgroundCompilationGroup>()
   protected settingsValue: ScatterSettings
   protected readonly createWorker: (() => Worker) | null
   /** The worker this scatter shares with the others started by the same `createWorker`, once it placed a tile. */
@@ -559,7 +575,7 @@ export class Scatter implements EarthPlugin {
           const impostor = given instanceof ScatterImpostor ? given : new ScatterImpostor({ ...options, geometry: options.geometry ?? each, material: options.material ?? source })
           if (!(given instanceof ScatterImpostor)) this.ownedImpostors.push(impostor)
           const material = createImpostorMaterial(impostor, (impostor.material ?? source) as NodeMaterial | undefined, uniforms, band)
-          levels.push({ geometry: impostorQuad(), material, startMeters, endMeters, band, impostor })
+          levels.push({ geometry: impostorQuad(), material, startMeters, endMeters, band, impostor, impostorState: { compiled: false, released: false, update: () => {} } })
           continue
         }
         const geometry = spec?.geometry ?? each
@@ -571,27 +587,11 @@ export class Scatter implements EarthPlugin {
           material = clones.get(key) ?? createFadingMaterial(levelMaterial as NodeMaterial | undefined, vertexColors, uniforms)
           clones.set(key, material)
         } else material = createFadingMaterial(levelMaterial as NodeMaterial | undefined, vertexColors, uniforms, band)
-        levels.push({ geometry, material, startMeters, endMeters, band, impostor: null })
+        levels.push({ geometry, material, startMeters, endMeters, band, impostor: null, impostorState: null })
       }
       return levels
     })
     this.materials = this.levels.map(levels => levels[0]!.material)
-    // An impostor is drawn once baked: until then, the level before it keeps going.
-    for (const levels of this.levels) {
-      levels.forEach((level, at) => {
-        if (level.impostor === null) return
-        const previous = levels[at - 1]!
-        const hold = (held: boolean): void => {
-          level.band.start!.value = held ? NO_SWITCH_METERS : level.startMeters
-          previous.band.end!.value = held ? NO_SWITCH_METERS : previous.endMeters
-        }
-        hold(true)
-        level.impostor.onBaked(() => {
-          hold(false)
-          this.earth?.requestFrame()
-        })
-      })
-    }
     // Objects appear with their tiles: until the shader has compiled, they wait rather than stall the frame. Once drawn,
     // a later change of shader compiles at once, so what is on screen never disappears; the group is shared with the
     // other scatters whose clones build the same pipelines (the same material, the same kind of distance band and
@@ -609,7 +609,9 @@ export class Scatter implements EarthPlugin {
       })
     })
     for (const [clone, { sourceKey, band, signatures }] of compiled) {
-      compileInBackground(clone, { onlyBeforeFirstDraw: compilationGroup(sourceKey, `${band}|${[...signatures].sort().join(';')}`) })
+      const group = compilationGroup(sourceKey, `${band}|${[...signatures].sort().join(';')}`)
+      this.compilationGroups.set(clone, group)
+      compileInBackground(clone, { onlyBeforeFirstDraw: group })
     }
     this.material = this.materials[0]!
     this.maximumInstancesPerTile = Math.floor(maximumInstancesPerTile)
@@ -676,7 +678,9 @@ export class Scatter implements EarthPlugin {
     this.earth = context.earth
     context.addObject(this.group)
     context.onUpdate(frame => this.update(frame))
+    const stopWaiting = this.holdImpostors()
     context.onDispose(() => {
+      stopWaiting()
       this.attachTerrain(null)
       this.worker?.release(this)
       this.worker = null
@@ -690,8 +694,43 @@ export class Scatter implements EarthPlugin {
     for (const impostor of this.ownedImpostors) impostor.dispose()
   }
 
+  /**
+   * Holds each impostor level off until it can draw, the level before it standing in: its views baked and its shader
+   * compiled (it is drawn collapsed meanwhile, which asks for the pipeline and costs no fragments). Returns the function
+   * that stops waiting, for when the scatter is removed (installed again, it holds again).
+   */
+  protected holdImpostors(): () => void {
+    const stops: (() => void)[] = []
+    for (const levels of this.levels) {
+      levels.forEach((level, at) => {
+        const impostor = level.impostor
+        if (impostor === null) return
+        const previous = levels[at - 1]!
+        const state = level.impostorState!
+        const update = (state.update = (): void => {
+          state.released = state.compiled && impostor.baked
+          level.band.start!.value = state.released ? level.startMeters : NO_SWITCH_METERS
+          previous.band.end!.value = state.released ? previous.endMeters : NO_SWITCH_METERS
+          if (state.released) this.earth?.requestFrame()
+        })
+        state.compiled = false
+        update()
+        compileInBackground(level.material, {
+          // Always in the background (not only before the first draw), so that installed again it still reports ready.
+          onlyBeforeFirstDraw: false,
+          onReady: () => {
+            state.compiled = true
+            update()
+          },
+        })
+        stops.push(impostor.onBaked(update))
+      })
+    }
+    return () => stops.forEach(stop => stop())
+  }
+
   inspect(): ScatterInspection {
-    const baking = new Set(this.levels.flat().flatMap(level => (level.impostor !== null && !level.impostor.baked ? [level.impostor] : []))).size
+    const baking = new Set(this.levels.flat().flatMap(level => (level.impostor !== null && !level.impostor.baked && !level.impostor.failed ? [level.impostor] : []))).size
     return { ...this.statistics, tiles: this.tiles.size, impostorsBaking: baking }
   }
 
@@ -835,7 +874,9 @@ export class Scatter implements EarthPlugin {
         mesh.count = count
         const startMeters = level.band.start?.value ?? 0
         const endMeters = level.band.end?.value ?? Infinity
-        mesh.visible = count > 0 && inView && farthest >= startMeters * (1 - halfCrossfade) && nearest <= endMeters * (1 + halfCrossfade)
+        // An impostor held off is drawn (collapsed) only to compile its shader, where it will take over.
+        const compiling = level.impostorState !== null && !level.impostorState.compiled && farthest >= level.startMeters * (1 - halfCrossfade)
+        mesh.visible = count > 0 && inView && (compiling || (farthest >= startMeters * (1 - halfCrossfade) && nearest <= endMeters * (1 + halfCrossfade)))
         if (mesh.visible) {
           shown = true
           this.statistics.drawCalls++
@@ -1025,6 +1066,7 @@ export class Scatter implements EarthPlugin {
         if (level.impostor !== null && impostorAttributes !== null) {
           geometry.setAttribute(IMPOSTOR_UP_ATTRIBUTE, impostorAttributes.up)
           geometry.setAttribute(IMPOSTOR_FORWARD_ATTRIBUTE, impostorAttributes.forward)
+          geometry.setAttribute(IMPOSTOR_RIGHT_ATTRIBUTE, impostorAttributes.right)
         }
         // Made empty, then given the worker's matrices (the constructor would fill a buffer of its own).
         const mesh = new InstancedMesh(geometry, level.material, 0)
@@ -1310,14 +1352,15 @@ function createImpostorMaterial(impostor: ScatterImpostor, source: NodeMaterial 
   const upAndScale = attribute(IMPOSTOR_UP_ATTRIBUTE, 'vec4')
   const objectY = upAndScale.xyz
   const objectZ = attribute(IMPOSTOR_FORWARD_ATTRIBUTE, 'vec3')
-  const objectX = cross(objectY, objectZ)
+  // Its own +x, not Y × Z: a mirrored surface mesh mirrors the object too.
+  const objectX = attribute(IMPOSTOR_RIGHT_ATTRIBUTE, 'vec3')
   const { size, mask } = objectFade(origin, instance.w, uniforms, band)
   const scale = upAndScale.w.mul(size)
   const toTile = (local: Node<'vec3'>): Node<'vec3'> => objectX.mul(local.x).add(objectY.mul(local.y)).add(objectZ.mul(local.z)) as Node<'vec3'>
   const centerOffset = vec3(impostor.center.x, impostor.center.y, impostor.center.z)
   const center = origin.add(toTile(centerOffset).mul(scale))
-  // Towards the camera in the tile mesh's frame, from the model-view matrix (computed in 64 bits): Rᵀ applied to the
-  // centre's view position, negated (the matrix is a rotation and a translation).
+  // Towards the camera in the tile mesh's frame, from the model-view matrix: Rᵀ applied to the centre's view position,
+  // negated (the matrix is a rotation and a translation; only its rotation matters here).
   const centerInView = modelViewMatrix.mul(vec4(center, 1)).xyz
   const toCamera = normalize(modelViewMatrix.transpose().mul(vec4(centerInView.negate(), 0)).xyz)
   // The direction seen from in the object's own frame, never below its horizon (the views stop there).

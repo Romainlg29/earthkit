@@ -12,6 +12,9 @@ function fakeRenderer() {
   const drawn: unknown[] = []
   let target: unknown = null
   const renderer = {
+    // Enough of three's internals for background compilation to wrap.
+    _pipelines: {},
+    backend: {},
     coordinateSystem: 2001,
     autoClear: true,
     getRenderTarget: () => target,
@@ -97,8 +100,9 @@ describe('Scatter impostor levels', () => {
     const at = tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(5000))
     harness.settle(at)
     const meshes = () => harness.meshes() as InstancedMesh[]
-    // Not baked (no renderer here): only the object, at every distance.
-    expect(meshes().map(mesh => mesh.visible)).toEqual([true, false])
+    // Not baked (no renderer here): the object at every distance, and the impostor drawn collapsed to compile.
+    expect(meshes().map(mesh => mesh.visible)).toEqual([true, true])
+    expect(scatter.inspect().impostorsBaking).toBe(1)
     const impostorMesh = meshes()[1]!
     expect(impostorMesh.geometry.getAttribute('position').count).toBe(4)
     const axes = impostorMesh.geometry.getAttribute('scatterImpostorUp')
@@ -114,10 +118,24 @@ describe('Scatter impostor levels', () => {
     update(frame)
     compiled((scatter as unknown as { ownedImpostors: ScatterImpostor[] }).ownedImpostors[0]!)
     update(frame)
+    // Baked, but its own shader not compiled yet: still held off, drawn collapsed to compile.
+    harness.run(at)
+    expect(meshes().map(mesh => mesh.visible)).toEqual([true, true])
+    const levels = (scatter as unknown as { levels: { impostorState: { compiled: boolean; update(): void } | null; band: { start: { value: number } | null } }[][] }).levels[0]!
+    expect(levels[1]!.band.start!.value).toBe(1e12)
+    // Compiled (as the renderer's background compilation reports): the impostors take over.
+    levels[1]!.impostorState!.compiled = true
+    levels[1]!.impostorState!.update()
     harness.run(at)
     expect(meshes().map(mesh => mesh.visible)).toEqual([false, true])
+    // Removed (its impostor freed) and installed again: held off until baked again.
     harness.dispose()
     scatter.uninstall()
+    expect(scatter.inspect().impostorsBaking).toBe(1)
+    const again = createHarness([tile])
+    scatter.install(again.context)
+    expect(levels[1]!.band.start!.value).toBe(1e12)
+    again.dispose()
   })
 
   it('states the fix for a misplaced impostor', () => {
