@@ -648,6 +648,43 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     ]
   }
 
+  /** The copy passes of `copyFrom`, kept for their source: compiled once, not on every copy. */
+  protected copyPasses: { source: AtmosphereTextures; units: WorkUnit[] } | null = null
+
+  /**
+   * Copies another set's generated textures into these, in a few GPU passes run at once (three tiny copy shaders), with its statistics (`generationTimeMilliseconds`, `loadedFromCache`...). Both sets must
+   * have the same sizes and scattering type. For loading textures aside and swapping them in a single frame, so the
+   * sky on screen never shows half-written textures (`Atmosphere.reload`).
+   */
+  copyFrom(renderer: Renderer, source: AtmosphereTextures): void {
+    if (this.copyPasses?.source !== source) {
+      for (const unit of this.copyPasses?.units ?? []) unit.material.dispose()
+      const texel2D = ivec2(int(screenCoordinate.x), int(screenCoordinate.y))
+      const texel3D = ivec3(int(screenCoordinate.x), int(screenCoordinate.y), int(this.slice))
+      const material = (fragment: Node) => {
+        const result = new NodeMaterial()
+        result.name = 'AtmosphereTexturesCopy'
+        result.fragmentNode = fragment
+        result.depthTest = false
+        result.depthWrite = false
+        return result
+      }
+      this.copyPasses = {
+        source,
+        units: [
+          ...this.passUnits(this.transmittanceTarget, material(textureLoad(source.transmittance, texel2D, 0)), PASS_COST.copy),
+          ...this.passUnits(this.irradianceTarget, material(textureLoad(source.irradiance, texel2D, 0)), PASS_COST.copy),
+          ...this.passUnits(this.scatteringTarget, material(texture3DLoad(source.scattering, texel3D, int(0))), PASS_COST.copy),
+        ],
+      }
+    }
+    this.runUnits(renderer, this.copyPasses.units)
+    this.generationTimeMilliseconds = source.generationTimeMilliseconds
+    this.generationFrames = source.generationFrames
+    this.loadedFromCache = source.loadedFromCache
+    this.loadedFromPrecomputed = source.loadedFromPrecomputed
+  }
+
   /** Reads the lookup textures back from the GPU, RGBA, rows in WebGPU's order. They must be generated. */
   async readBack(renderer: Renderer): Promise<AtmosphereTextureData> {
     // The WebGL backend stores render targets upside down (its texture lookups flip them back), while
@@ -697,6 +734,8 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     this.transmittanceTarget.dispose()
     this.scatteringTarget.dispose()
     this.irradianceTarget.dispose()
+    for (const unit of this.copyPasses?.units ?? []) unit.material.dispose()
+    this.copyPasses = null
     // The quad's geometry is shared by every QuadMesh in three: not ours to dispose.
     this.placeholderMaterial.dispose()
   }

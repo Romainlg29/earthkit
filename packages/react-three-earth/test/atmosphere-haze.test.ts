@@ -3,6 +3,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
+import { AtmosphereTextures } from '../src/atmosphere/AtmosphereTextures.js'
 import { Atmosphere } from '../src/core/Atmosphere.js'
 
 /** An atmosphere that records its loads instead of running them. */
@@ -69,5 +70,45 @@ describe('Atmosphere.setParameters (a new haze, live)', () => {
     const updateHaze = vi.spyOn(standInSky, 'updateHaze')
     atmosphere.setParameters(AtmosphereParameters.fromVisibility(5000))
     expect(updateHaze).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the sky on screen while the new haze loads aside, then swaps textures and uniforms together', async () => {
+    // The real load path, with the GPU work stubbed: each set's `generate` waits for the test.
+    const finishes = new Map<AtmosphereTextures, (milliseconds: number) => void>()
+    const generate = vi.spyOn(AtmosphereTextures.prototype, 'generate').mockImplementation(function (this: AtmosphereTextures) {
+      return new Promise<number | null>(resolve => finishes.set(this, resolve))
+    })
+    const copyFrom = vi.spyOn(AtmosphereTextures.prototype, 'copyFrom').mockImplementation(() => {})
+    const gpu = { reversedDepthBuffer: true, init: () => Promise.resolve(), hasFeature: () => true } as unknown as WebGPURenderer
+    const atmosphere = new Atmosphere({ parameters: AtmosphereParameters.fromVisibility(60_000), cache: false })
+    vi.spyOn(atmosphere.illuminance, 'readBack').mockResolvedValue()
+    atmosphere.install(gpu)
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+    await settle()
+    const live = atmosphere.context.textures
+    finishes.get(live)!(10)
+    expect(await atmosphere.ready).toBe(true)
+    const clearExtinction = atmosphere.context.model.mieExtinctionPerKilometer.value.y
+    const restart = vi.spyOn(atmosphere.context.standInSky!, 'restart')
+
+    atmosphere.setParameters(AtmosphereParameters.fromVisibility(8000))
+    await settle()
+    // The sky on screen stays: textures ready, old haze in the uniforms, no stand-in, while a second set loads.
+    expect(atmosphere.context.texturesReady.value).toBe(1)
+    expect(restart).not.toHaveBeenCalled()
+    expect(atmosphere.context.model.mieExtinctionPerKilometer.value.y).toBe(clearExtinction)
+    expect(atmosphere.generating).toBe(true)
+    const aside = [...finishes.keys()].find(textures => textures !== live)!
+    expect(aside).toBeDefined()
+    expect(copyFrom).not.toHaveBeenCalled()
+
+    finishes.get(aside)!(10)
+    expect(await atmosphere.ready).toBe(true)
+    expect(copyFrom).toHaveBeenCalledWith(gpu, aside)
+    expect(atmosphere.context.model.mieExtinctionPerKilometer.value.y).toBeGreaterThan(clearExtinction * 5)
+    expect(atmosphere.parameters.mieExtinctionPerMeter.y).toBeCloseTo(AtmosphereParameters.fromVisibility(8000).mieExtinctionPerMeter.y, 12)
+    expect(atmosphere.generating).toBe(false)
+    generate.mockRestore()
+    copyFrom.mockRestore()
   })
 })

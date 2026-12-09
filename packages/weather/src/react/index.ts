@@ -64,7 +64,7 @@ export interface WeatherProps {
 /**
  * One weather for the clouds, the sea, the atmosphere and the rain or snow: spread its parts on each component, so they agree. Cloud cover
  * and wind change live (uniforms only); the haze (`visibilityMeters`, `aerosol`) applies live through `atmosphereParameters`:
- * the atmosphere loads its lookup textures again in place (no shader compiles), so change it on a slider's release, not on
+ * the atmosphere loads its lookup textures aside and swaps them in (no shader compiles, the old sky stays meanwhile), so change it on a slider's release, not on
  * every step.
  * With no cloud layer, pass `{ cloudLayer: false, cloudShadows: false }` and `sunOcclusion={weather.sunOcclusion}` on
  * `<Atmosphere>`, so an overcast darkens the sky. Throws, stating the fix, on a setting out of range.

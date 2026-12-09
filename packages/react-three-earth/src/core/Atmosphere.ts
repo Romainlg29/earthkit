@@ -13,12 +13,12 @@ import {
   type SunAndSkyIlluminanceOptions,
 } from '../atmosphere/AtmosphereContext.js'
 import { AtmosphereIlluminance, type SunAndSkyIlluminance } from '../atmosphere/AtmosphereIlluminance.js'
-import { HAZE_PARAMETERS, LENGTH_UNIT_METERS } from '../atmosphere/AtmosphereModel.js'
+import { AtmosphereModel, HAZE_PARAMETERS, LENGTH_UNIT_METERS } from '../atmosphere/AtmosphereModel.js'
 import { AtmosphereLight } from '../atmosphere/AtmosphereLight.js'
 import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
 import { AtmosphereTextureCache, createAtmosphereCacheKey, type AtmosphereTextureData } from '../atmosphere/AtmosphereTextureCache.js'
 import { encodeAtmosphereTextures, gzipAtmosphereTextures, readAtmosphereTextureFile } from '../atmosphere/AtmosphereTextureFile.js'
-import { isPlausible } from '../atmosphere/AtmosphereTextures.js'
+import { AtmosphereTextures, isPlausible } from '../atmosphere/AtmosphereTextures.js'
 import { getSunDirectionECEF } from '../atmosphere/ephemeris.js'
 import { HeightFog, type HeightFogOptions } from '../atmosphere/HeightFog.js'
 import { NightSky, type NightSkyOptions } from '../atmosphere/NightSky.js'
@@ -88,8 +88,15 @@ export interface AtmosphereOptions {
   standInSky?: boolean
 }
 
-/** Options of `Atmosphere.reload`: each replaces the atmosphere's own for this load and the later ones. */
+/** Options of `Atmosphere.reload`: `cache` and `precomputedTextures` replace the atmosphere's own for this load and the later ones. */
 export interface AtmosphereReloadOptions {
+  /**
+   * Whether the sky on screen stays until the new textures are ready: they load into a second set aside, then are copied
+   * in within one frame (a few copy passes), so the change shows at once and nothing in between. Costs a second set of
+   * textures (8 to 16 MB) while loading. False refills the textures on screen, showing the scene as on a first load
+   * meanwhile (the stand-in sky, when on). Ignored while no sky shows yet (a first load). Default: true.
+   */
+  keepSky?: boolean
   /** As `AtmosphereOptions.cache`. Default: the atmosphere's current cache. */
   cache?: boolean | AtmosphereTextureCache
   /** As `AtmosphereOptions.precomputedTextures`; null for none. Default: the atmosphere's current ones. */
@@ -119,6 +126,20 @@ function copyParameters<Parameters extends AtmosphereParameters>(parameters: Par
 }
 
 /** The fields of `parameters` that differ from `current` and the haze cannot carry (`HAZE_PARAMETERS`). */
+/** The haze's fields of some parameters, copied. */
+type Haze = Pick<AtmosphereParameters, (typeof HAZE_PARAMETERS)[number]>
+
+function copyHaze(from: Haze, to: Haze): void {
+  to.mieScatteringPerMeter = from.mieScatteringPerMeter.clone()
+  to.mieExtinctionPerMeter = from.mieExtinctionPerMeter.clone()
+  to.mieScaleHeightMeters = from.mieScaleHeightMeters
+  to.miePhaseAsymmetry = from.miePhaseAsymmetry
+}
+
+function sameHaze(a: Haze, b: Haze): boolean {
+  return HAZE_PARAMETERS.every(key => JSON.stringify(a[key]) === JSON.stringify(b[key]))
+}
+
 function fieldsBeyondHaze(current: AtmosphereParameters, parameters: AtmosphereParameters): string[] {
   const haze: readonly string[] = HAZE_PARAMETERS
   const keys = new Set([...Object.keys(current), ...Object.keys(parameters)])
@@ -244,7 +265,7 @@ export class Atmosphere {
   protected precomputedTextures: string | URL | ArrayBuffer | null
 
   /** The textures of `source` for these parameters, or null (with a warning saying why) when they cannot serve. */
-  protected async loadPrecomputedTextures(source: string | URL | ArrayBuffer, signal: AbortSignal): Promise<AtmosphereTextureData | null> {
+  protected async loadPrecomputedTextures(source: string | URL | ArrayBuffer, signal: AbortSignal, parameters = this.parameters): Promise<AtmosphereTextureData | null> {
     try {
       let buffer: ArrayBuffer
       if (typeof source === 'string' || source instanceof URL) {
@@ -257,7 +278,7 @@ export class Atmosphere {
           this.precomputedTexturesDownload = { source, buffer }
         }
       } else buffer = source
-      const data = await readAtmosphereTextureFile(buffer, this.parameters)
+      const data = await readAtmosphereTextureFile(buffer, parameters)
       if (data === 'format') console.warn('Atmosphere: precomputedTextures is not a file from atmosphere.exportTextures(); generating the textures instead.')
       else if (data === 'decompression') {
         console.warn('Atmosphere: this browser cannot decompress precomputedTextures (no DecompressionStream); generating the textures instead. Serve the file with Content-Encoding: gzip so the browser decompresses it.')
@@ -443,45 +464,94 @@ export class Atmosphere {
   }
 
   /**
-   * A new haze, live: copies the haze's fields of `parameters` (`HAZE_PARAMETERS`: a new visibility or kind of aerosol
-   * from `AtmosphereParameters.fromVisibility` or `fromAerosol`) into the atmosphere's own `parameters`, then loads the
-   * lookup textures for them in place (`reload`: the cache or a matching precomputed file serve them when they can).
-   * The shaders read the haze from uniforms, so neither the sky's nor the lit materials' compile. Throws, naming the
-   * fields, when other fields differ: those are compiled in, so they take a new `Atmosphere` (in React, remount
-   * `<Atmosphere>` with a `key`).
+   * A new haze, live (`HAZE_PARAMETERS`: a new visibility or kind of aerosol from `AtmosphereParameters.fromVisibility` or
+   * `fromAerosol`): the lookup textures for it load aside while the sky on screen stays (`reload` with `keepSky`: the cache
+   * or a matching precomputed file serve them when they can), then the textures and the haze's uniforms change together,
+   * within one frame. The shaders read the haze from uniforms, so neither the sky's nor the lit materials' compile. Its
+   * fields reach the atmosphere's own `parameters` then (at once before `install` or during a first load). Throws,
+   * naming the fields, when other fields differ: those are compiled in, so they take a new `Atmosphere` (in React,
+   * remount `<Atmosphere>` with a `key`).
    */
   setParameters(parameters: AtmosphereParameters): void {
     const fields = fieldsBeyondHaze(this.parameters, parameters)
     if (fields.length > 0) {
       throw new Error(`Atmosphere.setParameters: only the haze (${HAZE_PARAMETERS.join(', ')}) changes live, and ${fields.join(', ')} differ too. Make a new Atmosphere with these parameters (in React, remount <Atmosphere> with a key).`)
     }
-    const own = this.parameters
-    const unchanged = HAZE_PARAMETERS.every(key => JSON.stringify(own[key]) === JSON.stringify(parameters[key]))
-    if (unchanged) return
-    own.mieScatteringPerMeter = parameters.mieScatteringPerMeter.clone()
-    own.mieExtinctionPerMeter = parameters.mieExtinctionPerMeter.clone()
-    own.mieScaleHeightMeters = parameters.mieScaleHeightMeters
-    own.miePhaseAsymmetry = parameters.miePhaseAsymmetry
+    if (sameHaze(this.pendingHaze ?? this.parameters, parameters)) return
+    const haze = {} as Haze
+    copyHaze(parameters, haze)
+    this.pendingHaze = haze
+    this.restartLoad(true)
+  }
+
+  /** A haze from `setParameters` that waits for its textures, loading aside; null once they are in. */
+  protected pendingHaze: Haze | null = null
+
+  /** Puts the waiting haze into the parameters and the uniforms (`AtmosphereModel.updateHaze`). */
+  protected applyPendingHaze(): void {
+    const haze = this.pendingHaze
+    if (haze === null) return
+    this.pendingHaze = null
+    copyHaze(haze, this.parameters)
     this.context.model.updateHaze()
     this.context.standInSky?.updateHaze()
-    this.reload()
+  }
+
+  /** The second set of textures that loads aside (`AtmosphereReloadOptions.keepSky`), with its own haze; only while it loads. */
+  protected staging: { parameters: AtmosphereParameters; model: AtmosphereModel; textures: AtmosphereTextures } | null = null
+
+  /** The staging set, made or reused, set up for the haze to come. */
+  protected prepareStaging(): { parameters: AtmosphereParameters; model: AtmosphereModel; textures: AtmosphereTextures } {
+    const live = this.context
+    if (this.staging === null) {
+      const parameters = copyParameters(this.parameters)
+      const model = new AtmosphereModel(parameters)
+      this.staging = { parameters, model, textures: new AtmosphereTextures(model) }
+    }
+    const { parameters, model, textures } = this.staging
+    copyHaze(this.pendingHaze ?? this.parameters, parameters)
+    model.updateHaze()
+    model.hardwareFiltering = live.model.hardwareFiltering
+    textures.setHardwareFiltering(live.model.hardwareFiltering)
+    textures.budgetMillisecondsPerFrame = live.textures.budgetMillisecondsPerFrame
+    textures.untimedUnitsPerFrame = live.textures.untimedUnitsPerFrame
+    textures.maximumGpuWaitMilliseconds = live.textures.maximumGpuWaitMilliseconds
+    return this.staging
   }
 
   /**
-   * Loads the lookup textures again, in place, as on a first visit: from the cache, the precomputed file or generation
-   * (`options` replace the atmosphere's `cache` and `precomputedTextures`). Nothing is torn down and neither the sky's nor
-   * the lit materials' shaders compile (only the small generation passes, as on any load): the same textures are refilled while the scene shows as before they were ready (with the stand-in sky, when on),
-   * and a pending load is cancelled. `ready` is the new load's. Before `install`, only sets the options.
+   * Loads the lookup textures again, as on a first visit: from the cache, the precomputed file or generation (`options`
+   * replace the atmosphere's `cache` and `precomputedTextures`). Nothing is torn down and neither the sky's nor the lit
+   * materials' shaders compile (only the small generation passes, as on any load). By default the sky on screen stays
+   * until the new textures are swapped in (`keepSky`); with `keepSky: false` they are refilled in place, the scene showing
+   * as before they were ready (with the stand-in sky, when on). A pending load is cancelled. `ready` is the new load's.
+   * Before `install`, only sets the options.
    */
   reload(options: AtmosphereReloadOptions = {}): void {
     if (options.cache !== undefined) this.textureCache = resolveCache(options.cache)
     if (options.precomputedTextures !== undefined) {
       this.precomputedTextures = options.precomputedTextures
-      this.precomputedTexturesKey = createAtmosphereCacheKey(this.parameters, true)
+      // The haze it was given for: the one to come, if a `setParameters` waits.
+      const forParameters = copyParameters(this.parameters)
+      if (this.pendingHaze !== null) copyHaze(this.pendingHaze, forParameters)
+      this.precomputedTexturesKey = createAtmosphereCacheKey(forParameters, true)
     }
+    this.restartLoad(options.keepSky ?? true)
+  }
+
+  /** Cancels a pending load and starts another, aside (`keepSky`, while a sky shows) or in place. */
+  protected restartLoad(keepSky: boolean): void {
     const renderer = this.renderer
-    if (renderer === null || this.ready === null) return
+    if (renderer === null || this.ready === null) {
+      this.applyPendingHaze()
+      return
+    }
     this.generation?.abort()
+    if (keepSky && this.context.texturesReady.value === 1) {
+      this.startLoad(renderer, true)
+      return
+    }
+    this.applyPendingHaze()
     this.context.texturesReady.value = 0
     this.context.standInSky?.restart()
     this.illuminance.reset()
@@ -491,7 +561,7 @@ export class Atmosphere {
     textures.generationFrames = null
     textures.loadedFromCache = false
     textures.loadedFromPrecomputed = false
-    this.startLoad(renderer)
+    this.startLoad(renderer, false)
   }
 
   /**
@@ -501,10 +571,10 @@ export class Atmosphere {
   onLoad: ((ready: boolean) => void) | null = null
 
   /** Starts a load, reporting its end to `onLoad`. */
-  protected startLoad(renderer: WebGPURenderer): void {
+  protected startLoad(renderer: WebGPURenderer, aside = false): void {
     const generation = new AbortController()
     this.generation = generation
-    const ready = this.generate(renderer, generation.signal)
+    const ready = this.generate(renderer, generation.signal, aside)
     this.ready = ready
     void ready.then(loaded => {
       if (this.ready === ready) this.onLoad?.(loaded)
@@ -518,19 +588,34 @@ export class Atmosphere {
 
   protected generationRunning = false
 
-  protected async generate(renderer: WebGPURenderer, signal: AbortSignal): Promise<boolean> {
+  /**
+   * Loads the lookup textures: into the ones on screen, or `aside` into the staging set, then copied in with the waiting
+   * haze's uniforms in the same task, so the frame after shows both together.
+   */
+  protected async generate(renderer: WebGPURenderer, signal: AbortSignal, aside = false): Promise<boolean> {
     this.generationRunning = true
     try {
       await renderer.init()
       if (signal.aborted) return false
       this.context.prepare(renderer)
+      const staging = aside ? this.prepareStaging() : null
+      const textures = staging?.textures ?? this.context.textures
+      const parameters = staging?.parameters ?? this.parameters
       const source = this.precomputedTextures
       // Given for another haze (`setParameters`): it cannot serve these parameters, so it is not downloaded at all.
-      const serves = source !== null && this.precomputedTexturesKey === createAtmosphereCacheKey(this.parameters, true)
-      const precomputed = !serves ? null : () => this.loadPrecomputedTextures(source, signal)
-      const milliseconds = await this.context.textures.generate(renderer, signal, { cache: this.textureCache, precomputed })
+      const serves = source !== null && this.precomputedTexturesKey === createAtmosphereCacheKey(parameters, true)
+      const precomputed = !serves ? null : () => this.loadPrecomputedTextures(source, signal, parameters)
+      const milliseconds = await textures.generate(renderer, signal, { cache: this.textureCache, precomputed })
       // Aborted after the textures finished (a `reload` meanwhile): the new load owns them now.
       if (milliseconds === null || signal.aborted) return false
+      if (staging !== null) {
+        this.context.textures.copyFrom(renderer, staging.textures)
+        // The copy is queued on the GPU first: the second set's memory goes now, made again by the next load aside.
+        staging.textures.dispose()
+        if (this.staging === staging) this.staging = null
+        this.applyPendingHaze()
+        this.illuminance.reset()
+      }
       this.context.texturesReady.value = 1
       // The skylight's CPU copy (4 KB). Sunlight on the CPU needs no texture. A failure here leaves the
       // rendering intact: only `getSunAndSkyIlluminance` goes without skylight.
@@ -685,5 +770,8 @@ export class Atmosphere {
     this.ready = null
     this.context.dispose()
     this.illuminance.reset()
+    this.applyPendingHaze()
+    this.staging?.textures.dispose()
+    this.staging = null
   }
 }

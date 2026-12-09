@@ -130,7 +130,7 @@ east or west only, so a north or south wind leaves them still while the waves ru
 Cloud cover, wind and the cloud heights change live: the clouds and the sea update uniforms only. The haze
 (`visibilityMeters`, `aerosol`) changes live too: `atmosphereParameters` stays the same object until it changes, then
 `<Atmosphere>` takes it without a remount (`Atmosphere.setParameters`: no shader compiles, the lookup textures load
-again in place, from the cache when it holds them, the stand-in sky meanwhile). No `key` is needed (`atmosphereKey`
+aside, from the cache when it holds them, while the old sky stays on screen, then swap in within a frame). No `key` is needed (`atmosphereKey`
 changes only with `atmosphereOverrides`). Each new haze reloads the textures, so commit a visibility slider on release:
 
 ```tsx
@@ -284,7 +284,7 @@ earth.addPlugin(water)
 const stopClouds = weather.driveClouds(clouds)
 weather.driveWater(water)
 weather.driveHeightFog(atmosphere)
-weather.driveHaze(atmosphere) // a new haze reloads its textures in place, no shader compiles
+weather.driveHaze(atmosphere) // a new haze loads its textures aside, then swaps them in; no shader compiles
 
 weather.setSettings({ ...weather.settings, windSpeedMetersPerSecond: 14 }) // the clouds and the sea follow
 weather.setSettings({ ...weather.settings, visibilityMeters: 12_000 }) // and the haze, live
@@ -312,8 +312,8 @@ at 10 m are what weather APIs report. For cover that varies over the globe, give
 
 ### HIGH: Changing the haze on every slider step
 
-Each new `visibilityMeters` or `aerosol` loads the atmosphere's lookup textures again (no freeze, but the stand-in sky
-shows for a moment, and the cache keeps only two hazes). Commit the value when the slider is released, or snap it to a
+Each new `visibilityMeters` or `aerosol` loads the atmosphere's lookup textures again (no freeze, but each takes seconds
+of GPU time on a first visit, and the cache keeps only two hazes). Commit the value when the slider is released, or snap it to a
 few steps.
 
 ### MEDIUM: Remounting `<Atmosphere>` for a new haze
