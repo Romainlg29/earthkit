@@ -4,7 +4,8 @@ description: >
   Use when objects scattered with @earthkit/scatter (trees, rocks, woods) need to cost less or look better far away:
   simpler levels of detail from a distance (levelsOfDetail), each object switching at its own distance with a dithered
   per-pixel crossfade (levelOfDetailCrossfade), octahedral impostors (billboards baked from every direction,
-  ScatterImpostor) for far woods, and reading how many draw calls the scatter makes (inspect().drawCalls).
+  ScatterImpostor) for far woods, a ground tint where woods stand past the last object (groundTint), and reading how
+  many draw calls the scatter makes (inspect().drawCalls).
 metadata:
   purpose: 'Documents how @earthkit/scatter draws its objects: levels of detail, their crossfade, and impostors.'
   type: framework
@@ -14,6 +15,7 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/scatter/src/Scatter.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/impostor.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/groundTint.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/react/index.tsx'
 requires:
   - '@earthkit/scatter#scatter'
@@ -91,6 +93,27 @@ of yours (`new ScatterImpostor({ geometry, material })`) is shared between scatt
 The bake compiles its two shaders in the background, then draws both atlases in one draw call each;
 `inspect().impostorsBaking` counts those still waiting.
 
+### Woods to the horizon: the ground tint
+
+Past `maximumDistanceMeters` nothing is drawn. `groundTint` (a CSS colour) tints the ground where objects would stand,
+fading in from half of that distance to all of it, so woods keep reading as woods out to the horizon: the same
+procedural patches, slope and elevation limits and density, in a terrain shading (one per scatter, registered the
+first time a tint is set; turning it off later sets its opacity to 0 without rebuilding the terrain's shaders).
+
+```tsx
+import { Scatter } from '@earthkit/scatter/react'
+import { ConeGeometry } from 'three'
+
+const tree = new ConeGeometry(2, 9, 6).translate(0, 4.5, 0)
+
+export function Forest() {
+  return <Scatter name="trees" geometry={tree} groundTint="#1d3b22" groundTintOpacity={0.6} />
+}
+```
+
+It follows the procedural patches only: with a `densityMap` or a `surface` it is off (opacity 0), and it is off on the
+flat map. A `density` given as an expression tints at 0.75.
+
 ### Reading the cost
 
 `scatter.inspect().drawCalls` counts this frame's draws: one per tile, variant and level of detail drawn.
@@ -107,6 +130,8 @@ masked to its own distances; out of its band an object is collapsed in the verte
 - An impostor that is not the last level, or a level with both `geometry` and `impostor`: rejected with the fix.
 - An impostor of a material that reads `scatterAttribute(name)` without `attributeValues`: it bakes with 0 there
   (black under a multiplier). Pass the neutral value, such as `{ attributeValues: { shade: 1 } }`.
+- Expecting `groundTint` over woods placed from a density map: it follows the procedural patches only, so it is off
+  there.
 - Impostors close to the camera: they have no depth, so they look flat up close and cut through each other. Switch
   to them where an object is a few dozen pixels tall at most.
 
