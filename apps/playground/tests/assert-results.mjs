@@ -587,7 +587,8 @@ expectations['3d buildings, draped'] = r => [
 
 expectations['haze, live'] = r => [
   ['the new haze reaches the same atmosphere (no remount, no lit shader compiles again)', r.sameAtmosphere === true],
-  ['its lookup textures reload in place', r.reloading === true],
+  ['its lookup textures load again', r.reloading === true],
+  ['the old sky stays on screen while they load (ready, old haze, no stand-in)', r.keptSky === true],
   ['its uniforms take the hazier extinction', r.hazyExtinction > r.clearExtinction * 3],
   ['the picture turns greyer', r.hazy.saturation < r.clear.saturation - 0.02],
 ]

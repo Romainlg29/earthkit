@@ -264,7 +264,7 @@ export function waterSettingsForWeather(state: WeatherState, { cloudShadows = tr
 /**
  * The atmosphere's parameters for a weather: its kind of haze at its visibility (`AtmosphereParameters.fromAerosol`).
  * A new haze applies live to an existing atmosphere (`atmosphere.setParameters`, `Weather.driveHaze`, or new `parameters`
- * on `<Atmosphere>`): its lookup textures load again in place and no shader compiles.
+ * on `<Atmosphere>`): its lookup textures load aside while the old sky stays, then swap in; no shader compiles.
  *
  * @param overrides Other fields, as for `fromAerosol`.
  */
@@ -469,7 +469,7 @@ export class Weather {
   /**
    * Sets an `Atmosphere`'s haze to the weather's now and on every `setSettings` that changes it (`setParameters`): the
    * kind of aerosol and the visibility, worked out over the atmosphere's own other parameters (another planet's air
-   * keeps its molecules). Its lookup textures load again in place, from the cache when it holds them; no shader compiles
+   * keeps its molecules). Its lookup textures load aside, from the cache when it holds them, while the old sky stays; no shader compiles
    * and nothing is remade. Returns a function that stops; the atmosphere keeps the last haze.
    */
   driveHaze(atmosphere: WeatherHazeTarget): () => void {

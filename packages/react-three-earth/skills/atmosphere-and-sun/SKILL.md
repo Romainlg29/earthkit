@@ -193,7 +193,7 @@ Fields are SI and documented in `AtmosphereParameters` (`rayleighScatteringPerMe
 `ozoneAbsorptionPerMeter`, `groundAlbedo`, `bottomRadiusMeters`, `scatteringOrders`,
 `textureSizesTexels`...). The constructor takes no arguments: use `AtmosphereParameters.create({...})`.
 A new haze (`fromVisibility`, `fromAerosol`) applies live: new `parameters` on `<Atmosphere>`, or `atmosphere.setParameters(p)`,
-reload the lookup textures in place, no shader compiles. Other fields are compiled in: remount with a React `key` for them.
+load the textures aside while the old sky stays, then swap them in one frame; no shader compiles. Other fields are compiled in: remount with a React `key` for them.
 
 The lookup textures precompute the light scattered more than once with Hillaire's (2020) multiple-scattering table by
 default (`multipleScattering: 'approximated'`), as Unreal's sky does: a first generation takes 2 to 3 s on a desktop GPU.
@@ -305,7 +305,7 @@ tells which happened. The textures are cached in IndexedDB as usual, so later vi
 
 With the default parameters there is nothing to export: `@earthkit/baked-atmosphere` ships the file
 (`<Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />`, see its use-baked-atmosphere skill). Load the textures again with other options by `atmosphere.reload({ precomputedTextures, cache })` (`useAtmosphere().reload`), not a remount with a `key`:
-a remount compiles every lit shader again and stalls the frame; `reload` refills the same textures in place, no lit shader compiles.
+a remount compiles every lit shader again and stalls the frame; `reload` loads them aside and swaps them in (`keepSky: false` refills in place), no lit shader compiles.
 
 ### Show a sky from the first frame (stand-in sky)
 
