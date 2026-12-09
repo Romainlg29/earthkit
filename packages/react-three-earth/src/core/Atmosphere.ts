@@ -426,7 +426,6 @@ export class Atmosphere {
       ...rest,
       volume,
       lightShafts,
-      sunShadows: () => this.light.sunShadows,
     })
   }
 

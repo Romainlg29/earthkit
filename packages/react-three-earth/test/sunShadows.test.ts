@@ -1,4 +1,4 @@
-import { DirectionalLight, PerspectiveCamera } from 'three'
+import { DirectionalLight, PerspectiveCamera, Vector3 } from 'three'
 import { float, vec3 } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
@@ -16,10 +16,17 @@ const inputs: SunShadowInputs = {
   pixelSizeKilometers: float(0.01) as unknown as Node<'float'>,
 }
 
-/** An atmosphere stand-in: `setAtmosphere` only adds its light and hands it the registry. */
-function fakeAtmosphere(): Atmosphere & { light: DirectionalLight & { sunShadows: SunShadowRegistry | null } } {
-  const light = Object.assign(new DirectionalLight(), { sunShadows: null })
-  return { light, opacity: 1, update: () => {}, dispose: () => {} } as unknown as Atmosphere & { light: DirectionalLight & { sunShadows: SunShadowRegistry | null } }
+/** An atmosphere stand-in: its context's shadow map records what the earth draws. */
+function fakeAtmosphere() {
+  const update = vi.fn()
+  const context = {
+    sunShadowMap: { update },
+    sunDirection: { value: new Vector3(1, 0, 0) },
+    model: { bottomRadiusKilometers: 6360 },
+    toAtmosphereFrameKilometers: (_: Vector3, target: Vector3) => target.set(6361, 0, 0),
+  }
+  const atmosphere = { light: new DirectionalLight(), context, opacity: 1, update: () => {}, dispose: () => {} } as unknown as Atmosphere
+  return { atmosphere, update }
 }
 
 describe('SunShadowRegistry', () => {
@@ -69,43 +76,65 @@ describe('SunShadowRegistry', () => {
 })
 
 describe('Earth.sunShadows', () => {
-  it('hands the registry to the atmosphere light, and takes it back', () => {
-    const earth = new Earth()
-    const first = fakeAtmosphere()
-    earth.setAtmosphere(first)
-    expect(first.light.sunShadows).toBe(earth.sunShadows)
-    earth.setAtmosphere(null)
-    expect(first.light.sunShadows).toBeNull()
-  })
-
-  it('rebuilds the renderer shaders once at the next update when a plugin registers or removes a shadow', () => {
-    const earth = new Earth()
-    earth.setAtmosphere(fakeAtmosphere())
+  const renderer = () => {
     const contextNode = { version: 0, set needsUpdate(value: boolean) { if (value) this.version++ } }
-    const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600), contextNode } as unknown as WebGPURenderer
+    // An initialised renderer, as far as background compilation goes: the earth draws the map only on one.
+    const _pipelines = { getForRender() {}, _releasePipeline() {}, _releaseProgram() {}, dispose() {} }
+    const backend = { destroyPipeline() {} }
+    return { renderer: { getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600), contextNode, _pipelines, backend } as unknown as WebGPURenderer, contextNode }
+  }
+
+  it('draws the registry into the atmosphere shadow map each update, and rebuilds no shader when a plugin registers or removes a shadow', () => {
+    const earth = new Earth()
+    const { atmosphere, update } = fakeAtmosphere()
+    earth.setAtmosphere(atmosphere)
+    const { renderer: drawing, contextNode } = renderer()
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
-    earth.update(camera, renderer)
-    expect(contextNode.version).toBe(0)
+    earth.update(camera, drawing)
+    expect(update).toHaveBeenLastCalledWith(drawing, earth.sunShadows, expect.any(Vector3), expect.any(Vector3), expect.closeTo(1, 6))
     const plugin = { name: 'shade', apiVersion: PLUGIN_API_VERSION, install: (context: PluginContext) => void context.registerSunShadow(half) }
     earth.addPlugin(plugin)
     expect(earth.sunShadows.ordered().map(definition => definition.name)).toEqual(['half'])
-    earth.update(camera, renderer)
-    earth.update(camera, renderer)
-    expect(contextNode.version).toBe(1)
+    earth.update(camera, drawing)
     earth.removePlugin(plugin)
-    expect(earth.sunShadows.size).toBe(0)
-    earth.update(camera, renderer)
-    expect(contextNode.version).toBe(2)
+    earth.update(camera, drawing)
+    expect(update).toHaveBeenCalledTimes(3)
+    expect(contextNode.version).toBe(0)
   })
 
-  it('rebuilds the renderer shaders once when an atmosphere with light shafts is set, which read the shadows', () => {
+  it('draws no shadow on the flat map, which is unlit', () => {
+    const earth = new Earth({ view: '2d' })
+    const { atmosphere, update } = fakeAtmosphere()
+    earth.setAtmosphere(atmosphere)
+    earth.update(new PerspectiveCamera(), renderer().renderer)
+    expect(update.mock.calls[0]![1]).toBeNull()
+  })
+
+  it('draws nothing before the renderer is initialised, which could not draw it', () => {
     const earth = new Earth()
-    earth.setAtmosphere(Object.assign(fakeAtmosphere(), { lightShafts: true }))
-    const contextNode = { version: 0, set needsUpdate(value: boolean) { if (value) this.version++ } }
-    const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600), contextNode } as unknown as WebGPURenderer
-    const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
-    earth.update(camera, renderer)
-    earth.update(camera, renderer)
-    expect(contextNode.version).toBe(1)
+    const { atmosphere, update } = fakeAtmosphere()
+    earth.setAtmosphere(atmosphere)
+    const uninitialised = { getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600) } as unknown as WebGPURenderer
+    earth.update(new PerspectiveCamera(), uninitialised)
+    expect(update).not.toHaveBeenCalled()
+  })
+})
+
+describe('SunShadowRegistry version and top altitude', () => {
+  it('counts changes, and gives the highest top or null when any shadow has none', () => {
+    const registry = new SunShadowRegistry()
+    expect(registry.topAltitudeKilometers()).toBeNull()
+    let cloudTop = 2000
+    const removeLow = registry.register({ ...half, name: 'low', topAltitudeMeters: () => cloudTop })
+    registry.register({ ...half, name: 'high', topAltitudeMeters: 1500 })
+    expect(registry.version).toBe(2)
+    expect(registry.topAltitudeKilometers()).toBe(2)
+    cloudTop = 1000
+    expect(registry.topAltitudeKilometers()).toBe(1.5)
+    removeLow()
+    registry.register(half)
+    expect(registry.version).toBe(4)
+    expect(registry.topAltitudeKilometers()).toBeNull()
+    expect(() => registry.register({ ...half, name: 'bad', topAltitudeMeters: Number.NaN })).toThrow('`topAltitudeMeters` must be a finite number')
   })
 })

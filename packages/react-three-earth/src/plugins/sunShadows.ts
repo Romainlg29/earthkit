@@ -19,23 +19,37 @@ export interface SunShadowInputs {
 
 /**
  * Something of a plugin's that stands between the sun and the ground: a cloud layer, smoke, an eclipse. The
- * atmosphere's light (`AtmosphereLight`) dims its direct sunlight by `transmittance` on every material it shades
- * (terrain, sea, buildings, models); the sky's diffuse light stays. Several shadows multiply.
+ * atmosphere's light (`AtmosphereLight`) dims its direct sunlight by it on every material it shades (terrain, sea,
+ * buildings, models), and the light shafts by it in the air; the sky's diffuse light stays. Several shadows multiply.
  *
- * `transmittance` runs once per shader, not per frame. Animate through your own `uniform`, updated in
- * `context.onUpdate`. Registering or removing a shadow rebuilds the lit materials' shaders once.
+ * The shadows are drawn into the atmosphere's sun shadow map (`SunShadowMap`) every frame: `transmittance` is evaluated
+ * once per texel of the map, a sun ray each, from a point under the ground, never per pixel of the scene. Registering
+ * or removing a shadow rebuilds only that map's pass, in the background: no lit material recompiles. Animate through your
+ * own `uniform`, updated in `context.onUpdate`.
  */
 export interface SunShadowDefinition {
   /** Unique on an earth, npm-style: `'@earthkit/clouds'`. */
   name: string
-  /** The share of the direct light that reaches the fragment, 0 (shadowed) to 1 (in the sun). */
+  /**
+   * The share of the direct light that reaches `positionKilometers` from the sun, 0 (shadowed) to 1 (in the sun). The
+   * point is under every caster on its sun ray (under the ground): give what the whole ray lets through.
+   */
   transmittance(inputs: SunShadowInputs): Node<'float'>
+  /**
+   * The highest a point can be and still be shadowed, metres over the ground (a cloud layer's altitude): above it the
+   * sun shines. A function is read every frame. Default: no limit.
+   */
+  topAltitudeMeters?: number | (() => number)
 }
 
 /** Checks a definition, throwing an error that states the fix. */
 export function validateSunShadow(definition: SunShadowDefinition): void {
   const { name } = definition
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerSunShadow: give the shadow a non-empty `name`.')
+  const top = definition.topAltitudeMeters
+  if (top !== undefined && typeof top !== 'function' && !(typeof top === 'number' && Number.isFinite(top))) {
+    throw new Error(`registerSunShadow("${name}"): \`topAltitudeMeters\` must be a finite number of metres or a function returning one.`)
+  }
   if (typeof definition.transmittance !== 'function') {
     throw new Error(`registerSunShadow("${name}"): \`transmittance\` must be a function returning a float node (0 shadowed, 1 in the sun).`)
   }
@@ -51,6 +65,12 @@ export type SunShadowListener = () => void
 export class SunShadowRegistry {
   protected readonly definitions = new Map<string, SunShadowDefinition>()
   protected readonly listeners = new Set<SunShadowListener>()
+  protected versionValue = 0
+
+  /** Counts the changes: a shadow registered or removed. */
+  get version(): number {
+    return this.versionValue
+  }
 
   /** Adds a shadow. Returns a function that removes it. Throws when the name is taken, stating the fix. */
   register(definition: SunShadowDefinition): () => void {
@@ -97,12 +117,25 @@ export class SunShadowRegistry {
     return product
   }
 
+  /** The highest `topAltitudeMeters` of the shadows, in kilometres, or null when any has no limit (or none is registered). */
+  topAltitudeKilometers(): number | null {
+    let highest = -Infinity
+    for (const { topAltitudeMeters } of this.definitions.values()) {
+      if (topAltitudeMeters === undefined) return null
+      const meters = typeof topAltitudeMeters === 'function' ? topAltitudeMeters() : topAltitudeMeters
+      if (!Number.isFinite(meters)) return null
+      highest = Math.max(highest, meters)
+    }
+    return highest === -Infinity ? null : highest / 1000
+  }
+
   /** Calls `listener` after each change. Returns a function that removes it. */
   subscribe(listener: SunShadowListener): () => void {
     return addListener(this.listeners, listener)
   }
 
   protected notify(): void {
+    this.versionValue++
     notifyListeners(this.listeners, 'SunShadowRegistry')
   }
 }

@@ -1,0 +1,250 @@
+import { LinearFilter, NoColorSpace, RedFormat, RenderTarget, UnsignedByteType, Vector2, Vector3, Vector4 } from 'three'
+import { clamp, dot, float, Fn, fract, If, max, select, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { NodeMaterial, QuadMesh, type Node, type Renderer, type UniformNode } from 'three/webgpu'
+
+import { compileInBackground } from '../core/backgroundCompilation.js'
+import type { SunShadowRegistry } from '../plugins/sunShadows.js'
+import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
+
+/** Texels across each cascade of the sun shadow map (`SunShadowMap`). */
+export const SUN_SHADOW_MAP_SIZE = 512
+/**
+ * Half the width of the near cascade, in kilometres, at least and at most: three times the camera's altitude between,
+ * rounded up to a power of two so the texels keep their size (and the shadows stand still) while the camera climbs.
+ */
+export const SUN_SHADOW_NEAR_EXTENT_KILOMETERS: readonly [number, number] = [8, 256]
+/** The far cascade is this many times as wide as the near one, up to `SUN_SHADOW_FAR_EXTENT_MAXIMUM_KILOMETERS`. */
+export const SUN_SHADOW_FAR_EXTENT_RATIO = 16
+export const SUN_SHADOW_FAR_EXTENT_MAXIMUM_KILOMETERS = 2048
+/** How far under the ellipsoid the map's texels are evaluated: below every caster, on the same sun ray. */
+const EVALUATION_DEPTH_KILOMETERS = 5
+/** The share of the far cascade, at its edge, over which the shadow fades out. */
+const EDGE_FADE = 0.1
+/** Above any caster when no shadow gives its top altitude. */
+const NO_TOP_KILOMETERS = 1e9
+
+const scratchPosition = /*#__PURE__*/ new Vector3()
+
+/** Where a sun shadow map lies: its axes across the sun's rays (unit, ECEF), cascade centres and half widths (kilometres). */
+interface SunShadowMapPlacement {
+  axisU: UniformNode<'vec3', Vector3>
+  axisV: UniformNode<'vec3', Vector3>
+  /** Each cascade's centre along the axes (x, y near; z, w far), snapped to its texels so it does not crawl. */
+  centers: UniformNode<'vec4', Vector4>
+  /** Each cascade's half width (near, far). */
+  extents: UniformNode<'vec2', Vector2>
+}
+
+function createPlacement(): SunShadowMapPlacement {
+  return { axisU: uniform(new Vector3(1, 0, 0)), axisV: uniform(new Vector3(0, 1, 0)), centers: uniform(new Vector4()), extents: uniform(new Vector2(1, 1)) }
+}
+
+function copyPlacement(source: SunShadowMapPlacement, target: SunShadowMapPlacement): void {
+  target.axisU.value.copy(source.axisU.value)
+  target.axisV.value.copy(source.axisV.value)
+  target.centers.value.copy(source.centers.value)
+  target.extents.value.copy(source.extents.value)
+}
+const scratchReference = /*#__PURE__*/ new Vector3()
+
+/**
+ * The sun shadows (`earth.sunShadows`: clouds) as a texture around the camera, which every material the atmosphere's
+ * light shades and the light shafts sample, so that a shadow registered or removed changes no shader but this map's own
+ * pass (compiled in the background, the map keeping its last content meanwhile).
+ *
+ * The map looks along the sun: each texel is one sun ray, and holds the light that reaches the ground through every
+ * registered shadow along it (`SunShadowDefinition.transmittance`, evaluated under the ground on that ray, below every
+ * caster). Any point of the ray below the casters is shadowed alike, so terrain, sea, buildings and models share it;
+ * points above every caster's `topAltitudeMeters` are in the sun. Two cascades side by side: a near one, three times the
+ * camera's altitude across (8 km at least, in powers of two), and a far one sixteen times wider (2048 km at most). Beyond, no shadow. Redrawn every frame
+ * while shadows are registered (`update`), so they move with the wind and the sun.
+ */
+export class SunShadowMap {
+  readonly target: RenderTarget
+  /** 1 while the map holds the registered shadows, 0 without any (the readers then skip it). */
+  readonly active: UniformNode<'float', number> = uniform(0)
+  /** Towards the sun the map was drawn for, unit, ECEF. */
+  protected readonly lightDirection: UniformNode<'vec3', Vector3> = uniform(new Vector3(0, 0, 1))
+  /** The pass's placement: its axes across the sun's rays (unit, ECEF), cascade centres and half widths (kilometres). */
+  protected readonly passPlacement: SunShadowMapPlacement = createPlacement()
+  /**
+   * The placement of what the map holds, which the readers use: the pass's, copied once a draw has happened, so the last
+   * shadows stay where they were while a new pass compiles.
+   */
+  protected readonly placement: SunShadowMapPlacement = createPlacement()
+  /** The distance of the map's plane from the Earth's centre along the sun (where the texels' rays start), kilometres. */
+  protected readonly planeDistance: UniformNode<'float', number> = uniform(0)
+  /** One over the radii of the ellipsoid under the ground the texels are evaluated on, per kilometre. */
+  protected readonly inverseEvaluationRadii: Vector3
+  /** Above the highest caster (`topAltitudeMeters`), kilometres: points above are in the sun. */
+  protected readonly topAltitude: UniformNode<'float', number> = uniform(NO_TOP_KILOMETERS)
+  protected readonly quad: QuadMesh
+  /** The registry and its version the pass was built for. */
+  protected builtFor: SunShadowRegistry | null = null
+  protected builtVersion = -1
+  /** Whether the pass built for the current shadows has compiled (it then draws them). */
+  protected built = false
+
+  /** @param ellipsoidRadiiMeters The ellipsoid's semi-axes (x, y, z). */
+  constructor(ellipsoidRadiiMeters: Vector3) {
+    const depthMeters = EVALUATION_DEPTH_KILOMETERS * LENGTH_UNIT_METERS
+    this.inverseEvaluationRadii = new Vector3(
+      LENGTH_UNIT_METERS / (ellipsoidRadiiMeters.x - depthMeters),
+      LENGTH_UNIT_METERS / (ellipsoidRadiiMeters.y - depthMeters),
+      LENGTH_UNIT_METERS / (ellipsoidRadiiMeters.z - depthMeters),
+    )
+    this.target = new RenderTarget(SUN_SHADOW_MAP_SIZE * 2, SUN_SHADOW_MAP_SIZE, { depthBuffer: false, format: RedFormat, type: UnsignedByteType })
+    const map = this.target.texture
+    map.name = 'sunShadowMap'
+    map.minFilter = LinearFilter
+    map.magFilter = LinearFilter
+    map.colorSpace = NoColorSpace
+    map.generateMipmaps = false
+    const material = new NodeMaterial()
+    material.name = 'SunShadowMap'
+    material.fragmentNode = vec4(1)
+    this.quad = new QuadMesh(material)
+    this.quad.name = 'Sun shadow map'
+  }
+
+  protected get material(): NodeMaterial {
+    return this.quad.material as NodeMaterial
+  }
+
+  /**
+   * Draws the registered shadows for the camera at `cameraPositionMeters` (ECEF) and the sun towards `sunDirection`.
+   * `altitudeKilometers` is the camera's height over the ground, which sizes the cascades. Rebuilds the pass, in the
+   * background, after the registry changed. Call once per frame, before the scene renders.
+   */
+  update(renderer: Renderer, registry: SunShadowRegistry | null, cameraPositionMeters: Vector3, sunDirection: Vector3, altitudeKilometers: number): void {
+    if (registry === null || registry.size === 0) {
+      this.active.value = 0
+      // Kept as it is for a registry that comes back with the same version; dropped otherwise at the next build.
+      return
+    }
+    if (registry !== this.builtFor || registry.version !== this.builtVersion) this.build(registry)
+    this.place(cameraPositionMeters, sunDirection, altitudeKilometers, registry)
+    const previousTarget = renderer.getRenderTarget()
+    const previousCubeFace = renderer.getActiveCubeFace()
+    const previousMipmapLevel = renderer.getActiveMipmapLevel()
+    const previousAutoClear = renderer.autoClear
+    // Every texel is written: no clear needed. While the pass compiles, the draw is skipped and the map keeps its content.
+    renderer.autoClear = false
+    try {
+      renderer.setRenderTarget(this.target)
+      this.quad.render(renderer)
+    } finally {
+      renderer.autoClear = previousAutoClear
+      renderer.setRenderTarget(previousTarget, previousCubeFace, previousMipmapLevel)
+    }
+    // Shown once the pass for the current shadows has drawn; a change keeps the last ones shown, where they were, until the new one has.
+    if (this.built) {
+      copyPlacement(this.passPlacement, this.placement)
+      this.active.value = 1
+    }
+  }
+
+  /**
+   * The share of the direct sunlight that reaches a point (ECEF, kilometres) at `altitudeKilometers` over the ground:
+   * 1 off the map, above every caster, or with no shadow registered. Samples without derivatives, so it may be read in
+   * non-uniform control flow.
+   */
+  transmittance(positionKilometers: Node<'vec3'>, altitudeKilometers: Node<'float'>): Node<'float'> {
+    return Fn(() => {
+      const result = float(1).toVar()
+      If(this.active.greaterThan(0.5).and(altitudeKilometers.lessThan(this.topAltitude)), () => {
+        const { axisU, axisV, centers, extents } = this.placement
+        const across = vec2(positionKilometers.dot(axisU), positionKilometers.dot(axisV)).toConst()
+        const near = across.sub(centers.xy).div(extents.x).toConst()
+        const far = across.sub(centers.zw).div(extents.y).toConst()
+        const inNear = max(near.x.abs(), near.y.abs()).lessThan(1)
+        const farReach = max(far.x.abs(), far.y.abs()).toConst()
+        const local = select(inNear, near, far).mul(0.5).add(0.5)
+        const inset = 0.5 / SUN_SHADOW_MAP_SIZE
+        const clamped = clamp(local, vec2(inset), vec2(1 - inset))
+        const atlas = vec2(clamped.x.add(select(inNear, float(0), float(1))).mul(0.5), clamped.y)
+        const sampled = texture(this.target.texture, atlas).level(float(0)).r.toConst()
+        // The far cascade's edge fades to the sun, so the shadow has no line where the map ends.
+        const fade = clamp(float(1).sub(farReach).div(EDGE_FADE), 0, 1)
+        If(inNear.or(farReach.lessThan(1)), () => {
+          result.assign(select(inNear, sampled, float(1).sub(fade).add(sampled.mul(fade))))
+        })
+      })
+      return result
+    })() as unknown as Node<'float'>
+  }
+
+  dispose(): void {
+    this.target.dispose()
+    this.material.dispose()
+  }
+
+  /** The pass for the registry's shadows: one sun ray per texel, evaluated under the ground. */
+  protected build(registry: SunShadowRegistry): void {
+    this.builtFor = registry
+    this.builtVersion = registry.version
+    this.built = false
+    const { lightDirection, planeDistance } = this
+    const { axisU, axisV, centers, extents } = this.passPlacement
+    const inverseRadii = vec3(this.inverseEvaluationRadii.x, this.inverseEvaluationRadii.y, this.inverseEvaluationRadii.z)
+    const fragment = Fn(() => {
+      const coordinate = uv()
+      const isFar = coordinate.x.greaterThanEqual(0.5).toConst()
+      const local = vec2(fract(coordinate.x.mul(2)), coordinate.y).mul(2).sub(1).toConst()
+      const extent = select(isFar, extents.y, extents.x).toConst()
+      const center = select(isFar, centers.zw, centers.xy)
+      const across = center.add(local.mul(extent))
+      // The texel's ray, from the map's plane, to where it crosses the ellipsoid under the ground on the sun's side (scaled
+      // to a unit sphere). A ray that misses it (a sun within a few degrees of the horizon) takes its deepest point, still
+      // under every caster.
+      const start = axisU.mul(across.x).add(axisV.mul(across.y)).add(lightDirection.mul(planeDistance)).toConst()
+      const scaledStart = start.mul(inverseRadii).toConst()
+      const scaledDirection = lightDirection.mul(inverseRadii).toConst()
+      const directionSquared = dot(scaledDirection, scaledDirection).toConst()
+      const alongRay = dot(scaledStart, scaledDirection).toConst()
+      const discriminant = alongRay.mul(alongRay).sub(directionSquared.mul(dot(scaledStart, scaledStart).sub(1)))
+      const distanceKilometers = alongRay.negate().add(sqrt(max(discriminant, 0))).div(directionSquared)
+      const point = start.add(lightDirection.mul(distanceKilometers)).toConst()
+      const shadow = registry.transmittance({
+        positionKilometers: point,
+        lightDirection,
+        pixelSizeKilometers: extent.mul(2 / SUN_SHADOW_MAP_SIZE) as unknown as Node<'float'>,
+      })
+      return vec4(vec3(shadow === null ? float(1) : clamp(shadow, 0, 1)), 1)
+    })()
+    const material = this.material
+    material.fragmentNode = fragment
+    material.needsUpdate = true
+    // Marked again for each build: until it has compiled, the draw is skipped and the last shadows stay shown.
+    compileInBackground(material, { onReady: () => void (this.built = this.builtFor === registry && this.builtVersion === registry.version) })
+  }
+
+  /** Points the map along the sun, centred under the camera, and sizes the cascades for its altitude. */
+  protected place(cameraPositionMeters: Vector3, sunDirection: Vector3, altitudeKilometers: number, registry: SunShadowRegistry): void {
+    const light = this.lightDirection.value.copy(sunDirection).normalize()
+    // Any axes across the sun: from whichever world axis is farthest from it.
+    scratchReference.set(0, 0, 1)
+    if (Math.abs(light.z) > 0.9) scratchReference.set(1, 0, 0)
+    const { axisU, axisV, centers, extents } = this.passPlacement
+    const u = axisU.value.crossVectors(scratchReference, light).normalize()
+    const v = axisV.value.crossVectors(light, u)
+    const camera = scratchPosition.copy(cameraPositionMeters).divideScalar(LENGTH_UNIT_METERS)
+    const height = Math.max(altitudeKilometers, 0)
+    const wanted = Math.min(Math.max(height * 3, SUN_SHADOW_NEAR_EXTENT_KILOMETERS[0]), SUN_SHADOW_NEAR_EXTENT_KILOMETERS[1])
+    const near = Math.min(2 ** Math.ceil(Math.log2(wanted)), SUN_SHADOW_NEAR_EXTENT_KILOMETERS[1])
+    const far = Math.min(near * SUN_SHADOW_FAR_EXTENT_RATIO, SUN_SHADOW_FAR_EXTENT_MAXIMUM_KILOMETERS)
+    extents.value.set(near, far)
+    // Snapped to whole texels of each cascade, so the shadows stand still while the camera moves.
+    const snap = (value: number, extent: number): number => {
+      const texel = (2 * extent) / SUN_SHADOW_MAP_SIZE
+      return Math.round(value / texel) * texel
+    }
+    const alongU = camera.dot(u)
+    const alongV = camera.dot(v)
+    centers.value.set(snap(alongU, near), snap(alongV, near), snap(alongU, far), snap(alongV, far))
+    const groundRadius = Math.max(camera.length() - height, 1)
+    // The plane through the camera's ground point, across the sun.
+    this.planeDistance.value = camera.dot(light) * (groundRadius / Math.max(camera.length(), 1e-6))
+    this.topAltitude.value = registry.topAltitudeKilometers() ?? NO_TOP_KILOMETERS
+  }
+}
