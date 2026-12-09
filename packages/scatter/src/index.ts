@@ -1,4 +1,4 @@
-export { createScatterWorker, resolveScatterSettings, Scatter, scatterAttribute, scatterAttributeName, type ScatterDensitySample, type ScatterDensitySampler, type ScatterInspection, type ScatterOptions, type ScatterSettings } from './Scatter.js'
+export { createScatterWorker, resolveScatterSettings, Scatter, scatterAttribute, scatterAttributeName, type ScatterDensitySample, type ScatterDensitySampler, type ScatterInspection, type ScatterLevelOfDetail, type ScatterOptions, type ScatterSettings } from './Scatter.js'
 export {
   cellLevel,
   cellRandom,

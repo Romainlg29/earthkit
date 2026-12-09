@@ -49,7 +49,7 @@ const SECTIONS: Section[] = [
   { packageFolder: 'water', section: 'water', packageName: '@earthkit/water', order: ['water'] },
   { packageFolder: 'boats', section: 'boats', packageName: '@earthkit/boats', order: ['boats'] },
   { packageFolder: 'clouds', section: 'clouds', packageName: '@earthkit/clouds', order: ['clouds'] },
-  { packageFolder: 'scatter', section: 'scatter', packageName: '@earthkit/scatter', order: ['scatter'] },
+  { packageFolder: 'scatter', section: 'scatter', packageName: '@earthkit/scatter', order: ['scatter', 'scatter-rendering'] },
   { packageFolder: 'weather', section: 'weather', packageName: '@earthkit/weather', order: ['weather'] },
   { packageFolder: 'controls', section: 'controls', packageName: '@earthkit/controls', order: ['custom-camera-controller'] },
   { packageFolder: 'postprocessing', section: 'postprocessing', packageName: '@earthkit/postprocessing', order: ['add-screen-effects'] },

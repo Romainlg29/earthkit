@@ -7,13 +7,15 @@ import { hashIntegers } from '@earthkit/scatter'
  * The example's own objects for `@earthkit/scatter` (which ships none): low-poly and flat-shaded, a few dozen triangles
  * each, standing on y = 0 with +y up and sized in metres, with their colours in a `color` attribute.
  */
-export type ExampleObject = 'conifer' | 'broadleaf' | 'rock'
+export type ExampleObject = 'conifer' | 'conifer far' | 'broadleaf' | 'rock'
 
 /** One of the example's objects, as a new geometry. */
 export function createExampleGeometry(kind: ExampleObject): BufferGeometry {
   switch (kind) {
     case 'conifer':
       return createConiferGeometry()
+    case 'conifer far':
+      return createFarConiferGeometry()
     case 'broadleaf':
       return createBroadleafGeometry()
     case 'rock':
@@ -32,6 +34,16 @@ function createConiferGeometry(): BufferGeometry {
     [trunk, TRUNK_COLOR],
     [lower, new Color(0x1f4a2a)],
     [upper, new Color(0x2a5a31)],
+  ])
+}
+
+/** The spruce's level of detail for afar: one cone over a stub of trunk, 14 triangles instead of about 50. */
+function createFarConiferGeometry(): BufferGeometry {
+  const trunk = new CylinderGeometry(0.3, 0.3, 2.4, 3, 1, true).translate(0, 1.2, 0)
+  const crown = new ConeGeometry(2.1, 7.6, 4, 1, true).translate(0, 5.6, 0)
+  return mergeColored([
+    [trunk, TRUNK_COLOR],
+    [crown, new Color(0x244f2d)],
   ])
 }
 
