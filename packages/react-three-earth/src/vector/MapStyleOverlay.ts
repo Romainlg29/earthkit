@@ -946,8 +946,9 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
 
   // 3DTilesRenderer tells which regions the visible terrain tiles show; a region stays locked (and loaded) while its
   // tile is only cached, so being loaded does not mean being drawn.
-  setRegionVisible(range: number[], visible: boolean): void {
+  setRegionVisible(range: number[] | null, visible: boolean): void {
     setRegionVisibleBalanced(this, range, visible)
+    if (range === null) return
     const key = range.join('_')
     const entry = this.visibleRegions.get(key)
     const count = (entry?.count ?? 0) + (visible ? 1 : -1)

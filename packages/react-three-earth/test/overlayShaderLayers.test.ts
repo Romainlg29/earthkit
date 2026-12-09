@@ -1,8 +1,8 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh } from 'three'
+import { BufferAttribute, BufferGeometry, Group, Mesh, type InterleavedBufferAttribute } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 
-import { ImageOverlayPlugin, padLayerAttributes } from '../src/tiles/ImageOverlayPlugin.js'
+import { ImageOverlayPlugin, padLayerAttributes, unpackLayerAttributes } from '../src/tiles/ImageOverlayPlugin.js'
 import { wrapOverlaysNodeMaterial } from '../src/tiles/wrapOverlaysNodeMaterial.js'
 
 function tileMesh(plugin: ImageOverlayPlugin): Mesh<BufferGeometry, MeshStandardNodeMaterial> {
@@ -58,14 +58,41 @@ describe('ImageOverlayPlugin shader layer count', () => {
     expect(late.material.customProgramCacheKey()).toBe(mesh.material.customProgramCacheKey())
   })
 
-  it('pads only the missing layer UVs', () => {
+  it('packs the layer UVs into one vertex buffer, padding the missing slots with zeros', () => {
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(3 * 3), 3))
+    const own = new BufferAttribute(new Float32Array([1, 2, 3, 4, 5, 6, 7, 8, 9]), 3)
+    geometry.setAttribute('layer_uv_0', own)
+    padLayerAttributes(geometry, 2)
+    const first = geometry.getAttribute('layer_uv_0') as InterleavedBufferAttribute
+    const second = geometry.getAttribute('layer_uv_1') as InterleavedBufferAttribute
+    expect(first.isInterleavedBufferAttribute).toBe(true)
+    expect(second.data).toBe(first.data)
+    expect([first.getX(2), first.getY(2), first.getZ(2)]).toEqual([7, 8, 9])
+    expect([second.getX(1), second.getY(1), second.getZ(1)]).toEqual([0, 0, 0])
+    expect(geometry.getAttribute('layer_uv_2')).toBeUndefined()
+  })
+
+  it('gives upstream its own attributes back and repacks only when a slot changed', () => {
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(3 * 3), 3))
     const own = new BufferAttribute(new Float32Array(3 * 3), 3)
     geometry.setAttribute('layer_uv_0', own)
     padLayerAttributes(geometry, 2)
+    const packed = (geometry.getAttribute('layer_uv_0') as InterleavedBufferAttribute).data
+
+    unpackLayerAttributes(geometry)
     expect(geometry.getAttribute('layer_uv_0')).toBe(own)
-    expect(geometry.getAttribute('layer_uv_1')?.itemSize).toBe(3)
-    expect(geometry.getAttribute('layer_uv_2')).toBeUndefined()
+    expect(geometry.getAttribute('layer_uv_1')).toBeUndefined()
+    padLayerAttributes(geometry, 2)
+    expect((geometry.getAttribute('layer_uv_0') as InterleavedBufferAttribute).data).toBe(packed)
+
+    unpackLayerAttributes(geometry)
+    const replaced = new BufferAttribute(new Float32Array([0, 0, 0, 0, 0, 0, 1, 1, 1]), 3)
+    geometry.setAttribute('layer_uv_1', replaced)
+    padLayerAttributes(geometry, 2)
+    const repacked = geometry.getAttribute('layer_uv_1') as InterleavedBufferAttribute
+    expect(repacked.data).not.toBe(packed)
+    expect(repacked.getX(2)).toBe(1)
   })
 })

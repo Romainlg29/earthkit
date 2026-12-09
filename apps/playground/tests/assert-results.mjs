@@ -620,6 +620,12 @@ expectations['gallery example, terrain'] = r => [
   ['with no layers the alpine terrain style colours the ground by elevation: green lowlands, earthy hilltops', r.stylized.green > 0.2 && r.stylized.earth > 0.02],
   ['the monochrome preset reloads the tiles grey', r.monochrome.grey > 0.8],
 ]
+expectations['imagery, many layers added at runtime'] = r => [
+  ['seven imagery layers are on the terrain', r.layerCount === 7],
+  ['the ground still draws with them', r.after.ground > 0.5 && r.after.ground > r.before.ground * 0.8],
+  ['the red picture added last shows on the ground', r.after.red > 0.01 && r.before.red < 0.002],
+  ['tiles loaded after the layers (a pan and a zoom in) draw too', r.moved.ground > 0.5 && r.moved.unpackedMeshes === 0],
+]
 expectations['gallery example, overlay'] = r => [
   ['the radar picture draws', r.radar.shown.share > 0.003],
   ['playing steps to other frames: the rain moves', r.radar.played.share > 0.003 && Math.abs(r.radar.played.centreX - r.radar.shown.centreX) > 4],
