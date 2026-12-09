@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore } from 'react'
+import { useCallback, useRef, useSyncExternalStore } from 'react'
 
 import { shallowEqual, type Store } from '../core/store.js'
 
@@ -31,7 +31,7 @@ export function useStore<State extends object, Selected>(
     const previous = last.current
     // The same state and selector give the same answer; a new inline selector on the same state reuses the old
     // answer when it is equal, so React sees a stable snapshot.
-    if (previous !== null && previous.state === state && previous.selector === selector) return previous.selected
+    if (previous?.state === state && previous.selector === selector) return previous.selected
     const selected = selector(state)
     if (previous !== null && equality(previous.selected, selected)) {
       last.current = { state, selector, selected: previous.selected }
@@ -40,5 +40,7 @@ export function useStore<State extends object, Selected>(
     last.current = { state, selector, selected }
     return selected
   }
-  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot)
+  // Bound here so a class-based store keeps its `this`, and stable per store so React does not resubscribe each render
+  const subscribe = useCallback((listener: () => void) => store.subscribe(listener), [store])
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
