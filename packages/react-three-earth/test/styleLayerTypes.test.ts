@@ -80,7 +80,9 @@ describe('StyleLayerTypeRegistry', () => {
     expect(listener).toHaveBeenCalledTimes(1)
     const [descriptor] = registry.describe('https://app.test/maps/')
     expect(descriptor).toMatchObject({ type: 'sdf-glow', geometry: null, module: { href: 'https://app.test/maps/glow.js', exportName: 'sdfGlow' }, maximumReachPixels: 64 })
-    expect(structuredClone(descriptor)).toEqual(descriptor) // posted to the worker
+    // A descriptor is posted to the worker as JSON, so it must survive that round trip
+    // oxlint-disable-next-line unicorn/prefer-structured-clone
+    expect(JSON.parse(JSON.stringify(descriptor))).toEqual(descriptor)
     remove()
     expect(registry.size).toBe(0)
     expect(listener).toHaveBeenCalledTimes(2)
@@ -120,8 +122,8 @@ describe('custom style layer types in the worker', () => {
     const color = attribute(mesh, 'paint0')!
     expect(color).toMatchObject({ itemSize: 4, normalized: true })
     // Data-driven: the first square is blue, the second takes the default red.
-    expect(color.array.slice(0, 4)).toEqual([0, 0, 255, 255])
-    expect(color.array.slice(20, 24)).toEqual([255, 0, 0, 255])
+    expect([...color.array.slice(0, 4)]).toEqual([0, 0, 255, 255])
+    expect([...color.array.slice(20, 24)]).toEqual([255, 0, 0, 255])
     expect([...attribute(mesh, 'paint1')!.array]).toEqual(new Array(vertexCount).fill(4))
     // Between buildings and roads, which no longer share a group.
     const groups = bucket.shapes!.groups.map(group => group.group)

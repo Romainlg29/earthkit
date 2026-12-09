@@ -46,8 +46,8 @@ describe('terrain water mask', () => {
     const texture = toMaskTexture(loaderMask((column, row) => column < 2 && row < 2) as never)
     const data = texture.image.data as Uint8Array
     expect(texture.image.width).toBe(4)
-    expect(data.slice(0, 4)).toEqual([255, 255, 0, 0])
-    expect(data.slice(12, 16)).toEqual([0, 0, 0, 0])
+    expect([...data.slice(0, 4)]).toEqual([255, 255, 0, 0])
+    expect([...data.slice(12, 16)]).toEqual([0, 0, 0, 0])
     expect(texture.flipY).toBe(false)
   })
 
