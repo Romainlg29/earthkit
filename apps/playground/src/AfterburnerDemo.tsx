@@ -111,12 +111,17 @@ function VolumePipeline({ children }: { children: ReactNode }) {
 }
 
 /** An afterburner lit by the atmosphere's sun and sky at its position, and hazed by the air in front of it. */
-function AtmosphericAfterburner({ throttle }: { throttle: number }) {
+function AtmosphericAfterburner({ throttle, plume }: { throttle: number; plume: boolean }) {
   const atmosphere = useAtmosphere()
   const batch = useRef<AfterburnerBatchHandle>(null)
   const hooks: AfterburnerHooks = useMemo(() => ({ radiance: createAerialPerspectiveHook(atmosphere) }), [atmosphere])
   const lighting = useMemo<Partial<AfterburnerLighting>>(() => ({}), [])
   useFrame(() => {
+    // Hidden rather than unmounted: the plume's compiled material stays, so switching it back draws at once. The batch
+    // draws its own mesh in the volume pass, whatever its nozzles' visibility.
+    const mesh = batch.current?.mesh
+    if (mesh !== undefined) mesh.visible = plume
+    if (!plume) return
     // Cheap: a 500-step integral on the CPU, and uniform writes
     getAfterburnerLighting(atmosphere, NOZZLE_POSITION, lighting)
     batch.current?.updateProfile(lighting as AfterburnerLighting)
@@ -150,7 +155,9 @@ export function AfterburnerCanvas({ throttle = 1.1, plume = withPlume }: Afterbu
         </Imagery>
         <Atmosphere parameters={ATMOSPHERE_PARAMETERS} renderPipeline={false}>
           <IlluminanceProbe />
-          <VolumePipeline>{plume ? <AtmosphericAfterburner throttle={throttle} /> : null}</VolumePipeline>
+          <VolumePipeline>
+            <AtmosphericAfterburner throttle={throttle} plume={plume} />
+          </VolumePipeline>
         </Atmosphere>
         <EarthControls />
       </Earth>

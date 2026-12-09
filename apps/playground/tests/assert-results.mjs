@@ -631,6 +631,8 @@ expectations['gallery example, effects'] = r => [
   ['the vignette darkens the corners', r.effects.on.ratio < r.effects.off.ratio * 0.8],
   ['a click on the map places the glow there', r.effects.status.startsWith('Glow at') && r.effects.glowAfter > r.effects.glowBefore + 100],
 ]
+// The plume drawn when on, hidden (not unmounted) when off: the on screenshot differs from the off one.
+expectations['afterburner over terrain, plume on'] = r => [['the plume shows over the terrain', r.plumeChangedShare > 0.001]]
 expectations['gallery example, afterburner'] = r => [
   ['the sidebar shows the example and lists the gallery', r.sidebar > 0 && r.listed > 0],
   ['the plume is lit by the atmosphere', [r.lighting?.sunLight].flat().some(value => value > 0)],
