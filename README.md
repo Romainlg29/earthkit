@@ -320,11 +320,12 @@ The clouds package, `@earthkit/clouds`, ships its own skill:
 | --- | --- |
 | `clouds` | clouds over the globe, procedural or from a coverage image or tiles: coverage, height, thickness, wind, lit by the atmosphere's sun and hazed |
 
-The scatter package, `@earthkit/scatter`, ships its own skill:
+The scatter package, `@earthkit/scatter`, ships its own skills:
 
 | Skill | Use when |
 | --- | --- |
 | `scatter` | many copies of your object on the terrain (forests, rocks): placed by slope, elevation and patches with no data, seeded, thinned with distance |
+| `scatter-rendering` | scattered objects that should cost less or look better afar: levels of detail with a dithered crossfade |
 
 The weather package, `@earthkit/weather`, ships its own skill:
 

@@ -47,7 +47,8 @@ How it works, in short:
   A coarse tile walks only coarse blocks, so its cost stays bounded: it keeps at most `maximumInstancesPerTile` objects.
 - **Drawing.** One instanced draw per tile, culled with the tile. Out to `fullDensityDistanceMeters` every object shows;
   beyond, four times fewer per doubling of the distance (constant density on screen), each fading out at its own
-  distance and growing by `thinningCompensation` so woods still read as woods.
+  distance and growing by `thinningCompensation` so woods still read as woods. Simpler levels of detail from afar:
+  the `scatter-rendering` skill.
 
 ## Setup
 

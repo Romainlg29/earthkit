@@ -239,6 +239,7 @@ const expectations = {
     ['woods placed in the worker on the fixture hills (over 10,000 conifers)', r.near?.conifers?.instances > 10_000 && r.near?.conifers?.placement === 'worker'],
     ['no boulders on the gentle fixture hills (their slopes are under 12°)', r.near?.rocks?.instances === 0],
     ['the objects show on the ground (over 3 % of the lower half changes)', r.drawn > 0.03],
+    ['levels of detail: the conifers draw their far level too (more draw calls than tiles)', r.near?.conifers?.drawCalls > r.near?.conifers?.tilesDrawn],
     ['seeded: removed and installed again, the same conifers drawn', r.remounted?.conifers?.instancesDrawn === r.near?.conifers?.instancesDrawn],
     ['thinned with distance: from 8 km, over dozens of times more ground, no more conifers drawn than up close (under 1.25×)', r.far?.conifers?.instancesDrawn > 0 && r.far?.conifers?.instancesDrawn < r.near?.conifers?.instancesDrawn * 1.25],
     ['hidden on the flat map (nothing drawn)', r.flat?.conifers?.instancesDrawn === 0 && r.flat?.broadleaves?.instancesDrawn === 0],
