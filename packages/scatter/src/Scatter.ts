@@ -462,6 +462,8 @@ function cullingLayout(levels: readonly ScatterLevel[], attributeNames: readonly
     attributeNames: attributeNames.map(scatterAttributeName),
     impostor: levels.some(level => level.impostor !== null),
     shadow: levels.some(level => level.contactShadow === true),
+    // Where each level after the first takes over: its material's own uniform (held off with its impostor).
+    switches: levels.filter(level => level.contactShadow !== true).slice(1).map(level => level.band.start ?? NEVER_SWITCHES),
   }
 }
 
@@ -546,6 +548,9 @@ const SAMPLES_IN_FLIGHT = 4
 const DENSITY_GRID_SIZE = 128
 /** How long a tile waits before reading its density map again after a failed reading, in milliseconds. */
 const DENSITY_RETRY_MILLISECONDS = 3000
+
+/** A switch distance never reached, for a level without one. */
+const NEVER_SWITCHES = uniform(NO_SWITCH_METERS)
 
 let defaultNameCount = 0
 /** Request ids, unique across scatters, which share workers. */
@@ -1050,7 +1055,7 @@ export class Scatter implements EarthPlugin {
     this.culling?.dispose()
     this.culling = on
       ? new GpuCulling(
-          { fullDensityDistance: this.fullDensityDistance, maximumDistance: this.maximumDistance, thinningCompensation: this.thinningCompensation, radius: this.cullingRadius, shadowReach: this.cullingShadowReach },
+          { fullDensityDistance: this.fullDensityDistance, maximumDistance: this.maximumDistance, thinningCompensation: this.thinningCompensation, radius: this.cullingRadius, shadowReach: this.cullingShadowReach, crossfade: this.levelOfDetailCrossfade },
           {
             instance: INSTANCE_ATTRIBUTE,
             up: IMPOSTOR_UP_ATTRIBUTE,

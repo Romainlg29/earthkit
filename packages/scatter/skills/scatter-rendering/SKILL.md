@@ -182,7 +182,8 @@ export function Woods() {
 On WebGPU (with `indirect-first-instance`, which desktop and most mobile GPUs have), `gpuCulling` (on by default)
 tests every object against the view once a frame in a compute pass, and the tiles draw only those on screen and within
 their fade distance: the same draw calls (indirect), no vertices for the objects off screen, often more than half of
-those a tile holds. `inspect().culling` says which way it runs: `'gpu'`, or `'tiles'` (WebGL2, a GPU without the
+those a tile holds. The survivors are packed nearest first, so each level of detail draws only its own objects (and
+those crossfading into it): the full geometry runs for the near objects alone, not collapsed for every far one. `inspect().culling` says which way it runs: `'gpu'`, or `'tiles'` (WebGL2, a GPU without the
 feature, or `gpuCulling: false`), where every object of a tile in view is drawn. It culls for the main camera only, so
 turn it off when another view (a reflection, a shadow map of your own) must see objects the camera does not:
 
