@@ -54,9 +54,12 @@ export function createGroundTintUniforms(): GroundTintUniforms {
 /** `Math.imul(value, constant)` in TSL: unsigned multiplication wraps the same. */
 const multiply = (value: Node<'uint'>, constant: number): Node<'uint'> => value.mul(uint(constant >>> 0)) as Node<'uint'>
 
-/** `hashIntegers` (`placement.ts`) in TSL, on the integers' bits. */
-function hashIntegersNode(a: Node<'uint'>, b: Node<'uint'>, c: Node<'uint'>, d: Node<'uint'>): Node<'uint'> {
-  let hash = multiply(a, 0x9e3779b1).bitXor(multiply(b, 0x85ebca77)).bitXor(multiply(c, 0xc2b2ae3d)).bitXor(multiply(d, 0x27d4eb2f)) as Node<'uint'>
+/**
+ * `hashIntegers` (`placement.ts`) in TSL, on the integers' bits, for a constant `d`: its product is folded on the CPU,
+ * so no shader multiplies two constants (an overflowing constant expression some WGSL compilers reject).
+ */
+function hashIntegersNode(a: Node<'uint'>, b: Node<'uint'>, c: Node<'uint'>, d: number): Node<'uint'> {
+  let hash = multiply(a, 0x9e3779b1).bitXor(multiply(b, 0x85ebca77)).bitXor(multiply(c, 0xc2b2ae3d)).bitXor(uint(Math.imul(d | 0, 0x27d4eb2f) >>> 0)) as Node<'uint'>
   hash = hash.bitXor(hash.shiftRight(uint(16))) as Node<'uint'>
   hash = multiply(hash, 0x85ebca6b)
   hash = hash.bitXor(hash.shiftRight(uint(13))) as Node<'uint'>
@@ -67,7 +70,7 @@ function hashIntegersNode(a: Node<'uint'>, b: Node<'uint'>, c: Node<'uint'>, d: 
 /** `cellRandom` (`placement.ts`) in TSL, for the salt of the patches' noise (11). */
 function cellRandomNode(column: Node<'int'>, row: Node<'int'>, seed: Node<'uint'>, salt: number): Node<'float'> {
   const seedPart = seed.add(uint(Math.imul(salt, 0x632be5ab) >>> 0)) as Node<'uint'>
-  return float(hashIntegersNode(uint(column), uint(row), seedPart, uint((salt ^ 0x5bd1e995) >>> 0))).div(4_294_967_296) as Node<'float'>
+  return float(hashIntegersNode(uint(column), uint(row), seedPart, salt ^ 0x5bd1e995)).div(4_294_967_296) as Node<'float'>
 }
 
 /** `valueNoise` (`placement.ts`) in TSL. */
