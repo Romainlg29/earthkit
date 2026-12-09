@@ -64,7 +64,8 @@ describe('createFoliageMaterial', () => {
     const material = createFoliageMaterial({ color: '#335522', vertexColors: true })
     expect(material).toBeInstanceOf(MeshStandardNodeMaterial)
     expect(material.colorNode).not.toBeNull()
-    expect(material.vertexColors).toBe(true)
+    // Read in the colour node, not applied a second time by the material.
+    expect(material.vertexColors).toBe(false)
     expect(material.metalness).toBe(0)
     expect(() => new Scatter({ geometry, material })).not.toThrow()
     expect(() => createFoliageMaterial({ colorVariation: 2 })).toThrow('colorVariation must be between 0 and 1')

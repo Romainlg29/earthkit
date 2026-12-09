@@ -1,19 +1,20 @@
 import { Color, type ColorRepresentation } from 'three'
-import { attribute, clamp, float, fract, mix, positionGeometry, smoothstep, vec3, vertexColor } from 'three/tsl'
+import { attribute, clamp, float, fract, mix, positionGeometry, sin, smoothstep, vec3, vertexColor } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
-/** The per-object attribute every scatter mesh carries: the object's origin in its tile's frame (xyz) and its rank (w). */
+/** The per-object attribute every scatter mesh carries: the object's origin in its tile's frame (xyz) and its rank (w, 0 in impostor bakes). */
 const INSTANCE_ATTRIBUTE = 'scatterInstance'
 
 /**
- * A number from 0 to 1 of the object's own, the same for every vertex of it and on every load (from where it stands),
+ * A number from 0 to 1 of the object's own, the same for every vertex of it, under any tile and on every load,
  * for a material drawn by a `Scatter`; a different `salt` draws another. Exactly 0.5 when an impostor is baked, so
  * impostors take the middle of the variation. For a material used outside a scatter, it reads 0.5 too.
  */
 export function scatterRandom(salt = 0): Node<'float'> {
-  const origin = attribute(INSTANCE_ATTRIBUTE, 'vec4').xyz
-  const key = vec3(0.1031 + salt * 0.0173, 0.103 + salt * 0.0291, 0.0973 + salt * 0.0137)
-  return fract(origin.dot(key).mul(43.7585).add(0.5)) as Node<'float'>
+  // From the object's rank (its level and a random number of its cell): global, so the same under any tile, any
+  // exaggeration, any load; scrambled, so not tied to the order distance thins objects in.
+  const rank = attribute(INSTANCE_ATTRIBUTE, 'vec4').w
+  return fract(sin(fract(rank).mul(12.9898 + salt * 78.233)).mul(43758.5453).add(0.5)) as Node<'float'>
 }
 
 export interface FoliageMaterialOptions {
@@ -40,7 +41,9 @@ export function createFoliageMaterial({ color: base = '#4f7a3a', vertexColors = 
   if (!(colorVariation >= 0 && colorVariation <= 1)) throw new Error(`createFoliageMaterial: colorVariation must be between 0 and 1, got ${colorVariation}.`)
   if (!(baseShade >= 0 && baseShade <= 1)) throw new Error(`createFoliageMaterial: baseShade must be between 0 and 1, got ${baseShade}.`)
   if (!(shadeHeightMeters > 0)) throw new Error(`createFoliageMaterial: shadeHeightMeters must be above 0, got ${shadeHeightMeters}.`)
-  const material = new MeshStandardNodeMaterial({ roughness, metalness: 0, vertexColors })
+  // The vertex colours are read in the colour node, not by the material's own flag (which would apply them twice, and
+  // which an impostor's bake does not copy).
+  const material = new MeshStandardNodeMaterial({ roughness, metalness: 0 })
   const linear = new Color(base)
   const tint = vec3(linear.r, linear.g, linear.b)
   const albedo = vertexColors ? tint.mul(vertexColor().rgb) : tint

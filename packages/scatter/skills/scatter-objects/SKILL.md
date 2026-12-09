@@ -48,7 +48,7 @@ export function Forest() {
 
 `scatter.objectsWithin(center, radiusMeters, limit?)` returns the placed objects within the radius of a point in world
 coordinates, nearest first: `{ position, distanceMeters, variant, scale, tile }`. It covers every object placed on the
-tiles loaded now, including those thinned out with distance, at the positions they are drawn (exaggeration included).
+tiles seen last frame, including those thinned out with distance, at the positions they are drawn (exaggeration included).
 Tiles out of reach are skipped from their bounds, so a small radius is cheap; it still runs on the main thread, so
 query on an event (a click, a step of the player), not every frame over a large radius.
 
@@ -70,7 +70,9 @@ the ground under the pointer).
 
 `onTilePlaced(listener)` runs once a tile's objects are placed (and again each time they are placed again), with
 `{ tile, objectCount }`; `onTileRemoved(listener)` when they go (the tile unloaded, or new placement settings). Both
-return the function that stops listening. Pair them to keep app state per tile, such as physics colliders:
+return the function that stops listening. A tile the terrain replaced with finer ones stays placed, hidden, until it
+is evicted (a few dozen at most), so it holds the same objects as its children meanwhile: use events for bookkeeping
+per tile, and `objectsWithin` (seen tiles only) for what stands somewhere now.
 
 ```ts
 import { Scatter } from '@earthkit/scatter'
@@ -89,8 +91,8 @@ export function stopCounting(): void {
 
 ### A number per object in a material
 
-`scatterRandom(salt?)` is a TSL node: a number from 0 to 1 of each object's own, stable across loads; another `salt`
-draws another. It reads 0.5 in an impostor's bake, so impostors take the middle of the variation.
+`scatterRandom(salt?)` is a TSL node: a number from 0 to 1 of each object's own, from its cell in the placement
+hierarchy, so the same under any tile, exaggeration or load; another `salt` draws another. It reads 0.5 in an impostor's bake, so impostors take the middle of the variation.
 `createFoliageMaterial` (see `@earthkit/scatter#scatter-rendering`) uses it for colour variation.
 
 ```ts
@@ -107,6 +109,8 @@ leaves.colorNode = mix(vec3(0.2, 0.35, 0.15), vec3(0.45, 0.5, 0.2), scatterRando
 - Expecting `objectsWithin` to see tiles that have not loaded: objects exist only where tiles are placed (near the
   camera, within `maximumDistanceMeters`). Query after `onTilePlaced` for the area.
 - Querying a large radius every frame: it walks every object of every tile in reach on the main thread.
+- One collider per object from tile events: a hidden parent tile and its children hold the same objects for a while.
+  Key colliders by position, or build them from `objectsWithin` around the player.
 - Keeping `ScatterObject.position` across a re-placement: listen to `onTileRemoved` and drop what you kept for that tile.
 - Comparing `scale` with metres: it is the multiple of the geometry's size (the `scale` setting's value).
 - Reading `scatterRandom` in a material used outside a scatter: it reads 0.5 there (no per-object attribute).

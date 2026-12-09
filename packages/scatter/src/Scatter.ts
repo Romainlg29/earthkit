@@ -801,7 +801,7 @@ export class Scatter implements EarthPlugin {
 
   /**
    * The placed objects within `radiusMeters` of a point in world coordinates, nearest first, at most `limit`: every
-   * object placed on the tiles loaded now, including those thinned out with distance (they show as the camera nears).
+   * object placed on the tiles seen last frame, including those thinned out with distance (they show as the camera nears).
    * Positions are where the objects are drawn (exaggeration included). For a geographic point, convert it with the
    * earth (`earth.createGeographicAnchor(position).getWorldPosition(target)`, or the terrain's height sampling).
    */
@@ -812,13 +812,15 @@ export class Scatter implements EarthPlugin {
     const tileSphere = new Sphere()
     this.group.updateWorldMatrix(true, true)
     for (const state of this.tiles.values()) {
-      if (state.meshes === null || state.meshes.length === 0) continue
+      // Only the tiles seen this frame: a tile hidden since (a parent the terrain refined) holds the same objects as the
+      // tiles that replaced it, at its old exaggeration.
+      if (state.meshes === null || state.meshes.length === 0 || state.seenFrame !== this.frame) continue
       // The tile as a whole first, from its mesh's bounding sphere grown by its objects and the exaggeration's lift.
       const geometry = state.terrainMesh.geometry
       if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
       if (geometry.boundingSphere !== null) {
         tileSphere.copy(geometry.boundingSphere).applyMatrix4(state.terrainMesh.matrixWorld)
-        const lift = Math.abs(state.exaggeration - 1) * Math.max(0, state.region[5] ?? 0)
+        const lift = Math.abs(state.exaggeration - 1) * Math.max(Math.abs(state.region[4] ?? 0), Math.abs(state.region[5] ?? 0))
         if (tileSphere.center.distanceTo(center) > tileSphere.radius + radiusMeters + lift + state.maximumHeightOffsetMeters + this.objectRadius * state.maximumScale) continue
       }
       for (const { levels, ranks } of state.meshes) {
@@ -1434,6 +1436,8 @@ export class Scatter implements EarthPlugin {
 
   /** Makes a placed tile's instanced meshes, one per variant holding objects, from the worker's arrays. */
   protected receive(result: PlacementResult, state: TileScatter): void {
+    // A tile let go meanwhile (a listener changing the settings while others are placed) is not built.
+    if (this.tiles.get(state.tile) !== state) return
     state.densityGrid = null
     state.propertyGrids = null
     state.instanceCount = result.ranks.length
