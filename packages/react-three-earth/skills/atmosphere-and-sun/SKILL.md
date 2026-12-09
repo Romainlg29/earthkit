@@ -304,7 +304,8 @@ textures generate as before, with a warning, so re-export after changing `parame
 tells which happened. The textures are cached in IndexedDB as usual, so later visits skip the download too.
 
 With the default parameters there is nothing to export: `@earthkit/baked-atmosphere` ships the file
-(`<Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />`, see its use-baked-atmosphere skill).
+(`<Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />`, see its use-baked-atmosphere skill). Load the textures again with other options by `atmosphere.reload({ precomputedTextures, cache })` (`useAtmosphere().reload`), not a remount with a `key`:
+a remount compiles every lit shader again and stalls the frame; `reload` refills the same textures in place and compiles nothing.
 
 ### Show a sky from the first frame (stand-in sky)
 
@@ -321,8 +322,8 @@ import { Atmosphere } from '@earthkit/globe'
 export const atmosphere = new Atmosphere({ standInSky: false })
 ```
 
-In React, `<Atmosphere standInSky={false} />`. Read once, at construction (it adds a branch to the sky's and the lit materials'
-shaders). It is a little darker than the real sky by day and much darker at twilight, since it leaves out the light
+In React, `<Atmosphere standInSky={false} />`. Built at construction (a branch in the sky's and the lit materials' shaders);
+once built, `atmosphere.standInSky` (or the prop) turns it off and on without a compile. It is a little darker than the real sky by day and much darker at twilight, since it leaves out the light
 scattered more than once; the ground where tiles have not loaded shows in a flat grey-brown. `Atmosphere.update` returns
 true while it fades, so a host with its own frame loop renders until it ends (`Earth` does this itself). Once the
 textures are ready it costs only a slightly larger shader (a skipped branch) and one `mix` per lit fragment.

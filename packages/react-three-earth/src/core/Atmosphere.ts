@@ -78,13 +78,28 @@ export interface AtmosphereOptions {
    * textures load, then faded into the real sky (`STAND_IN_SKY_FADE_MILLISECONDS`), with the terrain's lighting. Single
    * scattering only: a little darker than the real sky, and much darker at twilight. Turned off, the scene shows unhazed
    * over the canvas's clear colour until the textures are ready. It adds a branch to the aerial perspective's shader and
-   * the lit materials', so it is read once, at construction; once the textures are ready that branch is skipped, at the
-   * cost of a slightly larger shader. Default: true.
+   * the lit materials', so it is built at construction; once the textures are ready that branch is skipped, at the
+   * cost of a slightly larger shader. Built, it turns off and on again at run time without a shader compile
+   * (`Atmosphere.standInSky`). Default: true.
    */
   standInSky?: boolean
 }
 
+/** Options of `Atmosphere.reload`: each replaces the atmosphere's own for this load and the later ones. */
+export interface AtmosphereReloadOptions {
+  /** As `AtmosphereOptions.cache`. Default: the atmosphere's current cache. */
+  cache?: boolean | AtmosphereTextureCache
+  /** As `AtmosphereOptions.precomputedTextures`; null for none. Default: the atmosphere's current ones. */
+  precomputedTextures?: string | URL | ArrayBuffer | null
+}
+
 let sharedCache: AtmosphereTextureCache | null = null
+
+function resolveCache(cache: boolean | AtmosphereTextureCache): AtmosphereTextureCache | null {
+  return cache === false ? null : cache === true ? (sharedCache ??= new AtmosphereTextureCache()) : cache
+}
+
+let warnedAboutStandInSky = false
 
 const cameraPositionScratch = /*#__PURE__*/ new Vector3()
 const upScratch = /*#__PURE__*/ new Vector3()
@@ -151,8 +166,12 @@ export class Atmosphere {
    */
   ready: Promise<boolean> | null = null
 
-  /** Where the lookup textures are cached between page loads, or null when they are always generated. */
-  readonly cache: AtmosphereTextureCache | null
+  /** Where the lookup textures are cached between page loads, or null when they are always generated. Set by `reload`. */
+  get cache(): AtmosphereTextureCache | null {
+    return this.textureCache
+  }
+
+  protected textureCache: AtmosphereTextureCache | null
 
   /** The default of `AerialPerspectiveOptions.volume` (see `AtmosphereOptions.aerialPerspectiveVolume`). */
   aerialPerspectiveVolume: boolean
@@ -174,12 +193,12 @@ export class Atmosphere {
     }
     this.light = new AtmosphereLight(this.context)
     this.illuminance = new AtmosphereIlluminance(parameters)
-    this.cache = cache === false ? null : cache === true ? (sharedCache ??= new AtmosphereTextureCache()) : cache
+    this.textureCache = resolveCache(cache)
     this.precomputedTextures = precomputedTextures ?? null
   }
 
   /** `AtmosphereOptions.precomputedTextures`: loaded when generation starts and the cache does not hold the textures. */
-  protected readonly precomputedTextures: string | URL | ArrayBuffer | null
+  protected precomputedTextures: string | URL | ArrayBuffer | null
 
   /** The textures of `source` for these parameters, or null (with a warning saying why) when they cannot serve. */
   protected async loadPrecomputedTextures(source: string | URL | ArrayBuffer, signal: AbortSignal): Promise<AtmosphereTextureData | null> {
@@ -244,6 +263,24 @@ export class Atmosphere {
   set opacity(value: number) {
     this.context.opacity.value = value
     this.light.intensity = value
+  }
+
+  /**
+   * Whether the stand-in sky shows while the lookup textures load (`AtmosphereOptions.standInSky`). Costs nothing to
+   * change, no shader compiles: turned on while they load, it shows from the next frame. Only an atmosphere built with
+   * one (the default) has a stand-in to show; turning it on in one built with `standInSky: false` warns and does nothing.
+   */
+  get standInSky(): boolean {
+    return this.context.standInSky?.enabled ?? false
+  }
+
+  set standInSky(value: boolean) {
+    const standInSky = this.context.standInSky
+    if (standInSky !== null) standInSky.enabled = value
+    else if (value && !warnedAboutStandInSky) {
+      warnedAboutStandInSky = true
+      console.warn('Atmosphere: this atmosphere was built with standInSky: false, so it has no stand-in sky to turn on. Build it with standInSky: true (the default) and turn it off with atmosphere.standInSky = false instead.')
+    }
   }
 
   /** Brightness of the stars: 1 as a dark-adapted eye sees them, 0 hides them. Costs nothing to change. */
@@ -349,7 +386,27 @@ export class Atmosphere {
     return () => {}
   }
 
-  /** True from `install` until the lookup textures are ready, or their generation failed or was aborted. */
+  /**
+   * Loads the lookup textures again, in place, as on a first visit: from the cache, the precomputed file or generation
+   * (`options` replace the atmosphere's `cache` and `precomputedTextures`). Nothing is torn down and no shader compiles:
+   * the same textures are refilled while the scene shows as before they were ready (with the stand-in sky, when on),
+   * and a pending load is cancelled. `ready` is the new load's. Before `install`, only sets the options.
+   */
+  reload(options: AtmosphereReloadOptions = {}): void {
+    if (options.cache !== undefined) this.textureCache = resolveCache(options.cache)
+    if (options.precomputedTextures !== undefined) this.precomputedTextures = options.precomputedTextures
+    const renderer = this.renderer
+    if (renderer === null || this.ready === null) return
+    this.generation?.abort()
+    this.context.texturesReady.value = 0
+    this.context.standInSky?.restart()
+    this.illuminance.reset()
+    const generation = new AbortController()
+    this.generation = generation
+    this.ready = this.generate(renderer, generation.signal)
+  }
+
+  /** True from `install` (or `reload`) until the lookup textures are ready, or their generation failed or was aborted. */
   get generating(): boolean {
     return this.generationRunning
   }
@@ -364,8 +421,9 @@ export class Atmosphere {
       this.context.prepare(renderer)
       const source = this.precomputedTextures
       const precomputed = source === null ? null : () => this.loadPrecomputedTextures(source, signal)
-      const milliseconds = await this.context.textures.generate(renderer, signal, { cache: this.cache, precomputed })
-      if (milliseconds === null) return false
+      const milliseconds = await this.context.textures.generate(renderer, signal, { cache: this.textureCache, precomputed })
+      // Aborted after the textures finished (a `reload` meanwhile): the new load owns them now.
+      if (milliseconds === null || signal.aborted) return false
       this.context.texturesReady.value = 1
       // The skylight's CPU copy (4 KB). Sunlight on the CPU needs no texture. A failure here leaves the
       // rendering intact: only `getSunAndSkyIlluminance` goes without skylight.
@@ -380,7 +438,8 @@ export class Atmosphere {
       console.error('Atmosphere: generating the lookup textures failed.', error)
       return false
     } finally {
-      this.generationRunning = false
+      // A `reload` started another load meanwhile: it is still running.
+      if (!signal.aborted || this.generation === null) this.generationRunning = false
     }
   }
 

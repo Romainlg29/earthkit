@@ -58,8 +58,11 @@ export function useAtmosphere(): AtmosphereImpl {
 /**
  * Sky, sunlight and aerial perspective. Takes over the canvas's render pipeline (unless `renderPipeline` is
  * false) and sets AgX tone mapping (restored on unmount). `parameters`, `cache`, `precomputedTextures`,
- * `generationBudgetMillisecondsPerFrame`, `aerialPerspectiveVolume`, `lightShafts`, `standInSky` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
- * parameters (or loaded from the cache). `heightFog`, `moonlightIntensity`, `stars.starIntensity` and `stars.airglowIntensity` follow their props. Create the canvas renderer with `reversedDepthBuffer: true` for clean
+ * `generationBudgetMillisecondsPerFrame`, `aerialPerspectiveVolume`, `lightShafts` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
+ * parameters (or loaded from the cache). To load them again with another `cache` or `precomputedTextures` without remounting (which
+ * rebuilds every shader), call `useAtmosphere().reload({ cache, precomputedTextures })`. `heightFog`, `moonlightIntensity`,
+ * `stars.starIntensity`, `stars.airglowIntensity` and `standInSky` follow their props (a `standInSky` false at mount builds
+ * none, so it cannot turn on later). Create the canvas renderer with `reversedDepthBuffer: true` for clean
  * haze at long range.
  */
 export function Atmosphere({
@@ -95,6 +98,10 @@ export function Atmosphere({
   useLayoutEffect(() => {
     atmosphere.moonlightIntensity = moonlightIntensity
   }, [atmosphere, moonlightIntensity])
+  useLayoutEffect(() => {
+    // Built at mount when true (the default); a uniform afterwards, so toggling it compiles nothing.
+    if (standInSky !== undefined) atmosphere.standInSky = standInSky
+  }, [atmosphere, standInSky])
 
   const invalidate = useThree(state => state.invalidate)
   useLayoutEffect(() => {
