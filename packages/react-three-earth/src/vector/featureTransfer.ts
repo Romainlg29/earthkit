@@ -6,9 +6,9 @@ import type { StyleCommand } from './worker/types.js'
  * the collection without its features and this key naming the transfer; the features go first, in `features`
  * messages, and the worker puts them back before it applies the command.
  */
-export const TRANSFERRED_FEATURES_KEY = 'earthkitTransferredFeatures'
+export const TRANSFERRED_FEATURES_KEY = '__earthkitTransferredFeatures__'
 
-/** Collections with more features than this are sent in pieces of this many. */
+/** Collections with more features than this are sent in pieces (sized by how long they take to copy). */
 export const FEATURES_PER_PIECE = 4096
 
 /** The features of one collection, to send before the commands that name them. */
@@ -78,7 +78,7 @@ export function splitLargeCollections<T>(value: T, mapValue: (value: T, map: Dat
 
 /** Worker: puts the received features back into a stand-in (and forgets them); anything else as it is. */
 export function restoreTransferredFeatures(data: unknown, received: Map<number, unknown[][]>): unknown {
-  if (typeof data !== 'object' || data === null || !(TRANSFERRED_FEATURES_KEY in data)) return data
+  if (typeof data !== 'object' || data === null || typeof (data as Record<string, unknown>)[TRANSFERRED_FEATURES_KEY] !== 'number') return data
   const { [TRANSFERRED_FEATURES_KEY]: transfer, ...collection } = data as Record<string, unknown>
   const pieces = received.get(transfer as number) ?? []
   received.delete(transfer as number)

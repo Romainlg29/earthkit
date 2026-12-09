@@ -83,6 +83,9 @@ scope.onmessage = ({ data }: MessageEvent<WorkerRequest>) => {
       pieces.push(data.features)
       return
     }
+    case 'discardFeatures':
+      for (const transfer of data.transfers) receivedFeatures.delete(transfer)
+      return
     case 'init':
     case 'reload': {
       if (receivedFeatures.size > 0) data.options = { ...data.options, style: mapStyleGeoJsonData(data.options.style, restore) }

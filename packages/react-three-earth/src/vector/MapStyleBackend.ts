@@ -1,5 +1,5 @@
 import type { WorkerLayerTypeDescriptor } from '../plugins/styleLayerTypes.js'
-import { FEATURES_PER_PIECE, mapCommandGeoJsonData, mapStyleGeoJsonData, splitLargeCollections, type FeatureTransfer } from './featureTransfer.js'
+import { mapCommandGeoJsonData, mapStyleGeoJsonData, splitLargeCollections, type FeatureTransfer } from './featureTransfer.js'
 import type { MapStyleProcessor } from './worker/MapStyleProcessor.js'
 import type { MercatorRectangle } from './worker/rectangles.js'
 import type {
@@ -80,6 +80,15 @@ interface Pending {
 
 /** How long the pieces of large collections may copy in one task before the main thread gets it back. */
 const PIECES_MILLISECONDS_PER_TASK = 4
+/** Features in the first piece of a collection; later pieces are sized from how long the last one took to copy. */
+const FIRST_PIECE_FEATURES = 512
+const MINIMUM_PIECE_FEATURES = 16
+const MAXIMUM_PIECE_FEATURES = 16_384
+
+/** A collection being sent in pieces: `error` is set when a piece could not be sent. */
+interface FeatureSending {
+  error: unknown
+}
 
 /** Resolves in a later task (a message to itself: unlike a timeout, not clamped or throttled to whole milliseconds). */
 function yieldToMainThread(): Promise<void> {
@@ -129,11 +138,14 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
   }
 
   init(options: MapStyleProcessorOptions): Promise<MapStyleSummary> {
-    return Promise.race([this.call<MapStyleSummary>({ type: 'init', id: this.nextId++, options: this.splitOptions(options) }), this.failed])
+    const { options: split, sending } = this.splitOptions(options)
+    return Promise.race([this.call<MapStyleSummary>({ type: 'init', id: this.nextId++, options: split }, [], sending), this.failed])
   }
 
   reload(options: MapStyleProcessorOptions): Promise<MapStyleSummary> {
-    return this.call<MapStyleSummary>({ type: 'reload', id: this.nextId++, options: this.splitOptions(options) })
+    if (this.failure !== null) return Promise.reject(this.failure)
+    const { options: split, sending } = this.splitOptions(options)
+    return this.call<MapStyleSummary>({ type: 'reload', id: this.nextId++, options: split }, [], sending)
   }
 
   processTile(request: TileRequest, signal?: AbortSignal): Promise<TileBucket> {
@@ -156,9 +168,10 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
   }
 
   updateStyle(commands: StyleCommand[]): Promise<StyleUpdateResult> {
+    if (this.failure !== null) return Promise.reject(this.failure)
     const split = splitLargeCollections(commands, mapCommandGeoJsonData, () => this.nextTransfer++)
-    this.sendFeatures(split.transfers)
-    return this.call<StyleUpdateResult>({ type: 'style', id: this.nextId++, commands: split.value })
+    const sending = this.sendFeatures(split.transfers)
+    return this.call<StyleUpdateResult>({ type: 'style', id: this.nextId++, commands: split.value }, [], sending)
   }
 
   setLayerTypes(layerTypes: WorkerLayerTypeDescriptor[]): Promise<StyleUpdateResult> {
@@ -197,18 +210,31 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
     this.resources.clear()
   }
 
-  protected call<T>(message: Extract<WorkerRequest, { id: number }>, transfer: Transferable[] = []): Promise<T> {
+  /** Sends a request and waits for its answer; with `sending`, it fails instead when a piece of its features could not be sent. */
+  protected call<T>(message: Extract<WorkerRequest, { id: number }>, transfer: Transferable[] = [], sending: FeatureSending | null = null): Promise<T> {
     if (this.failure !== null) return Promise.reject(this.failure)
     return new Promise<T>((resolve, reject) => {
       this.pending.set(message.id, { resolve: resolve as (value: never) => void, reject })
-      this.send(message, transfer)
+      this.send(message, transfer, error => {
+        // A message that cannot be cloned (a function in a feature's properties): the caller hears it, nothing waits on it.
+        this.pending.delete(message.id)
+        reject(error)
+      }, sending)
     })
   }
 
   /** Posts now, or after the large collections being sent: the worker gets every message in the order it was sent. */
-  protected send(message: WorkerRequest, transfer: Transferable[] = []): void {
-    if (this.sendsQueued === 0) this.worker.postMessage(message, transfer)
-    else this.sendLater(() => this.worker.postMessage(message, transfer))
+  protected send(message: WorkerRequest, transfer: Transferable[] = [], onError?: (error: unknown) => void, sending: FeatureSending | null = null): void {
+    if (this.sendsQueued === 0) return void this.worker.postMessage(message, transfer) // a throw reaches the caller
+    this.sendLater(() => {
+      try {
+        if (sending?.error != null) throw sending.error
+        this.worker.postMessage(message, transfer)
+      } catch (error) {
+        if (onError === undefined) throw error
+        onError(error)
+      }
+    })
   }
 
   protected sendLater(task: () => void | Promise<void>): void {
@@ -220,31 +246,49 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
   }
 
   /** The style options with their large collections as stand-ins, whose features are on their way (`sendFeatures`). */
-  protected splitOptions(options: MapStyleProcessorOptions): MapStyleProcessorOptions {
+  protected splitOptions(options: MapStyleProcessorOptions): { options: MapStyleProcessorOptions; sending: FeatureSending | null } {
     const split = splitLargeCollections(options.style, mapStyleGeoJsonData, () => this.nextTransfer++)
-    this.sendFeatures(split.transfers)
-    return split.value === options.style ? options : { ...options, style: split.value }
+    const sending = this.sendFeatures(split.transfers)
+    return { options: split.value === options.style ? options : { ...options, style: split.value }, sending }
   }
 
   /**
    * Sends the features of large collections in pieces, a few milliseconds of copying per task, ahead of every message
    * sent after this call: one structured clone of them all would hold the main thread for tens of milliseconds.
    */
-  protected sendFeatures(transfers: readonly FeatureTransfer[]): void {
-    if (transfers.length === 0) return
+  protected sendFeatures(transfers: readonly FeatureTransfer[]): FeatureSending | null {
+    if (transfers.length === 0) return null
+    const sending: FeatureSending = { error: null }
     this.sendLater(async () => {
+      // Not in the caller's task, which has its own work; then pieces sized to take about a millisecond to copy each
+      // (features vary from a point to a country's outline), a few per task.
+      await yieldToMainThread()
       let taskStart = performance.now()
-      for (const { transfer, features } of transfers) {
-        for (let start = 0; start < features.length; start += FEATURES_PER_PIECE) {
-          if (performance.now() - taskStart > PIECES_MILLISECONDS_PER_TASK) {
-            await yieldToMainThread()
+      let pieceSize = FIRST_PIECE_FEATURES
+      try {
+        for (const { transfer, features } of transfers) {
+          for (let start = 0; start < features.length; ) {
             if (this.failure !== null) return
-            taskStart = performance.now()
+            const pieceStart = performance.now()
+            if (pieceStart - taskStart > PIECES_MILLISECONDS_PER_TASK) {
+              await yieldToMainThread()
+              taskStart = performance.now()
+              continue
+            }
+            const end = Math.min(features.length, start + pieceSize)
+            this.worker.postMessage({ type: 'features', transfer, features: features.slice(start, end) } satisfies WorkerRequest)
+            start = end
+            const milliseconds = performance.now() - pieceStart
+            pieceSize = Math.round(Math.min(MAXIMUM_PIECE_FEATURES, Math.max(MINIMUM_PIECE_FEATURES, milliseconds > 0 ? pieceSize / milliseconds : pieceSize * 2)))
           }
-          this.worker.postMessage({ type: 'features', transfer, features: features.slice(start, start + FEATURES_PER_PIECE) } satisfies WorkerRequest)
         }
+      } catch (error) {
+        // A piece that cannot be cloned: the worker drops what came, and the request that names them fails with this.
+        sending.error = error
+        this.worker.postMessage({ type: 'discardFeatures', transfers: transfers.map(({ transfer }) => transfer) } satisfies WorkerRequest)
       }
     })
+    return sending
   }
 
   protected receive(response: WorkerResponse): void {

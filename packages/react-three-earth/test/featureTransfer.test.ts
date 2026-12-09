@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+import { WorkerMapStyleBackend } from '../src/vector/MapStyleBackend.js'
 
 import {
   FEATURES_PER_PIECE,
@@ -67,5 +69,48 @@ describe('large GeoJSON sent in pieces', () => {
     expect((value as typeof style).sources.v).toBe(style.sources.v)
     const restored = mapStyleGeoJsonData(value, data => restoreTransferredFeatures(data, receive(transfers))) as typeof style
     expect(restored.sources.a.data).toEqual(large)
+  })
+})
+
+describe('WorkerMapStyleBackend with large GeoJSON', () => {
+  /** A worker that records messages, and throws as structured clone does on a function. */
+  function fakeWorker() {
+    const posted: { type: string; [key: string]: unknown }[] = []
+    const worker = {
+      onmessage: null,
+      onerror: null,
+      postMessage(message: { type: string; features?: unknown[] }) {
+        if (message.features?.some(feature => typeof (feature as { properties?: { f?: unknown } }).properties?.f === 'function')) {
+          throw new DOMException('could not be cloned', 'DataCloneError')
+        }
+        posted.push(message)
+      },
+      terminate() {},
+    }
+    return { worker: worker as unknown as Worker, posted }
+  }
+  const host = { onAtlasUpdate() {}, onFeatureColorUpdate() {} }
+
+  it('sends the pieces, then the command, and keeps later messages behind them', async () => {
+    const { worker, posted } = fakeWorker()
+    const backend = new WorkerMapStyleBackend(worker, host as never)
+    const large = collection(FEATURES_PER_PIECE * 3)
+    void backend.updateStyle([{ command: 'setGeoJSONSourceData', args: ['a', large as never] }])
+    backend.invalidate(null)
+    expect(posted).toEqual([])
+    await vi.waitFor(() => expect(posted.at(-1)?.type).toBe('invalidate'))
+    const pieces = posted.filter(message => message.type === 'features')
+    expect(pieces.flatMap(piece => piece.features as unknown[])).toEqual(large.features)
+    expect(posted.map(message => message.type).slice(-2)).toEqual(['style', 'invalidate'])
+  })
+
+  it('fails the request, and has the worker drop the pieces, when a piece cannot be sent', async () => {
+    const { worker, posted } = fakeWorker()
+    const backend = new WorkerMapStyleBackend(worker, host as never)
+    const large = collection(FEATURES_PER_PIECE * 2)
+    ;(large.features[FEATURES_PER_PIECE + 1]!.properties as Record<string, unknown>).f = () => {}
+    await expect(backend.updateStyle([{ command: 'setGeoJSONSourceData', args: ['a', large as never] }])).rejects.toThrow('could not be cloned')
+    expect(posted.some(message => message.type === 'style')).toBe(false)
+    expect(posted.at(-1)).toEqual({ type: 'discardFeatures', transfers: [1] })
   })
 })

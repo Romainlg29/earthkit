@@ -634,6 +634,8 @@ export type WorkerRequest =
   | { type: 'querySource'; id: number; query: SourceFeatureQuery }
   /** A piece of a large GeoJSON collection that a later `style`, `init` or `reload` names (`featureTransfer.ts`). */
   | { type: 'features'; transfer: number; features: unknown[] }
+  /** Drops the pieces of transfers that could not be sent whole (the request naming them fails on the main thread). */
+  | { type: 'discardFeatures'; transfers: number[] }
 
 /** What an image change did, so the main thread knows what to redraw. */
 export interface ImageChange {
