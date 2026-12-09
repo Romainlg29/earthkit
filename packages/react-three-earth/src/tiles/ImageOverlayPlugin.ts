@@ -107,6 +107,8 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   declare processQueue: object | null
   /** Upstream's per-tile abort controllers: a tile has one from its processing until it is disposed. */
   declare tileControllers: Map<object, AbortController>
+  /** Upstream's tiles being processed, with their scene (their `engineData.scene` is set once processing ends). */
+  declare pendingTiles: Map<object, Object3D>
   /** Draws composite overlay textures on the GPU. Shared by every GPU-composed overlay of this plugin. */
   readonly compositor: ImageryCompositor
   /** Main-thread imagery work, per frame and in total. */
@@ -325,7 +327,7 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
 
   _updateLayers(tile: object): void {
     this.statistics.measure('layerSetupMilliseconds', () => {
-      const scene = (tile as { engineData?: { scene?: Object3D | null } }).engineData?.scene
+      const scene = this.sceneOf(tile)
       // Upstream sets a layer's UVs again, and frees the geometry's buffers, unless it finds its own attribute there.
       scene?.traverse(object => {
         if (this.meshParams.has(object)) unpackLayerAttributes((object as Mesh).geometry as BufferGeometry)
@@ -334,7 +336,7 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
       // Upstream sets the length on the parameters' holder, not on its array: without this, a slot a shader keeps after
       // its layer went would still draw the layer, from its released texture.
       const count = this.overlays.length
-      ;(tile as { engineData?: { scene?: Object3D | null } }).engineData?.scene?.traverse(object => {
+      scene?.traverse(object => {
         const params = this.meshParams.get(object)
         if (params === undefined) return
         const { layerMaps, layerInfo } = params
@@ -354,7 +356,17 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
 
   // Measures the synchronous part only: once the overlay is ready, that is the per-vertex layer UV
   // generation. With an array, upstream calls this method again for each overlay, which is measured there.
+  /**
+   * The tile's scene: upstream processes a loading tile (and calls `_updateLayers` for it) before the tiles renderer sets
+   * its `engineData.scene`, keeping the scene in `pendingTiles` meanwhile.
+   */
+  protected sceneOf(tile: object): Object3D | null {
+    return this.pendingTiles.get(tile) ?? (tile as { engineData?: { scene?: Object3D | null } }).engineData?.scene ?? null
+  }
+
   _initTileSceneOverlayInfo(scene: Object3D | null, tile: object, overlay?: object | object[]): Promise<unknown> {
+    // An overlay added while the tile loads: upstream passes its `engineData.scene`, not set yet.
+    scene ??= this.pendingTiles.get(tile) ?? null
     // Upstream reads the tile's controller and scene without checking: a tile unloaded before an overlay added at runtime
     // reached it has neither, and upstream's rejection would surface as an unhandled error.
     if (scene === null || scene === undefined || !this.tileControllers.has(tile)) return Promise.resolve()

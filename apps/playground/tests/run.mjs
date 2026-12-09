@@ -1884,8 +1884,25 @@ async function manyImageryLayers() {
   const png = await page.screenshot()
   writeFileSync(new URL('imagery-many-layers.png', OUT), png)
   const after = await shares()
+  // Tiles that load once the layers are there (a pan and a zoom in) take the same packed layer UVs.
+  await page.evaluate(() => {
+    const view = window.earth.camera.getView()
+    window.earth.camera.jumpTo({ longitudeDegrees: view.longitudeDegrees + 0.15, zoom: view.zoom + 1.5 })
+  })
+  await idle()
+  await page.waitForTimeout(2000)
+  writeFileSync(new URL('imagery-many-layers-moved.png', OUT), await page.screenshot())
+  const moved = await shares()
+  // Tile meshes with a layer UV in a vertex buffer of its own (each one takes one of WebGPU's 8).
+  moved.unpackedMeshes = await page.evaluate(() => {
+    let unpacked = 0
+    window.earth.terrain.tiles.group.traverse(object => {
+      if (object.isMesh && Object.entries(object.geometry.attributes).some(([name, attribute]) => name.startsWith('layer_uv_') && !attribute.isInterleavedBufferAttribute)) unpacked++
+    })
+    return unpacked
+  })
   await page.close()
-  results.push({ check: 'imagery, many layers added at runtime', layerCount, before, after, errors })
+  results.push({ check: 'imagery, many layers added at runtime', layerCount, before, after, moved, errors })
 }
 
 /**
