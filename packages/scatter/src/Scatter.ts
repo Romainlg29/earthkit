@@ -32,6 +32,7 @@ import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/we
 
 import { scatterAttributeName } from './attributeName.js'
 import { gridPositionNode, sampleView, ScatterImpostor, viewBasisNode, viewDirectionNode, type ScatterImpostorOptions } from './impostor.js'
+import { createGroundTintShading, createGroundTintUniforms, PATCH_SEED_SALT } from './groundTint.js'
 import { visibleCount } from './placement.js'
 import type { ScatterExpression } from './expression.js'
 import {
@@ -144,6 +145,15 @@ export interface ScatterSettings {
    * 0 switches at once. Default: 0.2.
    */
   levelOfDetailCrossfade: number
+  /**
+   * A colour (CSS, such as `'#1f3d24'`) the ground is tinted with where objects would stand, past the distances they
+   * thin out at (from half of `maximumDistanceMeters` to all of it), so woods still read as woods out to the horizon:
+   * the same procedural patches, slope and elevation limits and density. With the procedural patches only (not with a
+   * `densityMap` or a `surface`), and not on the flat map. Null leaves the ground alone. Default: null.
+   */
+  groundTint: string | null
+  /** How much `groundTint` covers the ground under full patches, from 0 to 1. Default: 0.6. */
+  groundTintOpacity: number
 }
 
 /**
@@ -527,6 +537,11 @@ export class Scatter implements EarthPlugin {
   protected readonly maximumDistance = uniform(0)
   protected readonly thinningCompensation = uniform(0)
   protected readonly levelOfDetailCrossfade = uniform(0)
+  protected readonly groundTintUniforms = createGroundTintUniforms()
+  /** The plugin context while installed, to register the ground tint once it is first set. */
+  protected context: PluginContext | null = null
+  /** Removes the ground tint's terrain shading, while registered. */
+  protected removeGroundTint: (() => void) | null = null
   protected earth: Earth | null = null
   protected terrain: Terrain | null = null
   protected frame = 0
@@ -662,6 +677,7 @@ export class Scatter implements EarthPlugin {
   setSurface(surface: Object3D | null): void {
     if (surface === this.surfaceValue) return
     this.surfaceValue = surface
+    this.applyGroundTint()
     this.clearTiles()
     this.earth?.requestFrame()
   }
@@ -670,17 +686,23 @@ export class Scatter implements EarthPlugin {
   setDensityMap(densityMap: ScatterDensitySampler | null): void {
     if (densityMap === this.densityMapValue) return
     this.densityMapValue = densityMap
+    this.applyGroundTint()
     this.clearTiles()
     this.earth?.requestFrame()
   }
 
   install(context: PluginContext): void {
     this.earth = context.earth
+    this.context = context
+    this.applyGroundTint()
     context.addObject(this.group)
     context.onUpdate(frame => this.update(frame))
     const stopWaiting = this.holdImpostors()
     context.onDispose(() => {
       stopWaiting()
+      // The context undoes its registrations itself.
+      this.context = null
+      this.removeGroundTint = null
       this.attachTerrain(null)
       this.worker?.release(this)
       this.worker = null
@@ -739,6 +761,30 @@ export class Scatter implements EarthPlugin {
     this.maximumDistance.value = this.settingsValue.maximumDistanceMeters
     this.thinningCompensation.value = this.settingsValue.thinningCompensation
     this.levelOfDetailCrossfade.value = this.settingsValue.levelOfDetailCrossfade
+    this.applyGroundTint()
+  }
+
+  /** Updates the ground tint's uniforms from the settings, and registers its shading once it is first set. */
+  protected applyGroundTint(): void {
+    const settings = this.settingsValue
+    const tint = this.groundTintUniforms
+    const procedural = this.densityMapValue === null && this.surfaceValue === null
+    tint.opacity.value = settings.groundTint !== null && procedural ? settings.groundTintOpacity : 0
+    if (settings.groundTint !== null) tint.color.value.set(settings.groundTint)
+    tint.density.value = typeof settings.density === 'number' ? Math.min(1, Math.max(0, settings.density)) : 0.75
+    tint.coverage.value = settings.patchCoverage
+    tint.noiseCellMeters.value = Math.max(1, settings.patchSizeMeters * 2)
+    tint.patchSeed.value = (settings.seed ^ PATCH_SEED_SALT) >>> 0
+    tint.minimumSlope.value = settings.slopeDegrees[0]
+    tint.maximumSlope.value = settings.slopeDegrees[1]
+    tint.minimumElevation.value = settings.elevationMeters[0]
+    tint.maximumElevation.value = settings.elevationMeters[1]
+    tint.fadeStart.value = settings.maximumDistanceMeters * 0.5
+    tint.fadeEnd.value = settings.maximumDistanceMeters
+    // Registered on first use only: a terrain shading rebuilds the terrain's shaders. Turned off later, its opacity is 0.
+    if (settings.groundTint !== null && this.context !== null && this.removeGroundTint === null) {
+      this.removeGroundTint = this.context.registerTerrainShading(createGroundTintShading(`${this.name}:ground-tint`, tint))
+    }
   }
 
   protected attachTerrain(terrain: Terrain | null): void {
@@ -1178,6 +1224,8 @@ const DEFAULT_SETTINGS: Readonly<ScatterSettings> = {
   maximumDistanceMeters: 6000,
   thinningCompensation: 0.5,
   levelOfDetailCrossfade: 0.2,
+  groundTint: null,
+  groundTintOpacity: 0.6,
 }
 
 /** The defaults overridden by `settings`, checked: errors name the setting and the fix. */
@@ -1208,6 +1256,8 @@ export function resolveScatterSettings(settings: Partial<ScatterSettings>): Scat
   share('patchCoverage')
   share('thinningCompensation')
   share('levelOfDetailCrossfade')
+  share('groundTintOpacity')
+  if (resolved.groundTint !== null && typeof resolved.groundTint !== 'string') throw new Error(`Scatter: groundTint must be a CSS colour string or null, got ${JSON.stringify(resolved.groundTint)}.`)
   range('slopeDegrees')
   range('elevationMeters')
   // Each object setting compiles here, so a mistake throws when set, not in the worker.
