@@ -165,7 +165,7 @@ describe('EarthRenderPipeline', () => {
 
     expect(log.map(entry => entry.name)).toEqual(['outline', 'radiance-early', 'radiance-late', 'vignette'])
     expect(log[0]!.input).toBe(color)
-    expect(passOutput(createAerialPerspective.mock.calls[0]![0] as Node)).toBe(scene.output)
+    expect(passOutput((createAerialPerspective.mock.calls[0] as unknown as [Node])[0])).toBe(scene.output)
     expect(log[1]!.input).toBe(hazed)
     expect(passOutput(log[2]!.input)).toBe(radianceEarly.output)
     expect(log[3]!.input).not.toBe(radianceLate.output) // wrapped in the output transform
