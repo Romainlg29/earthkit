@@ -18,9 +18,9 @@
 // mu_s is `sunZenithCosine`, nu is `viewSunCosine`. Lengths are in shader units (kilometres, see
 // `LENGTH_UNIT_METERS`) so that float32 keeps sub-metre resolution at planetary radii.
 
-import type { Data3DTexture, Texture } from 'three'
-import { abs, clamp, exp, float, floor, If, int, ivec2, Loop, max, min, mix, mod, select, smoothstep, sqrt, texture, texture3D, textureLoad, vec2, vec3, vec4 } from 'three/tsl'
-import type { Node } from 'three/webgpu'
+import { Vector3, type Data3DTexture, type Texture } from 'three'
+import { abs, clamp, exp, float, floor, If, int, ivec2, Loop, max, min, mix, mod, select, smoothstep, sqrt, texture, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import type { Node, UniformNode } from 'three/webgpu'
 
 import type { AtmosphereParameters } from './AtmosphereParameters.js'
 import { DRY_AIR_GAS_CONSTANT_JOULES_PER_KILOGRAM_KELVIN, SEA_LEVEL_TEMPERATURE_KELVIN, STANDARD_ATMOSPHERE_LAYERS, STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED } from './standardAtmosphere.js'
@@ -62,8 +62,15 @@ function toVec3(vector: { x: number; y: number; z: number }, scale = 1): Vec3Nod
 }
 
 /**
- * TSL building blocks of the Bruneton 2017 model, specialised for one set of parameters (they are compiled
- * in as constants). Used both to generate the lookup textures and to read them at runtime.
+ * The haze's fields of `AtmosphereParameters` (`AtmosphereParameters.fromVisibility` and `fromAerosol` set them): the
+ * shaders read them from uniforms, so a new haze (`Atmosphere.setParameters`) compiles nothing.
+ */
+export const HAZE_PARAMETERS = ['mieScatteringPerMeter', 'mieExtinctionPerMeter', 'mieScaleHeightMeters', 'miePhaseAsymmetry'] as const
+
+/**
+ * TSL building blocks of the Bruneton 2017 model, specialised for one set of parameters: compiled in as constants,
+ * except the haze's (`HAZE_PARAMETERS`), read from uniforms (`updateHaze`). Used both to generate the lookup textures
+ * and to read them at runtime.
  */
 export class AtmosphereModel {
   readonly parameters: AtmosphereParameters
@@ -72,34 +79,53 @@ export class AtmosphereModel {
   readonly bottomRadiusKilometers: number
   readonly topRadiusKilometers: number
   protected readonly rayleighScaleHeightKilometers: number
-  protected readonly mieScaleHeightKilometers: number
+  readonly mieScaleHeightKilometers: UniformNode<'float', number> = uniform(0)
+  /** `miePhaseAsymmetry`, the Cornette-Shanks g. */
+  protected readonly miePhaseAsymmetry: UniformNode<'float', number> = uniform(0)
+  /** The Mie scattering coefficients over the red one, times Rayleigh's red over its colours (0 without haze). */
+  protected readonly mieExtrapolationRatio: UniformNode<'vec3', Vector3> = uniform(new Vector3())
   protected readonly ozoneCenterAltitudeKilometers: number
   protected readonly ozoneHalfWidthKilometers: number
   readonly rayleighScatteringPerKilometer: Vec3Node
-  readonly mieScatteringPerKilometer: Vec3Node
-  protected readonly mieExtinctionPerKilometer: Vec3Node
+  readonly mieScatteringPerKilometer: UniformNode<'vec3', Vector3> = uniform(new Vector3())
+  readonly mieExtinctionPerKilometer: UniformNode<'vec3', Vector3> = uniform(new Vector3())
   protected readonly ozoneAbsorptionPerKilometer: Vec3Node
   readonly solarIrradianceWattsPerSquareMeterNanometer: Vec3Node
   readonly groundAlbedo: Vec3Node
   protected readonly minimumSunZenithCosine: number
 
-  /** Compiles `parameters` into shader constants (lengths in kilometres). */
+  /** Compiles `parameters` into shader constants (lengths in kilometres), the haze's into uniforms. */
   constructor(parameters: AtmosphereParameters) {
     this.parameters = parameters
     const perUnit = LENGTH_UNIT_METERS
     this.bottomRadiusKilometers = parameters.bottomRadiusMeters / perUnit
     this.topRadiusKilometers = parameters.topRadiusMeters / perUnit
     this.rayleighScaleHeightKilometers = parameters.rayleighScaleHeightMeters / perUnit
-    this.mieScaleHeightKilometers = parameters.mieScaleHeightMeters / perUnit
     this.ozoneCenterAltitudeKilometers = parameters.ozoneCenterAltitudeMeters / perUnit
     this.ozoneHalfWidthKilometers = parameters.ozoneHalfWidthMeters / perUnit
     this.rayleighScatteringPerKilometer = toVec3(parameters.rayleighScatteringPerMeter, perUnit)
-    this.mieScatteringPerKilometer = toVec3(parameters.mieScatteringPerMeter, perUnit)
-    this.mieExtinctionPerKilometer = toVec3(parameters.mieExtinctionPerMeter, perUnit)
     this.ozoneAbsorptionPerKilometer = toVec3(parameters.ozoneAbsorptionPerMeter, perUnit)
     this.solarIrradianceWattsPerSquareMeterNanometer = toVec3(parameters.solarIrradianceWattsPerSquareMeterNanometer)
     this.groundAlbedo = toVec3(parameters.groundAlbedo)
     this.minimumSunZenithCosine = Math.cos(parameters.maximumSunZenithAngleRadians)
+    this.updateHaze()
+  }
+
+  /** Reads the haze's fields of `parameters` (`HAZE_PARAMETERS`) into their uniforms again. Compiles nothing. */
+  updateHaze(): void {
+    const p = this.parameters
+    const perUnit = LENGTH_UNIT_METERS
+    this.mieScaleHeightKilometers.value = p.mieScaleHeightMeters / perUnit
+    this.miePhaseAsymmetry.value = p.miePhaseAsymmetry
+    this.mieScatteringPerKilometer.value.copy(p.mieScatteringPerMeter).multiplyScalar(perUnit)
+    this.mieExtinctionPerKilometer.value.copy(p.mieExtinctionPerMeter).multiplyScalar(perUnit)
+    const mie = p.mieScatteringPerMeter
+    const rayleigh = p.rayleighScatteringPerMeter
+    // With no haze (visibility past about 288 km) the Mie coefficients are zero and the ratio is 0 / 0: skip it.
+    if (mie.x > 0) {
+      const scale = rayleigh.x / mie.x
+      this.mieExtrapolationRatio.value.set((mie.x / rayleigh.x) * scale, (mie.y / rayleigh.y) * scale, (mie.z / rayleigh.z) * scale)
+    } else this.mieExtrapolationRatio.value.set(0, 0, 0)
   }
 
   /** Distance from the bottom to the top boundary along a horizontal ray at the ground. */
@@ -218,7 +244,7 @@ export class AtmosphereModel {
 
   /** Relative aerosol density (Mie) at an altitude in kilometres. */
   mieDensity(altitude: FloatNode): FloatNode {
-    return clamp(exp(altitude.div(-this.mieScaleHeightKilometers)), 0, 1)
+    return clamp(exp(altitude.negate().div(this.mieScaleHeightKilometers)), 0, 1)
   }
 
   /** Relative ozone density at an altitude in kilometres. */
@@ -386,9 +412,10 @@ export class AtmosphereModel {
 
   /** Cornette-Shanks Mie phase function, per steradian. */
   miePhaseFunction(viewSunCosine: FloatNode): FloatNode {
-    const g = this.parameters.miePhaseAsymmetry
-    const k = ((3 / (8 * PI)) * (1 - g * g)) / (2 + g * g)
-    const denominator = float(1 + g * g).sub(viewSunCosine.mul(2 * g))
+    const g = this.miePhaseAsymmetry
+    const gSquared = g.mul(g)
+    const k = float(1).sub(gSquared).mul(3 / (8 * PI)).div(gSquared.add(2))
+    const denominator = gSquared.add(1).sub(viewSunCosine.mul(g.mul(2)))
     return viewSunCosine.mul(viewSunCosine).add(1).mul(k).div(denominator.mul(sqrt(denominator)))
   }
 
@@ -562,16 +589,7 @@ export class AtmosphereModel {
 
   /** Single Mie scattering recovered from the red channel stored in the alpha of the combined texture. */
   protected extrapolatedSingleMieScattering(scattering: Vec4Node): Vec3Node {
-    const p = this.parameters
-    // With no haze (visibility past about 288 km) the Mie coefficients are zero and the ratio is 0 / 0: skip it.
-    const ratio = p.mieScatteringPerMeter.x > 0
-      ? vec3(
-          p.mieScatteringPerMeter.x / p.rayleighScatteringPerMeter.x,
-          p.mieScatteringPerMeter.y / p.rayleighScatteringPerMeter.y,
-          p.mieScatteringPerMeter.z / p.rayleighScatteringPerMeter.z,
-        ).mul(p.rayleighScatteringPerMeter.x / p.mieScatteringPerMeter.x)
-      : vec3(0)
-    const mie = scattering.rgb.mul(scattering.a).div(max(scattering.r, 1e-9)).mul(ratio)
+    const mie = scattering.rgb.mul(scattering.a).div(max(scattering.r, 1e-9)).mul(this.mieExtrapolationRatio)
     return select(scattering.r.lessThanEqual(0), vec3(0), mie)
   }
 

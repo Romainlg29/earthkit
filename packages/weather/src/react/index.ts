@@ -39,14 +39,17 @@ export interface WeatherProps {
   clouds: WeatherCloudSettings
   /** Props for `<Water>`: wind and cloud cover. */
   water: WeatherWaterSettings
-  /** The `parameters` for `<Atmosphere>`: the same object until the haze changes. */
+  /** The `parameters` for `<Atmosphere>`: the same object until the haze changes, which then applies live. */
   atmosphereParameters: AtmosphereParameters
   /**
    * The `sunOcclusion` for `<Atmosphere>` (the cloud cover: storms and overcasts darken the sky and the haze), or undefined
    * while a cloud layer sets it (`cloudLayer`, the default).
    */
   sunOcclusion: number | undefined
-  /** The `key` for `<Atmosphere>`: changes with the haze, which the atmosphere reads only when it mounts. */
+  /**
+   * The `key` for `<Atmosphere>`: changes only with `atmosphereOverrides`, which may change what the atmosphere compiles
+   * in. The haze needs none: new `parameters` apply it live.
+   */
   atmosphereKey: string
   /** The `heightFog` for `<Atmosphere>`: the ground fog, live (off at an infinite visibility). */
   heightFog: Required<HeightFogOptions>
@@ -60,15 +63,16 @@ export interface WeatherProps {
 
 /**
  * One weather for the clouds, the sea, the atmosphere and the rain or snow: spread its parts on each component, so they agree. Cloud cover
- * and wind change live (uniforms only); the haze (`visibilityMeters`, `aerosol`) remounts the atmosphere through its key,
- * which generates its lookup textures again unless they are cached, so change it on a slider's release, not on every step.
+ * and wind change live (uniforms only); the haze (`visibilityMeters`, `aerosol`) applies live through `atmosphereParameters`:
+ * the atmosphere loads its lookup textures again in place (no shader compiles), so change it on a slider's release, not on
+ * every step.
  * With no cloud layer, pass `{ cloudLayer: false, cloudShadows: false }` and `sunOcclusion={weather.sunOcclusion}` on
  * `<Atmosphere>`, so an overcast darkens the sky. Throws, stating the fix, on a setting out of range.
  *
  * ```tsx
  * const weather = useWeather({ preset: 'storm' })
  * <Earth>
- *   <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+ *   <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
  *   <Clouds {...weather.clouds} />
  *   <Water preset="open-ocean" {...weather.water} />
  *   <Precipitation {...weather.precipitation} />
@@ -87,7 +91,7 @@ export function useWeather(settings: WeatherSettings = {}, { cloudShadows = true
   const hazeKey = atmosphereKeyForWeather(state)
   // Remade only when the haze or the overrides change
   const atmosphereParameters = useMemo(() => atmosphereParametersForWeather(state, atmosphereOverrides), [hazeKey, overridesKey])
-  const atmosphereKey = atmosphereOverrides === undefined ? hazeKey : `${hazeKey}:${overridesKey}`
+  const atmosphereKey = atmosphereOverrides === undefined ? 'weather' : `weather:${overridesKey}`
   const sunOcclusion = cloudLayer ? undefined : sunOcclusionForWeather(state)
   const heightFog = useMemo(() => heightFogForWeather(state), [state])
   const precipitation = useMemo(() => precipitationSettingsForWeather(state), [state])

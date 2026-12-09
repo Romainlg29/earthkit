@@ -161,6 +161,7 @@ export { screenClipPlane, type ScreenClip, type ScreenClipSide } from './core/sc
 export {
   Atmosphere,
   type AtmosphereOptions,
+  type AtmosphereReloadOptions,
   type AerialPerspectiveOptions,
   type AerialPerspectiveAlongRay,
   type SceneBackdrop,

@@ -82,10 +82,8 @@ export interface ExampleShellProps {
   atmosphere?: boolean
   /** `<Atmosphere exposure>`: lower for a dim, overcast day. Default: the atmosphere's. */
   atmosphereExposure?: number
-  /** `<Atmosphere parameters>`, read when it mounts: change `atmosphereKey` with them. Default: the atmosphere's. */
+  /** `<Atmosphere parameters>`: a new haze applies live (`Atmosphere.setParameters`). Default: the atmosphere's. */
   atmosphereParameters?: AtmosphereParameters
-  /** Remounts `<Atmosphere>` when it changes, so new `atmosphereParameters` take effect. */
-  atmosphereKey?: string
   /** `<Atmosphere sunOcclusion>`: the overcast's share of the sky, for a scene with no cloud layer. */
   atmosphereSunOcclusion?: number
   /** `<Atmosphere heightFog>`: a ground fog, live. */
@@ -119,7 +117,7 @@ export interface ExampleShellProps {
  * the sidebar listing every example with this one's description and controls, and the time-of-day bar. The sidebar
  * collapses to its title on narrow screens so the map stays usable on a phone.
  */
-export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, createGlobeController, controlsKey, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereKey, atmosphereSunOcclusion, atmosphereHeightFog, atmosphereLoading, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) {
+export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, createGlobeController, controlsKey, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereSunOcclusion, atmosphereHeightFog, atmosphereLoading, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) {
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).longitudeDegrees)
@@ -152,7 +150,7 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
           <InitialView view={camera} onEarth={handleEarth} />
           <Terrain exaggeration={exaggeration} createMaterial={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>
           {children}
-          {atmosphere ? <Atmosphere key={atmosphereKey} exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} heightFog={atmosphereHeightFog} lightShafts={lightShafts} {...atmosphereLoading} /> : <PlainLights />}
+          {atmosphere ? <Atmosphere exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} heightFog={atmosphereHeightFog} lightShafts={lightShafts} {...atmosphereLoading} /> : <PlainLights />}
           <ShellControls key={controlsKey} create={createGlobeController} {...controls} />
           <MapControls viewSwitch={viewSwitch} />
         </Earth>

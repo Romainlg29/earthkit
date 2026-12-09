@@ -48,7 +48,8 @@ export type RayleighDensityProfile = 'standardAtmosphere' | 'exponential'
  * `AtmosphereParameters.fromAerosol` from a measured kind of haze (urban, maritime, desert...).
  *
  * Create with `new AtmosphereParameters()` and assign fields, or `AtmosphereParameters.create({ ... })`.
- * Parameters are compiled into the shaders: change them before handing them to an `Atmosphere`.
+ * Parameters are compiled into the shaders, except the haze (`HAZE_PARAMETERS`), which `Atmosphere.setParameters` changes
+ * live. An `Atmosphere` keeps its own copy: changing these fields afterwards does nothing.
  */
 export class AtmosphereParameters {
   /** A new instance (of the subclass it is called on) with the given fields replaced. */

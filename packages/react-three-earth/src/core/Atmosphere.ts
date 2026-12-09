@@ -13,10 +13,10 @@ import {
   type SunAndSkyIlluminanceOptions,
 } from '../atmosphere/AtmosphereContext.js'
 import { AtmosphereIlluminance, type SunAndSkyIlluminance } from '../atmosphere/AtmosphereIlluminance.js'
-import { LENGTH_UNIT_METERS } from '../atmosphere/AtmosphereModel.js'
+import { HAZE_PARAMETERS, LENGTH_UNIT_METERS } from '../atmosphere/AtmosphereModel.js'
 import { AtmosphereLight } from '../atmosphere/AtmosphereLight.js'
 import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
-import { AtmosphereTextureCache, type AtmosphereTextureData } from '../atmosphere/AtmosphereTextureCache.js'
+import { AtmosphereTextureCache, createAtmosphereCacheKey, type AtmosphereTextureData } from '../atmosphere/AtmosphereTextureCache.js'
 import { encodeAtmosphereTextures, gzipAtmosphereTextures, readAtmosphereTextureFile } from '../atmosphere/AtmosphereTextureFile.js'
 import { isPlausible } from '../atmosphere/AtmosphereTextures.js'
 import { getSunDirectionECEF } from '../atmosphere/ephemeris.js'
@@ -26,7 +26,10 @@ import { StandInSky } from '../atmosphere/StandInSky.js'
 import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection } from './screenNodes.js'
 
 export interface AtmosphereOptions {
-  /** The physical atmosphere and lookup texture sizes. Default: Earth's (`new AtmosphereParameters()`). */
+  /**
+   * The physical atmosphere and lookup texture sizes, copied: a new haze applies later with `setParameters`. Default:
+   * Earth's (`new AtmosphereParameters()`).
+   */
   parameters?: AtmosphereParameters
   /**
    * Keeps the generated lookup textures in IndexedDB, keyed by the parameters, so that later page loads
@@ -100,6 +103,34 @@ function resolveCache(cache: boolean | AtmosphereTextureCache): AtmosphereTextur
 }
 
 let warnedAboutStandInSky = false
+
+/** A deep copy of a field of `AtmosphereParameters`: vectors cloned, plain objects (`textureSizesTexels`) copied. */
+function copyField(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value
+  if ('clone' in value && typeof value.clone === 'function') return (value.clone as () => unknown).call(value)
+  return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, copyField(field)]))
+}
+
+/** A copy of the parameters, of the same class, that the atmosphere owns: `setParameters` changes it, never the app's. */
+function copyParameters<Parameters extends AtmosphereParameters>(parameters: Parameters): Parameters {
+  const copy = Object.create(Object.getPrototypeOf(parameters) as object) as Record<string, unknown>
+  for (const [key, value] of Object.entries(parameters)) copy[key] = copyField(value)
+  return copy as unknown as Parameters
+}
+
+/** The fields of `parameters` that differ from `current` and the haze cannot carry (`HAZE_PARAMETERS`). */
+function fieldsBeyondHaze(current: AtmosphereParameters, parameters: AtmosphereParameters): string[] {
+  const haze: readonly string[] = HAZE_PARAMETERS
+  const keys = new Set([...Object.keys(current), ...Object.keys(parameters)])
+  const fields: string[] = []
+  for (const key of keys) {
+    if (haze.includes(key)) continue
+    const a: unknown = (current as unknown as Record<string, unknown>)[key]
+    const b: unknown = (parameters as unknown as Record<string, unknown>)[key]
+    if (a !== b && JSON.stringify(a) !== JSON.stringify(b)) fields.push(key)
+  }
+  return fields
+}
 
 const cameraPositionScratch = /*#__PURE__*/ new Vector3()
 const upScratch = /*#__PURE__*/ new Vector3()
@@ -183,6 +214,8 @@ export class Atmosphere {
   constructor({ parameters = new AtmosphereParameters(), cache = true, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog, lightShafts = false, standInSky = true }: AtmosphereOptions = {}) {
     this.aerialPerspectiveVolume = aerialPerspectiveVolume
     this.lightShafts = lightShafts
+    // Its own copy: `setParameters` changes the haze in it, never in the object the app gave.
+    parameters = copyParameters(parameters)
     this.context = new AtmosphereContext(parameters, {
       nightSky: new NightSky({ ...stars, moonlightIntensity }),
       heightFog: new HeightFog(heightFog),
@@ -195,7 +228,17 @@ export class Atmosphere {
     this.illuminance = new AtmosphereIlluminance(parameters)
     this.textureCache = resolveCache(cache)
     this.precomputedTextures = precomputedTextures ?? null
+    this.precomputedTexturesKey = createAtmosphereCacheKey(parameters, true)
   }
+
+  /**
+   * The parameters (as a cache key) `precomputedTextures` were given for: a file serves only them, so after
+   * `setParameters` gives another haze it is skipped without a download (and without a warning), until the haze returns.
+   */
+  protected precomputedTexturesKey: string
+
+  /** The bytes of a `precomputedTextures` URL once downloaded, so that returning to its haze downloads nothing. */
+  protected precomputedTexturesDownload: { source: string | URL; buffer: ArrayBuffer } | null = null
 
   /** `AtmosphereOptions.precomputedTextures`: loaded when generation starts and the cache does not hold the textures. */
   protected precomputedTextures: string | URL | ArrayBuffer | null
@@ -205,9 +248,14 @@ export class Atmosphere {
     try {
       let buffer: ArrayBuffer
       if (typeof source === 'string' || source instanceof URL) {
-        const response = await fetch(source, { signal })
-        if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${String(source)}`)
-        buffer = await response.arrayBuffer()
+        const download = this.precomputedTexturesDownload
+        if (download !== null && download.source === source) buffer = download.buffer
+        else {
+          const response = await fetch(source, { signal })
+          if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${String(source)}`)
+          buffer = await response.arrayBuffer()
+          this.precomputedTexturesDownload = { source, buffer }
+        }
       } else buffer = source
       const data = await readAtmosphereTextureFile(buffer, this.parameters)
       if (data === 'format') console.warn('Atmosphere: precomputedTextures is not a file from atmosphere.exportTextures(); generating the textures instead.')
@@ -250,6 +298,7 @@ export class Atmosphere {
   /** The renderer of `install`, or null before. */
   protected renderer: WebGPURenderer | null = null
 
+  /** The atmosphere's own copy of the parameters it was given: change the haze with `setParameters`, not here. */
   get parameters(): AtmosphereParameters {
     return this.context.parameters
   }
@@ -386,6 +435,39 @@ export class Atmosphere {
   }
 
   /**
+   * Whether `setParameters` can take these parameters live: they differ from the atmosphere's only in the haze
+   * (`HAZE_PARAMETERS`, which `AtmosphereParameters.fromVisibility` and `fromAerosol` set).
+   */
+  canSetParameters(parameters: AtmosphereParameters): boolean {
+    return fieldsBeyondHaze(this.parameters, parameters).length === 0
+  }
+
+  /**
+   * A new haze, live: copies the haze's fields of `parameters` (`HAZE_PARAMETERS`: a new visibility or kind of aerosol
+   * from `AtmosphereParameters.fromVisibility` or `fromAerosol`) into the atmosphere's own `parameters`, then loads the
+   * lookup textures for them in place (`reload`: the cache or a matching precomputed file serve them when they can).
+   * The shaders read the haze from uniforms, so neither the sky's nor the lit materials' compile. Throws, naming the
+   * fields, when other fields differ: those are compiled in, so they take a new `Atmosphere` (in React, remount
+   * `<Atmosphere>` with a `key`).
+   */
+  setParameters(parameters: AtmosphereParameters): void {
+    const fields = fieldsBeyondHaze(this.parameters, parameters)
+    if (fields.length > 0) {
+      throw new Error(`Atmosphere.setParameters: only the haze (${HAZE_PARAMETERS.join(', ')}) changes live, and ${fields.join(', ')} differ too. Make a new Atmosphere with these parameters (in React, remount <Atmosphere> with a key).`)
+    }
+    const own = this.parameters
+    const unchanged = HAZE_PARAMETERS.every(key => JSON.stringify(own[key]) === JSON.stringify(parameters[key]))
+    if (unchanged) return
+    own.mieScatteringPerMeter = parameters.mieScatteringPerMeter.clone()
+    own.mieExtinctionPerMeter = parameters.mieExtinctionPerMeter.clone()
+    own.mieScaleHeightMeters = parameters.mieScaleHeightMeters
+    own.miePhaseAsymmetry = parameters.miePhaseAsymmetry
+    this.context.model.updateHaze()
+    this.context.standInSky?.updateHaze()
+    this.reload()
+  }
+
+  /**
    * Loads the lookup textures again, in place, as on a first visit: from the cache, the precomputed file or generation
    * (`options` replace the atmosphere's `cache` and `precomputedTextures`). Nothing is torn down and neither the sky's nor
    * the lit materials' shaders compile (only the small generation passes, as on any load): the same textures are refilled while the scene shows as before they were ready (with the stand-in sky, when on),
@@ -393,7 +475,10 @@ export class Atmosphere {
    */
   reload(options: AtmosphereReloadOptions = {}): void {
     if (options.cache !== undefined) this.textureCache = resolveCache(options.cache)
-    if (options.precomputedTextures !== undefined) this.precomputedTextures = options.precomputedTextures
+    if (options.precomputedTextures !== undefined) {
+      this.precomputedTextures = options.precomputedTextures
+      this.precomputedTexturesKey = createAtmosphereCacheKey(this.parameters, true)
+    }
     const renderer = this.renderer
     if (renderer === null || this.ready === null) return
     this.generation?.abort()
@@ -440,7 +525,9 @@ export class Atmosphere {
       if (signal.aborted) return false
       this.context.prepare(renderer)
       const source = this.precomputedTextures
-      const precomputed = source === null ? null : () => this.loadPrecomputedTextures(source, signal)
+      // Given for another haze (`setParameters`): it cannot serve these parameters, so it is not downloaded at all.
+      const serves = source !== null && this.precomputedTexturesKey === createAtmosphereCacheKey(this.parameters, true)
+      const precomputed = !serves ? null : () => this.loadPrecomputedTextures(source, signal)
       const milliseconds = await this.context.textures.generate(renderer, signal, { cache: this.textureCache, precomputed })
       // Aborted after the textures finished (a `reload` meanwhile): the new load owns them now.
       if (milliseconds === null || signal.aborted) return false

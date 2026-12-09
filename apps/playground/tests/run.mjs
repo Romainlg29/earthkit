@@ -3328,6 +3328,53 @@ async function precipitation(name, query) {
 }
 
 /**
+ * A new haze, live, on the map's atmosphere: a hazier visibility and kind of aerosol (`Atmosphere.setParameters`, what
+ * `<Atmosphere parameters>` and `@earthkit/weather`'s `driveHaze` call) reach the same atmosphere (uniforms, then its lookup
+ * textures reload in place), never a new one, so no lit shader compiles again; the picture turns paler and greyer.
+ * (The weather example itself loses the WebGPU device on SwiftShader, so its wiring is unit-tested.)
+ */
+async function hazeLive() {
+  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=1&nocache&atmosphereBudget=Infinity')
+  const settled = () => page.waitForFunction(() => {
+    const inspection = window.earth?.inspect()
+    const terrain = inspection?.terrain
+    return inspection?.atmosphere?.ready && !window.earth.atmosphere.generating && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
+  }, null, { timeout: 480_000, polling: 500 })
+  // The picture's mean saturation (0 grey to 1 pure colour) and luminance.
+  const picture = async label => {
+    await page.waitForTimeout(2000)
+    const png = await page.screenshot()
+    writeFileSync(new URL(`haze-live-${label}.png`, OUT), png)
+    return analyse(page, png, `
+      let saturation = 0, luminance = 0, count = 0
+      for (let y = 0; y < height; y += 2) for (let x = 0; x < width; x += 2) {
+        const i = (y * width + x) * 4
+        const high = Math.max(px[i], px[i + 1], px[i + 2]), low = Math.min(px[i], px[i + 1], px[i + 2])
+        saturation += high === 0 ? 0 : (high - low) / high
+        luminance += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]
+        count++
+      }
+      return { saturation: +(saturation / count).toFixed(3), luminance: +(luminance / count).toFixed(1) }
+    `)
+  }
+  await settled()
+  const clear = await picture('clear')
+  const original = await page.evaluateHandle(() => window.earth.atmosphere)
+  const clearExtinction = await page.evaluate(() => window.earth.atmosphere.context.model.mieExtinctionPerKilometer.value.y)
+  await page.evaluate(() => {
+    const atmosphere = window.earth.atmosphere
+    atmosphere.setParameters(atmosphere.parameters.constructor.fromAerosol('urban', 6000))
+  })
+  const reloading = await page.evaluate(() => window.earth.atmosphere.generating)
+  await settled()
+  const hazy = await picture('hazy')
+  const sameAtmosphere = await page.evaluate(original => window.earth.atmosphere === original, original)
+  const hazyExtinction = await page.evaluate(() => window.earth.atmosphere.context.model.mieExtinctionPerKilometer.value.y)
+  await page.close()
+  results.push({ check: 'haze, live', clear, hazy, reloading, sameAtmosphere, clearExtinction, hazyExtinction, errors })
+}
+
+/**
  * The clouds at the ultra quality (`?cloudQuality=ultra`): volumetric within 50 km of the camera. Inside the layer they
  * surround the camera (the other qualities hide them there); from above, they change the ground below the horizon and
  * nothing in the sky above it (rays going up meet the layer only behind the camera). Each frame takes seconds on a CPU
@@ -4011,6 +4058,7 @@ const CHECKS = [
   ['map/atmosphere-on', () => map(true)],
   ['map/height-fog', () => heightFog()],
   ['map/precomputed-atmosphere', () => precomputedAtmosphere()],
+  ['map/haze-live', () => hazeLive()],
   ['map/stand-in-sky', () => standInSky()],
   ['map/shading-after-draw', () => shadingAfterDraw()],
   ['2d/atmosphere-off', () => map(false, '2d')],

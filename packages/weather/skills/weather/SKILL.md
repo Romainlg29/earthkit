@@ -67,7 +67,7 @@ function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
       <Terrain>
         <QuantizedMeshSource url={url} />
       </Terrain>
-      <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} />
+      <Atmosphere parameters={weather.atmosphereParameters} />
       <Clouds {...weather.clouds} />
       <Water preset="open-ocean" {...weather.water} />
     </Earth>
@@ -128,9 +128,10 @@ east or west only, so a north or south wind leaves them still while the waves ru
 ### Live changes and the atmosphere
 
 Cloud cover, wind and the cloud heights change live: the clouds and the sea update uniforms only. The haze
-(`visibilityMeters`, `aerosol`) is compiled into the atmosphere: `atmosphereParameters` stays the same object until it
-changes, and `atmosphereKey` changes with it, so `<Atmosphere key={weather.atmosphereKey}>` remounts and generates its
-lookup textures again (the cache keeps the two most recent). Commit a visibility slider on release, not on every step:
+(`visibilityMeters`, `aerosol`) changes live too: `atmosphereParameters` stays the same object until it changes, then
+`<Atmosphere>` takes it without a remount (`Atmosphere.setParameters`: no shader compiles, the lookup textures load
+again in place, from the cache when it holds them, the stand-in sky meanwhile). No `key` is needed (`atmosphereKey`
+changes only with `atmosphereOverrides`). Each new haze reloads the textures, so commit a visibility slider on release:
 
 ```tsx
 import type { WeatherSettings } from '@earthkit/weather'
@@ -185,7 +186,7 @@ function SeaWithoutClouds() {
   const weather = useWeather({ preset: 'storm' }, { cloudLayer: false, cloudShadows: false })
   return (
     <Earth>
-      <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} sunOcclusion={weather.sunOcclusion} />
+      <Atmosphere parameters={weather.atmosphereParameters} sunOcclusion={weather.sunOcclusion} />
       <Water {...weather.water} />
     </Earth>
   )
@@ -193,8 +194,7 @@ function SeaWithoutClouds() {
 ```
 
 Vanilla: `weather.driveAtmosphere(atmosphere)` sets `atmosphere.sunOcclusion` to the cloud cover now and on every
-`setSettings` (after swapping it for a new haze, call the old one's stop function and drive the new one). `sunOcclusionForWeather(state)` gives the
-value.
+`setSettings`. `sunOcclusionForWeather(state)` gives the value.
 
 ### Rain, snow and fog
 
@@ -218,7 +218,7 @@ function RainyScene({ settings }: { settings: WeatherSettings }) {
   const weather = useWeather(settings) // { preset: 'rain' }, { preset: 'snow' }, { preset: 'foggy', fogAltitudeMeters: 400 }
   return (
     <Earth>
-      <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+      <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
       <Clouds {...weather.clouds} />
       <Precipitation {...weather.precipitation} />
     </Earth>
@@ -274,8 +274,8 @@ declare const renderer: WebGPURenderer
 
 const weather = new Weather({ preset: 'overcast' })
 const earth = new Earth()
-let atmosphere = new Atmosphere({ parameters: weather.createAtmosphereParameters() })
-let uninstallAtmosphere = atmosphere.install(renderer)
+const atmosphere = new Atmosphere({ parameters: weather.createAtmosphereParameters() })
+atmosphere.install(renderer)
 earth.setAtmosphere(atmosphere)
 const clouds = new Clouds()
 const water = new Water({ preset: 'open-ocean' })
@@ -283,21 +283,11 @@ earth.addPlugin(clouds)
 earth.addPlugin(water)
 const stopClouds = weather.driveClouds(clouds)
 weather.driveWater(water)
-let stopFog = weather.driveHeightFog(atmosphere)
+weather.driveHeightFog(atmosphere)
+weather.driveHaze(atmosphere) // a new haze reloads its textures in place, no shader compiles
 
-const before = weather.atmosphereKey
 weather.setSettings({ ...weather.settings, windSpeedMetersPerSecond: 14 }) // the clouds and the sea follow
-if (weather.atmosphereKey !== before) {
-  // The haze changed: swap in a new atmosphere with the new parameters.
-  earth.setAtmosphere(null)
-  uninstallAtmosphere()
-  atmosphere.dispose()
-  atmosphere = new Atmosphere({ parameters: weather.createAtmosphereParameters() })
-  uninstallAtmosphere = atmosphere.install(renderer)
-  earth.setAtmosphere(atmosphere)
-  stopFog()
-  stopFog = weather.driveHeightFog(atmosphere)
-}
+weather.setSettings({ ...weather.settings, visibilityMeters: 12_000 }) // and the haze, live
 stopClouds()
 ```
 
@@ -322,12 +312,14 @@ at 10 m are what weather APIs report. For cover that varies over the globe, give
 
 ### HIGH: Changing the haze on every slider step
 
-Each new `visibilityMeters` or `aerosol` remounts `<Atmosphere>` and generates its lookup textures again. Commit the
-value when the slider is released, or snap it to a few steps.
+Each new `visibilityMeters` or `aerosol` loads the atmosphere's lookup textures again (no freeze, but the stand-in sky
+shows for a moment, and the cache keeps only two hazes). Commit the value when the slider is released, or snap it to a
+few steps.
 
-### HIGH: `<Atmosphere>` without the key
+### MEDIUM: Remounting `<Atmosphere>` for a new haze
 
-`<Atmosphere>` reads `parameters` once, at mount. Without `key={weather.atmosphereKey}` a new haze never shows.
+`key={weather.atmosphereKey}` with the haze in it (older code) builds a new atmosphere, so every lit shader compiles again
+and the frame stalls. Pass `parameters={weather.atmosphereParameters}` alone: the haze applies live.
 
 ### MEDIUM: Dimming the sea twice
 
@@ -359,7 +351,7 @@ should win.
 ## Completion
 
 - The clouds, the sea and the haze follow one `useWeather` (or `Weather`), not separate values.
-- `<Atmosphere>` has `key={weather.atmosphereKey}` and `parameters={weather.atmosphereParameters}`.
+- `<Atmosphere>` has `parameters={weather.atmosphereParameters}` (no haze key: it applies live).
 - The haze changes on commit, not on every slider step; cover and wind can change live.
 - Rain and snow come from `<Precipitation {...weather.precipitation} />`, the fog from `heightFog={weather.heightFog}`,
   lightning and a wet lens from `<Lightning {...weather.lightning} />` and `<LensDroplets {...weather.lensDroplets} />`.

@@ -3,9 +3,13 @@ import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode }
 import { AgXToneMapping } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
+import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
 import { Atmosphere as AtmosphereImpl, type AtmosphereOptions } from '../core/Atmosphere.js'
 import { useEarth } from './context.js'
 import { RenderPipelineHost, useClaimRenderPipeline } from './RenderPipeline.js'
+
+/** What an unset `parameters` stands for. */
+const DEFAULT_PARAMETERS = /*#__PURE__*/ new AtmosphereParameters()
 
 /** AgX compresses highlights: imagery emitted at about 1.6 comes out close to its own colours. */
 const FLAT_MAP_LUMINANCE_UNDER_AGX = 1.6
@@ -57,7 +61,9 @@ export function useAtmosphere(): AtmosphereImpl {
 
 /**
  * Sky, sunlight and aerial perspective. Takes over the canvas's render pipeline (unless `renderPipeline` is
- * false) and sets AgX tone mapping (restored on unmount). `parameters`, `cache`, `precomputedTextures`,
+ * false) and sets AgX tone mapping (restored on unmount). New `parameters` that change only the haze (`fromVisibility`,
+ * `fromAerosol`) apply live (`Atmosphere.setParameters`: the textures load again, no shader compiles); others warn and
+ * need a remount with a `key`. The first `parameters`, `cache`, `precomputedTextures`,
  * `generationBudgetMillisecondsPerFrame`, `aerialPerspectiveVolume`, `lightShafts` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
  * parameters (or loaded from the cache). To load them again with another `cache` or `precomputedTextures` without remounting (which
  * rebuilds every shader), call `useAtmosphere().reload({ cache, precomputedTextures })`. `heightFog`, `moonlightIntensity`,
@@ -98,6 +104,12 @@ export function Atmosphere({
   useLayoutEffect(() => {
     atmosphere.moonlightIntensity = moonlightIntensity
   }, [atmosphere, moonlightIntensity])
+  useLayoutEffect(() => {
+    // Compared by value (the atmosphere keeps its own copy): the first parameters change nothing. Unset, the default's.
+    const next = parameters ?? DEFAULT_PARAMETERS
+    if (atmosphere.canSetParameters(next)) atmosphere.setParameters(next)
+    else console.warn('<Atmosphere>: new parameters change more than the haze, which are compiled into the shaders: remount <Atmosphere> with a key that changes with them.')
+  }, [atmosphere, parameters])
 
   const invalidate = useThree(state => state.invalidate)
   useLayoutEffect(() => {

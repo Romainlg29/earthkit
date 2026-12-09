@@ -34,7 +34,7 @@ export default function WeatherPresets() {
           />
         </Imagery>
         {/* The haze changes the atmosphere's parameters, which are read at mount: the key remounts it when they do */}
-        <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+        <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
         <Clouds {...weather.clouds} />
         <Water preset="open-ocean" {...weather.water} />
         {/* Rain or snow around the camera: no pass at all while the weather is dry */}

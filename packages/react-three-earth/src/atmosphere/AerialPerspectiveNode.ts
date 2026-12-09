@@ -260,10 +260,11 @@ export class AerialPerspectiveNode extends Node {
   protected hazeLitShare(shadowMap: SunShadowMap, cameraNodes: AtmosphereCameraNodes, worldDirection: Node<'vec3'>, distanceKilometers: Node<'float'>): Node<'float'> {
     const { model, sunDirection } = this.context
     const { parameters } = model
-    const hazeScaleHeight = parameters.mieScaleHeightMeters / 1000
+    // The haze's from uniforms (`AtmosphereModel.updateHaze`), so a new haze compiles nothing.
+    const hazeScaleHeight = model.mieScaleHeightKilometers
     const moleculeScaleHeight = parameters.rayleighScaleHeightMeters / 1000
     // Green-channel scattering at the ground: how much each kind of air contributes per kilometre.
-    const hazeScattering = parameters.mieScatteringPerMeter.y * 1000
+    const hazeScattering = model.mieScatteringPerKilometer.y
     const moleculeScattering = parameters.rayleighScatteringPerMeter.y * 1000
     const range = min(distanceKilometers, LIGHT_SHAFT_RANGE_KILOMETERS).toConst()
     const step = range.div(LIGHT_SHAFT_SAMPLES).toConst()
@@ -275,9 +276,9 @@ export class AerialPerspectiveNode extends Node {
     const altitudeAt = (distance: Node<'float'>) =>
       max(cameraAltitude.add(climb.mul(distance)).add(distance.mul(distance).div(2 * model.bottomRadiusKilometers)), 0)
     const scatteringAt = (altitude: Node<'float'>) =>
-      exp(altitude.div(-hazeScaleHeight)).mul(hazeScattering).add(exp(altitude.div(-moleculeScaleHeight)).mul(moleculeScattering))
+      exp(altitude.negate().div(hazeScaleHeight)).mul(hazeScattering).add(exp(altitude.div(-moleculeScaleHeight)).mul(moleculeScattering))
     // The mean of exp(-altitude / scale height) between two altitudes, exact for an altitude linear along the way.
-    const meanDensity = (from: Node<'float'>, to: Node<'float'>, scaleHeight: number) => {
+    const meanDensity = (from: Node<'float'>, to: Node<'float'>, scaleHeight: Node<'float'> | number) => {
       const a = from.div(scaleHeight).toConst()
       const b = to.div(scaleHeight).toConst()
       return select(abs(b.sub(a)).lessThan(1e-3), exp(a.add(b).mul(-0.5)), exp(a.negate()).sub(exp(b.negate())).div(b.sub(a)))
