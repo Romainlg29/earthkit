@@ -163,8 +163,9 @@ export function TiledClouds({ template }: { template: string }) {
 ### Shadows on the ground and the sea
 
 Under `<Atmosphere>`, the clouds shade what its sun lights: terrain, the sea of `@earthkit/water`, buildings and your
-own lit models. The clouds register a sun shadow (`context.registerSunShadow`), and the atmosphere's light dims its
-direct sunlight by it per pixel. For each lit pixel the shadow reads the clouds where the ray towards the sun leaves the
+own lit models. The clouds register a sun shadow (`context.registerSunShadow`), drawn into the atmosphere's sun shadow map
+around the camera, and the atmosphere's light dims its direct sunlight by it. Turning the
+shadows on or off recompiles no lit shader. For each texel the shadow reads the clouds where the ray towards the sun leaves the
 layer, with the opacity they are drawn with, so shadows fall offset from their clouds by the sun's slant and drift with
 them in the wind. The sky's diffuse light stays, so shaded ground is dimmer, not black. Ground above `altitudeMeters`
 (a high mountain) is in the clear. A coverage map shades the same way.

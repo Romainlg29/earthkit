@@ -26,8 +26,8 @@ import {
 import { Node, NodeUpdateType, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
 import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '../core/screenNodes.js'
-import type { SunShadowRegistry } from '../plugins/sunShadows.js'
 import type { AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
+import type { SunShadowMap } from './SunShadowMap.js'
 import { AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS } from './AerialPerspectiveVolume.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 import { removeRefraction } from './refraction.js'
@@ -84,10 +84,11 @@ export class AerialPerspectiveNode extends Node {
   readonly volume: boolean
   /** Whether this node holds a reference on its camera's volume, released by `dispose`. */
   protected retainsVolume = false
-  /** Whether the haze is shadowed by the sun shadows (light shafts under clouds). Fixed at build. */
+  /**
+   * Whether the haze is shadowed by the sun shadows (light shafts under clouds), read from the atmosphere's sun shadow map
+   * (`AtmosphereContext.sunShadowMap`): skipped at a uniform branch while no shadow is registered. Fixed at build.
+   */
   readonly lightShafts: boolean
-  /** The sun shadows the light shafts read, looked up when the shader is built (`earth.sunShadows`). */
-  protected readonly sunShadows: () => SunShadowRegistry | null
 
   constructor(
     context: AtmosphereContext,
@@ -98,13 +99,11 @@ export class AerialPerspectiveNode extends Node {
       showSun = true,
       volume = false,
       lightShafts = false,
-      sunShadows = () => null,
-    }: { showSun?: boolean; volume?: boolean; lightShafts?: boolean; sunShadows?: () => SunShadowRegistry | null } = {},
+    }: { showSun?: boolean; volume?: boolean; lightShafts?: boolean } = {},
   ) {
     super('vec4')
     this.volume = volume
     this.lightShafts = lightShafts
-    this.sunShadows = sunShadows
     // Fills the volume before the pass draws.
     if (volume) this.updateBeforeType = NodeUpdateType.FRAME
     this.context = context
@@ -131,8 +130,7 @@ export class AerialPerspectiveNode extends Node {
     const cameraNodes = this.context.createCameraNodes(camera)
     const skyLuminanceFactor = this.context.skyLuminanceFactor
     const volume = this.volume ? this.context.getAerialPerspectiveVolume(camera) : null
-    const shadows = this.lightShafts ? this.sunShadows() : null
-    const shafts = shadows !== null && shadows.size > 0 ? shadows : null
+    const shadowMap = this.lightShafts ? this.context.sunShadowMap : null
     if (volume !== null && !this.retainsVolume) {
       this.context.retainAerialPerspectiveVolume(camera)
       this.retainsVolume = true
@@ -158,11 +156,11 @@ export class AerialPerspectiveNode extends Node {
       // Light shafts: built once for both the sky and the geometry (the sky's ray runs past any shadow), and only run
       // while the sky is drawn.
       const litShare = float(1).toVar()
-      if (shafts !== null) {
-        If(texturesReady.greaterThan(0.5).and(opacity.greaterThan(0)), () => {
+      if (shadowMap !== null) {
+        If(texturesReady.greaterThan(0.5).and(opacity.greaterThan(0)).and(shadowMap.active.greaterThan(0.5)), () => {
           const viewZ = viewZFromDepth(depth, near, far)
           const sceneDistance = select(isBackgroundDepth(depth), float(BACKGROUND_FOG_DISTANCE_KILOMETERS), viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS))
-          litShare.assign(this.hazeLitShare(shafts, cameraNodes, worldDirection, sceneDistance.toConst()))
+          litShare.assign(this.hazeLitShare(shadowMap, cameraNodes, worldDirection, sceneDistance.toConst()))
         })
       }
       // Until the lookup textures are generated, and on the flat map, show the scene as it is (no sky).
@@ -259,7 +257,7 @@ export class AerialPerspectiveNode extends Node {
    * shadowed (`LIGHT_SHAFT_SINGLE_SCATTERING_SHARE`): the light the sky scatters again still reaches the shade. Fades out
    * as the sun sets at the camera, so moonlight is never shadowed by the sun's shadows. 1 without shadows.
    */
-  protected hazeLitShare(shadows: SunShadowRegistry, cameraNodes: AtmosphereCameraNodes, worldDirection: Node<'vec3'>, distanceKilometers: Node<'float'>): Node<'float'> {
+  protected hazeLitShare(shadowMap: SunShadowMap, cameraNodes: AtmosphereCameraNodes, worldDirection: Node<'vec3'>, distanceKilometers: Node<'float'>): Node<'float'> {
     const { model, sunDirection } = this.context
     const { parameters } = model
     const hazeScaleHeight = parameters.mieScaleHeightMeters / 1000
@@ -284,19 +282,12 @@ export class AerialPerspectiveNode extends Node {
       const b = to.div(scaleHeight).toConst()
       return select(abs(b.sub(a)).lessThan(1e-3), exp(a.add(b).mul(-0.5)), exp(a.negate()).sub(exp(b.negate())).div(b.sub(a)))
     }
-    // Shadows finer than the samples' spacing would only add noise, and cost noise octaves.
-    const footprint = max(step, LIGHT_SHAFT_RANGE_KILOMETERS / LIGHT_SHAFT_SAMPLES / 4)
     const lit = float(0).toVar()
     const total = float(0).toVar()
     Loop(LIGHT_SHAFT_SAMPLES, ({ i }) => {
       const distance = float(i).add(jitter).mul(step).toConst()
       const weight = scatteringAt(altitudeAt(distance)).mul(step).toConst()
-      const transmittance =
-        shadows.transmittance({
-          positionKilometers: cameraNodes.positionKilometers.add(worldDirection.mul(distance)),
-          lightDirection: sunDirection,
-          pixelSizeKilometers: footprint,
-        }) ?? float(1)
+      const transmittance = shadowMap.transmittance(cameraNodes.positionKilometers.add(worldDirection.mul(distance)), altitudeAt(distance))
       lit.addAssign(weight.mul(transmittance))
       total.addAssign(weight)
     })

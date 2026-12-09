@@ -387,18 +387,15 @@ gives the staged output with plugin passes included.
 ### Shade the sunlight from a plugin
 
 The atmosphere lights the terrain, the sea and lit models with its own light (`atmosphere.light`): the sun through the
-air, plus the sky's diffuse light. A plugin dims the sun's direct part with `context.registerSunShadow`: the light
-multiplies it by every registered shadow's `transmittance`, per pixel, on every material it shades. `@earthkit/clouds`
+air, plus the sky's diffuse light. A plugin dims the sun's direct part with `context.registerSunShadow`: the earth draws
+every registered shadow's `transmittance` into the atmosphere's sun shadow map each frame (two cascades around the camera,
+`atmosphere.context.sunShadowMap`), and the light multiplies the sun by the map on every material it shades. `@earthkit/clouds`
 casts its cloud shadows this way (its `clouds` skill).
 
-With `<Atmosphere lightShafts>` (`new Atmosphere({ lightShafts: true })`, read once) the same shadows also shade the
-haze: the aerial perspective tests twelve jittered points along each pixel's ray, within 40 km, against them. Under
-broken clouds at a low sun that draws light shafts converging on the sun, and under an overcast the haze and the low sky
-darken with the ground. Only the sun's single scattering is shaded (moonlight never), and air beyond 40 km counts as
-sunlit, so from high up (over about 20 km) the shafts fade out. It costs twelve shadow reads per pixel, each about the
-coarse noise octaves of a cloud lookup for the clouds, so it is off by default and meant for desktop GPUs; a shadow's
-`transmittance` must also work at points in the air, not only on surfaces. Edge pixels against the sky and the height
-fog are not shaded.
+With `<Atmosphere lightShafts>` (`new Atmosphere({ lightShafts: true })`, read once) the map also shades the haze: twelve
+jittered points along each pixel's ray, within 40 km, so broken clouds at a low sun draw shafts converging on the sun and
+an overcast darkens the haze. Only the sun's single scattering is shaded, air beyond 40 km counts as sunlit (the shafts
+fade out over about 20 km up), and edges against the sky and the fog are not shaded. Off by default: for desktop GPUs.
 
 ```ts
 import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
@@ -420,9 +417,11 @@ export const smokeShadow: EarthPlugin = {
 }
 ```
 
-`transmittance` gets the fragment's ECEF position in kilometres, the light's direction and the fragment's size on the
-screen (`pixelSizeKilometers`, to skip detail finer than a pixel). It runs once per shader: animate through uniforms.
-Registering or removing a shadow rebuilds the renderer's shaders once. The sky's diffuse light is not dimmed.
+`transmittance` gets a point's ECEF position in kilometres (under every caster: the map evaluates one ray towards the
+sun per texel), the light's direction and the map's texel size (`pixelSizeKilometers`, to skip finer detail). Animate it
+through uniforms. Registering or removing a shadow recompiles only the map's own pass, in the background (the last
+shadows stay shown meanwhile). With `topAltitudeMeters` (the casters' top, a number or a function) points above are sunlit. The sky's diffuse light is not dimmed. Read the map in your own material with
+`atmosphere.context.sunShadowMap.transmittance(positionKilometers, altitudeKilometers)`.
 
 ## Common Mistakes
 

@@ -115,8 +115,8 @@ Settings override the preset: `<Water preset="calm" windSpeedMetersPerSecond={3}
   wants a dim one: `<Atmosphere exposure={4}>` (live), or haze, `AtmosphereParameters.fromVisibility(12_000)` (read once
   when it mounts; under about 10 km the haze washes the sea out).
 - Sun shadows (`earth.sunShadows`, such as `@earthkit/clouds`'s) dim the wave mesh's glow through the crests, its
-  glitter and the light under the waves per pixel, as they dim the sun's own light on the sea: no glint inside a
-  cloud's shadow. With a cloud layer installed, leave `cloudCover` at 0, or it dims the sun a second time everywhere.
+  glitter and the light under the waves, read from the atmosphere's sun shadow map as the sun's own light on the sea:
+  no glint inside a cloud's shadow. With a cloud layer installed, leave `cloudCover` at 0, or it dims the sun a second time everywhere.
 - Sky layers (`earth.skyLayers`, such as `@earthkit/clouds`'s) show in the sea's reflection, on the wave mesh and the
   terrain's sea alike: the atmosphere's light composes them over the mirrored sky (`sky * a + rgb`), so broken cloud
   mirrors in the water instead of a clear blue. Nothing to set: install both plugins, in either order. It costs one

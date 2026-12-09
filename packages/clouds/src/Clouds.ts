@@ -588,7 +588,7 @@ export class Clouds implements EarthPlugin {
    */
   protected followShadowSetting(context: PluginContext): void {
     this.shadowsOn.value = this.stateValue.shadows ? 1 : 0
-    if (this.stateValue.shadows) this.removeShadow ??= context.registerSunShadow({ name: this.name, transmittance: inputs => this.sunTransmittance(inputs) })
+    if (this.stateValue.shadows) this.removeShadow ??= context.registerSunShadow({ name: this.name, transmittance: inputs => this.sunTransmittance(inputs), topAltitudeMeters: () => this.layerMiddleMeters() })
   }
 
   /** The coverage map given with `setCoverageMap`, loaded or not; null for the procedural weather. */

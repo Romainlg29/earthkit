@@ -7,6 +7,7 @@ import {
   type EarthPlugin,
   type PluginContext,
   type TerrainShadingDefinition,
+  type SunShadowMap,
 } from '@earthkit/globe'
 import { Color, Vector3, type ColorRepresentation, type Object3D } from 'three'
 import { abs, cameraViewMatrix, ceil, dFdx, dFdy, dot, exp, exp2, float, floor, Fn, fwidth, hash, If, length, log2, max, min, mix, normalize, pow, saturate, select, smoothstep, sqrt, step, uniform, vec2, vec3, vec4 } from 'three/tsl'
@@ -340,6 +341,8 @@ export class Water implements EarthPlugin {
   protected settingsValue: WaterSettings
   protected stateValue!: WaterState
   protected earth: Earth | null = null
+  /** The sun shadow map the mesh's material was built with (`undefined` until it is built), to build it again for a new atmosphere. */
+  protected builtSunShadowMap: SunShadowMap | null | undefined = undefined
   /** The seafloor from elevation tiles (`bathymetry`), or null. */
   protected bathymetry: WaveBathymetry | null = null
   protected bathymetryKey = ''
@@ -601,6 +604,7 @@ export class Water implements EarthPlugin {
       // the GPU's compiles: those frames say nothing of its cost).
       this.adaptQuality(deltaSeconds, renderer, this.waveMesh.mesh.visible || (this.wavesAnimated && this.waveSurface.compute === null && !this.waveSurface.computeCompiling && this.waveMesh.cameraNearSurface))
       this.followSun(earth)
+      this.followSunShadowMap(earth)
       // The gloss follows a new wind on the flat map too, where the waves do not update.
       this.waveSurface.followSeaState()
       const animating = this.stateValue.waves && morph < 1 && this.waveSurface.update(deltaSeconds, camera, earth, renderer)
@@ -729,6 +733,14 @@ export class Water implements EarthPlugin {
     surface.planeDirectionToEarth(this.planeNorth.value.set(0, 1, 0))
   }
 
+  /** Builds the mesh's material again when the atmosphere (and so its sun shadow map) changed since it was built. */
+  protected followSunShadowMap(earth: Earth): void {
+    const map = earth.atmosphere?.context.sunShadowMap ?? null
+    if (this.builtSunShadowMap === undefined || this.builtSunShadowMap === map) return
+    this.builtSunShadowMap = undefined
+    this.waveMesh.material.needsUpdate = true
+  }
+
   /** Points the light scattered through the crests at the atmosphere's sun, with its light where the camera is. */
   protected followSun(earth: Earth): void {
     const { atmosphere } = earth
@@ -826,18 +838,19 @@ export class Water implements EarthPlugin {
 
   /**
    * The share of the sun that reaches a point of the mesh past what stands in its way (`earth.sunShadows`: clouds), as
-   * the material's own sunlight gets: 1 without a shadow. Read when the shader is built, which the earth redoes when a
-   * shadow is registered or removed. Its footprint comes from derivatives, so it is read outside any branch.
+   * the material's own sunlight gets: 1 without a shadow. Read from the atmosphere's sun shadow map, so a shadow
+   * registered or removed recompiles nothing; the material is built again only when the atmosphere itself changes.
    */
   protected sunShadow(plane: Node<'vec2'>): Node<'float'> {
-    const pixelSizeKilometers = max(fwidth(plane.x), fwidth(plane.y)).div(1000).toConst() as unknown as Node<'float'>
     return Fn(() => {
-      const shadows = this.earth?.sunShadows
-      if (shadows === undefined || shadows.size === 0) return float(1)
+      const map = this.earth?.atmosphere?.context.sunShadowMap ?? null
+      this.builtSunShadowMap = map
+      if (map === null) return float(1)
       const positionKilometers = (this.planeOriginKilometers as unknown as Node<'vec3'>)
         .add((this.planeEast as unknown as Node<'vec3'>).mul(plane.x.div(1000)))
         .add((this.planeNorth as unknown as Node<'vec3'>).mul(plane.y.div(1000))) as unknown as Node<'vec3'>
-      return shadows.transmittance({ positionKilometers, lightDirection: this.sunDirection as unknown as Node<'vec3'>, pixelSizeKilometers }) ?? float(1)
+      // The sea is at the bottom of the air, under every caster.
+      return map.transmittance(positionKilometers, float(0))
     })() as unknown as Node<'float'>
   }
 

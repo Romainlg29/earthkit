@@ -8,6 +8,7 @@ import type { AtmosphereParameters } from './AtmosphereParameters.js'
 import { AtmosphereTextures } from './AtmosphereTextures.js'
 import { HeightFog } from './HeightFog.js'
 import { MOONLIGHT_MINIMUM_SHARE, NightSky } from './NightSky.js'
+import { SunShadowMap } from './SunShadowMap.js'
 import type { StandInSky } from './StandInSky.js'
 
 /**
@@ -184,10 +185,17 @@ export class AtmosphereContext {
       (LENGTH_UNIT_METERS / radii.y) ** 2,
       (LENGTH_UNIT_METERS / radii.z) ** 2,
     )
+    this.sunShadowMap = new SunShadowMap(radii)
     this.textures = new AtmosphereTextures(this.model)
     this.nightSky = nightSky
     this.heightFog = heightFog
   }
+
+  /**
+   * The sun shadows (`earth.sunShadows`) around the camera, which the light and the light shafts read: drawn by the earth
+   * every frame (`SunShadowMap.update`).
+   */
+  readonly sunShadowMap: SunShadowMap
 
   get parameters(): AtmosphereParameters {
     return this.model.parameters
@@ -480,5 +488,6 @@ export class AtmosphereContext {
     for (const volume of this.volumes.values()) volume.dispose()
     this.volumes.clear()
     this.volumeReferences.clear()
+    this.sunShadowMap.dispose()
   }
 }

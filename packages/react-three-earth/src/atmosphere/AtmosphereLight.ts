@@ -1,12 +1,11 @@
 import { DirectionalLight } from 'three'
-import { cameraViewMatrix, cameraWorldMatrix, dFdx, dFdy, dot, Fn, If, luminance, max, mix, normalWorld, positionView, reflect, roughness, select, smoothstep, vec3, vec4 } from 'three/tsl'
+import { cameraViewMatrix, cameraWorldMatrix, dot, Fn, If, luminance, max, mix, normalWorld, positionView, reflect, roughness, select, smoothstep, vec3, vec4 } from 'three/tsl'
 import { AnalyticLightNode, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu'
 import type { DirectLightData } from 'three/src/nodes/lighting/LightsNode.js'
 
 import type { AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
 import type { SkyLayerRegistry } from '../plugins/skyLayers.js'
-import type { SunShadowRegistry } from '../plugins/sunShadows.js'
 
 /**
  * Shades an `AtmosphereLight`, per fragment: sun illuminance attenuated by the transmittance from the
@@ -50,15 +49,10 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
     const offsetWorld = cameraWorldMatrix.mul(vec4(positionView, 0)).xyz
     const positionKilometers = this.camera.positionKilometers.add(offsetWorld.div(LENGTH_UNIT_METERS)).toConst()
     const { sun, sky: ambient, moon } = context.getSunAndSkyIlluminance(positionKilometers, normalWorld)
-    // What stands between the fragment and the sun (`earth.sunShadows`: clouds) dims the direct light only.
-    const shadow = light.sunShadows?.transmittance({
-      positionKilometers,
-      lightDirection: context.sunDirection,
-      // The fragment's footprint on the surface, longer at grazing angles. Computed here, outside the shadows' branches:
-      // derivatives are undefined in branches that differ between neighbouring pixels (GLSL ES 3.0).
-      pixelSizeKilometers: max(dFdx(positionView).length(), dFdy(positionView).length()).div(LENGTH_UNIT_METERS).toConst() as unknown as Node<'float'>,
-    })
-    const direct = shadow == null ? sun : sun.mul(shadow)
+    // What stands between the fragment and the sun (`earth.sunShadows`: clouds) dims the direct light only. Read from the
+    // atmosphere's sun shadow map, the same in every lit shader whatever the shadows: registering one recompiles nothing.
+    const altitudeKilometers = context.toAtmosphereFrame(positionKilometers).length().sub(context.model.bottomRadiusKilometers)
+    const direct = sun.mul(context.sunShadowMap.transmittance(positionKilometers, altitudeKilometers))
 
     const lighting = builder.context as unknown as {
       irradiance: { addAssign(node: unknown): void }
@@ -172,11 +166,6 @@ export class AtmosphereLight extends DirectionalLight {
 
   /** The atmosphere that lights it, fixed for the light's life so its shaders never need rebuilding. */
   readonly atmosphere: AtmosphereContext
-  /**
-   * What dims its direct light (clouds), set by the `Earth` it lights (`earth.sunShadows`). Changing it only takes effect
-   * when the lit materials rebuild, which the earth does.
-   */
-  sunShadows: SunShadowRegistry | null = null
   /**
    * What stands in the sky (clouds) and shows in its reflection on glossy materials (a sea), set by the `Earth` it lights
    * (`earth.skyLayers`). Changing it only takes effect when the lit materials rebuild, which the earth does.
