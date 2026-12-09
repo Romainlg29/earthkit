@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, LessEqualDepth, Mesh, Vector3, type Ob
 import { attribute, clamp, cosh, dot, float, max, mix, mat3, normalGeometry, output, positionGeometry, sRGBTransferEOTF, transformNormalToView, uniform, vec3, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
-import { compileInBackground } from '../../core/backgroundCompilation.js'
+import { BackgroundCompilationGroup, compileInBackground } from '../../core/backgroundCompilation.js'
 import { prepareScreenClipMask, screenClipFactor, screenClipPlane } from '../../core/screenClip.js'
 import { flatMapLuminanceNode, flatMorphFactor, globeToFlatMatrix, morphPosition } from '../../tiles/FlatMapPlugin.js'
 import { WEB_MERCATOR_RADIUS_METERS } from '../../view/webMercator.js'
@@ -72,7 +72,7 @@ export interface ExtrusionMaterials {
 }
 
 /** `clipPlane`: the part of the canvas the buildings keep (the imagery layer's `screenClip`, from `screenClipPlane`). */
-export function createExtrusionMaterials(clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) }): ExtrusionMaterials {
+export function createExtrusionMaterials(clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) }, compilationGroup = new BackgroundCompilationGroup()): ExtrusionMaterials {
   // Discarded, not faded: a clipped building must not hide what is behind it in the depth buffer either.
   const kept = screenClipFactor(uniform(new Vector3()).onRenderUpdate((_, self) => void self.value.copy(clipPlane.value)) as unknown as Node<'vec3'>).greaterThan(0.5)
   const create = (transparent: boolean) => {
@@ -98,9 +98,10 @@ export function createExtrusionMaterials(clipPlane: { readonly value: Vector3 } 
   prepareScreenClipMask(depth, kept)
   const materials = { opaque: create(false), translucent: create(true), depth }
   // Drawn on screen every frame: the buildings of a style added at runtime show a few frames later rather than a frame
-  // stalling while the driver compiles their shaders. A later change of shader (the scene's lights) compiles at once,
-  // as before, so buildings on screen never blink out.
-  for (const material of Object.values(materials)) compileInBackground(material, { onlyBeforeFirstDraw: true })
+  // stalling while the driver compiles their shaders. One group for the three: once buildings have been drawn, a shader
+  // they switch to (translucent when their opacity drops below 1) or a later change (the scene's lights) compiles at
+  // once, as before, so buildings on screen never blink out.
+  for (const material of Object.values(materials)) compileInBackground(material, { onlyBeforeFirstDraw: compilationGroup })
   return materials
 }
 

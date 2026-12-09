@@ -3,6 +3,7 @@ import { Group, Matrix4, Vector2, Vector3, type Camera, type Mesh } from 'three'
 import type { MeshBasicNodeMaterial } from 'three/webgpu'
 
 import { isOccludedByEllipsoid } from '../../core/projection.js'
+import { BackgroundCompilationGroup, waitingForFirstDraw } from '../../core/backgroundCompilation.js'
 import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
 import { getLayerSymbolEffect, type SymbolEffectDefinition, type SymbolEffectRegistry } from '../../plugins/symbolEffects.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
@@ -278,6 +279,8 @@ const viewProjection = new Matrix4()
 export class ScreenSymbols {
   /** Add it to the scene: holds one mesh per drawn tile. `Terrain` adds it under the earth. */
   readonly object = new Group()
+  /** The label materials (effects' included), compiled in the background until one of them has been drawn. */
+  protected readonly compilationGroup = new BackgroundCompilationGroup()
   protected readonly host: ScreenSymbolsHost
   protected readonly tiles = new Map<string, SymbolTile>()
   protected readonly placement: SymbolPlacement
@@ -319,7 +322,7 @@ export class ScreenSymbols {
   constructor(host: ScreenSymbolsHost, { fadeDurationSeconds = 0.3 }: { fadeDurationSeconds?: number } = {}) {
     this.host = host
     this.placement = new SymbolPlacement({ fadeDurationSeconds })
-    this.material = createSymbolMaterial(host.glyphAtlas, host.imageAtlas, this.state, this.glyphState, this.viewportPixels, this.luminance, { get value() { return host.opacity } }, null, { get value() { return host.screenClipPlane ?? UNCLIPPED_PLANE } })
+    this.material = createSymbolMaterial(host.glyphAtlas, host.imageAtlas, this.state, this.glyphState, this.viewportPixels, this.luminance, { get value() { return host.opacity } }, null, { get value() { return host.screenClipPlane ?? UNCLIPPED_PLANE } }, this.compilationGroup)
     this.object.name = 'MapStyleSymbols'
     this.object.matrixAutoUpdate = false
     this.object.raycast = () => {}
@@ -391,6 +394,14 @@ export class ScreenSymbols {
   }
 
   /** True while symbol tiles the camera asks for are still being processed. */
+  /**
+   * True while labels are shown whose shader has not been drawn once: it compiles in the background from this frame's
+   * render. `Terrain.waitingForFirstCompile` reads it, for an earth whose renderer compiles in the background.
+   */
+  get waitingForFirstCompile(): boolean {
+    return waitingForFirstDraw(this.compilationGroup, this.object)
+  }
+
   get loading(): boolean {
     for (const key of this.requestedKeys) if (this.tiles.get(key)?.loaded !== true) return true
     return false
@@ -575,7 +586,7 @@ export class ScreenSymbols {
     let entry = this.effectMaterials.get(name)
     if (entry === undefined) {
       const host = this.host
-      const material = createSymbolMaterial(host.glyphAtlas, host.imageAtlas, this.state, this.glyphState, this.viewportPixels, this.luminance, { get value() { return host.opacity } }, definition, { get value() { return host.screenClipPlane ?? UNCLIPPED_PLANE } })
+      const material = createSymbolMaterial(host.glyphAtlas, host.imageAtlas, this.state, this.glyphState, this.viewportPixels, this.luminance, { get value() { return host.opacity } }, definition, { get value() { return host.screenClipPlane ?? UNCLIPPED_PLANE } }, this.compilationGroup)
       entry = { definition, material }
       this.effectMaterials.set(name, entry)
     }

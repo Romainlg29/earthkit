@@ -6,6 +6,7 @@ import type { ViewMorph } from '../../view/ViewMorph.js'
 import { computeViewTilePyramid, tileRowToLatitude } from '../CameraTilePyramid.js'
 import type { Lease } from '../RefCountedCache.js'
 import type { SymbolFrame } from '../symbols/ScreenSymbols.js'
+import { BackgroundCompilationGroup, waitingForFirstDraw } from '../../core/backgroundCompilation.js'
 import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
 import { TILE_EXTENT, type ExtrusionMesh, type MapStyleSummary, type TileBucket, type TileRequest } from '../worker/types.js'
 import { createExtrusionAttributes, createExtrusionGeometry, createExtrusionMaterials, createExtrusionMesh, type ExtrusionAttributes, type ExtrusionMaterials, type ExtrusionMeshUserData } from './extrusionMaterial.js'
@@ -117,6 +118,8 @@ const frameMatrix = new Matrix4()
 export class Extrusions implements FlatMorphHost {
   /** Add it to the scene under the earth: holds one group per drawn tile. `Terrain` adds it. */
   readonly object = new Group()
+  /** The buildings' materials, compiled in the background until one of them has been drawn. */
+  protected readonly compilationGroup = new BackgroundCompilationGroup()
   protected readonly host: ExtrusionsHost
   protected readonly tiles = new Map<string, ExtrusionTile>()
   protected readonly materials: ExtrusionMaterials
@@ -136,7 +139,7 @@ export class Extrusions implements FlatMorphHost {
 
   constructor(host: ExtrusionsHost) {
     this.host = host
-    this.materials = createExtrusionMaterials({ get value() { return host.screenClipPlane ?? UNCLIPPED_PLANE } })
+    this.materials = createExtrusionMaterials({ get value() { return host.screenClipPlane ?? UNCLIPPED_PLANE } }, this.compilationGroup)
     this.object.name = 'MapStyleExtrusions'
     this.object.matrixAutoUpdate = false
   }
@@ -151,6 +154,14 @@ export class Extrusions implements FlatMorphHost {
   }
 
   /** True while building tiles the camera asks for are still being processed, or wait for the terrain under them (first read or a re-read after the terrain changed). */
+  /**
+   * True while buildings are shown whose shaders have not been drawn once: they compile in the background from this
+   * frame's render. `Terrain.waitingForFirstCompile` reads it, for an earth whose renderer compiles in the background.
+   */
+  get waitingForFirstCompile(): boolean {
+    return waitingForFirstDraw(this.compilationGroup, this.object)
+  }
+
   get loading(): boolean {
     // Buildings reading the ground again since the terrain changed are still settling.
     if (this.refreshPending) return true
