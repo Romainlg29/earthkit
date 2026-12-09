@@ -42,7 +42,7 @@ describe('ScatterDensityMap', () => {
     const pixels = image(5, 1, x => [...colors[x]!])
     const map = new ScatterDensityMap({ url: 'classes.png', bounds: { west: 0, south: 0, east: 5, north: 1 }, colors: { '#006400': 1, '#fb2': 0.3 } }, async () => pixels)
     const grid = await map.sample([0, 0, 5 / DEGREES, 1 / DEGREES], 5)
-    expect(grid.slice(0, 5).map(weight => Math.round(weight * 100) / 100)).toEqual([1, 1, 0.3, 0, 0])
+    expect([...grid.slice(0, 5)].map(weight => Math.round(weight * 100) / 100)).toEqual([1, 1, 0.3, 0, 0])
   })
 
   it('reads raster tiles from the template, each once, coarser for wide regions, and warns once when one fails', async () => {
