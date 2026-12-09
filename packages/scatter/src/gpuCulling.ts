@@ -1,13 +1,13 @@
 import { BufferGeometry, Frustum, Matrix4, Vector4, type Camera } from 'three'
-import { atomicAdd, atomicStore, exp2, float, Fn, globalId, If, localId, max, min, pow, storage, uint, uniform, vec4, workgroupId } from 'three/tsl'
+import { atomicAdd, atomicLoad, atomicStore, exp2, float, Fn, globalId, If, localId, max, min, pow, select, storage, uint, uniform, vec4, workgroupId } from 'three/tsl'
 import { IndirectStorageBufferAttribute, StorageBufferAttribute, StorageInstancedBufferAttribute, type ComputeNode, type Node, type WebGPURenderer } from 'three/webgpu'
 
 /**
  * Per-object culling on the GPU (WebGPU only): each variant's objects live in pooled buffers, every tile in a range of
  * them. Once a frame, one compute call tests the candidates of every tile drawn (the first `visibleCount` by rank)
  * against the view frustum and their own fade distance, packs the survivors into the tile's range of the destination
- * buffers its meshes draw from, and counts them into the tile's indirect draw arguments (one entry per level of
- * detail, starting at the tile's range: `firstInstance`). So off-screen objects cost neither vertices nor fragments,
+ * buffers its meshes draw from, nearest distance band first, and writes each level of detail's run of them into the
+ * tile's indirect draw arguments (`firstInstance`, `instanceCount`), so each level draws only its own objects. So off-screen objects cost neither vertices nor fragments,
  * with the same draw calls as without culling.
  */
 
@@ -28,8 +28,13 @@ export interface CullingLayout {
   readonly attributeNames: readonly string[]
   /** Whether a level is an impostor: its axes per object are written too. */
   readonly impostor: boolean
-  /** Whether the contact shadows are drawn: the ground under each object is written too. */
+  /** Whether the contact shadows are drawn (the last level): the ground under each object is written too. */
   readonly shadow: boolean
+  /**
+   * Where each level of detail after the first takes over, in metres (the uniforms its material reads, so an impostor
+   * held off holds off here too): one fewer than the levels of detail.
+   */
+  readonly switches: readonly Node<'float'>[]
 }
 
 /** A tile's objects of one variant, as given to the pool. */
@@ -135,6 +140,10 @@ export interface CullingUniforms {
    * scaled with the object, and they lie at the ground below a raised object); 0 without contact shadows.
    */
   readonly shadowReach: { value: number } & Node<'float'>
+  /** The crossfade's width, as a share of each switch distance (`levelOfDetailCrossfade`). */
+  readonly crossfade: Node<'float'>
+  /** 1 when two crossfades of a variant overlap (an object may then show in three levels), else 0. */
+  readonly crossfadesOverlap: Node<'float'>
 }
 
 const frustum = new Frustum()
@@ -227,6 +236,8 @@ function sameLayout(first: CullingLayout, second: CullingLayout): boolean {
     first.shadow === second.shadow &&
     first.levels.length === second.levels.length &&
     first.levels.every((level, index) => level.count === second.levels[index]!.count && level.indexed === second.levels[index]!.indexed) &&
+    first.switches.length === second.switches.length &&
+    first.switches.every((each, index) => each === second.switches[index]) &&
     first.attributeNames.length === second.attributeNames.length &&
     first.attributeNames.every((name, index) => name === second.attributeNames[index])
   )
@@ -255,8 +266,12 @@ export class CullingPool {
   right: StorageInstancedBufferAttribute | null = null
   grounds: StorageInstancedBufferAttribute | null = null
   groundOffsets: StorageInstancedBufferAttribute | null = null
-  /** Per source object, where it was packed this frame (`NO_SLOT`: culled). */
-  protected objectSlots: StorageBufferAttribute | null = null
+  /** Per source object: its distance bucket once tested, then where it was packed this frame (`NO_SLOT`: culled). */
+  protected objectSlots!: StorageBufferAttribute
+  /** Per tile slot: its objects counted per distance bucket, then each bucket's next free place (`2 × buckets`). */
+  protected counters!: StorageBufferAttribute
+  /** Per tile slot: its range's start. */
+  protected starts!: StorageBufferAttribute
   /** Per tile slot and level: its indirect draw arguments. */
   drawArguments!: IndirectStorageBufferAttribute
   /** Per tile slot: its model-view matrix. */
@@ -275,11 +290,20 @@ export class CullingPool {
   protected readonly entryCount = uniform(0, 'uint')
   /** Chunks queued this frame: the dispatch spans rows of up to `MAXIMUM_WORKGROUPS_PER_ROW` workgroups. */
   protected readonly chunkCount = uniform(0, 'uint')
+  /** Tile slots in use: the prefix kernel runs over each. */
+  protected readonly slotCount = uniform(0, 'uint')
+  /** Distance buckets: each level of detail alone, and each crossfade between two (`2 × levels − 1`). */
+  protected readonly buckets: number
   protected readonly resetKernel: ComputeNode
-  protected readonly cullKernel: ComputeNode
+  protected readonly classifyKernel: ComputeNode
+  protected readonly prefixKernel: ComputeNode
+  protected readonly placeKernel: ComputeNode
   protected readonly extraKernels: ComputeNode[] = []
 
   constructor(readonly layout: CullingLayout, protected readonly uniforms: CullingUniforms, planes: readonly Node<'vec4'>[], protected readonly names: CullingAttributeNames) {
+    const meshLevels = layout.levels.length - (layout.shadow ? 1 : 0)
+    const buckets = (this.buckets = 2 * meshLevels - 1)
+    const counterStride = 2 * buckets
     this.allocateObjects(1024)
     this.allocateSlots(32)
     this.work = new StorageBufferAttribute(new Uint32Array(64 * 4), 4)
@@ -297,14 +321,21 @@ export class CullingPool {
         return (atomic ? node.toAtomic() : node) as unknown as Node
       }, get)
     const element = (buffer: Node, index: Node): Node => (buffer as unknown as { element: (index: Node) => Node }).element(index)
+    // A statement, never a value: an `If` branch returning a node would become a conditional expression.
+    const assign = (buffer: Node, index: Node, value: Node): void => {
+      ;(element(buffer, index) as unknown as { assign: (value: Node) => void }).assign(value)
+    }
 
-    const drawArguments = storageOf(() => this.drawArguments, 'uint', true)
-    // Clears every tile's count before the culling counts again.
+    // The tiles' objects are packed by distance bucket, nearest first: [level 0 alone][crossfade 0–1][level 1 alone]…
+    // so each level of detail draws one contiguous run (its own bucket and the crossfades on either side), and the
+    // full meshes run for the near objects only. Five kernels: clear the counts, test and count each object per bucket,
+    // turn the counts into each bucket's start and each level's draw arguments, place each object, copy the rest.
+    const counters = storageOf(() => this.counters, 'uint', true)
     const entryCount = this.entryCount
     this.resetKernel = Fn(() => {
       const entry = globalId.x
       If(entry.lessThan(entryCount), () => {
-        atomicStore(element(drawArguments, entry.mul(ARGUMENTS_STRIDE).add(1)) as never, uint(0))
+        atomicStore(element(counters, entry) as never, uint(0))
       })
     })().computeKernel([CHUNK_SIZE])
 
@@ -315,50 +346,97 @@ export class CullingPool {
     const sourceInstances = storageOf(() => this.sourceInstances, 'vec4')
     const instances = storageOf(() => this.instances, 'vec4')
     const matrices = storageOf(() => this.matrices, 'mat4')
-    const objectSlots = extras ? storageOf(() => this.objectSlots, 'uint') : null
+    const objectSlots = storageOf(() => this.objectSlots, 'uint')
     const [plane0, plane1, plane2, plane3] = planes as [Node<'vec4'>, Node<'vec4'>, Node<'vec4'>, Node<'vec4'>]
-    const { fullDensityDistance, maximumDistance, thinningCompensation, radius, shadowReach } = uniforms
-    this.cullKernel = Fn(() => {
-      const chunkIndex = workgroupId.x.add(workgroupId.y.mul(MAXIMUM_WORKGROUPS_PER_ROW))
-      const chunk = element(work, chunkIndex) as Node<'uvec4'>
-      const local = localId.x
-      If(chunkIndex.lessThan(chunkCount).and(local.lessThan(chunk.y)), () => {
-        const source = chunk.x.add(local)
-        const matrix = element(sourceMatrices, source) as Node<'mat4'>
-        const instance = element(sourceInstances, source) as Node<'vec4'>
-        const toView = (element(views, chunk.z) as Node<'mat4'>).mul(matrix)
-        const center = toView.mul(vec4Of(0, 0, 0, 1)).xyz
-        // Its largest scale, metres per metre of the object (the matrix may scale the mesh's units too).
-        const scale = max(max(toView.mul(vec4Of(1, 0, 0, 0)).xyz.length(), toView.mul(vec4Of(0, 1, 0, 0)).xyz.length()), toView.mul(vec4Of(0, 0, 1, 0)).xyz.length())
-        const distance = center.length()
-        // As `objectFade`: gone past its own distance, grown past the full density distance.
-        const reach = min(fullDensityDistance.mul(exp2(instance.w)), maximumDistance)
-        const growth = pow(max(distance.div(fullDensityDistance), 1), thinningCompensation)
-        const extent = max(radius.mul(scale), shadowReach).mul(growth).negate()
-        const inside = (plane: Node<'vec4'>) => plane.xyz.dot(center).add(plane.w).greaterThan(extent)
-        const visible = distance
-          .lessThan(reach)
-          .and(inside(plane0))
-          .and(inside(plane1))
-          .and(inside(plane2))
-          .and(inside(plane3))
-        const entries = chunk.z.mul(levelCount * ARGUMENTS_STRIDE)
-        If(visible, () => {
-          const packed = atomicAdd(element(drawArguments, entries.add(1)) as never, uint(1)) as unknown as Node<'uint'>
-          for (let level = 1; level < levelCount; level++) atomicAdd(element(drawArguments, entries.add(level * ARGUMENTS_STRIDE + 1)) as never, uint(1))
-          const target = chunk.w.add(packed)
-          ;(element(matrices, target) as unknown as { assign: (value: Node) => void }).assign(matrix)
-          ;(element(instances, target) as unknown as { assign: (value: Node) => void }).assign(instance)
-          if (objectSlots !== null) (element(objectSlots, source) as unknown as { assign: (value: Node) => void }).assign(target)
-        }).Else(() => {
-          if (objectSlots !== null) (element(objectSlots, source) as unknown as { assign: (value: Node) => void }).assign(uint(NO_SLOT))
+    const { fullDensityDistance, maximumDistance, thinningCompensation, radius, shadowReach, crossfade } = uniforms
+    const overlapping = uniforms.crossfadesOverlap.greaterThan(0.5)
+    const eachObject = (body: (chunk: Node<'uvec4'>, source: Node<'uint'>) => void): ComputeNode =>
+      Fn(() => {
+        const chunkIndex = workgroupId.x.add(workgroupId.y.mul(MAXIMUM_WORKGROUPS_PER_ROW))
+        const chunk = element(work, chunkIndex) as Node<'uvec4'>
+        const local = localId.x
+        If(chunkIndex.lessThan(chunkCount).and(local.lessThan(chunk.y)), () => body(chunk, chunk.x.add(local) as Node<'uint'>))
+      })().computeKernel([CHUNK_SIZE])
+
+    this.classifyKernel = eachObject((chunk, source) => {
+      const matrix = element(sourceMatrices, source) as Node<'mat4'>
+      const instance = element(sourceInstances, source) as Node<'vec4'>
+      const toView = (element(views, chunk.z) as Node<'mat4'>).mul(matrix)
+      const center = toView.mul(vec4Of(0, 0, 0, 1)).xyz
+      // Its largest scale, metres per metre of the object (the matrix may scale the mesh's units too).
+      const scale = max(max(toView.mul(vec4Of(1, 0, 0, 0)).xyz.length(), toView.mul(vec4Of(0, 1, 0, 0)).xyz.length()), toView.mul(vec4Of(0, 0, 1, 0)).xyz.length())
+      // As `objectFade`: measured from the origin, gone past its own distance, grown past the full density distance.
+      const distance = center.length()
+      const reach = min(fullDensityDistance.mul(exp2(instance.w)), maximumDistance)
+      const growth = pow(max(distance.div(fullDensityDistance), 1), thinningCompensation)
+      const extent = max(radius.mul(scale), shadowReach).mul(growth).negate()
+      const inside = (plane: Node<'vec4'>) => plane.xyz.dot(center).add(plane.w).greaterThan(extent)
+      const visible = distance.lessThan(reach).and(inside(plane0)).and(inside(plane1)).and(inside(plane2)).and(inside(plane3))
+      If(visible, () => {
+        // As `objectFade`'s crossfade: in level k from `switch − width / 2`, out of level k − 1 from `switch + width / 2`.
+        let bucket: Node<'uint'> = uint(0)
+        layout.switches.forEach((switchDistance, index) => {
+          // A little wider than the shader's (which measures the distance in another order): an object a hair inside
+          // a crossfade is drawn by both levels, whose masks still decide, never by neither.
+          const half = max(crossfade.mul(switchDistance), 1e-3).mul(0.5 * (1 + 1e-4)).add(1e-3)
+          bucket = select(distance.greaterThan(switchDistance.sub(half)), uint(2 * index + 1), bucket) as Node<'uint'>
+          bucket = select(distance.greaterThan(switchDistance.add(half)), uint(2 * index + 2), bucket) as Node<'uint'>
+        })
+        const bucketValue = (bucket as unknown as { toVar: () => Node<'uint'> }).toVar()
+        atomicAdd(element(counters, chunk.z.mul(counterStride).add(bucketValue)) as never, uint(1))
+        assign(objectSlots, source, bucketValue)
+      }).Else(() => assign(objectSlots, source, uint(NO_SLOT)))
+    })
+
+    const drawArguments = storageOf(() => this.drawArguments, 'uint')
+    const starts = storageOf(() => this.starts, 'uint')
+    const slotCount = this.slotCount
+    this.prefixKernel = Fn(() => {
+      const slot = globalId.x
+      If(slot.lessThan(slotCount), () => {
+        const start = element(starts, slot) as Node<'uint'>
+        const base = slot.mul(counterStride)
+        // Each bucket's first place in the tile's range, and where its objects end.
+        const firsts: Node<'uint'>[] = []
+        let running: Node<'uint'> = uint(0)
+        for (let bucket = 0; bucket < buckets; bucket++) {
+          firsts.push(running)
+          atomicStore(element(counters, base.add(buckets + bucket)) as never, start.add(running))
+          running = (running.add(atomicLoad(element(counters, base.add(bucket)) as never) as unknown as Node<'uint'>) as unknown as { toVar: () => Node<'uint'> }).toVar()
+        }
+        const total = running
+        const entries = slot.mul(levelCount * ARGUMENTS_STRIDE)
+        layout.levels.forEach((level, index) => {
+          const shadow = layout.shadow && index === levelCount - 1
+          // A level draws its own bucket and the crossfades on either side; the contact shadows, every object.
+          // With crossfades that overlap (switches close together), an object may show in three levels but sits in one
+          // bucket: each level then draws one bucket further on either side.
+          const narrowFirst = firsts[Math.max(0, 2 * index - 1)]!
+          const wideFirst = firsts[Math.max(0, 2 * index - 3)]!
+          const narrowEnd = 2 * index + 2 < buckets ? firsts[2 * index + 2]! : total
+          const wideEnd = 2 * index + 4 < buckets ? firsts[2 * index + 4]! : total
+          const first = shadow ? uint(0) : (select(overlapping, wideFirst, narrowFirst) as Node<'uint'>)
+          const end = shadow ? total : (select(overlapping, wideEnd, narrowEnd) as Node<'uint'>)
+          const entry = entries.add(index * ARGUMENTS_STRIDE)
+          assign(drawArguments, entry.add(1), end.sub(first))
+          assign(drawArguments, entry.add(level.indexed ? 4 : 3), start.add(first))
         })
       })
     })().computeKernel([CHUNK_SIZE])
 
+    this.placeKernel = eachObject((chunk, source) => {
+      const bucket = element(objectSlots, source) as Node<'uint'>
+      If(bucket.notEqual(uint(NO_SLOT)), () => {
+        const target = atomicAdd(element(counters, chunk.z.mul(counterStride).add(buckets).add(bucket)) as never, uint(1)) as unknown as Node<'uint'>
+        assign(matrices, target, element(sourceMatrices, source))
+        assign(instances, target, element(sourceInstances, source))
+        assign(objectSlots, source, target)
+      })
+    })
+
     // The other attributes, copied by the slots the culling wrote: in kernels of their own, each within WebGPU's
     // default of 8 storage buffers per stage.
-    if (objectSlots !== null) {
+    if (extras) {
       const copy = (body: (source: Node<'uint'>, target: Node<'uint'>) => void): ComputeNode =>
         Fn(() => {
           const chunkIndex = workgroupId.x.add(workgroupId.y.mul(MAXIMUM_WORKGROUPS_PER_ROW))
@@ -370,7 +448,6 @@ export class CullingPool {
             If(target.notEqual(uint(NO_SLOT)), () => body(source, target))
           })
         })().computeKernel([CHUNK_SIZE])
-      const assign = (buffer: Node, index: Node, value: Node): void => (element(buffer, index) as unknown as { assign: (value: Node) => void }).assign(value)
       if (layout.impostor) {
         const up = storageOf(() => this.up, 'vec4')
         const forward = storageOf(() => this.forward, 'vec4')
@@ -521,14 +598,17 @@ export class CullingPool {
     views.clearUpdateRanges()
     views.addUpdateRange(0, this.slots.used() * 16)
     views.needsUpdate = true
-    const entries = this.slots.used() * this.layout.levels.length
+    const slots = this.slots.used()
+    const entries = slots * 2 * this.buckets
     this.entryCount.value = entries
     this.resetKernel.dispatchSize = [Math.max(1, Math.ceil(entries / CHUNK_SIZE)), 1, 1]
-    kernels.push(this.resetKernel)
+    this.slotCount.value = slots
+    this.prefixKernel.dispatchSize = [Math.max(1, Math.ceil(slots / CHUNK_SIZE)), 1, 1]
     this.chunkCount.value = this.workCount
     const dispatch = [Math.min(this.workCount, MAXIMUM_WORKGROUPS_PER_ROW), Math.ceil(this.workCount / MAXIMUM_WORKGROUPS_PER_ROW), 1]
-    this.cullKernel.dispatchSize = dispatch
-    kernels.push(this.cullKernel)
+    this.classifyKernel.dispatchSize = dispatch
+    this.placeKernel.dispatchSize = dispatch
+    kernels.push(this.resetKernel, this.classifyKernel, this.prefixKernel, this.placeKernel)
     for (const kernel of this.extraKernels) {
       kernel.dispatchSize = dispatch
       kernels.push(kernel)
@@ -562,7 +642,11 @@ export class CullingPool {
     this.views.dispose()
     this.work.dispose()
     this.resetKernel.dispose()
-    this.cullKernel.dispose()
+    this.classifyKernel.dispose()
+    this.prefixKernel.dispose()
+    this.placeKernel.dispose()
+    this.counters.dispose()
+    this.starts.dispose()
     for (const kernel of this.extraKernels) kernel.dispose()
     this.handles.clear()
   }
@@ -591,7 +675,6 @@ export class CullingPool {
     const previous = this.sourceInstances === undefined ? [] : this.ownBuffers()
     const { attributeNames, impostor, shadow } = this.layout
     const attributeCount = attributeNames.length
-    const extras = impostor || shadow || attributeCount > 0
     const copy = (old: StorageBufferAttribute | null | undefined, valuesPerObject: number, itemSize = valuesPerObject): StorageBufferAttribute => {
       const array = new Float32Array(capacity * valuesPerObject)
       if (old != null) array.set((old.array as Float32Array).subarray(0, Math.min(old.array.length, array.length)))
@@ -612,7 +695,7 @@ export class CullingPool {
     this.right = impostor ? destination(4) : null
     this.grounds = shadow ? destination(4) : null
     this.groundOffsets = shadow ? destination(4) : null
-    this.objectSlots = extras ? new StorageBufferAttribute(new Uint32Array(capacity), 1) : null
+    this.objectSlots = new StorageBufferAttribute(new Uint32Array(capacity), 1)
     for (const attribute of previous) attribute?.dispose()
     this.objects.grow(capacity)
   }
@@ -632,6 +715,15 @@ export class CullingPool {
       this.drawArguments.dispose()
     }
     this.drawArguments = new IndirectStorageBufferAttribute(drawArguments, 1)
+    // Only the GPU writes the counters: new ones start empty (the next frame counts again).
+    this.counters?.dispose()
+    this.counters = new StorageBufferAttribute(new Uint32Array(capacity * 2 * this.buckets), 1)
+    const starts = new Uint32Array(capacity)
+    if (this.starts !== undefined) {
+      starts.set(this.starts.array as Uint32Array)
+      this.starts.dispose()
+    }
+    this.starts = new StorageBufferAttribute(starts, 1)
     this.slots.grow(capacity)
   }
 
@@ -666,6 +758,9 @@ export class CullingPool {
     const levels = this.layout.levels.length
     this.drawArguments.addUpdateRange(handle.slot * levels * ARGUMENTS_STRIDE, levels * ARGUMENTS_STRIDE)
     this.drawArguments.needsUpdate = true
+    ;(this.starts.array as Uint32Array)[handle.slot] = handle.start
+    this.starts.addUpdateRange(handle.slot, 1)
+    this.starts.needsUpdate = true
   }
 }
 

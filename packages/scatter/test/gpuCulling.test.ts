@@ -70,8 +70,8 @@ describe('Scatter GPU culling', () => {
       expect(mesh.count).toBeGreaterThan(0)
     }
     expect(calls.length).toBeGreaterThan(0)
-    // Reset, then cull.
-    expect(calls.at(-1)!.length).toBeGreaterThanOrEqual(2)
+    // Clear, classify, prefix, place.
+    expect(calls.at(-1)!.length).toBeGreaterThanOrEqual(4)
     const before = calls.length
     harness.run(at)
     // Nothing moved: nothing culled again.
@@ -114,8 +114,8 @@ describe('Scatter GPU culling', () => {
     expect(offsets.size).toBe(meshes.length)
     expect(meshes.every(mesh => mesh.geometry.indirect === meshes[0]!.geometry.indirect)).toBe(true)
     expect(meshes[0]!.geometry.getAttribute('scatterHeight')).toBeInstanceOf(StorageInstancedBufferAttribute)
-    // Reset, cull, the shadows' ground and the app's number.
-    expect(gpu.calls.at(-1)!.length).toBe(4)
+    // Clear, classify, prefix, place, then the shadows' ground and the app's number.
+    expect(gpu.calls.at(-1)!.length).toBe(6)
     second.harness.listeners.get('dispose-model')?.({ tile: second.tile.tile })
     expect(second.harness.meshes().length).toBe(0)
   })
@@ -124,7 +124,7 @@ describe('Scatter GPU culling', () => {
 describe('CullingPool', () => {
   const names = { instance: 'i', up: 'u', forward: 'f', right: 'r', ground: 'g', groundOffset: 'o' }
   const culling = () =>
-    new GpuCulling({ fullDensityDistance: uniform(400), maximumDistance: uniform(6000), thinningCompensation: uniform(0.5), radius: uniform(1), shadowReach: uniform(0) }, names)
+    new GpuCulling({ fullDensityDistance: uniform(400), maximumDistance: uniform(6000), thinningCompensation: uniform(0.5), radius: uniform(1), shadowReach: uniform(0), crossfade: uniform(0.2), crossfadesOverlap: uniform(0) }, names)
   const source = (count: number, attributeCount: number, first: number) => ({
     instances: new Float32Array(count * 4).fill(first),
     matrices: new Float32Array(count * 16).fill(first),
@@ -134,7 +134,7 @@ describe('CullingPool', () => {
   })
 
   it('rebinds the tiles placed before it grows to the new buffers', () => {
-    const pool = culling().pool(0, { levels: [{ count: 6, indexed: true }], attributeNames: [], impostor: false, shadow: false })
+    const pool = culling().pool(0, { levels: [{ count: 6, indexed: true }], attributeNames: [], impostor: false, shadow: false, switches: [] })
     let rebound = 0
     const first = pool.add(1000, source(1000, 0, 1), () => rebound++)
     const before = pool.matrices
@@ -150,7 +150,7 @@ describe('CullingPool', () => {
   })
 
   it('keeps three numbers per object flat, so that three does not pad them', () => {
-    const pool = culling().pool(0, { levels: [{ count: 6, indexed: true }], attributeNames: ['scatterA', 'scatterB', 'scatterC'], impostor: false, shadow: false })
+    const pool = culling().pool(0, { levels: [{ count: 6, indexed: true }], attributeNames: ['scatterA', 'scatterB', 'scatterC'], impostor: false, shadow: false, switches: [] })
     pool.add(10, source(10, 3, 0), () => {})
     const handle = pool.add(10, source(10, 3, 100), () => {})
     const attribute = (pool as unknown as { sourceAttributes: { array: Float32Array; itemSize: number } }).sourceAttributes
