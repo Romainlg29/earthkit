@@ -36,10 +36,11 @@ JSON.
   `earth.whenLoaded()` to know when the first view has loaded (or suspend with `useEarthLoaded({ suspend: true })`). See
   [Fast first load](#fast-first-load).
 - **No frozen frames**: what changes after the first frame compiles in the background while the map keeps moving:
-  imagery layers and terrain shadings added or removed, map styles' labels, buildings and regions, the sea, the
-  clouds and their shadows, scattered objects, the spray, and the frame's composite when the atmosphere or the screen
-  effects change. Atmosphere settings and a new haze apply live, keeping the sky on screen while new textures load.
-  Large GeoJSON goes to the worker in pieces, and the clouds' noise and coverage maps load off the main thread.
+  imagery layers and terrain shadings added or removed, map style layers (fills, lines, labels, 3D buildings), the
+  sea, the clouds and their shadows, scattered objects, the spray, and the frame's composite when the atmosphere or
+  the screen effects change. A new haze, the stand-in sky and reloading the atmosphere's textures apply live, keeping
+  the sky on screen while the new textures load. Large GeoJSON goes to the worker in pieces, the clouds' noise is
+  generated in a worker, and cloud coverage maps load without a main-thread stall.
 - **Centimetre precision anywhere on Earth**: the scene is ECEF metres and model-view matrices are computed
   in 64-bit on the CPU.
 - **Vector map styles**: MapLibre styles (vector tiles, XYZ, TileJSON, PMTiles, GeoJSON with clusters) draped on the
@@ -69,7 +70,7 @@ All packages are versioned together: the same version of each works with the oth
 | [`@earthkit/water`](packages/water) | [![npm](https://img.shields.io/npm/v/@earthkit/water/alpha?label=)](https://www.npmjs.com/package/@earthkit/water) | A physically based sea: optics, FFT waves, foam, surf and shallows |
 | [`@earthkit/boats`](packages/boats) | [![npm](https://img.shields.io/npm/v/@earthkit/boats/alpha?label=)](https://www.npmjs.com/package/@earthkit/boats) | Boats on the sea: hulls that float on the waves and make real wakes and foam trails |
 | [`@earthkit/clouds`](packages/clouds) | [![npm](https://img.shields.io/npm/v/@earthkit/clouds/alpha?label=)](https://www.npmjs.com/package/@earthkit/clouds) | A global cloud layer lit and hazed by the atmosphere, procedural or from your coverage data |
-| [`@earthkit/scatter`](packages/scatter) | [![npm](https://img.shields.io/npm/v/@earthkit/scatter/alpha?label=)](https://www.npmjs.com/package/@earthkit/scatter) | Ground scattering: forests, rocks or any instanced object placed on the terrain, with levels of detail, impostors, contact shadows, wind and GPU culling |
+| [`@earthkit/scatter`](packages/scatter) | [![npm](https://img.shields.io/npm/v/@earthkit/scatter/alpha?label=)](https://www.npmjs.com/package/@earthkit/scatter) | Ground scattering: forests, rocks or any instanced object placed on the terrain, with levels of detail, impostors, contact shadows, wind and GPU culling on WebGPU |
 | [`@earthkit/weather`](packages/weather) | [![npm](https://img.shields.io/npm/v/@earthkit/weather/alpha?label=)](https://www.npmjs.com/package/@earthkit/weather) | One weather setting (clear to storm, rain, snow, fog) driving the clouds, the sea, the haze, the fog and the rain or snow together |
 | [`@earthkit/controls`](packages/controls) | [![npm](https://img.shields.io/npm/v/@earthkit/controls/alpha?label=)](https://www.npmjs.com/package/@earthkit/controls) | Camera controllers: first-person walking, drone flight, orbiting a place or a moving object, and the helpers to write more |
 | [`@earthkit/postprocessing`](packages/postprocessing) | [![npm](https://img.shields.io/npm/v/@earthkit/postprocessing/alpha?label=)](https://www.npmjs.com/package/@earthkit/postprocessing) | Screen effects as plugins: bloom, colour grading, vignette, and a base class for your own |
