@@ -10,7 +10,13 @@ import { EarthCamera, type MapView, type MapViewChange } from './EarthCamera.js'
 import { CameraMotionDetector, EarthEventTracker, type EarthEventMap, type EarthPointerEvent, type ViewSample } from './events.js'
 import type { Imagery } from './Imagery.js'
 import { screenClipKeeps } from './screenClip.js'
-import { backgroundCompilationsPending, enableBackgroundCompilation, onBackgroundCompilationSettled } from './backgroundCompilation.js'
+import {
+  backgroundCompilationsPending,
+  enableBackgroundCompilation,
+  onBackgroundCompilationSettled,
+  releaseUnusedPipelines,
+  retainedPipelineCount,
+} from './backgroundCompilation.js'
 import { screenToMercatorQuery, type RenderedFeature, type RenderedFeatureQueryOptions, type ScreenQueryGeometry } from './featureQuery.js'
 import { LayerEvents } from './LayerEvents.js'
 import { RasterDemSource, type MapStyleSource } from './sources.js'
@@ -126,6 +132,11 @@ export interface EarthInspection {
    * render pass shows once its composite has compiled, the previous output staying meanwhile).
    */
   shadersCompiling: number
+  /**
+   * Shader pipelines nothing draws with now, kept a while for objects that come back (a scatter placed again, a layer
+   * switched on again), which then draw at once instead of compiling. Up to 64, each for a minute.
+   */
+  shadersKept: number
   /** The globe-to-map morph: `morph` is 0 on the globe and 1 on the flat map. */
   view: { mode: ViewMode; morph: number; anchorLongitudeDegrees: number; anchorLatitudeDegrees: number }
   /** Null without an atmosphere. */
@@ -646,6 +657,7 @@ export class Earth extends Group<EarthEventMap> {
       // A pipeline done compiling: draw it, and fire `load` or `idle` if it was all that was left.
       this.removeCompilationListener ??= onBackgroundCompilationSettled(() => this.requestFrame())
     }
+    if (this.backgroundCompilationRenderer === renderer) releaseUnusedPipelines(renderer, now)
     if (this.litShadersStale) {
       // Once per change of `sunShadows`: every shader of this renderer rebuilds (a register or removal, not per frame).
       this.litShadersStale = false
@@ -917,6 +929,7 @@ export class Earth extends Group<EarthEventMap> {
       loaded: this.events.loaded,
       idle: this.events.idle,
       shadersCompiling: backgroundCompilationsPending(),
+      shadersKept: this.backgroundCompilationRenderer === null ? 0 : retainedPipelineCount(this.backgroundCompilationRenderer),
       view: this.view.inspect(),
       atmosphere:
         this.atmosphere === null
