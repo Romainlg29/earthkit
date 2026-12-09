@@ -11,9 +11,12 @@ import {
   fwidth,
   If,
   materialColor,
+  modelViewProjection,
   smoothstep,
   texture,
   uniform,
+  varying,
+  vec2,
   vec4
 } from 'three/tsl'
 import type { Node, NodeMaterial } from 'three/webgpu'
@@ -152,6 +155,12 @@ function getColorNode(layerCount: number, baseColorNode: Node | null): Node {
     // Layers blend over the material's own colour node when its factory set one (terrain coloured by elevation or
     // slope), else over its `color`.
     const result = vec4(baseColorNode ?? materialColor).toVar()
+    // The pixel's place on the canvas (0 to 1 from the top left) from its clip position, not three's `screenUV`: that
+    // one's size uniform takes a place in the shared render uniforms that differs from build to build (r187), so a tile's
+    // shader would not match the one the terrain compiled ahead of time (`Terrain.warmUpShadings`), and compile in its frame.
+    const clipPosition = varying(modelViewProjection)
+    const ndc = clipPosition.xy.div(clipPosition.w)
+    const canvasUV = vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5)) as unknown as Node<'vec2'>
 
     for (let i = 0; i < layerCount; ++i) {
       If(layerPresent[i], () => {
@@ -175,7 +184,7 @@ function getColorNode(layerCount: number, baseColorNode: Node | null): Node {
         // multiplied by that alpha below, and scaling both would darken the layer by the opacity once more (upstream's
         // blend drew a layer at opacity 0.5 at a quarter of its colour over half of what is below).
         tint.rgb.mulAssign(layerColor[i])
-        const fade = layerOpacity[i].mul(wOpacity).mul(screenClipFactor(layerScreenClip[i]))
+        const fade = layerOpacity[i].mul(wOpacity).mul(screenClipFactor(layerScreenClip[i], canvasUV))
         If(layerPremultipliedAlpha[i], () => {
           tint.mulAssign(fade)
         }).Else(() => {
