@@ -78,7 +78,7 @@ instead.
   [`.claude/skills/optimize-javascript/SKILL.md`](.claude/skills/optimize-javascript/SKILL.md) for JavaScript/TypeScript and
   [`.claude/skills/optimize-webgpu/SKILL.md`](.claude/skills/optimize-webgpu/SKILL.md) for WebGPU and render code.
 - three is pinned to r187, 3d-tiles-renderer to 0.5.4 and @mapbox/tiny-sdf to 2.3.0: some code overrides their private APIs
-  (`composeRegionsOnGpu.ts`, `ImageOverlayPlugin.ts`, `MapStyleOverlay.setRegionVisible`, `regionVisibility.ts`; `Earth.hasListeners` reads three's `EventDispatcher._listeners`; `enableBackgroundCompilation` wraps three's `Pipelines.getForRender` and the backend's `destroyPipeline` and `@earthkit/clouds` marks the material of an `RTTNode`'s `_quadMesh`; `GlyphProvider.drawLocal` sets TinySDF's untyped `ctx.font` for clusters; `@earthkit/water`'s `computeGroupMilliseconds` reads three's compute timestamp pool and its `c:<call>:<ids>:f<frame>` keys). Re-check those when bumping.
+  (`composeRegionsOnGpu.ts`, `ImageOverlayPlugin.ts`, `MapStyleOverlay.setRegionVisible`, `regionVisibility.ts`; `Earth.hasListeners` reads three's `EventDispatcher._listeners`; `enableBackgroundCompilation` wraps three's `Pipelines.getForRender`, `_releasePipeline`, `_releaseProgram` and `dispose` and the backend's `destroyPipeline` and `@earthkit/clouds` marks the material of an `RTTNode`'s `_quadMesh`; `GlyphProvider.drawLocal` sets TinySDF's untyped `ctx.font` for clusters; `@earthkit/water`'s `computeGroupMilliseconds` reads three's compute timestamp pool and its `c:<call>:<ids>:f<frame>` keys). Re-check those when bumping.
 
 ## Releases
 
