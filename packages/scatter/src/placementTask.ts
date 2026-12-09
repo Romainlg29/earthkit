@@ -128,6 +128,10 @@ export interface PlacementResult {
   lifts: Float32Array
   /** Per object: its rank, sorted from high to low within its variant. */
   ranks: Float32Array
+  /** Per object: the ground's normal under it in the tile mesh's frame (unit, xyz) and its scale (w), for its contact shadow. */
+  grounds: Float32Array
+  /** Per object: where the ground is from its origin (its height offset, undone), in the tile mesh's frame. */
+  groundOffsets: Float32Array
   /** How many objects of each variant, in order. */
   variantCounts: Uint32Array
   /** Per object: its `attributes`, in their order (as many per object as there are attributes). */
@@ -318,6 +322,12 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
       size,
       level + cellRandom(column, row, seed, 8),
       variantOf === null ? Math.floor(cellRandom(column, row, seed, VARIANT_RANDOM_KEY) * variantCount) : Math.floor(variantOf(context)),
+      normalX,
+      normalY,
+      normalZ,
+      -offsetX,
+      -offsetY,
+      -offsetZ,
     )
     for (const attribute of attributesOf) attributeValues.push(attribute(context))
   }
@@ -372,7 +382,7 @@ export function sampleGrid(grid: Float32Array, size: number, u: number, v: numbe
   return bottom + (top - bottom) * rowFraction
 }
 
-const STRIDE = 15
+const STRIDE = 21
 
 /** Sorts placed objects by rank, keeps the first `maximumInstances` and writes their matrices. */
 function writeResult(id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number, inverse: number[], maximumHeightOffset: number, variantCount: number, attributeValues: number[] = [], attributeCount = 0): PlacementResult {
@@ -402,6 +412,8 @@ function writeResult(id: number, placed: number[], exaggeration: number, maximum
   const instances = new Float32Array(count * 4)
   const lifts = new Float32Array(count * 3)
   const ranks = new Float32Array(count)
+  const grounds = new Float32Array(count * 4)
+  const groundOffsets = new Float32Array(count * 3)
   const lifted = exaggeration - 1
   let maximumScale = 0
   for (let at = 0; at < count; at++) {
@@ -450,9 +462,24 @@ function writeResult(id: number, placed: number[], exaggeration: number, maximum
     lifts[at * 3 + 1] = placed[from + 4]!
     lifts[at * 3 + 2] = placed[from + 5]!
     ranks[at] = placed[from + 13]!
+    // The ground's normal under the object, into the mesh's frame (unit), and its scale; where the ground is from its origin.
+    const groundX = placed[from + 15]!
+    const groundY = placed[from + 16]!
+    const groundZ = placed[from + 17]!
+    const meshX = inverse[0]! * groundX + inverse[1]! * groundY + inverse[2]! * groundZ
+    const meshY = inverse[3]! * groundX + inverse[4]! * groundY + inverse[5]! * groundZ
+    const meshZ = inverse[6]! * groundX + inverse[7]! * groundY + inverse[8]! * groundZ
+    const meshLength = Math.hypot(meshX, meshY, meshZ) || 1
+    grounds[at * 4] = meshX / meshLength
+    grounds[at * 4 + 1] = meshY / meshLength
+    grounds[at * 4 + 2] = meshZ / meshLength
+    grounds[at * 4 + 3] = size
+    groundOffsets[at * 3] = placed[from + 18]!
+    groundOffsets[at * 3 + 1] = placed[from + 19]!
+    groundOffsets[at * 3 + 2] = placed[from + 20]!
     for (let attribute = 0; attribute < attributeCount; attribute++) attributes[at * attributeCount + attribute] = attributeValues[order[at]! * attributeCount + attribute]!
   }
-  return { id, matrices, instances, lifts, ranks, candidates, maximumScale: count === 0 ? 1 : maximumScale, maximumHeightOffsetMeters: maximumHeightOffset, variantCounts, attributes, exaggeration }
+  return { id, matrices, instances, lifts, ranks, grounds, groundOffsets, candidates, maximumScale: count === 0 ? 1 : maximumScale, maximumHeightOffsetMeters: maximumHeightOffset, variantCounts, attributes, exaggeration }
 }
 
 /** Triangles bucketed in a grid over longitude and latitude, skirts left out (as the terrain's own height sampler). */
@@ -686,5 +713,5 @@ export function placementRequestTransferables(request: PlacementRequest): Transf
 
 /** The buffers a result transfers. */
 export function placementTransferables(result: PlacementResult): Transferable[] {
-  return [result.matrices.buffer, result.instances.buffer, result.lifts.buffer, result.ranks.buffer, result.attributes.buffer] as Transferable[]
+  return [result.matrices.buffer, result.instances.buffer, result.lifts.buffer, result.ranks.buffer, result.grounds.buffer, result.groundOffsets.buffer, result.attributes.buffer] as Transferable[]
 }

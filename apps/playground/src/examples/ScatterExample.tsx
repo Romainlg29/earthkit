@@ -289,10 +289,10 @@ export function ScatterExample() {
       </Imagery>
       {showTrees ? (
         <>
-          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} levelsOfDetail={CONIFER_LEVELS} groundTint="#1d3b22" density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? { scale: CANOPY_SCALE } : { densityMap })}>
+          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} levelsOfDetail={CONIFER_LEVELS} groundTint="#1d3b22" contactShadowOpacity={0.7} density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? { scale: CANOPY_SCALE } : { densityMap })}>
             {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} properties={FOREST_PROPERTIES} /> : null}
           </Scatter>
-          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={BROADLEAF_MATERIAL} levelsOfDetail={BROADLEAF_LEVELS} groundTint="#34522a" {...BROADLEAF_RULES} density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
+          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={BROADLEAF_MATERIAL} levelsOfDetail={BROADLEAF_LEVELS} groundTint="#34522a" contactShadowOpacity={0.7} {...BROADLEAF_RULES} density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
             {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} weight={0.6} /> : null}
           </Scatter>
         </>
