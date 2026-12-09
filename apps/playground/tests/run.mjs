@@ -1890,7 +1890,8 @@ async function manyImageryLayers() {
 
 /**
  * The fast-loading example (`?example=loading`): the sky loads with the stand-in, its textures export from the panel,
- * and a restart with the exported file loads them from it instead of generating them.
+ * and a restart with the exported file loads them from it instead of generating them. Every switch reloads the same
+ * atmosphere in place (`atmosphere.reload`, the stand-in a uniform): no remount, so no lit shader compiles again.
  */
 async function loadingExample() {
   const { page, errors } = await open('/?fixtures&example=loading')
@@ -1898,6 +1899,7 @@ async function loadingExample() {
   const waitForStatus = text => page.waitForFunction(text => document.querySelector('.example-status')?.textContent.includes(text), text, { timeout: 300_000, polling: 300 })
   await waitForStatus('Atmosphere: ready')
   const first = await status()
+  const original = await page.evaluateHandle(() => window.earth.atmosphere)
   await page.getByRole('button', { name: 'Export textures' }).click()
   // Enabled once the export has finished.
   const bakedFile = page.getByRole('switch', { name: /^Baked file/ })
@@ -1909,19 +1911,22 @@ async function loadingExample() {
   await waitForStatus('from the baked file')
   await waitForStatus('first view loaded')
   const second = await status()
-  // The default sky of @earthkit/baked-atmosphere, fetched from the package's file by a new atmosphere.
-  const previous = await page.evaluateHandle(() => window.earth.atmosphere)
+  // The default sky of @earthkit/baked-atmosphere, fetched from the package's file by the same atmosphere.
   const download = page.waitForResponse(response => /\/atmosphere\.bin\.gz(\?|$)/.test(new URL(response.url()).pathname + new URL(response.url()).search) && response.ok(), { timeout: 120_000 })
   await page.getByRole('switch', { name: /^Default baked file/ }).click()
   // Its bytes as the page received them (Vite's dev server sends the .gz with Content-Encoding: gzip, so decompressed).
   const defaultFileBytes = (await (await download).body()).length
-  await page.waitForFunction(previous => window.earth.atmosphere !== previous && window.earth.atmosphere.loadedFromPrecomputed && !window.earth.atmosphere.generating, previous, { timeout: 300_000, polling: 300 })
+  await page.waitForFunction(() => window.earth.atmosphere.loadedFromPrecomputed && !window.earth.atmosphere.generating, null, { timeout: 300_000, polling: 300 })
   await waitForStatus('from the default baked file')
   const third = await status()
+  // The stand-in sky off: a uniform on the same atmosphere, which loads again from the file.
+  await page.getByRole('switch', { name: /^Stand-in sky/ }).click()
+  await page.waitForFunction(() => !window.earth.atmosphere.standInSky && window.earth.atmosphere.loadedFromPrecomputed && !window.earth.atmosphere.generating, null, { timeout: 300_000, polling: 300 })
+  const sameAtmosphere = await page.evaluate(original => window.earth.atmosphere === original, original)
   const png = await page.screenshot()
   writeFileSync(new URL('example-loading.png', OUT), png)
   await page.close()
-  results.push({ check: 'gallery example, loading', first, second, third, defaultFileBytes, errors })
+  results.push({ check: 'gallery example, loading', first, second, third, defaultFileBytes, sameAtmosphere, errors })
 }
 
 /**

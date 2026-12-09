@@ -90,7 +90,7 @@ export interface ExampleShellProps {
   atmosphereSunOcclusion?: number
   /** `<Atmosphere heightFog>`: a ground fog, live. */
   atmosphereHeightFog?: HeightFogOptions
-  /** `<Atmosphere standInSky>`, `cache` and `precomputedTextures`, read when it mounts: change `atmosphereKey` with them. */
+  /** `<Atmosphere standInSky>` (live), `cache` and `precomputedTextures` (read when it mounts: `atmosphere.reload` applies new ones). */
   atmosphereLoading?: Pick<AtmosphereOptions, 'standInSky' | 'cache' | 'precomputedTextures'>
   /** Props for `<EarthControls>`. */
   controls?: ComponentProps<typeof EarthControls>
