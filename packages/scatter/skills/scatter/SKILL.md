@@ -172,7 +172,9 @@ same content does not place again.
 One `Scatter` per geometry, each with its own `name` (plugin names are unique on an earth) and its own `seed`. To keep
 one kind clear of another (no rock under a tree), give it `avoid`: its tiles wait for the other's, then leave out the
 objects closer than `distanceMeters` to the other's, footprint to footprint (each object's widest reach from its axis,
-at its scale). Only one of two scatters avoids the other; compared within a tile, not across a tile's edge.
+at its scale). Only one of two scatters avoids the other; compared within a tile, not across a tile's edge. Outside
+React, `rocks.setAvoid([{ scatter: spruces, distanceMeters: 1 }])` (the same entries change nothing). A tile does not
+wait on an avoided scatter that stopped visiting it or whose density map fails to read.
 
 ```tsx no-check
 const [spruces, setSpruces] = useState<ScatterPlugin | null>(null)

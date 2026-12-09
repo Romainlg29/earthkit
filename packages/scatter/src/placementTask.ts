@@ -316,8 +316,10 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
       positionY = interpolate(positions, 3, 1)
       positionZ = interpolate(positions, 3, 2)
     }
-    const variantIndex = variantOf === null ? Math.floor(cellRandom(column, row, seed, VARIANT_RANDOM_KEY) * variantCount) : Math.floor(variantOf(context))
-    if (keepClear !== null && keepClear.blocks(positionX, positionY, positionZ, (footprintRadii[variantIndex] ?? 0) * size)) continue
+    const picked = variantOf === null ? Math.floor(cellRandom(column, row, seed, VARIANT_RANDOM_KEY) * variantCount) : Math.floor(variantOf(context))
+    const variantIndex = Math.min(variantCount - 1, Math.max(0, picked)) || 0
+    // Where the object stands as placed (height offset included), as the other scatter's origins are.
+    if (keepClear !== null && keepClear.blocks(positionX + offsetX, positionY + offsetY, positionZ + offsetZ, (footprintRadii[variantIndex] ?? 0) * size)) continue
     placed.push(
       positionX + offsetX,
       positionY + offsetY,
@@ -706,7 +708,8 @@ class ClearanceGrid {
   ) {
     let widest = 0
     for (let at = 0; at < objects.length; at += 5) widest = Math.max(widest, objects[at + 3]! + objects[at + 4]! * unitsPerMeter)
-    this.cellSize = Math.max(widest * 2, 1e-6)
+    // At least half a metre: tiny objects with no gap would otherwise make cells too small to walk.
+    this.cellSize = Math.max(widest * 2, 0.5 * unitsPerMeter)
     for (let at = 0; at < objects.length; at += 5) {
       const key = this.key(Math.floor(objects[at]! / this.cellSize), Math.floor(objects[at + 1]! / this.cellSize), Math.floor(objects[at + 2]! / this.cellSize))
       let cell = this.cells.get(key)
@@ -718,8 +721,9 @@ class ClearanceGrid {
   /** Whether an object at a point, reaching `reachMeters` from its axis, comes closer to any than its gap. */
   blocks(x: number, y: number, z: number, reachMeters: number): boolean {
     const reach = reachMeters * this.unitsPerMeter
-    // A reach past the cell size would need more cubes: tested against every object instead (rare: a huge object).
+    // A reach past half a cell needs more cubes around; past as many cubes as there are objects, every object is tested.
     const span = reach > this.cellSize / 2 ? Math.ceil((reach + this.cellSize / 2) / this.cellSize) : 1
+    if ((2 * span + 1) ** 3 > this.objects.length / 5) return this.blocksAny(x, y, z, reach)
     const column = Math.floor(x / this.cellSize)
     const row = Math.floor(y / this.cellSize)
     const layer = Math.floor(z / this.cellSize)
@@ -741,9 +745,21 @@ class ClearanceGrid {
     return false
   }
 
+  /** Every object tested, for a candidate reaching across more cubes than there are objects. */
+  protected blocksAny(x: number, y: number, z: number, reach: number): boolean {
+    for (let at = 0; at < this.objects.length; at += 5) {
+      const clearance = this.objects[at + 3]! + this.objects[at + 4]! * this.unitsPerMeter + reach
+      const offsetX = this.objects[at]! - x
+      const offsetY = this.objects[at + 1]! - y
+      const offsetZ = this.objects[at + 2]! - z
+      if (offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ < clearance * clearance) return true
+    }
+    return false
+  }
+
   protected key(column: number, row: number, layer: number): number {
-    // Cells a tile spans stay well inside ±2^16 per axis.
-    return ((column & 0xffff) * 65536 + (row & 0xffff)) * 65536 + (layer & 0xffff)
+    // 10 bits per axis, a small integer: cubes 1024 apart share a key, which only adds objects to test.
+    return ((column & 1023) << 20) | ((row & 1023) << 10) | (layer & 1023)
   }
 }
 

@@ -62,6 +62,20 @@ describe('Scatter avoid', () => {
     harness.dispose()
   })
 
+  it('stays quick when its objects reach far past the avoided ones', () => {
+    const tile = createTile(300, 0)
+    const harness = createHarness([tile])
+    const grass = new Scatter({ ...common, geometry: new BoxGeometry(0.02, 0.1, 0.02), name: 'grass', spacingMeters: 15 })
+    const trees = new Scatter({ ...common, geometry: new BoxGeometry(12, 8, 12), name: 'trees', spacingMeters: 40, avoid: [{ scatter: grass }] })
+    grass.install(harness.context)
+    trees.install(harness.context)
+    const started = performance.now()
+    harness.settle(tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(50)))
+    expect(performance.now() - started).toBeLessThan(3000)
+    expect(trees.inspect().tilesPending).toBe(0)
+    harness.dispose()
+  })
+
   it('changes nothing for the same scatters and gaps, and states the fix for wrong ones', () => {
     const { trees, stones, harness } = place({ avoid: 'trees' as never })
     const meshes = harness.meshes().filter(each => each.name.startsWith('rocks'))
