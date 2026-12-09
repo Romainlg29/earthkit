@@ -477,7 +477,8 @@ export class Atmosphere {
     if (fields.length > 0) {
       throw new Error(`Atmosphere.setParameters: only the haze (${HAZE_PARAMETERS.join(', ')}) changes live, and ${fields.join(', ')} differ too. Make a new Atmosphere with these parameters (in React, remount <Atmosphere> with a key).`)
     }
-    if (sameHaze(this.pendingHaze ?? this.parameters, parameters)) return
+    // The same haze again: nothing, unless it waits for a load that failed (then this tries again).
+    if (sameHaze(this.pendingHaze ?? this.parameters, parameters) && (this.pendingHaze === null || this.generationRunning)) return
     const haze = {} as Haze
     copyHaze(parameters, haze)
     this.pendingHaze = haze
@@ -499,6 +500,14 @@ export class Atmosphere {
 
   /** The second set of textures that loads aside (`AtmosphereReloadOptions.keepSky`), with its own haze; only while it loads. */
   protected staging: { parameters: AtmosphereParameters; model: AtmosphereModel; textures: AtmosphereTextures } | null = null
+
+  /** Lets the staging set go, once its write to the cache (reading it back) has settled. */
+  protected releaseStaging(): void {
+    const staging = this.staging
+    if (staging === null) return
+    this.staging = null
+    void (staging.textures.storing ?? Promise.resolve()).finally(() => staging.textures.dispose())
+  }
 
   /** The staging set, made or reused, set up for the haze to come. */
   protected prepareStaging(): { parameters: AtmosphereParameters; model: AtmosphereModel; textures: AtmosphereTextures } {
@@ -552,6 +561,7 @@ export class Atmosphere {
       return
     }
     this.applyPendingHaze()
+    this.releaseStaging()
     this.context.texturesReady.value = 0
     this.context.standInSky?.restart()
     this.illuminance.reset()
@@ -610,11 +620,10 @@ export class Atmosphere {
       if (milliseconds === null || signal.aborted) return false
       if (staging !== null) {
         this.context.textures.copyFrom(renderer, staging.textures)
-        // The copy is queued on the GPU first: the second set's memory goes now, made again by the next load aside.
-        staging.textures.dispose()
-        if (this.staging === staging) this.staging = null
+        // Its memory goes once the cache has read it back (the copy is queued on the GPU first); the next load aside makes
+        // another. The CPU skylight keeps the last until the read-back below replaces it.
+        this.releaseStaging()
         this.applyPendingHaze()
-        this.illuminance.reset()
       }
       this.context.texturesReady.value = 1
       // The skylight's CPU copy (4 KB). Sunlight on the CPU needs no texture. A failure here leaves the
@@ -628,6 +637,7 @@ export class Atmosphere {
       return !signal.aborted
     } catch (error) {
       console.error('Atmosphere: generating the lookup textures failed.', error)
+      if (aside && !signal.aborted) this.releaseStaging()
       return false
     } finally {
       // A `reload` started another load meanwhile: it is still running.
@@ -771,7 +781,6 @@ export class Atmosphere {
     this.context.dispose()
     this.illuminance.reset()
     this.applyPendingHaze()
-    this.staging?.textures.dispose()
-    this.staging = null
+    this.releaseStaging()
   }
 }

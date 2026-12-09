@@ -194,6 +194,9 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
   /** Whether the current textures were loaded from the cache rather than generated. */
   loadedFromCache = false
 
+  /** The last `generate`'s write to the cache, still reading the textures back, or null: keep them until it settles. */
+  storing: Promise<void> | null = null
+
   /** Whether the current textures were uploaded from precomputed ones (`AtmosphereTexturesGenerateOptions.precomputed`). */
   loadedFromPrecomputed = false
 
@@ -251,6 +254,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
    */
   async generate(renderer: Renderer, signal?: AbortSignal, options: AtmosphereTexturesGenerateOptions = {}): Promise<number | null> {
     const start = performance.now()
+    this.storing = null
     const scatteringType = this.selectScatteringType(renderer)
     this.scatteringTarget.texture.type = scatteringType
     const cache = options.cache ?? null
@@ -312,8 +316,8 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     if (cache !== null && precomputed !== null) {
       // Stored as given (half floats), so later visits skip the download; no readback needed.
       const data = precomputed
-      void cache.write(createAtmosphereCacheKey(this.model.parameters, true), data).catch((error: unknown) => console.warn('Atmosphere: could not cache the lookup textures.', error))
-    } else if (cache !== null && cacheKey !== null && !loadedFromCache) void this.store(renderer, cache, cacheKey, signal)
+      this.storing = cache.write(createAtmosphereCacheKey(this.model.parameters, true), data).catch((error: unknown) => console.warn('Atmosphere: could not cache the lookup textures.', error))
+    } else if (cache !== null && cacheKey !== null && !loadedFromCache) this.storing = this.store(renderer, cache, cacheKey, signal)
     return this.generationTimeMilliseconds
   }
 
