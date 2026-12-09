@@ -587,8 +587,9 @@ expectations['3d buildings, draped'] = r => [
 
 expectations['haze, live'] = r => [
   ['the new haze reaches the same atmosphere (no remount, no lit shader compiles again)', r.sameAtmosphere === true],
+  ['its lookup textures reload in place', r.reloading === true],
   ['its uniforms take the hazier extinction', r.hazyExtinction > r.clearExtinction * 3],
-  ['the horizon turns greyer', r.hazy.saturation < r.clear.saturation - 0.03],
+  ['the picture turns greyer', r.hazy.saturation < r.clear.saturation - 0.02],
 ]
 
 // Gallery examples (`?example=<name>`, src/examples/) on the fixtures.

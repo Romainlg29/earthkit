@@ -3328,25 +3328,26 @@ async function precipitation(name, query) {
 }
 
 /**
- * A new haze, live (`?example=weather`, no cloud layer): a hazier visibility and kind of aerosol reach the same atmosphere
- * (`Atmosphere.setParameters`: uniforms, then its lookup textures reload in place), never a new one, so no lit shader
- * compiles again; the sky turns paler and greyer.
+ * A new haze, live, on the map's atmosphere: a hazier visibility and kind of aerosol (`Atmosphere.setParameters`, what
+ * `<Atmosphere parameters>` and `@earthkit/weather`'s `driveHaze` call) reach the same atmosphere (uniforms, then its lookup
+ * textures reload in place), never a new one, so no lit shader compiles again; the picture turns paler and greyer.
+ * (The weather example itself loses the WebGPU device on SwiftShader, so its wiring is unit-tested.)
  */
 async function hazeLive() {
-  const { page, errors } = await open('/?fixtures&example=weather&details=0&weather=clear&cloudLayer=0&date=2026-06-21T13:00:00Z')
+  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=1&nocache&atmosphereBudget=Infinity')
   const settled = () => page.waitForFunction(() => {
     const inspection = window.earth?.inspect()
     const terrain = inspection?.terrain
-    return window.setWeatherSettings && inspection?.atmosphere?.ready && !window.earth.atmosphere.generating && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
+    return inspection?.atmosphere?.ready && !window.earth.atmosphere.generating && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
   }, null, { timeout: 480_000, polling: 500 })
-  // The horizon band's mean saturation (0 grey to 1 pure colour) and luminance.
-  const horizon = async label => {
+  // The picture's mean saturation (0 grey to 1 pure colour) and luminance.
+  const picture = async label => {
     await page.waitForTimeout(2000)
     const png = await page.screenshot()
     writeFileSync(new URL(`haze-live-${label}.png`, OUT), png)
     return analyse(page, png, `
       let saturation = 0, luminance = 0, count = 0
-      for (let y = Math.floor(height * 0.2); y < Math.floor(height * 0.45); y++) for (let x = 0; x < width; x += 2) {
+      for (let y = 0; y < height; y += 2) for (let x = 0; x < width; x += 2) {
         const i = (y * width + x) * 4
         const high = Math.max(px[i], px[i + 1], px[i + 2]), low = Math.min(px[i], px[i + 1], px[i + 2])
         saturation += high === 0 ? 0 : (high - low) / high
@@ -3357,18 +3358,20 @@ async function hazeLive() {
     `)
   }
   await settled()
-  const clear = await horizon('clear')
+  const clear = await picture('clear')
   const original = await page.evaluateHandle(() => window.earth.atmosphere)
   const clearExtinction = await page.evaluate(() => window.earth.atmosphere.context.model.mieExtinctionPerKilometer.value.y)
-  await page.evaluate(() => window.setWeatherSettings({ preset: 'clear', visibilityMeters: 6000, aerosol: 'urban' }))
-  // The reload starts at once: wait for it to end.
-  await page.waitForFunction(() => window.earth.atmosphere.context.model.mieExtinctionPerKilometer.value.y > 0, null, { timeout: 60_000 })
+  await page.evaluate(() => {
+    const atmosphere = window.earth.atmosphere
+    atmosphere.setParameters(atmosphere.parameters.constructor.fromAerosol('urban', 6000))
+  })
+  const reloading = await page.evaluate(() => window.earth.atmosphere.generating)
   await settled()
-  const hazy = await horizon('hazy')
+  const hazy = await picture('hazy')
   const sameAtmosphere = await page.evaluate(original => window.earth.atmosphere === original, original)
   const hazyExtinction = await page.evaluate(() => window.earth.atmosphere.context.model.mieExtinctionPerKilometer.value.y)
   await page.close()
-  results.push({ check: 'haze, live', clear, hazy, sameAtmosphere, clearExtinction, hazyExtinction, errors })
+  results.push({ check: 'haze, live', clear, hazy, reloading, sameAtmosphere, clearExtinction, hazyExtinction, errors })
 }
 
 /**
@@ -4055,6 +4058,7 @@ const CHECKS = [
   ['map/atmosphere-on', () => map(true)],
   ['map/height-fog', () => heightFog()],
   ['map/precomputed-atmosphere', () => precomputedAtmosphere()],
+  ['map/haze-live', () => hazeLive()],
   ['map/stand-in-sky', () => standInSky()],
   ['map/shading-after-draw', () => shadingAfterDraw()],
   ['2d/atmosphere-off', () => map(false, '2d')],
@@ -4146,7 +4150,6 @@ const CHECKS = [
   // WebGL2 without the atmosphere, whose lookup textures can take over ten minutes on a CPU rasteriser: the unlit path.
   ['clouds/webgl2', () => cloudLayer('webgl2', '&webgl&atmosphere=0')],
   ['weather/precipitation', () => precipitation('webgpu', '')],
-  ['weather/haze-live', () => hazeLive()],
   // WebGL2 without the atmosphere: the unlit path, and the drops' integer hash in GLSL.
   ['weather/precipitation-webgl2', () => precipitation('webgl2', '&webgl&atmosphere=0')],
   ['scatter/webgpu', () => scatterLayer('webgpu', '')],

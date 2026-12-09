@@ -16,7 +16,7 @@ import { AtmosphereIlluminance, type SunAndSkyIlluminance } from '../atmosphere/
 import { HAZE_PARAMETERS, LENGTH_UNIT_METERS } from '../atmosphere/AtmosphereModel.js'
 import { AtmosphereLight } from '../atmosphere/AtmosphereLight.js'
 import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
-import { AtmosphereTextureCache, type AtmosphereTextureData } from '../atmosphere/AtmosphereTextureCache.js'
+import { AtmosphereTextureCache, createAtmosphereCacheKey, type AtmosphereTextureData } from '../atmosphere/AtmosphereTextureCache.js'
 import { encodeAtmosphereTextures, gzipAtmosphereTextures, readAtmosphereTextureFile } from '../atmosphere/AtmosphereTextureFile.js'
 import { isPlausible } from '../atmosphere/AtmosphereTextures.js'
 import { getSunDirectionECEF } from '../atmosphere/ephemeris.js'
@@ -228,7 +228,17 @@ export class Atmosphere {
     this.illuminance = new AtmosphereIlluminance(parameters)
     this.textureCache = resolveCache(cache)
     this.precomputedTextures = precomputedTextures ?? null
+    this.precomputedTexturesKey = createAtmosphereCacheKey(parameters, true)
   }
+
+  /**
+   * The parameters (as a cache key) `precomputedTextures` were given for: a file serves only them, so after
+   * `setParameters` gives another haze it is skipped without a download (and without a warning), until the haze returns.
+   */
+  protected precomputedTexturesKey: string
+
+  /** The bytes of a `precomputedTextures` URL once downloaded, so that returning to its haze downloads nothing. */
+  protected precomputedTexturesDownload: { source: string | URL; buffer: ArrayBuffer } | null = null
 
   /** `AtmosphereOptions.precomputedTextures`: loaded when generation starts and the cache does not hold the textures. */
   protected precomputedTextures: string | URL | ArrayBuffer | null
@@ -238,9 +248,14 @@ export class Atmosphere {
     try {
       let buffer: ArrayBuffer
       if (typeof source === 'string' || source instanceof URL) {
-        const response = await fetch(source, { signal })
-        if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${String(source)}`)
-        buffer = await response.arrayBuffer()
+        const download = this.precomputedTexturesDownload
+        if (download !== null && download.source === source) buffer = download.buffer
+        else {
+          const response = await fetch(source, { signal })
+          if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${String(source)}`)
+          buffer = await response.arrayBuffer()
+          this.precomputedTexturesDownload = { source, buffer }
+        }
       } else buffer = source
       const data = await readAtmosphereTextureFile(buffer, this.parameters)
       if (data === 'format') console.warn('Atmosphere: precomputedTextures is not a file from atmosphere.exportTextures(); generating the textures instead.')
@@ -460,7 +475,10 @@ export class Atmosphere {
    */
   reload(options: AtmosphereReloadOptions = {}): void {
     if (options.cache !== undefined) this.textureCache = resolveCache(options.cache)
-    if (options.precomputedTextures !== undefined) this.precomputedTextures = options.precomputedTextures
+    if (options.precomputedTextures !== undefined) {
+      this.precomputedTextures = options.precomputedTextures
+      this.precomputedTexturesKey = createAtmosphereCacheKey(this.parameters, true)
+    }
     const renderer = this.renderer
     if (renderer === null || this.ready === null) return
     this.generation?.abort()
@@ -507,7 +525,9 @@ export class Atmosphere {
       if (signal.aborted) return false
       this.context.prepare(renderer)
       const source = this.precomputedTextures
-      const precomputed = source === null ? null : () => this.loadPrecomputedTextures(source, signal)
+      // Given for another haze (`setParameters`): it cannot serve these parameters, so it is not downloaded at all.
+      const serves = source !== null && this.precomputedTexturesKey === createAtmosphereCacheKey(this.parameters, true)
+      const precomputed = !serves ? null : () => this.loadPrecomputedTextures(source, signal)
       const milliseconds = await this.context.textures.generate(renderer, signal, { cache: this.textureCache, precomputed })
       // Aborted after the textures finished (a `reload` meanwhile): the new load owns them now.
       if (milliseconds === null || signal.aborted) return false
