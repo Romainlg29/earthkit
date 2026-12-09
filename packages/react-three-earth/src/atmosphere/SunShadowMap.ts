@@ -1,10 +1,11 @@
-import { LinearFilter, NoColorSpace, RedFormat, RenderTarget, UnsignedByteType, Vector2, Vector3, Vector4 } from 'three'
+import { LinearFilter, NoColorSpace, RedFormat, RenderTarget, UnsignedByteType, Vector2, Vector3, Vector4, type Camera } from 'three'
 import { clamp, dot, float, Fn, fract, If, max, select, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
-import { NodeMaterial, QuadMesh, type Node, type Renderer, type UniformNode } from 'three/webgpu'
+import { NodeMaterial, QuadMesh, type ArrayCamera, type Node, type Renderer, type UniformNode } from 'three/webgpu'
 
 import { compileInBackground } from '../core/backgroundCompilation.js'
 import type { SunShadowRegistry } from '../plugins/sunShadows.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
+import { fullScreenTriangleVertex } from './fullScreenPass.js'
 
 /** Texels across each cascade of the sun shadow map (`SunShadowMap`). */
 export const SUN_SHADOW_MAP_SIZE = 512
@@ -13,9 +14,13 @@ export const SUN_SHADOW_MAP_SIZE = 512
  * rounded up to a power of two so the texels keep their size (and the shadows stand still) while the camera climbs.
  */
 export const SUN_SHADOW_NEAR_EXTENT_KILOMETERS: readonly [number, number] = [8, 256]
-/** The far cascade is this many times as wide as the near one, up to `SUN_SHADOW_FAR_EXTENT_MAXIMUM_KILOMETERS`. */
+/**
+ * The far cascade is this many times as wide as the near one, or as wide as the camera's horizon if that is wider (both
+ * rounded up to a power of two), up to `SUN_SHADOW_FAR_EXTENT_MAXIMUM_KILOMETERS`.
+ */
 export const SUN_SHADOW_FAR_EXTENT_RATIO = 16
-export const SUN_SHADOW_FAR_EXTENT_MAXIMUM_KILOMETERS = 2048
+/** Half the far cascade's width at most, kilometres: once it is wider than the Earth it is centred on it, covering it whole. */
+export const SUN_SHADOW_FAR_EXTENT_MAXIMUM_KILOMETERS = 8192
 /** How far under the ellipsoid the map's texels are evaluated: below every caster, on the same sun ray. */
 const EVALUATION_DEPTH_KILOMETERS = 5
 /** The share of the far cascade, at its edge, over which the shadow fades out. */
@@ -56,7 +61,7 @@ const scratchReference = /*#__PURE__*/ new Vector3()
  * registered shadow along it (`SunShadowDefinition.transmittance`, evaluated under the ground on that ray, below every
  * caster). Any point of the ray below the casters is shadowed alike, so terrain, sea, buildings and models share it;
  * points above every caster's `topAltitudeMeters` are in the sun. Two cascades side by side: a near one, three times the
- * camera's altitude across (8 km at least, in powers of two), and a far one sixteen times wider (2048 km at most). Beyond, no shadow. Redrawn every frame
+ * camera's altitude across (8 km at least, in powers of two), and a far one sixteen times wider or to the camera's horizon (the whole globe from orbit). Beyond, no shadow. Redrawn every frame
  * while shadows are registered (`update`), so they move with the wind and the sun.
  */
 export class SunShadowMap {
@@ -103,7 +108,12 @@ export class SunShadowMap {
     const material = new NodeMaterial()
     material.name = 'SunShadowMap'
     material.fragmentNode = vec4(1)
+    // Drawn with the scene's camera (`update`), so the layers' nodes that follow the rendered camera see that one: the
+    // vertices fill the target whatever the camera.
+    material.vertexNode = fullScreenTriangleVertex
     this.quad = new QuadMesh(material)
+    this.quad.frustumCulled = false
+    this.quad.layers.enableAll()
     this.quad.name = 'Sun shadow map'
   }
 
@@ -112,11 +122,11 @@ export class SunShadowMap {
   }
 
   /**
-   * Draws the registered shadows for the camera at `cameraPositionMeters` (ECEF) and the sun towards `sunDirection`.
+   * Draws the registered shadows, with the scene's `camera`, for the camera at `cameraPositionMeters` (ECEF) and the sun towards `sunDirection`.
    * `altitudeKilometers` is the camera's height over the ground, which sizes the cascades. Rebuilds the pass, in the
    * background, after the registry changed. Call once per frame, before the scene renders.
    */
-  update(renderer: Renderer, registry: SunShadowRegistry | null, cameraPositionMeters: Vector3, sunDirection: Vector3, altitudeKilometers: number): void {
+  update(renderer: Renderer, camera: Camera, registry: SunShadowRegistry | null, cameraPositionMeters: Vector3, sunDirection: Vector3, altitudeKilometers: number): void {
     if (registry === null || registry.size === 0) {
       this.active.value = 0
       // Kept as it is for a registry that comes back with the same version; dropped otherwise at the next build.
@@ -132,7 +142,8 @@ export class SunShadowMap {
     renderer.autoClear = false
     try {
       renderer.setRenderTarget(this.target)
-      this.quad.render(renderer)
+      // One view of a multi-view camera: an array camera would draw each of its viewports into the map.
+      renderer.render(this.quad, (camera as ArrayCamera).isArrayCamera === true ? ((camera as ArrayCamera).cameras[0] ?? camera) : camera)
     } finally {
       renderer.autoClear = previousAutoClear
       renderer.setRenderTarget(previousTarget, previousCubeFace, previousMipmapLevel)
@@ -232,7 +243,10 @@ export class SunShadowMap {
     const height = Math.max(altitudeKilometers, 0)
     const wanted = Math.min(Math.max(height * 3, SUN_SHADOW_NEAR_EXTENT_KILOMETERS[0]), SUN_SHADOW_NEAR_EXTENT_KILOMETERS[1])
     const near = Math.min(2 ** Math.ceil(Math.log2(wanted)), SUN_SHADOW_NEAR_EXTENT_KILOMETERS[1])
-    const far = Math.min(near * SUN_SHADOW_FAR_EXTENT_RATIO, SUN_SHADOW_FAR_EXTENT_MAXIMUM_KILOMETERS)
+    const groundRadius = Math.max(camera.length() - height, 1)
+    // As far as the camera sees: to its horizon, the whole globe from orbit.
+    const horizon = Math.sqrt(height * (2 * groundRadius + height))
+    const far = Math.min(2 ** Math.ceil(Math.log2(Math.max(near * SUN_SHADOW_FAR_EXTENT_RATIO, horizon))), SUN_SHADOW_FAR_EXTENT_MAXIMUM_KILOMETERS)
     extents.value.set(near, far)
     // Snapped to whole texels of each cascade, so the shadows stand still while the camera moves.
     const snap = (value: number, extent: number): number => {
@@ -241,8 +255,9 @@ export class SunShadowMap {
     }
     const alongU = camera.dot(u)
     const alongV = camera.dot(v)
-    centers.value.set(snap(alongU, near), snap(alongV, near), snap(alongU, far), snap(alongV, far))
-    const groundRadius = Math.max(camera.length() - height, 1)
+    // A far cascade wider than the Earth covers all of it from the Earth's centre, wherever the camera is.
+    const farCentred = far >= groundRadius
+    centers.value.set(snap(alongU, near), snap(alongV, near), farCentred ? 0 : snap(alongU, far), farCentred ? 0 : snap(alongV, far))
     // The plane through the camera's ground point, across the sun.
     this.planeDistance.value = camera.dot(light) * (groundRadius / Math.max(camera.length(), 1e-6))
     this.topAltitude.value = registry.topAltitudeKilometers() ?? NO_TOP_KILOMETERS

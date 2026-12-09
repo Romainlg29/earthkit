@@ -21,6 +21,7 @@ function fakeAtmosphere() {
   const update = vi.fn()
   const context = {
     sunShadowMap: { update },
+    skyLayerMap: { update: vi.fn() },
     sunDirection: { value: new Vector3(1, 0, 0) },
     model: { bottomRadiusKilometers: 6360 },
     toAtmosphereFrameKilometers: (_: Vector3, target: Vector3) => target.set(6361, 0, 0),
@@ -91,7 +92,7 @@ describe('Earth.sunShadows', () => {
     const { renderer: drawing, contextNode } = renderer()
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
     earth.update(camera, drawing)
-    expect(update).toHaveBeenLastCalledWith(drawing, earth.sunShadows, expect.any(Vector3), expect.any(Vector3), expect.closeTo(1, 6))
+    expect(update).toHaveBeenLastCalledWith(drawing, camera, earth.sunShadows, expect.any(Vector3), expect.any(Vector3), expect.closeTo(1, 6))
     const plugin = { name: 'shade', apiVersion: PLUGIN_API_VERSION, install: (context: PluginContext) => void context.registerSunShadow(half) }
     earth.addPlugin(plugin)
     expect(earth.sunShadows.ordered().map(definition => definition.name)).toEqual(['half'])
@@ -107,7 +108,7 @@ describe('Earth.sunShadows', () => {
     const { atmosphere, update } = fakeAtmosphere()
     earth.setAtmosphere(atmosphere)
     earth.update(new PerspectiveCamera(), renderer().renderer)
-    expect(update.mock.calls[0]![1]).toBeNull()
+    expect(update.mock.calls[0]![2]).toBeNull()
   })
 
   it('draws nothing before the renderer is initialised, which could not draw it', () => {

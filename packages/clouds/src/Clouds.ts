@@ -698,7 +698,7 @@ export class Clouds implements EarthPlugin {
       this.removeSkyLayer?.()
       this.removeSkyLayer = null
     } else if (this.removeSkyLayer === null && this.context !== null) {
-      this.removeSkyLayer = this.context.registerSkyLayer({ name: this.name, radiance: inputs => this.reflectionRadiance(inputs) })
+      this.removeSkyLayer = this.context.registerSkyLayer({ name: this.name, radiance: inputs => this.reflectionRadiance(inputs), altitudeMeters: () => this.layerMiddleMeters() })
     }
   }
 

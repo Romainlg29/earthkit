@@ -1,9 +1,10 @@
-import { DirectionalLight, PerspectiveCamera } from 'three'
+import { DirectionalLight, PerspectiveCamera, Vector3 } from 'three'
 import { vec3, vec4 } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
 import { skyThroughLayers } from '../src/atmosphere/AtmosphereLight.js'
+import { SkyLayerMap } from '../src/atmosphere/SkyLayerMap.js'
 import type { Atmosphere } from '../src/core/Atmosphere.js'
 import { Earth } from '../src/core/Earth.js'
 import { PLUGIN_API_VERSION, type PluginContext } from '../src/plugins/plugin.js'
@@ -61,23 +62,46 @@ describe('SkyLayerRegistry', () => {
 })
 
 describe('Earth.skyLayers', () => {
-  it('rebuilds the renderer shaders once at the next update when a plugin registers or removes a layer, without an atmosphere too', () => {
+  it('draws the layers into the atmosphere sky layer map each update, and rebuilds no shader when a plugin registers or removes one', () => {
     const earth = new Earth()
+    const update = vi.fn()
+    const context = {
+      sunShadowMap: { update: vi.fn() },
+      skyLayerMap: { update },
+      sunDirection: { value: new Vector3(1, 0, 0) },
+      model: { bottomRadiusKilometers: 6360 },
+      toAtmosphereFrameKilometers: (_: Vector3, target: Vector3) => target.set(6362, 0, 0),
+    }
+    earth.setAtmosphere({ light: new DirectionalLight(), context, opacity: 1, update: () => {}, dispose: () => {} } as unknown as Atmosphere)
     const contextNode = { version: 0, set needsUpdate(value: boolean) { if (value) this.version++ } }
-    const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600), contextNode } as unknown as WebGPURenderer
+    // An initialised renderer, as far as background compilation goes: the earth draws the maps only on one.
+    const _pipelines = { getForRender() {}, _releasePipeline() {}, _releaseProgram() {}, dispose() {} }
+    const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600), contextNode, _pipelines, backend: { destroyPipeline() {} } } as unknown as WebGPURenderer
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
-    earth.update(camera, renderer)
-    expect(contextNode.version).toBe(0)
     const plugin = { name: 'sky', apiVersion: PLUGIN_API_VERSION, install: (context: PluginContext) => void context.registerSkyLayer(veil) }
     earth.addPlugin(plugin)
-    expect(earth.inspect().skyLayers).toEqual(['veil'])
+    expect(earth.skyLayers.has('veil')).toBe(true)
     earth.update(camera, renderer)
-    earth.update(camera, renderer)
-    expect(contextNode.version).toBe(1)
+    expect(update).toHaveBeenLastCalledWith(renderer, camera, earth.skyLayers, expect.any(Vector3), expect.closeTo(2, 6))
     earth.removePlugin(plugin)
-    expect(earth.skyLayers.size).toBe(0)
     earth.update(camera, renderer)
-    expect(contextNode.version).toBe(2)
+    expect(update).toHaveBeenCalledTimes(2)
+    expect(contextNode.version).toBe(0)
+  })
+
+  it('counts its changes in version, and gives the lowest layer height or null', () => {
+    const registry = new SkyLayerRegistry()
+    const remove = registry.register(veil)
+    remove()
+    expect(registry.version).toBe(2)
+    expect(registry.altitudeKilometers()).toBeNull()
+    let cloudBase = 3000
+    registry.register({ ...veil, name: 'high', altitudeMeters: 8000 })
+    registry.register({ ...veil, name: 'low', altitudeMeters: () => cloudBase })
+    expect(registry.altitudeKilometers()).toBe(3)
+    cloudBase = 9000
+    expect(registry.altitudeKilometers()).toBe(8)
+    expect(() => registry.register({ ...veil, name: 'bad', altitudeMeters: Number.NaN })).toThrow('`altitudeMeters` must be a finite number')
   })
 })
 
@@ -86,30 +110,10 @@ describe('skyThroughLayers', () => {
   const positionKilometers = vec3(6378, 0, 0) as unknown as Node<'vec3'>
   const direction = vec3(0, 0, 1) as unknown as Node<'vec3'>
 
-  it('leaves the sky as it is without a registry or without layers', () => {
+  it('leaves the sky as it is without a map, and composes the map over it with one', () => {
     expect(skyThroughLayers(sky, null, positionKilometers, direction)).toBe(sky)
-    expect(skyThroughLayers(sky, new SkyLayerRegistry(), positionKilometers, direction)).toBe(sky)
-  })
-
-  it('reads the layers once, from the point along the direction (ECEF), and composes them over the sky', () => {
-    const registry = new SkyLayerRegistry()
-    const radiance = vi.fn((_inputs: SkyLayerInputs) => vec4(0.1, 0.1, 0.1, 0.5) as unknown as Node<'vec4'>)
-    registry.register({ name: 'veil', radiance })
-    const seen = skyThroughLayers(sky, registry, positionKilometers, direction)
-    expect(seen).not.toBe(sky)
-    expect(radiance).toHaveBeenCalledTimes(1)
-    expect(radiance.mock.calls[0]![0]).toEqual({ positionKilometers, direction })
-  })
-})
-
-describe('Earth hands the sky layers to the atmosphere light', () => {
-  it('sets them on the light it adds, and takes them back', () => {
-    const earth = new Earth()
-    const light = Object.assign(new DirectionalLight(), { sunShadows: null, skyLayers: null as SkyLayerRegistry | null })
-    const atmosphere = { light, opacity: 1, update: () => {}, dispose: () => {} } as unknown as Atmosphere
-    earth.setAtmosphere(atmosphere)
-    expect(light.skyLayers).toBe(earth.skyLayers)
-    earth.setAtmosphere(null)
-    expect(light.skyLayers).toBeNull()
+    const map = new SkyLayerMap(new Vector3(6378137, 6378137, 6356752))
+    expect(skyThroughLayers(sky, map, positionKilometers, direction)).not.toBe(sky)
+    map.dispose()
   })
 })

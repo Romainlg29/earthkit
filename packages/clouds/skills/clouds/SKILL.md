@@ -184,15 +184,18 @@ export function NoShadows() {
 The clouds also register a sky layer (`context.registerSkyLayer`), so materials that reflect the sky can show them:
 `earth.skyLayers.radiance({ positionKilometers, direction })` gives the clouds along a ray as a vec4 node (their light
 premultiplied by their coverage, and the share of the sky behind them they let through), or null without clouds, to
-compose as `sky * a + rgb`. The atmosphere's light already does this for every glossy material it lights (roughness
-under 0.6: `@earthkit/water`'s sea), so the clouds mirror in the sea with no code. `clouds.reflectionRadiance(inputs)` is the same lookup. It is the flat layer's shading at
+compose as `sky * a + rgb`. The earth draws it each frame into the atmosphere's sky layer map (every direction, from
+the ground under the camera), which the atmosphere's light reads for every glossy material it lights (roughness under
+0.6: `@earthkit/water`'s sea), so the clouds mirror in the sea with no code, and installing them recompiles no material.
+That map costs 256 × 256 cloud lookups each frame while the clouds are installed; a reflection reads them where its ray
+meets the layer's height, so the clouds mirror where they stand. `clouds.reflectionRadiance(inputs)` is the same lookup. It is the flat layer's shading at
 one point (a few noise reads, cheap per pixel) with the drawn clouds' coverage, wind and light, hazed by the air between
 the point and the clouds. Call it from a material drawn with the scene's camera. Rays into the ground see none.
 
-A shadow costs about the noise reads of a cloud pixel per lit pixel, with the same octaves skipped from far away. Turning
+The shadow costs one texture read per lit pixel, plus the map's pass each frame (1024 × 512 cloud lookups). Turning
 `shadows` off and on again is a uniform: it compiles nothing (clouds installed with it off register their shadow when it is first turned on). Without an atmosphere there are no shadows (nothing is sunlit).
 `<Atmosphere lightShafts>` lets the shadows fall on the haze too: shafts of light between the clouds at sunset, dimmer
-haze under an overcast, for twelve more shadow reads per pixel (see the globe's `atmosphere-and-sun` skill).
+haze under an overcast, for twelve more shadow map reads per pixel (see the globe's `atmosphere-and-sun` skill).
 
 ### A grey sky under an overcast
 
