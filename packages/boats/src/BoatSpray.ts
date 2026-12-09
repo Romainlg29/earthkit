@@ -6,6 +6,7 @@ import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
 import { geographicOffsetMeters, type HullShape } from './hull.js'
 import { BOAT_SPRAY_CAPACITY, BOAT_SPRAY_LAUNCH_ELEVATION_DEGREES, bowSheetSpeed, bowSprayRate, seededRandom, slamSprayRate, SprayParticles, type SprayLaunch } from './spray.js'
+import { waterlineFromShape, waterlineHalfWidthAt, type HullWaterline } from './waterline.js'
 
 /** How far a boat may go from where its spray's frame was laid before it is laid again under it, metres. */
 export const BOAT_SPRAY_FRAME_REACH_METERS = 300
@@ -36,6 +37,11 @@ export interface BoatSprayInput {
   /** False until the sea under the boat was read: no spray before. */
   floating: boolean
   shape: Required<HullShape>
+  /**
+   * The hull's waterline, which the spray is thrown from: the stem and the bow's sides. `Boat` measures its model's.
+   * Default: `waterlineFromShape(shape)`, a pointed bow over the front quarter.
+   */
+  waterline?: HullWaterline
   /** The wind the drops drift in: where it blows from (degrees clockwise from north) and its speed, m/s. */
   windDirectionDegrees: number
   windSpeedMetersPerSecond: number
@@ -74,6 +80,8 @@ export class BoatSpray {
   protected owed = 0
   /** The bow's height last frame, metres, for its descent; null before the boat floated. */
   protected previousBowHeight: number | null = null
+  /** The waterline a shape gives, for an input without one, kept until the shape's size changes. */
+  protected shapeWaterline: { lengthMeters: number; beamMeters: number; waterline: HullWaterline } | null = null
   /** Whether its pipeline compiled: until then it is drawn with no clump, to compile it before the first spray. */
   protected pipelineReady = false
 
@@ -205,18 +213,28 @@ export class BoatSpray {
     const slamRate = speed > 1 ? slamSprayRate(shape, descent) : 0
     this.owed += (sheetRate + slamRate) * step
     const slamShare = sheetRate + slamRate > 0 ? slamRate / (sheetRate + slamRate) : 0
-    const sheetSpeed = bowSheetSpeed(shape, speed)
+    const waterline = input.waterline ?? this.waterlineOf(shape)
+    const sheetSpeed = bowSheetSpeed(shape, speed, waterline)
     const elevation = (BOAT_SPRAY_LAUNCH_ELEVATION_DEGREES * Math.PI) / 180
     const random = this.random
+    const { sternForwardMeters: stern, stemForwardMeters: stem } = waterline
+    const waterlineLength = stem - stern
+    const entrance = stem - waterline.shoulderForwardMeters
+    const size = Math.min(shape.beamMeters / 10, 0.8)
     // At most a full buffer a frame: a long stall must not throw thousands at once.
     this.owed = Math.min(this.owed, this.particles.capacity)
     while (this.owed >= 1) {
       this.owed -= 1
       const side = random() < 0.5 ? -1 : 1
       const slam = random() < slamShare
-      // From the bow's shoulders (the sheet) or along the forward half (a slam), at the waterline.
-      const forward = direction * shape.lengthMeters * (slam ? 0.1 + 0.35 * random() : 0.3 + 0.12 * random())
-      const out = side * (shape.beamMeters / 2) * (0.85 + 0.15 * random())
+      // How far aft of the end meeting the water (the stem, or the stern going astern): the sheet rises along the bow's
+      // entrance, most of it near the stem where the bow wave stands highest; a slam along the forward half.
+      const share = random()
+      const fromEnd = slam ? waterlineLength * (0.05 + 0.4 * share) : entrance * share * share
+      const forward = direction > 0 ? stem - fromEnd : stern + fromEnd
+      const sizeMeters = size * (slam ? 1.4 : 1) * (0.6 + 0.8 * random())
+      // On the hull's side at the waterline there, the clump just clear of it.
+      const out = side * (waterlineHalfWidthAt(waterline, forward) + sizeMeters * (0.2 + 0.2 * random()))
       const jitter = 0.8 + 0.4 * random()
       // A slam throws low and wide, the sheet higher and swept with the hull.
       const outward = slam ? (2 * Math.max(descent, 0) + 0.3 * speed) * jitter : sheetSpeed * Math.cos(elevation) * jitter
@@ -228,9 +246,18 @@ export class BoatSpray {
       launch.velocityEast = along * forwardEast + side * outward * starboardEast
       launch.velocityNorth = along * forwardNorth + side * outward * starboardNorth
       launch.velocityUp = upward
-      launch.sizeMeters = Math.min(shape.beamMeters / 10, 0.8) * (slam ? 1.4 : 1) * (0.6 + 0.8 * random())
+      launch.sizeMeters = sizeMeters
       this.particles.emit(launch)
     }
+  }
+
+  /** The waterline a shape gives without a model's, made again only when its size changes. */
+  protected waterlineOf(shape: Required<HullShape>): HullWaterline {
+    const cached = this.shapeWaterline
+    if (cached !== null && cached.lengthMeters === shape.lengthMeters && cached.beamMeters === shape.beamMeters) return cached.waterline
+    const waterline = waterlineFromShape(shape)
+    this.shapeWaterline = { lengthMeters: shape.lengthMeters, beamMeters: shape.beamMeters, waterline }
+    return waterline
   }
 
   /** Points the drops' forward scattering at the atmosphere's sun, with its light at the frame's origin through the clouds. */

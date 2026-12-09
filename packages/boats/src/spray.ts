@@ -1,6 +1,7 @@
 import { WAVE_INTERACTION_GRAVITY } from '@earthkit/water'
 
 import { BOAT_BOW_BREAKING_FROUDE_NUMBERS, froudeNumber, smoothstep, type HullShape } from './hull.js'
+import type { HullWaterline } from './waterline.js'
 
 /** Spray clumps one boat holds at once unless told otherwise: about two seconds of a fast boat's bow spray. */
 export const BOAT_SPRAY_CAPACITY = 768
@@ -153,10 +154,14 @@ export function bowSprayRate(shape: HullShape, speedMetersPerSecond: number): nu
 
 /**
  * The speed a bow's sheet leaves the hull at, m/s: the water pushed aside by a bow of half-entrance angle α meets it at
- * 2 U sin α, α from the bow's quarter length and half beam.
+ * 2 U sin α, α from the waterline's widest half-width over its entrance's length (without one, the half beam over a
+ * quarter of the length).
  */
-export function bowSheetSpeed(shape: HullShape, speedMetersPerSecond: number): number {
-  const halfEntrance = Math.atan2(shape.beamMeters / 2, shape.lengthMeters / 4)
+export function bowSheetSpeed(shape: HullShape, speedMetersPerSecond: number, waterline?: HullWaterline): number {
+  const halfEntrance =
+    waterline === undefined
+      ? Math.atan2(shape.beamMeters / 2, shape.lengthMeters / 4)
+      : Math.atan2(waterline.maximumHalfWidthMeters, Math.max(waterline.stemForwardMeters - waterline.shoulderForwardMeters, 1e-6))
   return 2 * Math.abs(speedMetersPerSecond) * Math.sin(halfEntrance)
 }
 

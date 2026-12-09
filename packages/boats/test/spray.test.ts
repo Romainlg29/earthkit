@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { BOAT_SPRAY_FRAME_REACH_METERS, BoatSpray, type BoatSprayInput } from '../src/BoatSpray.js'
 import type { HullShape } from '../src/hull.js'
 import { bowSheetSpeed, bowSprayRate, slamSprayRate, SprayParticles } from '../src/spray.js'
+import { waterlineFromShape, waterlineHalfWidthAt } from '../src/waterline.js'
 
 const shape: Required<HullShape> = { lengthMeters: 11, beamMeters: 3.6, draftMeters: 0.5, blockCoefficient: 0.4 }
 const froude = (value: number) => value * Math.sqrt(WAVE_INTERACTION_GRAVITY * shape.lengthMeters)
@@ -148,5 +149,30 @@ describe('BoatSpray', () => {
     dark.install(bare, input())
     for (let frame = 0; frame < 30; frame++) dark.update(1 / 20, input({ speedMetersPerSecond: 9 }), bare)
     expect((dark as unknown as typeof read).sunIlluminance.value.length()).toBe(0)
+  })
+})
+
+describe('BoatSpray along the waterline', () => {
+  it('throws the sheet from the stem and the bow\'s sides, not off to the side of a narrow bow', () => {
+    const { earth } = fakeEarth()
+    const spray = new BoatSpray(512)
+    // A long ship: its bow narrows from 15 m to a point over its front 50 m.
+    const ship: Required<HullShape> = { lengthMeters: 200, beamMeters: 30, draftMeters: 8, blockCoefficient: 0.7 }
+    const waterline = waterlineFromShape(ship)
+    const shipInput = (overrides: Partial<BoatSprayInput> = {}) => input({ shape: ship, waterline, heightMeters: -8, speedMetersPerSecond: 0.6 * Math.sqrt(WAVE_INTERACTION_GRAVITY * 200), ...overrides })
+    spray.install(earth, shipInput())
+    // One step, then the clumps where they were thrown: still at the hull.
+    spray.update(1 / 30, shipInput(), earth)
+    const thrown = spray.particles.count
+    expect(thrown).toBeGreaterThan(5)
+    for (let index = 0; index < thrown; index++) {
+      const east = spray.particles.positions[index * 3]!
+      const north = spray.particles.positions[index * 3 + 1]!
+      // Heading north: within the bow's entrance, and near its side there (the clumps' travel over a frame aside).
+      expect(north).toBeGreaterThan(waterline.shoulderForwardMeters - 1)
+      expect(north).toBeLessThan(waterline.stemForwardMeters + 2)
+      expect(Math.abs(Math.abs(east) - waterlineHalfWidthAt(waterline, north))).toBeLessThan(1.5)
+    }
+    spray.dispose()
   })
 })

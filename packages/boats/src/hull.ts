@@ -93,13 +93,16 @@ export function sternFoamPatch(shape: HullShape, speedMetersPerSecond: number): 
   return { forwardMeters: -(lengthMeters + patchLength) / 2, lengthMeters: patchLength, widthMeters: beamMeters * 0.8, pressurePascals: 0, foamPerSecond: (foam * speed) / patchLength }
 }
 
-/** The breaking bow wave: a patch along the bows, a little wider than the beam, whiter as the hull speeds up. */
-export function bowFoamPatch(shape: HullShape, speedMetersPerSecond: number): HullPatch {
+/**
+ * The breaking bow wave: a patch along the bows from the stem (`stemForwardMeters` ahead of the hull's centre, its waterline's;
+ * default half its length), a little wider than the beam, whiter as the hull speeds up.
+ */
+export function bowFoamPatch(shape: HullShape, speedMetersPerSecond: number, stemForwardMeters = shape.lengthMeters / 2): HullPatch {
   const { lengthMeters, beamMeters } = shape
   const speed = Math.abs(speedMetersPerSecond)
   const breaking = smoothstep(BOAT_BOW_BREAKING_FROUDE_NUMBERS[0], BOAT_BOW_BREAKING_FROUDE_NUMBERS[1], froudeNumber(speed, lengthMeters))
   const patchLength = lengthMeters * 0.3
-  return { forwardMeters: lengthMeters * 0.3, lengthMeters: patchLength, widthMeters: beamMeters * 1.4, pressurePascals: 0, foamPerSecond: (BOAT_BOW_FOAM * breaking * speed) / patchLength }
+  return { forwardMeters: stemForwardMeters - lengthMeters * 0.2, lengthMeters: patchLength, widthMeters: beamMeters * 1.4, pressurePascals: 0, foamPerSecond: (BOAT_BOW_FOAM * breaking * speed) / patchLength }
 }
 
 /**
