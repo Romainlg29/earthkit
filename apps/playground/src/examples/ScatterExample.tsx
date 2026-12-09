@@ -1,6 +1,6 @@
 import type { Earth as EarthImpl, GeographicAnchor, MapStyleSource as MapStyleSourceImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { scatterAttribute, ScatterDensityMap, type Scatter as ScatterImpl } from '@earthkit/scatter'
+import { createFoliageMaterial, scatterAttribute, ScatterDensityMap, type Scatter as ScatterImpl } from '@earthkit/scatter'
 import { Scatter, ScatterFeatureSource } from '@earthkit/scatter/react'
 import { useEffect, useMemo, useState } from 'react'
 import { BoxGeometry, Mesh } from 'three'
@@ -42,6 +42,8 @@ const OBJECTS = {
   rock: createExampleGeometry('rock'),
 }
 const MATERIAL = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9 })
+/** The conifers' material: their vertex colours, each tree a little off the next and darker at its base. */
+const CONIFER_MATERIAL = createFoliageMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.9 })
 /** The conifers drawn simpler from 300 m on, then as impostors from 1.2 km, crossfaded per object. */
 const CONIFER_LEVELS = [
   { distanceMeters: 300, geometry: createExampleGeometry('conifer far') },
@@ -289,7 +291,7 @@ export function ScatterExample() {
       </Imagery>
       {showTrees ? (
         <>
-          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} levelsOfDetail={CONIFER_LEVELS} groundTint="#1d3b22" contactShadowOpacity={0.7} windSwayDegrees={2.5} density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? { scale: CANOPY_SCALE } : { densityMap })}>
+          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={CONIFER_MATERIAL} levelsOfDetail={CONIFER_LEVELS} groundTint="#1d3b22" contactShadowOpacity={0.7} windSwayDegrees={2.5} density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? { scale: CANOPY_SCALE } : { densityMap })}>
             {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} properties={FOREST_PROPERTIES} /> : null}
           </Scatter>
           <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={BROADLEAF_MATERIAL} levelsOfDetail={BROADLEAF_LEVELS} groundTint="#34522a" contactShadowOpacity={0.7} windSwayDegrees={2.5} {...BROADLEAF_RULES} density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>

@@ -262,6 +262,8 @@ export class ScatterImpostor {
     if (!geometry.hasAttribute('normal')) geometry.computeVertexNormals()
     const count = this.geometry.getAttribute('position').count
     for (const [name, value] of Object.entries(this.attributeValues)) geometry.setAttribute(scatterAttributeName(name), new BufferAttribute(new Float32Array(count).fill(value), 1))
+    // The per-object origin a material may read (`scatterRandom`): 0, the middle of its variation.
+    if (!geometry.hasAttribute('scatterInstance')) geometry.setAttribute('scatterInstance', new BufferAttribute(new Float32Array(count * 4), 4))
     return geometry
   }
 

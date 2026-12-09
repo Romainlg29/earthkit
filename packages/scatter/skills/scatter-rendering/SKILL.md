@@ -5,7 +5,8 @@ description: >
   simpler levels of detail from a distance (levelsOfDetail), each object switching at its own distance with a dithered
   per-pixel crossfade (levelOfDetailCrossfade), octahedral impostors (billboards baked from every direction,
   ScatterImpostor) for far woods, a ground tint where woods stand past the last object (groundTint), soft contact shadows under objects so they stand on the ground
-  (contactShadowOpacity), wind sway in rolling gusts (windSwayDegrees), and reading how
+  (contactShadowOpacity), wind sway in rolling gusts (windSwayDegrees), a foliage material preset with per-object colour
+  variation (createFoliageMaterial), and reading how
   many draw calls the scatter makes (inspect().drawCalls).
 metadata:
   purpose: 'Documents how @earthkit/scatter draws its objects: levels of detail, their crossfade, and impostors.'
@@ -17,6 +18,7 @@ sources:
   - 'Romainlg29/earthkit:packages/scatter/src/Scatter.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/impostor.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/groundTint.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/foliage.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/react/index.tsx'
 requires:
   - '@earthkit/scatter#scatter'
@@ -151,6 +153,26 @@ const tree = new ConeGeometry(2, 9, 6).translate(0, 4.5, 0)
 
 export function WindyForest() {
   return <Scatter name="trees" geometry={tree} windSwayDegrees={3} windDirectionDegrees={60} />
+}
+```
+
+### Foliage material
+
+`createFoliageMaterial(options)` makes a matte `MeshStandardNodeMaterial` for leaves and grass: each object's colour a
+little off the next (brightness and warmth, `colorVariation`, default 0.18) and darker at its base where the crown
+shades it (`baseShade` 0.55, lifting over `shadeHeightMeters` 4). `color` multiplies the vertex colours with
+`vertexColors: true`. Impostors bake the middle of the variation.
+
+```tsx
+import { createFoliageMaterial } from '@earthkit/scatter'
+import { Scatter } from '@earthkit/scatter/react'
+import { ConeGeometry } from 'three'
+
+const tree = new ConeGeometry(2, 9, 6).translate(0, 4.5, 0)
+const leaves = createFoliageMaterial({ color: '#4f7a3a', colorVariation: 0.2 })
+
+export function Woods() {
+  return <Scatter name="trees" geometry={tree} material={leaves} />
 }
 ```
 
