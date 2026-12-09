@@ -80,7 +80,9 @@ describe('StyleLayerTypeRegistry', () => {
     expect(listener).toHaveBeenCalledTimes(1)
     const [descriptor] = registry.describe('https://app.test/maps/')
     expect(descriptor).toMatchObject({ type: 'sdf-glow', geometry: null, module: { href: 'https://app.test/maps/glow.js', exportName: 'sdfGlow' }, maximumReachPixels: 64 })
-    expect(JSON.parse(JSON.stringify(descriptor))).toEqual(descriptor) // posted to the worker
+    // A descriptor is posted to the worker as JSON, so it must survive that round trip
+    // oxlint-disable-next-line unicorn/prefer-structured-clone
+    expect(JSON.parse(JSON.stringify(descriptor))).toEqual(descriptor)
     remove()
     expect(registry.size).toBe(0)
     expect(listener).toHaveBeenCalledTimes(2)

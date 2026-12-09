@@ -41,7 +41,6 @@ import {
   length,
   Loop,
   max,
-  min,
   mix,
   mod,
   pow,
@@ -638,7 +637,7 @@ export class RasterLayerRenderer {
 
   /** The elevation grid: 32-bit float (slopes need centimetres at any height), sampled at texel centres only. */
   protected getElevationTarget(size: number): RenderTarget {
-    if (this.elevationTarget !== null && this.elevationTarget.width === size) return this.elevationTarget
+    if (this.elevationTarget?.width === size) return this.elevationTarget
     this.elevationTarget?.dispose()
     this.elevationTarget = new RenderTarget(size, size, { type: FloatType, format: RedFormat, colorSpace: LinearSRGBColorSpace, depthBuffer: false, generateMipmaps: false, minFilter: NearestFilter, magFilter: NearestFilter })
     this.elevationTarget.texture.name = 'MapStyleElevationGrid'
@@ -648,7 +647,7 @@ export class RasterLayerRenderer {
   /** A field target per elevation source of the region (usually one): half float, filtered (slopes and elevation). */
   protected getFieldTarget(index: number, size: number): RenderTarget {
     const existing = this.fieldTargets[index]
-    if (existing !== undefined && existing.width === size) return existing
+    if (existing?.width === size) return existing
     existing?.dispose()
     const target = new RenderTarget(size, size, { type: HalfFloatType, colorSpace: LinearSRGBColorSpace, depthBuffer: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter })
     target.texture.name = 'MapStyleElevationField'

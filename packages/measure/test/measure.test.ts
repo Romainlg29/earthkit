@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { formatArea, formatLength } from '../src/format.js'
 import { densifyPath, geodesicDistanceMeters, geodesicMidpoint, geodesicPointAt, pathLengthMeters, polygonAreaSquareMeters, ringAreaSquareMeters, ringLabelPosition, ringPerimeterMeters } from '../src/geodesic.js'
 import { LIVE_MEASUREMENT_ID, Measure, measureFeature } from '../src/Measure.js'
-import { AreaMode, DistanceMode } from '../src/modes.js'
+import type { AreaMode } from '../src/modes.js'
+import { DistanceMode } from '../src/modes.js'
 import { elevationProfile } from '../src/profile.js'
 
 /** WGS84: equatorial radius and flattening, for the closed-form checks. */
@@ -248,7 +249,7 @@ describe('geodesics solved once', () => {
         const old: [number, number][] = []
         path.forEach((position, index) => {
           if (index === 0) return void old.push([position[0], position[1]])
-          const previous = old[old.length - 1]!
+          const previous = old.at(-1)!
           const target: [number, number] = [unwrapLongitudeNear(position[0], previous[0]), position[1]]
           const length = geodesicDistanceMeters(previous, target)
           const steps = Math.ceil(length / spacing)

@@ -93,6 +93,8 @@ export class WaveProbe {
     this.onDispose = onDispose
     this.ownsPool = pool === undefined
     this.pool = pool ?? new WaveProbePool(surface, mesh)
+    // The member's getters are accessors, which an arrow function cannot be
+    // oxlint-disable-next-line typescript/no-this-alias
     const probe = this
     this.member = {
       get version() {

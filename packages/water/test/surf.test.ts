@@ -111,6 +111,8 @@ describe('surf', () => {
 
   it('hands the surf zone to the mesh shading, and patterns its foam only with detail', () => {
     let ground: WaveMeshGround | undefined
+    // Constructing the mesh runs the shading callback, which is what this test reads
+    // oxlint-disable-next-line no-new
     new WaveMesh(new WaveSurface(), (_waves, given) => {
       ground = given
       return { color: undefined as never, roughness: undefined as never }

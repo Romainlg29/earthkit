@@ -1,5 +1,5 @@
 import { DirectionalLight } from 'three'
-import { cameraViewMatrix, cameraWorldMatrix, dot, Fn, If, luminance, max, mix, normalWorld, positionView, reflect, roughness, select, smoothstep, vec3, vec4 } from 'three/tsl'
+import { cameraViewMatrix, cameraWorldMatrix, dot, Fn, If, luminance, mix, normalWorld, positionView, reflect, roughness, select, smoothstep, vec3, vec4 } from 'three/tsl'
 import { AnalyticLightNode, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu'
 import type { DirectLightData } from 'three/src/nodes/lighting/LightsNode.js'
 

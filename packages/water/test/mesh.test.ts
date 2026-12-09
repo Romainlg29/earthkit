@@ -1,4 +1,5 @@
-import { Color, DoubleSide, Frustum, Group, Matrix4, OrthographicCamera, PerspectiveCamera, RenderTarget, Vector2, Vector3 } from 'three'
+import type { Color, OrthographicCamera, RenderTarget } from 'three'
+import { DoubleSide, Frustum, Group, Matrix4, PerspectiveCamera, Vector2, Vector3 } from 'three'
 import { vec3 } from 'three/tsl'
 import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'

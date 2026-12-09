@@ -50,7 +50,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import type { Node, NodeBuilder, TextureNode, UniformNode } from 'three/webgpu'
+import type { Node, TextureNode, UniformNode } from 'three/webgpu'
 
 import type { CloudCoverageMap } from './CloudCoverageMap.js'
 import { cloudNoiseTextures, createCloudNoiseWorker, generateCloudNoise } from './noise.js'
@@ -916,7 +916,7 @@ export class Clouds implements EarthPlugin {
   /** The render pass: the clouds over the stage's colour (the scene with its sky and haze). */
   protected build({ color, depth, camera, atmosphere, disposeOnRebuild }: RenderPassInputs): Node {
     const perspective = camera as PerspectiveCamera
-    if (perspective.isPerspectiveCamera !== true) throw new Error('Clouds: only perspective cameras are supported.')
+    if (!perspective.isPerspectiveCamera) throw new Error('Clouds: only perspective cameras are supported.')
     const { projectionMatrixInverse, worldMatrix, near, far } = createScreenCameraNodes(camera)
     const view = this.createViewNodes(camera)
     const { cameraKilometers, scaledCamera, scaledOffset, visibility } = view

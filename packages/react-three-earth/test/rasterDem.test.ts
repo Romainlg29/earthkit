@@ -9,7 +9,6 @@ import { demUnpackFactors } from '../src/vector/raster/rasterTiles.js'
 import { earthCenteredToGeodetic, type GeodeticRadians } from '../src/core/geodesy.js'
 import { WEB_MERCATOR_MAX_LATITUDE_RADIANS } from '../src/view/webMercator.js'
 
-const DEGREES = Math.PI / 180
 
 /** Geodetic coordinates of every vertex of a surface. */
 function vertices(surface: TerrainSurface): GeodeticRadians[] {
@@ -368,7 +367,7 @@ describe('RasterDemTerrainPlugin', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
       const url = String(input)
       requested.push(url)
-      return /\/0\/0\/0\.png$/.test(url) ? new Response(new Uint8Array(8)) : new Response(null, { status: 404 })
+      return url.endsWith('/0/0/0.png') ? new Response(new Uint8Array(8)) : new Response(null, { status: 404 })
     })
     try {
       const { plugin, tileset } = await start(3)

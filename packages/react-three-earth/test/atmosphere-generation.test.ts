@@ -135,7 +135,7 @@ describe('ATMOSPHERE_PRECOMPUTE_VERSION', () => {
   const recorded = { version: 3, sourceHash: 'd2c9ef8f' }
 
   it('is reviewed whenever the code that generates the lookup textures changes', () => {
-    const source = [modelSource, precomputeSource, texturesSource].map(text => text.replace(/\r\n/g, '\n')).join('\n')
+    const source = [modelSource, precomputeSource, texturesSource].map(text => text.replaceAll('\r\n', '\n')).join('\n')
     expect({ version: ATMOSPHERE_PRECOMPUTE_VERSION, sourceHash: hashString(source) }).toEqual(recorded)
   })
 })

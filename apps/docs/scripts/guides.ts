@@ -70,11 +70,11 @@ interface Skill {
 /** A skill's frontmatter fields this script needs, and its body. */
 function readSkill(path: string, name: string): Skill {
   // Line endings normalised, for a Windows checkout with CRLF
-  const text = readFileSync(path, 'utf8').replace(/\r\n/g, '\n')
+  const text = readFileSync(path, 'utf8').replaceAll('\r\n', '\n')
   const match = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/)
   if (!match) throw new Error(`${path} has no frontmatter`)
   const [, frontmatter, rest] = match as unknown as [string, string, string]
-  const purpose = frontmatter.match(/^\s+purpose:\s*'((?:[^']|'')*)'/m)?.[1]?.replace(/''/g, "'") ?? ''
+  const purpose = frontmatter.match(/^\s+purpose:\s*'((?:[^']|'')*)'/m)?.[1]?.replaceAll('\'\'', "'") ?? ''
   const heading = rest.match(/^# (.+)$/m)
   if (!heading) throw new Error(`${path} has no title`)
   return { name, title: heading[1]!.trim(), purpose, body: rest.slice((heading.index ?? 0) + heading[0].length) }
@@ -98,12 +98,12 @@ function toPage(skill: Skill, section: Section, links: Map<string, { title: stri
   // "Completion" is the agent's checklist for its own work
   body = body.replace(/\n## Completion\n[\s\S]*?(?=\n## |$)/, '\n')
   body = body.replace(/^## Core Patterns$/m, '## Patterns').replace(/^## Common Mistakes$/m, '## Common mistakes')
-  body = body.replace(/^(###) (?:CRITICAL|HIGH|MEDIUM|LOW): /gm, '$1 ')
+  body = body.replaceAll(/^(###) (?:CRITICAL|HIGH|MEDIUM|LOW): /gm, '$1 ')
   // Code fence flags for the skills validator
-  body = body.replace(/^```(\w+) no-check$/gm, '```$1')
+  body = body.replaceAll(/^```(\w+) no-check$/gm, '```$1')
 
   const linkOutsideCode = (text: string) =>
-    text.replace(/`((?:@earthkit\/[\w-]+#)?[a-z0-9]+(?:-[a-z0-9]+)+|getting-started)`/g, (whole, reference: string) => {
+    text.replaceAll(/`((?:@earthkit\/[\w-]+#)?[a-z0-9]+(?:-[a-z0-9]+)+|getting-started)`/g, (whole, reference: string) => {
       const key = reference.includes('#') ? reference : `${section.packageName}#${reference}`
       if (key === `${section.packageName}#getting-started`) return `[Quick start](../start/quick-start.mdx)`
       const target = links.get(key)

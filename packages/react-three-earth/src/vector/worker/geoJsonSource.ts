@@ -377,7 +377,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
           return clusters.getLeaves(query.clusterId, query.limit, query.offset)
       }
     } catch (error) {
-      throw new Error(`GeoJsonSource: source "${this.sourceId}" has no cluster ${query.clusterId} (${(error as Error).message}); use a \`cluster_id\` of a feature drawn now.`)
+      throw new Error(`GeoJsonSource: source "${this.sourceId}" has no cluster ${query.clusterId} (${(error as Error).message}); use a \`cluster_id\` of a feature drawn now.`, { cause: error })
     }
   }
 
@@ -395,7 +395,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
     return features.filter(feature => {
       const id = feature.id
       const styleFeature = { type: feature.geometry?.type ?? 'Unknown', properties: feature.properties ?? {}, ...(id !== undefined ? { id } : {}) }
-      return filter.filter({ zoom: 0 }, styleFeature as never) === true
+      return filter.filter({ zoom: 0 }, styleFeature as never)
     })
   }
 
@@ -469,7 +469,7 @@ function compileFilter(filter: unknown, sourceId: string): FeatureFilter {
   try {
     return featureFilter(filter as never, `sources.${sourceId}.filter`)
   } catch (error) {
-    throw new Error(`GeoJsonSource: the \`filter\` of source "${sourceId}" does not compile (${(error as Error).message}); write it as a MapLibre filter expression.`)
+    throw new Error(`GeoJsonSource: the \`filter\` of source "${sourceId}" does not compile (${(error as Error).message}); write it as a MapLibre filter expression.`, { cause: error })
   }
 }
 

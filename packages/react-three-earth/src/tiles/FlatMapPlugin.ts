@@ -331,7 +331,7 @@ const exaggeratedGeometries = new WeakMap<BufferGeometry, { exaggeration: number
 /** The geometry with every position moved along its height offset, scaled: the ground as drawn. Null without offsets. */
 function exaggeratedGeometry(source: BufferGeometry, exaggeration: number): BufferGeometry | null {
   const cached = exaggeratedGeometries.get(source)
-  if (cached !== undefined && cached.exaggeration === exaggeration) return cached.geometry
+  if (cached?.exaggeration === exaggeration) return cached.geometry
   const offsets = source.getAttribute(HEIGHT_OFFSET_ATTRIBUTE)
   const positions = source.getAttribute('position')
   if (offsets === undefined || positions === undefined) return null
@@ -377,7 +377,7 @@ function wrapMaterial(material: Material, hasNormals: boolean): void {
  * own render cache key in three r187, and so its own node build: a hitch per tile loaded on the map.
  */
 export function toInstancedGeometry(geometry: BufferGeometry): InstancedBufferGeometry {
-  if ((geometry as InstancedBufferGeometry).isInstancedBufferGeometry === true) return geometry as InstancedBufferGeometry
+  if ((geometry as InstancedBufferGeometry).isInstancedBufferGeometry) return geometry as InstancedBufferGeometry
   const instanced = new InstancedBufferGeometry()
   instanced.name = geometry.name
   instanced.index = geometry.index

@@ -12,6 +12,7 @@ const workerUrl = {
 export default defineConfig({
   entry: { index: 'src/index.ts', react: 'src/react/index.tsx', 'scatter-worker': 'src/scatterWorker.ts' },
   format: 'esm',
+  target: 'es2024',
   platform: 'browser',
   dts: true,
   clean: true,

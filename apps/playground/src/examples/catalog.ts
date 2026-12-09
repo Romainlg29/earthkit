@@ -70,6 +70,6 @@ export function entryHref(entry: CatalogEntry): string {
     const value = current.get(name)
     if (value !== null && !next.has(name)) next.set(name, value)
   }
-  const query = next.toString().replace(/=(?=&|$)/g, '')
+  const query = next.toString().replaceAll(/=(?=&|$)/g, '')
   return `${import.meta.env.BASE_URL}${query === '' ? '' : `?${query}`}`
 }

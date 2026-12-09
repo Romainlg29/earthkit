@@ -87,7 +87,7 @@ const UNITLESS_PROPERTIES = new Set(['opacity', 'zIndex', 'flex', 'flexGrow', 'f
 /** `marginTop` → `margin-top`, `WebkitBackdropFilter` → `-webkit-backdrop-filter`; custom properties stay as they are. */
 function cssPropertyName(key: string): string {
   if (key.startsWith('--')) return key
-  return key.replace(/^(Webkit|Moz|ms)(?=[A-Z])/, prefix => `-${prefix.toLowerCase()}`).replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)
+  return key.replace(/^(Webkit|Moz|ms)(?=[A-Z])/, prefix => `-${prefix.toLowerCase()}`).replaceAll(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)
 }
 
 /** A style value as React writes it: numbers get `px` unless the property is unitless or custom. */

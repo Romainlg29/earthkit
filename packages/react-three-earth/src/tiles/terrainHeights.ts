@@ -80,7 +80,7 @@ export function sampleTerrainHeight(
 }
 
 function findMesh(scene: Object3D): Mesh | null {
-  if ((scene as Mesh).isMesh === true) return scene as Mesh
+  if ((scene as Mesh).isMesh) return scene as Mesh
   for (const child of scene.children) {
     const mesh = findMesh(child)
     if (mesh !== null) return mesh

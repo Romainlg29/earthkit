@@ -66,7 +66,7 @@ export function keyboardAction(press: KeyPress, steps: Required<Omit<KeyboardCon
 export function isEditableTarget(target: EventTarget | null): boolean {
   const element = target as (HTMLElement & { isContentEditable?: boolean }) | null
   if (element === null || typeof element.tagName !== 'string') return false
-  if (element.isContentEditable === true) return true
+  if (element.isContentEditable) return true
   const tag = element.tagName.toLowerCase()
   return tag === 'input' || tag === 'textarea' || tag === 'select'
 }

@@ -22,6 +22,8 @@ sources:
 Earth-centred, Earth-fixed (ECEF, WGS84) metres. Every React component has a vanilla class of the same
 name, so both paths below build the same thing.
 
+The packages are ESM only and built for ES2024.
+
 ## Setup
 
 Install the exact versions the library is built against. three is pinned to r187, R3F to v10 alpha.
