@@ -128,7 +128,7 @@ export function createSdfMaterial(distanceFunction: DistanceFunction, { view }: 
 export interface SdfShapesPlugin extends EarthPlugin {
   /** Shows a shape. Shapes added before the plugin is installed wait for it. */
   add(shape: SdfShape): void
-  /** Hides a shape and releases its share of the material. */
+  /** Hides a shape. Its material stays, compiled, until the plugin is uninstalled: one per distance function. */
   remove(shape: SdfShape): void
 }
 
