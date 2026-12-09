@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement, StrictMode, useLayoutEffect, type ReactNode } from 'react'
+import { act, Activity, createElement, StrictMode, useLayoutEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -101,6 +101,20 @@ describe('useInstance', () => {
     roots.delete(root)
     await flushMicrotasks()
     expect(calls).toEqual([0])
+  })
+
+  it('makes a new instance when a hidden subtree is shown again after its instance was disposed', async () => {
+    const { created, seen, Probe } = setup()
+    const root = render(createElement(Activity, { mode: 'visible', children: createElement(Probe) }))
+    await flushMicrotasks()
+    act(() => root.render(createElement(Activity, { mode: 'hidden', children: createElement(Probe) })))
+    await flushMicrotasks()
+    expect(created[0]!.disposeCount).toBe(1)
+    act(() => root.render(createElement(Activity, { mode: 'visible', children: createElement(Probe) })))
+    await flushMicrotasks()
+    expect(created).toHaveLength(2)
+    expect(seen.at(-1)).toBe(created[1])
+    expect(created[1]!.disposeCount).toBe(0)
   })
 
   it('uses a custom dispose', async () => {

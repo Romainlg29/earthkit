@@ -1,6 +1,10 @@
 ---
 '@earthkit/globe': minor
 '@earthkit/boats': patch
+'@earthkit/compare': patch
+'@earthkit/draw': patch
+'@earthkit/geocoder': patch
+'@earthkit/measure': patch
 '@earthkit/clouds': patch
 '@earthkit/postprocessing': patch
 '@earthkit/scatter': patch

@@ -52,7 +52,6 @@ export function usePerformanceMonitor(): PerformanceMonitor {
 
   useLayoutEffect(() => {
     monitor.start()
-    return () => monitor.dispose()
   }, [monitor])
 
   // No ids: the scheduler generates unique ones, so several monitors can coexist.

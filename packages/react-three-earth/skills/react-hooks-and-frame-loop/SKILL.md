@@ -17,6 +17,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Earth.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/EarthControls.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Terrain.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/useInstance.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/events.ts'
 requires:
   - getting-started
