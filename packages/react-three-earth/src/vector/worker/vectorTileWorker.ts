@@ -2,6 +2,7 @@
 // The vector tile worker: loads one MapLibre style and tessellates its tiles off the main thread.
 import { MapStyleProcessor, type MapStyleProcessorHooks } from './MapStyleProcessor.js'
 import { collectImageAtlasTransferables, collectTransferables, type ResourceAnswer, type TileBucket, type WorkerRequest, type WorkerResponse } from './types.js'
+import { mapCommandGeoJsonData, mapStyleGeoJsonData, restoreTransferredFeatures } from '../featureTransfer.js'
 
 const scope = self as unknown as DedicatedWorkerGlobalScope
 let processor: Promise<MapStyleProcessor> | null = null
@@ -70,10 +71,21 @@ function requireProcessor(): Promise<MapStyleProcessor> {
   return processor ?? Promise.reject(new Error('MapStyleSource worker: request before init'))
 }
 
+/** Pieces of large GeoJSON collections, by transfer, until the message that names them arrives. */
+const receivedFeatures = new Map<number, unknown[][]>()
+const restore = (data: unknown): unknown => restoreTransferredFeatures(data, receivedFeatures)
+
 scope.onmessage = ({ data }: MessageEvent<WorkerRequest>) => {
   switch (data.type) {
+    case 'features': {
+      let pieces = receivedFeatures.get(data.transfer)
+      if (pieces === undefined) receivedFeatures.set(data.transfer, (pieces = []))
+      pieces.push(data.features)
+      return
+    }
     case 'init':
     case 'reload': {
+      if (receivedFeatures.size > 0) data.options = { ...data.options, style: mapStyleGeoJsonData(data.options.style, restore) }
       // A reload keeps the glyph atlas and colour slots of the processor it replaces: buckets still drawn use them.
       const previous = data.type === 'reload' ? (processor?.catch(() => loaded) ?? Promise.resolve(loaded)) : Promise.resolve(undefined)
       const next = previous.then(old => MapStyleProcessor.create(data.options, hooks, old))
@@ -95,11 +107,13 @@ scope.onmessage = ({ data }: MessageEvent<WorkerRequest>) => {
       // Messages arrive in order: tile requests sent after this one fetch again.
       processor?.then(created => created.invalidate(data.rectangles)).catch(() => {})
       return
-    case 'style':
+    case 'style': {
+      const commands = receivedFeatures.size > 0 ? mapCommandGeoJsonData(data.commands, restore) : data.commands
       requireProcessor()
-        .then(async created => post(created, { type: 'result', id: data.id, value: await created.applyCommands(data.commands) }))
+        .then(async created => post(created, { type: 'result', id: data.id, value: await created.applyCommands(commands) }))
         .catch(error => fail(data.id, error))
       return
+    }
     case 'layerTypes':
       requireProcessor()
         .then(async created => post(created, { type: 'result', id: data.id, value: await created.setLayerTypes(data.layerTypes) }))

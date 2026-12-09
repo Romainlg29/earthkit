@@ -632,6 +632,8 @@ export type WorkerRequest =
   | { type: 'queryRendered'; id: number; query: RenderedFeatureQuery }
   /** Reads the features of a source's tiles; answers `SourceFeature[]`. */
   | { type: 'querySource'; id: number; query: SourceFeatureQuery }
+  /** A piece of a large GeoJSON collection that a later `style`, `init` or `reload` names (`featureTransfer.ts`). */
+  | { type: 'features'; transfer: number; features: unknown[] }
 
 /** What an image change did, so the main thread knows what to redraw. */
 export interface ImageChange {

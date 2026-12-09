@@ -1,4 +1,5 @@
 import type { WorkerLayerTypeDescriptor } from '../plugins/styleLayerTypes.js'
+import { FEATURES_PER_PIECE, mapCommandGeoJsonData, mapStyleGeoJsonData, splitLargeCollections, type FeatureTransfer } from './featureTransfer.js'
 import type { MapStyleProcessor } from './worker/MapStyleProcessor.js'
 import type { MercatorRectangle } from './worker/rectangles.js'
 import type {
@@ -77,6 +78,21 @@ interface Pending {
   reject: (reason: unknown) => void
 }
 
+/** How long the pieces of large collections may copy in one task before the main thread gets it back. */
+const PIECES_MILLISECONDS_PER_TASK = 4
+
+/** Resolves in a later task (a message to itself: unlike a timeout, not clamped or throttled to whole milliseconds). */
+function yieldToMainThread(): Promise<void> {
+  return new Promise(resolve => {
+    const channel = new MessageChannel()
+    channel.port1.onmessage = () => {
+      channel.port1.close()
+      resolve()
+    }
+    channel.port2.postMessage(null)
+  })
+}
+
 /** Runs the processor in a dedicated worker; typed arrays come back transferred, not copied. */
 export class WorkerMapStyleBackend implements MapStyleBackend {
   protected readonly worker: Worker
@@ -88,6 +104,10 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
   protected readonly failed: Promise<never>
   /** Set once the worker failed: later calls reject at once instead of waiting on a dead worker. */
   protected failure: Error | null = null
+  /** Messages waiting behind a large GeoJSON collection sent in pieces (`sendLater`), so the worker sees them in order. */
+  protected sending: Promise<void> = Promise.resolve()
+  protected sendsQueued = 0
+  protected nextTransfer = 1
 
   constructor(
     worker: Worker,
@@ -109,11 +129,11 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
   }
 
   init(options: MapStyleProcessorOptions): Promise<MapStyleSummary> {
-    return Promise.race([this.call<MapStyleSummary>({ type: 'init', id: this.nextId++, options }), this.failed])
+    return Promise.race([this.call<MapStyleSummary>({ type: 'init', id: this.nextId++, options: this.splitOptions(options) }), this.failed])
   }
 
   reload(options: MapStyleProcessorOptions): Promise<MapStyleSummary> {
-    return this.call<MapStyleSummary>({ type: 'reload', id: this.nextId++, options })
+    return this.call<MapStyleSummary>({ type: 'reload', id: this.nextId++, options: this.splitOptions(options) })
   }
 
   processTile(request: TileRequest, signal?: AbortSignal): Promise<TileBucket> {
@@ -123,7 +143,7 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
     if (signal === undefined) return result
     return new Promise((resolve, reject) => {
       const onAbort = () => {
-        this.worker.postMessage({ type: 'cancel', id } satisfies WorkerRequest)
+        this.send({ type: 'cancel', id } satisfies WorkerRequest)
         reject(signal.reason)
       }
       signal.addEventListener('abort', onAbort, { once: true })
@@ -132,11 +152,13 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
   }
 
   invalidate(rectangles: MercatorRectangle[] | null): void {
-    this.worker.postMessage({ type: 'invalidate', rectangles } satisfies WorkerRequest)
+    this.send({ type: 'invalidate', rectangles } satisfies WorkerRequest)
   }
 
   updateStyle(commands: StyleCommand[]): Promise<StyleUpdateResult> {
-    return this.call<StyleUpdateResult>({ type: 'style', id: this.nextId++, commands })
+    const split = splitLargeCollections(commands, mapCommandGeoJsonData, () => this.nextTransfer++)
+    this.sendFeatures(split.transfers)
+    return this.call<StyleUpdateResult>({ type: 'style', id: this.nextId++, commands: split.value })
   }
 
   setLayerTypes(layerTypes: WorkerLayerTypeDescriptor[]): Promise<StyleUpdateResult> {
@@ -179,7 +201,49 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
     if (this.failure !== null) return Promise.reject(this.failure)
     return new Promise<T>((resolve, reject) => {
       this.pending.set(message.id, { resolve: resolve as (value: never) => void, reject })
-      this.worker.postMessage(message, transfer)
+      this.send(message, transfer)
+    })
+  }
+
+  /** Posts now, or after the large collections being sent: the worker gets every message in the order it was sent. */
+  protected send(message: WorkerRequest, transfer: Transferable[] = []): void {
+    if (this.sendsQueued === 0) this.worker.postMessage(message, transfer)
+    else this.sendLater(() => this.worker.postMessage(message, transfer))
+  }
+
+  protected sendLater(task: () => void | Promise<void>): void {
+    this.sendsQueued++
+    this.sending = this.sending
+      .then(task)
+      .catch(() => {})
+      .then(() => void this.sendsQueued--)
+  }
+
+  /** The style options with their large collections as stand-ins, whose features are on their way (`sendFeatures`). */
+  protected splitOptions(options: MapStyleProcessorOptions): MapStyleProcessorOptions {
+    const split = splitLargeCollections(options.style, mapStyleGeoJsonData, () => this.nextTransfer++)
+    this.sendFeatures(split.transfers)
+    return split.value === options.style ? options : { ...options, style: split.value }
+  }
+
+  /**
+   * Sends the features of large collections in pieces, a few milliseconds of copying per task, ahead of every message
+   * sent after this call: one structured clone of them all would hold the main thread for tens of milliseconds.
+   */
+  protected sendFeatures(transfers: readonly FeatureTransfer[]): void {
+    if (transfers.length === 0) return
+    this.sendLater(async () => {
+      let taskStart = performance.now()
+      for (const { transfer, features } of transfers) {
+        for (let start = 0; start < features.length; start += FEATURES_PER_PIECE) {
+          if (performance.now() - taskStart > PIECES_MILLISECONDS_PER_TASK) {
+            await yieldToMainThread()
+            if (this.failure !== null) return
+            taskStart = performance.now()
+          }
+          this.worker.postMessage({ type: 'features', transfer, features: features.slice(start, start + FEATURES_PER_PIECE) } satisfies WorkerRequest)
+        }
+      }
     })
   }
 
