@@ -1,4 +1,5 @@
 export { createScatterWorker, resolveScatterSettings, Scatter, scatterAttribute, scatterAttributeName, type ScatterDensitySample, type ScatterDensitySampler, type ScatterInspection, type ScatterLevelOfDetail, type ScatterOptions, type ScatterSettings } from './Scatter.js'
+export { gridPosition, ScatterImpostor, viewBasis, viewDirection, type ScatterImpostorOptions } from './impostor.js'
 export {
   cellLevel,
   cellRandom,

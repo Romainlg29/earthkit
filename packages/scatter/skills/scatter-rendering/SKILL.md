@@ -3,15 +3,17 @@ name: scatter-rendering
 description: >
   Use when objects scattered with @earthkit/scatter (trees, rocks, woods) need to cost less or look better far away:
   simpler levels of detail from a distance (levelsOfDetail), each object switching at its own distance with a dithered
-  per-pixel crossfade (levelOfDetailCrossfade), and reading how many draw calls the scatter makes (inspect().drawCalls).
+  per-pixel crossfade (levelOfDetailCrossfade), octahedral impostors (billboards baked from every direction,
+  ScatterImpostor) for far woods, and reading how many draw calls the scatter makes (inspect().drawCalls).
 metadata:
-  purpose: 'Documents how @earthkit/scatter draws its objects: levels of detail and their crossfade.'
+  purpose: 'Documents how @earthkit/scatter draws its objects: levels of detail, their crossfade, and impostors.'
   type: framework
   framework: 'react'
   library: '@earthkit/scatter'
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/scatter/src/Scatter.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/impostor.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/react/index.tsx'
 requires:
   - '@earthkit/scatter#scatter'
@@ -56,6 +58,39 @@ export function Woods() {
 With several geometries, pass an array per geometry, or null for one without. Every level shares the objects' attributes
 (`attributes`, `scatterAttribute`), and keeps the thinning and the fade at `maximumDistanceMeters`.
 
+### Impostors
+
+Give the last level `impostor` instead of a geometry and each object past it is one quad facing the camera: views of
+the object baked from every direction above the ground (a hemi-octahedral grid, `framesPerSide`² views), the four
+nearest the direction it is seen from blended and reprojected onto the quad, lit like the object from baked normals.
+Heading, tilt and scale hold (the views are read in each object's own frame). It costs two triangles an object, so
+woods can reach much farther: raise `maximumDistanceMeters` with it.
+
+```tsx
+import { Scatter } from '@earthkit/scatter/react'
+import { ConeGeometry } from 'three'
+
+const tree = new ConeGeometry(2, 9, 12, 3).translate(0, 4.5, 0)
+const levels = [
+  { distanceMeters: 150, geometry: new ConeGeometry(2, 9, 6).translate(0, 4.5, 0) },
+  // Baked from `tree` with its material, a frame or two after the first; until then the level before keeps going.
+  { distanceMeters: 600, impostor: true },
+] as const
+
+export function Woods() {
+  return <Scatter name="trees" geometry={tree} levelsOfDetail={levels} maximumDistanceMeters={15_000} />
+}
+```
+
+`impostor: true` bakes the geometry the level simplifies with its material. Options change the bake
+(`{ framesPerSide: 8, frameSizePixels: 128 }` by default: a 1024 px atlas, about 11 MB for the colour in half float
+and the normals in 8 bits, with mipmaps). A material reading per-object numbers (`scatterAttribute`) bakes them at
+`attributeValues` (a missing one reads 0), so every impostor of that scatter has those colours. A `ScatterImpostor`
+of yours (`new ScatterImpostor({ geometry, material })`) is shared between scatters and not disposed by them.
+
+The bake compiles its two shaders in the background, then draws both atlases in one draw call each;
+`inspect().impostorsBaking` counts those still waiting.
+
 ### Reading the cost
 
 `scatter.inspect().drawCalls` counts this frame's draws: one per tile, variant and level of detail drawn.
@@ -69,8 +104,15 @@ masked to its own distances; out of its band an object is collapsed in the verte
 - A new `levelsOfDetail` array on each render: it makes a new plugin, placing everything again. Create it once.
 - Switch distances past `maximumDistanceMeters`: those levels never show. Keep them inside it.
 - A crossfade of 0 with very different levels: the switch pops. Keep some crossfade (0.1 to 0.3).
+- An impostor that is not the last level, or a level with both `geometry` and `impostor`: rejected with the fix.
+- An impostor of a material that reads `scatterAttribute(name)` without `attributeValues`: it bakes with 0 there
+  (black under a multiplier). Pass the neutral value, such as `{ attributeValues: { shade: 1 } }`.
+- Impostors close to the camera: they have no depth, so they look flat up close and cut through each other. Switch
+  to them where an object is a few dozen pixels tall at most.
 
 ## Completion
 
 - `inspect().drawCalls` is above `inspect().tilesDrawn` when the camera stands near a switch distance (both levels drawn).
+- With an impostor, `inspect().impostorsBaking` returns to 0 within a few frames, and far objects keep their shape and
+  heading.
 - Objects past a switch use the simpler geometry, with no gap or doubled object across the crossfade.
