@@ -41,7 +41,6 @@ import {
   length,
   Loop,
   max,
-  min,
   mix,
   mod,
   pow,

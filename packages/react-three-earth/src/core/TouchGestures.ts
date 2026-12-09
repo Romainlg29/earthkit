@@ -1,5 +1,5 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import type { Plane} from 'three';
+import type { Plane } from 'three'
 import { MathUtils, Quaternion, Ray, Vector2, Vector3, type Camera } from 'three'
 
 import { zoomTowardsOnGlobe } from './globe/globeMotion.js'

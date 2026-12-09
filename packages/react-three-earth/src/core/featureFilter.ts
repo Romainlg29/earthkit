@@ -30,6 +30,6 @@ export function createFeatureFilter(filter: unknown): FeatureFilterTest {
   return (feature, zoom = 0) => {
     // As the map reads GeoJSON (through geojson-vt): a MultiPolygon is a 'Polygon', and so on.
     const styleFeature = { type: SINGLE_GEOMETRY_TYPES[feature.geometry?.type ?? ''] ?? feature.geometry?.type ?? 'Unknown', properties: feature.properties ?? {}, ...(feature.id !== undefined && feature.id !== null ? { id: feature.id } : {}) }
-    return  compiled.filter({ zoom }, styleFeature as never)
+    return compiled.filter({ zoom }, styleFeature as never)
   }
 }

@@ -50,6 +50,8 @@ async function analyse(page, png, script) {
     const context = canvas.getContext('2d')
     context.drawImage(image, 0, 0)
     const { data: px } = context.getImageData(0, 0, image.width, image.height)
+    // The script comes from this runner's own check files, to run in the page's scope
+    // oxlint-disable-next-line typescript/no-implied-eval
     return new Function('px', 'width', 'height', script)(px, image.width, image.height)
   }, { data: png.toString('base64'), script })
 }
@@ -447,7 +449,7 @@ async function controls() {
     const errors = []
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
     page.on('pageerror', e => errors.push(String(e)))
-    await page.goto(`${BASE  }/?fixtures&stats=0&atmosphere=0`)
+    await page.goto(`${BASE}/?fixtures&stats=0&atmosphere=0`)
     await page.waitForFunction(() => window.earth?.camera.ready === true && document.querySelector('.map-control-button'), null, { timeout: 120_000 })
     return { page, context, errors }
   }
@@ -1599,6 +1601,8 @@ async function scriptLabels(name, query) {
   writeFileSync(new URL(`map-scripts-${name.replaceAll(/[^a-z0-9]+/gi, '-')}.png`, OUT), png)
   const labels = await page.evaluate(() =>
     window.earth.terrain.getScreenLabels()
+      // Anything outside ASCII, the control characters included
+      // oxlint-disable-next-line no-control-regex
       .filter(l => /[^\x00-\x7f]/.test(l.text))
       .map(l => ({ text: l.text, box: l.box.map(Math.round), heightOverWidth: +((l.box[3] - l.box[1]) / (l.box[2] - l.box[0])).toFixed(2) })),
   )
@@ -3739,7 +3743,7 @@ async function gestures() {
   const touchRun = async query => {
     const context = await browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
     const page = await context.newPage()
-    await page.goto(`${BASE  }/?fixtures&stats=0&atmosphere=0${query}&camera=-90,0,0,60000,0,-80`)
+    await page.goto(`${BASE}/?fixtures&stats=0&atmosphere=0${query}&camera=-90,0,0,60000,0,-80`)
     await waitLoaded(page)
     await settle(page)
     const cdp = await context.newCDPSession(page)

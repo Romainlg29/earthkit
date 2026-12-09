@@ -1,4 +1,4 @@
-import type { Vector2} from 'three';
+import type { Vector2 } from 'three'
 import { BufferAttribute, BufferGeometry, DataTexture, DoubleSide, FloatType, Mesh, NearestFilter, NoColorSpace, NormalBlending, RGBAFormat, Vector3 } from 'three'
 import { attribute, cos, float, Fn, fwidth, int, ivec2, max, select, sin, smoothstep, texture, textureLoad, uniform, varying, vec2, vec4 } from 'three/tsl'
 import { sRGBTransferEOTF } from 'three/tsl'

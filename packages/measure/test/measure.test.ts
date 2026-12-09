@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { formatArea, formatLength } from '../src/format.js'
 import { densifyPath, geodesicDistanceMeters, geodesicMidpoint, geodesicPointAt, pathLengthMeters, polygonAreaSquareMeters, ringAreaSquareMeters, ringLabelPosition, ringPerimeterMeters } from '../src/geodesic.js'
 import { LIVE_MEASUREMENT_ID, Measure, measureFeature } from '../src/Measure.js'
-import type { AreaMode} from '../src/modes.js';
+import type { AreaMode } from '../src/modes.js'
 import { DistanceMode } from '../src/modes.js'
 import { elevationProfile } from '../src/profile.js'
 

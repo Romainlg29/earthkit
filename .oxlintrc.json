@@ -38,8 +38,15 @@
     "apps/docs/content/**"
   ],
   "rules": {
+    // Rules that are off because they have hundreds of manual violations, or a fix that changes behaviour (counts when
+    // this file was written). Each turns on in the PR that clears it: no-non-null-assertion 3995, no-unsafe-type-assertion
+    // 1975, no-unnecessary-type-assertion 825 (its autofix disagrees with tsc), no-await-in-loop 100,
+    // consistent-function-scoping 224, require-mock-type-parameters 214, unbound-method 128, no-shadow 106,
+    // no-underscore-dangle 86, no-unsafe-class-instance-assignment 64, no-array-sort and no-array-reverse 65,
+    // react/immutability 48, consistent-return 30, no-useless-spread 25 and the React Compiler rules (about 100).
+    // react-in-jsx-scope is off for good: the automatic JSX runtime needs no React in scope.
     "typescript/no-explicit-any": "error",
-    "typescript/consistent-type-imports": "error",
+    "typescript/consistent-type-imports": ["error", { "disallowTypeAnnotations": false }],
     "typescript/no-non-null-assertion": "off",
     "typescript/no-require-imports": "error",
     "import/no-default-export": "error",
@@ -50,19 +57,17 @@
     "react/exhaustive-deps": "error",
     "react/jsx-key": "error",
     "logical-assignment-operators": "error",
-    "typescript/prefer-nullish-coalescing": "error",
     "typescript/prefer-optional-chain": "error",
     "prefer-object-has-own": "error",
     "unicorn/prefer-at": "error",
     "unicorn/prefer-string-replace-all": "error",
     "unicorn/prefer-structured-clone": "error",
     "no-var": "error",
-    "prefer-const": "error",
+    "prefer-const": ["error", { "destructuring": "all" }],
     "object-shorthand": "error",
     "prefer-template": "error",
     "prefer-exponentiation-operator": "error",
     "oxc/no-accumulating-spread": "error",
-    "oxc/no-map-spread": "error",
     "unicorn/prefer-set-has": "error",
     "no-await-in-loop": "off",
     "max-lines": [
@@ -74,6 +79,12 @@
       }
     ],
     "typescript/no-unsafe-type-assertion": "off",
+    "eslint/no-unused-vars": ["error", { "ignoreRestSiblings": true, "varsIgnorePattern": "^_", "argsIgnorePattern": "^_" }],
+    "unicorn/no-useless-spread": "off",
+    "jsdoc/require-yields": "off",
+    "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*"] }],
+    "oxc/no-map-spread": "off",
+    "typescript/prefer-nullish-coalescing": "off",
     "typescript/consistent-return": "off",
     "promise/always-return": "off",
     "react/exhaustive-effect-dependencies": "off",
@@ -174,6 +185,32 @@
           }
         ]
       }
+    },
+    {
+      // The docs load each live example and the landing globe with next/dynamic, which takes a default export
+      "files": ["apps/docs/examples/**", "apps/docs/components/landing/hero-globe.tsx"],
+      "rules": { "import/no-default-export": "off" }
+    },
+    {
+      // The React wrappers' dependency lists are keyed on a value (a JSON key), not on the settings object. The
+      // component redesign rewrites these files; each deletes its line from this list as it does.
+      "files": [
+        "apps/playground/src/examples/ExampleShell.tsx",
+        "packages/boats/src/react/index.tsx",
+        "packages/clouds/src/react/index.tsx",
+        "packages/postprocessing/src/react/index.tsx",
+        "packages/react-three-earth/src/react/Earth.tsx",
+        "packages/react-three-earth/src/react/sources.tsx",
+        "packages/terrain-style/src/react/index.ts",
+        "packages/water/src/react/index.tsx",
+        "packages/weather/src/react/index.ts"
+      ],
+      "rules": { "react/exhaustive-deps": "off" }
+    },
+    {
+      // The attribution list has no stable id to key on yet
+      "files": ["packages/react-three-earth/src/react/AttributionControl.tsx"],
+      "rules": { "react/no-array-index-key": "off" }
     },
     // Today's offenders of max-lines. This list only shrinks: split a file, then delete its line. Never add one.
     {

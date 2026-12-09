@@ -1,4 +1,3 @@
-import type { Earth } from '@earthkit/globe'
 import { Vector3, type Camera } from 'three'
 
 import { geodeticFromCartesian, type Geodetic } from './geodesy.js'
@@ -31,10 +30,6 @@ export class FirstPersonController extends LookController {
   runMultiplier = 4
   /** How fast the eyes reach their height above new ground (a step, a slope, a fall from the sky), per second. Default: 10. */
   heightFollowPerSecond = 10
-
-  constructor(earth: Earth) {
-    super(earth)
-  }
 
   protected move(camera: Camera, deltaSeconds: number): void {
     const keys = this.keys

@@ -510,7 +510,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     const point = { longitudeDegrees: position.longitudeDegrees, latitudeDegrees: position.latitudeDegrees }
     this.setState({ reverse: { status: 'loading', position: point, results: this.state.reverse.results, error: null } })
     const earth = this.earth
-    const zoom = earth !== null && earth.camera.ready ? earth.camera.readEllipsoidView().zoom : undefined
+    const zoom = earth?.camera.ready ? earth.camera.readEllipsoidView().zoom : undefined
     const options = { signal: controller.signal, limit: this.options.limit ?? 5, language: this.options.language, zoom }
     const settled = await Promise.allSettled(providers.map(provider => provider.reverse!(point, options)))
     const results = settled.flatMap(outcome => (outcome.status === 'fulfilled' ? outcome.value : []))

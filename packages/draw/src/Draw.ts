@@ -16,7 +16,7 @@ import { EventDispatcher, Matrix4 } from 'three'
 
 import { createFeatureId, FeatureStore, isDrawableFeature, type FeatureStoreChange } from './FeatureStore.js'
 import { geometryBounds, padBounds, unionBounds } from './geometry.js'
-import type { DrawMode} from './modes/DrawMode.js';
+import type { DrawMode } from './modes/DrawMode.js'
 import { StaticMode, type DrawModeContext, type DrawModeStatus } from './modes/DrawMode.js'
 import { ELEMENT_MODES, GIZMO_SPACES, GIZMO_TOOLS, SelectMode, type ElementMode, type GizmoSpace, type GizmoTool } from './modes/SelectMode.js'
 import { LineStringMode, PointMode, PolygonMode } from './modes/PathModes.js'

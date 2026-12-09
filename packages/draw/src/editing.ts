@@ -177,7 +177,7 @@ export function removeVertex(feature: DrawFeature, path: VertexPath): DrawFeatur
   if (feature.geometry.type === 'Point' || feature.geometry.type === 'MultiPolygon') return null
   const rings = openRings(feature).map(ring => [...ring])
   const ring = rings[path.ring]
-  if (ring === undefined || ring[path.index] === undefined) return null
+  if (ring?.[path.index] === undefined) return null
   if (ring.length <= (feature.geometry.type === 'Polygon' ? MINIMUM_RING_VERTICES : MINIMUM_LINE_VERTICES)) return null
   ring.splice(path.index, 1)
   return withRings(feature, rings)

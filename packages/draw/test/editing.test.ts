@@ -1,4 +1,4 @@
-import type { LineString, MultiPolygon, Point, Polygon, Position } from 'geojson'
+import type { LineString, MultiPolygon, Polygon, Position } from 'geojson'
 import { describe, expect, it, vi } from 'vitest'
 
 import { featureMidpoints, featureVertices, groundBox, groundBoxWithinReach, hitFeature, insertVertex, moveVertex, offsetVertices, removeVertex, translateFeature } from '../src/editing.js'

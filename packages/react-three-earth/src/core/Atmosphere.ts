@@ -1,5 +1,5 @@
 import { Vector3, type Camera } from 'three'
-import { cameraProjectionMatrixInverse, cameraWorldMatrix, float, screenUV, uniform, vec4 } from 'three/tsl'
+import { cameraProjectionMatrixInverse, cameraWorldMatrix, screenUV } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 
 import { AerialPerspectiveNode } from '../atmosphere/AerialPerspectiveNode.js'

@@ -248,11 +248,11 @@ export class Terrain implements AttributionProvider {
         if (material === null) return
         if (shaderLayers > 0) setOverlayShaderLayers(material, shaderLayers)
         const geometry = warmUpGeometry(object.geometry as BufferGeometry, shaderLayers)
-        if (geometry === null) return  material.dispose()
+        if (geometry === null) return void material.dispose()
         const key = warmUpKey(material, geometry)
         if (seen.has(key)) {
           geometry.dispose()
-          return  material.dispose()
+          return void material.dispose()
         }
         seen.add(key)
         detachOverlayTextures(material)
@@ -654,7 +654,7 @@ function isShown(object: Object3D): boolean {
     root = current
     current = current.parent
   }
-  return  (root as Scene).isScene
+  return (root as Scene).isScene
 }
 
 /** Collapses a warm-up mesh to a point: it compiles and binds like a tile, and covers no pixel. */

@@ -1167,7 +1167,7 @@ export class MapStyleProcessor {
      * Sets the colour of the vertices about to be added; false when there is nothing to draw. A feature whose colour
      * depends on its state gets a slot, and is drawn even while transparent (a hover highlight, for example).
      */
-    const useColor = (role: string, evaluate: (state: FeatureState) => Rgba): boolean => {
+    const claimColor = (role: string, evaluate: (state: FeatureState) => Rgba): boolean => {
       const color = evaluate(state)
       if (slotted) {
         const slot = this.colorTable.allocate(key, `${key}\u0000${layer.id}\u0000${role}\u0000${zoom}`, evaluate, state)
@@ -1207,9 +1207,9 @@ export class MapStyleProcessor {
         shapes.setPattern(null)
         return
       }
-      if (useColor('fill', featureState => layer.evaluateColor(`${prefix}-color`, zoom, feature, opacity(featureState), featureState))) shapes.addPolygons(polygons)
+      if (claimColor('fill', featureState => layer.evaluateColor(`${prefix}-color`, zoom, feature, opacity(featureState), featureState))) shapes.addPolygons(polygons)
       if (layer.type === 'fill' && layer.has('paint', 'fill-outline-color') && layer.evaluate<boolean>('paint', 'fill-antialias', zoom, feature, state)) {
-        if (useColor('outline', featureState => layer.evaluateColor('fill-outline-color', zoom, feature, opacity(featureState), featureState))) {
+        if (claimColor('outline', featureState => layer.evaluateColor('fill-outline-color', zoom, feature, opacity(featureState), featureState))) {
           for (const ring of geometry) shapes.addLine(ring, { width: unitsPerPixel, join: 'miter' })
         }
       }
@@ -1262,7 +1262,7 @@ export class MapStyleProcessor {
         const alpha = Math.round(lineOpacity(state) * 255)
         if (alpha === 0) return
         shapes.setColor([255, 255, 255, alpha])
-      } else if (!useColor('line', featureState => layer.evaluateColor('line-color', zoom, feature, lineOpacity(featureState), featureState))) return
+      } else if (!claimColor('line', featureState => layer.evaluateColor('line-color', zoom, feature, lineOpacity(featureState), featureState))) return
       const width = widthPixels * unitsPerPixel
       // Dashes do not combine with a pattern (MapLibre).
       const dashes = rectangle === null && layer.has('paint', 'line-dasharray') ? layer.evaluate<number[] | { values: number[] }>('paint', 'line-dasharray', zoom, feature, state) : undefined
@@ -1301,8 +1301,8 @@ export class MapStyleProcessor {
       const outerRadius = radius + strokeWidth
       for (const ring of geometry) {
         for (const point of ring) {
-          if (strokeWidth > 0 && useColor('stroke', stroke)) shapes.addCircle(point, outerRadius, blur)
-          if (useColor('circle', fill)) shapes.addCircle(point, radius, radius > 0 ? (blur * outerRadius) / radius : 0)
+          if (strokeWidth > 0 && claimColor('stroke', stroke)) shapes.addCircle(point, outerRadius, blur)
+          if (claimColor('circle', fill)) shapes.addCircle(point, radius, radius > 0 ? (blur * outerRadius) / radius : 0)
         }
       }
     }

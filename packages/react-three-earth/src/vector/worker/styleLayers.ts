@@ -147,7 +147,7 @@ export class CompiledStyleLayer {
   }
 
   accepts(zoom: number, feature: StyleFeature): boolean {
-    return  this.filter.filter({ zoom }, feature)
+    return this.filter.filter({ zoom }, feature)
   }
 
   /** Evaluates a paint or layout property for a feature (or for no feature, for zoom-only properties). */

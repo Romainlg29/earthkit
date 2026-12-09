@@ -50,7 +50,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import type { Node, NodeBuilder, TextureNode, UniformNode } from 'three/webgpu'
+import type { Node, TextureNode, UniformNode } from 'three/webgpu'
 
 import type { CloudCoverageMap } from './CloudCoverageMap.js'
 import { cloudNoiseTextures, createCloudNoiseWorker, generateCloudNoise } from './noise.js'

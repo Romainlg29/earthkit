@@ -119,8 +119,7 @@ export function formatStatistics(sample: PerformanceSample, inspection: EarthIns
       `GPU ${sample.gpuFrameMilliseconds === null ? 'n/a' : milliseconds(sample.gpuFrameMilliseconds)}`,
     `${sample.cpuUpdateMillisecondsAverage === null || sample.cpuRenderMillisecondsAverage === null
       ? ''
-      : `CPU split: update ${milliseconds(sample.cpuUpdateMillisecondsAverage)}, render ${milliseconds(sample.cpuRenderMillisecondsAverage)}   ` 
-      }earth.update ${milliseconds(inspection.updateMilliseconds)}`,
+      : `CPU split: update ${milliseconds(sample.cpuUpdateMillisecondsAverage)}, render ${milliseconds(sample.cpuRenderMillisecondsAverage)}   `}earth.update ${milliseconds(inspection.updateMilliseconds)}`,
     `draws ${sample.drawCalls}   triangles ${(sample.triangles / 1000).toFixed(0)}k`,
     `GPU memory ${megabytes(sample.gpuMemoryBytes)}   textures ${sample.textures}   geometries ${sample.geometries}${sample.javascriptHeapBytes === null ? '' : `   JS heap ${megabytes(sample.javascriptHeapBytes)}`}`,
   ]

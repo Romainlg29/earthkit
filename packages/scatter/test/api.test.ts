@@ -1,4 +1,4 @@
-import type { InstancedMesh} from 'three';
+import type { InstancedMesh } from 'three'
 import { Vector3 } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'

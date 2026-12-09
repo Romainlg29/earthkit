@@ -1,4 +1,4 @@
-import type { Color, InstancedMesh} from 'three';
+import type { Color, InstancedMesh} from 'three'
 import { BoxGeometry, Vector3 } from 'three'
 import { MeshStandardNodeMaterial, type WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'

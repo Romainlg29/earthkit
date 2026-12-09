@@ -228,7 +228,7 @@ export abstract class PointerCameraController implements CameraController {
 
   protected readonly handlePointerDown = (event: PointerEvent): void => {
     const camera = this.camera as PerspectiveCamera | null
-    if (!this.enabled || !event.isPrimary || camera === null || ! camera.isPerspectiveCamera) return
+    if (!this.enabled || !event.isPrimary || camera === null || !camera.isPerspectiveCamera) return
     if (this.press !== null) {
       // A press whose lift never came (the same pointer, or the mouse, pressing again) gives way; another pointer's waits.
       if (event.pointerId !== this.press.pointerId && event.pointerType !== 'mouse') return
@@ -397,7 +397,7 @@ export abstract class PointerCameraController implements CameraController {
 
   update(deltaSeconds = 1 / 60): void {
     const camera = this.camera as PerspectiveCamera | null
-    if (camera === null || ! camera.isPerspectiveCamera) return
+    if (camera === null || !camera.isPerspectiveCamera) return
     if (!this.enabled) {
       // Handed to the other view (or a morph): input from before stays there.
       this.endPress()

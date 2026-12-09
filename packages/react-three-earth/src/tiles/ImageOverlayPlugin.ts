@@ -413,7 +413,7 @@ export function padLayerAttributes(geometry: BufferGeometry, layerCount: number)
     if (!changed && packed!.sources[index] !== source) changed = true
     sources.push(source)
   }
-  if (!changed) return  setPackedViews(geometry, packed!, layerCount)
+  if (!changed) return void setPackedViews(geometry, packed!, layerCount)
   const vertexCount = geometry.getAttribute('position')?.count ?? 0
   const stride = layerCount * 3
   const array = new Float32Array(vertexCount * stride)

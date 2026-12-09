@@ -395,7 +395,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
     return features.filter(feature => {
       const id = feature.id
       const styleFeature = { type: feature.geometry?.type ?? 'Unknown', properties: feature.properties ?? {}, ...(id !== undefined ? { id } : {}) }
-      return  filter.filter({ zoom: 0 }, styleFeature as never)
+      return filter.filter({ zoom: 0 }, styleFeature as never)
     })
   }
 

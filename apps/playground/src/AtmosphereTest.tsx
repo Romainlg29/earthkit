@@ -74,7 +74,7 @@ async function run(): Promise<AtmosphereTestResult> {
 
   const intervals: number[] = []
   let last = performance.now()
-  renderer.setAnimationLoop(time => {
+  void renderer.setAnimationLoop(time => {
     intervals.push(time - last)
     last = time
     renderer.render(scene, camera)
@@ -89,7 +89,7 @@ async function run(): Promise<AtmosphereTestResult> {
   atmosphere.install(renderer)
   const ready = await atmosphere.ready
   const during = intervals.splice(0)
-  renderer.setAnimationLoop(null)
+  void renderer.setAnimationLoop(null)
   if (ready !== true) throw new Error('generation failed')
 
   const textures = atmosphere.context.textures

@@ -9,7 +9,6 @@ import { demUnpackFactors } from '../src/vector/raster/rasterTiles.js'
 import { earthCenteredToGeodetic, type GeodeticRadians } from '../src/core/geodesy.js'
 import { WEB_MERCATOR_MAX_LATITUDE_RADIANS } from '../src/view/webMercator.js'
 
-const DEGREES = Math.PI / 180
 
 /** Geodetic coordinates of every vertex of a surface. */
 function vertices(surface: TerrainSurface): GeodeticRadians[] {

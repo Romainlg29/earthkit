@@ -1,5 +1,5 @@
 import { Earth, toCartesian } from '@earthkit/globe'
-import type { Vector3 } from 'three';
+import type { Vector3 } from 'three'
 import { MathUtils, PerspectiveCamera } from 'three'
 import { describe, expect, it } from 'vitest'
 

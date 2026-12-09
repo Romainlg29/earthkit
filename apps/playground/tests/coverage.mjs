@@ -75,7 +75,7 @@ const BASE64_VALUES = new Map([...BASE64].map((character, index) => [character, 
 
 /** Source map `mappings` as [generatedLine, generatedColumn, sourceIndex, originalLine] segments, all zero-based, in order. */
 function* decodeMappings(mappings) {
-  let sourceIndex = 0, originalLine = 0, originalColumn = 0
+  let sourceIndex = 0, originalLine = 0
   let line = 0
   for (const lineMappings of mappings.split(';')) {
     let column = 0
@@ -98,7 +98,6 @@ function* decodeMappings(mappings) {
       if (fields.length >= 4) {
         sourceIndex += fields[1]
         originalLine += fields[2]
-        originalColumn += fields[3]
         yield [line, column, sourceIndex, originalLine]
       }
     }

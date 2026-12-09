@@ -23,8 +23,8 @@ import {
 // The weather's outputs stay assignable to the plugins' settings: a renamed setting there fails the typecheck here.
 const cloudsAccept: CloudSettings = {} as WeatherCloudSettings
 const waterAccepts: WaterSettings = {} as WeatherWaterSettings
- cloudsAccept
- waterAccepts
+void cloudsAccept
+void waterAccepts
 
 describe('resolveWeatherState', () => {
   it('starts from the fair preset and lets settings override it', () => {

@@ -139,7 +139,7 @@ export class FlatMapController extends PointerCameraController {
 
   applyTwoFingerGesture(gesture: TwoFingerFrame): void {
     const camera = this.camera as PerspectiveCamera | null
-    if (camera === null || ! camera.isPerspectiveCamera) return
+    if (camera === null || !camera.isPerspectiveCamera) return
     this.beginFrame(camera)
     this.stopMotion()
     if (gesture.mode === 'transform') {

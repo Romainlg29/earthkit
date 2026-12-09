@@ -1,5 +1,5 @@
 import { XYZTilesOverlay } from '3d-tiles-renderer/three/plugins'
-import type { Vector4} from 'three';
+import type { Vector4 } from 'three'
 import { Color, HalfFloatType, type Material, LinearFilter, LinearSRGBColorSpace, Mesh, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, SRGBColorSpace, type Texture, type Vector3 } from 'three'
 import { texture } from 'three/tsl'
 import type { MeshBasicNodeMaterial, NodeMaterial, WebGPURenderer } from 'three/webgpu'

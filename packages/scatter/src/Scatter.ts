@@ -28,7 +28,7 @@ import {
   type Object3D,
 } from 'three'
 import { abs, asin, atan, attribute, clamp, cos, cross, exp2, float, floor, Fn, fract, If, max, min, modelViewMatrix, modelWorldMatrix, normalize, sin, positionGeometry, positionLocal, pow, select, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
-import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node, type NodeMaterial, type WebGPURenderer } from 'three/webgpu'
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
 
 import { scatterAttributeName } from './attributeName.js'
 import { gridPositionNode, sampleView, ScatterImpostor, viewBasisNode, viewDirectionNode, type ScatterImpostorOptions } from './impostor.js'
@@ -821,7 +821,7 @@ export class Scatter implements EarthPlugin {
     this.objectRadius = Math.max(
       ...this.levels.flat().map(({ geometry: each, impostor }) => {
         if (impostor !== null) return impostor.center.length() + impostor.viewRadius
-        each.boundingSphere ?? each.computeBoundingSphere()
+        if (each.boundingSphere === null) each.computeBoundingSphere()
         return (each.boundingSphere?.center.length() ?? 0) + (each.boundingSphere?.radius ?? 0)
       }),
     )
@@ -1528,6 +1528,8 @@ export class Scatter implements EarthPlugin {
   /** Told by a scatter this one avoids that it placed a tile: a tile of this one placed without it is placed again. */
   protected avoidedTilePlaced(scatter: Scatter, tile: object, placement: number): void {
     const state = this.tiles.get(tile)
+    // Not `state?.avoided === null`: with no state that is false, and the method must return
+    // oxlint-disable-next-line typescript/prefer-optional-chain
     if (state === undefined || state.avoided === null) return
     if (state.avoided.get(scatter) === placement) return
     this.disposeTile(tile)
@@ -2070,7 +2072,7 @@ function collectSurfaceMeshes(surface: Object3D, own: Object3D, meshes: Mesh[]):
   const walk = (object: Object3D): void => {
     if (!object.visible || object === own) return
     const mesh = object as Mesh
-    const geometry =  mesh.isMesh ? mesh.geometry : undefined
+    const geometry = mesh.isMesh ? mesh.geometry : undefined
     if (
       geometry !== undefined &&
       (mesh as Partial<InstancedMesh>).isInstancedMesh !== true &&
@@ -2092,7 +2094,7 @@ function sameElements(first: readonly number[], second: ArrayLike<number>): bool
 /** A mesh's bounding sphere in the world, into `target`. */
 function surfaceSphere(mesh: Mesh, target: Sphere): Sphere {
   const geometry = mesh.geometry
-  geometry.boundingSphere ?? geometry.computeBoundingSphere()
+  if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
   return target.copy(geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld)
 }
 
@@ -2105,7 +2107,7 @@ function distanceToSphere(target: Sphere, point: Vector3): number {
 /** A mesh's region, radians (west, south, east, north, lowest, highest height): about its bounding sphere. */
 function surfaceRegion(mesh: Mesh): number[] {
   const geometry = mesh.geometry
-  geometry.boundingSphere ?? geometry.computeBoundingSphere()
+  if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
   mesh.updateWorldMatrix(true, false)
   const bounds = geometry.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld)
   const [longitude, latitude] = toGeodetic(bounds.center.x, bounds.center.y, bounds.center.z, [0, 0])
@@ -2137,7 +2139,7 @@ function distanceToMesh(mesh: Mesh, point: Vector3, maximumHeightMeters: number,
   let sphere = worldSpheres.get(mesh)
   if (sphere === undefined) {
     const geometry = mesh.geometry
-    geometry.boundingSphere ?? geometry.computeBoundingSphere()
+    if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
     mesh.updateWorldMatrix(true, false)
     sphere = geometry.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld)
     worldSpheres.set(mesh, sphere)

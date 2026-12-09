@@ -8,6 +8,9 @@ import { useControlsContainer } from './controls.js'
 import { MarkerContext, useEarth, useElementClassName } from './context.js'
 import { useDomRoot } from './domRoot.js'
 
+// One object, so the fallback pin's props never change between renders
+const PIN_MARKUP = { __html: PIN_SVG }
+
 /** The vanilla `Marker` of the nearest `<Marker>`, or null outside one. Works in a marker's content too. */
 export function useMarker(): MarkerImpl | null {
   return use(MarkerContext)
@@ -182,5 +185,5 @@ function FallbackPin({ marker, anchor }: { marker: MarkerImpl; anchor: ScreenAnc
     observer.observe(host, { childList: true })
     return () => observer.disconnect()
   }, [marker, anchor])
-  return <span ref={element} className="earthkit-marker-fallback-pin" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PIN_SVG }} />
+  return <span ref={element} className="earthkit-marker-fallback-pin" aria-hidden="true" dangerouslySetInnerHTML={PIN_MARKUP} />
 }

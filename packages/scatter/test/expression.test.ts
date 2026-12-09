@@ -1,4 +1,4 @@
-import type { InstancedMesh} from 'three';
+import type { InstancedMesh } from 'three'
 import { Matrix4, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 

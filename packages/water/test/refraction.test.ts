@@ -1,4 +1,4 @@
-import type { Vector3 } from 'three';
+import type { Vector3 } from 'three'
 import { Vector2 } from 'three'
 import { float } from 'three/tsl'
 import { describe, expect, it } from 'vitest'

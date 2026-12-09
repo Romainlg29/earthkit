@@ -883,7 +883,7 @@ export class SelectMode extends DrawMode {
 
   override keyDown(event: KeyboardEvent): boolean {
     // Edit mode, as in Blender: A picks every element, Alt+A none (on a Mac, Option+A types å: the key's code tells).
-    if (this.vertexEditing && this.keyboardTransform === null && ! event.ctrlKey && ! event.metaKey) {
+    if (this.vertexEditing && this.keyboardTransform === null && !event.ctrlKey && !event.metaKey) {
       // The key's code only where Alt typed no letter (Option+A on a Mac): Alt+Q on an AZERTY keyboard is not Alt+A.
       if (event.altKey && (event.key.toLowerCase() === 'a' || (!/^[a-z]$/i.test(event.key) && event.code === 'KeyA'))) {
         this.clearElementSelection()
@@ -892,7 +892,7 @@ export class SelectMode extends DrawMode {
       if (!event.altKey && event.key.toLowerCase() === 'a') return this.selectAllElements()
     }
     // Shortcuts of the browser and the system (Ctrl+R, Cmd+S…) are theirs.
-    if (event.ctrlKey ||  event.metaKey ||  event.altKey) return false
+    if (event.ctrlKey || event.metaKey || event.altKey) return false
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
     const transform = this.keyboardTransform
     if (transform !== null) {
@@ -1122,7 +1122,7 @@ export class SelectMode extends DrawMode {
     const transform = this.keyboardTransform
     if (transform === null) return
     this.notePointer(event)
-    this.keyboardTransform = { ...transform, pointer: { x: event.screen.xPixels, y: event.screen.yPixels }, shiftKey:  event.originalEvent?.shiftKey }
+    this.keyboardTransform = { ...transform, pointer: { x: event.screen.xPixels, y: event.screen.yPixels }, shiftKey: event.originalEvent?.shiftKey }
     this.refreshKeyboardTransform()
   }
 
@@ -1377,7 +1377,7 @@ export class SelectMode extends DrawMode {
   /** The vertex handle under a press, as a picked vertex, or null. */
   protected vertexHandleAt(event: DrawPointerEvent, feature: DrawFeature): PickedElement | null {
     const handle = this.handleAt(event)
-    if (handle === null || handle.kind !== 'vertex' || handle.featureId !== feature.id) return null
+    if (handle?.kind !== 'vertex' || handle.featureId !== feature.id) return null
     const index = this.vertexIndex(feature, handle.path)
     return index < 0 ? null : { kind: 'vertex', index }
   }
@@ -1797,7 +1797,6 @@ export class SelectMode extends DrawMode {
    * or on the terrain for a draped line or polygon. Null when the press is not over the map.
    */
   protected elementMoveUpdate(feature: DrawFeature, moved: readonly PickedElement[], press: DrawPointerEvent): ((event: DrawPointerEvent) => DrawFeature | null) | null {
-    const context = this.context!
     const elements = this.elementsOf(feature)
     if (elements === null) return null
     const indices = this.pickedVertices(elements, moved)
@@ -2755,7 +2754,7 @@ export class SelectMode extends DrawMode {
           previousX = x
           previousY = y
         }
-        return this.turn(basis, axis, (sign * total * 180) / Math.PI,  event.originalEvent?.shiftKey)
+        return this.turn(basis, axis, (sign * total * 180) / Math.PI, event.originalEvent?.shiftKey)
       }
     }
     // Seen edge on: dragging along the arc where it was grabbed, as it lies on the screen.
@@ -2776,7 +2775,7 @@ export class SelectMode extends DrawMode {
     if (lengthSquared < 1) return null
     return event => {
       const radians = ((event.screen.xPixels - pressX) * perRadianX + (event.screen.yPixels - pressY) * perRadianY) / lengthSquared
-      return this.turn(basis, axis, (radians * 180) / Math.PI,  event.originalEvent?.shiftKey)
+      return this.turn(basis, axis, (radians * 180) / Math.PI, event.originalEvent?.shiftKey)
     }
   }
 
@@ -2830,7 +2829,7 @@ function edgeKey(a: number, b: number): string {
 
 /** Whether a press adds to what is picked (Shift), as in Blender. */
 function isAdditive(event: DrawPointerEvent): boolean {
-  return  event.originalEvent?.shiftKey
+  return event.originalEvent?.shiftKey
 }
 
 function dot(a: LocalPoint, b: LocalPoint): number {

@@ -13,7 +13,6 @@ const MINIMUM_RISE_SHARE_OF_DISTANCE = 0.25
 /** The far plane sees mountains over the horizon from a camera at least this high, in metres. */
 const MINIMUM_HORIZON_ELEVATION_METERS = 2550
 
-const origin = new Vector3()
 const sphere = { radius: 1 }
 const turn = new Quaternion()
 const hit = new Vector3()

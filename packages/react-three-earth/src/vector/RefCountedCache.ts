@@ -137,7 +137,7 @@ export class RefCountedCache<Value> {
   /** The loaded value of a key, locked or kept for reuse; null when absent, loading or failed. */
   getLoaded(key: string): Value | null {
     const entry = this.entries.get(key)
-    return entry !== undefined && entry.resolved ? entry.value! : null
+    return entry?.resolved ? entry.value! : null
   }
 
   /** Whether this key's value is still loading, locked or not. */

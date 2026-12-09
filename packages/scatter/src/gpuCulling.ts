@@ -1,5 +1,5 @@
 import { BufferGeometry, Frustum, Matrix4, Vector4, type Camera } from 'three'
-import { atomicAdd, atomicLoad, atomicStore, exp2, float, Fn, globalId, If, localId, max, min, pow, select, storage, uint, uniform, vec4, workgroupId } from 'three/tsl'
+import { atomicAdd, atomicLoad, atomicStore, exp2, Fn, globalId, If, localId, max, min, pow, select, storage, uint, uniform, vec4, workgroupId } from 'three/tsl'
 import { IndirectStorageBufferAttribute, StorageBufferAttribute, StorageInstancedBufferAttribute, type ComputeNode, type Node, type WebGPURenderer } from 'three/webgpu'
 
 /**
@@ -106,7 +106,7 @@ export class RangeAllocator {
       free[index + 1]! += free[index + 3]!
       free.splice(index + 2, 2)
     }
-    if (index >= 2 && free[index - 2]! + free[index - 1]! === start) {
+    if (index >= 2 && (free[index - 2]! + free[index - 1]!) === start) {
       free[index - 1]! += free[index + 1]!
       free.splice(index, 2)
     }
@@ -123,7 +123,7 @@ export class RangeAllocator {
   used(): number {
     const free = this.free
     const length = free.length
-    if (length >= 2 && free[length - 2]! + free[length - 1]! === this.capacity) return free[length - 2]!
+    if (length >= 2 && (free[length - 2]! + free[length - 1]!) === this.capacity) return free[length - 2]!
     return this.capacity
   }
 }
@@ -210,7 +210,7 @@ export class GpuCulling {
     const kernels = this.kernels
     kernels.length = 0
     for (const pool of this.pools) pool?.collect(kernels)
-    if (kernels.length > 0) renderer.compute(kernels)
+    if (kernels.length > 0) void renderer.compute(kernels)
   }
 
   dispose(): void {

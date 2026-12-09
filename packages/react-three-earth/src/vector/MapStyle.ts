@@ -88,6 +88,8 @@ export type SourceQueryHandler = (sourceId: string, query: GeoJsonSourceQuery) =
 const NO_STATE: FeatureState = Object.freeze({}) as FeatureState
 
 function clone<T>(value: T): T {
+  // A JSON round trip drops undefined and function values; `structuredClone` would throw on a function
+  // oxlint-disable-next-line unicorn/prefer-structured-clone
   return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T)
 }
 

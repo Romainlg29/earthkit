@@ -255,11 +255,6 @@ function createContext(features: DrawFeature[], { oblique = false }: { oblique?:
   return { context, store, updates, toScreen }
 }
 
-function pointerAt(context: ReturnType<typeof createContext>, position: [number, number], options: { heightMeters?: number; shiftKey?: boolean } = {}): DrawPointerEvent {
-  const screen = context.toScreen(position, options.heightMeters ?? 0)
-  return { screen: { xPixels: screen.x, yPixels: screen.y }, geographic: { longitudeDegrees: position[0], latitudeDegrees: position[1], heightMeters: 0 }, pointerType: 'mouse', originalEvent: { shiftKey: options.shiftKey ?? false } as MouseEvent }
-}
-
 /** A pointer event at screen pixels of the fake context, its ground under it at 0 m. */
 function screenEvent(x: number, y: number, options: { shiftKey?: boolean; pointerType?: string } = {}): DrawPointerEvent {
   return {
@@ -505,7 +500,7 @@ describe('the gizmo of the select mode', () => {
     const wider = setup.store.get('box')!
     expect(measure(wider)).toMatchObject({ widthMeters: expect.closeTo(2000, -1), lengthMeters: expect.closeTo(2000, 0) })
     expect(altitudes(wider)).toEqual(altitudes(rectangle()))
-    const ring = mode.gizmoHandles().filter(each => each.handle === 'scale-uniform').at(-1)!
+    const ring = mode.gizmoHandles().findLast(each => each.handle === 'scale-uniform')!
     dragOnScreen(mode, ring, [[10, 0], [ring.x - center.x, 0]])
     const bigger = setup.store.get('box')!
     expect(measure(bigger).lengthMeters).toBeCloseTo(4000, -1)
