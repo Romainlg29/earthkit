@@ -8,9 +8,9 @@ description: >
   GeoJSON, ScatterFeatureSource),
   on the terrain or on the app's own meshes (a model, photogrammetry, a 3D Tiles group: the surface option),
   each object's scale, heading, tilt and height set by MapLibre-style expressions over elevation, slope, aspect and
-  random numbers, the same objects at every zoom and every load (seed), thinned with distance to keep a steady frame rate, culled with
-  the terrain tiles, following the terrain's exaggeration, lit by the atmosphere. The package ships no objects: the
-  app passes its geometry and material.
+  random numbers, the same objects at every zoom and load (seed), kept clear of another scatter's (avoid), thinned with
+  distance for a steady frame rate, culled with the terrain tiles, following its exaggeration, lit by the atmosphere.
+  The package ships no objects: the app passes its geometry and material.
 metadata:
   purpose: 'Documents @earthkit/scatter: the Scatter plugin and <Scatter> component, its settings, how it places objects (a seeded block hierarchy over the globe, in a worker) and how it thins and draws them.'
   type: framework
@@ -169,14 +169,18 @@ same content does not place again.
 
 ### Several kinds of objects
 
-One `Scatter` per geometry, each with its own `name` (plugin names are unique on an earth) and, to keep them from
-standing in the same places, its own `seed`:
+One `Scatter` per geometry, each with its own `name` (plugin names are unique on an earth) and its own `seed`. To keep
+one kind clear of another (no rock under a tree), give it `avoid`: its tiles wait for the other's, then leave out the
+objects closer than `distanceMeters` to the other's, footprint to footprint (each object's widest reach from its axis,
+at its scale). Only one of two scatters avoids the other; compared within a tile, not across a tile's edge. Outside
+React, `rocks.setAvoid([{ scatter: spruces, distanceMeters: 1 }])` (the same entries change nothing). A tile does not
+wait on an avoided scatter that stopped visiting it or whose density map fails to read.
 
 ```tsx no-check
-<Scatter name="spruce" geometry={spruce} material={leaves} seed={1} />
-<Scatter name="birch" geometry={birch} material={leaves} spacingMeters={9} density={0.6} patchCoverage={0.35} elevationMeters={[1, 1500]} seed={7} />
-{/* Boulders: steep ground only, tilted with it, seen up close. */}
-<Scatter name="rocks" geometry={rock} material={stone} spacingMeters={12} density={0.35} slopeDegrees={[12, 65]} elevationMeters={[1, 9000]} alignToSurface={1} fullDensityDistanceMeters={150} maximumDistanceMeters={1500} seed={3} />
+const [spruces, setSpruces] = useState<ScatterPlugin | null>(null)
+<Scatter ref={setSpruces} name="spruce" geometry={spruce} material={leaves} seed={1} />
+{/* Boulders: steep ground only, tilted with it, seen up close, never under a spruce. */}
+<Scatter name="rocks" geometry={rock} material={stone} spacingMeters={12} density={0.35} slopeDegrees={[12, 65]} alignToSurface={1} maximumDistanceMeters={1500} seed={3} avoid={spruces ? [{ scatter: spruces, distanceMeters: 1 }] : []} />
 ```
 
 ### Variants
@@ -469,6 +473,8 @@ frame. If the worker fails to load, each scatter warns once and falls back to th
   0 everywhere, so a `density` of `['get', name]` places nothing. Name it in `<ScatterFeatureSource properties>`.
 - Two scatters for two kinds of the same object (two trees) with the same rules: their objects stand on each other. Pass
   both geometries to one scatter and pick with `variant`.
+- Two scatters avoiding each other: rejected (they would wait for each other). Keep `avoid` on the one placed around
+  the other (rocks around trees).
 - More than four `attributes`, a name not starting with a lower-case letter or holding other than letters and digits,
   or the name `instance` (the scatter's own): rejected with the fix. Pack several values
   into one expression when the material can unpack them.
