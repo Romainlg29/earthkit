@@ -19,7 +19,7 @@ export interface PrecipitationProps extends PrecipitationOptions {
  * ```tsx
  * const weather = useWeather({ preset: 'rain' })
  * <Earth>
- *   <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+ *   <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
  *   <Clouds {...weather.clouds} />
  *   <Precipitation {...weather.precipitation} />
  * </Earth>

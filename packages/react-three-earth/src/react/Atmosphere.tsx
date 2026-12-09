@@ -57,7 +57,9 @@ export function useAtmosphere(): AtmosphereImpl {
 
 /**
  * Sky, sunlight and aerial perspective. Takes over the canvas's render pipeline (unless `renderPipeline` is
- * false) and sets AgX tone mapping (restored on unmount). `parameters`, `cache`, `precomputedTextures`,
+ * false) and sets AgX tone mapping (restored on unmount). New `parameters` that change only the haze (`fromVisibility`,
+ * `fromAerosol`) apply live (`Atmosphere.setParameters`: the textures load again, no shader compiles); others warn and
+ * need a remount with a `key`. The first `parameters`, `cache`, `precomputedTextures`,
  * `generationBudgetMillisecondsPerFrame`, `aerialPerspectiveVolume`, `lightShafts` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
  * parameters (or loaded from the cache). To load them again with another `cache` or `precomputedTextures` without remounting (which
  * rebuilds every shader), call `useAtmosphere().reload({ cache, precomputedTextures })`. `heightFog`, `moonlightIntensity`,
@@ -98,6 +100,12 @@ export function Atmosphere({
   useLayoutEffect(() => {
     atmosphere.moonlightIntensity = moonlightIntensity
   }, [atmosphere, moonlightIntensity])
+  useLayoutEffect(() => {
+    // Compared by value (the atmosphere keeps its own copy): the first parameters change nothing.
+    if (parameters === undefined) return
+    if (atmosphere.canSetParameters(parameters)) atmosphere.setParameters(parameters)
+    else console.warn('<Atmosphere>: new parameters change more than the haze, which are compiled into the shaders: remount <Atmosphere> with a key that changes with them.')
+  }, [atmosphere, parameters])
 
   const invalidate = useThree(state => state.invalidate)
   useLayoutEffect(() => {

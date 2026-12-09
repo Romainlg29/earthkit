@@ -21,7 +21,7 @@ function renderWeather(steps: Array<[WeatherSettings, UseWeatherOptions?]>): Wea
 }
 
 describe('useWeather', () => {
-  it('keeps the state for equal settings and the atmosphere until the haze changes', () => {
+  it('keeps the state for equal settings, and the parameters until the haze changes, with no new key', () => {
     const [first, same, windier, hazier] = renderWeather([[{ preset: 'fair' }], [{ preset: 'fair' }], [{ preset: 'fair', windSpeedMetersPerSecond: 12, cloudCover: 0.8 }], [{ preset: 'fair', windSpeedMetersPerSecond: 12, cloudCover: 0.8, visibilityMeters: 15_000 }]])
     expect(same!.state).toBe(first!.state)
     expect(windier!.state).not.toBe(first!.state)
@@ -30,7 +30,8 @@ describe('useWeather', () => {
     expect(windier!.atmosphereParameters).toBe(first!.atmosphereParameters)
     expect(windier!.atmosphereKey).toBe(first!.atmosphereKey)
     expect(hazier!.atmosphereParameters).not.toBe(first!.atmosphereParameters)
-    expect(hazier!.atmosphereKey).not.toBe(first!.atmosphereKey)
+    // The haze applies live through the new parameters: the key stays.
+    expect(hazier!.atmosphereKey).toBe(first!.atmosphereKey)
   })
 
   it('remakes the atmosphere when its overrides change, and passes the cloud cover to a sea with no cloud shadows', () => {

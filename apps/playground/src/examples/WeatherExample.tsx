@@ -43,7 +43,7 @@ declare global {
 
 /**
  * `?example=weather`: `@earthkit/weather`'s one setting driving the clouds, the sea, the haze, the fog, the rain or snow, lightning and drops on the lens together. Pick a preset,
- * or change the cover and the wind (live) and the visibility (remounts the atmosphere when the slider is released).
+ * or change the cover and the wind (live) and the visibility (live too, on the slider's release: the sky's textures reload in place).
  */
 export function WeatherExample() {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
@@ -101,7 +101,7 @@ export function WeatherExample() {
   return (
     <ExampleShell
       title="Weather"
-      description="One weather drives the clouds, the wind on the sea and its foam, the haze, the fog, the rain or snow, lightning and drops on the lens. Cover and wind change live; a new visibility rebuilds the sky."
+      description="One weather drives the clouds, the wind on the sea and its foam, the haze, the fog, the rain or snow, lightning and drops on the lens. Cover, wind and visibility change live; a new visibility reloads the sky's textures."
       camera={VIEWS[0]!.view}
       onEarth={setEarth}
       terrain={
@@ -112,7 +112,6 @@ export function WeatherExample() {
         )
       }
       atmosphereParameters={weather.atmosphereParameters}
-      atmosphereKey={weather.atmosphereKey}
       atmosphereSunOcclusion={weather.sunOcclusion}
       atmosphereHeightFog={weather.heightFog}
       panel={

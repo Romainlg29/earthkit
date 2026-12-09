@@ -192,8 +192,8 @@ about 0.65).
 Fields are SI and documented in `AtmosphereParameters` (`rayleighScatteringPerMeter`,
 `ozoneAbsorptionPerMeter`, `groundAlbedo`, `bottomRadiusMeters`, `scatteringOrders`,
 `textureSizesTexels`...). The constructor takes no arguments: use `AtmosphereParameters.create({...})`.
-`parameters` is read once at mount, because the lookup textures are generated from it. To change it,
-remount with a React `key`.
+A new haze (`fromVisibility`, `fromAerosol`) applies live: new `parameters` on `<Atmosphere>`, or `atmosphere.setParameters(p)`,
+reload the lookup textures in place, no shader compiles. Other fields are compiled in: remount with a React `key` for them.
 
 The lookup textures precompute the light scattered more than once with Hillaire's (2020) multiple-scattering table by
 default (`multipleScattering: 'approximated'`), as Unreal's sky does: a first generation takes 2 to 3 s on a desktop GPU.

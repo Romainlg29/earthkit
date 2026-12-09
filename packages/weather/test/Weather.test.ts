@@ -1,7 +1,7 @@
 import { Clouds, type CloudSettings } from '@earthkit/clouds'
-import { AEROSOL_TYPES, AtmosphereParameters, getVisibilityMeters } from '@earthkit/globe'
+import { AEROSOL_TYPES, Atmosphere, AtmosphereParameters, getVisibilityMeters } from '@earthkit/globe'
 import { Water, type WaterSettings } from '@earthkit/water'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   atmosphereKeyForWeather,
@@ -138,6 +138,22 @@ describe('Weather', () => {
     weather.setSettings({ preset: 'hazy' })
     expect(weather.atmosphereKey).not.toBe(key)
     expect(weather.createAtmosphereParameters()).not.toBe(weather.createAtmosphereParameters())
+  })
+
+  it('drives an atmosphere\'s haze live, over its own other parameters', () => {
+    const weather = new Weather({ preset: 'fair' })
+    const atmosphere = new Atmosphere({ parameters: AtmosphereParameters.fromAerosol('continentalAverage', 30_000, { temperatureOffsetKelvin: 20 }), cache: false })
+    const setParameters = vi.spyOn(atmosphere, 'setParameters')
+    const stop = weather.driveHaze(atmosphere)
+    expect(setParameters).toHaveBeenCalledTimes(1)
+    weather.setSettings({ preset: 'fair', visibilityMeters: 12_000, aerosol: 'urban' })
+    const expected = atmosphereParametersForWeather(weather.state, { temperatureOffsetKelvin: 20 })
+    expect(atmosphere.parameters.mieExtinctionPerMeter.y).toBeCloseTo(expected.mieExtinctionPerMeter.y, 12)
+    expect(atmosphere.parameters.miePhaseAsymmetry).toBe(expected.miePhaseAsymmetry)
+    expect(atmosphere.parameters.temperatureOffsetKelvin).toBe(20)
+    stop()
+    weather.setSettings({ preset: 'hazy' })
+    expect(setParameters).toHaveBeenCalledTimes(2)
   })
 
   it('drives an atmosphere’s sun occlusion from the cloud cover', () => {

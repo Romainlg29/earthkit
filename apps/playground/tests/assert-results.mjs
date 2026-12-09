@@ -585,6 +585,12 @@ expectations['3d buildings, draped'] = r => [
   ['footprints are drawn on the ground instead', r.redShare > 0.004 && r.redShare < 0.02],
 ]
 
+expectations['haze, live'] = r => [
+  ['the new haze reaches the same atmosphere (no remount, no lit shader compiles again)', r.sameAtmosphere === true],
+  ['its uniforms take the hazier extinction', r.hazyExtinction > r.clearExtinction * 3],
+  ['the horizon turns greyer', r.hazy.saturation < r.clear.saturation - 0.03],
+]
+
 // Gallery examples (`?example=<name>`, src/examples/) on the fixtures.
 expectations['gallery example, loading'] = r => [
   ['the sky generates (status text), the stand-in on', /Atmosphere: ready in [\d.]+ s, generated/.test(r.first)],

@@ -13,7 +13,7 @@ import {
   type SunAndSkyIlluminanceOptions,
 } from '../atmosphere/AtmosphereContext.js'
 import { AtmosphereIlluminance, type SunAndSkyIlluminance } from '../atmosphere/AtmosphereIlluminance.js'
-import { LENGTH_UNIT_METERS } from '../atmosphere/AtmosphereModel.js'
+import { HAZE_PARAMETERS, LENGTH_UNIT_METERS } from '../atmosphere/AtmosphereModel.js'
 import { AtmosphereLight } from '../atmosphere/AtmosphereLight.js'
 import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
 import { AtmosphereTextureCache, type AtmosphereTextureData } from '../atmosphere/AtmosphereTextureCache.js'
@@ -26,7 +26,10 @@ import { StandInSky } from '../atmosphere/StandInSky.js'
 import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection } from './screenNodes.js'
 
 export interface AtmosphereOptions {
-  /** The physical atmosphere and lookup texture sizes. Default: Earth's (`new AtmosphereParameters()`). */
+  /**
+   * The physical atmosphere and lookup texture sizes, copied: a new haze applies later with `setParameters`. Default:
+   * Earth's (`new AtmosphereParameters()`).
+   */
   parameters?: AtmosphereParameters
   /**
    * Keeps the generated lookup textures in IndexedDB, keyed by the parameters, so that later page loads
@@ -100,6 +103,34 @@ function resolveCache(cache: boolean | AtmosphereTextureCache): AtmosphereTextur
 }
 
 let warnedAboutStandInSky = false
+
+/** A deep copy of a field of `AtmosphereParameters`: vectors cloned, plain objects (`textureSizesTexels`) copied. */
+function copyField(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value
+  if ('clone' in value && typeof value.clone === 'function') return (value.clone as () => unknown).call(value)
+  return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, copyField(field)]))
+}
+
+/** A copy of the parameters, of the same class, that the atmosphere owns: `setParameters` changes it, never the app's. */
+function copyParameters<Parameters extends AtmosphereParameters>(parameters: Parameters): Parameters {
+  const copy = Object.create(Object.getPrototypeOf(parameters) as object) as Record<string, unknown>
+  for (const [key, value] of Object.entries(parameters)) copy[key] = copyField(value)
+  return copy as unknown as Parameters
+}
+
+/** The fields of `parameters` that differ from `current` and the haze cannot carry (`HAZE_PARAMETERS`). */
+function fieldsBeyondHaze(current: AtmosphereParameters, parameters: AtmosphereParameters): string[] {
+  const haze: readonly string[] = HAZE_PARAMETERS
+  const keys = new Set([...Object.keys(current), ...Object.keys(parameters)])
+  const fields: string[] = []
+  for (const key of keys) {
+    if (haze.includes(key)) continue
+    const a: unknown = (current as unknown as Record<string, unknown>)[key]
+    const b: unknown = (parameters as unknown as Record<string, unknown>)[key]
+    if (a !== b && JSON.stringify(a) !== JSON.stringify(b)) fields.push(key)
+  }
+  return fields
+}
 
 const cameraPositionScratch = /*#__PURE__*/ new Vector3()
 const upScratch = /*#__PURE__*/ new Vector3()
@@ -183,6 +214,8 @@ export class Atmosphere {
   constructor({ parameters = new AtmosphereParameters(), cache = true, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog, lightShafts = false, standInSky = true }: AtmosphereOptions = {}) {
     this.aerialPerspectiveVolume = aerialPerspectiveVolume
     this.lightShafts = lightShafts
+    // Its own copy: `setParameters` changes the haze in it, never in the object the app gave.
+    parameters = copyParameters(parameters)
     this.context = new AtmosphereContext(parameters, {
       nightSky: new NightSky({ ...stars, moonlightIntensity }),
       heightFog: new HeightFog(heightFog),
@@ -250,6 +283,7 @@ export class Atmosphere {
   /** The renderer of `install`, or null before. */
   protected renderer: WebGPURenderer | null = null
 
+  /** The atmosphere's own copy of the parameters it was given: change the haze with `setParameters`, not here. */
   get parameters(): AtmosphereParameters {
     return this.context.parameters
   }
@@ -383,6 +417,39 @@ export class Atmosphere {
     this.warnAboutDepthBuffer(renderer)
     if (this.ready === null) this.startLoad(renderer)
     return () => {}
+  }
+
+  /**
+   * Whether `setParameters` can take these parameters live: they differ from the atmosphere's only in the haze
+   * (`HAZE_PARAMETERS`, which `AtmosphereParameters.fromVisibility` and `fromAerosol` set).
+   */
+  canSetParameters(parameters: AtmosphereParameters): boolean {
+    return fieldsBeyondHaze(this.parameters, parameters).length === 0
+  }
+
+  /**
+   * A new haze, live: copies the haze's fields of `parameters` (`HAZE_PARAMETERS`: a new visibility or kind of aerosol
+   * from `AtmosphereParameters.fromVisibility` or `fromAerosol`) into the atmosphere's own `parameters`, then loads the
+   * lookup textures for them in place (`reload`: the cache or a matching precomputed file serve them when they can).
+   * The shaders read the haze from uniforms, so neither the sky's nor the lit materials' compile. Throws, naming the
+   * fields, when other fields differ: those are compiled in, so they take a new `Atmosphere` (in React, remount
+   * `<Atmosphere>` with a `key`).
+   */
+  setParameters(parameters: AtmosphereParameters): void {
+    const fields = fieldsBeyondHaze(this.parameters, parameters)
+    if (fields.length > 0) {
+      throw new Error(`Atmosphere.setParameters: only the haze (${HAZE_PARAMETERS.join(', ')}) changes live, and ${fields.join(', ')} differ too. Make a new Atmosphere with these parameters (in React, remount <Atmosphere> with a key).`)
+    }
+    const own = this.parameters
+    const unchanged = HAZE_PARAMETERS.every(key => JSON.stringify(own[key]) === JSON.stringify(parameters[key]))
+    if (unchanged) return
+    own.mieScatteringPerMeter = parameters.mieScatteringPerMeter.clone()
+    own.mieExtinctionPerMeter = parameters.mieExtinctionPerMeter.clone()
+    own.mieScaleHeightMeters = parameters.mieScaleHeightMeters
+    own.miePhaseAsymmetry = parameters.miePhaseAsymmetry
+    this.context.model.updateHaze()
+    this.context.standInSky?.updateHaze()
+    this.reload()
   }
 
   /**

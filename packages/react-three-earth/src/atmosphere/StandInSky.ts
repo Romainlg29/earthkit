@@ -87,6 +87,9 @@ export class StandInSky {
   readonly radiusKilometers: UniformNode<'float', number> = uniform(0)
   /** Transmittance from the camera to the sun, for its disc. */
   readonly sunTransmittance: UniformNode<'vec3', Vector3> = uniform(new Vector3())
+  /** The haze's extinction per kilometre and scale height in kilometres, for the geometry's haze (`updateHaze`). */
+  protected readonly hazeExtinctionPerKilometer: UniformNode<'vec3', Vector3> = uniform(new Vector3())
+  protected readonly hazeScaleHeightKilometers: UniformNode<'float', number> = uniform(1)
 
   protected readonly texels = new Uint16Array(AZIMUTH_TEXELS * ZENITH_TEXELS * 4)
   protected readonly groundTexels = new Uint16Array(AZIMUTH_TEXELS * ZENITH_TEXELS * 4)
@@ -107,6 +110,19 @@ export class StandInSky {
     this.parameters = parameters
     this.texture = createTexture(this.texels, 'StandInSky')
     this.groundTexture = createTexture(this.groundTexels, 'StandInSkyGround')
+    this.updateHaze()
+  }
+
+  /**
+   * Reads the haze's fields of the parameters again (`HAZE_PARAMETERS`, see `Atmosphere.setParameters`): its uniforms,
+   * and its CPU tables, refilled with the texture on the next `update` that shows it. Compiles nothing.
+   */
+  updateHaze(): void {
+    this.hazeExtinctionPerKilometer.value.copy(this.parameters.mieExtinctionPerMeter).multiplyScalar(LENGTH_UNIT_METERS)
+    this.hazeScaleHeightKilometers.value = this.parameters.mieScaleHeightMeters / LENGTH_UNIT_METERS
+    this.densities = null
+    this.transmittances = null
+    this.filledRadiusMeters = -1
   }
 
   /** Whether the stand-in still shows (until its fade has finished). */
@@ -527,15 +543,15 @@ export class StandInSky {
     const startAltitude = altitudeAt(start).toConst()
     const endAltitude = altitudeAt(distanceKilometers).toConst()
     // The mean of exp(-altitude / scale height) between the two ends, exact for an altitude linear along the way.
-    const meanDensity = (scaleHeightKilometers: number) => {
+    const meanDensity = (scaleHeightKilometers: Node<'float'> | number) => {
       const a = startAltitude.div(scaleHeightKilometers).toConst()
       const z = endAltitude.div(scaleHeightKilometers).toConst()
       return select(z.sub(a).abs().lessThan(1e-3), exp(a.add(z).mul(-0.5)), exp(a.negate()).sub(exp(z.negate())).div(z.sub(a)))
     }
     const rayleigh = meanDensity(parameters.rayleighScaleHeightMeters / LENGTH_UNIT_METERS)
-    const mie = meanDensity(parameters.mieScaleHeightMeters / LENGTH_UNIT_METERS)
+    const mie = meanDensity(this.hazeScaleHeightKilometers)
     const perKilometer = (value: Vector3) => vec3(value.x, value.y, value.z).mul(LENGTH_UNIT_METERS)
-    const depth = perKilometer(parameters.rayleighScatteringPerMeter).mul(rayleigh).add(perKilometer(parameters.mieExtinctionPerMeter).mul(mie)).mul(length)
+    const depth = perKilometer(parameters.rayleighScatteringPerMeter).mul(rayleigh).add(this.hazeExtinctionPerKilometer.mul(mie)).mul(length)
     const transmittance = exp(depth.negate()).toConst()
     // The whole ray's light, in the share of its extinction up to the point.
     const share = clamp(float(1).sub(transmittance.y).div(max(float(1).sub(ray.transmittance), 1e-4)), 0, 1)

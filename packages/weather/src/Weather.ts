@@ -1,4 +1,4 @@
-import { AEROSOL_TYPES, AtmosphereParameters, type AerosolType, type AtmosphereParametersOverrides, type HeightFogOptions } from '@earthkit/globe'
+import { AEROSOL_TYPES, AtmosphereParameters, HAZE_PARAMETERS, type AerosolType, type AtmosphereParametersOverrides, type HeightFogOptions } from '@earthkit/globe'
 
 import type { LensDropletsSettings } from './lensDroplets.js'
 import type { LightningSettings } from './lightning.js'
@@ -263,8 +263,8 @@ export function waterSettingsForWeather(state: WeatherState, { cloudShadows = tr
 
 /**
  * The atmosphere's parameters for a weather: its kind of haze at its visibility (`AtmosphereParameters.fromAerosol`).
- * Parameters are compiled into the atmosphere: make a new `Atmosphere` with them (in React, remount `<Atmosphere>` with
- * `key={atmosphereKeyForWeather(state)}`), which generates its lookup textures again unless they are cached.
+ * A new haze applies live to an existing atmosphere (`atmosphere.setParameters`, `Weather.driveHaze`, or new `parameters`
+ * on `<Atmosphere>`): its lookup textures load again in place and no shader compiles.
  *
  * @param overrides Other fields, as for `fromAerosol`.
  */
@@ -314,12 +314,21 @@ export function heightFogForWeather(state: WeatherState): Required<HeightFogOpti
   return { visibilityMeters: state.fogVisibilityMeters, altitudeMeters: state.fogAltitudeMeters, scaleHeightMeters: state.fogScaleHeightMeters }
 }
 
+/** An atmosphere whose haze the weather sets, as `Atmosphere` is. */
+export interface WeatherHazeTarget {
+  readonly parameters: AtmosphereParameters
+  setParameters(parameters: AtmosphereParameters): void
+}
+
 /** An atmosphere whose height fog the weather sets, as `Atmosphere` is. */
 export interface WeatherHeightFogTarget {
   readonly heightFog: { set(options: HeightFogOptions): void }
 }
 
-/** Changes exactly when the weather's atmosphere does (its haze): a React `key` for `<Atmosphere>`. */
+/**
+ * Changes exactly when the weather's haze does. The haze applies live (`Weather.driveHaze`, `<Atmosphere parameters>`):
+ * no `key` is needed for it.
+ */
 export function atmosphereKeyForWeather(state: WeatherState): string {
   return `${state.aerosol}:${state.visibilityMeters}`
 }
@@ -328,8 +337,8 @@ export function atmosphereKeyForWeather(state: WeatherState): string {
  * One weather for the clouds, the sea, the atmosphere and what falls: a cloud cover, a wind, a haze, a ground fog and rain
  * or snow, from a preset, applied to each of them so that they agree. Holds no GPU resource and installs nothing: it
  * drives the `Clouds`, `Water` and `Precipitation` plugins given to `driveClouds`, `driveWater` and `drivePrecipitation`
- * and an atmosphere's fog (`driveHeightFog`), live, uniforms only, and makes the atmosphere's parameters
- * (`createAtmosphereParameters`), which a new `Atmosphere` takes.
+ * and an atmosphere's fog (`driveHeightFog`) and haze (`driveHaze`: its lookup textures load again, no shader compiles),
+ * live, and makes the atmosphere's parameters (`createAtmosphereParameters`), which a new `Atmosphere` takes.
  *
  * ```ts
  * const weather = new Weather({ preset: 'overcast' })
@@ -337,6 +346,7 @@ export function atmosphereKeyForWeather(state: WeatherState): string {
  * weather.driveClouds(clouds)
  * weather.driveWater(water)
  * weather.driveHeightFog(atmosphere)
+ * weather.driveHaze(atmosphere)
  * weather.setSettings({ ...weather.settings, windSpeedMetersPerSecond: 14 }) // the clouds and the sea follow
  * ```
  */
@@ -348,6 +358,7 @@ export class Weather {
   protected readonly atmospheres = new Set<WeatherAtmosphereTarget>()
   protected readonly precipitations = new Set<WeatherTarget<Partial<WeatherPrecipitationSettings>>>()
   protected readonly fogs = new Set<WeatherHeightFogTarget>()
+  protected readonly hazes = new Set<WeatherHazeTarget>()
   protected readonly lightnings = new Set<WeatherTarget<Partial<WeatherLightningSettings>>>()
   protected readonly lenses = new Set<WeatherTarget<Partial<WeatherLensDropletsSettings>>>()
 
@@ -381,7 +392,7 @@ export class Weather {
     return atmosphereParametersForWeather(this.stateValue, overrides)
   }
 
-  /** Changes exactly when the haze does: when the atmosphere needs remaking. */
+  /** Changes exactly when the haze does (`driveHaze` applies it live). */
   get atmosphereKey(): string {
     return atmosphereKeyForWeather(this.stateValue)
   }
@@ -389,8 +400,8 @@ export class Weather {
   /**
    * Replaces the settings: those left out take the preset's. To change one, spread the current ones:
    * `weather.setSettings({ ...weather.settings, cloudCover: 0.8 })`. Applies the new weather to the clouds, seas and
-   * atmospheres it drives. Throws, stating the fix, on a value out of range (nothing changes then). The haze reaches the atmosphere only
-   * through new parameters: compare `atmosphereKey` before and after.
+   * atmospheres it drives. Throws, stating the fix, on a value out of range (nothing changes then). A new haze reloads the lookup
+   * textures of the atmospheres given to `driveHaze` (no shader compiles): change it on a slider's release, not every step.
    */
   setSettings(settings: WeatherSettings): void {
     this.stateValue = resolveWeatherState(settings)
@@ -400,6 +411,7 @@ export class Weather {
     for (const atmosphere of this.atmospheres) atmosphere.sunOcclusion = sunOcclusionForWeather(this.stateValue)
     for (const precipitation of this.precipitations) this.applyToPrecipitation(precipitation)
     for (const atmosphere of this.fogs) atmosphere.heightFog.set(this.getHeightFog())
+    for (const atmosphere of this.hazes) this.applyHaze(atmosphere)
     for (const lightning of this.lightnings) mergeSettings(lightning, lightningSettingsForWeather(this.stateValue))
     for (const lens of this.lenses) mergeSettings(lens, lensDropletsSettingsForWeather(this.stateValue))
   }
@@ -430,8 +442,7 @@ export class Weather {
 
   /**
    * Sets an `Atmosphere`'s `sunOcclusion` to the weather's cloud cover now and on every `setSettings`, so the sky, the haze
-   * and the skylight dim under an overcast. Only with no cloud layer that sets it (`@earthkit/clouds` does, unless given `overcast: false`). After swapping the atmosphere for a new haze,
-   * stop the old one and drive the new one.
+   * and the skylight dim under an overcast. Only with no cloud layer that sets it (`@earthkit/clouds` does, unless given `overcast: false`).
    * Returns a function that stops; the atmosphere keeps the last value (set `sunOcclusion = 0` to clear it).
    */
   driveAtmosphere(atmosphere: WeatherAtmosphereTarget): () => void {
@@ -456,9 +467,29 @@ export class Weather {
   }
 
   /**
+   * Sets an `Atmosphere`'s haze to the weather's now and on every `setSettings` that changes it (`setParameters`): the
+   * kind of aerosol and the visibility, worked out over the atmosphere's own other parameters (another planet's air
+   * keeps its molecules). Its lookup textures load again in place, from the cache when it holds them; no shader compiles
+   * and nothing is remade. Returns a function that stops; the atmosphere keeps the last haze.
+   */
+  driveHaze(atmosphere: WeatherHazeTarget): () => void {
+    this.hazes.add(atmosphere)
+    this.applyHaze(atmosphere)
+    return () => {
+      this.hazes.delete(atmosphere)
+    }
+  }
+
+  protected applyHaze(atmosphere: WeatherHazeTarget): void {
+    const haze: readonly string[] = HAZE_PARAMETERS
+    const overrides = Object.fromEntries(Object.entries(atmosphere.parameters).filter(([key]) => !haze.includes(key))) as AtmosphereParametersOverrides
+    // Unchanged haze: `setParameters` compares the values and does nothing.
+    atmosphere.setParameters(atmosphereParametersForWeather(this.stateValue, overrides))
+  }
+
+  /**
    * Sets an `Atmosphere`'s height fog to the weather's now and on every `setSettings` (uniforms only, nothing is remade).
-   * After swapping the atmosphere for a new haze, stop the old one and drive the new one. Returns a function that stops;
-   * the atmosphere keeps the last fog (`heightFog.set({})` clears it).
+   * Returns a function that stops; the atmosphere keeps the last fog (`heightFog.set({})` clears it).
    */
   driveHeightFog(atmosphere: WeatherHeightFogTarget): () => void {
     this.fogs.add(atmosphere)
