@@ -147,7 +147,7 @@ function ExampleList({ filter, detail }: { filter: string; detail: ReactNode }) 
       <h2 className="mb-1 px-2 text-[11.5px] font-medium text-muted-foreground">{group.title}</h2>
       <ul>
         {group.entries.map(entry => {
-          const active = entry.example !== undefined && entry.example === navigation?.current
+          const active = entry.example === navigation?.current
           return (
             <li key={entry.title} className={cn(active && 'my-1 rounded-lg bg-white/[0.05] ring-1 ring-border')}>
               <ExampleLink entry={entry} active={active} />
@@ -169,7 +169,7 @@ const ExampleLink = memo(function ExampleLink({ entry, active }: { entry: Catalo
       href={href}
       aria-current={active ? 'page' : undefined}
       onClick={event => {
-        if (entry.example === undefined || navigation === null || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+        if (navigation === null || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
         event.preventDefault()
         sidebarMemory.refocus = true
         navigation.open(entry.example, href)
