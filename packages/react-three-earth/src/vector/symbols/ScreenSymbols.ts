@@ -393,7 +393,6 @@ export class ScreenSymbols {
     return labels
   }
 
-  /** True while symbol tiles the camera asks for are still being processed. */
   /**
    * True while labels are shown whose shader has not been drawn once: it compiles in the background from this frame's
    * render. `Terrain.waitingForFirstCompile` reads it, for an earth whose renderer compiles in the background.
@@ -402,6 +401,7 @@ export class ScreenSymbols {
     return waitingForFirstDraw(this.compilationGroup, this.object)
   }
 
+  /** True while symbol tiles the camera asks for are still being processed. */
   get loading(): boolean {
     for (const key of this.requestedKeys) if (this.tiles.get(key)?.loaded !== true) return true
     return false

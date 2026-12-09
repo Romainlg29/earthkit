@@ -153,7 +153,6 @@ export class Extrusions implements FlatMorphHost {
     return { ...this.statistics }
   }
 
-  /** True while building tiles the camera asks for are still being processed, or wait for the terrain under them (first read or a re-read after the terrain changed). */
   /**
    * True while buildings are shown whose shaders have not been drawn once: they compile in the background from this
    * frame's render. `Terrain.waitingForFirstCompile` reads it, for an earth whose renderer compiles in the background.
@@ -162,6 +161,7 @@ export class Extrusions implements FlatMorphHost {
     return waitingForFirstDraw(this.compilationGroup, this.object)
   }
 
+  /** True while building tiles the camera asks for are still being processed, or wait for the terrain under them (first read or a re-read after the terrain changed). */
   get loading(): boolean {
     // Buildings reading the ground again since the terrain changed are still settling.
     if (this.refreshPending) return true
