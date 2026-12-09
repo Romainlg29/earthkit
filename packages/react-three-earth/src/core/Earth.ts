@@ -179,8 +179,8 @@ function inspectImagery(terrain: Terrain) {
   }
 }
 
-const sunShadowCameraScratch = /*#__PURE__*/ new Vector3()
-const sunShadowAtmosphereScratch = /*#__PURE__*/ new Vector3()
+const mapCameraScratch = /*#__PURE__*/ new Vector3()
+const mapAtmosphereScratch = /*#__PURE__*/ new Vector3()
 
 /**
  * The root of a map: holds the terrain, imagery and atmosphere, all in Earth-centred, Earth-fixed
@@ -230,8 +230,6 @@ export class Earth extends Group<EarthEventMap> {
   protected loadedPromise: Promise<void> | null = null
   /** Removes the request for a frame when a background compile settles. */
   protected removeCompilationListener: (() => void) | null = null
-  /** Whether `skyLayers` changed since the renderer's shaders were last marked for a rebuild. */
-  protected skyLayerShadersStale = false
   /** Layer ids `queryRenderedFeatures` warned about, so each is reported once. */
   protected readonly unknownQueryLayers = new Set<string>()
   /** Anchors made by `createGeographicAnchor`, placed for the morph every frame. */
@@ -277,11 +275,9 @@ export class Earth extends Group<EarthEventMap> {
     if (cameraLimits !== undefined) this.camera.setLimits(cameraLimits)
     this.viewChosen = view !== undefined
     if (view === '2d') this.view.setMode('2d', { durationSeconds: 0 })
-    this.skyLayers.subscribe(() => {
-      // Materials read `skyLayers` when their shader is built, with or without an atmosphere.
-      this.skyLayerShadersStale = true
-      this.requestFrame()
-    })
+    // Both are drawn into the atmosphere's maps each frame (`drawAtmosphereMaps`): a change needs a frame, no shader rebuild.
+    this.skyLayers.subscribe(() => this.requestFrame())
+    this.sunShadows.subscribe(() => this.requestFrame())
   }
 
   /**
@@ -618,27 +614,29 @@ export class Earth extends Group<EarthEventMap> {
   setAtmosphere(atmosphere: Atmosphere | null): void {
     if (this.atmosphere !== null) {
       this.remove(this.atmosphere.light)
-      this.atmosphere.light.skyLayers = null
     }
     this.atmosphere = atmosphere
     if (atmosphere !== null) {
-      atmosphere.light.skyLayers = this.skyLayers
       this.add(atmosphere.light)
     }
   }
 
-  /** Draws `sunShadows` into the atmosphere's sun shadow map for this frame's camera and sun (`SunShadowMap.update`). */
-  protected drawSunShadows(camera: Camera, renderer: WebGPURenderer): void {
+  /**
+   * Draws `sunShadows` into the atmosphere's sun shadow map (`SunShadowMap.update`) and `skyLayers` into its sky layer
+   * map (`SkyLayerMap.update`), for this frame's camera and sun.
+   */
+  protected drawAtmosphereMaps(camera: Camera, renderer: WebGPURenderer): void {
     const atmosphere = this.atmosphere
     // Not before the renderer is initialised (it draws nothing until then): `enableBackgroundCompilation` succeeded.
     if (atmosphere === null || this.backgroundCompilationRenderer !== renderer) return
     const { context } = atmosphere
-    // The flat map is unlit: nothing reads the map there.
-    const registry = this.view.morph < 1 ? this.sunShadows : null
+    // The flat map is unlit: nothing reads the maps there.
+    const globe = this.view.morph < 1
     camera.updateMatrixWorld()
-    sunShadowCameraScratch.setFromMatrixPosition(camera.matrixWorld)
-    const altitudeKilometers = context.toAtmosphereFrameKilometers(sunShadowCameraScratch, sunShadowAtmosphereScratch).length() - context.model.bottomRadiusKilometers
-    context.sunShadowMap.update(renderer, registry, sunShadowCameraScratch, context.sunDirection.value, altitudeKilometers)
+    mapCameraScratch.setFromMatrixPosition(camera.matrixWorld)
+    const altitudeKilometers = context.toAtmosphereFrameKilometers(mapCameraScratch, mapAtmosphereScratch).length() - context.model.bottomRadiusKilometers
+    context.sunShadowMap.update(renderer, camera, globe ? this.sunShadows : null, mapCameraScratch, context.sunDirection.value, altitudeKilometers)
+    context.skyLayerMap.update(renderer, camera, globe ? this.skyLayers : null, mapCameraScratch, altitudeKilometers)
   }
 
   /**
@@ -658,10 +656,6 @@ export class Earth extends Group<EarthEventMap> {
       this.removeCompilationListener ??= onBackgroundCompilationSettled(() => this.requestFrame())
     }
     if (this.backgroundCompilationRenderer === renderer) releaseUnusedPipelines(renderer, now)
-    if (this.skyLayerShadersStale) {
-      this.skyLayerShadersStale = false
-      renderer.contextNode.needsUpdate = true
-    }
     this.camera.setCamera(camera)
     this.camera.setViewportSize(this.viewportSize.x, this.viewportSize.y)
     this.lastCamera = camera
@@ -691,7 +685,7 @@ export class Earth extends Group<EarthEventMap> {
     const cameraMoved = this.dispatchFrameEvents(camera, morphing)
     const pluginsNeedFrame = this.plugins.update(camera, delta, renderer)
     // After the plugins, so the shadows' own uniforms (the clouds' wind) are this frame's.
-    this.drawSunShadows(camera, renderer)
+    this.drawAtmosphereMaps(camera, renderer)
     this.dispatchEvent({ type: 'update' })
     this.frameEllipsoidView = null
     this.lastUpdateMilliseconds = performance.now() - now

@@ -109,14 +109,14 @@ export interface PluginContext {
   registerTerrainShading(definition: TerrainShadingDefinition): () => void
   /**
    * Adds a sun shadow: the atmosphere's light dims its direct sunlight by the shadow's transmittance on every material
-   * it shades (clouds over the ground and the sea). Lit materials rebuild their shaders once. Returns a function that
-   * removes it early.
+   * it shades (clouds over the ground and the sea), through the atmosphere's sun shadow map: only the map's pass rebuilds,
+   * in the background. Returns a function that removes it early.
    */
   registerSunShadow(definition: SunShadowDefinition): () => void
   /**
    * Adds a sky layer: something standing in the sky (clouds) that materials showing the sky indirectly, such as a sea's
-   * reflection, compose over the atmosphere's sky (`earth.skyLayers.radiance`). The renderer's shaders rebuild once.
-   * Returns a function that removes it early.
+   * reflection, compose over the atmosphere's sky, through the atmosphere's sky layer map: only the map's pass
+   * rebuilds, in the background. Returns a function that removes it early.
    */
   registerSkyLayer(definition: SkyLayerDefinition): () => void
   /**

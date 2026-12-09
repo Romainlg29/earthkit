@@ -47,8 +47,8 @@ atmospheric scattering (2017). It provides three things:
   lookup; where glossy and matte pixels meet (a coast), the GPU pays for it on both. A material whose `roughnessNode` is
   a constant of 0.6 or more (`float(1)`, as on the default terrain and buildings) leaves it out of its shader entirely,
   which keeps the clouds' lookup out too; a `roughness` property or computed node keeps it, as it may change. With a sky layer installed
-  (`earth.skyLayers`: `@earthkit/clouds`), the mirrored sky shows it too, as `sky * a + rgb`: one lookup per glossy
-  pixel, skipped for rays into the ground,
+  (`earth.skyLayers`: `@earthkit/clouds`), the mirrored sky shows it too, as `sky * a + rgb`: one read of the sky
+  layer map (`atmosphere.context.skyLayerMap`, drawn each frame) per glossy pixel, skipped for rays into the ground,
 - a post-processing node that draws the sky and sun and hazes distant geometry (aerial perspective). With
   `aerialPerspectiveVolume` (`<Atmosphere aerialPerspectiveVolume />`, read at mount; off by default), geometry within
   256 km reads its haze from a 32 × 32 × 32 volume refilled once per frame (Hillaire 2020) instead of the full model per

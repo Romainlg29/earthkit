@@ -15,8 +15,9 @@ export interface SkyLayerInputs {
  * show the sky indirectly (a sea's reflection) compose it over the atmosphere's sky radiance, as
  * `sky * radiance.a + radiance.rgb`; the drawn sky already shows it through the plugin's own render pass.
  *
- * `radiance` runs once per shader, not per frame. Animate through your own `uniform`, updated in `context.onUpdate`.
- * Registering or removing a sky layer rebuilds the renderer's shaders once, so materials built earlier pick it up.
+ * The earth draws the layers into the atmosphere's sky layer map (`SkyLayerMap`) each frame, which the materials read:
+ * `radiance` runs once, when that map's pass is built. Animate through your own `uniform`, updated in
+ * `context.onUpdate`. Registering or removing a sky layer rebuilds only that pass, in the background: no other shader.
  */
 export interface SkyLayerDefinition {
   /** Unique on an earth, npm-style: `'@earthkit/clouds'`. */
@@ -26,6 +27,12 @@ export interface SkyLayerDefinition {
    * radiance), and the share of the sky behind it that it lets through (a, 1 where the ray misses it).
    */
   radiance(inputs: SkyLayerInputs): Node<'vec4'>
+  /**
+   * The layer's height over the ellipsoid, metres (a number, or a function read every frame): reflections far from the
+   * camera then read the layer where their ray meets that height, not along their direction from the camera. Without it,
+   * the layer counts as infinitely far (a sky beyond the clouds).
+   */
+  altitudeMeters?: number | (() => number)
 }
 
 /** Checks a definition, throwing an error that states the fix. */
@@ -34,6 +41,10 @@ export function validateSkyLayer(definition: SkyLayerDefinition): void {
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerSkyLayer: give the sky layer a non-empty `name`.')
   if (typeof definition.radiance !== 'function') {
     throw new Error(`registerSkyLayer("${name}"): \`radiance\` must be a function returning a vec4 node (premultiplied light, transmittance).`)
+  }
+  const { altitudeMeters } = definition
+  if (altitudeMeters !== undefined && typeof altitudeMeters !== 'function' && !Number.isFinite(altitudeMeters)) {
+    throw new Error(`registerSkyLayer("${name}"): \`altitudeMeters\` must be a finite number of metres or a function returning one.`)
   }
 }
 
@@ -47,6 +58,12 @@ export type SkyLayerListener = () => void
 export class SkyLayerRegistry {
   protected readonly definitions = new Map<string, SkyLayerDefinition>()
   protected readonly listeners = new Set<SkyLayerListener>()
+  protected versionValue = 0
+
+  /** Counts the changes: a cached pass built from the layers is stale when it differs. */
+  get version(): number {
+    return this.versionValue
+  }
 
   /** Adds a sky layer. Returns a function that removes it. Throws when the name is taken, stating the fix. */
   register(definition: SkyLayerDefinition): () => void {
@@ -96,12 +113,24 @@ export class SkyLayerRegistry {
     return composed
   }
 
+  /** The lowest layer's height (`altitudeMeters`), kilometres: null when no layer gives one. */
+  altitudeKilometers(): number | null {
+    let lowest: number | null = null
+    for (const { altitudeMeters } of this.definitions.values()) {
+      if (altitudeMeters === undefined) continue
+      const meters = typeof altitudeMeters === 'function' ? altitudeMeters() : altitudeMeters
+      if (Number.isFinite(meters) && (lowest === null || meters < lowest)) lowest = meters
+    }
+    return lowest === null ? null : lowest / 1000
+  }
+
   /** Calls `listener` after each change. Returns a function that removes it. */
   subscribe(listener: SkyLayerListener): () => void {
     return addListener(this.listeners, listener)
   }
 
   protected notify(): void {
+    this.versionValue++
     notifyListeners(this.listeners, 'SkyLayerRegistry')
   }
 }
