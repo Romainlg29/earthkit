@@ -345,11 +345,11 @@ describe('MapStyle', () => {
     const data = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [1, 2] } }] }
     mapStyle.addSource('points', { type: 'geojson', data, cluster: false })
     const style = mapStyle.getStyle()!
-    expect((style.sources.points as { data: unknown }).data).toBe(data)
+    expect((style.sources.points as unknown as { data: unknown }).data).toBe(data)
     expect((mapStyle.getSource('points') as { data: unknown }).data).toBe(data)
     // The rest is a copy: editing it leaves the style alone.
     style.layers[0]!.id = 'edited'
-    ;(style.sources.points as { cluster: boolean }).cluster = true
+    ;(style.sources.points as unknown as { cluster: boolean }).cluster = true
     expect(mapStyle.getLayerIds()[0]).not.toBe('edited')
     expect((mapStyle.getSource('points') as { cluster: boolean }).cluster).toBe(false)
   })
