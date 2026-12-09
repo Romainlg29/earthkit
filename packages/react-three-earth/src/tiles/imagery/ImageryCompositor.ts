@@ -238,7 +238,9 @@ export class ImageryCompositor {
   prioritize(target: RenderTarget): void {
     const index = this.preloadQueue.findIndex(job => job.target === target)
     if (index === -1) return
-    this.waitedQueue.push(...this.preloadQueue.splice(index, 1))
+    const job = this.preloadQueue.splice(index, 1)[0]!
+    job.priority = 'waited' // where it goes back to when its renderer defers it
+    this.waitedQueue.push(job)
   }
 
   /** Counts a use of a source texture's GPU copy (a queued draw, or a terrain tile showing it as is). */

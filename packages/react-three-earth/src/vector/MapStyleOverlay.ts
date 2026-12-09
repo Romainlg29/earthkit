@@ -1430,6 +1430,8 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
       const raster = buckets[order]?.bucket.raster
       if (raster != null) rasterTiles.push({ request: tile.request, column: tile.column, textOnly: tile.textOnly, order, raster })
     })
+    // From here, a draw skipped while its shader compiles (elevation fields included) defers the region.
+    const skippedBefore = backgroundDrawsSkipped()
     const rasterLayers = this.summary?.rasterLayers ?? []
     if (rasterLayers.length > 0 && rasterTiles.length > 0) {
       // Elevation fields render into their own targets now, before the region pass.
@@ -1442,7 +1444,6 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     try {
       if (scene.children.length > 0 || placed.length > 0) {
         this.markForBackgroundCompile(placed)
-        const skippedBefore = backgroundDrawsSkipped()
         const scratch = this.getScratch(output.width)
         renderer.setRenderTarget(scratch)
         if (placed.some(entry => entry.offscreen !== null)) this.renderWithOffscreenLayers(renderer, scratch, placed, level)
