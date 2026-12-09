@@ -15,6 +15,8 @@ describe('Earth.inspect', () => {
       view: { mode: '3d', morph: 0, anchorLongitudeDegrees: 0, anchorLatitudeDegrees: 0 },
       atmosphere: null, plugins: {}, renderPasses: [], drapedLayers: [], terrainShadings: [], sunShadows: [], skyLayers: [],
     })
+    // The browser checks read the inspection as JSON, so it must survive that round trip
+    // oxlint-disable-next-line unicorn/prefer-structured-clone
     expect(JSON.parse(JSON.stringify(inspection))).toEqual(inspection)
   })
 

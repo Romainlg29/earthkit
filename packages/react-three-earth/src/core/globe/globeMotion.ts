@@ -13,7 +13,6 @@ const MINIMUM_RISE_SHARE_OF_DISTANCE = 0.25
 /** The far plane sees mountains over the horizon from a camera at least this high, in metres. */
 const MINIMUM_HORIZON_ELEVATION_METERS = 2550
 
-const origin = new Vector3()
 const sphere = { radius: 1 }
 const turn = new Quaternion()
 const hit = new Vector3()
@@ -103,7 +102,7 @@ export function spinAboutCenter(camera: Camera, angularVelocity: Vector3, second
  * second, whatever the frame rate.
  */
 export function dampingRetention(dampingPerFrame: number, deltaSeconds: number): number {
-  return Math.pow(1 - MathUtils.clamp(dampingPerFrame, 0, 1), deltaSeconds * 60)
+  return (1 - MathUtils.clamp(dampingPerFrame, 0, 1)) ** (deltaSeconds * 60)
 }
 
 /**

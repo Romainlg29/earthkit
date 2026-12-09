@@ -1,5 +1,5 @@
+import type { Color } from '@maplibre/maplibre-gl-style-spec'
 import {
-  Color,
   createVisibilityExpression,
   featureFilter,
   latest,
@@ -146,7 +146,7 @@ export class CompiledStyleLayer {
   }
 
   accepts(zoom: number, feature: StyleFeature): boolean {
-    return this.filter.filter({ zoom }, feature) === true
+    return this.filter.filter({ zoom }, feature)
   }
 
   /** Evaluates a paint or layout property for a feature (or for no feature, for zoom-only properties). */

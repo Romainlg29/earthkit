@@ -56,7 +56,7 @@ export class WaveProbeSlots {
       range = { start, length }
       ranges.splice(index, 0, range)
     }
-    if (after !== undefined && range.start + range.length === after.start) {
+    if (range.start + range.length === after?.start) {
       range.length += after.length
       ranges.splice(index + 1, 1)
     }

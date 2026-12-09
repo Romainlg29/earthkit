@@ -173,7 +173,7 @@ export function resolveWeatherState(settings: WeatherSettings = {}): WeatherStat
   const values = WEATHER_PRESETS[preset]
   const cloudCover = settings.cloudCover ?? values.cloudCover
   const precipitation = settings.precipitation ?? values.precipitation
-  if (!PRECIPITATIONS.includes(precipitation)) throw new Error(`Weather: unknown precipitation '${String(precipitation)}'; use 'none', 'rain' or 'snow'.`)
+  if (!PRECIPITATIONS.has(precipitation)) throw new Error(`Weather: unknown precipitation '${String(precipitation)}'; use 'none', 'rain' or 'snow'.`)
   const state: WeatherState = {
     preset,
     cloudCover,
@@ -207,7 +207,7 @@ export function resolveWeatherState(settings: WeatherSettings = {}): WeatherStat
   return state
 }
 
-const PRECIPITATIONS: readonly WeatherPrecipitation[] = ['none', 'rain', 'snow']
+const PRECIPITATIONS: ReadonlySet<WeatherPrecipitation> = new Set<WeatherPrecipitation>(['none', 'rain', 'snow'])
 
 /** The rate for a kind: none falls at 0; a kind the preset brings at its rate, another at its default rate. */
 function precipitationRate(precipitation: WeatherPrecipitation, rate: number | undefined, preset: Readonly<WeatherPresetValues>): number {

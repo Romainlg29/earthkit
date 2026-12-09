@@ -1,6 +1,7 @@
 import { QuantizedMeshPlugin } from '3d-tiles-renderer/three/plugins'
 import type { Feature, GeoJSON, Point } from 'geojson'
-import { SRGBColorSpace, Texture, TextureLoader, VideoTexture } from 'three'
+import type { Texture } from 'three'
+import { SRGBColorSpace, TextureLoader, VideoTexture } from 'three'
 
 import { AttributionTracker, type AttributionProvider } from './attribution.js'
 import { XYZImageryOverlay } from '../tiles/imagery/XYZImageryOverlay.js'

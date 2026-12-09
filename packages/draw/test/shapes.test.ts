@@ -28,7 +28,7 @@ function signedArea(ring: number[][]): number {
 /** Expects a mesh closed, wound outwards (counter-clockwise seen from outside), every ring closed and every position with an altitude. */
 function expectClosedOutwards(geometry: MultiPolygon): void {
   for (const face of geometry.coordinates) for (const ring of face) {
-    expect(ring[0]).toEqual(ring[ring.length - 1])
+    expect(ring[0]).toEqual(ring.at(-1))
     for (const position of ring) expect(position).toHaveLength(3)
   }
   const mesh = indexMesh(geometry)

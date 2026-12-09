@@ -38,9 +38,9 @@ export function readTileJson(tileJson: unknown, tileJsonUrl: string, sourceName 
   const template = Array.isArray(tiles) ? tiles.find((entry): entry is string => typeof entry === 'string') : undefined
   if (template === undefined) throw new Error(`${sourceName}: the TileJSON at ${tileJsonUrl} has no \`tiles\`; pass a TileJSON with a tile URL template, or the template itself as \`url\`.`)
   // `new URL` percent-encodes braces: protect the placeholders through the resolution.
-  const absolute = new URL(template.replace(/{/g, '__open__').replace(/}/g, '__close__'), tileJsonUrl).href.replace(/__open__/g, '{').replace(/__close__/g, '}')
+  const absolute = new URL(template.replaceAll('{', '__open__').replaceAll('}', '__close__'), tileJsonUrl).href.replaceAll('__open__', '{').replaceAll('__close__', '}')
   return {
-    url: scheme === 'tms' ? absolute.replace(/{y}/g, '{-y}') : absolute,
+    url: scheme === 'tms' ? absolute.replaceAll('{y}', '{-y}') : absolute,
     levels: typeof maxzoom === 'number' ? maxzoom + 1 : undefined,
     attribution: typeof attribution === 'string' ? attribution : undefined,
   }

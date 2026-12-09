@@ -34,7 +34,7 @@ export function copyStyleDocument(style: unknown): StyleDocument {
   if (typeof document !== 'object' || document === null || !Array.isArray(document.layers)) {
     throw new Error('MapStyleSource: the style must be a MapLibre style document (version 8) with a `layers` array.')
   }
-  return { ...document, layers: document.layers.map(layer => ({ ...layer })), sources: { ...(document.sources ?? {}) } } as StyleDocument
+  return { ...document, layers: document.layers.map(layer => ({ ...layer })), sources: { ...document.sources } } as StyleDocument
 }
 
 function findLayer(document: StyleDocument, layerId: string, command: string): number {
@@ -47,7 +47,7 @@ function findLayer(document: StyleDocument, layerId: string, command: string): n
 
 /** Sets or (for `undefined`) deletes a key, on a copy. */
 function withValue<T extends object>(object: T | undefined, name: string, value: unknown): T {
-  const copy = { ...(object ?? {}) } as Record<string, unknown>
+  const copy = { ...object } as Record<string, unknown>
   if (value === undefined) delete copy[name]
   else copy[name] = value
   return copy as T

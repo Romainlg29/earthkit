@@ -30,7 +30,7 @@ export function pathLengthMeters(positions: readonly (readonly number[])[]): num
 /** The ring without its closing position (GeoJSON rings repeat the first position at the end). */
 export function withoutClosingPosition<T extends readonly number[]>(ring: readonly T[]): T[] {
   const first = ring[0]
-  const last = ring[ring.length - 1]
+  const last = ring.at(-1)
   if (ring.length > 1 && first !== undefined && last !== undefined && first[0] === last[0] && first[1] === last[1]) return ring.slice(0, -1)
   return [...ring]
 }
@@ -110,7 +110,7 @@ export function densifyPath(positions: readonly (readonly number[])[], spacingMe
       continue
     }
     // From the previous vertex as already placed (unrolled), so the points along the segment continue from it.
-    const previous = result[result.length - 1]!
+    const previous = result.at(-1)!
     const target: LongitudeLatitude = [unwrapLongitudeNear(position[0]!, previous[0]), position[1]!]
     const length = geodesicDistanceMeters(previous, target)
     const steps = Math.ceil(length / spacingMeters)

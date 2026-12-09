@@ -1,5 +1,6 @@
 import { Earth } from '@earthkit/globe'
-import { Color, Group, Mesh } from 'three'
+import type { Group } from 'three'
+import { Color, Mesh } from 'three'
 import { bool, float, vec3, vec4 } from 'three/tsl'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -241,7 +242,7 @@ describe('adapting the quality', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     let meshDrawn = true
     const run = (water: Water, frameSeconds: number, seconds: number, renderer?: never) => {
-      for (let time = 0; time < seconds; time += frameSeconds) (water as unknown as { adaptQuality(delta: number, renderer: never | undefined, meshDrawn: boolean): void }).adaptQuality(frameSeconds, renderer, meshDrawn)
+      for (let time = 0; time < seconds; time += frameSeconds) (water as unknown as { adaptQuality(delta: number, renderer: undefined, meshDrawn: boolean): void }).adaptQuality(frameSeconds, renderer, meshDrawn)
     }
     const fast = new Water({ quality: 'high' })
     run(fast, 1 / 60, 20)

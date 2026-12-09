@@ -30,7 +30,7 @@ const shortDescription = (description: ReactNode) => (typeof description === 'st
 const groupOptions = (options: PackageOption[]) => {
   const grouped = GROUPS.map(group => ({ title: group.title, options: group.slugs.flatMap(slug => options.filter(option => option.slug === slug)) }))
   const listed = new Set(GROUPS.flatMap(group => group.slugs))
-  grouped[grouped.length - 1]!.options.push(...options.filter(option => !listed.has(option.slug)))
+  grouped.at(-1)!.options.push(...options.filter(option => !listed.has(option.slug)))
   return grouped.filter(group => group.options.length > 0)
 }
 

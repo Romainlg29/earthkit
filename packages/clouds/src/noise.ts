@@ -3,7 +3,6 @@ import { Data3DTexture, LinearFilter, RedFormat, RepeatWrapping, UnsignedByteTyp
 import {
   CLOUD_DETAIL_NOISE_SIZE,
   CLOUD_SHAPE_NOISE_SIZE,
-  cloudNoiseSlices,
   detailNoise,
   shapeNoise,
   stretchVoxels,

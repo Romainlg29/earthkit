@@ -13,6 +13,7 @@ const workerUrl = {
 export default defineConfig({
   entry: { index: 'src/index.ts', react: 'src/react/index.tsx', 'vector-worker': 'src/vector/worker/vectorTileWorker.ts', 'plugin-worker': 'src/plugins/pluginWorker.ts', 'terrain-worker': 'src/tiles/dem/rasterDemWorker.ts' },
   format: 'esm',
+  target: 'es2024',
   platform: 'browser',
   dts: true,
   clean: true,

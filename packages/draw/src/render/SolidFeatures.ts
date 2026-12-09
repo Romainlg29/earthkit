@@ -682,7 +682,7 @@ export function refineTriangles(positions: Array<[number, number, number]>, loca
   while (work.length > 0) {
     const path = [work.pop()!]
     while (path.length > 0) {
-      const id = path[path.length - 1]!
+      const id = path.at(-1)!
       const triangle = triangles[id]
       if (triangle === null || triangle === undefined) {
         path.pop()
@@ -773,7 +773,7 @@ export class SolidFeatures {
     for (const { feature, style } of features) {
       kept.add(feature.id)
       const existing = solids.get(feature.id)
-      if (existing !== undefined && existing.feature === feature && sameSolidStyle(existing.style, style)) continue
+      if (existing?.feature === feature && sameSolidStyle(existing.style, style)) continue
       // Built before the old one goes, so the shared materials it uses are kept rather than disposed and compiled again.
       solids.set(feature.id, this.createSolid(feature, style, coarseness))
       if (existing !== undefined) this.removeSolid(existing)
@@ -821,7 +821,7 @@ export class SolidFeatures {
 
   protected placeOnLayer(object: Object3D): void {
     const mesh = object as Mesh
-    if (mesh.isMesh !== true || !(mesh.material as MeshStandardNodeMaterial).transparent) return
+    if (!mesh.isMesh || !(mesh.material as MeshStandardNodeMaterial).transparent) return
     mesh.layers.set(this.onTranslucentLayer ? TRANSLUCENT_LAYER : 0)
   }
 

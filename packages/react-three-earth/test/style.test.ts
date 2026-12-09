@@ -1,7 +1,8 @@
-import type { StyleSpecification } from '../src/vector/styleTypes.js'
-import { RenderTarget } from 'three'
+import type { RenderTarget } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
+
+import type { StyleSpecification } from '../src/vector/styleTypes.js'
 
 import { MapStyleSource } from '../src/core/sources.js'
 import { ImageryCompositor } from '../src/tiles/imagery/ImageryCompositor.js'

@@ -1,5 +1,5 @@
 import { Vector3, type Camera } from 'three'
-import { cameraProjectionMatrixInverse, cameraWorldMatrix, float, screenUV, uniform, vec4 } from 'three/tsl'
+import { cameraProjectionMatrixInverse, cameraWorldMatrix, screenUV } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 
 import { AerialPerspectiveNode } from '../atmosphere/AerialPerspectiveNode.js'
@@ -270,7 +270,7 @@ export class Atmosphere {
       let buffer: ArrayBuffer
       if (typeof source === 'string' || source instanceof URL) {
         const download = this.precomputedTexturesDownload
-        if (download !== null && download.source === source) buffer = download.buffer
+        if (download?.source === source) buffer = download.buffer
         else {
           const response = await fetch(source, { signal })
           if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${String(source)}`)

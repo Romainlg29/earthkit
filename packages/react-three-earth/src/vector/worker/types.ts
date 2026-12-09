@@ -10,6 +10,8 @@ import type { StyleFilter, StylePropertyValue } from '../styleTypes.js'
 import type { WorkerLayerTypeDescriptor } from '../../plugins/styleLayerTypes.js'
 import type { GeoJsonFeatureId, GeoJsonSourceDiff } from './geoJsonData.js'
 import type { MercatorRectangle } from './rectangles.js'
+// The cycle with these two modules is only used when a function runs, never while the modules load
+// oxlint-disable-next-line import/no-cycle
 import { extrusionMeshBuffers } from './extrusions.js'
 import { symbolMeshBuffers } from './symbols.js'
 

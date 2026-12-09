@@ -1,4 +1,5 @@
-import { RenderTarget, Texture } from 'three'
+import type { RenderTarget } from 'three'
+import { Texture } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -198,7 +199,8 @@ describe('composeRegionsOnGpu', () => {
     expect(texture.isRenderTargetTexture).toBe(true)
 
     const disposed = vi.fn()
-    ;(createTarget.mock.results[0]?.value as RenderTarget).addEventListener('dispose', disposed)
+    const target = createTarget.mock.results[0]?.value as RenderTarget
+    target.addEventListener('dispose', disposed)
     // What upstream's DataCache does when it drops an entry: abort its signal, then dispose the item
     controller.abort(new DOMException('released', 'AbortError'))
     region.disposeItem(texture, tokens)

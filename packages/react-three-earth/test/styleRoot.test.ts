@@ -7,7 +7,6 @@ import { Imagery } from '../src/core/Imagery.js'
 import { MapStyleSource, QuantizedMeshSource, RasterDemSource } from '../src/core/sources.js'
 import { Terrain } from '../src/core/Terrain.js'
 import { readStyleRoot } from '../src/vector/styleRoot.js'
-import type { StyleDocument } from '../src/vector/worker/styleDocument.js'
 
 const BASE_URL = 'https://maps.test/styles/style.json'
 
@@ -141,7 +140,7 @@ describe('Earth following a style root', () => {
     await loaded(source)
     await vi.waitFor(() => expect(earth.terrain).not.toBeNull())
     const terrain = earth.terrain!
-    source.setStyle(style({ terrain: { source: 'dem', exaggeration: 3 } }))
+    void source.setStyle(style({ terrain: { source: 'dem', exaggeration: 3 } }))
     await vi.waitFor(() => expect(terrain.exaggeration).toBe(3))
     expect(earth.terrain).toBe(terrain)
 
