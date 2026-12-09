@@ -1102,6 +1102,9 @@ function resolveLevelsOfDetail(levelsOfDetail: ScatterOptions['levelsOfDetail'],
   if (!nested && levelsOfDetail.some(each => each === null || Array.isArray(each))) {
     throw new Error('Scatter: levelsOfDetail must be an array of levels, or an array with one per geometry (an array of levels, or null); not both.')
   }
+  if (!nested && geometryCount > 1) {
+    throw new Error('Scatter: with several geometries, levelsOfDetail needs one array of levels per geometry (null for one without), not a flat array of levels.')
+  }
   const lists = (nested ? levelsOfDetail : [levelsOfDetail]) as readonly (readonly ScatterLevelOfDetail[] | null)[]
   if (lists.length !== geometryCount) {
     throw new Error(`Scatter: levelsOfDetail must have one entry per geometry (an array of levels, or null) when it is nested; got ${lists.length} for ${geometryCount} geometries.`)
@@ -1155,9 +1158,11 @@ function createFadingMaterial(
   const growth = pow(max(distance.div(fullDensityDistance), 1), thinningCompensation)
   if (startMeters > 0 || endMeters < Infinity) {
     // How far each object is through the crossfade into this level (1: fully in) and out of it (1: fully out).
+    // The distances are uniforms, so levels with other distances build the same shader (and share its pipeline).
     const through = (switchMeters: number): Node<'float'> => {
-      const width = max(crossfade.mul(switchMeters), 1e-3)
-      return clamp(distance.sub(float(switchMeters).sub(width.mul(0.5))).div(width), 0, 1) as Node<'float'>
+      const switchDistance = uniform(switchMeters)
+      const width = max(crossfade.mul(switchDistance), 1e-3)
+      return clamp(distance.sub(switchDistance.sub(width.mul(0.5))).div(width), 0, 1) as Node<'float'>
     }
     const into = startMeters > 0 ? through(startMeters) : float(1)
     const outOf = endMeters < Infinity ? through(endMeters) : float(0)

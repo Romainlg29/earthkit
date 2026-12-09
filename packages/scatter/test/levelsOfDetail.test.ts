@@ -68,6 +68,7 @@ describe('Scatter levels of detail', () => {
     expect(() => new Scatter({ geometry, levelsOfDetail: [{ distanceMeters: 200, geometry: low }, { distanceMeters: 100, geometry: card }] })).toThrow('increasing')
     expect(() => new Scatter({ geometry, levelsOfDetail: [[{ distanceMeters: 100, geometry: low }]], })).not.toThrow()
     expect(() => new Scatter({ geometry: [geometry, low], levelsOfDetail: [[{ distanceMeters: 100, geometry: low }]] })).toThrow('one entry per geometry')
+    expect(() => new Scatter({ geometry: [geometry, low], levelsOfDetail: [{ distanceMeters: 100, geometry: low }] })).toThrow('not a flat array')
     expect(() => new Scatter({ geometry, levelOfDetailCrossfade: 2 })).toThrow('levelOfDetailCrossfade must be between 0 and 1')
   })
 })
