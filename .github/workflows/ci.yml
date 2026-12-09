@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   check:
-    name: Typecheck, unit tests, skills, build
+    name: Typecheck, lint, unit tests, skills, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -29,6 +29,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      # oxlint, type-aware, zero warnings (.oxlintrc.json)
+      - run: pnpm lint
       - run: pnpm test
       # Frontmatter, size limits, links, and every TypeScript example in the skills typechecked against the source
       - run: pnpm -r --if-present validate:skills
