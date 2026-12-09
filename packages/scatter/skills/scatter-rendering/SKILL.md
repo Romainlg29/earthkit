@@ -6,7 +6,7 @@ description: >
   per-pixel crossfade (levelOfDetailCrossfade), octahedral impostors (billboards baked from every direction,
   ScatterImpostor) for far woods, a ground tint where woods stand past the last object (groundTint), soft contact shadows under objects so they stand on the ground
   (contactShadowOpacity), wind sway in rolling gusts (windSwayDegrees), a foliage material preset with per-object colour
-  variation (createFoliageMaterial), and reading how
+  variation (createFoliageMaterial), per-object culling on the GPU (gpuCulling, WebGPU), and reading how
   many draw calls the scatter makes (inspect().drawCalls).
 metadata:
   purpose: 'Documents how @earthkit/scatter draws its objects: levels of detail, their crossfade, and impostors.'
@@ -19,6 +19,7 @@ sources:
   - 'Romainlg29/earthkit:packages/scatter/src/impostor.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/groundTint.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/foliage.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/gpuCulling.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/react/index.tsx'
 requires:
   - '@earthkit/scatter#scatter'
@@ -176,12 +177,29 @@ export function Woods() {
 }
 ```
 
+### Culling each object on the GPU
+
+On WebGPU (with `indirect-first-instance`, which desktop and most mobile GPUs have), `gpuCulling` (on by default)
+tests every object against the view once a frame in a compute pass, and the tiles draw only those on screen and within
+their fade distance: the same draw calls (indirect), no vertices for the objects off screen, often more than half of
+those a tile holds. `inspect().culling` says which way it runs: `'gpu'`, or `'tiles'` (WebGL2, a GPU without the
+feature, or `gpuCulling: false`), where every object of a tile in view is drawn. It culls for the main camera only, so
+turn it off when another view (a reflection, a shadow map of your own) must see objects the camera does not:
+
+```tsx
+<Scatter name="trees" geometry={tree} gpuCulling={false} />
+```
+
+Changing it places every tile again. Nothing else changes: materials, `scatterAttribute`, `objectsWithin` and the tile
+events read the same objects.
+
 ### Reading the cost
 
 `scatter.inspect().drawCalls` counts this frame's draws: one per tile, variant and level of detail drawn, plus
 one per tile and variant for contact shadows.
 `instancesDrawn` counts the objects drawn, before the per-object fade (each level of detail draws the same instances,
-masked to its own distances; out of its band an object is collapsed in the vertex stage and costs no fragments).
+masked to its own distances; out of its band an object is collapsed in the vertex stage and costs no fragments). With
+GPU culling it counts the objects tested, before culling: the GPU's count is not read back.
 
 ## Common Mistakes
 
@@ -202,6 +220,8 @@ masked to its own distances; out of its band an object is collapsed in the verte
 - A large `windSwayDegrees` (above about 5) on tall objects: tops travel metres and the geometry visibly shears.
   Keep it to 1 to 4 for trees.
 - Expecting an idle earth with wind on: swaying objects render every frame. Set it to 0 when the scene should rest.
+- Expecting culled objects in another view (a planar reflection, a second camera): GPU culling keeps only what the
+  main camera sees. Set `gpuCulling={false}` for that scatter.
 - Impostors close to the camera: they have no depth, so they look flat up close and cut through each other. Switch
   to them where an object is a few dozen pixels tall at most.
 
@@ -211,3 +231,4 @@ masked to its own distances; out of its band an object is collapsed in the verte
 - With an impostor, `inspect().impostorsBaking` returns to 0 within a few frames, and far objects keep their shape and
   heading.
 - Objects past a switch use the simpler geometry, with no gap or doubled object across the crossfade.
+- On WebGPU, `inspect().culling` is `'gpu'`, and objects at the screen's edges do not pop as the camera turns.

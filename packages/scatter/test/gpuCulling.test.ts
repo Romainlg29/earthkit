@@ -1,0 +1,121 @@
+import { InstancedBufferAttribute } from 'three'
+import { StorageInstancedBufferAttribute, type ComputeNode } from 'three/webgpu'
+import { describe, expect, it } from 'vitest'
+
+import { RangeAllocator } from '../src/gpuCulling.js'
+import { Scatter } from '../src/index.js'
+import { createHarness, createTile, geometry, up } from './harness.js'
+
+/** A WebGPU renderer as the culling sees it: initialised, with indirect draws from an offset, recording compute calls. */
+function fakeRenderer(features = true) {
+  const calls: ComputeNode[][] = []
+  return {
+    calls,
+    renderer: {
+      hasInitialized: () => true,
+      hasFeature: (name: string) => features && name === 'indirect-first-instance',
+      backend: { isWebGPUBackend: true },
+      compute: (nodes: ComputeNode[]) => calls.push([...nodes]),
+    },
+  }
+}
+
+describe('RangeAllocator', () => {
+  it('allocates first fit, merges freed neighbours and grows at the end', () => {
+    const ranges = new RangeAllocator()
+    expect(ranges.allocate(1)).toBe(-1)
+    ranges.grow(100)
+    expect(ranges.allocate(30)).toBe(0)
+    expect(ranges.allocate(30)).toBe(30)
+    expect(ranges.allocate(30)).toBe(60)
+    expect(ranges.allocate(30)).toBe(-1)
+    expect(ranges.used()).toBe(90)
+    ranges.release(30, 30)
+    expect(ranges.allocate(40)).toBe(-1)
+    ranges.release(0, 30)
+    // Merged with its neighbour: 60 free at the start.
+    expect(ranges.allocate(60)).toBe(0)
+    ranges.release(0, 60)
+    ranges.release(60, 30)
+    expect(ranges.used()).toBe(0)
+    expect(ranges.allocate(100)).toBe(0)
+    ranges.grow(150)
+    expect(ranges.allocate(50)).toBe(100)
+  })
+})
+
+describe('Scatter GPU culling', () => {
+  const setup = (renderer: unknown, options: Record<string, unknown> = {}) => {
+    const tile = createTile(300, 0)
+    const harness = createHarness([tile], { renderer })
+    const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 40, maximumDistanceMeters: 20_000, ...options })
+    scatter.install(harness.context)
+    const at = tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(50))
+    return { tile, harness, scatter, at }
+  }
+
+  it('draws the tiles from pooled buffers, indirectly, culled in one compute call a frame', () => {
+    const { renderer, calls } = fakeRenderer()
+    const { harness, scatter, at } = setup(renderer)
+    harness.settle(at)
+    expect(scatter.inspect().culling).toBe('gpu')
+    const meshes = harness.meshes().filter(mesh => mesh.visible)
+    expect(meshes.length).toBeGreaterThan(0)
+    for (const mesh of meshes) {
+      expect(mesh.instanceMatrix).toBeInstanceOf(StorageInstancedBufferAttribute)
+      expect(mesh.geometry.indirect).not.toBeNull()
+      expect(mesh.geometry.getAttribute('scatterInstance')).toBeInstanceOf(StorageInstancedBufferAttribute)
+      // The CPU's upper bound, so that three draws it: the GPU writes the real count.
+      expect(mesh.count).toBeGreaterThan(0)
+    }
+    expect(calls.length).toBeGreaterThan(0)
+    // Reset, then cull.
+    expect(calls.at(-1)!.length).toBeGreaterThanOrEqual(2)
+    const before = calls.length
+    harness.run(at)
+    // Nothing moved: nothing culled again.
+    expect(calls.length).toBe(before)
+    harness.run(at.clone().multiplyScalar(1 + 1e-7))
+    expect(calls.length).toBe(before + 1)
+  })
+
+  it('keeps objects queryable, and goes back to per-tile culling when turned off', () => {
+    const { renderer } = fakeRenderer()
+    const { harness, scatter, at, tile } = setup(renderer)
+    harness.settle(at)
+    const found = scatter.objectsWithin(tile.center, 5_000)
+    expect(found.length).toBeGreaterThan(0)
+    scatter.setSettings({ ...scatter.settings, gpuCulling: false })
+    harness.settle(at)
+    expect(scatter.inspect().culling).toBe('tiles')
+    const meshes = harness.meshes().filter(mesh => mesh.visible)
+    expect(meshes.length).toBeGreaterThan(0)
+    for (const mesh of meshes) {
+      expect(mesh.instanceMatrix).not.toBeInstanceOf(StorageInstancedBufferAttribute)
+      expect(mesh.instanceMatrix).toBeInstanceOf(InstancedBufferAttribute)
+      expect(mesh.geometry.indirect).toBeNull()
+    }
+    expect(scatter.objectsWithin(tile.center, 5_000).length).toBe(found.length)
+  })
+
+  it('culls per tile without indirect draws from an offset, and the pool lets go of a removed tile', () => {
+    const { renderer } = fakeRenderer(false)
+    const { harness, scatter, at } = setup(renderer)
+    harness.settle(at)
+    expect(scatter.inspect().culling).toBe('tiles')
+
+    const gpu = fakeRenderer()
+    const second = setup(gpu.renderer, { levelsOfDetail: [{ geometry, distanceMeters: 200 }], contactShadowOpacity: 0.5, attributes: { height: 2 } })
+    second.harness.settle(second.at)
+    const meshes = second.harness.meshes()
+    // Three levels (two and the contact shadows), each its own draw arguments in the shared buffer.
+    const offsets = new Set(meshes.map(mesh => mesh.geometry.indirectOffset))
+    expect(offsets.size).toBe(meshes.length)
+    expect(meshes.every(mesh => mesh.geometry.indirect === meshes[0]!.geometry.indirect)).toBe(true)
+    expect(meshes[0]!.geometry.getAttribute('scatterHeight')).toBeInstanceOf(StorageInstancedBufferAttribute)
+    // Reset, cull, the shadows' ground and the app's number.
+    expect(gpu.calls.at(-1)!.length).toBe(4)
+    second.harness.listeners.get('dispose-model')?.({ tile: second.tile.tile })
+    expect(second.harness.meshes().length).toBe(0)
+  })
+})
