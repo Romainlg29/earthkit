@@ -309,7 +309,8 @@ export async function fetchPixels(url: string, signal: AbortSignal): Promise<Sca
     throw new Error(`ScatterDensityMap: ${url} is not an image the browser can decode (${blob.type || 'no type'}); point it at a PNG or WebP (JPEG blurs class colours).`)
   })
   const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(bitmap.width, bitmap.height) : Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height })
-  const context = canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
+  // Kept on the CPU: the pixels are read once, where a GPU canvas would read them back from the GPU, a frame's stall.
+  const context = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
   if (context === null) throw new Error('ScatterDensityMap: this browser gives no 2D canvas to read the image in.')
   context.drawImage(bitmap, 0, 0)
   bitmap.close()

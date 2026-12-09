@@ -145,10 +145,18 @@ function createModel(earth: EarthImpl): GeographicAnchor {
   return anchor
 }
 
-function createMaskUrl(): string {
+let maskUrl: Promise<string> | null = null
+
+/** The mask as an object URL, painted once off a document canvas and encoded asynchronously: no frame waits on it. */
+function createMaskUrl(): Promise<string> {
+  return (maskUrl ??= paintMask())
+}
+
+async function paintMask(): Promise<string> {
   const pixelsPerSquare = 8
-  const canvas = Object.assign(document.createElement('canvas'), { width: MASK.squares * pixelsPerSquare, height: MASK.squares * pixelsPerSquare })
-  const context = canvas.getContext('2d')!
+  const canvas = new OffscreenCanvas(MASK.squares * pixelsPerSquare, MASK.squares * pixelsPerSquare)
+  // A canvas on the CPU: a GPU one takes a while to set up on its first use, in the frame.
+  const context = canvas.getContext('2d', { willReadFrequently: true })!
   context.fillStyle = '#000'
   context.fillRect(0, 0, canvas.width, canvas.height)
   context.fillStyle = '#fff'
@@ -158,7 +166,7 @@ function createMaskUrl(): string {
       if ((column + row) % 2 === 0) context.fillRect(column * pixelsPerSquare, (MASK.squares - 1 - row) * pixelsPerSquare, pixelsPerSquare, pixelsPerSquare)
     }
   }
-  return canvas.toDataURL('image/png')
+  return URL.createObjectURL(await canvas.convertToBlob({ type: 'image/png' }))
 }
 
 /**
@@ -206,7 +214,16 @@ export function ScatterExample() {
   const featureSource = useMemo(() => (mapStyleSource === null ? undefined : { mapStyleSource, sourceId: 'landuse' }), [mapStyleSource])
   // One map shared by both kinds of trees, so the image is decoded once (a <ScatterDensitySource> inside each would read it
   // twice). Left to the garbage collector: it holds no fetch once the image is read.
-  const densityMap = useMemo(() => (fromMap ? new ScatterDensityMap({ url: createMaskUrl(), bounds: MASK }) : null), [fromMap])
+  const [densityMap, setDensityMap] = useState<ScatterDensityMap | null>(null)
+  useEffect(() => {
+    if (!fromMap) return setDensityMap(null)
+    let current = true
+    createMaskUrl().then(
+      url => current && setDensityMap(new ScatterDensityMap({ url, bounds: MASK })),
+      (error: unknown) => console.error('Scatter example: could not paint the forest mask', error),
+    )
+    return () => void (current = false)
+  }, [fromMap])
 
   useEffect(() => {
     if (earth === null || !onModel) return
