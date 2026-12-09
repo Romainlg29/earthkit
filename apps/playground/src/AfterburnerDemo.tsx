@@ -117,6 +117,11 @@ function AtmosphericAfterburner({ throttle, plume }: { throttle: number; plume: 
   const hooks: AfterburnerHooks = useMemo(() => ({ radiance: createAerialPerspectiveHook(atmosphere) }), [atmosphere])
   const lighting = useMemo<Partial<AfterburnerLighting>>(() => ({}), [])
   useFrame(() => {
+    // Hidden rather than unmounted: the plume's compiled material stays, so switching it back draws at once. The batch
+    // draws its own mesh in the volume pass, whatever its nozzles' visibility.
+    const mesh = batch.current?.mesh
+    if (mesh !== undefined) mesh.visible = plume
+    if (!plume) return
     // Cheap: a 500-step integral on the CPU, and uniform writes
     getAfterburnerLighting(atmosphere, NOZZLE_POSITION, lighting)
     batch.current?.updateProfile(lighting as AfterburnerLighting)
@@ -124,8 +129,7 @@ function AtmosphericAfterburner({ throttle, plume }: { throttle: number; plume: 
   })
   return (
     <AfterburnerBatch ref={batch} preset="afterburner" hooks={hooks} source={null}>
-      {/* Hidden rather than unmounted: the plume's compiled material stays, so switching it back draws at once. */}
-      <Afterburner visible={plume} position={NOZZLE_POSITION} direction={[EAST.x, EAST.y, EAST.z]} throttle={throttle} source={null} params={{ nozzleRadiusM: 0.55 }} />
+      <Afterburner position={NOZZLE_POSITION} direction={[EAST.x, EAST.y, EAST.z]} throttle={throttle} source={null} params={{ nozzleRadiusM: 0.55 }} />
     </AfterburnerBatch>
   )
 }
