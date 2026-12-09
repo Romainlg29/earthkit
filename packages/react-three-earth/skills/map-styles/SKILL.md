@@ -134,7 +134,7 @@ export function NightMode({ night }: { night: boolean }) {
 - Layers: `setPaintProperty`, `setLayoutProperty`, `setFilter` (`null` removes it), `setLayerZoomRange(id,
   minimumZoom, maximumZoom)`, `setLayerVisibility(id, visible)`, `addLayer(layer, beforeId?)`,
   `removeLayer`, `moveLayer(id, beforeId?)`. Sources: `addSource(id, source)`, `removeSource` (remove its
-  layers first). Reading: `getStyle()`, `getLayer`, `getLayerIds`, `getSource`, `getPaintProperty`,
+  layers first). Reading: `getStyle()` (a copy; GeoJSON `data` is kept by reference), `getLayer`, `getLayerIds`, `getSource`, `getPaintProperty`,
   `getLayoutProperty`, `getFilter`.
 - A wrong id throws an error that says what to do. An expression that does not compile skips the layer and
   fires `error`.

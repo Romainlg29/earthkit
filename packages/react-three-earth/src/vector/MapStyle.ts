@@ -97,6 +97,16 @@ function cloneSource(source: object): object {
   return data === undefined ? clone(rest) : { ...clone(rest), data }
 }
 
+/**
+ * A copy of a style document, keeping its GeoJSON sources' `data` by reference: copying a large source's features
+ * on every read (the earth reads the style's root on each change) took 100 ms and more for 100,000 features.
+ */
+function cloneDocument(document: StyleDocument): StyleDocument {
+  const sources: Record<string, object> = {}
+  for (const [sourceId, source] of Object.entries(document.sources)) sources[sourceId] = cloneSource(source as object)
+  return { ...clone({ ...document, sources: {} }), sources } as StyleDocument
+}
+
 function sameValue(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b)
 }
@@ -203,7 +213,7 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
   snapshot(): StyleSnapshot {
     if (this.document === null || this.baseUrl === null) throw new Error('MapStyle: snapshot() needs the style loaded; await load() first.')
     return {
-      style: clone(this.document),
+      style: cloneDocument(this.document),
       baseUrl: this.baseUrl,
       featureStates: [...this.featureStates],
       globalState: Object.fromEntries(this.globalStateOverrides),
@@ -219,9 +229,9 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
 
   // Reading
 
-  /** A copy of the style as it is now (null before it has loaded). */
+  /** A copy of the style as it is now (null before it has loaded). GeoJSON sources keep their `data` object, not a copy: treat it as immutable. */
   getStyle(): StyleDocument | null {
-    return this.document === null ? null : clone(this.document)
+    return this.document === null ? null : cloneDocument(this.document)
   }
 
   /** The URL the style's relative URLs resolve against (null before it has loaded). */
@@ -255,7 +265,8 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
   }
 
   getSource(sourceId: string): object | undefined {
-    return clone(this.document?.sources[sourceId])
+    const source = this.document?.sources[sourceId]
+    return source === undefined ? undefined : cloneSource(source as object)
   }
 
   getPaintProperty(layerId: string, name: string): unknown {

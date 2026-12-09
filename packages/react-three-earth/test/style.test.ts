@@ -340,6 +340,20 @@ describe('MapStyle', () => {
     expect(mapStyle.getLayerIds()).toContain('highlight')
   })
 
+  it('copies the style for reading, keeping GeoJSON data by reference', async () => {
+    const { mapStyle } = await loadedStyle()
+    const data = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [1, 2] } }] }
+    mapStyle.addSource('points', { type: 'geojson', data, cluster: false })
+    const style = mapStyle.getStyle()!
+    expect((style.sources.points as unknown as { data: unknown }).data).toBe(data)
+    expect((mapStyle.getSource('points') as { data: unknown }).data).toBe(data)
+    // The rest is a copy: editing it leaves the style alone.
+    style.layers[0]!.id = 'edited'
+    ;(style.sources.points as unknown as { cluster: boolean }).cluster = true
+    expect(mapStyle.getLayerIds()[0]).not.toBe('edited')
+    expect((mapStyle.getSource('points') as { cluster: boolean }).cluster).toBe(false)
+  })
+
   it('takes layer metadata from setStyle, which the diff leaves out (symbol effects read it)', async () => {
     const { mapStyle, commands } = await loadedStyle()
     const next = baseStyle()

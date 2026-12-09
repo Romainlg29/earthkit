@@ -813,7 +813,7 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
   // Runtime style API (MapLibre's names). Each checks its arguments against the loaded style and throws an error
   // that states the fix; changes made before the style has loaded are checked when it loads (`error` event).
 
-  /** A copy of the style as it is now, with every change applied; null before it has loaded. */
+  /** A copy of the style as it is now, with every change applied; null before it has loaded. GeoJSON sources keep their `data` object (not a copy), as `setGeoJsonSourceData` does: treat it as immutable. */
   getStyle(): StyleDocument | null {
     return this.mapStyle.getStyle()
   }
