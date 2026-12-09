@@ -362,15 +362,15 @@ export function screenEffects(): EarthPlugin {
 
 - `build({ color, depth, camera, scene, atmosphere, disposeOnRebuild })` returns the stage's new colour node (`scene`: what
   the scene pass draws, or null). It runs on a rebuild only if its inputs changed (a pass added before it, the atmosphere,
-  the camera) or it was registered again; never per frame: animate through uniforms. A build that throws is skipped.
-- `color` is a texture node only for the first pass of the `scene` stage. After a fused pass it is a plain node:
-  to sample neighbours (blur, edge detection), wrap it in `convertToTexture(color)` or `rtt(color)` from
-  `three/tsl` and hand that to `disposeOnRebuild`, as the built-in FXAA does.
+  the camera) or it was registered again; never per frame: animate through uniforms. A build that throws is skipped. The
+  new output compiles in the background, the old one skipping a removed pass: free its targets through `disposeOnRebuild`.
+- `color` is a texture node only for the first pass of the `scene` stage, then a plain node: to sample neighbours (blur,
+  edges), wrap it in `convertToTexture(color)` or `rtt(color)` and hand that to `disposeOnRebuild`, as FXAA does.
 - Without `<Atmosphere>` or `<EarthRenderPipelineHost>` (both claim the pipeline), `<Earth>` hosts it itself while a pass is
   registered. An app with its own `useRenderPipeline` opts out with `<Earth renderPipeline={false}>` (or `useClaimRenderPipeline()`),
   as with `<Atmosphere renderPipeline={false}>`: attach an `EarthRenderPipeline` there (atmosphere-and-sun) or the passes do not run.
-- Cost: pure node passes are fused by three into the stage's fullscreen shader (`timing: 'fused'` in `earth.inspect().renderPasses`);
-  passes that own targets report `'unavailable'`. Every pass costs fill rate on a phone; prefer one fused pass.
+- Cost: pure node passes are fused into the stage's fullscreen shader (`timing: 'fused'` in `earth.inspect().renderPasses`),
+  passes owning targets report `'unavailable'`. Every pass costs fill rate on a phone: prefer one fused pass.
 - A shader that takes seconds to compile, drawn into a target of its own (a `QuadMesh`): `compileInBackground(material, { onReady })`
   compiles it without freezing frames. Its target stays cleared until `onReady`: hide what it adds until then.
 

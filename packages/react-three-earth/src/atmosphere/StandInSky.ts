@@ -114,6 +114,36 @@ export class StandInSky {
     return this.share.value > 0
   }
 
+  protected isEnabled = true
+
+  /**
+   * Whether the stand-in shows while the lookup textures load. A uniform, so changing it compiles nothing: turned off,
+   * the scene shows as without a stand-in (`share` 0); turned back on, it shows again until the textures are ready.
+   */
+  get enabled(): boolean {
+    return this.isEnabled
+  }
+
+  set enabled(value: boolean) {
+    if (value === this.isEnabled) return
+    this.isEnabled = value
+    this.restart()
+  }
+
+  /**
+   * Starts over without releasing the textures, for lookup textures that load again (`Atmosphere.reload`): shown again
+   * (when enabled) until they are ready, refilled for the camera on the next `update`.
+   */
+  restart(): void {
+    this.share.value = this.isEnabled ? 1 : 0
+    this.shownAtMilliseconds = null
+    this.refillPending = false
+    this.readyAtMilliseconds = null
+    this.filledRadiusMeters = -1
+    this.filledSunCosine = 2
+    this.lastFillMilliseconds = -Infinity
+  }
+
   /**
    * Refills the texture for the camera and the sun while the stand-in shows, and advances the fade once the lookup
    * textures are ready. Returns true while fading, when another frame is needed.
@@ -516,12 +546,6 @@ export class StandInSky {
   dispose(): void {
     this.texture.dispose()
     this.groundTexture.dispose()
-    this.share.value = 1
-    this.shownAtMilliseconds = null
-    this.refillPending = false
-    this.readyAtMilliseconds = null
-    this.filledRadiusMeters = -1
-    this.filledSunCosine = 2
-    this.lastFillMilliseconds = -Infinity
+    this.restart()
   }
 }

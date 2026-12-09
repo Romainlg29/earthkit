@@ -15,6 +15,12 @@ afterEach(() => vi.restoreAllMocks())
 const camera = new PerspectiveCamera()
 
 /** A pass that records its input and returns a fresh node, so the chain can be read back. */
+/** A pass's own output, through the pipeline's `select(present, output, input)` that skips it once removed. */
+function passOutput(node: Node): Node {
+  const conditional = node as Node & { condNode?: unknown; ifNode?: Node }
+  return conditional.condNode !== undefined && conditional.ifNode !== undefined ? conditional.ifNode : node
+}
+
 function recordingPass(name: string, stage: RenderPassDefinition['stage'], log: Array<{ name: string; input: Node }>, order?: number): RenderPassDefinition & { output: Node } {
   const output = vec4(0, 0, 0, 1) as unknown as Node
   return {
@@ -112,7 +118,7 @@ describe('translucent pass', () => {
     const scenePass = { ...fakeScenePass(color, depth), scene } as unknown as PassNode
     const renderPipeline = fakeRenderPipeline()
     pipeline.attach(renderPipeline, scenePass, camera)
-    const output = renderPipeline.outputNode as unknown as TranslucentCompositeNode
+    const output = passOutput(renderPipeline.outputNode as unknown as Node) as unknown as TranslucentCompositeNode
     expect(output).toBeInstanceOf(TranslucentCompositeNode)
     expect(output.colorNode).toBe(color)
     expect(pipeline.inspect()).toEqual([expect.objectContaining({ name: TRANSLUCENT_RENDER_PASS_NAME, active: true })])
@@ -159,11 +165,11 @@ describe('EarthRenderPipeline', () => {
 
     expect(log.map(entry => entry.name)).toEqual(['outline', 'radiance-early', 'radiance-late', 'vignette'])
     expect(log[0]!.input).toBe(color)
-    expect(createAerialPerspective).toHaveBeenCalledWith(scene.output, depth, camera)
+    expect(passOutput((createAerialPerspective.mock.calls[0] as unknown as [Node])[0])).toBe(scene.output)
     expect(log[1]!.input).toBe(hazed)
-    expect(log[2]!.input).toBe(radianceEarly.output)
+    expect(passOutput(log[2]!.input)).toBe(radianceEarly.output)
     expect(log[3]!.input).not.toBe(radianceLate.output) // wrapped in the output transform
-    expect(result.outputNode).toBe(display.output)
+    expect(passOutput(result.outputNode)).toBe(display.output)
     expect(result.outputColorTransform).toBe(false)
     expect(pipeline.inspect().map(entry => `${entry.stage}:${entry.name}`)).toEqual(['scene:outline', 'radiance:radiance-early', 'radiance:radiance-late', 'display:vignette'])
   })
@@ -358,7 +364,7 @@ describe('EarthRenderPipeline', () => {
     expect(earth.inspect().renderPasses.every(entry => !entry.active)).toBe(true)
   })
 
-  it('keeps the output shown while a new composite compiles, and shows a removal at once', async () => {
+  it('keeps the output shown while a new composite compiles, for a pass added, registered again or removed', async () => {
     vi.useFakeTimers()
     try {
       const earth = new Earth()
@@ -392,9 +398,16 @@ describe('EarthRenderPipeline', () => {
       const regraded = renderPipeline.outputNode
       expect(regraded).not.toBe(withPass)
 
-      // Removing it shows the new output at once: its plugin may have freed what the old one draws with.
+      // Removing it: in the background too, the output shown skipping the removed pass until the new one is ready.
+      const registration = earth.renderPasses.entries().find(entry => entry.definition.name === 'grade')!
+      const presence = (pipeline as unknown as { passPresence: WeakMap<object, { value: number }> }).passPresence.get(registration)!
+      expect(presence.value).toBe(1)
       again()
       await Promise.resolve()
+      expect(renderPipeline.outputNode).toBe(regraded)
+      expect(presence.value).toBe(0)
+      expect(earth.inspect().shadersCompiling).toBe(1)
+      vi.advanceTimersByTime(10_000)
       expect(renderPipeline.outputNode).not.toBe(regraded)
       expect(earth.inspect().shadersCompiling).toBe(0)
       pipeline.dispose()
@@ -416,7 +429,7 @@ describe('EarthRenderPipeline', () => {
     }
     earth.addPlugin(plugin)
     await Promise.resolve()
-    expect(renderPipeline.outputNode).toBe(graded)
+    expect(passOutput(renderPipeline.outputNode as unknown as Node)).toBe(graded)
     earth.removePlugin(plugin)
     await Promise.resolve()
     expect(renderPipeline.outputNode).toBe(color)

@@ -1,7 +1,7 @@
 import { RenderTarget, UnsignedByteType, type Camera, type Material, type Object3D } from 'three'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
-import { renderOutput, rtt, vec3, vec4 } from 'three/tsl'
-import { RenderPipeline, RendererUtils, type Node, type PassNode } from 'three/webgpu'
+import { renderOutput, rtt, select, uniform, vec3, vec4 } from 'three/tsl'
+import { RenderPipeline, RendererUtils, type Node, type PassNode, type UniformNode } from 'three/webgpu'
 
 import {
   sortRenderPasses,
@@ -111,8 +111,7 @@ interface BuiltOutput extends EarthRenderPipelineOutput {
   resources: RenderPassResource[]
   report: RenderPassInspection[]
   composite: Material | null
-  /** The names of the passes and the atmosphere it draws with (`replacesShown`). */
-  passNames: ReadonlySet<string>
+  /** The atmosphere it draws with (`replacesShown`). */
   atmosphere: Atmosphere | null
 }
 
@@ -191,6 +190,12 @@ export class EarthRenderPipeline {
    * passes before it with their render targets and shaders (the clouds', the aerial perspective's).
    */
   protected builtSteps = new Map<object, BuiltStep>()
+  /**
+   * 1 while a pass is registered, 0 once removed: the output shown while the new one compiles skips a removed pass at
+   * once (its step reads `select(present, output, input)`), so turning an effect off shows on the next frame. A pass
+   * whose output is a texture node is left as it is, and draws until the new output shows.
+   */
+  protected readonly passPresence = new WeakMap<RegisteredRenderPass, UniformNode<'float', number>>()
 
   constructor(earth: Earth, { atmosphere = null, antialiasing = 'fxaa', dithering = true }: EarthRenderPipelineOptions = {}) {
     this.earth = earth
@@ -289,8 +294,9 @@ export class EarthRenderPipeline {
     this.setReport(output.report)
     this.dropPending(output)
     // Without a composite, on the first build (nothing on screen yet: the sky, or the stand-in sky, shows from the first
-    // frame, which waits for it), or when a pass was removed (its plugin may have freed what the output shown draws
-    // with), the new output shows at once, its composite compiling in the frame.
+    // frame, which waits for it), or when the atmosphere changed (the one shown may have freed its textures), the new
+    // output shows at once, its composite compiling in the frame. A pass removed keeps drawing until the new composite
+    // has compiled: what it owns (`disposeOnRebuild`) is freed only when the output that drew it goes.
     if (output.composite === null || this.shown === null || this.replacesShown(output)) return this.show(renderPipeline, output)
     // The composite (the frame's largest shader) compiles in the background while the pipeline keeps showing what it
     // showed, untouched (the scene as it is when the inputs changed): compiled at once, it blocked the page for half a
@@ -374,16 +380,12 @@ export class EarthRenderPipeline {
   }
 
   /**
-   * Whether `output` drops a pass (by name) or the atmosphere that the output shown draws with, whose owner may have
-   * freed what it samples. A pass registered again under its name (a plugin's setting that changes its shader: the
-   * clouds' quality) compiles in the background: what its last build owned stays until the output that drew it goes.
+   * Whether `output` drops the atmosphere that the output shown draws with, whose owner may have freed what it samples.
+   * A pass added, removed or registered again (a plugin's setting that changes its shader: the clouds' quality) compiles
+   * in the background: what the passes of the output shown own stays until that output goes.
    */
   protected replacesShown(output: BuiltOutput): boolean {
-    const shown = this.shown
-    if (shown === null) return false
-    if (shown.atmosphere !== output.atmosphere) return true
-    for (const name of shown.passNames) if (!output.passNames.has(name)) return true
-    return false
+    return this.shown !== null && this.shown.atmosphere !== output.atmosphere
   }
 
   /** Drops the pending output, freeing what neither the shown one nor `next` (a newer build) holds. */
@@ -424,6 +426,12 @@ export class EarthRenderPipeline {
     this.buildingComposite = null
     const atmosphere = this._atmosphere
     const passes = this.collectPasses()
+    // A pass built last time and gone now: the output still shown skips it from the next frame.
+    const stillRegistered = new Set<object>(passes)
+    for (const key of this.builtSteps.keys()) {
+      const presence = stillRegistered.has(key) ? undefined : this.passPresence.get(key as RegisteredRenderPass)
+      if (presence !== undefined) presence.value = 0
+    }
     const report: RenderPassInspection[] = []
     const resources: RenderPassResource[] = []
     const previousSteps = this.builtSteps
@@ -465,7 +473,7 @@ export class EarthRenderPipeline {
             disposeOnRebuild: resource => void owned.push(resource),
           })
           if ((output as { isNode?: boolean } | null | undefined)?.isNode !== true) throw new Error('build must return a node (the stage\'s new colour)')
-          current = keep(registered, current, output, owned)
+          current = keep(registered, current, registered === this.fxaaEntry ? output : this.presentOnly(registered, current, output), owned)
           resources.push(...owned)
           if (owned.length > 0) entry.timing = 'unavailable'
         } catch (error) {
@@ -510,8 +518,7 @@ export class EarthRenderPipeline {
     this.builtSteps = steps
     const composite = this.buildingComposite
     this.buildingComposite = null
-    const passNames = new Set(passes.map(entry => entry.definition.name))
-    return { outputNode: current, outputColorTransform, inputs: { color, depth, camera, scene }, resources, report, composite, passNames, atmosphere }
+    return { outputNode: current, outputColorTransform, inputs: { color, depth, camera, scene }, resources, report, composite, atmosphere }
   }
 
 
@@ -535,6 +542,18 @@ export class EarthRenderPipeline {
   }
 
   /** Registered passes plus the built-in ones, in the order they run within each stage. FXAA always runs last. */
+  /** `output` while `registered` is registered, `input` once it is removed (`passPresence`). */
+  protected presentOnly(registered: RegisteredRenderPass, input: Node, output: Node): Node {
+    // A texture stays one, for the passes that sample it as such (FXAA reads it directly): such a pass lingers instead.
+    if ((output as Node & { isTextureNode?: boolean }).isTextureNode === true) return output
+    let presence = this.passPresence.get(registered)
+    if (presence === undefined) {
+      presence = uniform(1)
+      this.passPresence.set(registered, presence)
+    }
+    return select(presence.greaterThan(0.5), output, input) as unknown as Node
+  }
+
   protected collectPasses(): RegisteredRenderPass[] {
     const passes = sortRenderPasses(this.earth.renderPasses.entries())
     if (this._antialiasing === 'fxaa' && this._atmosphere !== null) passes.push(this.fxaaEntry)

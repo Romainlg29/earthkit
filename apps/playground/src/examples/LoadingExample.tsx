@@ -1,7 +1,7 @@
 import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource, useEarthLoaded } from '@earthkit/globe/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { ActionButton, ActionButtons, ControlStatus, SwitchControl } from './controls'
 import { rasterBasemapStyle } from './data'
@@ -58,8 +58,18 @@ export function LoadingExample() {
   // The cache is read before a baked file: off while the file is used, so the file is what loads.
   const anyBakedFile = useBakedFile || useDefaultBakedFile
   const cacheOn = cache && !anyBakedFile
-  const atmosphereKey = `${standInSky}-${cacheOn}-${useBakedFile}-${useDefaultBakedFile}-${restarts}`
+  const loadKey = `${standInSky}-${cacheOn}-${useBakedFile}-${useDefaultBakedFile}-${restarts}`
   const precomputedTextures = useBakedFile && bakedFile !== null ? bakedFile : useDefaultBakedFile ? bakedAtmosphereTexturesUrl : undefined
+  // A switch or Restart loads the sky again in place (`atmosphere.reload`): no remount, so no lit shader compiles and the
+  // frame never stalls. Read through a ref, so that a new export applies at the next restart, not at once.
+  const loadingRef = useRef({ cache: cacheOn, precomputedTextures: precomputedTextures ?? null })
+  loadingRef.current = { cache: cacheOn, precomputedTextures: precomputedTextures ?? null }
+  const loadedKeyRef = useRef(loadKey)
+  useEffect(() => {
+    if (loadedKeyRef.current === loadKey) return
+    loadedKeyRef.current = loadKey
+    earth?.atmosphere?.reload(loadingRef.current)
+  }, [earth, loadKey])
   useEffect(() => {
     // Keeps the same object while nothing changed, so the example renders only on a change.
     const poll = () =>
@@ -113,7 +123,6 @@ export function LoadingExample() {
       }
       camera={VIEW.view}
       onEarth={setEarth}
-      atmosphereKey={atmosphereKey}
       atmosphereLoading={{ standInSky, cache: cacheOn, precomputedTextures }}
       panel={
         <>
