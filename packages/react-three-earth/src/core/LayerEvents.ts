@@ -36,7 +36,7 @@ interface Registration {
 
 type EarthPointerType = 'click' | 'doubleclick' | 'contextmenu' | 'pointermove' | 'pointerout'
 const DISCRETE_TYPES = ['click', 'doubleclick', 'contextmenu'] as const
-const HOVER_TYPES: readonly LayerEventType[] = new Set(['pointermove', 'pointerenter', 'pointerleave'])
+const HOVER_TYPES: ReadonlySet<LayerEventType> = new Set<LayerEventType>(['pointermove', 'pointerenter', 'pointerleave'])
 
 /**
  * Layer-scoped pointer events, cursors and hover state for an `Earth` (`earth.layerEvents`). Each pointer event is

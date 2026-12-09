@@ -207,7 +207,7 @@ export function resolveWeatherState(settings: WeatherSettings = {}): WeatherStat
   return state
 }
 
-const PRECIPITATIONS: readonly WeatherPrecipitation[] = new Set(['none', 'rain', 'snow'])
+const PRECIPITATIONS: ReadonlySet<WeatherPrecipitation> = new Set<WeatherPrecipitation>(['none', 'rain', 'snow'])
 
 /** The rate for a kind: none falls at 0; a kind the preset brings at its rate, another at its default rate. */
 function precipitationRate(precipitation: WeatherPrecipitation, rate: number | undefined, preset: Readonly<WeatherPresetValues>): number {
