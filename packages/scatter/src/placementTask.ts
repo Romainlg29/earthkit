@@ -112,6 +112,14 @@ export interface PlacementRequest {
   maximumInstances: number
   /** How many variants (geometries) objects are picked among. */
   variantCount: number
+  /**
+   * Other scatters' objects on the same mesh to keep clear of: per object its origin in the mesh's frame (xyz), its
+   * reach in mesh units (its widest reach from its axis, at its scale) and the gap to keep from it, in metres. Null
+   * without any (`avoid`).
+   */
+  avoid?: Float32Array | null
+  /** Per variant, the object's widest reach from its axis at scale 1, in metres, for `avoid`. */
+  footprintRadii?: readonly number[]
 }
 
 /**
@@ -205,6 +213,8 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
   let cellRow = 0
   context.random = salt => cellRandom(cellColumn, cellRow, seed, salt)
   const located = topmost ? { positions, m } : null
+  const keepClear = request.avoid != null && request.avoid.length > 0 ? new ClearanceGrid(request.avoid, Math.hypot(inverse[0]!, inverse[3]!, inverse[6]!)) : null
+  const footprintRadii = request.footprintRadii ?? []
   const placed: number[] = []
   let maximumHeightOffset = 0
   let candidates = 0
@@ -306,6 +316,8 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
       positionY = interpolate(positions, 3, 1)
       positionZ = interpolate(positions, 3, 2)
     }
+    const variantIndex = variantOf === null ? Math.floor(cellRandom(column, row, seed, VARIANT_RANDOM_KEY) * variantCount) : Math.floor(variantOf(context))
+    if (keepClear !== null && keepClear.blocks(positionX, positionY, positionZ, (footprintRadii[variantIndex] ?? 0) * size)) continue
     placed.push(
       positionX + offsetX,
       positionY + offsetY,
@@ -321,7 +333,7 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
       forward[2],
       size,
       level + cellRandom(column, row, seed, 8),
-      variantOf === null ? Math.floor(cellRandom(column, row, seed, VARIANT_RANDOM_KEY) * variantCount) : Math.floor(variantOf(context)),
+      variantIndex,
       normalX,
       normalY,
       normalZ,
@@ -676,6 +688,65 @@ function faceNormal(positions: Float32Array, vertices: number[]): [number, numbe
   return [firstY * secondZ - firstZ * secondY, firstZ * secondX - firstX * secondZ, firstX * secondY - firstY * secondX]
 }
 
+/**
+ * Other objects to keep clear of, bucketed in a grid of cubes in the mesh's frame as wide as the largest clearance, so
+ * a candidate tests only the 27 cubes around it.
+ */
+class ClearanceGrid {
+  protected readonly cellSize: number
+  protected readonly cells = new Map<number, number[]>()
+
+  /**
+   * @param objects Per object: x, y, z and reach in mesh units, and the gap in metres (`PlacementRequest.avoid`).
+   * @param unitsPerMeter The mesh's units per metre (1 / its scale).
+   */
+  constructor(
+    protected readonly objects: Float32Array,
+    protected readonly unitsPerMeter: number,
+  ) {
+    let widest = 0
+    for (let at = 0; at < objects.length; at += 5) widest = Math.max(widest, objects[at + 3]! + objects[at + 4]! * unitsPerMeter)
+    this.cellSize = Math.max(widest * 2, 1e-6)
+    for (let at = 0; at < objects.length; at += 5) {
+      const key = this.key(Math.floor(objects[at]! / this.cellSize), Math.floor(objects[at + 1]! / this.cellSize), Math.floor(objects[at + 2]! / this.cellSize))
+      let cell = this.cells.get(key)
+      if (cell === undefined) this.cells.set(key, (cell = []))
+      cell.push(at)
+    }
+  }
+
+  /** Whether an object at a point, reaching `reachMeters` from its axis, comes closer to any than its gap. */
+  blocks(x: number, y: number, z: number, reachMeters: number): boolean {
+    const reach = reachMeters * this.unitsPerMeter
+    // A reach past the cell size would need more cubes: tested against every object instead (rare: a huge object).
+    const span = reach > this.cellSize / 2 ? Math.ceil((reach + this.cellSize / 2) / this.cellSize) : 1
+    const column = Math.floor(x / this.cellSize)
+    const row = Math.floor(y / this.cellSize)
+    const layer = Math.floor(z / this.cellSize)
+    for (let dx = -span; dx <= span; dx++) {
+      for (let dy = -span; dy <= span; dy++) {
+        for (let dz = -span; dz <= span; dz++) {
+          const cell = this.cells.get(this.key(column + dx, row + dy, layer + dz))
+          if (cell === undefined) continue
+          for (const at of cell) {
+            const clearance = this.objects[at + 3]! + this.objects[at + 4]! * this.unitsPerMeter + reach
+            const offsetX = this.objects[at]! - x
+            const offsetY = this.objects[at + 1]! - y
+            const offsetZ = this.objects[at + 2]! - z
+            if (offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ < clearance * clearance) return true
+          }
+        }
+      }
+    }
+    return false
+  }
+
+  protected key(column: number, row: number, layer: number): number {
+    // Cells a tile spans stay well inside ±2^16 per axis.
+    return ((column & 0xffff) * 65536 + (row & 0xffff)) * 65536 + (layer & 0xffff)
+  }
+}
+
 /** A row-major 3 × 3's transpose times a vector. */
 function rotateTransposed(r: number[], x: number, y: number, z: number): [number, number, number] {
   return [r[0]! * x + r[3]! * y + r[6]! * z, r[1]! * x + r[4]! * y + r[7]! * z, r[2]! * x + r[5]! * y + r[8]! * z]
@@ -710,7 +781,7 @@ function normalize([x, y, z]: readonly number[]): [number, number, number] {
 
 /** The buffers a request transfers (its copies of the mesh's attributes). */
 export function placementRequestTransferables(request: PlacementRequest): Transferable[] {
-  return [request.positions.buffer, request.index.buffer, request.normals?.buffer, request.surfaces?.buffer, request.lifts?.buffer, request.densityGrid?.buffer, ...Object.values(request.propertyGrids ?? {}).map(grid => grid.buffer)].filter(buffer => buffer !== undefined) as Transferable[]
+  return [request.positions.buffer, request.index.buffer, request.avoid?.buffer, request.normals?.buffer, request.surfaces?.buffer, request.lifts?.buffer, request.densityGrid?.buffer, ...Object.values(request.propertyGrids ?? {}).map(grid => grid.buffer)].filter(buffer => buffer !== undefined) as Transferable[]
 }
 
 /** The buffers a result transfers. */

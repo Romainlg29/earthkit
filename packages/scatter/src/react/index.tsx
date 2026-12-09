@@ -23,7 +23,8 @@ export interface ScatterProps extends ScatterOptions {
  * make a new plugin when they change (arrays by identity: create them once). `geometry` is required (the package ships no objects); every placement rule is a
  * setting with a default (`ScatterSettings`). Give each scatter its own `name` when you use several, and create geometries and materials
  * once (outside render or with `useMemo`), or each render makes a new plugin. To scatter on your own meshes instead of the
- * terrain, pass the object holding them as `surface` (a `<group ref={setSurface}>` around them).
+ * terrain, pass the object holding them as `surface` (a `<group ref={setSurface}>` around them). To keep clear of another
+ * scatter's objects, pass `avoid` with its plugin (from its `ref`).
  *
  * ```tsx
  * <Earth>
@@ -34,7 +35,7 @@ export interface ScatterProps extends ScatterOptions {
  * </Earth>
  * ```
  */
-export function Scatter({ ref, children, name, geometry, material, maximumInstancesPerTile, createWorker, densityMap, surface, levelsOfDetail, ...settings }: ScatterProps) {
+export function Scatter({ ref, children, name, geometry, material, maximumInstancesPerTile, createWorker, densityMap, surface, levelsOfDetail, avoid, ...settings }: ScatterProps) {
   const scatter = useMemo(
     () => new ScatterImpl({ name, geometry, material, maximumInstancesPerTile, createWorker, levelsOfDetail, ...settings }),
     // Settings, the density map and the surface apply below without a new plugin.
@@ -57,6 +58,10 @@ export function Scatter({ ref, children, name, geometry, material, maximumInstan
   useLayoutEffect(() => {
     scatter.setSurface(surface ?? null)
   }, [scatter, surface])
+  // The same scatters and gaps change nothing: a new array each render is fine.
+  useLayoutEffect(() => {
+    scatter.setAvoid(avoid ?? [])
+  }, [scatter, avoid])
   useImperativeHandle(ref, () => scatter, [scatter])
   return <ScatterContext value={scatter}>{children}</ScatterContext>
 }

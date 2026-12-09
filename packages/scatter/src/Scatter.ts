@@ -188,6 +188,14 @@ export interface ScatterLevelOfDetail {
   impostor?: true | ScatterImpostorOptions | ScatterImpostor
 }
 
+/** Another scatter whose objects this one keeps clear of (`ScatterOptions.avoid`). */
+export interface ScatterAvoidance {
+  /** The scatter to keep clear of, on the same terrain (or the same `surface`). */
+  scatter: Scatter
+  /** The gap kept between the two objects' footprints (each its widest reach from its axis, at its scale), in metres. Default: 0. */
+  distanceMeters?: number
+}
+
 export interface ScatterOptions extends Partial<ScatterSettings> {
   /** The plugin's name, unique on an earth: give each scatter its own. Default: `'@earthkit/scatter'`, then numbered. */
   name?: string
@@ -237,6 +245,13 @@ export interface ScatterOptions extends Partial<ScatterSettings> {
    * @example [{ distanceMeters: 150, geometry: lowTree }, { distanceMeters: 600, geometry: crossedCards, material: cardMaterial }]
    */
   levelsOfDetail?: readonly ScatterLevelOfDetail[] | readonly (readonly ScatterLevelOfDetail[] | null)[] | null
+  /**
+   * Other scatters whose objects this one keeps clear of: no rock under a tree, no bush in a building's yard. A tile
+   * waits for theirs to be placed, then leaves out its objects that would come closer to theirs than `distanceMeters`
+   * (footprint to footprint); a tile of theirs placed again places this one's again. On the same tile only: objects on
+   * either side of a tile's edge are not compared. The other scatter is not changed. Default: none.
+   */
+  avoid?: readonly ScatterAvoidance[]
 }
 
 /** `scatter.inspect()`, in `earth.inspect().plugins[name]`. */
@@ -295,6 +310,10 @@ interface TileScatter {
   distanceMeters: number
   /** The last frame it was visible. */
   seenFrame: number
+  /** Which placement of the scatter it is, once placed (a number unique to it): an avoiding scatter compares it. */
+  placement: number
+  /** Per avoided scatter, the placement of its tile this one kept clear of (-1: none was placed), once requested. */
+  avoided: Map<Scatter, number> | null
 }
 
 /** What the scatter reads of a 3DTilesRenderer tile. */
@@ -612,10 +631,18 @@ export class Scatter implements EarthPlugin {
   /** The surface's meshes this frame, and the set of them (reused). */
   protected readonly surfaceMeshes: Mesh[] = []
   protected readonly walked = new Set<object>()
+  /** The scatters this one keeps clear of (`avoid`). */
+  protected avoidList: readonly Required<ScatterAvoidance>[] = []
+  /** The installed scatters keeping clear of this one: told when a tile of this one is placed. */
+  protected readonly avoidedBy = new Set<Scatter>()
+  /** Per geometry, its widest reach from its axis (y) at scale 1, in metres: its footprint, for `avoid` and contact shadows. */
+  protected readonly footprintRadii: readonly number[]
+  /** Counts the tiles placed, to tell placements apart. */
+  protected placements = 0
   /** The object's reach from its base, in metres, at scale 1: how far beyond a surface's sphere it may stand out. */
   protected readonly objectRadius: number
 
-  constructor({ name, geometry, material, maximumInstancesPerTile = 16_384, createWorker = createScatterWorker, densityMap = null, surface = null, levelsOfDetail = null, ...settings }: ScatterOptions) {
+  constructor({ name, geometry, material, maximumInstancesPerTile = 16_384, createWorker = createScatterWorker, densityMap = null, surface = null, levelsOfDetail = null, avoid = [], ...settings }: ScatterOptions) {
     const geometries: readonly BufferGeometry[] = Array.isArray(geometry) ? geometry : [geometry as BufferGeometry]
     if (geometries.length === 0 || geometries.some(each => (each as Partial<BufferGeometry> | undefined)?.isBufferGeometry !== true)) {
       throw new Error('Scatter: geometry is required: pass the object to scatter, a BufferGeometry standing on y = 0 with +y up, in metres (the package ships none), or an array of them.')
@@ -668,9 +695,10 @@ export class Scatter implements EarthPlugin {
       return levels
     })
     this.materials = this.levels.map(levels => levels[0]!.material)
-    this.shadowLevels = geometries.map(each => {
+    this.footprintRadii = geometries.map(horizontalRadius)
+    this.shadowLevels = geometries.map((each, index) => {
       const band: LevelBand = { start: null, end: null }
-      const material = createContactShadowMaterial(horizontalRadius(each), uniforms, { opacity: this.contactShadowOpacity, radius: this.contactShadowRadius, distance: this.contactShadowDistance })
+      const material = createContactShadowMaterial(this.footprintRadii[index]!, uniforms, { opacity: this.contactShadowOpacity, radius: this.contactShadowRadius, distance: this.contactShadowDistance })
       compileInBackground(material, { onlyBeforeFirstDraw: true })
       return { geometry: impostorQuad(), material, startMeters: 0, endMeters: Infinity, band, impostor: null, impostorState: null, contactShadow: true }
     })
@@ -710,6 +738,47 @@ export class Scatter implements EarthPlugin {
     this.settingsValue = resolveScatterSettings(settings)
     this.applyDistances()
     this.group.name = this.name
+    this.avoidList = this.resolveAvoid(avoid)
+  }
+
+  /** The scatters this one keeps clear of, with the gap to each. */
+  get avoid(): readonly Required<ScatterAvoidance>[] {
+    return this.avoidList
+  }
+
+  /**
+   * Keeps clear of other scatters' objects (`ScatterOptions.avoid`), or of none with an empty array: every tile's objects
+   * are placed again when they change. The same scatters and gaps change nothing, so a new array each render is fine.
+   */
+  setAvoid(avoid: readonly ScatterAvoidance[]): void {
+    const next = this.resolveAvoid(avoid)
+    if (next.length === this.avoidList.length && next.every((each, index) => each.scatter === this.avoidList[index]!.scatter && each.distanceMeters === this.avoidList[index]!.distanceMeters)) return
+    if (this.context !== null) for (const { scatter } of this.avoidList) scatter.avoidedBy.delete(this)
+    this.avoidList = next
+    if (this.context !== null) for (const { scatter } of this.avoidList) scatter.avoidedBy.add(this)
+    this.clearTiles()
+    this.earth?.requestFrame()
+  }
+
+  /** The avoidances checked, with their defaults: errors name the fix. */
+  protected resolveAvoid(avoid: readonly ScatterAvoidance[]): Required<ScatterAvoidance>[] {
+    if (!Array.isArray(avoid)) throw new Error(`Scatter "${this.name}": avoid must be an array of { scatter, distanceMeters }, such as [{ scatter: trees, distanceMeters: 2 }].`)
+    return avoid.map(({ scatter, distanceMeters = 0 }) => {
+      if (!(scatter instanceof Scatter)) throw new Error(`Scatter "${this.name}": each avoid entry needs a scatter (a Scatter plugin, such as the ref of a <Scatter>).`)
+      if (scatter === this) throw new Error(`Scatter "${this.name}": a scatter cannot avoid itself; spacingMeters spaces its own objects.`)
+      if (!(distanceMeters >= 0) || !Number.isFinite(distanceMeters)) throw new Error(`Scatter "${this.name}": avoid's distanceMeters must be a finite number of metres, 0 or more, got ${distanceMeters}.`)
+      if (scatter.keepsClearOf(this)) {
+        throw new Error(`Scatter "${this.name}" and "${scatter.name}" would wait for each other's tiles: only one of two scatters can avoid the other. Keep the avoid on the one placed around the other.`)
+      }
+      return { scatter, distanceMeters }
+    })
+  }
+
+  /** Whether this scatter keeps clear of another, directly or through those it avoids. */
+  protected keepsClearOf(other: Scatter, seen = new Set<Scatter>()): boolean {
+    if (seen.has(this)) return false
+    seen.add(this)
+    return this.avoidList.some(({ scatter }) => scatter === other || scatter.keepsClearOf(other, seen))
   }
 
   /** The settings in effect: the defaults, overridden by those passed. */
@@ -767,8 +836,10 @@ export class Scatter implements EarthPlugin {
     context.addObject(this.group)
     context.onUpdate(frame => this.update(frame))
     const stopWaiting = this.holdImpostors()
+    for (const { scatter } of this.avoidList) scatter.avoidedBy.add(this)
     context.onDispose(() => {
       stopWaiting()
+      for (const { scatter } of this.avoidList) scatter.avoidedBy.delete(this)
       // The context undoes its registrations itself.
       this.context = null
       this.removeGroundTint = null
@@ -958,6 +1029,8 @@ export class Scatter implements EarthPlugin {
         samplingId: null,
         densityRetryAt: 0,
         meshes: null,
+        placement: -1,
+        avoided: null,
         instanceCount: 0,
         maximumScale: 1,
         maximumHeightOffsetMeters: 0,
@@ -971,7 +1044,7 @@ export class Scatter implements EarthPlugin {
     state.distanceMeters = distanceMeters
     if (state.meshes === null) {
       this.statistics.tilesPending++
-      if (state.requestId === null && state.samplingId === null) waiting.push(state)
+      if (state.requestId === null && state.samplingId === null && !this.waitsForAvoided(state)) waiting.push(state)
       return
     }
     if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
@@ -1145,7 +1218,75 @@ export class Scatter implements EarthPlugin {
       exaggeration,
       maximumInstances: this.maximumInstancesPerTile,
       variantCount: this.geometries.length,
+      ...this.avoidRequest(state),
     }
+  }
+
+  /**
+   * Whether a tile waits for a scatter it avoids: one placing the same tile, or about to (its tile within that one's
+   * distance, on the same terrain or surface). An avoided scatter not installed, or on other meshes, is not waited for.
+   */
+  protected waitsForAvoided(state: TileScatter): boolean {
+    for (const { scatter } of this.avoidList) {
+      if (scatter.context === null || scatter.surfaceValue !== this.surfaceValue) continue
+      const theirs = scatter.tiles.get(state.tile)
+      if (theirs === undefined ? state.distanceMeters <= scatter.settingsValue.maximumDistanceMeters && scatter.seesTiles() : theirs.meshes === null) return true
+    }
+    return false
+  }
+
+  /** Whether the scatter walks tiles at all (installed on a terrain or a surface): one that cannot is never waited for. */
+  protected seesTiles(): boolean {
+    return this.terrain !== null || this.surfaceValue !== null
+  }
+
+  /** The avoided scatters' objects on a tile, for its request, and which of their placements they come from. */
+  protected avoidRequest(state: TileScatter): Pick<PlacementRequest, 'avoid' | 'footprintRadii'> {
+    if (this.avoidList.length === 0) return { avoid: null, footprintRadii: this.footprintRadii }
+    state.avoided = new Map()
+    const objects: number[] = []
+    for (const { scatter, distanceMeters } of this.avoidList) {
+      const theirs = scatter.context !== null && scatter.surfaceValue === this.surfaceValue ? scatter.tiles.get(state.tile) : undefined
+      state.avoided.set(scatter, theirs?.meshes != null ? theirs.placement : -1)
+      if (theirs?.meshes == null) continue
+      scatter.writeFootprints(theirs, distanceMeters, objects)
+    }
+    return { avoid: objects.length === 0 ? null : new Float32Array(objects), footprintRadii: this.footprintRadii }
+  }
+
+  /**
+   * Appends a placed tile's objects as `PlacementRequest.avoid` entries: origin as placed (exaggeration undone) and
+   * reach in mesh units, and the gap in metres.
+   */
+  protected writeFootprints(state: TileScatter, gapMeters: number, target: number[]): void {
+    const excess = state.exaggeration - 1
+    state.meshes!.forEach(({ levels, lifts, ranks }) => {
+      const mesh = levels[0]!.mesh
+      const variant = this.levels.findIndex(each => each[0] === levels[0]!.level)
+      const radius = this.footprintRadii[Math.max(0, variant)]!
+      const instances = mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE).array as Float32Array
+      const matrices = mesh.instanceMatrix.array as Float32Array
+      for (let index = 0; index < ranks.length; index++) {
+        // Its scale in mesh units: the length of its matrix's first axis.
+        const scale = Math.hypot(matrices[index * 16]!, matrices[index * 16 + 1]!, matrices[index * 16 + 2]!)
+        target.push(
+          instances[index * 4]! - lifts[index * 3]! * excess,
+          instances[index * 4 + 1]! - lifts[index * 3 + 1]! * excess,
+          instances[index * 4 + 2]! - lifts[index * 3 + 2]! * excess,
+          radius * scale,
+          gapMeters,
+        )
+      }
+    })
+  }
+
+  /** Told by a scatter this one avoids that it placed a tile: a tile of this one placed without it is placed again. */
+  protected avoidedTilePlaced(scatter: Scatter, tile: object, placement: number): void {
+    const state = this.tiles.get(tile)
+    if (state === undefined || state.avoided === null) return
+    if (state.avoided.get(scatter) === placement) return
+    this.disposeTile(tile)
+    this.earth?.requestFrame()
   }
 
   /** Makes a placed tile's instanced meshes, one per variant holding objects, from the worker's arrays. */
@@ -1156,6 +1297,7 @@ export class Scatter implements EarthPlugin {
     state.maximumScale = result.maximumScale
     state.maximumHeightOffsetMeters = result.maximumHeightOffsetMeters
     state.exaggeration = result.exaggeration
+    state.placement = this.placements++
     state.meshes = []
     const attributeNames = Object.keys(this.settingsValue.attributes)
     const counts = result.variantCounts ?? new Uint32Array([result.ranks.length])
@@ -1220,6 +1362,7 @@ export class Scatter implements EarthPlugin {
     // The exaggeration may have changed while the worker placed it.
     const exaggeration = state.surface ? 1 : (this.terrain?.exaggeration ?? 1)
     if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
+    for (const avoider of this.avoidedBy) avoider.avoidedTilePlaced(this, state.tile, state.placement)
   }
 
   /** Moves a tile's objects to the terrain's new exaggeration: each by its height times the change. */

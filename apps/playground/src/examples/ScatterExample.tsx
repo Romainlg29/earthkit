@@ -297,7 +297,7 @@ export function ScatterExample() {
           </Scatter>
         </>
       ) : null}
-      {showRocks ? <Scatter ref={setRocks} name="rocks" geometry={ROCKS} material={MATERIAL} {...ROCK_RULES} /> : null}
+      {showRocks ? <Scatter ref={setRocks} name="rocks" geometry={ROCKS} material={MATERIAL} {...ROCK_RULES} avoid={conifers && showTrees ? [{ scatter: conifers, distanceMeters: 0.5 }] : []} /> : null}
     </ExampleShell>
   )
 }
