@@ -1,5 +1,5 @@
 import { BufferGeometry, Frustum, Matrix4, Vector4, type Camera } from 'three'
-import { atomicAdd, atomicStore, exp2, float, Fn, globalId, If, localId, max, min, normalize, pow, storage, uint, uniform, vec4, workgroupId } from 'three/tsl'
+import { atomicAdd, atomicStore, exp2, float, Fn, globalId, If, localId, max, min, pow, storage, uint, uniform, vec4, workgroupId } from 'three/tsl'
 import { IndirectStorageBufferAttribute, StorageBufferAttribute, StorageInstancedBufferAttribute, type ComputeNode, type Node, type WebGPURenderer } from 'three/webgpu'
 
 /**
@@ -17,6 +17,8 @@ const CHUNK_SIZE = 64
 const NO_SLOT = 0xffffffff
 /** Unsigned integers per indirect draw entry (`drawIndexedIndirect`'s five; `drawIndirect` reads the first four). */
 const ARGUMENTS_STRIDE = 5
+/** WebGPU's guaranteed `maxComputeWorkgroupsPerDimension`: more chunks spill into further rows. */
+const MAXIMUM_WORKGROUPS_PER_ROW = 65535
 
 /** What a variant's pooled buffers hold: fixed per pool, a change builds a new pool. */
 export interface CullingLayout {
@@ -128,10 +130,14 @@ export interface CullingUniforms {
   readonly thinningCompensation: Node<'float'>
   /** An object's bounding radius about its origin, in metres at scale 1, with room for the wind and the contact shadows. */
   readonly radius: { value: number } & Node<'float'>
+  /**
+   * How far the contact shadows' discs reach from an object's origin, in metres at full density (their radius is not
+   * scaled with the object, and they lie at the ground below a raised object); 0 without contact shadows.
+   */
+  readonly shadowReach: { value: number } & Node<'float'>
 }
 
 const frustum = new Frustum()
-const viewMatrix = new Matrix4()
 
 /** The culling of one scatter: its pools (one per variant), its frustum, its compute call. */
 export class GpuCulling {
@@ -144,10 +150,8 @@ export class GpuCulling {
   protected readonly planes = Array.from({ length: 4 }, () => uniform(new Vector4()))
   protected readonly kernels: ComputeNode[] = []
   /** What the last call culled for: skipped when neither the camera nor any tile changed since. */
-  protected readonly lastView = new Matrix4()
   protected readonly lastProjection = new Matrix4()
   protected lastVersion = -1
-  protected lastSignature = 0
   /** Bumped whenever a tile is added, moved or removed, or a setting the culling reads changes. */
   version = 0
 
@@ -172,23 +176,22 @@ export class GpuCulling {
    * dispatched when neither it nor any tile changed since the last call.
    */
   run(renderer: WebGPURenderer, camera: Camera): void {
-    viewMatrix.copy(camera.matrixWorld).invert()
     let queued = 0
-    let signature = 0
+    // The same tiles, counts and model-view matrices as last time (a tile shown again may hold counts from another
+    // view; the earth may move under a still camera), the same projection, nothing placed or moved since.
+    let changed = this.lastVersion !== this.version || !this.lastProjection.equals(camera.projectionMatrix)
     for (const pool of this.pools) {
-      queued += pool?.queuedChunks() ?? 0
-      signature = (Math.imul(signature, 31) + (pool?.signature ?? 0)) | 0
+      if (pool === null) continue
+      queued += pool.queuedChunks()
+      // Each pool compares (and keeps) its own queue: every one is checked, so each keeps this frame's.
+      if (pool.queueChanged()) changed = true
     }
-    // The same tiles with the same counts (a tile shown again may hold counts from another view), the same view.
-    const unchanged =
-      this.lastVersion === this.version && this.lastSignature === signature && this.lastView.equals(viewMatrix) && this.lastProjection.equals(camera.projectionMatrix)
+    const unchanged = !changed
     if (unchanged || queued === 0) {
       for (const pool of this.pools) pool?.clearQueue()
       return
     }
     this.lastVersion = this.version
-    this.lastSignature = signature
-    this.lastView.copy(viewMatrix)
     this.lastProjection.copy(camera.projectionMatrix)
     frustum.setFromProjectionMatrix(camera.projectionMatrix)
     for (let index = 0; index < 4; index++) {
@@ -211,6 +214,10 @@ export class GpuCulling {
 export function supportsGpuCulling(renderer: WebGPURenderer | undefined): boolean {
   if (renderer === undefined || !renderer.hasInitialized()) return false
   const backend = renderer.backend as { isWebGPUBackend?: boolean }
+  // Not under a velocity output (temporal anti-aliasing, motion blur): three would copy each mesh's whole pooled
+  // matrices every frame for the previous positions, which the packing reorders anyway.
+  const mrt = (renderer as { getMRT?: () => { has?: (name: string) => boolean } | null }).getMRT?.()
+  if (mrt?.has?.('velocity') === true) return false
   return backend.isWebGPUBackend === true && renderer.hasFeature('indirect-first-instance')
 }
 
@@ -232,8 +239,6 @@ export class CullingPool {
   protected readonly objects = new RangeAllocator()
   protected readonly slots = new RangeAllocator()
   protected readonly handles = new Set<CullingHandle>()
-  /** By tile slot. */
-  protected readonly handleBySlot: (CullingHandle | null)[] = []
 
   // Sources: the tiles' objects as placed (read by the culling only).
   protected sourceInstances!: StorageBufferAttribute
@@ -259,12 +264,17 @@ export class CullingPool {
   /** Per workgroup this frame: its first source object, how many, its tile slot and its tile's range start. */
   protected work!: StorageBufferAttribute
   protected workCount = 0
-  /** A hash of the tiles queued this frame and their counts. */
-  signature = 0
+  /** The queue last culled (its work and the queued tiles' model-views), to skip a frame that changes nothing. */
+  protected lastWork = new Uint32Array(0)
+  protected lastViews = new Float32Array(0)
+  protected viewsThisFrame = new Float32Array(64 * 16)
+  protected viewCount = 0
 
   // The kernels' buffers, swapped when the pool grows.
   protected readonly nodes: { node: { value: unknown }; get: () => unknown }[] = []
   protected readonly entryCount = uniform(0, 'uint')
+  /** Chunks queued this frame: the dispatch spans rows of up to `MAXIMUM_WORKGROUPS_PER_ROW` workgroups. */
+  protected readonly chunkCount = uniform(0, 'uint')
   protected readonly resetKernel: ComputeNode
   protected readonly cullKernel: ComputeNode
   protected readonly extraKernels: ComputeNode[] = []
@@ -299,6 +309,7 @@ export class CullingPool {
     })().computeKernel([CHUNK_SIZE])
 
     const work = storageOf(() => this.work, 'uvec4')
+    const chunkCount = this.chunkCount
     const views = storageOf(() => this.views, 'mat4')
     const sourceMatrices = storageOf(() => this.sourceMatrices, 'mat4')
     const sourceInstances = storageOf(() => this.sourceInstances, 'vec4')
@@ -306,11 +317,12 @@ export class CullingPool {
     const matrices = storageOf(() => this.matrices, 'mat4')
     const objectSlots = extras ? storageOf(() => this.objectSlots, 'uint') : null
     const [plane0, plane1, plane2, plane3] = planes as [Node<'vec4'>, Node<'vec4'>, Node<'vec4'>, Node<'vec4'>]
-    const { fullDensityDistance, maximumDistance, thinningCompensation, radius } = uniforms
+    const { fullDensityDistance, maximumDistance, thinningCompensation, radius, shadowReach } = uniforms
     this.cullKernel = Fn(() => {
-      const chunk = element(work, workgroupId.x) as Node<'uvec4'>
+      const chunkIndex = workgroupId.x.add(workgroupId.y.mul(MAXIMUM_WORKGROUPS_PER_ROW))
+      const chunk = element(work, chunkIndex) as Node<'uvec4'>
       const local = localId.x
-      If(local.lessThan(chunk.y), () => {
+      If(chunkIndex.lessThan(chunkCount).and(local.lessThan(chunk.y)), () => {
         const source = chunk.x.add(local)
         const matrix = element(sourceMatrices, source) as Node<'mat4'>
         const instance = element(sourceInstances, source) as Node<'vec4'>
@@ -322,7 +334,7 @@ export class CullingPool {
         // As `objectFade`: gone past its own distance, grown past the full density distance.
         const reach = min(fullDensityDistance.mul(exp2(instance.w)), maximumDistance)
         const growth = pow(max(distance.div(fullDensityDistance), 1), thinningCompensation)
-        const extent = radius.mul(scale).mul(growth).negate()
+        const extent = max(radius.mul(scale), shadowReach).mul(growth).negate()
         const inside = (plane: Node<'vec4'>) => plane.xyz.dot(center).add(plane.w).greaterThan(extent)
         const visible = distance
           .lessThan(reach)
@@ -349,9 +361,10 @@ export class CullingPool {
     if (objectSlots !== null) {
       const copy = (body: (source: Node<'uint'>, target: Node<'uint'>) => void): ComputeNode =>
         Fn(() => {
-          const chunk = element(work, workgroupId.x) as Node<'uvec4'>
+          const chunkIndex = workgroupId.x.add(workgroupId.y.mul(MAXIMUM_WORKGROUPS_PER_ROW))
+          const chunk = element(work, chunkIndex) as Node<'uvec4'>
           const local = localId.x
-          If(local.lessThan(chunk.y), () => {
+          If(chunkIndex.lessThan(chunkCount).and(local.lessThan(chunk.y)), () => {
             const source = chunk.x.add(local) as Node<'uint'>
             const target = element(objectSlots, source) as Node<'uint'>
             If(target.notEqual(uint(NO_SLOT)), () => body(source, target))
@@ -369,8 +382,11 @@ export class CullingPool {
             const y = matrix.mul(vec4Of(0, 1, 0, 0)).xyz
             const scale = y.length()
             assign(up, target, vec4(y.div(max(scale, 1e-30)), scale))
-            assign(forward, target, vec4(normalize(matrix.mul(vec4Of(0, 0, 1, 0)).xyz), 0))
-            assign(right, target, vec4(normalize(matrix.mul(vec4Of(1, 0, 0, 0)).xyz), 0))
+            // As `objectAxes`, a zero axis stays zero (normalising it would give NaN).
+            const z = matrix.mul(vec4Of(0, 0, 1, 0)).xyz
+            const x = matrix.mul(vec4Of(1, 0, 0, 0)).xyz
+            assign(forward, target, vec4(z.div(max(z.length(), 1e-30)), 0))
+            assign(right, target, vec4(x.div(max(x.length(), 1e-30)), 0))
           }),
         )
       }
@@ -417,7 +433,6 @@ export class CullingPool {
     handle.start = start
     handle.slot = slot
     this.handles.add(handle)
-    this.handleBySlot[slot] = handle
     this.writeSource(handle)
     this.writeArguments(handle)
     if (grows) for (const each of this.handles) if (each !== handle) each.rebind()
@@ -428,7 +443,6 @@ export class CullingPool {
     if (!this.handles.delete(handle)) return
     this.objects.release(handle.start, handle.count)
     this.slots.release(handle.slot, 1)
-    this.handleBySlot[handle.slot] = null
   }
 
   /** Uploads a tile's objects again (moved by the exaggeration). */
@@ -463,7 +477,27 @@ export class CullingPool {
       work[at + 3] = handle.start
     }
     this.workCount += chunks
-    this.signature = (Math.imul(Math.imul(this.signature, 31) + handle.slot, 31) + count) | 0
+    if ((this.viewCount + 1) * 16 > this.viewsThisFrame.length) {
+      const grown = new Float32Array(this.viewsThisFrame.length * 2)
+      grown.set(this.viewsThisFrame)
+      this.viewsThisFrame = grown
+    }
+    this.viewsThisFrame.set(modelView.elements, this.viewCount * 16)
+    this.viewCount++
+  }
+
+  /** Whether this frame's queue differs from the last one culled; it becomes the last one either way. */
+  queueChanged(): boolean {
+    const work = (this.work.array as Uint32Array).subarray(0, this.workCount * 4)
+    const views = this.viewsThisFrame.subarray(0, this.viewCount * 16)
+    let changed = work.length !== this.lastWork.length || views.length !== this.lastViews.length
+    for (let index = 0; !changed && index < work.length; index++) changed = work[index] !== this.lastWork[index]
+    for (let index = 0; !changed && index < views.length; index++) changed = views[index] !== this.lastViews[index]
+    if (changed) {
+      this.lastWork = work.slice()
+      this.lastViews = views.slice()
+    }
+    return changed
   }
 
   queuedChunks(): number {
@@ -472,7 +506,7 @@ export class CullingPool {
 
   clearQueue(): void {
     this.workCount = 0
-    this.signature = 0
+    this.viewCount = 0
   }
 
   /** This frame's kernels, their buffers uploaded; the queue emptied. */
@@ -489,9 +523,10 @@ export class CullingPool {
     views.needsUpdate = true
     const entries = this.slots.used() * this.layout.levels.length
     this.entryCount.value = entries
-    this.resetKernel.dispatchSize = [Math.ceil(entries / CHUNK_SIZE), 1, 1]
+    this.resetKernel.dispatchSize = [Math.max(1, Math.ceil(entries / CHUNK_SIZE)), 1, 1]
     kernels.push(this.resetKernel)
-    const dispatch = [this.workCount, 1, 1]
+    this.chunkCount.value = this.workCount
+    const dispatch = [Math.min(this.workCount, MAXIMUM_WORKGROUPS_PER_ROW), Math.ceil(this.workCount / MAXIMUM_WORKGROUPS_PER_ROW), 1]
     this.cullKernel.dispatchSize = dispatch
     kernels.push(this.cullKernel)
     for (const kernel of this.extraKernels) {
@@ -519,20 +554,6 @@ export class CullingPool {
     }
     geometry.setIndirect(this.drawArguments, this.argumentsOffset(handle, levelIndex))
     return geometry
-  }
-
-  /** Whether `attribute` is one of the pool's own (not to be freed with a tile). */
-  owns(attribute: unknown): boolean {
-    return (
-      attribute === this.instances ||
-      attribute === this.matrices ||
-      attribute === this.up ||
-      attribute === this.forward ||
-      attribute === this.right ||
-      attribute === this.grounds ||
-      attribute === this.groundOffsets ||
-      this.attributes.includes(attribute as StorageInstancedBufferAttribute)
-    )
   }
 
   dispose(): void {
@@ -571,14 +592,15 @@ export class CullingPool {
     const { attributeNames, impostor, shadow } = this.layout
     const attributeCount = attributeNames.length
     const extras = impostor || shadow || attributeCount > 0
-    const copy = (old: StorageBufferAttribute | null | undefined, itemSize: number): StorageBufferAttribute => {
-      const array = new Float32Array(capacity * itemSize)
+    const copy = (old: StorageBufferAttribute | null | undefined, valuesPerObject: number, itemSize = valuesPerObject): StorageBufferAttribute => {
+      const array = new Float32Array(capacity * valuesPerObject)
       if (old != null) array.set((old.array as Float32Array).subarray(0, Math.min(old.array.length, array.length)))
       return new StorageBufferAttribute(array, itemSize)
     }
     this.sourceInstances = copy(this.sourceInstances, 4)
     this.sourceMatrices = copy(this.sourceMatrices, 16)
-    this.sourceAttributes = attributeCount > 0 ? copy(this.sourceAttributes, attributeCount) : null
+    // Flat (item size 1, read at object × count + index): three pads a storage attribute of item size 3 to 4.
+    this.sourceAttributes = attributeCount > 0 ? copy(this.sourceAttributes, attributeCount, 1) : null
     this.sourceGrounds = shadow ? copy(this.sourceGrounds, 4) : null
     this.sourceGroundOffsets = shadow ? copy(this.sourceGroundOffsets, 4) : null
     const destination = (itemSize: number): StorageInstancedBufferAttribute => new StorageInstancedBufferAttribute(new Float32Array(capacity * itemSize), itemSize)

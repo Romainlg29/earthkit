@@ -306,7 +306,7 @@ export interface ScatterInspection {
   tilesPending: number
   /** Objects placed on every tile held. */
   instances: number
-  /** Objects drawn this frame, before the per-object fade with distance. */
+  /** Objects drawn this frame, before the per-object fade with distance (with GPU culling: those tested, before it). */
   instancesDrawn: number
   /** Draw calls this frame: one per tile, variant and level of detail drawn. */
   drawCalls: number
@@ -690,6 +690,8 @@ export class Scatter implements EarthPlugin {
   protected culling: GpuCulling | null = null
   /** The culling's bounding radius per object, in metres at scale 1 (with the wind and the contact shadows). */
   protected readonly cullingRadius = uniform(1)
+  /** How far the contact shadows reach from an object's origin, in metres (0 without them). */
+  protected readonly cullingShadowReach = uniform(0)
   /** Per geometry, its contact shadows' disc: a quad, and a material with the object's radius. */
   protected readonly shadowLevels: readonly ScatterLevel[]
   /** The plugin context while installed, to register the ground tint once it is first set. */
@@ -1048,7 +1050,7 @@ export class Scatter implements EarthPlugin {
     this.culling?.dispose()
     this.culling = on
       ? new GpuCulling(
-          { fullDensityDistance: this.fullDensityDistance, maximumDistance: this.maximumDistance, thinningCompensation: this.thinningCompensation, radius: this.cullingRadius },
+          { fullDensityDistance: this.fullDensityDistance, maximumDistance: this.maximumDistance, thinningCompensation: this.thinningCompensation, radius: this.cullingRadius, shadowReach: this.cullingShadowReach },
           {
             instance: INSTANCE_ATTRIBUTE,
             up: IMPOSTOR_UP_ATTRIBUTE,
@@ -1134,9 +1136,14 @@ export class Scatter implements EarthPlugin {
     if (this.culling !== null) {
       // Room for the wind's lean and the contact shadows' discs around each object.
       const { contactShadowOpacity, contactShadowRadius, windSwayDegrees } = this.settingsValue
-      const radius = this.objectRadius * Math.max(1, contactShadowOpacity > 0 ? contactShadowRadius : 1) * (1 + Math.sin((windSwayDegrees * Math.PI) / 180))
-      if (this.cullingRadius.value !== radius) {
+      // The shader shears each vertex by its height times the lean in radians.
+      const radius = this.objectRadius * (1 + (windSwayDegrees * Math.PI) / 180)
+      let lowest = 0
+      for (const state of this.tiles.values()) lowest = Math.max(lowest, state.maximumHeightOffsetMeters)
+      const shadowReach = contactShadowOpacity > 0 ? contactShadowRadius * this.objectRadius + lowest : 0
+      if (this.cullingRadius.value !== radius || this.cullingShadowReach.value !== shadowReach) {
         this.cullingRadius.value = radius
+        this.cullingShadowReach.value = shadowReach
         this.culling.version++
       }
     }
@@ -1571,6 +1578,9 @@ export class Scatter implements EarthPlugin {
           },
           () => {
             for (const [levelIndex, { mesh, level }] of variantMesh.levels.entries()) {
+              // Its render objects dropped first: a pipeline that bound the old matrices at build time (three's
+              // per-object instancing, with many attributes) would keep drawing from them. They rebuild from the cache.
+              mesh.dispatchEvent({ type: 'dispose' })
               mesh.geometry = poolGeometry(pool, handle, level, levelIndex)
               mesh.instanceMatrix = pool.matrices
             }

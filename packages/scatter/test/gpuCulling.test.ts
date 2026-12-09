@@ -2,7 +2,8 @@ import { InstancedBufferAttribute } from 'three'
 import { StorageInstancedBufferAttribute, type ComputeNode } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 
-import { RangeAllocator } from '../src/gpuCulling.js'
+import { GpuCulling, RangeAllocator } from '../src/gpuCulling.js'
+import { uniform } from 'three/tsl'
 import { Scatter } from '../src/index.js'
 import { createHarness, createTile, geometry, up } from './harness.js'
 
@@ -117,5 +118,43 @@ describe('Scatter GPU culling', () => {
     expect(gpu.calls.at(-1)!.length).toBe(4)
     second.harness.listeners.get('dispose-model')?.({ tile: second.tile.tile })
     expect(second.harness.meshes().length).toBe(0)
+  })
+})
+
+describe('CullingPool', () => {
+  const names = { instance: 'i', up: 'u', forward: 'f', right: 'r', ground: 'g', groundOffset: 'o' }
+  const culling = () =>
+    new GpuCulling({ fullDensityDistance: uniform(400), maximumDistance: uniform(6000), thinningCompensation: uniform(0.5), radius: uniform(1), shadowReach: uniform(0) }, names)
+  const source = (count: number, attributeCount: number, first: number) => ({
+    instances: new Float32Array(count * 4).fill(first),
+    matrices: new Float32Array(count * 16).fill(first),
+    attributes: Float32Array.from({ length: count * attributeCount }, (_, index) => first + index),
+    grounds: null,
+    groundOffsets: null,
+  })
+
+  it('rebinds the tiles placed before it grows to the new buffers', () => {
+    const pool = culling().pool(0, { levels: [{ count: 6, indexed: true }], attributeNames: [], impostor: false, shadow: false })
+    let rebound = 0
+    const first = pool.add(1000, source(1000, 0, 1), () => rebound++)
+    const before = pool.matrices
+    const second = pool.add(1000, source(1000, 0, 2), () => {})
+    expect(rebound).toBe(1)
+    expect(pool.matrices).not.toBe(before)
+    expect(second.start).toBe(1000)
+    // The first tile's objects were carried over into the grown sources.
+    const sources = (pool as unknown as { sourceMatrices: { array: Float32Array } }).sourceMatrices.array
+    expect(sources[first.start * 16]).toBe(1)
+    expect(sources[second.start * 16]).toBe(2)
+    expect(pool.createGeometry(first, 0, geometry, false, false).getAttribute('i')).toBe(pool.instances)
+  })
+
+  it('keeps three numbers per object flat, so that three does not pad them', () => {
+    const pool = culling().pool(0, { levels: [{ count: 6, indexed: true }], attributeNames: ['scatterA', 'scatterB', 'scatterC'], impostor: false, shadow: false })
+    pool.add(10, source(10, 3, 0), () => {})
+    const handle = pool.add(10, source(10, 3, 100), () => {})
+    const attribute = (pool as unknown as { sourceAttributes: { array: Float32Array; itemSize: number } }).sourceAttributes
+    expect(attribute.itemSize).toBe(1)
+    expect(attribute.array[handle.start * 3 + 4]).toBe(104)
   })
 })
