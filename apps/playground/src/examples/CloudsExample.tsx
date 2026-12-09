@@ -29,11 +29,10 @@ const VIEWS: Place[] = [
  * (the intertropical convergence zone), the clear subtropics where the deserts are, and the storm tracks of the middle
  * latitudes, broken into patches. Stands in for a satellite cloud product an app would pass by URL.
  */
-function paintClimateCoverage(): string {
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 256
-  const context = canvas.getContext('2d')!
+async function paintClimateCoverage(): Promise<string> {
+  // Off screen and kept on the CPU, encoded asynchronously: a PNG encode of an on-screen canvas blocked the page.
+  const canvas = new OffscreenCanvas(512, 256)
+  const context = canvas.getContext('2d', { willReadFrequently: true })!
   const gradient = context.createLinearGradient(0, 0, 0, 256)
   // Latitude 90° N at the top to 90° S at the bottom: grey values are the cover.
   for (const [latitude, cover] of [[90, 0.5], [60, 0.85], [45, 0.7], [30, 0.15], [15, 0.3], [5, 0.9], [-5, 0.8], [-15, 0.3], [-30, 0.1], [-45, 0.75], [-60, 0.9], [-90, 0.4]] as const) {
@@ -51,7 +50,23 @@ function paintClimateCoverage(): string {
     context.ellipse(x, y, 30 + (index % 5) * 8, 10 + (index % 3) * 5, 0, 0, Math.PI * 2)
     context.fill()
   }
-  return canvas.toDataURL()
+  return URL.createObjectURL(await canvas.convertToBlob({ type: 'image/png' }))
+}
+
+/** The painted coverage map's URL while `mapped`, null otherwise (painted once, freed when the example unmounts). */
+function useClimateCoverage(mapped: boolean): string | null {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!mapped || url !== null) return
+    let cancelled = false
+    void paintClimateCoverage().then(painted => {
+      if (cancelled) URL.revokeObjectURL(painted)
+      else setUrl(painted)
+    }, (error: unknown) => console.warn('The example could not paint its coverage map.', error))
+    return () => void (cancelled = true)
+  }, [mapped, url])
+  useEffect(() => () => void (url !== null && URL.revokeObjectURL(url)), [url])
+  return mapped ? url : null
 }
 
 /**
@@ -78,7 +93,7 @@ export function CloudsExample() {
   // 'auto' resolves to ultra on desktops (dropping to high if too slow) and to low on phones.
   const volumetric = (clouds?.quality ?? quality) === 'ultra'
   const style = useMemo(() => rasterBasemapStyle(), [])
-  const coverageUrl = useMemo(() => (mapped ? paintClimateCoverage() : null), [mapped])
+  const coverageUrl = useClimateCoverage(mapped)
 
   useEffect(() => {
     if (clouds === null) return
