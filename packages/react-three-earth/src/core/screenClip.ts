@@ -55,9 +55,12 @@ export function validateScreenClip(clip: ScreenClip | null, what: string): void 
   }
 }
 
-/** 1 where the pixel is kept by the half-plane `plane` (from `screenClipPlane`), 0 where it is clipped. */
-export function screenClipFactor(plane: Node<'vec3'>): Node<'float'> {
-  return step(plane.z, dot(plane.xy, screenUV)) as unknown as Node<'float'>
+/**
+ * 1 where the pixel is kept by the half-plane `plane` (from `screenClipPlane`), 0 where it is clipped. `canvasUV` is the
+ * pixel's place on the canvas, 0 to 1 from the top left: three's `screenUV` by default.
+ */
+export function screenClipFactor(plane: Node<'vec3'>, canvasUV: Node<'vec2'> = screenUV as unknown as Node<'vec2'>): Node<'float'> {
+  return step(plane.z, dot(plane.xy, canvasUV)) as unknown as Node<'float'>
 }
 
 /** Whether `clip` keeps the point at (u, v), the canvas's normalised coordinates from the top left. */
