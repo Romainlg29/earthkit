@@ -1422,7 +1422,7 @@ export class Clouds implements EarthPlugin {
       const advance = float(1).toVar()
       const clearSteps = float(0).toVar()
       Loop(maximumSteps + VOLUME_STEP_BACK_BUDGET, () => {
-        If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(share.greaterThanEqual(1)), () => {
+        If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(index.greaterThanEqual(steps)), () => {
           Break()
         })
         const distance = start.add(length.mul(share.mul(nearShare).add(share.mul(share).mul(1 - nearShare)))).toConst()
