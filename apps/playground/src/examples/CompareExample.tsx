@@ -1,6 +1,6 @@
 import { Compare, type CompareOrientation } from '@earthkit/compare'
 import { useCompareHandle, useCompareImagery, useCompareState } from '@earthkit/compare/react'
-import type { Earth as EarthImpl } from '@earthkit/globe'
+import type { Earth as EarthImpl, StyleSpecification } from '@earthkit/globe'
 import { Imagery, MapStyleSource, RasterTileSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
@@ -29,7 +29,7 @@ const SATELLITE = {
 type Pair = 'map-satellite' | 'years'
 
 /** A light street map with names and 3D buildings: everything a map style draws is clipped to its side. */
-function streetStyle(): object {
+function streetStyle(): StyleSpecification {
   const { source, water, roads, majorRoadClasses, places, buildings, buildingHeight, buildingBase } = vectorSchema
   return {
     version: 8,

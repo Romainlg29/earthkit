@@ -1,4 +1,4 @@
-import type { Earth as EarthImpl } from '@earthkit/globe'
+import type { Earth as EarthImpl, StyleSpecification } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
@@ -21,7 +21,7 @@ const CITIES = placesFor(
  * A light map with buildings standing in 3D (`fill-extrusion`), tinted from warm stone to blue glass with their
  * height. Built from the OpenMapTiles `building` layer: `render_height` and `render_min_height`.
  */
-function cityStyle(): object {
+function cityStyle(): StyleSpecification {
   const { source, water, roads, majorRoadClasses, buildings, buildingHeight, buildingBase } = vectorSchema
   return {
     version: 8,

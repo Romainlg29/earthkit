@@ -5,6 +5,8 @@
 
 import type { GeoJSON } from 'geojson'
 
+import type { StyleFilter, StylePropertyValue } from '../styleTypes.js'
+
 import type { WorkerLayerTypeDescriptor } from '../../plugins/styleLayerTypes.js'
 import type { GeoJsonFeatureId, GeoJsonSourceDiff } from './geoJsonData.js'
 import type { MercatorRectangle } from './rectangles.js'
@@ -86,9 +88,9 @@ export type ResourceAnswer = { url: string; headers: Record<string, string> } | 
  * `setStyle` sends `diff(before, after)` as it comes; `moveLayer` and `setGlobalStateProperty` are runtime-only.
  */
 export type StyleCommand =
-  | { command: 'setPaintProperty'; args: [layerId: string, name: string, value: unknown] }
-  | { command: 'setLayoutProperty'; args: [layerId: string, name: string, value: unknown] }
-  | { command: 'setFilter'; args: [layerId: string, filter: unknown] }
+  | { command: 'setPaintProperty'; args: [layerId: string, name: string, value: StylePropertyValue | undefined] }
+  | { command: 'setLayoutProperty'; args: [layerId: string, name: string, value: StylePropertyValue | undefined] }
+  | { command: 'setFilter'; args: [layerId: string, filter: StyleFilter | null | undefined] }
   | { command: 'setLayerZoomRange'; args: [layerId: string, minimumZoom: number | undefined, maximumZoom: number | undefined] }
   | { command: 'addLayer'; args: [layer: object, beforeId: string | undefined] }
   | { command: 'removeLayer'; args: [layerId: string] }

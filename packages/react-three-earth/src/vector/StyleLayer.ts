@@ -1,21 +1,12 @@
 import type { MapStyle } from './MapStyle.js'
 import type { StyleDocumentLayer } from './worker/styleDocument.js'
+import type { StylePropertyBag, CustomStyleProperties, StyleFilter, StyleLayerLayout, StyleLayerPaint, StyleLayerType } from './styleTypes.js'
 
-/** A style layer, in MapLibre's terms with the library's names for the zoom range and source layer. */
-export interface StyleLayerOptions {
+/** What every layer type shares, with the library's names for the zoom range and the source layer. */
+interface StyleLayerCommon {
   id: string
-  /** `fill`, `line`, `circle`, `symbol`, `background`, `heatmap`, `raster`, `hillshade`, `color-relief` or `fill-extrusion` (3D buildings, see `MapStyleSource` `extrusions`). */
-  type: 'fill' | 'line' | 'circle' | 'symbol' | 'background' | 'heatmap' | 'raster' | 'hillshade' | 'color-relief' | 'fill-extrusion' | (string & {})
-  /** The style source the layer reads; not for `background`. */
-  source?: string
   /** The layer inside the vector tiles (`source-layer`). */
   sourceLayer?: string
-  /** MapLibre paint properties. @example { 'fill-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#f80', '#888'] } */
-  paint?: Record<string, unknown>
-  /** MapLibre layout properties. */
-  layout?: Record<string, unknown>
-  /** A MapLibre filter expression. */
-  filter?: unknown
   /** Lowest zoom it draws at (inclusive). */
   minimumZoom?: number
   /** Zoom from which it stops drawing (exclusive). */
@@ -23,6 +14,36 @@ export interface StyleLayerOptions {
   /** The layer it sits below; on top without it. */
   beforeId?: string
 }
+
+/** The options of one built-in layer type, `paint` and `layout` typed from the MapLibre style-spec. */
+type BuiltInStyleLayerOptions<Type extends StyleLayerType> = StyleLayerCommon & {
+  /** `fill`, `line`, `circle`, `symbol`, `background`, `heatmap`, `raster`, `hillshade`, `color-relief` or `fill-extrusion` (3D buildings, see `MapStyleSource` `extrusions`). */
+  type: Type
+  /** MapLibre paint properties. @example { 'fill-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#f80', '#888'] } */
+  paint?: StyleLayerPaint<Type>
+  /** MapLibre layout properties. */
+  layout?: StyleLayerLayout<Type>
+} & (Type extends 'background' ? { source?: never; filter?: never } : { source?: string; filter?: StyleFilter })
+
+/** The options of a layer type the app registered with `StyleLayerTypeRegistry`; name it as the generic argument. */
+export type CustomStyleLayerOptions<Type extends string> = StyleLayerCommon & {
+  type: Type
+  source?: string
+  paint?: CustomStyleProperties
+  layout?: CustomStyleProperties
+  filter?: StyleFilter
+}
+
+type DistributeBuiltIn<Type extends StyleLayerType> = Type extends StyleLayerType ? BuiltInStyleLayerOptions<Type> : never
+
+/**
+ * A style layer, in MapLibre's terms with the library's names for the zoom range and source layer: a union on `type`,
+ * so `paint` and `layout` take the properties of that type only. Pass the names of your custom layer types as `Custom`.
+ *
+ * @example
+ * const hover: StyleLayerOptions = { id: 'hover', type: 'fill', source: 'base', sourceLayer: 'buildings', paint: { 'fill-color': '#f80' } }
+ */
+export type StyleLayerOptions<Custom extends string = never> = DistributeBuiltIn<StyleLayerType> | ([Custom] extends [never] ? never : CustomStyleLayerOptions<Custom>)
 
 /** What a `StyleLayer` is added to: a `MapStyleSource`. */
 export interface StyleLayerHost {
@@ -40,10 +61,10 @@ function same(a: unknown, b: unknown): boolean {
  */
 export class StyleLayer {
   readonly id: string
-  protected options: StyleLayerOptions
+  protected options: StyleLayerOptions<string>
   protected style: MapStyle | null = null
 
-  constructor(options: StyleLayerOptions) {
+  constructor(options: StyleLayerOptions<string>) {
     this.id = options.id
     this.options = { ...options }
   }
@@ -91,7 +112,7 @@ export class StyleLayer {
   }
 
   /** Applies new options, sending only what changed. The id cannot change: make another layer. */
-  update(next: StyleLayerOptions): void {
+  update(next: StyleLayerOptions<string>): void {
     if (next.id !== this.id) throw new Error(`StyleLayer.update: the id cannot change ("${this.id}" to "${next.id}"); create another StyleLayer.`)
     const previous = this.options
     this.options = { ...next }
@@ -107,8 +128,8 @@ export class StyleLayer {
       return
     }
     for (const kind of ['paint', 'layout'] as const) {
-      const before = previous[kind] ?? {}
-      const after = next[kind] ?? {}
+      const before: StylePropertyBag = previous[kind] ?? {}
+      const after: StylePropertyBag = next[kind] ?? {}
       for (const name of new Set([...Object.keys(before), ...Object.keys(after)])) {
         if (same(before[name], after[name])) continue
         if (kind === 'paint') style.setPaintProperty(this.id, name, after[name])

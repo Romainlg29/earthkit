@@ -1,3 +1,4 @@
+import type { StyleSpecification } from '../src/vector/styleTypes.js'
 import { PerspectiveCamera } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,7 +11,7 @@ import type { StyleDocument } from '../src/vector/worker/styleDocument.js'
 
 const BASE_URL = 'https://maps.test/styles/style.json'
 
-function style(root: Record<string, unknown> = {}): StyleDocument {
+function style(root: Record<string, unknown> = {}): StyleSpecification {
   return {
     version: 8,
     sources: {
@@ -19,7 +20,7 @@ function style(root: Record<string, unknown> = {}): StyleDocument {
     },
     layers: [],
     ...root,
-  }
+  } as StyleSpecification
 }
 
 describe('readStyleRoot', () => {
@@ -64,7 +65,7 @@ describe('readStyleRoot', () => {
     expect(readStyleRoot(tileJson, BASE_URL).terrain).toEqual({ sourceId: 'dem', source: { tileJsonUrl: 'https://maps.test/styles/dem.json' }, exaggeration: 1 })
 
     const tms = style({ terrain: { source: 'dem' } })
-    tms.sources.dem = { type: 'raster-dem', tiles: ['https://dem.test/{z}/{x}/{y}.png'], scheme: 'tms', encoding: 'custom', redFactor: 2, greenFactor: 3, blueFactor: 4, baseShift: 5 }
+    tms.sources.dem = { type: 'raster-dem', tiles: ['https://dem.test/{z}/{x}/{y}.png'], scheme: 'tms', encoding: 'custom', redFactor: 2, greenFactor: 3, blueFactor: 4, baseShift: 5 } as StyleSpecification['sources'][string]
     expect(readStyleRoot(tms, BASE_URL).terrain?.source).toEqual({ url: 'https://dem.test/{z}/{x}/{-y}.png', encoding: 'custom', redFactor: 2, greenFactor: 3, blueFactor: 4, baseShift: 5 })
   })
 

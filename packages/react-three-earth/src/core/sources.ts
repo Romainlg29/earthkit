@@ -9,6 +9,7 @@ import type { GeographicBounds } from './camera.js'
 import { MapStyle, type MapStyleEventMap, type ProtocolLoader, type TransformRequest } from '../vector/MapStyle.js'
 import { MapStyleOverlay, sourceQueryTiles, type SourceFeatureQueryOptions } from '../vector/MapStyleOverlay.js'
 import type { StyleLayer } from '../vector/StyleLayer.js'
+import type { StyleFilter, StylePropertyValue, StyleSpecification } from '../vector/styleTypes.js'
 import type { GeoJsonSource } from '../vector/GeoJsonSource.js'
 import type { GeoJsonSourceDiff } from '../vector/worker/geoJsonData.js'
 import type { FeatureIdentifier } from '../vector/worker/featureState.js'
@@ -560,7 +561,7 @@ export interface MapStyleSourceOptions {
    */
   url?: string
   /** The style document itself, instead of `url`. */
-  style?: object
+  style?: StyleSpecification
   /** Base URL for relative URLs inside `style`. Default: the page's URL. */
   baseUrl?: string
   /** Headers sent with every request (style, TileJSON, tiles, glyphs). Default: none. */
@@ -843,29 +844,29 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
     return this.mapStyle.getSource(sourceId)
   }
 
-  getPaintProperty(layerId: string, name: string): unknown {
+  getPaintProperty(layerId: string, name: string): StylePropertyValue | undefined {
     return this.mapStyle.getPaintProperty(layerId, name)
   }
 
-  getLayoutProperty(layerId: string, name: string): unknown {
+  getLayoutProperty(layerId: string, name: string): StylePropertyValue | undefined {
     return this.mapStyle.getLayoutProperty(layerId, name)
   }
 
-  getFilter(layerId: string): unknown {
+  getFilter(layerId: string): StyleFilter | undefined {
     return this.mapStyle.getFilter(layerId)
   }
 
   /** @example source.setPaintProperty('water', 'fill-color', '#2a6fdb') */
-  setPaintProperty(layerId: string, name: string, value: unknown): void {
+  setPaintProperty(layerId: string, name: string, value: StylePropertyValue | undefined): void {
     this.mapStyle.setPaintProperty(layerId, name, value)
   }
 
-  setLayoutProperty(layerId: string, name: string, value: unknown): void {
+  setLayoutProperty(layerId: string, name: string, value: StylePropertyValue | undefined): void {
     this.mapStyle.setLayoutProperty(layerId, name, value)
   }
 
   /** `null` removes the filter. @example source.setFilter('roads', ['==', ['get', 'class'], 'motorway']) */
-  setFilter(layerId: string, filter: unknown): void {
+  setFilter(layerId: string, filter: StyleFilter | null | undefined): void {
     this.mapStyle.setFilter(layerId, filter)
   }
 
@@ -954,7 +955,7 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
    * Replaces the style: a URL or a document. With `diff` (the default) only what differs is applied, as in MapLibre;
    * layers added with `StyleLayer` are kept. Resolves once the change is handed to the renderer.
    */
-  setStyle(style: string | object, options?: { diff?: boolean }): Promise<void> {
+  setStyle(style: string | StyleSpecification, options?: { diff?: boolean }): Promise<void> {
     return this.mapStyle.setStyle(style, options)
   }
 

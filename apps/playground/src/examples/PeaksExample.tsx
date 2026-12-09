@@ -1,4 +1,4 @@
-import type { Earth as EarthImpl, GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe'
+import type { Earth as EarthImpl, ExpressionSpecification, GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe'
 import { GeoJsonSource, Imagery, MapStyleSource, Popup, StyleLayer, useEarthEvent, useHoverFeatureState, useLayerCursor } from '@earthkit/globe/react'
 import { useMemo, useRef, useState, type RefObject } from 'react'
 
@@ -13,7 +13,7 @@ interface SelectedPeak extends PeakProperties {
 }
 
 /** Elevation colour ramp: green hills to white eight-thousanders. */
-const ELEVATION_COLOR = ['interpolate', ['linear'], ['get', 'elevationMeters'], 1000, '#3aa267', 3500, '#e6b33c', 6000, '#e0603a', 8000, '#f4f1ff']
+const ELEVATION_COLOR: ExpressionSpecification = ['interpolate', ['linear'], ['get', 'elevationMeters'], 1000, '#3aa267', 3500, '#e6b33c', 6000, '#e0603a', 8000, '#f4f1ff']
 
 /**
  * The clicks: a cluster flies in to where it splits (`getClusterExpansionZoom`), a peak opens its popup.

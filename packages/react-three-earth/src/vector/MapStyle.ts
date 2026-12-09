@@ -1,6 +1,7 @@
 import type { GeoJSON } from 'geojson'
 import { EventDispatcher } from 'three'
 
+import type { StyleFilter, StylePropertyValue, StyleSpecification } from './styleTypes.js'
 import { featureKey, parseFeatureKey, type FeatureIdentifier } from './worker/featureState.js'
 import type { GeoJsonFeatureId, GeoJsonSourceDiff } from './worker/geoJsonData.js'
 import { APPLICABLE_COMMANDS, applyStyleCommand, copyStyleDocument, IGNORED_COMMANDS, type StyleDocument, type StyleDocumentLayer } from './worker/styleDocument.js'
@@ -29,7 +30,7 @@ export type ProtocolLoader = (request: ProtocolRequest) => Promise<ArrayBuffer |
 
 export interface MapStyleOptions {
   /** A style URL, or the style document itself. */
-  style: string | object
+  style: string | StyleSpecification
   /** Base URL for relative URLs inside a style passed as an object. Default: the page's URL. */
   baseUrl?: string
   /** Headers for every request. Default: none. */
@@ -269,16 +270,16 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
     return source === undefined ? undefined : cloneSource(source as object)
   }
 
-  getPaintProperty(layerId: string, name: string): unknown {
-    return clone(this.document?.layers.find(layer => layer.id === layerId)?.paint?.[name])
+  getPaintProperty(layerId: string, name: string): StylePropertyValue | undefined {
+    return clone(this.document?.layers.find(layer => layer.id === layerId)?.paint?.[name]) as StylePropertyValue | undefined
   }
 
-  getLayoutProperty(layerId: string, name: string): unknown {
-    return clone(this.document?.layers.find(layer => layer.id === layerId)?.layout?.[name])
+  getLayoutProperty(layerId: string, name: string): StylePropertyValue | undefined {
+    return clone(this.document?.layers.find(layer => layer.id === layerId)?.layout?.[name]) as StylePropertyValue | undefined
   }
 
-  getFilter(layerId: string): unknown {
-    return clone(this.document?.layers.find(layer => layer.id === layerId)?.filter)
+  getFilter(layerId: string): StyleFilter | undefined {
+    return clone(this.document?.layers.find(layer => layer.id === layerId)?.filter) as StyleFilter | undefined
   }
 
   /** The `global-state` values: the style root `state` defaults, overridden by `setGlobalStateProperty`. */
@@ -291,16 +292,16 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
 
   // Changing layers and sources
 
-  setPaintProperty(layerId: string, name: string, value: unknown): void {
+  setPaintProperty(layerId: string, name: string, value: StylePropertyValue | undefined): void {
     this.command({ command: 'setPaintProperty', args: [layerId, name, value] })
   }
 
-  setLayoutProperty(layerId: string, name: string, value: unknown): void {
+  setLayoutProperty(layerId: string, name: string, value: StylePropertyValue | undefined): void {
     this.command({ command: 'setLayoutProperty', args: [layerId, name, value] })
   }
 
   /** `null` or `undefined` removes the filter. */
-  setFilter(layerId: string, filter: unknown): void {
+  setFilter(layerId: string, filter: StyleFilter | null | undefined): void {
     this.command({ command: 'setFilter', args: [layerId, filter ?? undefined] })
   }
 
@@ -414,7 +415,7 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
    * meanwhile (`setPaintProperty`, `addLayer`…) apply after it, to the new style; when calls overlap, the last
    * one wins.
    */
-  async setStyle(style: string | object, { diff = true }: { diff?: boolean } = {}): Promise<void> {
+  async setStyle(style: string | StyleSpecification, { diff = true }: { diff?: boolean } = {}): Promise<void> {
     const generation = ++this.styleGeneration
     if (this.document === null && this.loading === null) {
       this.source = style // not loading yet: load this one instead

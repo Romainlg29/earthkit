@@ -300,7 +300,24 @@ export {
   type ProtocolRequest,
   type TransformRequest,
 } from './vector/MapStyle.js'
-export { StyleLayer, type StyleLayerOptions } from './vector/StyleLayer.js'
+export { StyleLayer, type CustomStyleLayerOptions, type StyleLayerOptions } from './vector/StyleLayer.js'
+export type {
+  CustomStyleProperties,
+  CustomStyleValue,
+  ExpressionSpecification,
+  LayerSpecification,
+  RasterDEMSourceSpecification,
+  RasterSourceSpecification,
+  SourceSpecification,
+  StyleFilter,
+  StyleLayerLayout,
+  StyleLayerPaint,
+  StyleLayerType,
+  StylePropertyBag,
+  StylePropertyValue,
+  StyleSpecification,
+  VectorSourceSpecification,
+} from './vector/styleTypes.js'
 export { GeoJsonSource, type GeoJsonSourceOptions } from './vector/GeoJsonSource.js'
 export { createFeatureFilter, type FeatureFilterTest, type FilterableFeature } from './core/featureFilter.js'
 export type { GeoJsonFeatureId, GeoJsonFeatureUpdate, GeoJsonSourceDiff } from './vector/worker/geoJsonData.js'

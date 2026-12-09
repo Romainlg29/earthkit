@@ -1,9 +1,9 @@
-import { prefersWebGLBackend } from '@earthkit/globe'
+import { prefersWebGLBackend, type StyleSpecification } from '@earthkit/globe'
 import { Atmosphere, AttributionControl, Earth, EarthControls, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 
 // OpenFreeMap's OpenMapTiles vector tiles, free and keyless, drawn by a small style of our own
-const style = {
+const style: StyleSpecification = {
   version: 8,
   sources: { openmaptiles: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
   layers: [

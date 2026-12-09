@@ -1,3 +1,4 @@
+import type { StyleSpecification } from '../src/vector/styleTypes.js'
 import { RenderTarget } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,7 +11,7 @@ import { bucketKey, MapStyleOverlay } from '../src/vector/MapStyleOverlay.js'
 import { StyleLayer } from '../src/vector/StyleLayer.js'
 import { FeatureColorTable, featureKey } from '../src/vector/worker/featureState.js'
 import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
-import { applyStyleCommand, copyStyleDocument } from '../src/vector/worker/styleDocument.js'
+import { applyStyleCommand, copyStyleDocument, type StyleDocumentLayer } from '../src/vector/worker/styleDocument.js'
 import type { FeatureStateChange, StyleCommand, TileBucket, TileRequest } from '../src/vector/worker/types.js'
 import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
@@ -35,7 +36,7 @@ function baseStyle() {
       { id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-color': '#00ff00', 'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 8, 2] } },
       { id: 'parks', type: 'fill', source: 'other', 'source-layer': 'parks', filter: ['==', ['global-state', 'highlight'], 'parks'], paint: { 'fill-color': '#0000ff' } },
     ],
-  }
+  } as StyleSpecification & { layers: StyleDocumentLayer[] }
 }
 
 function tileFiles() {
@@ -124,7 +125,7 @@ describe('style commands in the worker', () => {
 
   it('loads a source added at runtime once a layer reads it, and drops a removed one', async () => {
     const style = baseStyle()
-    style.layers = style.layers.filter(layer => layer.source !== 'other')
+    style.layers = style.layers.filter(layer => (layer as StyleDocumentLayer).source !== 'other')
     const { processor, process } = await createProcessor(style)
     expect(processor.summary.sources.map(source => source.id)).toEqual(['base'])
     const result = await processor.applyCommands([
@@ -253,7 +254,7 @@ describe('style documents', () => {
 })
 
 /** A loaded MapStyle and the changes it hands out. */
-async function loadedStyle(style: object = baseStyle()) {
+async function loadedStyle(style: StyleSpecification = baseStyle()) {
   const mapStyle = new MapStyle({ style, baseUrl: 'https://maps.test/' })
   const changes: SequencedStyleChange[] = []
   mapStyle.subscribe(batch => changes.push(...batch))
