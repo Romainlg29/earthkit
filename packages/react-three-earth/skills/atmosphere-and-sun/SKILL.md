@@ -305,7 +305,7 @@ tells which happened. The textures are cached in IndexedDB as usual, so later vi
 
 With the default parameters there is nothing to export: `@earthkit/baked-atmosphere` ships the file
 (`<Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />`, see its use-baked-atmosphere skill). Load the textures again with other options by `atmosphere.reload({ precomputedTextures, cache })` (`useAtmosphere().reload`), not a remount with a `key`:
-a remount compiles every lit shader again and stalls the frame; `reload` refills the same textures in place and compiles nothing.
+a remount compiles every lit shader again and stalls the frame; `reload` refills the same textures in place, no lit shader compiles.
 
 ### Show a sky from the first frame (stand-in sky)
 

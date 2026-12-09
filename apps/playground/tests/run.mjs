@@ -1843,7 +1843,7 @@ async function galleryExample(name, query = '', interact = null) {
 /**
  * The fast-loading example (`?example=loading`): the sky loads with the stand-in, its textures export from the panel,
  * and a restart with the exported file loads them from it instead of generating them. Every switch reloads the same
- * atmosphere in place (`atmosphere.reload`, the stand-in a uniform): no remount, so no shader compiles again.
+ * atmosphere in place (`atmosphere.reload`, the stand-in a uniform): no remount, so no lit shader compiles again.
  */
 async function loadingExample() {
   const { page, errors } = await open('/?fixtures&example=loading')

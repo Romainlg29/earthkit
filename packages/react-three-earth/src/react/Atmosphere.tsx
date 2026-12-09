@@ -98,12 +98,14 @@ export function Atmosphere({
   useLayoutEffect(() => {
     atmosphere.moonlightIntensity = moonlightIntensity
   }, [atmosphere, moonlightIntensity])
-  useLayoutEffect(() => {
-    // Built at mount when true (the default); a uniform afterwards, so toggling it compiles nothing.
-    if (standInSky !== undefined) atmosphere.standInSky = standInSky
-  }, [atmosphere, standInSky])
 
   const invalidate = useThree(state => state.invalidate)
+  useLayoutEffect(() => {
+    // Built at mount when true (the default); a uniform afterwards, so toggling it compiles nothing.
+    if (standInSky === undefined) return
+    atmosphere.standInSky = standInSky
+    invalidate()
+  }, [atmosphere, standInSky, invalidate])
   useLayoutEffect(() => {
     if (sunOcclusion === undefined) return
     atmosphere.sunOcclusion = sunOcclusion
@@ -125,14 +127,15 @@ export function Atmosphere({
   }, [invalidate])
 
   useLayoutEffect(() => {
-    const uninstall = atmosphere.install(renderer)
-    // With frameloop="demand", nothing else would redraw once the lookup textures are ready.
-    void atmosphere.ready?.then(ready => {
+    // With frameloop="demand", nothing else would redraw once the lookup textures are ready (after a reload too).
+    atmosphere.onLoad = ready => {
       if (ready) invalidateRef.current()
-    })
+    }
+    const uninstall = atmosphere.install(renderer)
     earth.setAtmosphere(atmosphere)
     return () => {
       earth.setAtmosphere(null)
+      atmosphere.onLoad = null
       uninstall()
     }
   }, [atmosphere, earth, renderer])

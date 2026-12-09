@@ -194,6 +194,8 @@ describe('Atmosphere.reload', () => {
 
   it('loads again in place with the new options, cancelling a pending load and showing the stand-in again', async () => {
     const atmosphere = new ManualAtmosphere({ cache: false })
+    const loads: boolean[] = []
+    atmosphere.onLoad = ready => loads.push(ready)
     atmosphere.install(renderer)
     const first = atmosphere.ready!
     atmosphere.loads[0]!.finish(true)
@@ -222,5 +224,8 @@ describe('Atmosphere.reload', () => {
     atmosphere.loads[2]!.finish(true)
     expect(await atmosphere.ready).toBe(true)
     expect(atmosphere.generating).toBe(false)
+    await Promise.resolve()
+    // The cancelled load is never reported: only the first and the last.
+    expect(loads).toEqual([true, true])
   })
 })

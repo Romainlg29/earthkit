@@ -236,9 +236,12 @@ export class Atmosphere {
    */
   async exportTextures(): Promise<ArrayBuffer> {
     const renderer = this.renderer
-    if (this.ready === null || renderer === null) throw new Error('Atmosphere: exportTextures needs the atmosphere installed on a renderer (inside <Atmosphere>, or after install).')
-    if (!(await this.ready)) throw new Error('Atmosphere: exportTextures needs the lookup textures, which failed to generate or were cancelled.')
+    const ready = this.ready
+    if (ready === null || renderer === null) throw new Error('Atmosphere: exportTextures needs the atmosphere installed on a renderer (inside <Atmosphere>, or after install).')
+    if (!(await ready)) throw new Error('Atmosphere: exportTextures needs the lookup textures, which failed to generate or were cancelled (a reload or dispose meanwhile).')
     const data = await this.context.textures.readBack(renderer)
+    // A reload during the read-back refills the textures: what was read may be half of each.
+    if (this.ready !== ready) throw new Error('Atmosphere: the textures loaded again (reload) while exportTextures read them back; export again once ready.')
     // WebGL 2 does not guarantee half-float reads: a failed one leaves zeros, which must never ship to every visitor.
     if (!isPlausible(data)) throw new Error('Atmosphere: exportTextures read the textures back wrong on this device (WebGL 2 half floats); export them on a WebGPU browser.')
     return gzipAtmosphereTextures(encodeAtmosphereTextures(data, this.parameters))
@@ -378,18 +381,14 @@ export class Atmosphere {
   install(renderer: WebGPURenderer): () => void {
     this.renderer = renderer
     this.warnAboutDepthBuffer(renderer)
-    if (this.ready === null) {
-      const generation = new AbortController()
-      this.generation = generation
-      this.ready = this.generate(renderer, generation.signal)
-    }
+    if (this.ready === null) this.startLoad(renderer)
     return () => {}
   }
 
   /**
    * Loads the lookup textures again, in place, as on a first visit: from the cache, the precomputed file or generation
-   * (`options` replace the atmosphere's `cache` and `precomputedTextures`). Nothing is torn down and no shader compiles:
-   * the same textures are refilled while the scene shows as before they were ready (with the stand-in sky, when on),
+   * (`options` replace the atmosphere's `cache` and `precomputedTextures`). Nothing is torn down and neither the sky's nor
+   * the lit materials' shaders compile (only the small generation passes, as on any load): the same textures are refilled while the scene shows as before they were ready (with the stand-in sky, when on),
    * and a pending load is cancelled. `ready` is the new load's. Before `install`, only sets the options.
    */
   reload(options: AtmosphereReloadOptions = {}): void {
@@ -401,9 +400,30 @@ export class Atmosphere {
     this.context.texturesReady.value = 0
     this.context.standInSky?.restart()
     this.illuminance.reset()
+    // Null again until this load is ready, as before the first.
+    const textures = this.context.textures
+    textures.generationTimeMilliseconds = null
+    textures.generationFrames = null
+    textures.loadedFromCache = false
+    textures.loadedFromPrecomputed = false
+    this.startLoad(renderer)
+  }
+
+  /**
+   * Called each time a load started by `install` or `reload` settles (true once the textures are ready), for a host
+   * that renders on demand: `<Atmosphere>` sets it to draw a frame. Default: none.
+   */
+  onLoad: ((ready: boolean) => void) | null = null
+
+  /** Starts a load, reporting its end to `onLoad`. */
+  protected startLoad(renderer: WebGPURenderer): void {
     const generation = new AbortController()
     this.generation = generation
-    this.ready = this.generate(renderer, generation.signal)
+    const ready = this.generate(renderer, generation.signal)
+    this.ready = ready
+    void ready.then(loaded => {
+      if (this.ready === ready) this.onLoad?.(loaded)
+    })
   }
 
   /** True from `install` (or `reload`) until the lookup textures are ready, or their generation failed or was aborted. */

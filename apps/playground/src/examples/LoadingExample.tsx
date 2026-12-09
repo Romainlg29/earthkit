@@ -60,7 +60,7 @@ export function LoadingExample() {
   const cacheOn = cache && !anyBakedFile
   const loadKey = `${standInSky}-${cacheOn}-${useBakedFile}-${useDefaultBakedFile}-${restarts}`
   const precomputedTextures = useBakedFile && bakedFile !== null ? bakedFile : useDefaultBakedFile ? bakedAtmosphereTexturesUrl : undefined
-  // A switch or Restart loads the sky again in place (`atmosphere.reload`): no remount, so no shader compiles and the
+  // A switch or Restart loads the sky again in place (`atmosphere.reload`): no remount, so no lit shader compiles and the
   // frame never stalls. Read through a ref, so that a new export applies at the next restart, not at once.
   const loadingRef = useRef({ cache: cacheOn, precomputedTextures: precomputedTextures ?? null })
   loadingRef.current = { cache: cacheOn, precomputedTextures: precomputedTextures ?? null }
