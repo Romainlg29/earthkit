@@ -150,8 +150,8 @@
         ]
       }
     },
+    // Today's offenders of max-lines. This list only shrinks: split a file, then delete its line. Never add one.
     {
-      "//": "Today's offenders of max-lines. This list only shrinks: split a file, then delete its line. Never add one.",
       "files": [
         "apps/playground/src/MapDemo.tsx",
         "apps/playground/src/examples/ScatterExample.tsx",
