@@ -108,7 +108,6 @@ function MarkerContent({
   // into it, with a fallback pin that shows while there is no content of its own.
   const marker = useInstance(
     () => new MarkerImpl({ longitudeDegrees, latitudeDegrees, heightMeters, element: document.createElement('div'), anchor: anchor ?? 'bottom' }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
   useImperativeHandle(ref, () => marker, [marker])

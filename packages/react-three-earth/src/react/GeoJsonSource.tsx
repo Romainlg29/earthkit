@@ -26,7 +26,6 @@ export interface GeoJsonSourceProps extends GeoJsonSourceOptions {
 export function GeoJsonSource({ ref, children, ...options }: GeoJsonSourceProps) {
   const mapStyleSource = use(MapStyleSourceContext)
   if (mapStyleSource === null) throw new Error('<GeoJsonSource> must sit inside <MapStyleSource>.')
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const source = useInstance(() => new GeoJsonSourceImpl(options), [options.id])
   // Layers inside mount once the source is in the style, so their `addLayer` finds it.
   const [added, setAdded] = useState<{ source: GeoJsonSourceImpl; host: MapStyleSource } | null>(null)

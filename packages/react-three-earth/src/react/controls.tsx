@@ -178,7 +178,6 @@ export function useNavigationControl(options: UseNavigationControlOptions = {}):
   const earth = useEarth()
   const { visualizePitch, zoomStep, durationSeconds, locale } = options
   // `locale` is compared by content, so an inline object never rebuilds the control
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const control = useInstance(() => new NavigationControlImpl({ earth, visualizePitch, zoomStep, durationSeconds, locale }), [earth, visualizePitch, zoomStep, durationSeconds, localeKey(locale)])
   const state = useControlState(control)
   return {
@@ -207,7 +206,6 @@ export interface ScaleControlResult extends ScaleControlState {
 export function useScaleControl(options: UseScaleControlOptions = {}): ScaleControlResult {
   const earth = useEarth()
   const { unit, maximumWidthPixels, locale } = options
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const control = useInstance(() => new ScaleControlImpl({ earth, unit, maximumWidthPixels, locale }), [earth, unit, maximumWidthPixels, localeKey(locale)])
   const state = useControlState(control)
   return { ...state, control, scaleProps: { role: 'img', 'aria-label': state.accessibleLabel, hidden: !state.visible } }
@@ -245,7 +243,6 @@ export function useGeolocateControl(options: UseGeolocateControlOptions = {}): G
   const positionKey = positionOptions === undefined ? undefined : JSON.stringify(positionOptions)
   const control = useInstance(
     () => new GeolocateControlImpl({ earth, container: parent, trackUser, positionOptions, fitMaximumZoom, locale }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [earth, parent, trackUser, positionKey, fitMaximumZoom, localeKey(locale)],
   )
   const handlers = useLatest({ onGeolocate, onError, onTrackUserLocationStart, onTrackUserLocationEnd })
@@ -302,7 +299,6 @@ export function useFullscreenControl(options: UseFullscreenControlOptions = {}):
   const parent = useControlsContainer(container)
   const control = useInstance(
     () => (parent === null ? null : new FullscreenControlImpl({ earth, container: parent, unsupported, locale })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [earth, parent, unsupported, localeKey(locale)],
   )
   const state = useSyncExternalStore(control?.subscribe ?? noSubscription, control?.getState ?? (() => NO_FULLSCREEN), control?.getState ?? (() => NO_FULLSCREEN))
@@ -337,7 +333,6 @@ export interface ViewControlResult extends ViewControlState {
 export function useViewControl(options: UseViewControlOptions = {}): ViewControlResult {
   const earth = useEarth()
   const { transition, locale, onViewChange } = options
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const control = useInstance(() => new ViewControlImpl({ earth, transition, locale }), [earth, transition?.durationSeconds, transition?.essential, localeKey(locale)])
   const latest = useLatest(onViewChange)
   useLayoutEffect(() => {

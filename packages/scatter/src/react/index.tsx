@@ -39,7 +39,6 @@ export function Scatter({ ref, children, name, geometry, material, maximumInstan
   const scatter = useInstance(
     () => new ScatterImpl({ name, geometry, material, maximumInstancesPerTile, createWorker, levelsOfDetail, ...settings }),
     // Settings, the density map and the surface apply below without a new plugin.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [name, geometry, material, maximumInstancesPerTile, createWorker, levelsOfDetail],
   )
   usePlugin(scatter)

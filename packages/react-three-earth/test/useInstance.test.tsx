@@ -15,6 +15,7 @@ class Thing {
 }
 
 const roots = new Set<ReturnType<typeof createRoot>>()
+const activity = (mode: 'visible' | 'hidden', child: ReactNode) => createElement(Activity as unknown as (props: { mode: string }) => ReactNode, { mode }, child)
 const flushMicrotasks = () => act(async () => {})
 
 function render(element: ReactNode) {
@@ -105,12 +106,12 @@ describe('useInstance', () => {
 
   it('makes a new instance when a hidden subtree is shown again after its instance was disposed', async () => {
     const { created, seen, Probe } = setup()
-    const root = render(createElement(Activity, { mode: 'visible', children: createElement(Probe) }))
+    const root = render(activity('visible', createElement(Probe)))
     await flushMicrotasks()
-    act(() => root.render(createElement(Activity, { mode: 'hidden', children: createElement(Probe) })))
+    act(() => root.render(activity('hidden', createElement(Probe))))
     await flushMicrotasks()
     expect(created[0]!.disposeCount).toBe(1)
-    act(() => root.render(createElement(Activity, { mode: 'visible', children: createElement(Probe) })))
+    act(() => root.render(activity('visible', createElement(Probe))))
     await flushMicrotasks()
     expect(created).toHaveLength(2)
     expect(seen.at(-1)).toBe(created[1])

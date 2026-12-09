@@ -26,7 +26,7 @@ export function useSourcedLayer<S, L>(
     const sources = registry.current()
     const previous = built.current
     // Already built in this commit, from the sources the state is catching up with.
-    if (previous !== null && previous.sources === sources && previous.dependencies.every((value, index) => Object.is(value, dependencies[index]))) return
+    if (previous?.sources === sources && previous?.dependencies.every((value, index) => Object.is(value, dependencies[index]))) return
     previous?.release()
     built.current = sources.length === 0 ? null : { ...build(sources), sources, dependencies }
     // eslint-disable-next-line react-hooks/exhaustive-deps
