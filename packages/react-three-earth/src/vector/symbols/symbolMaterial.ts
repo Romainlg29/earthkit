@@ -3,6 +3,7 @@ import { attribute, cos, float, Fn, fwidth, int, ivec2, max, select, sin, smooth
 import { sRGBTransferEOTF } from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 
+import { compileInBackground } from '../../core/backgroundCompilation.js'
 import { prepareScreenClipMask, screenClipFactor, screenClipPlane } from '../../core/screenClip.js'
 import type { SymbolEffectDefinition, SymbolEffectInputs } from '../../plugins/symbolEffects.js'
 import type { GlyphAtlasTexture, ImageAtlasTexture } from '../VectorTileMeshes.js'
@@ -230,6 +231,10 @@ export function createSymbolMaterial(atlas: GlyphAtlasTexture, imageAtlas: Image
     const colorIcon = vec4(straight.mul(brightness), image.a.mul(fill.a).mul(labelOpacity).mul(layerOpacity))
     return select(isColorIcon, colorIcon, sdfColor)
   })()
+  // Drawn on screen every frame: the labels of a style (or a symbol effect) added at runtime show once the shader has
+  // compiled, instead of a frame stalling while the driver compiles it. A later change of its shader
+  // compiles at once, as before, so labels on screen never blink out.
+  compileInBackground(material, { onlyBeforeFirstDraw: true })
   return material
 }
 
