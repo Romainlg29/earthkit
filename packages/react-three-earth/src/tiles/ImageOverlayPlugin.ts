@@ -330,8 +330,16 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
       ;(tile as { engineData?: { scene?: Object3D | null } }).engineData?.scene?.traverse(object => {
         const params = this.meshParams.get(object)
         if (params === undefined) return
-        if (params.layerMaps.value.length > count) params.layerMaps.value.length = count
-        if (params.layerInfo.value.length > count) params.layerInfo.value.length = count
+        const { layerMaps, layerInfo } = params
+        if (layerMaps.value.length > count) layerMaps.value.length = count
+        if (layerInfo.value.length > count) layerInfo.value.length = count
+        // A slot whose overlay is still loading on this tile keeps what it held before the layers moved (a layer
+        // removed below it, one inserted): empty it until its own overlay fills it.
+        for (let index = 0; index < layerInfo.value.length; index++) {
+          if (layerInfo.value[index] === this.overlays[index]) continue
+          layerInfo.value[index] = null as never
+          layerMaps.value[index] = null
+        }
         padLayerAttributes((object as Mesh).geometry as BufferGeometry, this.shaderLayers)
       })
     })

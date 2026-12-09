@@ -75,12 +75,12 @@ const layerMapFlipY = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
   })
 )
 
-// Whether the slot holds a layer: a shader keeps the slots it was built with after a layer goes (see
-// `OverlayShaderLayers`), and an empty one skips its sample at a uniform branch.
+// Whether the slot holds a layer with a texture for this tile (upstream's `LAYER_i_EXISTS`): a shader keeps the slots
+// it was built with after a layer goes (see `OverlayShaderLayers`), and an empty one skips at a uniform branch.
 const layerPresent = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
   uniform('bool').onObjectUpdate(({ material }, self) => {
     const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
-    self.value = params?.layerInfo.value[index] != null
+    self.value = params?.layerMaps.value[index] != null && params.layerInfo.value[index] != null
   })
 )
 
