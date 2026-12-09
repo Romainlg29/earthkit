@@ -124,6 +124,8 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
       0,
     )
     super(layer)
+    // The material callbacks made before `super` returns read the overlay through this variable
+    // oxlint-disable-next-line typescript/no-this-alias
     overlay = this
     this.corners = coordinates
     this.unwrapped = unwrapCorners(coordinates)

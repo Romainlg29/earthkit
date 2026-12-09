@@ -11,6 +11,8 @@ export interface TerrainStyleOptions {
    * The ground's colour: a preset name (`'alpine'`, `'atlas'`, `'desert'`, `'monochrome'`, `'slope-classes'`) or a
    * colour expression over `['elevation']`, `['slope']`, `['slope-percent']`, `['aspect']` and `['water']`.
    */
+  // The presets are listed apart from the expression so editors offer them
+  // oxlint-disable-next-line typescript/no-redundant-type-constituents
   color: TerrainStylePreset | TerrainExpression
   /** The material's roughness, 0 to 1. Default: 1 (matte ground). */
   roughness?: number

@@ -102,7 +102,7 @@ export class ScatterImpostor {
     this.framesPerSide = framesPerSide
     this.frameSizePixels = frameSizePixels
     this.attributeValues = attributeValues
-    geometry.boundingSphere ?? geometry.computeBoundingSphere()
+    if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
     this.center.copy(geometry.boundingSphere!.center)
     this.viewRadius = Math.max(1e-3, geometry.boundingSphere!.radius) / VIEW_MARGIN
     const size = framesPerSide * frameSizePixels

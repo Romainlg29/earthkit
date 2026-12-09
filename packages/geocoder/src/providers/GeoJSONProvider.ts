@@ -198,7 +198,7 @@ function boundsArea(bounds: GeographicBounds): number {
 function ringContains(ring: Position[], { longitudeDegrees: x, latitudeDegrees: y }: GeographicPosition): boolean {
   let inside = false
   if (ring.length === 0) return false
-  const last = ring[ring.length - 1]
+  const last = ring.at(-1)
   let xj = last?.[0] ?? 0
   let yj = last?.[1] ?? 0
   for (let index = 0; index < ring.length; index++) {

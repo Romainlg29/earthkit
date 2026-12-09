@@ -123,6 +123,7 @@ export function WeatherExample() {
           <SliderControl label="Wind" value={state.windSpeedMetersPerSecond} min={0} max={30} step={1} onValueChange={windSpeedMetersPerSecond => setSettings({ ...settings, windSpeedMetersPerSecond })} format={value => `${value} m/s`} />
           <SliderControl label="From" value={state.windDirectionDegrees} min={0} max={359} step={15} onValueChange={windDirectionDegrees => setSettings({ ...settings, windDirectionDegrees })} format={value => `${value}°`} />
           {/* The slider takes no pointer or blur handlers, so they listen on its wrapper: the visibility applies when the drag or key press ends. */}
+          {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the handlers only catch what the slider inside bubbles up */}
           <div onPointerUp={commitVisibility} onKeyUp={commitVisibility} onPointerCancel={commitVisibility} onBlur={commitVisibility}>
             <SliderControl label="Visibility" value={visibility} min={2000} max={100_000} step={1000} onValueChange={setVisibilityDraft} format={value => `${Math.round(value / 1000)} km`} />
           </div>

@@ -68,7 +68,7 @@ export function geographicBoundsOf(input: BoundsInput): GeographicBounds | null 
 function shortestLongitudeRange(longitudes: number[]): { westDegrees: number; eastDegrees: number } {
   longitudes.sort((a, b) => a - b)
   const first = longitudes[0]!
-  const last = longitudes[longitudes.length - 1]!
+  const last = longitudes.at(-1)!
   // The gap across the antimeridian, from the last longitude round to the first.
   let widestGap = first + 360 - last
   let westDegrees = first

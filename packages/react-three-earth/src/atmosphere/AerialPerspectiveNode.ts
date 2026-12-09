@@ -115,7 +115,7 @@ export class AerialPerspectiveNode extends Node {
 
   override setup(builder: NodeBuilder): Node<'vec4'> {
     const camera = this.camera as PerspectiveCamera
-    if (camera.isPerspectiveCamera !== true) throw new Error('AerialPerspectiveNode: only perspective cameras are supported.')
+    if (!camera.isPerspectiveCamera) throw new Error('AerialPerspectiveNode: only perspective cameras are supported.')
     const renderer = builder.renderer
 
     const { model, textures, sunDirection, texturesReady, opacity } = this.context
@@ -351,7 +351,7 @@ export class AerialPerspectiveNode extends Node {
    */
   protected nearestNeighbourKilometers(viewDirection: Node<'vec3'>, near: Node<'float'>, far: Node<'float'>): Node<'float'> {
     const depthTexture = this.depthNode as unknown as TextureNode
-    if (depthTexture.isTextureNode !== true) return float(NO_NEIGHBOUR_KILOMETERS)
+    if (!depthTexture.isTextureNode) return float(NO_NEIGHBOUR_KILOMETERS)
     const texel = vec2(1).div(vec2(depthTexture.size(int(0)) as Node<'ivec2'>)).toConst()
     const nearest = float(NO_NEIGHBOUR_KILOMETERS).toVar()
     for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {

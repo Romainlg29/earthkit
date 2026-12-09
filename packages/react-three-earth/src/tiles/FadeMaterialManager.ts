@@ -29,7 +29,6 @@ export class FadeMaterialManager extends FadeMaterialManagerBase {
     if (material instanceof NodeMaterial) {
       params = wrapFadeNodeMaterial(material)
     } else {
-      // eslint-disable-next-line @typescript-eslint/unbound-method
       params = wrapFadeMaterial(material, material.onBeforeCompile)
     }
     fadeParams.set(material, params)

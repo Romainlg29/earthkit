@@ -342,7 +342,7 @@ export function measureFeature(feature: DrawFeature): Measurement | null {
 
 function measurePath(id: string, positions: LongitudeLatitude[]): DistanceMeasurement {
   const segmentLengths = segmentLengthsMeters(positions)
-  const last = positions[positions.length - 1] ?? [0, 0]
+  const last = positions.at(-1) ?? [0, 0]
   return { kind: 'distance', id, positions, segmentLengthsMeters: segmentLengths, lengthMeters: segmentLengths.reduce((sum, length) => sum + length, 0), labelPosition: [wrapLongitude(last[0]), last[1]] }
 }
 

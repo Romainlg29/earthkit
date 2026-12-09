@@ -107,8 +107,8 @@ function withoutUndefined<T extends object>(value: T): Partial<T> {
 /** Resolves a URL against a base, keeping `{z}`-style placeholders intact. */
 export function resolveTemplate(template: string, baseUrl: string): string {
   // `new URL` percent-encodes braces; protect them through the resolution.
-  const protectedTemplate = template.replace(/{/g, '__open__').replace(/}/g, '__close__')
-  return resolveUrl(protectedTemplate, baseUrl).replace(/__open__/g, '{').replace(/__close__/g, '}')
+  const protectedTemplate = template.replaceAll('{', '__open__').replaceAll('}', '__close__')
+  return resolveUrl(protectedTemplate, baseUrl).replaceAll('__open__', '{').replaceAll('__close__', '}')
 }
 
 export function resolveUrl(url: string, baseUrl: string): string {
@@ -132,12 +132,12 @@ export class XYZFetcher implements VectorTileFetcher {
     const template = this.templates[Math.abs(x + y) % this.templates.length]!
     const row = this.tms ? 2 ** z - 1 - y : y
     return template
-      .replace(/{z}/g, String(z))
-      .replace(/{x}/g, String(x))
-      .replace(/{y}/g, String(row))
-      .replace(/{-y}/g, String(2 ** z - 1 - y))
-      .replace(/{quadkey}/g, () => quadkey(x, y, z))
-      .replace(/{bbox-epsg-3857}/g, () => mercatorBoundingBox(x, y, z).join(','))
+      .replaceAll('{z}', String(z))
+      .replaceAll('{x}', String(x))
+      .replaceAll('{y}', String(row))
+      .replaceAll('{-y}', String(2 ** z - 1 - y))
+      .replaceAll('{quadkey}', () => quadkey(x, y, z))
+      .replaceAll('{bbox-epsg-3857}', () => mercatorBoundingBox(x, y, z).join(','))
   }
 
   async fetchTile(x: number, y: number, z: number, signal?: AbortSignal, revalidate = false): Promise<Uint8Array | null> {

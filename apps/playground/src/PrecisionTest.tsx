@@ -4,7 +4,8 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { setCameraView, toCartesian } from '@earthkit/globe'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Color, Mesh, Vector3 } from 'three'
+import type { Mesh } from 'three'
+import { Color, Vector3 } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
 const params = new URLSearchParams(location.search)

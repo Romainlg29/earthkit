@@ -127,8 +127,8 @@ function linesReached(recordedFingerprint, currentFingerprint, scratch) {
   const before = path.join(scratch, 'before')
   const after = path.join(scratch, 'after')
   const oldLines = splitFingerprint(recordedFingerprint)
-  writeFileSync(before, oldLines.join('\n') + '\n')
-  writeFileSync(after, splitFingerprint(currentFingerprint).join('\n') + '\n')
+  writeFileSync(before, `${oldLines.join('\n')}\n`)
+  writeFileSync(after, `${splitFingerprint(currentFingerprint).join('\n')}\n`)
   let diff = ''
   try {
     diff = git('diff', '--no-index', '--no-color', '-U0', before, after)

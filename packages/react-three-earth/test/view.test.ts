@@ -392,7 +392,7 @@ describe('terrain height reads', () => {
     for (let step = 1; step < 20; step++) {
       for (const offset of [0, -1e-12, 1e-12]) {
         const height = sampleTerrainHeight([tile], degrees(10 + step * 0.0005), degrees(20) + offset)
-        if (height !== null) expect(height).toBeGreaterThan(2999)
+        expect(height === null || height > 2999).toBe(true)
       }
     }
   })

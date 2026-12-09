@@ -22,7 +22,7 @@ export function useGeocoderState<T>(geocoder: Geocoder, selector?: (state: Geoco
     const select = latestSelector.current
     const previous = memory.current
     // A new selector (one closing over a prop) selects again from the same state.
-    if (previous !== null && previous.state === state && previous.select === select) return previous.selected
+    if (previous?.state === state && previous.select === select) return previous.selected
     const next = select === undefined ? state : select(state)
     const selected = previous !== null && Object.is(previous.selected, next) ? previous.selected : next
     memory.current = { state, select, selected }

@@ -1,4 +1,4 @@
-import { RenderTarget } from 'three'
+import type { RenderTarget } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 

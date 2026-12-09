@@ -294,7 +294,7 @@ describe('MapStyleOverlay.invalidate', () => {
     const east = [1 - size, 0.5, 1, 0.5 + size]
     const middle = [0.5, 0.5, 0.5 + size, 0.5 + size]
     for (const range of [west, east, middle]) {
-      overlay.lockTexture(range)
+      void overlay.lockTexture(range)
       await overlay.settle()
     }
     overlay.draws.length = 0
@@ -327,7 +327,7 @@ describe('MapStyleOverlay.invalidate', () => {
 
   it('redraws once more when invalidated during a redraw, and stops redrawing a released region', async () => {
     const overlay = new TestOverlay()
-    overlay.lockTexture(A)
+    void overlay.lockTexture(A)
     await overlay.settle()
     overlay.holdTiles = true
     overlay.serverVersions.set(tile21, 2)
@@ -405,7 +405,7 @@ describe('MapStyleOverlay.setImage', () => {
     const overlay = new TestOverlay()
     overlay.tileImages.set(tile21, ['stripes'])
     for (const range of [A, B, C, D]) {
-      overlay.lockTexture(range)
+      void overlay.lockTexture(range)
       await overlay.settle()
     }
     overlay.draws.length = 0
@@ -456,11 +456,11 @@ describe('MapStyleOverlay.setImage', () => {
   it('keeps the record of a cached bucket whose regions were released, for when a region takes it back', async () => {
     const overlay = new TestOverlay()
     overlay.tileImages.set(tile21, ['stripes'])
-    overlay.lockTexture(A)
+    void overlay.lockTexture(A)
     await overlay.settle()
     overlay.releaseTexture(A) // the bucket stays in the reuse cache
     await overlay.setImage('unrelated', null) // prunes the record
-    overlay.lockTexture(A) // from the cached bucket: no new load
+    void overlay.lockTexture(A) // from the cached bucket: no new load
     await overlay.settle()
     overlay.draws.length = 0
     await overlay.setImage('stripes', { width: 2, height: 2, data: new Uint8Array(16), pixelRatio: 1, sdf: false })

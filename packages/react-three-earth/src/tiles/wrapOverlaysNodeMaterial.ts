@@ -235,6 +235,8 @@ export function setOverlayShaderLayers(material: NodeMaterial, layerCount: numbe
 /** Builds the material's imagery blend again for the count its terrain's shaders take now (`OverlayShaderLayers`). */
 export function refreshOverlayShaderLayers(material: NodeMaterial): void {
   const overlay = material as OverlayNodeMaterial
+  // Assigning it to itself runs the defines' setter, which marks the material for recompilation
+  // oxlint-disable-next-line no-self-assign
   if (overlay[OVERLAY_PARAMS] != null) overlay.defines.LAYER_COUNT = overlay.defines.LAYER_COUNT
 }
 

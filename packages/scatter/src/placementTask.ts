@@ -319,7 +319,7 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
     const picked = variantOf === null ? Math.floor(cellRandom(column, row, seed, VARIANT_RANDOM_KEY) * variantCount) : Math.floor(variantOf(context))
     const variantIndex = Math.min(variantCount - 1, Math.max(0, picked)) || 0
     // Where the object stands as placed (height offset included), as the other scatter's origins are.
-    if (keepClear !== null && keepClear.blocks(positionX + offsetX, positionY + offsetY, positionZ + offsetZ, (footprintRadii[variantIndex] ?? 0) * size)) continue
+    if (keepClear?.blocks(positionX + offsetX, positionY + offsetY, positionZ + offsetZ, (footprintRadii[variantIndex] ?? 0) * size)) continue
     placed.push(
       positionX + offsetX,
       positionY + offsetY,
