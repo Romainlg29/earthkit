@@ -1,4 +1,4 @@
-import type { Material } from 'three'
+import type { Material, Object3D } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
 /** The part of three's `Pipelines` (r187) that `enableBackgroundCompilation` wraps. */
@@ -51,6 +51,28 @@ interface PipelineBackend {
 export class BackgroundCompilationGroup {
   /** Whether a material of the group has been drawn. Set by the renderer `enableBackgroundCompilation` wraps. */
   drawn = false
+}
+
+/**
+ * Whether the materials of `group` still wait for their first draw while a mesh of `object` is shown: the frame a mesh
+ * appears, its compile has not started yet (the renderer asks for the pipeline in that frame's render, after `update`),
+ * so an owner reports itself loading meanwhile, and `load` or `idle` wait for it to be drawn.
+ */
+export function waitingForFirstDraw(group: BackgroundCompilationGroup, object: Object3D): boolean {
+  if (group.drawn) return false
+  let current: Object3D | null = object
+  let root: Object3D = object
+  while (current !== null) {
+    if (!current.visible) return false
+    root = current
+    current = current.parent
+  }
+  if ((root as Object3D & { isScene?: boolean }).isScene !== true) return false
+  let shown = false
+  object.traverseVisible(child => {
+    if ((child as Object3D & { isMesh?: boolean }).isMesh === true) shown = true
+  })
+  return shown
 }
 
 /** What `compileInBackground` keeps for a marked material. */

@@ -521,11 +521,18 @@ export class Terrain implements AttributionProvider {
   }
 
   /**
-   * True while tiles are shown but none has been drawn yet: the tiles' first shader compiles in the background (when the
-   * renderer is the earth's). `Earth` reads it with `loading`, since the frame a tile is shown, its compile has not started.
+   * True while tiles are shown but none has been drawn yet, or a map style's labels or buildings likewise: their first
+   * shader compiles in the background (when the renderer is the earth's). `Earth` reads it with `loading`, since the frame a tile is shown, its compile has not started.
    */
   get waitingForFirstCompile(): boolean {
-    return !this.compilationGroup.drawn && this.tiles.visibleTiles.size > 0 && this.tiles.group.visible
+    if (!this.compilationGroup.drawn && this.tiles.visibleTiles.size > 0 && this.tiles.group.visible) return true
+    // A map style's labels and buildings shown for the first time.
+    for (const imagery of this.imagery) {
+      for (const overlay of imagery.overlays) {
+        if (screenSymbolsOf(overlay)?.waitingForFirstCompile === true || extrusionsOf(overlay)?.waitingForFirstCompile === true) return true
+      }
+    }
+    return false
   }
 
   /**
