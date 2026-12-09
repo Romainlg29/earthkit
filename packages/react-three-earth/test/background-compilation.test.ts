@@ -277,7 +277,45 @@ describe('released pipelines', () => {
     release(second)
     release(third)
     releaseUnusedPipelines(kept, performance.now(), 60_000, 2)
-    expect(released).toEqual([first])
+    expect(released).toEqual([first, first.vertexProgram, first.fragmentProgram])
     expect(retainedPipelineCount(kept)).toBe(2)
+  })
+
+  it('do not count those used again against the most kept', () => {
+    const { renderer: kept, released, release } = renderer()
+    const [first, second, third, fourth] = [unused(), unused(), unused(), unused()]
+    for (const pipeline of [first, second, third, fourth]) release(pipeline)
+    fourth.usedTimes = fourth.vertexProgram.usedTimes = fourth.fragmentProgram.usedTimes = 1
+    releaseUnusedPipelines(kept, performance.now(), 60_000, 2)
+    expect(released.filter(each => each === first || each === second || each === third)).toEqual([first])
+    expect(retainedPipelineCount(kept)).toBe(2)
+  })
+
+  it('keep a stage a kept pipeline holds, even when another pipeline using it went', () => {
+    const { renderer: kept, released, release } = renderer()
+    const shared = { usedTimes: 0 }
+    const old = { usedTimes: 0, vertexProgram: shared, fragmentProgram: { usedTimes: 0 } }
+    const recent = { usedTimes: 0, vertexProgram: shared, fragmentProgram: { usedTimes: 0 } }
+    release(old)
+    release(recent)
+    releaseUnusedPipelines(kept, performance.now(), 60_000, 1)
+    expect(released).toEqual([old, old.fragmentProgram])
+  })
+
+  it('stay bounded with no earth releasing them', () => {
+    const { renderer: kept, released, release } = renderer()
+    const all = Array.from({ length: 70 }, unused)
+    for (const pipeline of all) release(pipeline)
+    expect(retainedPipelineCount(kept)).toBeLessThanOrEqual(64)
+    expect(released).toContain(all[0])
+  })
+
+  it('are forgotten when three disposes its caches', () => {
+    const { renderer: kept, released, release } = renderer()
+    release(unused())
+    ;(kept as unknown as { _pipelines: { dispose(): void } })._pipelines.dispose()
+    expect(retainedPipelineCount(kept)).toBe(0)
+    releaseUnusedPipelines(kept, performance.now() + 120_000)
+    expect(released).toEqual([])
   })
 })

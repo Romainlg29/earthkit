@@ -205,6 +205,8 @@ function retainReleasedPipelines(pipelines: RenderPipelines): void {
   pipelines._releasePipeline = pipeline => {
     retained.pipelines.delete(pipeline)
     retained.pipelines.set(pipeline, performance.now())
+    // Bounded even with no earth updating the renderer any more (one unmounted while the renderer draws on).
+    if (retained.pipelines.size > MAXIMUM_RETAINED_PIPELINES) releaseRetained(pipelines, retained, Infinity, MAXIMUM_RETAINED_PIPELINES)
   }
   pipelines._releaseProgram = program => {
     retained.programs.delete(program)
@@ -232,28 +234,32 @@ export function releaseUnusedPipelines(
 ): void {
   const pipelines = (renderer as unknown as { _pipelines?: RenderPipelines | null })._pipelines
   const retained = pipelines == null ? undefined : retainedPipelines.get(pipelines)
-  if (retained === undefined || (retained.pipelines.size === 0 && retained.programs.size === 0)) return
-  // Oldest first (insertion order, refreshed on each release), so the overflow goes from the front.
+  if (pipelines == null || retained === undefined || (retained.pipelines.size === 0 && retained.programs.size === 0)) return
+  releaseRetained(pipelines, retained, now - retentionMilliseconds, maximumRetained)
+}
+
+/** Releases the kept pipelines released at or before `releasedBy`, and the oldest past `maximumRetained`; then their stages. */
+function releaseRetained(pipelines: RenderPipelines, retained: RetainedPipelines, releasedBy: number, maximumRetained: number): void {
+  // Those used again first, so that they do not count against the most kept.
+  for (const pipeline of retained.pipelines.keys()) if (pipeline.usedTimes > 0) retained.pipelines.delete(pipeline)
+  // Oldest first (in order of release), so the overflow goes from the front.
   let excess = retained.pipelines.size - maximumRetained
   for (const [pipeline, since] of retained.pipelines) {
-    if (pipeline.usedTimes > 0) {
-      retained.pipelines.delete(pipeline)
-      excess--
-    } else if (excess > 0 || now - since >= retentionMilliseconds) {
-      retained.pipelines.delete(pipeline)
-      excess--
-      retained.releasePipeline.call(pipelines, pipeline)
-    }
+    if (excess <= 0 && since > releasedBy) break
+    retained.pipelines.delete(pipeline)
+    excess--
+    retained.releasePipeline.call(pipelines, pipeline)
   }
   if (retained.programs.size === 0) return
-  // A stage a kept pipeline still holds stays with it.
+  // A stage a kept pipeline holds stays with it; the others, unused, belonged to pipelines released (by three only with
+  // theirs): they go with them.
   const held = new Set<UsedProgram>()
   for (const pipeline of retained.pipelines.keys()) {
     for (const program of [pipeline.vertexProgram, pipeline.fragmentProgram, pipeline.computeProgram]) if (program !== undefined) held.add(program)
   }
-  for (const [program, since] of retained.programs) {
+  for (const program of retained.programs.keys()) {
     if (program.usedTimes > 0) retained.programs.delete(program)
-    else if (!held.has(program) && now - since >= retentionMilliseconds) {
+    else if (!held.has(program)) {
       retained.programs.delete(program)
       retained.releaseProgram.call(pipelines, program)
     }
