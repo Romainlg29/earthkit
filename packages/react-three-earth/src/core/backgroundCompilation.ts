@@ -104,6 +104,8 @@ const compilingPipelines = new WeakMap<object, Promise<unknown>>()
 const wrappedPipelines = new WeakSet<RenderPipelines>()
 // Reused for every marked draw: `getForRender` only fills it while it creates a pipeline, and it is read at once.
 const startedCompilations: Promise<void>[] = []
+/** Draws of marked materials skipped because their pipeline still compiled, on every renderer, ever. */
+let skippedDraws = 0
 
 /**
  * Marks a material whose shader compiles in the background: the renderer skips its draws until the GPU pipeline is
@@ -158,6 +160,15 @@ export function onBackgroundCompilationSettled(listener: () => void): () => void
 }
 
 /**
+ * How many draws of materials marked with `compileInBackground` the renderers have skipped so far because their pipeline
+ * still compiled. Compare it before and after a render into a texture that must be whole (a composite): when it went up,
+ * something is missing from it; draw it again once `onBackgroundCompilationSettled` calls.
+ */
+export function backgroundDrawsSkipped(): number {
+  return skippedDraws
+}
+
+/**
  * Makes the renderer compile the materials marked with `compileInBackground` asynchronously, as `compileAsync` does.
  * Returns false while the renderer is not initialised yet. Calling it again for the same renderer does nothing. Wraps
  * three r187's private `Pipelines.getForRender` and its backend's `destroyPipeline` (a pipeline released while it
@@ -192,7 +203,10 @@ export function enableBackgroundCompilation(renderer: WebGPURenderer): boolean {
       }
       // Three settles its own promises on a failed compile; a throw in its completion settles here too, so the count drops.
       void done.then(settle, settle)
-    } else if (!compilingPipelines.has(pipeline) && this.isReady(renderObject)) {
+      skippedDraws++
+    } else if (compilingPipelines.has(pipeline)) {
+      skippedDraws++
+    } else if (this.isReady(renderObject)) {
       // Drawn this frame (`_renderObjectDirect` draws when ready).
       if (marked.group !== null) marked.group.drawn = true
       notifyReady(marked)

@@ -53,7 +53,14 @@ export interface CompositeDraw {
  * renderer's state saved (and restored after the batch), its clear colour transparent black, autoClear on and
  * its MRT off. Those three are reset after each render, so a render may change them freely.
  */
-export type CompositionRenderer = (renderer: WebGPURenderer, target: RenderTarget) => void
+export type CompositionRenderer = (renderer: WebGPURenderer, target: RenderTarget) => void | typeof COMPOSITION_DEFERRED
+
+/**
+ * What a `CompositionRenderer` returns when it cannot draw yet without stalling the frame (its shaders still compile in
+ * the background): the composition stays queued, at its place, and is tried again at the next `render`; the target
+ * keeps what it held. Call `onQueued` once it can draw, for hosts that render on demand.
+ */
+export const COMPOSITION_DEFERRED = Symbol('composition deferred')
 
 /**
  * Where a composition queues. `waited`: a visible terrain tile is waiting for its first texture. `recomposition`:
@@ -67,6 +74,7 @@ interface CompositionJob {
   target: RenderTarget
   draws: readonly CompositeDraw[]
   render: CompositionRenderer | null
+  priority: CompositionPriority
   resolve: (texture: Texture) => void
   reject: (reason: unknown) => void
   signal: AbortSignal | undefined
@@ -177,7 +185,7 @@ export class ImageryCompositor {
         reject(signal.reason)
         return
       }
-      const job: CompositionJob = { target, draws, render: null, resolve, reject, signal, onAbort: () => this.cancel(job) }
+      const job: CompositionJob = { target, draws, render: null, priority, resolve, reject, signal, onAbort: () => this.cancel(job) }
       signal?.addEventListener('abort', job.onAbort, { once: true })
       for (const draw of draws) this.retainTexture(draw.texture)
       this.queueOf(priority).push(job)
@@ -195,7 +203,7 @@ export class ImageryCompositor {
         reject(signal.reason)
         return
       }
-      const job: CompositionJob = { target, draws: [], render, resolve, reject, signal, onAbort: () => this.cancel(job) }
+      const job: CompositionJob = { target, draws: [], render, priority, resolve, reject, signal, onAbort: () => this.cancel(job) }
       signal?.addEventListener('abort', job.onAbort, { once: true })
       this.queueOf(priority).push(job)
       this.onQueued?.()
@@ -261,13 +269,20 @@ export class ImageryCompositor {
     this.resetRendererState(renderer)
 
     let count = 0
+    const deferred: CompositionJob[] = []
     try {
       while (this.pendingCount > 0 && (count === 0 || performance.now() - startMilliseconds < this.budgetMilliseconds)) {
-        this.drawJob(renderer, (this.waitedQueue.shift() ?? this.recompositionQueue.shift() ?? this.preloadQueue.shift())!)
-        count++
+        const job = (this.waitedQueue.shift() ?? this.recompositionQueue.shift() ?? this.preloadQueue.shift())!
+        if (this.drawJob(renderer, job)) count++
+        else deferred.push(job)
       }
     } finally {
       restore()
+      // Back at the front of their queues, in their order, for the next render.
+      for (let index = deferred.length - 1; index >= 0; index--) {
+        const job = deferred[index]!
+        if (job.signal?.aborted !== true) this.queueOf(job.priority).unshift(job) // an aborted one was settled by `cancel`
+      }
     }
     return count
   }
@@ -301,11 +316,12 @@ export class ImageryCompositor {
     }
   }
 
-  protected drawJob(renderer: WebGPURenderer, job: CompositionJob): void {
+  /** Draws a job and settles it; false, leaving it unsettled, when its renderer deferred it (`COMPOSITION_DEFERRED`). */
+  protected drawJob(renderer: WebGPURenderer, job: CompositionJob): boolean {
     try {
       if (job.render !== null) {
         try {
-          job.render(renderer, job.target)
+          if (job.render(renderer, job.target) === COMPOSITION_DEFERRED) return false
         } finally {
           // A custom render may change the clear colour, autoClear or MRT: reset them so later jobs start clean.
           this.resetRendererState(renderer)
@@ -321,8 +337,9 @@ export class ImageryCompositor {
     } finally {
       // Drop texture references so released source tiles are not kept alive by the pool.
       for (const mesh of this.meshes) mesh.userData.sourceTexture = null
-      this.settle(job)
     }
+    this.settle(job)
+    return true
   }
 
   /** Detaches a job that leaves the queue: stops listening for its abort and ends its texture uses. */
