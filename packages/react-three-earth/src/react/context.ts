@@ -26,9 +26,11 @@ export function useEarth(): Earth
 export function useEarth<Selected>(selector: (state: EarthState) => Selected): Selected
 export function useEarth<Selected>(selector?: (state: EarthState) => Selected): Earth | Selected {
   const earth = useEarthInstance()
-  // A call site passes a selector or not for its whole life, so the hook order holds. Without one, nothing subscribes.
-  return selector === undefined ? earth : useStore(earth.store, selector)
+  // Always the same hook calls. Without a selector it picks the (never changing) instance, so nothing renders again.
+  return useStore<EarthState, Earth | Selected>(earth.store, selector ?? selectInstance)
 }
+
+const selectInstance = (state: EarthState): Earth => state.instance
 
 /**
  * A value of the camera's view (`longitudeDegrees`, `latitudeDegrees`, `heightMeters`, `zoom`, `headingDegrees`,

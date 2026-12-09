@@ -289,6 +289,8 @@ export class Earth extends Group<EarthEventMap> {
   protected lastUpdateTimestamp: number | null = null
   /** The ellipsoid view `updateSymbols` read in this update, for `sampleView` (null outside an update, or when it read none). */
   protected frameEllipsoidView: MapView | null = null
+  /** Whether the camera moved while nobody listened to `viewStore`. */
+  protected viewStoreStale = false
   /** Applied by the first `update`. */
   protected pendingInitialView: MapViewChange | null
   /** Whether the app chose the view (`view` option, `setView`): styles' root `projection` then leaves it alone. */
@@ -798,8 +800,37 @@ export class Earth extends Group<EarthEventMap> {
     if (state.loaded !== loaded || state.idle !== idle || state.viewMode !== mode || state.viewMorph !== morph || state.viewTransitioning !== transitioning) {
       this.store.setState({ loaded, idle, viewMode: mode, viewMorph: morph, viewTransitioning: transitioning })
     }
-    const ready = this.camera.ready
-    if (ready && (cameraMoved || !this.viewStore.getState().ready)) this.viewStore.setState({ ...this.camera.getView(), ready })
+    if (!this.camera.ready) return
+    // Nobody reads the view store: skip the camera read, and catch up when the first listener subscribes.
+    if (this.viewStore.listenerCount === 0) {
+      this.viewStoreStale ||= cameraMoved
+      return
+    }
+    const current = this.viewStore.getState()
+    if (!cameraMoved && current.ready && !this.viewStoreStale) return
+    this.viewStoreStale = false
+    // The view on the ellipsoid, as `sampleView` reads it: no terrain raycast.
+    const view = this.frameEllipsoidView ?? this.camera.readEllipsoidView()
+    if (
+      current.ready &&
+      current.longitudeDegrees === view.longitudeDegrees &&
+      current.latitudeDegrees === view.latitudeDegrees &&
+      current.heightMeters === view.heightMeters &&
+      current.zoom === view.zoom &&
+      current.headingDegrees === view.headingDegrees &&
+      current.pitchDegrees === view.pitchDegrees &&
+      current.distanceMeters === view.distanceMeters
+    ) return
+    this.viewStore.setState({
+      ready: true,
+      longitudeDegrees: view.longitudeDegrees,
+      latitudeDegrees: view.latitudeDegrees,
+      heightMeters: view.heightMeters,
+      zoom: view.zoom,
+      headingDegrees: view.headingDegrees,
+      pitchDegrees: view.pitchDegrees,
+      distanceMeters: view.distanceMeters,
+    })
   }
 
   /** Fires this frame's `move*`, `load` and `idle` events. Returns true when the camera moved. */
@@ -1005,6 +1036,7 @@ export class Earth extends Group<EarthEventMap> {
     this.removeCompilationListener = null
     this.layerEvents.dispose()
     this.plugins.clear()
+    // The stores keep their last values and their listeners: React unsubscribes them as the components unmount.
     for (const anchor of this.anchors) anchor.dispose()
     this.anchors.clear()
     this.detachPointerEvents()

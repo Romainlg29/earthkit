@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement, StrictMode, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { PerspectiveCamera } from 'three'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 
 import { Earth } from '../src/core/Earth.js'
@@ -90,7 +91,8 @@ describe('useStore render counts', () => {
     expect(renders).toBe(rendersAfterMount)
     act(() => store.setState({ mode: 'line' }))
     expect(seen).toBe('lineline')
-    expect(renders).toBeGreaterThan(rendersAfterMount)
+    // One render for the tuple and the object selector together; StrictMode doubles it.
+    expect(renders).toBe(rendersAfterMount + 2)
   })
 })
 
@@ -145,5 +147,71 @@ describe('useEarth and useEarthView', () => {
     expect(earth.store.getState().viewMode).toBe('2d')
     expect(counts.state).toBe(before.state)
     expect(counts.instance).toBe(before.instance)
+  })
+
+  it('does not render useEarth() callers when the store changes', () => {
+    const { earth, counts } = setup()
+    const before = counts.instance
+    act(() => earth.store.setState({ loaded: true, idle: true, viewMorph: 0.5 }))
+    expect(counts.instance).toBe(before)
+  })
+})
+
+describe('the view store on a placed camera', () => {
+  function placed() {
+    const earth = new TestEarth()
+    const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
+    earth.camera.setCamera(camera)
+    earth.camera.setViewportSize(800, 600)
+    earth.camera.jumpTo({ longitudeDegrees: 10, latitudeDegrees: 45, zoom: 8, headingDegrees: 0, pitchDegrees: -90 })
+    camera.updateMatrixWorld()
+    let renders = 0
+    function Zoom() {
+      renders++
+      useEarthView(view => Math.round(view.zoom))
+      return null
+    }
+    mount(createElement(EarthContext.Provider, { value: earth }, createElement(Zoom)))
+    return { earth, camera, renders: () => renders }
+  }
+
+  it('writes once when the camera moves, and renders the zoom probe', () => {
+    const { earth, renders } = placed()
+    let writes = 0
+    earth.viewStore.subscribe(() => writes++)
+    const before = renders()
+    act(() => earth.syncForTest(true))
+    expect(writes).toBe(1)
+    expect(earth.viewStore.getState().ready).toBe(true)
+    expect(Math.round(earth.viewStore.getState().zoom)).toBe(8)
+    expect(renders()).toBeGreaterThan(before)
+    act(() => earth.syncForTest(true))
+    expect(writes).toBe(1)
+  })
+
+  it('writes nothing on still frames', () => {
+    const { earth } = placed()
+    act(() => earth.syncForTest(true))
+    let writes = 0
+    earth.viewStore.subscribe(() => writes++)
+    act(() => {
+      for (let frame = 0; frame < 20; frame++) earth.syncForTest(false)
+    })
+    expect(writes).toBe(0)
+  })
+
+  it('reads no view while nobody listens, and catches up when someone does', () => {
+    const earth = new TestEarth()
+    const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
+    earth.camera.setCamera(camera)
+    earth.camera.setViewportSize(800, 600)
+    earth.camera.jumpTo({ longitudeDegrees: 10, latitudeDegrees: 45, zoom: 8, headingDegrees: 0, pitchDegrees: -90 })
+    camera.updateMatrixWorld()
+    earth.syncForTest(true)
+    expect(earth.viewStore.getState().ready).toBe(false)
+    const stop = earth.viewStore.subscribe(() => {})
+    earth.syncForTest(false)
+    expect(earth.viewStore.getState().ready).toBe(true)
+    stop()
   })
 })

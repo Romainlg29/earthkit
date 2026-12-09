@@ -11,7 +11,8 @@ interface Selection<State, Selected> {
 /**
  * Reads part of a `Store` and renders again only when that part changed, compared one level deep: an inline tuple
  * such as `s => [s.mode, s.setMode]` never loops and renders only when one of its items changed.
- * Pass `equality` to compare differently.
+ * Pass `equality` to compare differently; keep it the same function between renders (a module-level one), because a
+ * snapshot is reused only for the same selector and state, and a new `equality` is not part of that key.
  * @example
  * const store = createStore({ count: 0, label: 'a' })
  * function Count() {

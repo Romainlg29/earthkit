@@ -12,6 +12,8 @@ export interface Store<State extends object> {
   setState(partial: Partial<State> | ((state: State) => Partial<State>)): void
   /** Calls `listener` after every change; returns the function that stops it. */
   subscribe(listener: StoreListener<State>): () => void
+  /** How many listeners are subscribed, so a writer can skip work nobody would read. */
+  readonly listenerCount: number
 }
 
 /**
@@ -39,8 +41,11 @@ export function createStore<State extends object>(initialState: State): Store<St
       if (!changed) return
       const previousState = state
       state = { ...state, ...changes }
-      // A copy, so a listener that unsubscribes (or subscribes) while we notify does not skip another.
-      for (const listener of [...listeners]) listener(state, previousState)
+      // A Set visits what is added during the walk and skips what is deleted, so a listener may (un)subscribe.
+      for (const listener of listeners) listener(state, previousState)
+    },
+    get listenerCount() {
+      return listeners.size
     },
     subscribe(listener) {
       listeners.add(listener)
