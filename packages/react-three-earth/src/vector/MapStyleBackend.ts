@@ -225,7 +225,15 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
 
   /** Posts now, or after the large collections being sent: the worker gets every message in the order it was sent. */
   protected send(message: WorkerRequest, transfer: Transferable[] = [], onError?: (error: unknown) => void, sending: FeatureSending | null = null): void {
-    if (this.sendsQueued === 0) return void this.worker.postMessage(message, transfer) // a throw reaches the caller
+    if (this.sendsQueued === 0) {
+      try {
+        this.worker.postMessage(message, transfer)
+      } catch (error) {
+        if (onError === undefined) throw error
+        onError(error)
+      }
+      return
+    }
     this.sendLater(() => {
       try {
         if (sending?.error != null) throw sending.error
@@ -279,7 +287,8 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
             this.worker.postMessage({ type: 'features', transfer, features: features.slice(start, end) } satisfies WorkerRequest)
             start = end
             const milliseconds = performance.now() - pieceStart
-            pieceSize = Math.round(Math.min(MAXIMUM_PIECE_FEATURES, Math.max(MINIMUM_PIECE_FEATURES, milliseconds > 0 ? pieceSize / milliseconds : pieceSize * 2)))
+            // At most twice as large per piece: cheap points may come before a country's outline.
+            pieceSize = Math.round(Math.min(MAXIMUM_PIECE_FEATURES, pieceSize * 2, Math.max(MINIMUM_PIECE_FEATURES, milliseconds > 0 ? pieceSize / milliseconds : pieceSize * 2)))
           }
         }
       } catch (error) {
