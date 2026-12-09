@@ -6,7 +6,37 @@ interface RenderPipelines {
   get(renderObject: object): { pipeline?: object }
   getForRender(renderObject: { material: Material | null }, promises?: Promise<void>[] | null): object
   isReady(renderObject: { material: Material | null }): boolean
+  _releasePipeline(pipeline: ReleasedPipeline): void
+  _releaseProgram(program: UsedProgram): void
+  dispose(): void
 }
+
+/** A shader stage three counts users of (`ProgrammableStage`, r187). */
+interface UsedProgram {
+  usedTimes: number
+}
+
+/** A pipeline three counts users of (r187): render pipelines hold two stages, compute ones one. */
+interface ReleasedPipeline extends UsedProgram {
+  vertexProgram?: UsedProgram
+  fragmentProgram?: UsedProgram
+  computeProgram?: UsedProgram
+}
+
+/** How long a pipeline nothing draws with any more is kept, in case its objects come back. */
+export const PIPELINE_RETENTION_MILLISECONDS = 60_000
+/** The most pipelines kept unused at once: past it, the longest unused go first. */
+export const MAXIMUM_RETAINED_PIPELINES = 64
+
+/** The pipelines and stages of one renderer that three released, kept until `releaseUnusedPipelines` lets them go. */
+interface RetainedPipelines {
+  pipelines: Map<ReleasedPipeline, number>
+  programs: Map<UsedProgram, number>
+  releasePipeline: (pipeline: ReleasedPipeline) => void
+  releaseProgram: (program: UsedProgram) => void
+}
+
+const retainedPipelines = new WeakMap<object, RetainedPipelines>()
 
 /** The part of three's backends (r187) that `enableBackgroundCompilation` wraps. */
 interface PipelineBackend {
@@ -147,6 +177,7 @@ export function enableBackgroundCompilation(renderer: WebGPURenderer): boolean {
     }
     return pipeline
   }
+  retainReleasedPipelines(pipelines)
   const destroyPipeline = backend.destroyPipeline
   backend.destroyPipeline = function (pipeline) {
     const compiling = compilingPipelines.get(pipeline)
@@ -154,6 +185,91 @@ export function enableBackgroundCompilation(renderer: WebGPURenderer): boolean {
     else void compiling.then(() => destroyPipeline.call(this, pipeline))
   }
   return true
+}
+
+/**
+ * Keeps what three releases once nothing draws with it (r187's private `Pipelines._releasePipeline` and
+ * `_releaseProgram`): objects that go and come back (a scatter placed again, tiles reloaded, a layer switched off and on)
+ * would otherwise compile their shader again, at once, in the frame they come back. Three finds a kept pipeline in its
+ * cache, by the same key, and counts it used again. `releaseUnusedPipelines` lets go of those left unused.
+ */
+function retainReleasedPipelines(pipelines: RenderPipelines): void {
+  const retained: RetainedPipelines = {
+    pipelines: new Map(),
+    programs: new Map(),
+    releasePipeline: pipelines._releasePipeline,
+    releaseProgram: pipelines._releaseProgram,
+  }
+  retainedPipelines.set(pipelines, retained)
+  // Deleted first, so that the maps stay in order of release, oldest first.
+  pipelines._releasePipeline = pipeline => {
+    retained.pipelines.delete(pipeline)
+    retained.pipelines.set(pipeline, performance.now())
+    // Bounded even with no earth updating the renderer any more (one unmounted while the renderer draws on).
+    if (retained.pipelines.size > MAXIMUM_RETAINED_PIPELINES) releaseRetained(pipelines, retained, Infinity, MAXIMUM_RETAINED_PIPELINES)
+  }
+  pipelines._releaseProgram = program => {
+    retained.programs.delete(program)
+    retained.programs.set(program, performance.now())
+  }
+  const dispose = pipelines.dispose
+  pipelines.dispose = function () {
+    // Three drops its caches: what they held is gone with the renderer.
+    retained.pipelines.clear()
+    retained.programs.clear()
+    dispose.call(this)
+  }
+}
+
+/**
+ * Releases the pipelines and shader stages of the renderer that nothing has drawn with for `retentionMilliseconds`, and
+ * the longest unused past `maximumRetained`; forgets those used again. `Earth.update` calls it every frame (cheap: a
+ * few comparisons while some are kept). Does nothing for a renderer `enableBackgroundCompilation` has not wrapped.
+ */
+export function releaseUnusedPipelines(
+  renderer: WebGPURenderer,
+  now = performance.now(),
+  retentionMilliseconds = PIPELINE_RETENTION_MILLISECONDS,
+  maximumRetained = MAXIMUM_RETAINED_PIPELINES,
+): void {
+  const pipelines = (renderer as unknown as { _pipelines?: RenderPipelines | null })._pipelines
+  const retained = pipelines == null ? undefined : retainedPipelines.get(pipelines)
+  if (pipelines == null || retained === undefined || (retained.pipelines.size === 0 && retained.programs.size === 0)) return
+  releaseRetained(pipelines, retained, now - retentionMilliseconds, maximumRetained)
+}
+
+/** Releases the kept pipelines released at or before `releasedBy`, and the oldest past `maximumRetained`; then their stages. */
+function releaseRetained(pipelines: RenderPipelines, retained: RetainedPipelines, releasedBy: number, maximumRetained: number): void {
+  // Those used again first, so that they do not count against the most kept.
+  for (const pipeline of retained.pipelines.keys()) if (pipeline.usedTimes > 0) retained.pipelines.delete(pipeline)
+  // Oldest first (in order of release), so the overflow goes from the front.
+  let excess = retained.pipelines.size - maximumRetained
+  for (const [pipeline, since] of retained.pipelines) {
+    if (excess <= 0 && since > releasedBy) break
+    retained.pipelines.delete(pipeline)
+    excess--
+    retained.releasePipeline.call(pipelines, pipeline)
+  }
+  if (retained.programs.size === 0) return
+  // A stage a kept pipeline holds stays with it; the others, unused, belonged to pipelines released (by three only with
+  // theirs): they go with them.
+  const held = new Set<UsedProgram>()
+  for (const pipeline of retained.pipelines.keys()) {
+    for (const program of [pipeline.vertexProgram, pipeline.fragmentProgram, pipeline.computeProgram]) if (program !== undefined) held.add(program)
+  }
+  for (const program of retained.programs.keys()) {
+    if (program.usedTimes > 0) retained.programs.delete(program)
+    else if (!held.has(program)) {
+      retained.programs.delete(program)
+      retained.releaseProgram.call(pipelines, program)
+    }
+  }
+}
+
+/** The pipelines kept unused on the renderer (`releaseUnusedPipelines`), for `inspect`. */
+export function retainedPipelineCount(renderer: WebGPURenderer): number {
+  const pipelines = (renderer as unknown as { _pipelines?: RenderPipelines | null })._pipelines
+  return pipelines == null ? 0 : (retainedPipelines.get(pipelines)?.pipelines.size ?? 0)
 }
 
 function notifyReady(marked: BackgroundMaterial): void {

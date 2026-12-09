@@ -9,6 +9,8 @@ import {
   enableBackgroundCompilation,
   holdBackgroundCompilation,
   onBackgroundCompilationSettled,
+  releaseUnusedPipelines,
+  retainedPipelineCount,
 } from '../src/core/backgroundCompilation.js'
 
 interface FakeRenderObject {
@@ -217,5 +219,103 @@ describe('background compilation', () => {
     release()
     release()
     expect(backgroundCompilationsPending()).toBe(before)
+  })
+})
+
+describe('released pipelines', () => {
+  /** Three's release calls, as r187's `Pipelines` makes them once nothing draws with a pipeline. */
+  function renderer() {
+    const released: object[] = []
+    const pipelines = {
+      getForRender: () => ({}),
+      isReady: () => true,
+      get: () => ({}),
+      _releasePipeline: (pipeline: object) => void released.push(pipeline),
+      _releaseProgram: (program: object) => void released.push(program),
+      dispose: () => {},
+    }
+    const created = { _pipelines: pipelines, backend: { destroyPipeline: () => {} } } as unknown as WebGPURenderer
+    enableBackgroundCompilation(created)
+    const release = (pipeline: { usedTimes: number; vertexProgram: { usedTimes: number }; fragmentProgram: { usedTimes: number } }) => {
+      ;(pipelines as unknown as { _releasePipeline(pipeline: object): void })._releasePipeline(pipeline)
+      ;(pipelines as unknown as { _releaseProgram(program: object): void })._releaseProgram(pipeline.vertexProgram)
+      ;(pipelines as unknown as { _releaseProgram(program: object): void })._releaseProgram(pipeline.fragmentProgram)
+    }
+    return { renderer: created, released, release }
+  }
+
+  const unused = () => ({ usedTimes: 0, vertexProgram: { usedTimes: 0 }, fragmentProgram: { usedTimes: 0 } })
+
+  it('are kept for a while, then released with their stages', () => {
+    const { renderer: kept, released, release } = renderer()
+    const pipeline = unused()
+    release(pipeline)
+    expect(released).toEqual([])
+    expect(retainedPipelineCount(kept)).toBe(1)
+    releaseUnusedPipelines(kept, performance.now() + 1_000)
+    expect(released).toEqual([])
+    releaseUnusedPipelines(kept, performance.now() + 120_000)
+    expect(released).toEqual([pipeline, pipeline.vertexProgram, pipeline.fragmentProgram])
+    expect(retainedPipelineCount(kept)).toBe(0)
+  })
+
+  it('are forgotten, not released, once drawn with again', () => {
+    const { renderer: kept, released, release } = renderer()
+    const pipeline = unused()
+    release(pipeline)
+    // Three found it in its cache and counted it used again.
+    pipeline.usedTimes = pipeline.vertexProgram.usedTimes = pipeline.fragmentProgram.usedTimes = 1
+    releaseUnusedPipelines(kept, performance.now() + 120_000)
+    expect(released).toEqual([])
+    expect(retainedPipelineCount(kept)).toBe(0)
+  })
+
+  it('past the most kept, release the longest unused first', () => {
+    const { renderer: kept, released, release } = renderer()
+    const [first, second, third] = [unused(), unused(), unused()]
+    release(first)
+    release(second)
+    release(third)
+    releaseUnusedPipelines(kept, performance.now(), 60_000, 2)
+    expect(released).toEqual([first, first.vertexProgram, first.fragmentProgram])
+    expect(retainedPipelineCount(kept)).toBe(2)
+  })
+
+  it('do not count those used again against the most kept', () => {
+    const { renderer: kept, released, release } = renderer()
+    const [first, second, third, fourth] = [unused(), unused(), unused(), unused()]
+    for (const pipeline of [first, second, third, fourth]) release(pipeline)
+    fourth.usedTimes = fourth.vertexProgram.usedTimes = fourth.fragmentProgram.usedTimes = 1
+    releaseUnusedPipelines(kept, performance.now(), 60_000, 2)
+    expect(released.filter(each => each === first || each === second || each === third)).toEqual([first])
+    expect(retainedPipelineCount(kept)).toBe(2)
+  })
+
+  it('keep a stage a kept pipeline holds, even when another pipeline using it went', () => {
+    const { renderer: kept, released, release } = renderer()
+    const shared = { usedTimes: 0 }
+    const old = { usedTimes: 0, vertexProgram: shared, fragmentProgram: { usedTimes: 0 } }
+    const recent = { usedTimes: 0, vertexProgram: shared, fragmentProgram: { usedTimes: 0 } }
+    release(old)
+    release(recent)
+    releaseUnusedPipelines(kept, performance.now(), 60_000, 1)
+    expect(released).toEqual([old, old.fragmentProgram])
+  })
+
+  it('stay bounded with no earth releasing them', () => {
+    const { renderer: kept, released, release } = renderer()
+    const all = Array.from({ length: 70 }, unused)
+    for (const pipeline of all) release(pipeline)
+    expect(retainedPipelineCount(kept)).toBeLessThanOrEqual(64)
+    expect(released).toContain(all[0])
+  })
+
+  it('are forgotten when three disposes its caches', () => {
+    const { renderer: kept, released, release } = renderer()
+    release(unused())
+    ;(kept as unknown as { _pipelines: { dispose(): void } })._pipelines.dispose()
+    expect(retainedPipelineCount(kept)).toBe(0)
+    releaseUnusedPipelines(kept, performance.now() + 120_000)
+    expect(released).toEqual([])
   })
 })
