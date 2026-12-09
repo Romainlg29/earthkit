@@ -28,12 +28,13 @@ import {
   type Object3D,
 } from 'three'
 import { abs, asin, atan, attribute, clamp, cos, cross, exp2, float, floor, Fn, fract, If, max, min, modelViewMatrix, modelWorldMatrix, normalize, sin, positionGeometry, positionLocal, pow, select, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
-import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node, type NodeMaterial, type WebGPURenderer } from 'three/webgpu'
 
 import { scatterAttributeName } from './attributeName.js'
 import { gridPositionNode, sampleView, ScatterImpostor, viewBasisNode, viewDirectionNode, type ScatterImpostorOptions } from './impostor.js'
 import { createGroundTintShading, createGroundTintUniforms, PATCH_SEED_SALT } from './groundTint.js'
 import { visibleCount } from './placement.js'
+import { GpuCulling, supportsGpuCulling, type CullingHandle, type CullingLayout, type CullingPool } from './gpuCulling.js'
 import type { ScatterExpression } from './expression.js'
 import {
   compileDensity,
@@ -174,6 +175,14 @@ export interface ScatterSettings {
   windDirectionDegrees: number
   /** How often the objects sway, in hertz. Default: 0.4. */
   windSwayFrequencyHertz: number
+  /**
+   * Culls each object on the GPU against the view, on WebGPU: once a frame a compute pass keeps only the objects on
+   * screen and within their fade distance, and the tiles draw those (indirect draws, no extra draw calls), so objects
+   * off screen cost no vertices. Culled for the main camera only: turn it off when another view (a shadow map, a
+   * reflection) must see objects the camera does not. WebGL2, or a GPU without indirect draws from an offset, draws
+   * every object of the tiles in view. Changing it places every tile again. Default: true.
+   */
+  gpuCulling: boolean
 }
 
 /**
@@ -297,7 +306,7 @@ export interface ScatterInspection {
   tilesPending: number
   /** Objects placed on every tile held. */
   instances: number
-  /** Objects drawn this frame, before the per-object fade with distance. */
+  /** Objects drawn this frame, before the per-object fade with distance (with GPU culling: those tested, before it). */
   instancesDrawn: number
   /** Draw calls this frame: one per tile, variant and level of detail drawn. */
   drawCalls: number
@@ -305,6 +314,11 @@ export interface ScatterInspection {
   impostorsBaking: number
   /** Where objects are placed: in the worker, or on the main thread (no worker, or it failed). */
   placement: 'worker' | 'main thread'
+  /**
+   * How objects are culled: each on the GPU (`gpuCulling` on WebGPU; `instancesDrawn` then counts those tested, before
+   * culling), or by tile only.
+   */
+  culling: 'gpu' | 'tiles'
 }
 
 /** The objects of one terrain tile, or of one mesh of a surface. */
@@ -378,6 +392,11 @@ interface VariantMesh {
   /** Per object: its height as a vector, which exaggeration scales. */
   lifts: Float32Array
   ranks: Float32Array
+  /** Per object: its origin and rank (4), and its matrix (16), in the tile mesh's frame, as drawn (lifted). */
+  instances: Float32Array
+  matrices: Float32Array
+  /** Its range in the variant's pool, with GPU culling. */
+  culling: CullingHandle | null
 }
 
 /** One level of detail of one variant: drawn for the objects from `startMeters` to `endMeters` from the camera. */
@@ -435,6 +454,21 @@ function objectAxes(matrices: Float32Array): { up: InstancedBufferAttribute; for
 const GROUND_ATTRIBUTE = 'scatterGround'
 /** Per object, for its contact shadow: where the ground is from its origin, in the tile mesh's frame (xyz), and mesh units per metre (w). */
 const GROUND_OFFSET_ATTRIBUTE = 'scatterGroundOffset'
+
+/** What a variant's culling pool holds for these levels and the app's attributes. */
+function cullingLayout(levels: readonly ScatterLevel[], attributeNames: readonly string[]): CullingLayout {
+  return {
+    levels: levels.map(({ geometry }) => ({ count: geometry.index?.count ?? geometry.getAttribute('position').count, indexed: geometry.index !== null })),
+    attributeNames: attributeNames.map(scatterAttributeName),
+    impostor: levels.some(level => level.impostor !== null),
+    shadow: levels.some(level => level.contactShadow === true),
+  }
+}
+
+/** A level's geometry drawing a tile's objects from its pool. */
+function poolGeometry(pool: CullingPool, handle: CullingHandle, level: ScatterLevel, levelIndex: number): BufferGeometry {
+  return pool.createGeometry(handle, levelIndex, level.geometry, level.impostor !== null, level.contactShadow === true)
+}
 
 /** A geometry's widest reach from its vertical axis (y), in metres at scale 1. */
 function horizontalRadius(geometry: BufferGeometry): number {
@@ -652,6 +686,12 @@ export class Scatter implements EarthPlugin {
   protected readonly wind: WindUniforms = { lean: uniform(0), north: uniform(0), east: uniform(1), phase: uniform(0) }
   /** Instances drawn this frame by levels that sway (not impostors): while any, frames keep coming with wind on. */
   protected swayingDrawn = 0
+  /** Per-object culling on the GPU, while in use (`gpuCulling` on WebGPU): the tiles then draw from its pools. */
+  protected culling: GpuCulling | null = null
+  /** The culling's bounding radius per object, in metres at scale 1 (with the wind and the contact shadows). */
+  protected readonly cullingRadius = uniform(1)
+  /** How far the contact shadows reach from an object's origin, in metres (0 without them). */
+  protected readonly cullingShadowReach = uniform(0)
   /** Per geometry, its contact shadows' disc: a quad, and a material with the object's radius. */
   protected readonly shadowLevels: readonly ScatterLevel[]
   /** The plugin context while installed, to register the ground tint once it is first set. */
@@ -661,7 +701,7 @@ export class Scatter implements EarthPlugin {
   protected earth: Earth | null = null
   protected terrain: Terrain | null = null
   protected frame = 0
-  protected statistics: ScatterInspection = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, impostorsBaking: 0, placement: 'worker' }
+  protected statistics: ScatterInspection = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, impostorsBaking: 0, placement: 'worker', culling: 'tiles' }
   protected readonly onDisposeModel = ({ tile }: { tile: TerrainTile }): void => this.disposeTile(tile)
   protected surfaceValue: Object3D | null
   /** The surface's meshes this frame, and the set of them (reused). */
@@ -823,13 +863,11 @@ export class Scatter implements EarthPlugin {
         const lift = Math.abs(state.exaggeration - 1) * Math.max(Math.abs(state.region[4] ?? 0), Math.abs(state.region[5] ?? 0))
         if (tileSphere.center.distanceTo(center) > tileSphere.radius + radiusMeters + lift + state.maximumHeightOffsetMeters + this.objectRadius * state.maximumScale) continue
       }
-      for (const { levels, ranks } of state.meshes) {
+      for (const { levels, ranks, instances, matrices } of state.meshes) {
         const mesh = levels[0]!.mesh
         const elements = mesh.matrixWorld.elements
         // Metres per mesh unit, from the mesh's world matrix (a surface may be scaled).
         const metersPerUnit = Math.hypot(elements[0]!, elements[1]!, elements[2]!)
-        const instances = mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE).array as Float32Array
-        const matrices = mesh.instanceMatrix.array as Float32Array
         const variant = Math.max(0, this.levels.findIndex(each => each[0] === levels[0]!.level))
         for (let index = 0; index < ranks.length; index++) {
           point.set(instances[index * 4]!, instances[index * 4 + 1]!, instances[index * 4 + 2]!).applyMatrix4(mesh.matrixWorld)
@@ -900,10 +938,11 @@ export class Scatter implements EarthPlugin {
     const next = resolveScatterSettings(settings)
     // Contact shadows turned on or off add or remove their meshes: every tile is placed again.
     const shadowsToggled = next.contactShadowOpacity > 0 !== this.settingsValue.contactShadowOpacity > 0
-    const replace = shadowsToggled || PLACEMENT_KEYS.some(key => JSON.stringify(next[key]) !== JSON.stringify(this.settingsValue[key]))
+    const replace = shadowsToggled || next.gpuCulling !== this.settingsValue.gpuCulling || PLACEMENT_KEYS.some(key => JSON.stringify(next[key]) !== JSON.stringify(this.settingsValue[key]))
     this.settingsValue = next
     this.applyDistances()
     if (replace) this.clearTiles()
+    if (this.culling !== null) this.culling.version++
     this.earth?.requestFrame()
   }
 
@@ -953,8 +992,9 @@ export class Scatter implements EarthPlugin {
       this.attachTerrain(null)
       this.worker?.release(this)
       this.worker = null
+      this.useCulling(false)
       this.earth = null
-      this.statistics = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, impostorsBaking: 0, placement: this.statistics.placement }
+      this.statistics = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, impostorsBaking: 0, placement: this.statistics.placement, culling: this.statistics.culling }
     })
   }
 
@@ -1001,6 +1041,26 @@ export class Scatter implements EarthPlugin {
   inspect(): ScatterInspection {
     const baking = new Set(this.levels.flat().flatMap(level => (level.impostor !== null && !level.impostor.baked && !level.impostor.failed ? [level.impostor] : []))).size
     return { ...this.statistics, tiles: this.tiles.size, impostorsBaking: baking }
+  }
+
+  /** Starts or stops culling on the GPU: the tiles placed for the other way are placed again. */
+  protected useCulling(on: boolean): void {
+    if (on === (this.culling !== null)) return
+    this.clearTiles()
+    this.culling?.dispose()
+    this.culling = on
+      ? new GpuCulling(
+          { fullDensityDistance: this.fullDensityDistance, maximumDistance: this.maximumDistance, thinningCompensation: this.thinningCompensation, radius: this.cullingRadius, shadowReach: this.cullingShadowReach },
+          {
+            instance: INSTANCE_ATTRIBUTE,
+            up: IMPOSTOR_UP_ATTRIBUTE,
+            forward: IMPOSTOR_FORWARD_ATTRIBUTE,
+            right: IMPOSTOR_RIGHT_ATTRIBUTE,
+            ground: GROUND_ATTRIBUTE,
+            groundOffset: GROUND_OFFSET_ATTRIBUTE,
+          },
+        )
+      : null
   }
 
   protected applyDistances(): void {
@@ -1056,7 +1116,7 @@ export class Scatter implements EarthPlugin {
     if (renderer !== undefined) for (const levels of this.levels) for (const { impostor } of levels) impostor?.bake(renderer)
     const terrain = this.terrain
     const surface = this.surfaceValue
-    this.statistics = { tiles: this.tiles.size, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, impostorsBaking: 0, placement: this.usesWorker() ? 'worker' : 'main thread' }
+    this.statistics = { tiles: this.tiles.size, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, impostorsBaking: 0, placement: this.usesWorker() ? 'worker' : 'main thread', culling: this.culling === null ? 'tiles' : 'gpu' }
     this.swayingDrawn = 0
     // The sway's cycle, from this frame's time step (a pause after rendering on demand only skips ahead).
     const phase = this.wind.phase as FloatUniform
@@ -1064,12 +1124,29 @@ export class Scatter implements EarthPlugin {
     // On the flat map the terrain is laid flat in its vertex shader; the objects are not (yet).
     this.group.visible = (surface !== null || terrain !== null) && morph === 0
     if (!this.group.visible) return false
+    this.useCulling(this.settingsValue.gpuCulling && supportsGpuCulling(renderer))
+    this.statistics.culling = this.culling === null ? 'tiles' : 'gpu'
 
     const frame = ++this.frame
     const exaggeration = surface === null ? terrain!.exaggeration : 1
     cameraPosition.setFromMatrixPosition(camera.matrixWorld)
+    cameraInverse.copy(camera.matrixWorld).invert()
     this.group.updateWorldMatrix(true, false)
     groupInverse.copy(this.group.matrixWorld).invert()
+    if (this.culling !== null) {
+      // Room for the wind's lean and the contact shadows' discs around each object.
+      const { contactShadowOpacity, contactShadowRadius, windSwayDegrees } = this.settingsValue
+      // The shader shears each vertex by its height times the lean in radians.
+      const radius = this.objectRadius * (1 + (windSwayDegrees * Math.PI) / 180)
+      let lowest = 0
+      for (const state of this.tiles.values()) lowest = Math.max(lowest, state.maximumHeightOffsetMeters)
+      const shadowReach = contactShadowOpacity > 0 ? contactShadowRadius * this.objectRadius + lowest : 0
+      if (this.cullingRadius.value !== radius || this.cullingShadowReach.value !== shadowReach) {
+        this.cullingRadius.value = radius
+        this.cullingShadowReach.value = shadowReach
+        this.culling.version++
+      }
+    }
     const waiting: TileScatter[] = []
     if (surface === null) {
       for (const tile of terrain!.tiles.visibleTiles as Iterable<TerrainTile>) {
@@ -1081,7 +1158,7 @@ export class Scatter implements EarthPlugin {
       }
     } else {
       surface.updateWorldMatrix(true, true)
-      frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, cameraInverse.copy(camera.matrixWorld).invert()))
+      frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, cameraInverse))
       collectSurfaceMeshes(surface, this.group, this.surfaceMeshes)
       this.walked.clear()
       for (const mesh of this.surfaceMeshes) {
@@ -1121,6 +1198,7 @@ export class Scatter implements EarthPlugin {
       const slots = this.usesWorker() ? REQUESTS_IN_FLIGHT - (this.worker?.outstanding(this) ?? 0) : 1
       for (const state of ready.slice(0, Math.max(0, slots))) this.requestPlacement(state, exaggeration)
     }
+    this.culling?.run(renderer, camera)
     // Swaying objects move every frame.
     return this.statistics.tilesPending > 0 || (this.settingsValue.windSwayDegrees > 0 && this.swayingDrawn > 0)
   }
@@ -1175,7 +1253,7 @@ export class Scatter implements EarthPlugin {
     const farthest = Math.min(farthestMeters + reach, maximumDistanceMeters)
     const halfCrossfade = levelOfDetailCrossfade / 2
     let drawn = 0
-    for (const { levels, ranks } of state.meshes) {
+    for (const { levels, ranks, culling } of state.meshes) {
       const count = visibleCount(ranks, ranks.length, distanceMeters, fullDensityDistanceMeters)
       let shown = false
       let swaying = 0
@@ -1200,6 +1278,11 @@ export class Scatter implements EarthPlugin {
       }
       if (shown) drawn += count
       this.swayingDrawn += swaying
+      // Its candidates, culled on the GPU this frame (seen through the tile's mesh).
+      if (shown && culling !== null) {
+        modelView.multiplyMatrices(cameraInverse, this.group.matrixWorld).multiply(levels[0]!.mesh.matrix)
+        culling.pool.queue(culling, count, modelView)
+      }
     }
     if (drawn > 0) {
       this.statistics.tilesDrawn++
@@ -1394,12 +1477,9 @@ export class Scatter implements EarthPlugin {
    */
   protected writeFootprints(state: TileScatter, gapMeters: number, target: Float32Array, offset: number): number {
     const excess = state.exaggeration - 1
-    for (const { levels, lifts, ranks } of state.meshes!) {
-      const mesh = levels[0]!.mesh
+    for (const { levels, lifts, ranks, instances, matrices } of state.meshes!) {
       const variant = this.levels.findIndex(each => each[0] === levels[0]!.level)
       const radius = this.footprintRadii[Math.max(0, variant)]!
-      const instances = mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE).array as Float32Array
-      const matrices = mesh.instanceMatrix.array as Float32Array
       for (let index = 0; index < ranks.length; index++) {
         // Its scale in mesh units: the length of its matrix's first axis.
         const scale = Math.hypot(matrices[index * 16]!, matrices[index * 16 + 1]!, matrices[index * 16 + 2]!)
@@ -1457,20 +1537,71 @@ export class Scatter implements EarthPlugin {
       // Its own copies when the tile holds several variants (a view into the shared buffers would upload all of them).
       const whole = count === result.ranks.length
       const part = <T extends Float32Array>(array: T, size: number): T => (whole ? array : (array.slice(start * size, (start + count) * size) as T))
-      // The per-object attributes, shared by every level of detail's mesh (uploaded once).
-      const instances = new InstancedBufferAttribute(part(result.instances, 4), 4)
-      const matrices = new InstancedBufferAttribute(part(result.matrices, 16), 16)
-      const appAttributes = attributeNames.map((attributeName, index) => {
-        const values = new Float32Array(count)
-        for (let at = 0; at < count; at++) values[at] = result.attributes[(start + at) * attributeNames.length + index]!
-        return [scatterAttributeName(attributeName), new InstancedBufferAttribute(values, 1)] as const
-      })
+      const instanceValues = part(result.instances, 4)
+      const matrixValues = part(result.matrices, 16)
+      const attributeValues = new Float32Array(count * attributeNames.length)
+      for (let at = 0; at < count * attributeNames.length; at++) attributeValues[at] = result.attributes[start * attributeNames.length + at]!
       // Contact shadows only while on, so that off they cost no mesh at all.
       const levels = this.settingsValue.contactShadowOpacity > 0 ? [...this.levels[variant]!, this.shadowLevels[variant]!] : this.levels[variant]!
       const levelCount = this.levels[variant]!.length
+      const variantMesh: VariantMesh = { levels: [], lifts: part(result.lifts, 3), ranks: part(result.ranks, 1), instances: instanceValues, matrices: matrixValues, culling: null }
+      const variantName = this.geometries.length === 1 ? `${this.name} tile` : `${this.name} tile, variant ${variant}`
+      const createMesh = (level: ScatterLevel, levelIndex: number, geometry: BufferGeometry, matrices: InstancedBufferAttribute): void => {
+        // Made empty, then given the worker's matrices (the constructor would fill a buffer of its own).
+        const mesh = new InstancedMesh(geometry, level.material, 0)
+        mesh.instanceMatrix = matrices
+        mesh.count = 0
+        mesh.visible = false
+        mesh.matrixAutoUpdate = false
+        mesh.matrix.multiplyMatrices(groupInverse, state.terrainMesh.matrixWorld)
+        mesh.matrixWorldNeedsUpdate = true
+        // Culled with its terrain tile, which is visible only in view: objects grown with distance would outgrow a bounding sphere.
+        mesh.frustumCulled = false
+        // Never in the way of a raycast through the terrain (controls, `unproject`).
+        mesh.raycast = () => {}
+        mesh.name = level.contactShadow === true ? `${variantName}, contact shadow` : levelCount === 1 ? variantName : `${variantName}, level ${levelIndex}`
+        variantMesh.levels.push({ mesh, level })
+        this.group.add(mesh)
+      }
+      if (this.culling !== null) {
+        // Into the variant's pool: its meshes draw the objects the culling packs into its range, indirectly.
+        const pool = this.culling.pool(variant, cullingLayout(levels, attributeNames))
+        const shadow = levels.some(level => level.contactShadow === true)
+        const handle = pool.add(
+          count,
+          {
+            instances: instanceValues,
+            matrices: matrixValues,
+            attributes: attributeValues,
+            grounds: shadow ? part(result.grounds, 4) : null,
+            groundOffsets: shadow ? part(result.groundOffsets, 4) : null,
+          },
+          () => {
+            for (const [levelIndex, { mesh, level }] of variantMesh.levels.entries()) {
+              // Its render objects dropped first: a pipeline that bound the old matrices at build time (three's
+              // per-object instancing, with many attributes) would keep drawing from them. They rebuild from the cache.
+              mesh.dispatchEvent({ type: 'dispose' })
+              mesh.geometry = poolGeometry(pool, handle, level, levelIndex)
+              mesh.instanceMatrix = pool.matrices
+            }
+          },
+        )
+        variantMesh.culling = handle
+        levels.forEach((level, levelIndex) => createMesh(level, levelIndex, poolGeometry(pool, handle, level, levelIndex), pool.matrices))
+        this.culling.version++
+        state.meshes.push(variantMesh)
+        continue
+      }
+      // The per-object attributes, shared by every level of detail's mesh (uploaded once).
+      const instances = new InstancedBufferAttribute(instanceValues, 4)
+      const matrices = new InstancedBufferAttribute(matrixValues, 16)
+      const appAttributes = attributeNames.map((attributeName, index) => {
+        const values = new Float32Array(count)
+        for (let at = 0; at < count; at++) values[at] = attributeValues[at * attributeNames.length + index]!
+        return [scatterAttributeName(attributeName), new InstancedBufferAttribute(values, 1)] as const
+      })
       // An impostor faces the camera in the object's own frame: its axes per object, from the matrices.
-      const impostorAttributes = levels.some(level => level.impostor !== null) ? objectAxes(matrices.array as Float32Array) : null
-      const variantMesh: VariantMesh = { levels: [], lifts: part(result.lifts, 3), ranks: part(result.ranks, 1) }
+      const impostorAttributes = levels.some(level => level.impostor !== null) ? objectAxes(matrixValues) : null
       levels.forEach((level, levelIndex) => {
         // A geometry per tile, sharing the object's attributes, for the tile's own per-instance attributes.
         const geometry = new BufferGeometry()
@@ -1487,22 +1618,7 @@ export class Scatter implements EarthPlugin {
           geometry.setAttribute(IMPOSTOR_FORWARD_ATTRIBUTE, impostorAttributes.forward)
           geometry.setAttribute(IMPOSTOR_RIGHT_ATTRIBUTE, impostorAttributes.right)
         }
-        // Made empty, then given the worker's matrices (the constructor would fill a buffer of its own).
-        const mesh = new InstancedMesh(geometry, level.material, 0)
-        mesh.instanceMatrix = matrices
-        mesh.count = 0
-        mesh.visible = false
-        mesh.matrixAutoUpdate = false
-        mesh.matrix.multiplyMatrices(groupInverse, state.terrainMesh.matrixWorld)
-        mesh.matrixWorldNeedsUpdate = true
-        // Culled with its terrain tile, which is visible only in view: objects grown with distance would outgrow a bounding sphere.
-        mesh.frustumCulled = false
-        // Never in the way of a raycast through the terrain (controls, `unproject`).
-        mesh.raycast = () => {}
-        const variantName = this.geometries.length === 1 ? `${this.name} tile` : `${this.name} tile, variant ${variant}`
-        mesh.name = level.contactShadow === true ? `${variantName}, contact shadow` : levelCount === 1 ? variantName : `${variantName}, level ${levelIndex}`
-        variantMesh.levels.push({ mesh, level })
-        this.group.add(mesh)
+        createMesh(level, levelIndex, geometry, matrices)
       })
       state.meshes.push(variantMesh)
     }
@@ -1521,12 +1637,7 @@ export class Scatter implements EarthPlugin {
     if (state.meshes === null) return
     const change = exaggeration - state.exaggeration
     state.exaggeration = exaggeration
-    for (const { levels, lifts } of state.meshes) {
-      // Every level shares these two attributes.
-      const mesh = levels[0]!.mesh
-      const instanceAttribute = mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE) as InstancedBufferAttribute
-      const matrices = mesh.instanceMatrix.array as Float32Array
-      const instances = instanceAttribute.array as Float32Array
+    for (const { levels, lifts, instances, matrices, culling } of state.meshes) {
       for (let index = 0; index < lifts.length / 3; index++) {
         for (let axis = 0; axis < 3; axis++) {
           const offset = lifts[index * 3 + axis]! * change
@@ -1534,8 +1645,15 @@ export class Scatter implements EarthPlugin {
           instances[index * 4 + axis]! += offset
         }
       }
+      if (culling !== null) {
+        culling.pool.update(culling)
+        this.culling!.version++
+        continue
+      }
+      // Every level shares these two attributes.
+      const mesh = levels[0]!.mesh
       mesh.instanceMatrix.needsUpdate = true
-      instanceAttribute.needsUpdate = true
+      mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE).needsUpdate = true
     }
   }
 
@@ -1551,7 +1669,17 @@ export class Scatter implements EarthPlugin {
     // The tile's own: its instance attribute and the app's numbers, not the object's attributes.
     const shared = new Set([...this.levels.flat(), ...this.shadowLevels].flatMap(level => Object.values(level.geometry.attributes)))
     const freed = new Set<unknown>()
-    for (const { levels } of state.meshes ?? []) {
+    for (const { levels, culling } of state.meshes ?? []) {
+      if (culling !== null) {
+        // The pool's buffers stay, for the other tiles: only the tile's range is let go.
+        culling.pool.release(culling)
+        if (this.culling !== null) this.culling.version++
+        for (const { mesh } of levels) {
+          this.group.remove(mesh)
+          mesh.dispatchEvent({ type: 'dispose' })
+        }
+        continue
+      }
       for (const { mesh } of levels) {
         this.group.remove(mesh)
         // The wrapper geometry is not disposed: that would free the object's attributes, which the other tiles (and the app)
@@ -1614,6 +1742,7 @@ const DEFAULT_SETTINGS: Readonly<ScatterSettings> = {
   windSwayDegrees: 0,
   windDirectionDegrees: 90,
   windSwayFrequencyHertz: 0.4,
+  gpuCulling: true,
 }
 
 /** The defaults overridden by `settings`, checked: errors name the setting and the fix. */
@@ -1651,6 +1780,7 @@ export function resolveScatterSettings(settings: Partial<ScatterSettings>): Scat
   if (!(resolved.windSwayDegrees >= 0 && resolved.windSwayDegrees <= 15)) throw new Error(`Scatter: windSwayDegrees must be between 0 and 15, got ${resolved.windSwayDegrees}.`)
   if (!Number.isFinite(resolved.windDirectionDegrees)) throw new Error(`Scatter: windDirectionDegrees must be a number of degrees (0 north, 90 east), got ${resolved.windDirectionDegrees}.`)
   positive('windSwayFrequencyHertz')
+  if (typeof resolved.gpuCulling !== 'boolean') throw new Error(`Scatter: gpuCulling must be true or false, got ${JSON.stringify(resolved.gpuCulling)}.`)
   if (resolved.groundTint !== null && typeof resolved.groundTint !== 'string') throw new Error(`Scatter: groundTint must be a CSS colour string or null, got ${JSON.stringify(resolved.groundTint)}.`)
   range('slopeDegrees')
   range('elevationMeters')
@@ -2031,3 +2161,4 @@ const frustum = new Frustum()
 const projection = new Matrix4()
 const cameraInverse = new Matrix4()
 const groupInverse = new Matrix4()
+const modelView = new Matrix4()

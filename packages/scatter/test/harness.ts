@@ -65,7 +65,7 @@ export function createTile(heightMeters: number, slopeDegrees: number) {
   return { tile: { boundingVolume: { region }, engineData: { scene } }, center, mesh }
 }
 
-export function createHarness(tiles: ReturnType<typeof createTile>[]) {
+export function createHarness(tiles: ReturnType<typeof createTile>[], options: { renderer?: unknown } = {}) {
   const listeners = new Map<string, (event: { tile: unknown }) => void>()
   const terrain = {
     exaggeration: 1,
@@ -93,13 +93,13 @@ export function createHarness(tiles: ReturnType<typeof createTile>[]) {
     camera.position.copy(cameraPosition)
     camera.updateMatrixWorld(true)
     let more = false
-    for (const update of updates) more = update({ earth, camera, morph, deltaSeconds: 1 / 60 } as unknown as PluginFrame) === true || more
+    for (const update of updates) more = update({ earth, camera, morph, deltaSeconds: 1 / 60, renderer: options.renderer } as unknown as PluginFrame) === true || more
     return more
   }
   const settle = (cameraPosition: Vector3): void => {
     for (let frame = 0; frame < 1000 && run(cameraPosition); frame++);
   }
   const meshes = () => root.children.flatMap(group => group.children) as InstancedMesh[]
-  return { context, terrain, listeners, run, settle, meshes, dispose: () => disposals.forEach(dispose => dispose()) }
+  return { context, terrain, listeners, run, settle, meshes, camera, dispose: () => disposals.forEach(dispose => dispose()) }
 }
 
