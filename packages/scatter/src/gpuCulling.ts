@@ -6,8 +6,8 @@ import { IndirectStorageBufferAttribute, StorageBufferAttribute, StorageInstance
  * Per-object culling on the GPU (WebGPU only): each variant's objects live in pooled buffers, every tile in a range of
  * them. Once a frame, one compute call tests the candidates of every tile drawn (the first `visibleCount` by rank)
  * against the view frustum and their own fade distance, packs the survivors into the tile's range of the destination
- * buffers its meshes draw from, and counts them into the tile's indirect draw arguments (one entry per level of
- * detail, starting at the tile's range: `firstInstance`). So off-screen objects cost neither vertices nor fragments,
+ * buffers its meshes draw from, nearest distance band first, and writes each level of detail's run of them into the
+ * tile's indirect draw arguments (`firstInstance`, `instanceCount`), so each level draws only its own objects. So off-screen objects cost neither vertices nor fragments,
  * with the same draw calls as without culling.
  */
 
@@ -142,6 +142,8 @@ export interface CullingUniforms {
   readonly shadowReach: { value: number } & Node<'float'>
   /** The crossfade's width, as a share of each switch distance (`levelOfDetailCrossfade`). */
   readonly crossfade: Node<'float'>
+  /** 1 when two crossfades of a variant overlap (an object may then show in three levels), else 0. */
+  readonly crossfadesOverlap: Node<'float'>
 }
 
 const frustum = new Frustum()
@@ -347,6 +349,7 @@ export class CullingPool {
     const objectSlots = storageOf(() => this.objectSlots, 'uint')
     const [plane0, plane1, plane2, plane3] = planes as [Node<'vec4'>, Node<'vec4'>, Node<'vec4'>, Node<'vec4'>]
     const { fullDensityDistance, maximumDistance, thinningCompensation, radius, shadowReach, crossfade } = uniforms
+    const overlapping = uniforms.crossfadesOverlap.greaterThan(0.5)
     const eachObject = (body: (chunk: Node<'uvec4'>, source: Node<'uint'>) => void): ComputeNode =>
       Fn(() => {
         const chunkIndex = workgroupId.x.add(workgroupId.y.mul(MAXIMUM_WORKGROUPS_PER_ROW))
@@ -373,7 +376,9 @@ export class CullingPool {
         // As `objectFade`'s crossfade: in level k from `switch − width / 2`, out of level k − 1 from `switch + width / 2`.
         let bucket: Node<'uint'> = uint(0)
         layout.switches.forEach((switchDistance, index) => {
-          const half = max(crossfade.mul(switchDistance), 1e-3).mul(0.5)
+          // A little wider than the shader's (which measures the distance in another order): an object a hair inside
+          // a crossfade is drawn by both levels, whose masks still decide, never by neither.
+          const half = max(crossfade.mul(switchDistance), 1e-3).mul(0.5 * (1 + 1e-4)).add(1e-3)
           bucket = select(distance.greaterThan(switchDistance.sub(half)), uint(2 * index + 1), bucket) as Node<'uint'>
           bucket = select(distance.greaterThan(switchDistance.add(half)), uint(2 * index + 2), bucket) as Node<'uint'>
         })
@@ -404,8 +409,14 @@ export class CullingPool {
         layout.levels.forEach((level, index) => {
           const shadow = layout.shadow && index === levelCount - 1
           // A level draws its own bucket and the crossfades on either side; the contact shadows, every object.
-          const first = shadow ? uint(0) : firsts[Math.max(0, 2 * index - 1)]!
-          const end = shadow ? total : 2 * index + 1 < buckets - 1 ? firsts[2 * index + 2]! : total
+          // With crossfades that overlap (switches close together), an object may show in three levels but sits in one
+          // bucket: each level then draws one bucket further on either side.
+          const narrowFirst = firsts[Math.max(0, 2 * index - 1)]!
+          const wideFirst = firsts[Math.max(0, 2 * index - 3)]!
+          const narrowEnd = 2 * index + 2 < buckets ? firsts[2 * index + 2]! : total
+          const wideEnd = 2 * index + 4 < buckets ? firsts[2 * index + 4]! : total
+          const first = shadow ? uint(0) : (select(overlapping, wideFirst, narrowFirst) as Node<'uint'>)
+          const end = shadow ? total : (select(overlapping, wideEnd, narrowEnd) as Node<'uint'>)
           const entry = entries.add(index * ARGUMENTS_STRIDE)
           assign(drawArguments, entry.add(1), end.sub(first))
           assign(drawArguments, entry.add(level.indexed ? 4 : 3), start.add(first))

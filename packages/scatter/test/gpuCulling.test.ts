@@ -124,7 +124,7 @@ describe('Scatter GPU culling', () => {
 describe('CullingPool', () => {
   const names = { instance: 'i', up: 'u', forward: 'f', right: 'r', ground: 'g', groundOffset: 'o' }
   const culling = () =>
-    new GpuCulling({ fullDensityDistance: uniform(400), maximumDistance: uniform(6000), thinningCompensation: uniform(0.5), radius: uniform(1), shadowReach: uniform(0), crossfade: uniform(0.2) }, names)
+    new GpuCulling({ fullDensityDistance: uniform(400), maximumDistance: uniform(6000), thinningCompensation: uniform(0.5), radius: uniform(1), shadowReach: uniform(0), crossfade: uniform(0.2), crossfadesOverlap: uniform(0) }, names)
   const source = (count: number, attributeCount: number, first: number) => ({
     instances: new Float32Array(count * 4).fill(first),
     matrices: new Float32Array(count * 16).fill(first),

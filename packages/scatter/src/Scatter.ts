@@ -697,6 +697,8 @@ export class Scatter implements EarthPlugin {
   protected readonly cullingRadius = uniform(1)
   /** How far the contact shadows reach from an object's origin, in metres (0 without them). */
   protected readonly cullingShadowReach = uniform(0)
+  /** 1 while two adjacent crossfades of a variant overlap (switch distances close together), else 0. */
+  protected readonly cullingCrossfadesOverlap = uniform(0)
   /** Per geometry, its contact shadows' disc: a quad, and a material with the object's radius. */
   protected readonly shadowLevels: readonly ScatterLevel[]
   /** The plugin context while installed, to register the ground tint once it is first set. */
@@ -1025,6 +1027,8 @@ export class Scatter implements EarthPlugin {
           state.released = state.compiled && impostor.baked
           level.band.start!.value = state.released ? level.startMeters : NO_SWITCH_METERS
           previous.band.end!.value = state.released ? previous.endMeters : NO_SWITCH_METERS
+          // The culling packs by these distances: it runs again even under a still camera.
+          if (this.culling !== null) this.culling.version++
           if (state.released) this.earth?.requestFrame()
         })
         state.compiled = false
@@ -1055,7 +1059,7 @@ export class Scatter implements EarthPlugin {
     this.culling?.dispose()
     this.culling = on
       ? new GpuCulling(
-          { fullDensityDistance: this.fullDensityDistance, maximumDistance: this.maximumDistance, thinningCompensation: this.thinningCompensation, radius: this.cullingRadius, shadowReach: this.cullingShadowReach, crossfade: this.levelOfDetailCrossfade },
+          { fullDensityDistance: this.fullDensityDistance, maximumDistance: this.maximumDistance, thinningCompensation: this.thinningCompensation, radius: this.cullingRadius, shadowReach: this.cullingShadowReach, crossfade: this.levelOfDetailCrossfade, crossfadesOverlap: this.cullingCrossfadesOverlap },
           {
             instance: INSTANCE_ATTRIBUTE,
             up: IMPOSTOR_UP_ATTRIBUTE,
@@ -1146,9 +1150,20 @@ export class Scatter implements EarthPlugin {
       let lowest = 0
       for (const state of this.tiles.values()) lowest = Math.max(lowest, state.maximumHeightOffsetMeters)
       const shadowReach = contactShadowOpacity > 0 ? contactShadowRadius * this.objectRadius + lowest : 0
-      if (this.cullingRadius.value !== radius || this.cullingShadowReach.value !== shadowReach) {
+      // Adjacent crossfades overlap when the next switch's starts before this one's ends.
+      const half = this.settingsValue.levelOfDetailCrossfade / 2
+      let overlap = 0
+      for (const levels of this.levels) {
+        for (let index = 2; index < levels.length; index++) {
+          const previous = levels[index - 1]!.band.start?.value ?? NO_SWITCH_METERS
+          const next = levels[index]!.band.start?.value ?? NO_SWITCH_METERS
+          if (next < NO_SWITCH_METERS && next * (1 - half) - 2e-3 <= previous * (1 + half) + 2e-3) overlap = 1
+        }
+      }
+      if (this.cullingRadius.value !== radius || this.cullingShadowReach.value !== shadowReach || this.cullingCrossfadesOverlap.value !== overlap) {
         this.cullingRadius.value = radius
         this.cullingShadowReach.value = shadowReach
+        this.cullingCrossfadesOverlap.value = overlap
         this.culling.version++
       }
     }
