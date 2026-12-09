@@ -43,4 +43,5 @@ const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0) // standing on
 </Earth>
 ```
 
-See the `scatter` skill in `skills/scatter/SKILL.md`, and `skills/scatter-rendering/SKILL.md` for levels of detail.
+See the `scatter` skill in `skills/scatter/SKILL.md`, `skills/scatter-rendering/SKILL.md` for levels of detail, impostors, shadows, wind and foliage, and
+`skills/scatter-objects/SKILL.md` for objects near a point and tile events.

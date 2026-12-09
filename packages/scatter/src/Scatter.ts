@@ -199,6 +199,28 @@ export interface ScatterLevelOfDetail {
   impostor?: true | ScatterImpostorOptions | ScatterImpostor
 }
 
+/** One placed object, as `Scatter.objectsWithin` returns it. */
+export interface ScatterObject {
+  /** Where it stands (its base, height offset and exaggeration included), in world coordinates. */
+  position: Vector3
+  /** Its distance from the centre asked about, in metres. */
+  distanceMeters: number
+  /** Which geometry it is (its index in `geometry`). */
+  variant: number
+  /** Its size, as a multiple of the geometry's (the `scale` setting's value for it). */
+  scale: number
+  /** The terrain tile (or surface mesh) it stands on. */
+  tile: object
+}
+
+/** A tile placed or removed (`Scatter.onTilePlaced`, `Scatter.onTileRemoved`). */
+export interface ScatterTileEvent {
+  /** The terrain tile, or the surface's mesh. */
+  tile: object
+  /** How many objects it holds (before thinning with distance), every variant together. */
+  objectCount: number
+}
+
 /** Another scatter whose objects this one keeps clear of (`ScatterOptions.avoid`). */
 export interface ScatterAvoidance {
   /** The scatter to keep clear of, on the same terrain (or the same `surface`). */
@@ -653,6 +675,8 @@ export class Scatter implements EarthPlugin {
   protected readonly footprintRadii: readonly number[]
   /** Counts the tiles placed, to tell placements apart. */
   protected placements = 0
+  protected readonly tilePlacedListeners = new Set<(event: ScatterTileEvent) => void>()
+  protected readonly tileRemovedListeners = new Set<(event: ScatterTileEvent) => void>()
   /** The object's reach from its base, in metres, at scale 1: how far beyond a surface's sphere it may stand out. */
   protected readonly objectRadius: number
 
@@ -758,6 +782,67 @@ export class Scatter implements EarthPlugin {
     this.applyDistances()
     this.group.name = this.name
     this.avoidList = this.resolveAvoid(avoid)
+  }
+
+  /**
+   * Calls `listener` each time a tile's objects are placed (and placed again), once its meshes exist: to add colliders,
+   * pick targets or count objects. Returns the function that stops it.
+   */
+  onTilePlaced(listener: (event: ScatterTileEvent) => void): () => void {
+    this.tilePlacedListeners.add(listener)
+    return () => this.tilePlacedListeners.delete(listener)
+  }
+
+  /** Calls `listener` each time a placed tile's objects go (the tile unloaded, or placed again under new settings). Returns the function that stops it. */
+  onTileRemoved(listener: (event: ScatterTileEvent) => void): () => void {
+    this.tileRemovedListeners.add(listener)
+    return () => this.tileRemovedListeners.delete(listener)
+  }
+
+  /**
+   * The placed objects within `radiusMeters` of a point in world coordinates, nearest first, at most `limit`: every
+   * object placed on the tiles seen last frame, including those thinned out with distance (they show as the camera nears).
+   * Positions are where the objects are drawn (exaggeration included). For a geographic point, convert it with the
+   * earth (`earth.createGeographicAnchor(position).getWorldPosition(target)`, or the terrain's height sampling).
+   */
+  objectsWithin(center: Vector3, radiusMeters: number, limit = Number.POSITIVE_INFINITY): ScatterObject[] {
+    if (!(radiusMeters >= 0)) throw new Error(`Scatter "${this.name}": objectsWithin needs a radius of 0 metres or more, got ${radiusMeters}.`)
+    const found: ScatterObject[] = []
+    const point = new Vector3()
+    const tileSphere = new Sphere()
+    this.group.updateWorldMatrix(true, true)
+    for (const state of this.tiles.values()) {
+      // Only the tiles seen this frame: a tile hidden since (a parent the terrain refined) holds the same objects as the
+      // tiles that replaced it, at its old exaggeration.
+      if (state.meshes === null || state.meshes.length === 0 || state.seenFrame !== this.frame) continue
+      // The tile as a whole first, from its mesh's bounding sphere grown by its objects and the exaggeration's lift.
+      const geometry = state.terrainMesh.geometry
+      if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
+      if (geometry.boundingSphere !== null) {
+        tileSphere.copy(geometry.boundingSphere).applyMatrix4(state.terrainMesh.matrixWorld)
+        const lift = Math.abs(state.exaggeration - 1) * Math.max(Math.abs(state.region[4] ?? 0), Math.abs(state.region[5] ?? 0))
+        if (tileSphere.center.distanceTo(center) > tileSphere.radius + radiusMeters + lift + state.maximumHeightOffsetMeters + this.objectRadius * state.maximumScale) continue
+      }
+      for (const { levels, ranks } of state.meshes) {
+        const mesh = levels[0]!.mesh
+        const elements = mesh.matrixWorld.elements
+        // Metres per mesh unit, from the mesh's world matrix (a surface may be scaled).
+        const metersPerUnit = Math.hypot(elements[0]!, elements[1]!, elements[2]!)
+        const instances = mesh.geometry.getAttribute(INSTANCE_ATTRIBUTE).array as Float32Array
+        const matrices = mesh.instanceMatrix.array as Float32Array
+        const variant = Math.max(0, this.levels.findIndex(each => each[0] === levels[0]!.level))
+        for (let index = 0; index < ranks.length; index++) {
+          point.set(instances[index * 4]!, instances[index * 4 + 1]!, instances[index * 4 + 2]!).applyMatrix4(mesh.matrixWorld)
+          const distanceMeters = point.distanceTo(center)
+          if (distanceMeters > radiusMeters) continue
+          const scale = Math.hypot(matrices[index * 16]!, matrices[index * 16 + 1]!, matrices[index * 16 + 2]!) * metersPerUnit
+          found.push({ position: point.clone(), distanceMeters, variant, scale, tile: state.tile })
+        }
+      }
+    }
+    found.sort((first, second) => first.distanceMeters - second.distanceMeters)
+    if (found.length > limit) found.length = Math.max(0, Math.floor(limit))
+    return found
   }
 
   /** The scatters this one keeps clear of, with the gap to each. */
@@ -1351,6 +1436,8 @@ export class Scatter implements EarthPlugin {
 
   /** Makes a placed tile's instanced meshes, one per variant holding objects, from the worker's arrays. */
   protected receive(result: PlacementResult, state: TileScatter): void {
+    // A tile let go meanwhile (a listener changing the settings while others are placed) is not built.
+    if (this.tiles.get(state.tile) !== state) return
     state.densityGrid = null
     state.propertyGrids = null
     state.instanceCount = result.ranks.length
@@ -1423,6 +1510,10 @@ export class Scatter implements EarthPlugin {
     const exaggeration = state.surface ? 1 : (this.terrain?.exaggeration ?? 1)
     if (state.exaggeration !== exaggeration) this.liftInstances(state, exaggeration)
     for (const avoider of this.avoidedBy) avoider.avoidedTilePlaced(this, state.tile, state.placement)
+    if (this.tilePlacedListeners.size > 0) {
+      const event: ScatterTileEvent = { tile: state.tile, objectCount: state.instanceCount }
+      for (const listener of this.tilePlacedListeners) listener(event)
+    }
   }
 
   /** Moves a tile's objects to the terrain's new exaggeration: each by its height times the change. */
@@ -1453,6 +1544,10 @@ export class Scatter implements EarthPlugin {
     if (state === undefined) return
     this.tiles.delete(tile)
     if (state.requestId !== null) this.requests.delete(state.requestId)
+    if (state.meshes !== null && this.tileRemovedListeners.size > 0) {
+      const event: ScatterTileEvent = { tile, objectCount: state.instanceCount }
+      for (const listener of this.tileRemovedListeners) listener(event)
+    }
     // The tile's own: its instance attribute and the app's numbers, not the object's attributes.
     const shared = new Set([...this.levels.flat(), ...this.shadowLevels].flatMap(level => Object.values(level.geometry.attributes)))
     const freed = new Set<unknown>()

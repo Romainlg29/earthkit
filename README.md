@@ -325,7 +325,8 @@ The scatter package, `@earthkit/scatter`, ships its own skills:
 | Skill | Use when |
 | --- | --- |
 | `scatter` | many copies of your object on the terrain (forests, rocks): placed by slope, elevation and patches with no data, seeded, thinned with distance |
-| `scatter-rendering` | scattered objects that should cost less or look better afar: levels of detail with a dithered crossfade, octahedral impostors, a ground tint to the horizon |
+| `scatter-rendering` | scattered objects that should cost less or look better afar: levels of detail with a dithered crossfade, octahedral impostors, a ground tint to the horizon, contact shadows, wind sway, a foliage material |
+| `scatter-objects` | reading scattered objects back: objects near a point, tile placed and removed events, a random number per object in materials |
 
 The weather package, `@earthkit/weather`, ships its own skill:
 
