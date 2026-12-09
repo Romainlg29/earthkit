@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { GeographicBounds } from '../src/core/camera.js'
 import { MapStyleSource } from '../src/core/sources.js'
-import { ImageryCompositor } from '../src/tiles/imagery/ImageryCompositor.js'
+import { COMPOSITION_DEFERRED, ImageryCompositor } from '../src/tiles/imagery/ImageryCompositor.js'
 import type { MapStyleBackend } from '../src/vector/MapStyleBackend.js'
 import { bucketKey, MapStyleOverlay } from '../src/vector/MapStyleOverlay.js'
 import { RefCountedCache } from '../src/vector/RefCountedCache.js'
@@ -221,6 +221,37 @@ describe('ImageryCompositor queues', () => {
     await done
     expect(order).toEqual(['task', 'waited', 'recomposition', 'preload'])
     expect(task).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a deferred composition queued at its place, unsettled, and draws it once it can', async () => {
+    const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
+    const order: string[] = []
+    let ready = false
+    const deferred = compositor.enqueueRender(new RenderTarget(1, 1), () => {
+      if (!ready) return COMPOSITION_DEFERRED
+      order.push('deferred')
+    }, undefined, 'waited')
+    const settled = vi.fn()
+    void deferred.then(settled)
+    const later = compositor.enqueueRender(new RenderTarget(1, 1), () => void order.push('later'), undefined, 'waited')
+    expect(compositor.render(fakeRenderer())).toBe(1)
+    await later
+    expect(order).toEqual(['later'])
+    expect(compositor.pendingCount).toBe(1)
+    expect(settled).not.toHaveBeenCalled()
+
+    const aborted = new AbortController()
+    const cancelled = compositor.enqueueRender(new RenderTarget(1, 1), () => {
+      aborted.abort() // aborted while it defers: not queued again
+      return COMPOSITION_DEFERRED
+    }, aborted.signal, 'waited')
+    void cancelled.catch(() => {})
+    ready = true
+    expect(compositor.render(fakeRenderer())).toBe(1)
+    await deferred
+    expect(order).toEqual(['later', 'deferred'])
+    expect(compositor.pendingCount).toBe(0)
+    await expect(cancelled).rejects.toBeDefined()
   })
 })
 

@@ -10,7 +10,9 @@ import {
   RedFormat,
   RGBAFormat,
   UnsignedByteType,
+  Sphere,
   Vector2,
+  Vector3,
   Vector4,
   type PixelFormat,
 } from 'three'
@@ -385,7 +387,9 @@ export class BucketMeshes {
   constructor(bucket: TileBucket, shapeMaterials: ShapeMaterials, textMaterial: MeshBasicNodeMaterial) {
     const { shapes, text } = bucket
     if (shapes !== null) {
-      const position = new BufferAttribute(toVector3(shapes.positions), 3)
+      // Two components a vertex, as the worker sends them: the shader reads them as vec3 with z = 0, so the main thread
+      // copies nothing (padding to vec3 took up to 230 ms a batch for dense tiles).
+      const position = new BufferAttribute(shapes.positions, 2)
       const color = new BufferAttribute(shapes.colors, 4, true)
       const slots = shapes.colorSlots == null ? null : new BufferAttribute(shapes.colorSlots, 1)
       const index = new BufferAttribute(shapes.indices, 1)
@@ -416,7 +420,7 @@ export class BucketMeshes {
     }
     if (text !== null) {
       const geometry = new BufferGeometry()
-      geometry.setAttribute('position', new BufferAttribute(toVector3(text.positions), 3))
+      geometry.setAttribute('position', new BufferAttribute(text.positions, 2))
       geometry.setAttribute('atlasUv', new BufferAttribute(text.uvs, 2))
       geometry.setAttribute('fillColor', new BufferAttribute(text.colors, 4, true))
       geometry.setAttribute('haloColor', new BufferAttribute(text.haloColors, 4, true))
@@ -443,7 +447,15 @@ export class BucketMeshes {
   }
 }
 
+/**
+ * Every tile mesh lies in the tile square (its buffer zone included): its bounds, given so three does not compute them
+ * from the vertices on the main thread (it does for transparent objects, to sort them) and from two-component positions.
+ */
+const TILE_BOUNDS_CENTER = new Vector3(TILE_EXTENT / 2, TILE_EXTENT / 2, 0)
+const TILE_BOUNDS_RADIUS = TILE_EXTENT * 2
+
 function createMesh(geometry: BufferGeometry, material: MeshBasicNodeMaterial): Mesh {
+  geometry.boundingSphere ??= new Sphere(TILE_BOUNDS_CENTER.clone(), TILE_BOUNDS_RADIUS)
   const mesh = new Mesh(geometry, material)
   mesh.frustumCulled = false
   mesh.matrixAutoUpdate = true

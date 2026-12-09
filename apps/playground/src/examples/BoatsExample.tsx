@@ -5,7 +5,7 @@ import { Imagery, MapStyleSource, QuantizedMeshSource, RasterDemSource } from '@
 import type { Water as WaterImpl } from '@earthkit/water'
 import { Water } from '@earthkit/water/react'
 import { useEffect, useMemo, useState } from 'react'
-import { BoxGeometry, Group, Mesh } from 'three'
+import { BoxGeometry, ExtrudeGeometry, Group, Mesh, Shape } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
 import { ActionButton, ActionButtons, ControlStatus, SliderControl, SwitchControl } from './controls'
@@ -50,22 +50,33 @@ function nearHarbour(eastMeters: number, northMeters: number) {
   return { longitudeDegrees: longitudeDegrees + eastMeters / metersPerDegreeLongitude, latitudeDegrees: latitudeDegrees + northMeters / METERS_PER_DEGREE_LATITUDE }
 }
 
-/** A plain hull with a deck and a wheelhouse, in the boat's frame (x starboard, y forward, z up, the keel at 0). */
+/**
+ * A plain hull with a wheelhouse, in the boat's frame (x starboard, y forward, z up, the keel at 0): its waterline the
+ * full beam aft, curving to a pointed bow over the front 30 %. Its bow foam and spray follow that outline.
+ */
 function createModel(lengthMeters: number, beamMeters: number, depthMeters: number, hullColor: string) {
   const hullMaterial = new MeshStandardNodeMaterial({ color: hullColor, roughness: 0.5 })
   const white = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
   // Compiled in the background: the boat shows a few frames late instead of freezing the page as it appears.
   for (const material of [hullMaterial, white]) compileInBackground(material, { onlyBeforeFirstDraw: true })
-  const body = new Mesh(new BoxGeometry(beamMeters, lengthMeters, depthMeters), hullMaterial)
-  body.position.z = depthMeters / 2
-  const bow = new Mesh(new BoxGeometry(beamMeters * 0.7, lengthMeters * 0.2, depthMeters), hullMaterial)
-  bow.position.set(0, lengthMeters * 0.55, depthMeters / 2)
+  const halfLength = lengthMeters / 2
+  const halfBeam = beamMeters / 2
+  const shoulder = halfLength - lengthMeters * 0.3
+  const outline = new Shape()
+    .moveTo(-halfBeam, -halfLength)
+    .lineTo(halfBeam, -halfLength)
+    .lineTo(halfBeam, shoulder)
+    .quadraticCurveTo(halfBeam, halfLength - lengthMeters * 0.08, 0, halfLength)
+    .quadraticCurveTo(-halfBeam, halfLength - lengthMeters * 0.08, -halfBeam, shoulder)
+    .closePath()
+  // Extruded up from the keel.
+  const body = new Mesh(new ExtrudeGeometry(outline, { depth: depthMeters, bevelEnabled: false, curveSegments: 8 }), hullMaterial)
   const cabin = new Mesh(new BoxGeometry(beamMeters * 0.6, lengthMeters * 0.25, depthMeters), white)
   cabin.position.set(0, -lengthMeters * 0.05, depthMeters * 1.5)
   const model = new Group()
-  model.add(body, bow, cabin)
+  model.add(body, cabin)
   const dispose = () => {
-    for (const mesh of [body, bow, cabin]) mesh.geometry.dispose()
+    for (const mesh of [body, cabin]) mesh.geometry.dispose()
     hullMaterial.dispose()
     white.dispose()
   }

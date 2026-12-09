@@ -4,6 +4,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 import {
   BackgroundCompilationGroup,
   backgroundCompilationsPending,
+  backgroundDrawsSkipped,
   compileInBackground,
   compilesInBackground,
   enableBackgroundCompilation,
@@ -91,6 +92,22 @@ describe('background compilation', () => {
     expect(onReady).toHaveBeenCalledTimes(1)
     pipelines.getForRender({ material })
     expect(onReady).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts the draws skipped while a pipeline compiles, and only those', async () => {
+    const { renderer, pipelines, pipelineOf } = fakeRenderer()
+    enableBackgroundCompilation(renderer)
+    const material = new MeshBasicMaterial()
+    compileInBackground(material)
+    const before = backgroundDrawsSkipped()
+    pipelines.getForRender({ material }) // starts the compile
+    pipelines.getForRender({ material }) // still compiling
+    pipelines.getForRender({ material: new MeshBasicMaterial() }) // not marked: drawn at once
+    expect(backgroundDrawsSkipped() - before).toBe(2)
+    pipelineOf.get(material)!.finish()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    pipelines.getForRender({ material })
+    expect(backgroundDrawsSkipped() - before).toBe(2)
   })
 
   it('waits for the pipeline the object draws with now, not one replaced while it compiled', async () => {

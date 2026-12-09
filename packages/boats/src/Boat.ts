@@ -1,9 +1,10 @@
 import { PLUGIN_API_VERSION, type Earth, type EarthPlugin, type GeographicAnchor, type PluginContext } from '@earthkit/globe'
 import { WAVE_INTERACTION_MAXIMUM_STEP_SECONDS, type Water, type WaveBuoyancy, type WavePressure } from '@earthkit/water'
-import { Group } from 'three'
+import { Group, Mesh, type Object3D } from 'three'
 
 import { BoatSpray, type BoatSprayInput } from './BoatSpray.js'
 import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds, bowFoamPatch, froudeNumber, hullPressurePatch, offsetGeographic, sternFoamPatch, type HullPatch, type HullShape } from './hull.js'
+import { measureWaterline, waterlineFromShape, type HullWaterline } from './waterline.js'
 
 export interface BoatOptions extends HullShape {
   /** The sea it floats on: an installed `Water` plugin (`<Water ref>` in React). */
@@ -63,7 +64,9 @@ export const BOAT_UNREAD_WARNING_SECONDS = 10
  * (a `WavePressure` over its waterline), so it makes its own wake, the Kelvin pattern from deep water's dispersion, in
  * which other boats rock. It leaves a turbulent trail of foam astern and, past a Froude number of 0.25, its bow wave
  * breaks white. Ships no model: put yours in `boat.hull` (x starboard, y forward, z up, metres, the keel at 0), which
- * heaves, pitches and rolls with the sea.
+ * heaves, pitches and rolls with the sea. Its bow foam and spray follow that model's waterline (where the plane at
+ * `draftMeters` above the keel cuts it), measured when a model is added or removed or the draft changes
+ * (`measureWaterline()` after editing a model already in it); without one, a pointed bow over the front quarter.
  *
  * ```ts
  * const boat = new Boat({ water, lengthMeters: 12, beamMeters: 4, draftMeters: 0.6, longitudeDegrees: 0.19, latitudeDegrees: 49.7, speedMetersPerSecond: 6 })
@@ -97,6 +100,20 @@ export class Boat implements EarthPlugin {
   protected removeSprayFrame: (() => void) | null = null
   protected context: PluginContext | null = null
   protected readonly sprayInput: BoatSprayInput
+  /** The hull's waterline: its model's, or its shape's without one. */
+  protected waterlineValue: HullWaterline
+  /** Whether the model or the draft changed since the waterline was measured: measured again at the next frame. */
+  protected waterlineStale = true
+  protected readonly markWaterlineStale = ({ child }: { child: Object3D }) => {
+    // A light, a helper or an empty group changes nothing the waterline is measured from.
+    let holdsMesh = false
+    child.traverse(object => {
+      if (object instanceof Mesh) holdsMesh = true
+    })
+    if (!holdsMesh) return
+    this.waterlineStale = true
+    this.earth?.requestFrame()
+  }
 
   constructor({ water, name, longitudeDegrees, latitudeDegrees, headingDegrees = 0, speedMetersPerSecond = 0, rateOfTurnDegreesPerSecond = 0, responseSeconds, wake = true, spray = true, ...shape }: BoatOptions) {
     if (water === undefined || water === null) throw new Error('Boat: pass the `water` it floats on (a `Water` plugin from @earthkit/water, installed on the same earth).')
@@ -120,7 +137,10 @@ export class Boat implements EarthPlugin {
     }
     checkFinite(this.state)
     this.hull.name = 'BoatHull'
-    this.sprayInput = { ...this.state, shape: this.shape, windDirectionDegrees: 0, windSpeedMetersPerSecond: 0, cloudCover: 0 }
+    this.hull.addEventListener('childadded', this.markWaterlineStale)
+    this.hull.addEventListener('childremoved', this.markWaterlineStale)
+    this.waterlineValue = waterlineFromShape(this.shape)
+    this.sprayInput = { ...this.state, shape: this.shape, waterline: this.waterlineValue, windDirectionDegrees: 0, windSpeedMetersPerSecond: 0, cloudCover: 0 }
   }
 
   /** Its spray (`BoatSpray`: the clumps and their draw), or null while not installed or without `spray`. */
@@ -135,6 +155,25 @@ export class Boat implements EarthPlugin {
 
   get hullShape(): Readonly<Required<HullShape>> {
     return this.shape
+  }
+
+  /**
+   * The hull's waterline its bow foam and spray follow: where the plane at `draftMeters` above the keel cuts the model in
+   * `hull`, or a pointed bow from its length and beam when no model reaches it.
+   */
+  get waterline(): HullWaterline {
+    if (this.waterlineStale) this.measureWaterline()
+    return this.waterlineValue
+  }
+
+  /**
+   * Measures the model's waterline again. Done on its own when a model is added to `hull` or taken off, or the size or
+   * draft changes; call it after moving, scaling or editing a model already in it. It reads every vertex once.
+   */
+  measureWaterline(): HullWaterline {
+    this.waterlineStale = false
+    this.waterlineValue = measureWaterline(this.hull, this.shape.draftMeters) ?? waterlineFromShape(this.shape)
+    return this.waterlineValue
   }
 
   /** Changes its speed and rate of turn (and its heading, at once): it carries on at them on its own. */
@@ -165,6 +204,7 @@ export class Boat implements EarthPlugin {
     const previous = this.shape
     const previousResponse = this.responseSeconds
     this.shape = checkShape({ ...previous, ...hull })
+    if (this.shape.draftMeters !== previous.draftMeters || this.shape.lengthMeters !== previous.lengthMeters || this.shape.beamMeters !== previous.beamMeters) this.waterlineStale = true
     if (responseSeconds !== undefined) this.responseSeconds = checkResponse(responseSeconds)
     if (wake !== undefined) this.wake = wake
     if (spray !== undefined) this.sprayEnabled = spray
@@ -223,11 +263,13 @@ export class Boat implements EarthPlugin {
     state.headingDegrees = (((state.headingDegrees + state.rateOfTurnDegreesPerSecond * step) % 360) + 360) % 360
     if (state.speedMetersPerSecond !== 0) Object.assign(state, offsetGeographic(state.longitudeDegrees, state.latitudeDegrees, state.headingDegrees, state.speedMetersPerSecond * step))
     state.froudeNumber = froudeNumber(state.speedMetersPerSecond, shape.lengthMeters)
+    // Measured once the model is in, ahead of the frame (not when the bow first breaks).
+    if (this.waterlineStale && (this.pressures !== null || this.sprayValue !== null)) this.measureWaterline()
     if (this.pressures !== null) {
       const { hull, stern, bow } = this.pressures
       this.placePatch(hull, hullPressurePatch(shape, state.speedMetersPerSecond))
       this.placePatch(stern, sternFoamPatch(shape, state.speedMetersPerSecond))
-      this.placePatch(bow, bowFoamPatch(shape, state.speedMetersPerSecond))
+      this.placePatch(bow, bowFoamPatch(shape, state.speedMetersPerSecond, this.waterlineValue.stemForwardMeters))
     }
     const buoyancy = this.buoyancy
     if (buoyancy !== null) {
@@ -302,6 +344,7 @@ export class Boat implements EarthPlugin {
     input.pitchRadians = state.pitchRadians
     input.floating = state.floating
     input.shape = this.shape
+    input.waterline = this.waterlineValue
     input.windDirectionDegrees = water.windDirectionDegrees
     input.windSpeedMetersPerSecond = water.windSpeedMetersPerSecond
     input.cloudCover = water.cloudCover

@@ -35,3 +35,14 @@ export {
   type HullPatch,
   type HullShape,
 } from './hull.js'
+export {
+  BOAT_BOW_ENTRANCE_SHARE,
+  BOAT_WATERLINE_MAXIMUM_ENTRANCE_SHARE,
+  BOAT_WATERLINE_SHOULDER_SHARE,
+  BOAT_WATERLINE_STATIONS,
+  createWaterline,
+  measureWaterline,
+  waterlineFromShape,
+  waterlineHalfWidthAt,
+  type HullWaterline,
+} from './waterline.js'
