@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MeshBasicMaterial, type Material } from 'three'
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Scene, type Material } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import {
   BackgroundCompilationGroup,
@@ -10,6 +10,7 @@ import {
   holdBackgroundCompilation,
   onBackgroundCompilationSettled,
   releaseUnusedPipelines,
+  waitingForFirstDraw,
   retainedPipelineCount,
 } from '../src/core/backgroundCompilation.js'
 
@@ -317,5 +318,26 @@ describe('released pipelines', () => {
     expect(retainedPipelineCount(kept)).toBe(0)
     releaseUnusedPipelines(kept, performance.now() + 120_000)
     expect(released).toEqual([])
+  })
+})
+
+describe('waitingForFirstDraw', () => {
+  it('waits while a mesh of the object is shown in a scene and no material of the group has been drawn', () => {
+    const group = new BackgroundCompilationGroup()
+    const object = new Group()
+    const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial())
+    object.add(mesh)
+    expect(waitingForFirstDraw(group, object)).toBe(false) // in no scene: nothing will draw it
+    const scene = new Scene()
+    scene.add(object)
+    expect(waitingForFirstDraw(group, object)).toBe(true)
+    mesh.visible = false
+    expect(waitingForFirstDraw(group, object)).toBe(false)
+    mesh.visible = true
+    object.visible = false
+    expect(waitingForFirstDraw(group, object)).toBe(false)
+    object.visible = true
+    group.drawn = true
+    expect(waitingForFirstDraw(group, object)).toBe(false)
   })
 })

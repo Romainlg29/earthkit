@@ -3330,7 +3330,8 @@ async function precipitation(name, query) {
 /**
  * A new haze, live, on the map's atmosphere: a hazier visibility and kind of aerosol (`Atmosphere.setParameters`, what
  * `<Atmosphere parameters>` and `@earthkit/weather`'s `driveHaze` call) reach the same atmosphere (uniforms, then its lookup
- * textures reload in place), never a new one, so no lit shader compiles again; the picture turns paler and greyer.
+ * textures load aside while the old sky stays on screen, then swap in), never a new one, so no lit shader compiles
+ * again; the picture turns paler and greyer.
  * (The weather example itself loses the WebGPU device on SwiftShader, so its wiring is unit-tested.)
  */
 async function hazeLive() {
@@ -3365,13 +3366,15 @@ async function hazeLive() {
     const atmosphere = window.earth.atmosphere
     atmosphere.setParameters(atmosphere.parameters.constructor.fromAerosol('urban', 6000))
   })
+  // Loading aside: the sky on screen stays ready (no stand-in, no unhazed frame) with the old haze until the swap.
   const reloading = await page.evaluate(() => window.earth.atmosphere.generating)
+  const keptSky = await page.evaluate(clearExtinction => window.earth.inspect().atmosphere.ready && window.earth.atmosphere.context.model.mieExtinctionPerKilometer.value.y === clearExtinction, clearExtinction)
   await settled()
   const hazy = await picture('hazy')
   const sameAtmosphere = await page.evaluate(original => window.earth.atmosphere === original, original)
   const hazyExtinction = await page.evaluate(() => window.earth.atmosphere.context.model.mieExtinctionPerKilometer.value.y)
   await page.close()
-  results.push({ check: 'haze, live', clear, hazy, reloading, sameAtmosphere, clearExtinction, hazyExtinction, errors })
+  results.push({ check: 'haze, live', clear, hazy, reloading, keptSky, sameAtmosphere, clearExtinction, hazyExtinction, errors })
 }
 
 /**

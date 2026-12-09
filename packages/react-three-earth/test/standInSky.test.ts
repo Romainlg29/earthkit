@@ -204,7 +204,7 @@ describe('Atmosphere.reload', () => {
     expect(atmosphere.context.standInSky!.share.value).toBe(0)
 
     const context = atmosphere.context
-    atmosphere.reload({ precomputedTextures: 'atmosphere.bin.gz' })
+    atmosphere.reload({ precomputedTextures: 'atmosphere.bin.gz', keepSky: false })
     expect(atmosphere.context).toBe(context)
     expect(atmosphere.context.texturesReady.value).toBe(0)
     expect(atmosphere.context.standInSky!.share.value).toBe(1)
@@ -213,7 +213,7 @@ describe('Atmosphere.reload', () => {
 
     // A reload while that one is pending cancels it; its end leaves the newer load running.
     const second = atmosphere.ready!
-    atmosphere.reload({ precomputedTextures: null, cache: true })
+    atmosphere.reload({ precomputedTextures: null, cache: true, keepSky: false })
     expect(atmosphere.loads[1]!.signal.aborted).toBe(true)
     atmosphere.loads[1]!.finish(true)
     expect(await second).toBe(false)

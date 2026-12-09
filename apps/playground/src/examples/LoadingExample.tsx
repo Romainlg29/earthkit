@@ -68,7 +68,8 @@ export function LoadingExample() {
   useEffect(() => {
     if (loadedKeyRef.current === loadKey) return
     loadedKeyRef.current = loadKey
-    earth?.atmosphere?.reload(loadingRef.current)
+    // `keepSky: false`: refilled in place, so each load shows as on a first visit (the stand-in, or no sky).
+    earth?.atmosphere?.reload({ ...loadingRef.current, keepSky: false })
   }, [earth, loadKey])
   useEffect(() => {
     // Keeps the same object while nothing changed, so the example renders only on a change.

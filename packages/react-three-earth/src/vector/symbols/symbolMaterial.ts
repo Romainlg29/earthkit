@@ -3,6 +3,7 @@ import { attribute, cos, float, Fn, fwidth, int, ivec2, max, select, sin, smooth
 import { sRGBTransferEOTF } from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 
+import { compileInBackground, type BackgroundCompilationGroup } from '../../core/backgroundCompilation.js'
 import { prepareScreenClipMask, screenClipFactor, screenClipPlane } from '../../core/screenClip.js'
 import type { SymbolEffectDefinition, SymbolEffectInputs } from '../../plugins/symbolEffects.js'
 import type { GlyphAtlasTexture, ImageAtlasTexture } from '../VectorTileMeshes.js'
@@ -167,7 +168,7 @@ function shadeWithEffect(effect: SymbolEffectDefinition, inputs: SymbolEffectInp
  * so labels keep their style colours under the exposure; `opacity` and `clipPlane` (its `screenClip`) are the imagery layer's. With `effect`, its
  * `shade` turns the distance into colour for text and SDF icons instead of the fill over its halo.
  */
-export function createSymbolMaterial(atlas: GlyphAtlasTexture, imageAtlas: ImageAtlasTexture, state: SymbolStateTexture, glyphState: SymbolStateTexture, viewportPixels: { value: Vector2 }, luminance: { value: number }, opacity: { readonly value: number } = { value: 1 }, effect: SymbolEffectDefinition | null = null, clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) }): MeshBasicNodeMaterial {
+export function createSymbolMaterial(atlas: GlyphAtlasTexture, imageAtlas: ImageAtlasTexture, state: SymbolStateTexture, glyphState: SymbolStateTexture, viewportPixels: { value: Vector2 }, luminance: { value: number }, opacity: { readonly value: number } = { value: 1 }, effect: SymbolEffectDefinition | null = null, clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) }, compilationGroup: BackgroundCompilationGroup | true = true): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false, side: DoubleSide })
   material.name = effect === null ? 'MapStyleSymbols' : `MapStyleSymbols:${effect.name}`
   const viewport = uniform(viewportPixels.value).onRenderUpdate(() => viewportPixels.value) as unknown as Node<'vec2'>
@@ -230,6 +231,10 @@ export function createSymbolMaterial(atlas: GlyphAtlasTexture, imageAtlas: Image
     const colorIcon = vec4(straight.mul(brightness), image.a.mul(fill.a).mul(labelOpacity).mul(layerOpacity))
     return select(isColorIcon, colorIcon, sdfColor)
   })()
+  // Drawn on screen every frame: the labels of a style added at runtime show once the shader has compiled, instead of a
+  // frame stalling while the driver compiles it. Once a material of `compilationGroup` has been drawn, a new shader (a
+  // later change, an effect's material) compiles at once, as before, so labels on screen never blink out.
+  compileInBackground(material, { onlyBeforeFirstDraw: compilationGroup })
   return material
 }
 
