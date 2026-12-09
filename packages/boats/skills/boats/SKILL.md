@@ -18,6 +18,7 @@ sources:
   - 'Romainlg29/earthkit:packages/boats/src/react/index.tsx'
   - 'Romainlg29/earthkit:packages/boats/src/spray.ts'
   - 'Romainlg29/earthkit:packages/boats/src/BoatSpray.ts'
+  - 'Romainlg29/earthkit:packages/boats/src/waterline.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveInteraction.ts'
   - 'Romainlg29/earthkit:packages/water/src/waves/WaveBuoyancy.ts'
 requires:
@@ -139,6 +140,14 @@ by noise, lit by the sun like the boat and glowing with the light its drops scat
 (Henyey-Greenstein, `BOAT_SPRAY_FORWARD_SCATTERING` 0.75), dimmed by the sea's `cloudCover` and none without an atmosphere.
 `setShape({ spray: false })` drops it.
 
+The sheet comes off the hull's real waterline: from the stem and along the bow's entrance (most of it near the stem),
+each clump just clear of the hull's side there, so it traces the bow's V on a ship of any size. The boat measures the
+waterline from its model (`boat.waterline`, a `HullWaterline`: where the plane at `draftMeters` above the keel cuts the
+meshes in `boat.hull`), when a model is added to `hull` or removed or the size or draft changes; without a model reaching
+that plane, a pointed bow narrowing over the front quarter of `lengthMeters`. The bow foam patch starts at that stem too.
+After moving, scaling or editing a model already in `hull`, call `boat.measureWaterline()`. `measureWaterline(object,
+heightMeters)` and `waterlineFromShape(shape)` give one for a `BoatSpray` of your own (`BoatSprayInput.waterline`).
+
 ### Cost
 
 Each boat uses three of the sea's wave pressures (hull, stern foam, bow foam; 32 press at once on the square around the
@@ -153,6 +162,9 @@ high: elsewhere the boat still floats and moves, and makes no wake.
 - **Creating the boat before the sea.** `<Boat water={null}>` renders nothing until the `<Water>`'s ref is set; vanilla,
   install the `Water` plugin first.
 - **A model off the keel.** Put the model's keel at z = 0 and its bow along +y, or it floats too high or sideways.
+- **Spray off to the side of the bow, or none at the stem.** The model is not in `boat.hull` (a model anchored on its own
+  is not measured), its draft plane misses it, or it was edited after it was added: put it in `hull` and call
+  `boat.measureWaterline()`.
 - **A freeze as a boat appears.** Its model's materials compile on its first frame: mark them with `compileInBackground(material,
   { onlyBeforeFirstDraw: true })` from `@earthkit/globe` and the boat shows a few frames later instead (the spray's own shader already does).
 - **Moving it with the anchor.** Steer with `setCourse` and `setPosition`; the boat writes its anchor every frame.
