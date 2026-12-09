@@ -12,7 +12,9 @@ import {
   type Terrain,
 } from '@earthkit/globe'
 import {
+  BufferAttribute,
   BufferGeometry,
+  DoubleSide,
   Frustum,
   Group,
   InstancedBufferAttribute,
@@ -20,15 +22,16 @@ import {
   Matrix4,
   Sphere,
   Vector3,
-  type BufferAttribute,
   type InterleavedBufferAttribute,
   type Material,
   type Mesh,
   type Object3D,
 } from 'three'
-import { attribute, clamp, exp2, float, fract, max, min, modelViewMatrix, positionLocal, pow, select, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
+import { attribute, clamp, cross, exp2, float, floor, fract, max, min, modelViewMatrix, normalize, positionGeometry, positionLocal, pow, select, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
 
+import { scatterAttributeName } from './attributeName.js'
+import { gridPositionNode, sampleView, ScatterImpostor, viewBasisNode, viewDirectionNode, type ScatterImpostorOptions } from './impostor.js'
 import { visibleCount } from './placement.js'
 import type { ScatterExpression } from './expression.js'
 import {
@@ -150,10 +153,20 @@ export interface ScatterSettings {
 export interface ScatterLevelOfDetail {
   /** From this distance from the camera, in metres, objects are drawn with this level instead of the one before. */
   distanceMeters: number
-  /** The object at this level, standing on y = 0 with +y up, in metres, like `geometry`. The scatter does not dispose it. */
-  geometry: BufferGeometry
-  /** The node material to draw it with (cloned). Default: the material of the object it simplifies. */
+  /**
+   * The object at this level, standing on y = 0 with +y up, in metres, like `geometry`. The scatter does not dispose it.
+   * Give this or `impostor`.
+   */
+  geometry?: BufferGeometry
+  /** The node material to draw `geometry` with (cloned). Default: the material of the object it simplifies. */
   material?: Material
+  /**
+   * Draws each object as an impostor from here on (the last level only): one quad facing the camera, from views of the
+   * object baked from every direction above the ground. `true` bakes the geometry this level simplifies with its
+   * material, options change the bake (`ScatterImpostorOptions`), and a `ScatterImpostor` of yours is shared, not
+   * disposed. Until baked (a frame or two after the first), the level before it keeps going.
+   */
+  impostor?: true | ScatterImpostorOptions | ScatterImpostor
 }
 
 export interface ScatterOptions extends Partial<ScatterSettings> {
@@ -221,6 +234,8 @@ export interface ScatterInspection {
   instancesDrawn: number
   /** Draw calls this frame: one per tile, variant and level of detail drawn. */
   drawCalls: number
+  /** Impostors (`levelsOfDetail`) still baking: their level waits, the one before it standing in. */
+  impostorsBaking: number
   /** Where objects are placed: in the worker, or on the main thread (no worker, or it failed). */
   placement: 'worker' | 'main thread'
 }
@@ -274,10 +289,8 @@ interface TileEventDispatcher {
   removeEventListener(type: 'dispose-model', listener: (event: { tile: TerrainTile }) => void): void
 }
 
-/** The name of the per-instance attribute holding the scatter's number `name` (`attributes`): `hue` is `scatterHue`. */
-export function scatterAttributeName(name: string): string {
-  return `scatter${name.charAt(0).toUpperCase()}${name.slice(1)}`
-}
+
+export { scatterAttributeName }
 
 /**
  * Reads the scatter's number `name` per object (`attributes`) in a material's nodes, as a float: such as
@@ -298,11 +311,62 @@ interface VariantMesh {
 
 /** One level of detail of one variant: drawn for the objects from `startMeters` to `endMeters` from the camera. */
 interface ScatterLevel {
+  /** Its object, or for an impostor the quad drawn per object. */
   readonly geometry: BufferGeometry
   readonly material: NodeMaterial
   readonly startMeters: number
   readonly endMeters: number
+  /** Its switch distances as its material reads them: an impostor not yet baked holds them off. */
+  readonly band: LevelBand
+  /** Its baked views, for an impostor level. */
+  readonly impostor: ScatterImpostor | null
 }
+
+/** Per object, from its instance matrix: its +y axis (unit) with its scale, and its +z axis (unit). */
+function objectAxes(matrices: Float32Array): { up: InstancedBufferAttribute; forward: InstancedBufferAttribute } {
+  const count = matrices.length / 16
+  const up = new Float32Array(count * 4)
+  const forward = new Float32Array(count * 3)
+  for (let index = 0; index < count; index++) {
+    const m = index * 16
+    const yx = matrices[m + 4]!, yy = matrices[m + 5]!, yz = matrices[m + 6]!
+    const zx = matrices[m + 8]!, zy = matrices[m + 9]!, zz = matrices[m + 10]!
+    const scale = Math.hypot(yx, yy, yz)
+    const zLength = Math.hypot(zx, zy, zz)
+    const inverse = scale > 0 ? 1 / scale : 0
+    const zInverse = zLength > 0 ? 1 / zLength : 0
+    up[index * 4] = yx * inverse
+    up[index * 4 + 1] = yy * inverse
+    up[index * 4 + 2] = yz * inverse
+    up[index * 4 + 3] = scale
+    forward[index * 3] = zx * zInverse
+    forward[index * 3 + 1] = zy * zInverse
+    forward[index * 3 + 2] = zz * zInverse
+  }
+  return { up: new InstancedBufferAttribute(up, 4), forward: new InstancedBufferAttribute(forward, 3) }
+}
+
+let sharedImpostorQuad: BufferGeometry | null = null
+
+/** The quad an impostor draws per object: corners at ±1, two triangles, shared by every impostor level. */
+function impostorQuad(): BufferGeometry {
+  if (sharedImpostorQuad === null) {
+    sharedImpostorQuad = new BufferGeometry()
+    sharedImpostorQuad.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
+    sharedImpostorQuad.setIndex([0, 1, 2, 0, 2, 3])
+  }
+  return sharedImpostorQuad
+}
+
+/** A float uniform node, its value set from the CPU. */
+type FloatUniform = Node<'float'> & { value: number }
+
+/** Per object, for an impostor: the object's +y axis (unit, xyz) and its scale (w), in the tile mesh's frame. */
+const IMPOSTOR_UP_ATTRIBUTE = 'scatterImpostorUp'
+/** Per object, for an impostor: the object's +z axis (unit), in the tile mesh's frame. */
+const IMPOSTOR_FORWARD_ATTRIBUTE = 'scatterImpostorForward'
+/** A switch distance standing for none: past any distance drawn. */
+const NO_SWITCH_METERS = 1e12
 
 /** The per-instance attribute the material reads: the object's origin in the tile mesh's frame (xyz) and its rank (w). */
 const INSTANCE_ATTRIBUTE = 'scatterInstance'
@@ -427,6 +491,8 @@ export class Scatter implements EarthPlugin {
   readonly maximumInstancesPerTile: number
   /** Per geometry, its levels of detail from the nearest: the geometry itself, then those of `levelsOfDetail`. */
   protected readonly levels: readonly (readonly ScatterLevel[])[]
+  /** The impostors this scatter made (from `impostor: true` or options), baked on its first frame and disposed with it. */
+  protected readonly ownedImpostors: ScatterImpostor[] = []
   protected settingsValue: ScatterSettings
   protected readonly createWorker: (() => Worker) | null
   /** The worker this scatter shares with the others started by the same `createWorker`, once it placed a tile. */
@@ -448,7 +514,7 @@ export class Scatter implements EarthPlugin {
   protected earth: Earth | null = null
   protected terrain: Terrain | null = null
   protected frame = 0
-  protected statistics: ScatterInspection = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, placement: 'worker' }
+  protected statistics: ScatterInspection = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, impostorsBaking: 0, placement: 'worker' }
   protected readonly onDisposeModel = ({ tile }: { tile: TerrainTile }): void => this.disposeTile(tile)
   protected surfaceValue: Object3D | null
   /** The surface's meshes this frame, and the set of them (reused). */
@@ -474,34 +540,58 @@ export class Scatter implements EarthPlugin {
     this.name = name ?? (++defaultNameCount === 1 ? '@earthkit/scatter' : `@earthkit/scatter-${defaultNameCount}`)
     this.geometries = geometries
     this.geometry = geometries[0]!
-    // One clone per material passed and distance band: geometries sharing both share its clone.
-    const clones = new Map<unknown, Map<string, NodeMaterial>>()
-    const fading = (source: Material | undefined, vertexColors: boolean, startMeters: number, endMeters: number): NodeMaterial => {
-      const key = source ?? (vertexColors ? 'default with vertex colours' : 'default')
-      const band = `${startMeters} ${endMeters}`
-      let bands = clones.get(key)
-      if (bands === undefined) clones.set(key, (bands = new Map()))
-      let clone = bands.get(band)
-      if (clone === undefined) {
-        clone = createFadingMaterial(source as NodeMaterial | undefined, vertexColors, this.fullDensityDistance, this.maximumDistance, this.thinningCompensation, startMeters, endMeters, this.levelOfDetailCrossfade)
-        bands.set(band, clone)
-      }
-      return clone
-    }
+    const uniforms: FadeUniforms = { fullDensityDistance: this.fullDensityDistance, maximumDistance: this.maximumDistance, thinningCompensation: this.thinningCompensation, crossfade: this.levelOfDetailCrossfade }
+    // One clone per material passed for the geometries drawn alike at every distance, which share it; a level of
+    // detail has its own (its switch distances are its own uniforms).
+    const clones = new Map<unknown, NodeMaterial>()
     this.levels = geometries.map((each, index) => {
       const source = materials[index]
       const simpler = levelLists[index] ?? []
       const levels: ScatterLevel[] = []
       for (let at = 0; at <= simpler.length; at++) {
-        const level = at === 0 ? { geometry: each, material: source } : simpler[at - 1]!
-        const startMeters = at === 0 ? 0 : simpler[at - 1]!.distanceMeters
+        const spec = at === 0 ? null : simpler[at - 1]!
+        const startMeters = spec?.distanceMeters ?? 0
         const endMeters = at === simpler.length ? Infinity : simpler[at]!.distanceMeters
-        const levelMaterial = level.material ?? source
-        levels.push({ geometry: level.geometry, material: fading(levelMaterial, level.geometry.hasAttribute('color'), startMeters, endMeters), startMeters, endMeters })
+        const band: LevelBand = { start: startMeters > 0 ? (uniform(startMeters) as FloatUniform) : null, end: endMeters < Infinity ? (uniform(endMeters) as FloatUniform) : null }
+        if (spec?.impostor !== undefined) {
+          const given = spec.impostor
+          const options: ScatterImpostorOptions = given === true || given instanceof ScatterImpostor ? {} : given
+          const impostor = given instanceof ScatterImpostor ? given : new ScatterImpostor({ ...options, geometry: options.geometry ?? each, material: options.material ?? source })
+          if (!(given instanceof ScatterImpostor)) this.ownedImpostors.push(impostor)
+          const material = createImpostorMaterial(impostor, (impostor.material ?? source) as NodeMaterial | undefined, uniforms, band)
+          levels.push({ geometry: impostorQuad(), material, startMeters, endMeters, band, impostor })
+          continue
+        }
+        const geometry = spec?.geometry ?? each
+        const levelMaterial = spec?.material ?? source
+        const vertexColors = geometry.hasAttribute('color')
+        let material: NodeMaterial
+        if (simpler.length === 0) {
+          const key = levelMaterial ?? (vertexColors ? 'default with vertex colours' : 'default')
+          material = clones.get(key) ?? createFadingMaterial(levelMaterial as NodeMaterial | undefined, vertexColors, uniforms)
+          clones.set(key, material)
+        } else material = createFadingMaterial(levelMaterial as NodeMaterial | undefined, vertexColors, uniforms, band)
+        levels.push({ geometry, material, startMeters, endMeters, band, impostor: null })
       }
       return levels
     })
     this.materials = this.levels.map(levels => levels[0]!.material)
+    // An impostor is drawn once baked: until then, the level before it keeps going.
+    for (const levels of this.levels) {
+      levels.forEach((level, at) => {
+        if (level.impostor === null) return
+        const previous = levels[at - 1]!
+        const hold = (held: boolean): void => {
+          level.band.start!.value = held ? NO_SWITCH_METERS : level.startMeters
+          previous.band.end!.value = held ? NO_SWITCH_METERS : previous.endMeters
+        }
+        hold(true)
+        level.impostor.onBaked(() => {
+          hold(false)
+          this.earth?.requestFrame()
+        })
+      })
+    }
     // Objects appear with their tiles: until the shader has compiled, they wait rather than stall the frame. Once drawn,
     // a later change of shader compiles at once, so what is on screen never disappears; the group is shared with the
     // other scatters whose clones build the same pipelines (the same material, the same kind of distance band and
@@ -512,8 +602,8 @@ export class Scatter implements EarthPlugin {
         const source = (levelIndex === 0 ? undefined : levelLists[index]![levelIndex - 1]!.material) ?? materials[index]
         let entry = compiled.get(level.material)
         if (entry === undefined) {
-          const sourceKey = source ?? (level.material.vertexColors ? DEFAULT_VERTEX_COLOURS_KEY : DEFAULT_KEY)
-          compiled.set(level.material, (entry = { sourceKey, band: `${level.startMeters > 0 ? 'from' : ''}${level.endMeters < Infinity ? 'to' : ''}`, signatures: new Set() }))
+          const sourceKey = level.impostor ?? source ?? (level.material.vertexColors ? DEFAULT_VERTEX_COLOURS_KEY : DEFAULT_KEY)
+          compiled.set(level.material, (entry = { sourceKey, band: `${level.impostor !== null ? 'impostor' : ''}${level.band.start !== null ? 'from' : ''}${level.band.end !== null ? 'to' : ''}`, signatures: new Set() }))
         }
         entry.signatures.add(attributeSignature(level.geometry))
       })
@@ -527,7 +617,8 @@ export class Scatter implements EarthPlugin {
     this.densityMapValue = densityMap
     this.surfaceValue = surface
     this.objectRadius = Math.max(
-      ...this.levels.flat().map(({ geometry: each }) => {
+      ...this.levels.flat().map(({ geometry: each, impostor }) => {
+        if (impostor !== null) return impostor.center.length() + impostor.viewRadius
         each.boundingSphere ?? each.computeBoundingSphere()
         return (each.boundingSphere?.center.length() ?? 0) + (each.boundingSphere?.radius ?? 0)
       }),
@@ -590,16 +681,18 @@ export class Scatter implements EarthPlugin {
       this.worker?.release(this)
       this.worker = null
       this.earth = null
-      this.statistics = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, placement: this.statistics.placement }
+      this.statistics = { tiles: 0, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, impostorsBaking: 0, placement: this.statistics.placement }
     })
   }
 
   uninstall(): void {
     for (const level of new Set(this.levels.flat().map(each => each.material))) level.dispose()
+    for (const impostor of this.ownedImpostors) impostor.dispose()
   }
 
   inspect(): ScatterInspection {
-    return { ...this.statistics, tiles: this.tiles.size }
+    const baking = new Set(this.levels.flat().flatMap(level => (level.impostor !== null && !level.impostor.baked ? [level.impostor] : []))).size
+    return { ...this.statistics, tiles: this.tiles.size, impostorsBaking: baking }
   }
 
   protected applyDistances(): void {
@@ -617,11 +710,13 @@ export class Scatter implements EarthPlugin {
     ;(terrain?.tiles as unknown as TileEventDispatcher | undefined)?.addEventListener('dispose-model', this.onDisposeModel)
   }
 
-  protected update({ earth, camera, morph }: PluginFrame): boolean {
+  protected update({ earth, camera, morph, renderer }: PluginFrame): boolean {
     this.attachTerrain(earth.terrain)
+    // Impostors bake once, in the background (their shaders compile first); the bake keeps the first.
+    if (renderer !== undefined) for (const levels of this.levels) for (const { impostor } of levels) impostor?.bake(renderer)
     const terrain = this.terrain
     const surface = this.surfaceValue
-    this.statistics = { tiles: this.tiles.size, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, placement: this.usesWorker() ? 'worker' : 'main thread' }
+    this.statistics = { tiles: this.tiles.size, tilesDrawn: 0, tilesPending: 0, instances: 0, instancesDrawn: 0, drawCalls: 0, impostorsBaking: 0, placement: this.usesWorker() ? 'worker' : 'main thread' }
     // On the flat map the terrain is laid flat in its vertex shader; the objects are not (yet).
     this.group.visible = (surface !== null || terrain !== null) && morph === 0
     if (!this.group.visible) return false
@@ -738,7 +833,9 @@ export class Scatter implements EarthPlugin {
       let shown = false
       for (const { mesh, level } of levels) {
         mesh.count = count
-        mesh.visible = count > 0 && inView && farthest >= level.startMeters * (1 - halfCrossfade) && nearest <= level.endMeters * (1 + halfCrossfade)
+        const startMeters = level.band.start?.value ?? 0
+        const endMeters = level.band.end?.value ?? Infinity
+        mesh.visible = count > 0 && inView && farthest >= startMeters * (1 - halfCrossfade) && nearest <= endMeters * (1 + halfCrossfade)
         if (mesh.visible) {
           shown = true
           this.statistics.drawCalls++
@@ -915,6 +1012,8 @@ export class Scatter implements EarthPlugin {
         return [scatterAttributeName(attributeName), new InstancedBufferAttribute(values, 1)] as const
       })
       const levels = this.levels[variant]!
+      // An impostor faces the camera in the object's own frame: its axes per object, from the matrices.
+      const impostorAttributes = levels.some(level => level.impostor !== null) ? objectAxes(matrices.array as Float32Array) : null
       const variantMesh: VariantMesh = { levels: [], lifts: part(result.lifts, 3), ranks: part(result.ranks, 1) }
       levels.forEach((level, levelIndex) => {
         // A geometry per tile, sharing the object's attributes, for the tile's own per-instance attributes.
@@ -923,6 +1022,10 @@ export class Scatter implements EarthPlugin {
         for (const [attributeName, value] of Object.entries(level.geometry.attributes)) geometry.setAttribute(attributeName, value)
         geometry.setAttribute(INSTANCE_ATTRIBUTE, instances)
         for (const [attributeName, value] of appAttributes) geometry.setAttribute(attributeName, value)
+        if (level.impostor !== null && impostorAttributes !== null) {
+          geometry.setAttribute(IMPOSTOR_UP_ATTRIBUTE, impostorAttributes.up)
+          geometry.setAttribute(IMPOSTOR_FORWARD_ATTRIBUTE, impostorAttributes.forward)
+        }
         // Made empty, then given the worker's matrices (the constructor would fill a buffer of its own).
         const mesh = new InstancedMesh(geometry, level.material, 0)
         mesh.instanceMatrix = matrices
@@ -1111,9 +1214,12 @@ function resolveLevelsOfDetail(levelsOfDetail: ScatterOptions['levelsOfDetail'],
   }
   for (const list of lists) {
     let previous = 0
-    for (const level of list ?? []) {
-      if ((level?.geometry as Partial<BufferGeometry> | undefined)?.isBufferGeometry !== true) {
-        throw new Error('Scatter: each of levelsOfDetail needs a geometry, a BufferGeometry standing on y = 0 with +y up, in metres.')
+    for (const [at, level] of (list ?? []).entries()) {
+      if (level?.impostor !== undefined) {
+        if (level.geometry !== undefined) throw new Error('Scatter: a level of detail takes a geometry or an impostor, not both.')
+        if (at !== list!.length - 1) throw new Error('Scatter: an impostor must be the last of levelsOfDetail: nothing is simpler.')
+      } else if ((level?.geometry as Partial<BufferGeometry> | undefined)?.isBufferGeometry !== true) {
+        throw new Error('Scatter: each of levelsOfDetail needs a geometry, a BufferGeometry standing on y = 0 with +y up, in metres, or an impostor.')
       }
       if (!(Number.isFinite(level.distanceMeters) && level.distanceMeters > previous)) {
         throw new Error(`Scatter: levelsOfDetail's distanceMeters must be above 0 and increasing, got ${level.distanceMeters} after ${previous}.`)
@@ -1127,54 +1233,133 @@ function resolveLevelsOfDetail(levelsOfDetail: ScatterOptions['levelsOfDetail'],
   return lists
 }
 
+/** A level's distance band: switch distances as uniforms (so other distances build the same shader), and which it has. */
+interface LevelBand {
+  readonly start: FloatUniform | null
+  readonly end: FloatUniform | null
+}
+
+/** The distances shared by every level's material. */
+interface FadeUniforms {
+  readonly fullDensityDistance: Node<'float'>
+  readonly maximumDistance: Node<'float'>
+  readonly thinningCompensation: Node<'float'>
+  readonly crossfade: Node<'float'>
+}
+
 /**
- * A clone of `source` (or a matte vertex-coloured material) whose objects shrink to nothing past their own distance:
- * `fullDensityDistance · 2^rank`, capped at `maximumDistance`, over the last quarter of it. Past the full density
- * distance they grow by `(distance / fullDensityDistance)^thinningCompensation`.
+ * The size each object is drawn at, as a share of its own (0 hides it), and the mask of the pixels it shows on: it
+ * shrinks to nothing past its own distance, `fullDensityDistance · 2^rank` capped at `maximumDistance`, over the last
+ * quarter of it, and grows past the full density distance by `(distance / fullDensityDistance)^thinningCompensation`.
  *
- * As a level of detail drawn from `startMeters` to `endMeters` (not the whole range), each object shows only in that band,
- * crossfaded with the levels on either side by a dither: an object `t` of the way through a crossfade shows the farther
- * level on the pixels whose noise is below `t` and the nearer one on the others, so the two cover each pixel once. Out of
- * its band, an object is collapsed to a point in the vertex stage, so it costs no fragments.
+ * As a level of detail drawn from its band's start to its end (not the whole range), each object shows only in that
+ * band, crossfaded with the levels on either side by a dither: an object `t` of the way through a crossfade shows the
+ * farther level on the pixels whose noise is below `t` and the nearer one on the others, so the two cover each pixel
+ * once. Out of its band, an object is collapsed to a point in the vertex stage, so it costs no fragments.
  */
-function createFadingMaterial(
-  source: NodeMaterial | undefined,
-  vertexColors: boolean,
-  fullDensityDistance: Node<'float'>,
-  maximumDistance: Node<'float'>,
-  thinningCompensation: Node<'float'>,
-  startMeters = 0,
-  endMeters = Infinity,
-  crossfade: Node<'float'> = float(0),
-): NodeMaterial {
-  const material = source?.clone() ?? new MeshStandardNodeMaterial({ vertexColors, roughness: 0.9, metalness: 0 })
-  const instance = attribute(INSTANCE_ATTRIBUTE, 'vec4')
-  const origin = instance.xyz
-  // After instancing (three assigns `positionNode` past it): in the tile mesh's frame.
-  const base = (material.positionNode ?? positionLocal) as Node<'vec3'>
+function objectFade(origin: Node<'vec3'>, rank: Node<'float'>, uniforms: FadeUniforms, band: LevelBand | null): { size: Node<'float'>; mask: Node<'bool'> | null } {
+  const { fullDensityDistance, maximumDistance, thinningCompensation, crossfade } = uniforms
   const distance = modelViewMatrix.mul(vec4(origin, 1)).xyz.length()
-  const reach = min(fullDensityDistance.mul(exp2(instance.w)), maximumDistance)
+  const reach = min(fullDensityDistance.mul(exp2(rank)), maximumDistance)
   let fade: Node<'float'> = float(1).sub(smoothstep(reach.mul(0.75), reach, distance))
   const growth = pow(max(distance.div(fullDensityDistance), 1), thinningCompensation)
-  if (startMeters > 0 || endMeters < Infinity) {
+  let mask: Node<'bool'> | null = null
+  if (band !== null && (band.start !== null || band.end !== null)) {
     // How far each object is through the crossfade into this level (1: fully in) and out of it (1: fully out).
-    // The distances are uniforms, so levels with other distances build the same shader (and share its pipeline).
-    const through = (switchMeters: number): Node<'float'> => {
-      const switchDistance = uniform(switchMeters)
+    const through = (switchDistance: Node<'float'>): Node<'float'> => {
       const width = max(crossfade.mul(switchDistance), 1e-3)
       return clamp(distance.sub(switchDistance.sub(width.mul(0.5))).div(width), 0, 1) as Node<'float'>
     }
-    const into = startMeters > 0 ? through(startMeters) : float(1)
-    const outOf = endMeters < Infinity ? through(endMeters) : float(0)
+    const into = band.start !== null ? through(band.start) : float(1)
+    const outOf = band.end !== null ? through(band.end) : float(0)
     fade = fade.mul(select(into.greaterThan(0).and(outOf.lessThan(1)), float(1), float(0))) as Node<'float'>
     const blend = varying(vec2(into, outOf), 'scatterLevelBlend')
     // Per pixel, shifted per object (the same for its levels) so neighbours do not share one pattern.
     const hash = fract(origin.dot(vec3(0.1031, 0.1030, 0.0973)).mul(43.7585))
     const noise = fract(interleavedGradientNoise().add(varying(hash, 'scatterLevelHash')))
-    const shown = noise.lessThan(blend.x).and(noise.greaterThanEqual(blend.y))
-    material.maskNode = material.maskNode === null ? shown : shown.and(material.maskNode as Node<'bool'>)
+    mask = noise.lessThan(blend.x).and(noise.greaterThanEqual(blend.y)) as Node<'bool'>
   }
-  material.positionNode = origin.add(base.sub(origin).mul(fade.mul(growth)))
+  return { size: fade.mul(growth) as Node<'float'>, mask }
+}
+
+/** A clone of `source` (or a matte vertex-coloured material) drawn at its `objectFade`. */
+function createFadingMaterial(source: NodeMaterial | undefined, vertexColors: boolean, uniforms: FadeUniforms, band: LevelBand | null = null): NodeMaterial {
+  const material = source?.clone() ?? new MeshStandardNodeMaterial({ vertexColors, roughness: 0.9, metalness: 0 })
+  const instance = attribute(INSTANCE_ATTRIBUTE, 'vec4')
+  const origin = instance.xyz
+  // After instancing (three assigns `positionNode` past it): in the tile mesh's frame.
+  const base = (material.positionNode ?? positionLocal) as Node<'vec3'>
+  const { size, mask } = objectFade(origin, instance.w, uniforms, band)
+  if (mask !== null) material.maskNode = material.maskNode === null ? mask : mask.and(material.maskNode as Node<'bool'>)
+  material.positionNode = origin.add(base.sub(origin).mul(size))
+  return material
+}
+
+/**
+ * The material of an impostor level: one quad per object facing the camera, its colour and normal blended from the
+ * four baked views nearest the direction the object is seen from (in its own frame, so headings and tilts hold), each
+ * view reprojected onto the quad, lit like the object (a `MeshStandardNodeMaterial` with the source's roughness and
+ * metalness).
+ */
+function createImpostorMaterial(impostor: ScatterImpostor, source: NodeMaterial | undefined, uniforms: FadeUniforms, band: LevelBand): NodeMaterial {
+  const standard = source as (NodeMaterial & { roughness?: number; metalness?: number }) | undefined
+  const material = new MeshStandardNodeMaterial({ roughness: standard?.roughness ?? 0.9, metalness: standard?.metalness ?? 0, side: DoubleSide })
+  const frames = impostor.framesPerSide
+  const instance = attribute(INSTANCE_ATTRIBUTE, 'vec4')
+  const origin = instance.xyz
+  const upAndScale = attribute(IMPOSTOR_UP_ATTRIBUTE, 'vec4')
+  const objectY = upAndScale.xyz
+  const objectZ = attribute(IMPOSTOR_FORWARD_ATTRIBUTE, 'vec3')
+  const objectX = cross(objectY, objectZ)
+  const { size, mask } = objectFade(origin, instance.w, uniforms, band)
+  const scale = upAndScale.w.mul(size)
+  const toTile = (local: Node<'vec3'>): Node<'vec3'> => objectX.mul(local.x).add(objectY.mul(local.y)).add(objectZ.mul(local.z)) as Node<'vec3'>
+  const centerOffset = vec3(impostor.center.x, impostor.center.y, impostor.center.z)
+  const center = origin.add(toTile(centerOffset).mul(scale))
+  // Towards the camera in the tile mesh's frame, from the model-view matrix (computed in 64 bits): Rᵀ applied to the
+  // centre's view position, negated (the matrix is a rotation and a translation).
+  const centerInView = modelViewMatrix.mul(vec4(center, 1)).xyz
+  const toCamera = normalize(modelViewMatrix.transpose().mul(vec4(centerInView.negate(), 0)).xyz)
+  // The direction seen from in the object's own frame, never below its horizon (the views stop there).
+  const seen = normalize(vec3(toCamera.dot(objectX), max(toCamera.dot(objectY), 0.001), toCamera.dot(objectZ)))
+  const [quadRight, quadUp] = viewBasisNode(seen)
+  const corner = positionGeometry.xy
+  const offset = quadRight.mul(corner.x).add(quadUp.mul(corner.y)).mul(impostor.viewRadius)
+  material.positionNode = center.add(toTile(offset).mul(scale))
+  // The four views around the direction, and where this corner falls on each.
+  const grid = gridPositionNode(seen, frames)
+  const cell = clamp(floor(grid), 0, frames - 2)
+  const weight = grid.sub(cell)
+  const cells = [vec2(0, 0), vec2(1, 0), vec2(0, 1), vec2(1, 1)].map(step => cell.add(step))
+  const local = cells.map(each => {
+    const [right, up] = viewBasisNode(viewDirectionNode(each, frames))
+    return vec2(offset.dot(right), offset.dot(up)).div(impostor.viewRadius * 2).add(0.5)
+  })
+  const cellVarying = varying(vec4(cell, weight), 'scatterImpostorCell')
+  const localFirst = varying(vec4(local[0]!, local[1]!), 'scatterImpostorLocalFirst')
+  const localSecond = varying(vec4(local[2]!, local[3]!), 'scatterImpostorLocalSecond')
+  const axisX = varying(objectX, 'scatterImpostorX')
+  const axisY = varying(objectY, 'scatterImpostorY')
+  const axisZ = varying(objectZ, 'scatterImpostorZ')
+  const fragmentCell = cellVarying.xy
+  const fx = cellVarying.z
+  const fy = cellVarying.w
+  const weights = [float(1).sub(fx).mul(float(1).sub(fy)), fx.mul(float(1).sub(fy)), float(1).sub(fx).mul(fy), fx.mul(fy)]
+  const locals = [localFirst.xy, localFirst.zw, localSecond.xy, localSecond.zw].map(each => clamp(each, 0, 1))
+  let color: Node<'vec4'> = vec4(0) as Node<'vec4'>
+  let normal: Node<'vec4'> = vec4(0) as Node<'vec4'>
+  for (let index = 0; index < 4; index++) {
+    const at = fragmentCell.add(cells[index]!.sub(cell)) as Node<'vec2'>
+    color = color.add(sampleView(impostor, impostor.colorTexture, at, locals[index]!).mul(weights[index]!)) as Node<'vec4'>
+    normal = normal.add(sampleView(impostor, impostor.normalTexture, at, locals[index]!).mul(weights[index]!)) as Node<'vec4'>
+  }
+  // The atlases are premultiplied by coverage (cleared to transparent black): divide it out.
+  const coverage = max(color.w, 1e-4)
+  material.colorNode = color.xyz.div(coverage)
+  const objectNormal = normalize(normal.xyz.div(max(normal.w, 1e-4)).mul(2).sub(1))
+  material.normalNode = transformNormalToView(axisX.mul(objectNormal.x).add(axisY.mul(objectNormal.y)).add(axisZ.mul(objectNormal.z)))
+  const covered = color.w.greaterThan(0.5)
+  material.maskNode = mask === null ? covered : covered.and(mask)
   return material
 }
 

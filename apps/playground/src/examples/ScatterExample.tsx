@@ -42,8 +42,13 @@ const OBJECTS = {
   rock: createExampleGeometry('rock'),
 }
 const MATERIAL = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9 })
-/** The conifers drawn simpler from 300 m on, crossfaded per object. */
-const CONIFER_LEVELS = [{ distanceMeters: 300, geometry: createExampleGeometry('conifer far') }]
+/** The conifers drawn simpler from 300 m on, then as impostors from 1.2 km, crossfaded per object. */
+const CONIFER_LEVELS = [
+  { distanceMeters: 300, geometry: createExampleGeometry('conifer far') },
+  { distanceMeters: 1200, impostor: true },
+] as const
+/** The broadleaves as impostors from 800 m. */
+const BROADLEAF_LEVELS = [{ distanceMeters: 800, impostor: { attributeValues: { shade: 1 } } }]
 /** The broadleaves' material: each tree's colour shaded by its own number (`attributes.shade`), read per object. */
 const BROADLEAF_MATERIAL = new MeshStandardNodeMaterial({ roughness: 0.9 })
 BROADLEAF_MATERIAL.colorNode = vertexColor().mul(scatterAttribute('shade'))
@@ -287,7 +292,7 @@ export function ScatterExample() {
           <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={MATERIAL} levelsOfDetail={CONIFER_LEVELS} density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? { scale: CANOPY_SCALE } : { densityMap })}>
             {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} properties={FOREST_PROPERTIES} /> : null}
           </Scatter>
-          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={BROADLEAF_MATERIAL} {...BROADLEAF_RULES} density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
+          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={BROADLEAF_MATERIAL} levelsOfDetail={BROADLEAF_LEVELS} {...BROADLEAF_RULES} density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
             {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} weight={0.6} /> : null}
           </Scatter>
         </>
