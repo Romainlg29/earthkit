@@ -4,7 +4,7 @@
 // the hit's true depth, so terrain hides it, it hides terrain and the atmosphere hazes it. It is lit by the
 // scene's lights (the atmosphere's sun and sky), emits its colour on the flat map, and sits in a geographic
 // anchor that follows the globe-to-map morph. See docs/design or the write-a-plugin skill.
-import { createFlatMapEmissionNode, createLocalCameraPositionNode, depthFromViewZ, PLUGIN_API_VERSION, type EarthPlugin, type GeographicAnchor, type GeographicPosition, type PluginContext } from '@earthkit/globe'
+import { compileInBackground, createFlatMapEmissionNode, createLocalCameraPositionNode, depthFromViewZ, PLUGIN_API_VERSION, type EarthPlugin, type GeographicAnchor, type GeographicPosition, type PluginContext } from '@earthkit/globe'
 import { BackSide, BoxGeometry, Color, MathUtils, Mesh, Vector2, Vector3, type PerspectiveCamera } from 'three'
 import { Break, Discard, float, Fn, If, Loop, max, min, modelViewMatrix, normalize, positionLocal, positionView, transformNormalToView, uniform, vec3, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
@@ -128,7 +128,7 @@ export function createSdfMaterial(distanceFunction: DistanceFunction, { view }: 
 export interface SdfShapesPlugin extends EarthPlugin {
   /** Shows a shape. Shapes added before the plugin is installed wait for it. */
   add(shape: SdfShape): void
-  /** Hides a shape and releases its share of the material. */
+  /** Hides a shape. Its material stays, compiled, until the plugin is uninstalled: one per distance function. */
   remove(shape: SdfShape): void
 }
 
@@ -143,19 +143,18 @@ export function sdfShapes(): SdfShapesPlugin {
     let entry = materials.get(key)
     if (entry === undefined) {
       entry = { material: createSdfMaterial(key, { view: active.earth.view }), users: 0 }
+      // A new shape shows once its shader has compiled, rather than stall the frame it appears in.
+      compileInBackground(entry.material, { onlyBeforeFirstDraw: true })
       materials.set(key, entry)
     }
     entry.users++
     return entry.material
   }
+  // Kept unused until uninstall: a shape built again (a new colour or size) or a function shown again draws with the
+  // compiled material at once.
   const releaseMaterial = (shape: SdfShape) => {
-    const key = shape.options.distanceFunction
-    const entry = materials.get(key)
-    if (entry === undefined) return
-    if (--entry.users === 0) {
-      entry.material.dispose()
-      materials.delete(key)
-    }
+    const entry = materials.get(shape.options.distanceFunction)
+    if (entry !== undefined) entry.users--
   }
   const attach = (shape: SdfShape, active: PluginContext) => {
     const { position, headingDegrees } = shape.options
@@ -186,6 +185,8 @@ export function sdfShapes(): SdfShapesPlugin {
     },
     uninstall() {
       for (const shape of shapes.keys()) detach(shape)
+      for (const { material } of materials.values()) material.dispose()
+      materials.clear()
       context = null
     },
     add(shape) {
