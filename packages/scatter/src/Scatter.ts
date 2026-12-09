@@ -1,4 +1,6 @@
 import {
+  BackgroundCompilationGroup,
+  compileInBackground,
   HEIGHT_OFFSET_ATTRIBUTE,
   PLUGIN_API_VERSION,
   TERRAIN_SURFACE_ATTRIBUTE,
@@ -441,6 +443,20 @@ export class Scatter implements EarthPlugin {
       }
       return clone
     })
+    // Objects appear with their tiles: until the shader has compiled, they wait rather than stall the frame. Once drawn,
+    // a later change of shader compiles at once, so what is on screen never disappears; the group is shared with the
+    // other scatters whose clones build the same pipelines (the same material and geometry attributes), which an
+    // undrawn one would otherwise start compiling in the background under the drawn one's objects.
+    for (const clone of new Set(this.materials)) {
+      const source = materials[this.materials.indexOf(clone)]
+      const sourceKey = source ?? (clone.vertexColors ? DEFAULT_VERTEX_COLOURS_KEY : DEFAULT_KEY)
+      const signature = geometries
+        .filter((_, index) => this.materials[index] === clone)
+        .map(attributeSignature)
+        .sort()
+        .join(';')
+      compileInBackground(clone, { onlyBeforeFirstDraw: compilationGroup(sourceKey, signature) })
+    }
     this.material = this.materials[0]!
     this.maximumInstancesPerTile = Math.floor(maximumInstancesPerTile)
     this.createWorker = createWorker
@@ -957,6 +973,27 @@ export function resolveScatterSettings(settings: Partial<ScatterSettings>): Scat
   compileObjectSettings(resolved)
   if (!Number.isInteger(resolved.seed)) throw new Error(`Scatter: seed must be an integer, got ${resolved.seed}.`)
   return resolved
+}
+
+const DEFAULT_KEY = {}
+const DEFAULT_VERTEX_COLOURS_KEY = {}
+/** Background compilation groups by source material (or default), then by geometry attributes: see the constructor. */
+const compilationGroups = new WeakMap<object, Map<string, BackgroundCompilationGroup>>()
+
+function compilationGroup(sourceKey: object, signature: string): BackgroundCompilationGroup {
+  let bySignature = compilationGroups.get(sourceKey)
+  if (bySignature === undefined) compilationGroups.set(sourceKey, (bySignature = new Map()))
+  let group = bySignature.get(signature)
+  if (group === undefined) bySignature.set(signature, (group = new BackgroundCompilationGroup()))
+  return group
+}
+
+/** The attributes a geometry gives a pipeline: names and sizes, as three's pipeline cache tells geometries apart. */
+function attributeSignature(geometry: BufferGeometry): string {
+  return Object.entries(geometry.attributes)
+    .map(([name, value]) => `${name}${value.itemSize}${value.normalized ? 'n' : ''}`)
+    .sort()
+    .join(',') + (geometry.index === null ? '' : '|indexed')
 }
 
 /**
