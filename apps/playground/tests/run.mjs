@@ -2979,10 +2979,12 @@ async function scatterDensity() {
     const matrix = new window.earth.matrixWorld.constructor()
     window.earth.updateWorldMatrix(true, false)
     const toEarth = window.earth.matrixWorld.clone().invert()
-    window.earth.traverse(object => {
-      if (object.name !== 'conifers tile' || !object.isInstancedMesh) return
+    // Each tile's conifers as placed (its first mesh, and the matrices it keeps: with GPU culling the mesh's own are
+    // packed on the GPU).
+    for (const state of window.scatters.conifers.tiles.values()) for (const { levels, matrices } of state.meshes ?? []) {
+      const object = levels[0].mesh
       object.updateWorldMatrix(true, false)
-      const array = object.instanceMatrix.array
+      const array = matrices
       for (let index = 0; index < array.length / 16; index++) {
         matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toEarth)
         const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
@@ -2996,7 +2998,7 @@ async function scatterDensity() {
         if ((column + row) % 2 === 0) counts.woods++
         else counts.open++
       }
-    })
+    }
     return counts
   })
   const conifers = await page.evaluate(() => window.scatters.conifers.inspect())
@@ -3039,10 +3041,12 @@ async function scatterFeatures() {
     const matrix = new window.earth.matrixWorld.constructor()
     window.earth.updateWorldMatrix(true, false)
     const toEarth = window.earth.matrixWorld.clone().invert()
-    window.earth.traverse(object => {
-      if (object.name !== 'conifers tile' || !object.isInstancedMesh) return
+    // Each tile's conifers as placed (its first mesh, and the matrices it keeps: with GPU culling the mesh's own are
+    // packed on the GPU).
+    for (const state of window.scatters.conifers.tiles.values()) for (const { levels, matrices } of state.meshes ?? []) {
+      const object = levels[0].mesh
       object.updateWorldMatrix(true, false)
-      const array = object.instanceMatrix.array
+      const array = matrices
       for (let index = 0; index < array.length / 16; index++) {
         matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toEarth)
         const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
@@ -3054,7 +3058,7 @@ async function scatterFeatures() {
         else if (farmland.some(rings => inside(rings, longitude, latitude))) counts.farmland++
         else counts.elsewhere++
       }
-    })
+    }
     return counts
   })
   const conifers = await page.evaluate(() => window.scatters.conifers.inspect())
@@ -3083,11 +3087,13 @@ async function scatterSurface() {
     const matrix = model.matrixWorld.clone()
     const tops = { 30: 300, 60: 200, 90: 100 }
     const counts = { onTops: 0, elsewhere: 0, drawn: 0 }
-    window.earth.traverse(object => {
-      if (object.name !== 'conifers tile' || !object.isInstancedMesh) return
+    // Each tile's conifers as placed (its first mesh, and the matrices it keeps: with GPU culling the mesh's own are
+    // packed on the GPU).
+    for (const state of window.scatters.conifers.tiles.values()) for (const { levels, matrices } of state.meshes ?? []) {
+      const object = levels[0].mesh
       object.updateWorldMatrix(true, false)
-      counts.drawn += object.visible ? object.count : 0
-      const array = object.instanceMatrix.array
+      counts.drawn += levels.some(({ mesh }) => mesh.visible && !mesh.name.endsWith('contact shadow')) ? object.count : 0
+      const array = matrices
       for (let index = 0; index < array.length / 16; index++) {
         matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toModel)
         const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
@@ -3098,7 +3104,7 @@ async function scatterSurface() {
         if (top !== undefined && Math.abs(x) <= half + 0.5 && Math.abs(y) <= half + 0.5 && higher === undefined) counts.onTops++
         else counts.elsewhere++
       }
-    })
+    }
     return counts
   })
   const conifers = await page.evaluate(() => window.scatters.conifers.inspect())
