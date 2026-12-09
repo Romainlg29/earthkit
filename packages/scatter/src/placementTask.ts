@@ -128,9 +128,9 @@ export interface PlacementResult {
   lifts: Float32Array
   /** Per object: its rank, sorted from high to low within its variant. */
   ranks: Float32Array
-  /** Per object: the ground's normal under it in the tile mesh's frame (unit, xyz) and its scale (w), for its contact shadow. */
+  /** Per object: the ground's normal under it in the tile mesh's frame (unit, xyz) and its scale in mesh units (w), for its contact shadow. */
   grounds: Float32Array
-  /** Per object: where the ground is from its origin (its height offset, undone), in the tile mesh's frame. */
+  /** Per object: where the ground is from its origin (its height offset, undone), in the tile mesh's frame (xyz), and the mesh's units per metre (w). */
   groundOffsets: Float32Array
   /** How many objects of each variant, in order. */
   variantCounts: Uint32Array
@@ -413,7 +413,7 @@ function writeResult(id: number, placed: number[], exaggeration: number, maximum
   const lifts = new Float32Array(count * 3)
   const ranks = new Float32Array(count)
   const grounds = new Float32Array(count * 4)
-  const groundOffsets = new Float32Array(count * 3)
+  const groundOffsets = new Float32Array(count * 4)
   const lifted = exaggeration - 1
   let maximumScale = 0
   for (let at = 0; at < count; at++) {
@@ -473,10 +473,12 @@ function writeResult(id: number, placed: number[], exaggeration: number, maximum
     grounds[at * 4] = meshX / meshLength
     grounds[at * 4 + 1] = meshY / meshLength
     grounds[at * 4 + 2] = meshZ / meshLength
-    grounds[at * 4 + 3] = size
-    groundOffsets[at * 3] = placed[from + 18]!
-    groundOffsets[at * 3 + 1] = placed[from + 19]!
-    groundOffsets[at * 3 + 2] = placed[from + 20]!
+    // In mesh units: a mesh scaled by s takes 1 / s of them per metre (the normal's length through the inverse).
+    grounds[at * 4 + 3] = size * meshLength
+    groundOffsets[at * 4] = placed[from + 18]!
+    groundOffsets[at * 4 + 1] = placed[from + 19]!
+    groundOffsets[at * 4 + 2] = placed[from + 20]!
+    groundOffsets[at * 4 + 3] = meshLength
     for (let attribute = 0; attribute < attributeCount; attribute++) attributes[at * attributeCount + attribute] = attributeValues[order[at]! * attributeCount + attribute]!
   }
   return { id, matrices, instances, lifts, ranks, grounds, groundOffsets, candidates, maximumScale: count === 0 ? 1 : maximumScale, maximumHeightOffsetMeters: maximumHeightOffset, variantCounts, attributes, exaggeration }

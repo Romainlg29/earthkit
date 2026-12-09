@@ -1,4 +1,4 @@
-import { InstancedMesh } from 'three'
+import { type BufferAttribute, InstancedMesh } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { Scatter } from '../src/index.js'
@@ -49,6 +49,16 @@ describe('Scatter contact shadows', () => {
     scatter.setSettings({ spacingMeters: 40, patchCoverage: 1, density: 1, maximumDistanceMeters: 20_000, contactShadowOpacity: 0 })
     harness.settle(at(50))
     expect(meshes().map(mesh => mesh.name)).toEqual(['trees tile'])
+    harness.dispose()
+  })
+
+  it('keeps the shared disc quad when a tile goes', () => {
+    const { scatter, harness, meshes } = place({ contactShadowOpacity: 0.4 }, 50)
+    const quad = meshes()[1]!.geometry.getAttribute('position') as BufferAttribute
+    let disposed = false
+    quad.addEventListener('dispose', () => (disposed = true))
+    scatter.setSettings({ ...scatter.settings, seed: 7 })
+    expect(disposed).toBe(false)
     harness.dispose()
   })
 

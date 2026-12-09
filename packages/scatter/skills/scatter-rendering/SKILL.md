@@ -153,7 +153,7 @@ masked to its own distances; out of its band an object is collapsed in the verte
   (black under a multiplier). Pass the neutral value, such as `{ attributeValues: { shade: 1 } }`.
 - Expecting `groundTint` over woods placed from a density map: it follows the procedural patches only, so it is off
   there.
-- Contact shadows that read too faint: the disc lies mostly under the object and haze lightens it. Raise
+- Contact shadows that read too faint: the disc lies mostly under the object. Raise
   `contactShadowOpacity` (0.6 to 0.8) or `contactShadowRadius` (1.2 to 1.5) before anything else.
 - Turning contact shadows on or off in an animation: switching between 0 and above 0 builds every tile's meshes
   again. Keep it above 0 and change the opacity instead.

@@ -381,7 +381,7 @@ function objectAxes(matrices: Float32Array): { up: InstancedBufferAttribute; for
 
 /** Per object, for its contact shadow: the ground's normal under it (unit, xyz) and its scale (w), in the tile mesh's frame. */
 const GROUND_ATTRIBUTE = 'scatterGround'
-/** Per object, for its contact shadow: where the ground is from its origin, in the tile mesh's frame. */
+/** Per object, for its contact shadow: where the ground is from its origin, in the tile mesh's frame (xyz), and mesh units per metre (w). */
 const GROUND_OFFSET_ATTRIBUTE = 'scatterGroundOffset'
 
 /** A geometry's widest reach from its vertical axis (y), in metres at scale 1. */
@@ -403,7 +403,8 @@ function createContactShadowMaterial(objectRadius: number, uniforms: FadeUniform
   const ground = attribute(GROUND_ATTRIBUTE, 'vec4')
   const normal = normalize(ground.xyz)
   const { size } = objectFade(instance.xyz, instance.w, uniforms, null)
-  const center = instance.xyz.add(attribute(GROUND_OFFSET_ATTRIBUTE, 'vec3'))
+  const groundOffset = attribute(GROUND_OFFSET_ATTRIBUTE, 'vec4')
+  const center = instance.xyz.add(groundOffset.xyz)
   const distance = modelViewMatrix.mul(vec4(center, 1)).xyz.length()
   // Two axes on the ground, from whichever world axis is least along the normal.
   const helper = select(abs(normal.y).lessThan(0.9), vec3(0, 1, 0), vec3(1, 0, 0))
@@ -413,7 +414,7 @@ function createContactShadowMaterial(objectRadius: number, uniforms: FadeUniform
   // A uniform, not a constant: the shader is the same for every geometry and scatter (one pipeline).
   const radius = shadow.radius.mul(uniform(objectRadius)).mul(ground.w).mul(size)
   // Lifted off the ground by a little more with distance, so depth precision keeps it in front.
-  const lift = distance.mul(0.002).add(0.03)
+  const lift = distance.mul(0.002).add(0.03).mul(groundOffset.w)
   material.positionNode = center.add(normal.mul(lift)).add(tangent.mul(corner.x).add(bitangent.mul(corner.y)).mul(radius))
   const fromCenter = varying(corner, 'scatterShadowCorner').length()
   // Full over the inner third (mostly under the object), soft out to the edge.
@@ -990,7 +991,8 @@ export class Scatter implements EarthPlugin {
       for (const { mesh, level } of levels) {
         mesh.count = count
         if (level.contactShadow === true) {
-          mesh.visible = count > 0 && inView && contactShadowOpacity > 0 && nearest <= contactShadowDistanceMeters
+          // Last of the variant's meshes: drawn only under objects drawn this frame.
+          mesh.visible = shown && contactShadowOpacity > 0 && nearest <= contactShadowDistanceMeters
           if (mesh.visible) this.statistics.drawCalls++
           continue
         }
@@ -1189,7 +1191,7 @@ export class Scatter implements EarthPlugin {
         for (const [attributeName, value] of appAttributes) geometry.setAttribute(attributeName, value)
         if (level.contactShadow === true) {
           geometry.setAttribute(GROUND_ATTRIBUTE, new InstancedBufferAttribute(part(result.grounds, 4), 4))
-          geometry.setAttribute(GROUND_OFFSET_ATTRIBUTE, new InstancedBufferAttribute(part(result.groundOffsets, 3), 3))
+          geometry.setAttribute(GROUND_OFFSET_ATTRIBUTE, new InstancedBufferAttribute(part(result.groundOffsets, 4), 4))
         }
         if (level.impostor !== null && impostorAttributes !== null) {
           geometry.setAttribute(IMPOSTOR_UP_ATTRIBUTE, impostorAttributes.up)
@@ -1249,7 +1251,7 @@ export class Scatter implements EarthPlugin {
     this.tiles.delete(tile)
     if (state.requestId !== null) this.requests.delete(state.requestId)
     // The tile's own: its instance attribute and the app's numbers, not the object's attributes.
-    const shared = new Set(this.levels.flat().flatMap(level => Object.values(level.geometry.attributes)))
+    const shared = new Set([...this.levels.flat(), ...this.shadowLevels].flatMap(level => Object.values(level.geometry.attributes)))
     const freed = new Set<unknown>()
     for (const { levels } of state.meshes ?? []) {
       for (const { mesh } of levels) {
