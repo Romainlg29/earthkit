@@ -1,7 +1,7 @@
-import { usePlugin } from '@earthkit/globe/react'
+import { useInstance, usePlugin } from '@earthkit/globe/react'
 import type { Water } from '@earthkit/water'
 import { createPortal } from '@react-three/fiber'
-import { useImperativeHandle, useLayoutEffect, useMemo, type ReactNode, type Ref } from 'react'
+import { useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } from 'react'
 
 import { Boat as BoatImpl, type BoatOptions } from '../Boat.js'
 import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds } from '../hull.js'
@@ -41,7 +41,7 @@ export function Boat({ water, ref, children, ...options }: BoatProps) {
 function InstalledBoat({ water, ref, children, ...options }: BoatProps & { water: Water }) {
   const { longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond, lengthMeters, beamMeters, draftMeters, blockCoefficient, responseSeconds, wake, spray } = options
   // Options are read here once; the effects below follow their changes.
-  const boat = useMemo(() => new BoatImpl({ water, ...options }), [water])
+  const boat = useInstance(() => new BoatImpl({ water, ...options }), [water])
   usePlugin(boat)
   useLayoutEffect(() => {
     boat.setPosition({ longitudeDegrees, latitudeDegrees, headingDegrees })

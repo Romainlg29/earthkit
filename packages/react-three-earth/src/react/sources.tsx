@@ -1,4 +1,4 @@
-import { use, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { use, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 
 import {
   ImageSource as ImageSourceImpl,
@@ -18,6 +18,7 @@ import type { AttributionTracker } from '../core/attribution.js'
 import type { TransformRequest } from '../vector/MapStyle.js'
 import { StyleLayer as StyleLayerImpl, type StyleLayerOptions } from '../vector/StyleLayer.js'
 import { GeoJsonSourceContext, ImagerySourceContext, MapStyleSourceContext, TerrainSourceContext, useRegisterSource } from './context.js'
+import { useInstance } from './useInstance.js'
 
 /** Applies a changed `attribution` prop to the source without rebuilding it (which would reload tiles). */
 function useAttribution(source: AttributionTracker, attribution: string | readonly string[] | undefined): void {
@@ -30,7 +31,7 @@ export type QuantizedMeshSourceProps = QuantizedMeshSourceOptions
 
 /** Quantized-mesh terrain (Re:Earth Terrain, Cesium World Terrain). Goes inside `<Terrain>`. */
 export function QuantizedMeshSource({ url, skirtLengthMeters, smoothSkirtNormals, waterMask, attribution }: QuantizedMeshSourceProps) {
-  const source = useMemo(
+  const source = useInstance(
     // attribution changes are applied below, without reloading tiles
     // eslint-disable-next-line react-hooks/exhaustive-deps
     () => new QuantizedMeshSourceImpl({ url, skirtLengthMeters, smoothSkirtNormals, waterMask, attribution }),
@@ -62,7 +63,7 @@ export function RasterDemSource({
   seafloorMaximumZoom,
   attribution,
 }: RasterDemSourceProps) {
-  const source = useMemo(
+  const source = useInstance(
     () =>
       new RasterDemSourceImpl({ url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, createWorker, seaLevelMeters, flattenBelowSeaLevel, seafloorMaximumZoom, attribution }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,7 +78,7 @@ export type RasterTileSourceProps = RasterTileSourceOptions
 
 /** XYZ raster tiles, from a URL template or a TileJSON document. Goes inside `<Imagery>`. */
 export function RasterTileSource({ url, tileJsonUrl, levels, tileDimensionPixels, projection, attribution }: RasterTileSourceProps) {
-  const source = useMemo(
+  const source = useInstance(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     () => new RasterTileSourceImpl({ url, tileJsonUrl, levels, tileDimensionPixels, projection, attribution }),
     [url, tileJsonUrl, levels, tileDimensionPixels, projection],
@@ -130,7 +131,7 @@ export function MapStyleSource({
   // The latest handler, without reloading the source when an inline arrow changes.
   const onStyleImageMissingRef = useRef(onStyleImageMissing)
   useLayoutEffect(() => void (onStyleImageMissingRef.current = onStyleImageMissing))
-  const source = useMemo(
+  const source = useInstance(
     () => {
       const stableTransform: TransformRequest = (requestUrl, kind) => latestTransform.current?.(requestUrl, kind)
       return new MapStyleSourceImpl({
@@ -196,7 +197,7 @@ export function StyleLayer(layerProps: StyleLayerProps) {
   const geoJsonSourceId = use(GeoJsonSourceContext)
   const props = layerProps.source === undefined && geoJsonSourceId !== null && layerProps.type !== 'background' ? { ...layerProps, source: geoJsonSourceId } : layerProps
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const layer = useMemo(() => new StyleLayerImpl(props), [props.id])
+  const layer = useInstance(() => new StyleLayerImpl(props), [props.id])
   // A change that does not apply (a `beforeId` naming no layer, for example) is reported as an `error` event
   // on the source rather than thrown, so it cannot take the React tree down.
   const report = (error: unknown) => source.getMapStyle().reportError(error as Error)
@@ -229,7 +230,7 @@ export type ImageSourceProps = ImageSourceOptions
 export function ImageSource({ url, coordinates, attribution }: ImageSourceProps) {
   // The corners are applied below without rebuilding; the key is by value, so an inline array does not rebuild.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const source = useMemo(() => new ImageSourceImpl({ url, coordinates, attribution }), [])
+  const source = useInstance(() => new ImageSourceImpl({ url, coordinates, attribution }), [])
   const cornersKey = JSON.stringify(coordinates)
   useLayoutEffect(() => {
     source.setUrl(url)
@@ -253,7 +254,7 @@ export interface VideoSourceProps extends VideoSourceOptions {
  */
 export function VideoSource({ ref, urls, coordinates, autoplay, loop, attribution }: VideoSourceProps) {
   const urlsKey = Array.isArray(urls) ? urls.join('\0') : ''
-  const source = useMemo(
+  const source = useInstance(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     () => new VideoSourceImpl({ urls, coordinates, ...(autoplay !== undefined ? { autoplay } : {}), ...(loop !== undefined ? { loop } : {}), attribution }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,5 +1,5 @@
 import { useThree } from '@react-three/fiber/extension'
-import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, use, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { AgXToneMapping } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
@@ -7,6 +7,7 @@ import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
 import { Atmosphere as AtmosphereImpl, type AtmosphereOptions } from '../core/Atmosphere.js'
 import { useEarth } from './context.js'
 import { RenderPipelineHost, useClaimRenderPipeline } from './RenderPipeline.js'
+import { useInstance } from './useInstance.js'
 
 /** What an unset `parameters` stands for. */
 const DEFAULT_PARAMETERS = /*#__PURE__*/ new AtmosphereParameters()
@@ -91,7 +92,7 @@ export function Atmosphere({
 }: AtmosphereProps) {
   const earth = useEarth()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
-  const [atmosphere] = useState(() => new AtmosphereImpl({ parameters, cache, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, aerialPerspectiveVolume, lightShafts, standInSky }))
+  const atmosphere = useInstance(() => new AtmosphereImpl({ parameters, cache, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, aerialPerspectiveVolume, lightShafts, standInSky }), [])
 
   const starIntensity = stars?.starIntensity ?? 1
   useLayoutEffect(() => {
@@ -166,8 +167,6 @@ export function Atmosphere({
       earth.view.flatMapLuminance = previousFlatMapLuminance
     }
   }, [renderer, exposure, earth])
-
-  useLayoutEffect(() => () => atmosphere.dispose(), [atmosphere])
 
   // The atmosphere decides the render pipeline (its own, or the app's): <Earth> does not host one meanwhile.
   useClaimRenderPipeline()

@@ -1,0 +1,53 @@
+import { useLayoutEffect, useRef, type DependencyList } from 'react'
+
+interface InstanceSlot<T> {
+  instance: T
+  dependencies: DependencyList
+  dispose: (instance: T) => void
+  /** Set by the effect's cleanup, cleared when React sets the effect up again (StrictMode's simulated remount). */
+  disposeRequested: boolean
+  disposed: boolean
+}
+
+const sameDependencies = (a: DependencyList, b: DependencyList): boolean => a.length === b.length && a.every((value, index) => Object.is(value, b[index]))
+
+const disposeIfPossible = (instance: unknown): void => {
+  const disposable = instance as { dispose?: () => void } | null
+  if (typeof disposable?.dispose === 'function') disposable.dispose()
+}
+
+/**
+ * Makes a vanilla instance once per mount, available from the first render, and disposes it when the component unmounts
+ * or `dependencies` change (then a new one is made). Safe under React's StrictMode: its simulated unmount and remount keep
+ * the same instance, and a real unmount disposes it exactly once, in a microtask after the commit, so the children's
+ * cleanups still find it alive.
+ *
+ * `create` runs during render and must have no side effect beyond building the object (StrictMode runs it twice and keeps
+ * one result): connect it to the world in an effect. `dispose` defaults to the instance's own `dispose()` when it has one.
+ *
+ * @example
+ * function Boat({ water }: { water: Water }) {
+ *   const boat = useInstance(() => new BoatImpl({ water }), [water])
+ *   usePlugin(boat)
+ *   return null
+ * }
+ */
+export function useInstance<T>(create: () => T, dependencies: DependencyList, dispose: (instance: T) => void = disposeIfPossible): T {
+  const slotRef = useRef<InstanceSlot<T> | null>(null)
+  if (slotRef.current === null || !sameDependencies(slotRef.current.dependencies, dependencies)) {
+    slotRef.current = { instance: create(), dependencies, dispose, disposeRequested: false, disposed: false }
+  }
+  const slot = slotRef.current
+  useLayoutEffect(() => {
+    slot.disposeRequested = false
+    return () => {
+      slot.disposeRequested = true
+      queueMicrotask(() => {
+        if (!slot.disposeRequested || slot.disposed) return
+        slot.disposed = true
+        slot.dispose(slot.instance)
+      })
+    }
+  }, [slot])
+  return slot.instance
+}

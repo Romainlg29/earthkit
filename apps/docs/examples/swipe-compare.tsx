@@ -1,7 +1,7 @@
 import { Compare } from '@earthkit/compare'
 import { useCompareHandle, useCompareImagery } from '@earthkit/compare/react'
 import { prefersWebGLBackend } from '@earthkit/globe'
-import { AttributionControl, Earth, EarthControls, Imagery, MapStyleSource, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { AttributionControl, Earth, EarthControls, Imagery, MapStyleSource, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useMemo } from 'react'
 
@@ -17,7 +17,7 @@ function Handle({ compare }: { compare: Compare }) {
 
 /** A street map and satellite imagery on either side of a slider: one terrain, one camera, one render. */
 export default function SwipeCompare() {
-  const compare = useMemo(() => new Compare({ orientation: 'vertical' }), [])
+  const compare = useInstance(() => new Compare({ orientation: 'vertical' }), [])
   const plugins = useMemo(() => [compare], [compare])
   const streetsRef = useCompareImagery(compare, 'before')
   const satelliteRef = useCompareImagery(compare, 'after')

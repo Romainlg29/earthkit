@@ -205,8 +205,8 @@ Wrap the suspending component in a `<Suspense>` inside `<Earth>` (see "Wait for 
 
 ### MEDIUM: Creating vanilla objects in render
 
-Create library classes once (`useState(() => new X())` or `useMemo`), as the library's own components
-do, and dispose them in an effect cleanup. A new `Terrain` per render reloads every tile.
+Create library classes once with `useInstance(() => new X(), [])` (from `@earthkit/globe/react`), as the library's own
+components do: it disposes them on unmount and survives StrictMode's double mount. A new `Terrain` per render reloads every tile.
 
 ## Completion
 

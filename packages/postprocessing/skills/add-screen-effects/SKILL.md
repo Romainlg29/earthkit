@@ -112,7 +112,7 @@ export class Underwater extends ScreenEffect {
 In React, mount any effect with `<Effect>`:
 
 ```tsx no-check
-const [underwater] = useState(() => new Underwater())
+const underwater = useInstance(() => new Underwater(), [])
 return <Effect effect={underwater} enabled={diving} />
 ```
 

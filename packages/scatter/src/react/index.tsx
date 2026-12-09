@@ -1,4 +1,4 @@
-import { usePlugin } from '@earthkit/globe/react'
+import { useInstance, usePlugin } from '@earthkit/globe/react'
 import { createContext, use, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
 
 import { Scatter as ScatterImpl, type ScatterOptions } from '../Scatter.js'
@@ -36,7 +36,7 @@ export interface ScatterProps extends ScatterOptions {
  * ```
  */
 export function Scatter({ ref, children, name, geometry, material, maximumInstancesPerTile, createWorker, densityMap, surface, levelsOfDetail, avoid, ...settings }: ScatterProps) {
-  const scatter = useMemo(
+  const scatter = useInstance(
     () => new ScatterImpl({ name, geometry, material, maximumInstancesPerTile, createWorker, levelsOfDetail, ...settings }),
     // Settings, the density map and the surface apply below without a new plugin.
     // eslint-disable-next-line react-hooks/exhaustive-deps

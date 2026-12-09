@@ -7,7 +7,7 @@ import type { Draw, DrawEventMap, DrawState } from '../Draw.js'
  * Works anywhere, inside or outside `<Earth>`: install the draw with `<Earth plugins={[draw]}>` or `usePlugin(draw)`.
  *
  * ```tsx
- * const draw = useMemo(() => new Draw(), [])
+ * const draw = useInstance(() => new Draw(), [])
  * const { mode, canFinish } = useDrawState(draw)
  * ```
  */

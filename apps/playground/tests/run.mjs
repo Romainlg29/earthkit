@@ -1691,6 +1691,30 @@ const GEOJSON_PIXELS = `
   return { magentaShare: +(magenta / n).toFixed(4), magentaCentreX: magenta === 0 ? null : +(magentaX / magenta / width).toFixed(3), greenShare: +(green / n).toFixed(4), redShare: +(red / n).toFixed(4), cyanShare: +(cyan / n).toFixed(4) }
 `
 
+/** Earth, Terrain, Imagery and a plugin mounted, unmounted and mounted again (under StrictMode with `&strict`): each vanilla instance is disposed once. */
+async function lifecycle(name, query) {
+  const { page, errors } = await open(`/?test=lifecycle${query}`)
+  const loaded = () => page.waitForFunction(() => window.earth?.inspect().terrain?.tilesLoaded > 0 && window.lifecycle.imagery() !== null, null, { timeout: 240_000, polling: 500 })
+  const mounted = () => page.evaluate(() => ({
+    terrain: window.earth.terrain !== null,
+    imageryOnTerrain: window.lifecycle.imagery() === null ? 0 : 1,
+    plugins: window.earth.plugins.size,
+    disposals: window.lifecycle.disposals(),
+  }))
+  await loaded()
+  const first = await mounted()
+  await page.evaluate(() => window.lifecycle.setMounted(false))
+  await page.waitForFunction(() => window.lifecycle.disposals().some(entry => entry.kind === 'Earth'), null, { timeout: 10_000 }).catch(() => {})
+  await page.waitForTimeout(300)
+  const unmounted = await page.evaluate(() => ({ disposals: window.lifecycle.disposals(), imagery: window.lifecycle.imagery() }))
+  await page.evaluate(() => window.lifecycle.setMounted(true))
+  await loaded()
+  const second = await mounted()
+  await page.close()
+  results.push({ check: `lifecycle, ${name}`, first, unmounted, second, errors })
+}
+
+
 /**
  * GeoJSON sources (`?geojson`): an area, a route with a line gradient and clustered points draw over the fixture
  * style; a new `data` prop moves the area; seen from close to the clusters, moving the area again redraws only the
@@ -4085,6 +4109,8 @@ const CHECKS = [
   ['gestures', () => gestures()],
   ['invalidate', () => vectorInvalidate()],
   ['style', () => vectorStyleRuntime()],
+  ['lifecycle/plain', () => lifecycle('plain', '')],
+  ['lifecycle/strict-mode', () => lifecycle('strict mode', '&strict')],
   ['geojson/webgpu', () => geoJsonSources('webgpu', '')],
   ['geojson/webgl2', () => geoJsonSources('webgl2', '&webgl')],
   ['geojson/strict-mode', () => geoJsonSources('strict mode', '&strict')],
