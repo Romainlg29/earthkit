@@ -654,7 +654,7 @@ function isShown(object: Object3D): boolean {
     root = current
     current = current.parent
   }
-  return (root as Scene).isScene
+  return Boolean((root as Scene).isScene)
 }
 
 /** Collapses a warm-up mesh to a point: it compiles and binds like a tile, and covers no pixel. */

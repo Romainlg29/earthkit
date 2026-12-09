@@ -1122,7 +1122,7 @@ export class SelectMode extends DrawMode {
     const transform = this.keyboardTransform
     if (transform === null) return
     this.notePointer(event)
-    this.keyboardTransform = { ...transform, pointer: { x: event.screen.xPixels, y: event.screen.yPixels }, shiftKey: event.originalEvent?.shiftKey }
+    this.keyboardTransform = { ...transform, pointer: { x: event.screen.xPixels, y: event.screen.yPixels }, shiftKey: Boolean(event.originalEvent?.shiftKey) }
     this.refreshKeyboardTransform()
   }
 

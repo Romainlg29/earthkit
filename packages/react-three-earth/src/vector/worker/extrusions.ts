@@ -5,6 +5,7 @@ import { latitudeToMercatorY, longitudeToMercatorX, mercatorScaleFactor } from '
 import { mercatorRowToLatitude } from '../../view/webMercatorShared.js'
 import { Growable } from './Growable.js'
 import type { Rgba } from './styleLayers.js'
+// Type-only: the cycle with types.ts erases at build time
 // oxlint-disable-next-line import/no-cycle
 import { TILE_EXTENT, type ExtrusionMesh } from './types.js'
 
