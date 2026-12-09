@@ -122,7 +122,10 @@ export interface PluginContext {
   /**
    * Adds a screen effect to the earth's render pipeline (`EarthRenderPipeline`), in a stage: `scene` (before
    * the atmosphere), `radiance` (after it, linear HDR) or `display` (tone-mapped). The pipeline's output is
-   * rebuilt once, not per frame. Returns a function that removes it early.
+   * rebuilt once, not per frame, and compiles in the background: the output shown meanwhile skips a removed pass
+   * (or still draws it, when its output is a texture node), so free what a pass samples through `disposeOnRebuild`,
+   * not when the plugin is removed. Returns a
+   * function that removes it early.
    */
   registerRenderPass(definition: RenderPassDefinition): () => void
   /**
