@@ -73,7 +73,7 @@ export function isMeshFeature(feature: Pick<DrawFeature, 'geometry'>): feature i
 
 /** A ring without its closing position (the first, repeated at the end). */
 export function openRing<P extends Position>(ring: readonly P[]): P[] {
-  if (ring.length > 1 && samePosition(ring[0]!, ring[ring.length - 1]!)) return ring.slice(0, -1)
+  if (ring.length > 1 && samePosition(ring[0]!, ring.at(-1)!)) return ring.slice(0, -1)
   return [...ring]
 }
 
@@ -429,7 +429,7 @@ export function sphereMesh(center: readonly number[], radiusMeters: number, cent
     for (let band = 0; band + 1 < bands.length; band++) {
       faces.push([closedRing([bands[band]![segment]!, bands[band + 1]![segment]!, bands[band + 1]![next]!, bands[band]![next]!])])
     }
-    const last = bands[bands.length - 1]!
+    const last = bands.at(-1)!
     faces.push([closedRing([last[segment]!, bottom, last[next]!])])
   }
   return { type: 'MultiPolygon', coordinates: copyPositions(faces) }

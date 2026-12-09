@@ -89,7 +89,7 @@ function smootherstep(value: number): number {
 
 /** Interpolates distances geometrically, so a change of height feels like a steady zoom. */
 function logarithmicLerp(from: number, to: number, amount: number): number {
-  return from * Math.pow(to / from, amount)
+  return from * (to / from) ** amount
 }
 
 function smoothstep(value: number): number {

@@ -1,5 +1,6 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { PerspectiveCamera, Vector3 } from 'three'
+import type { Vector3 } from 'three';
+import { PerspectiveCamera } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { setCameraView } from '../src/core/camera.js'

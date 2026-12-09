@@ -1,5 +1,6 @@
 import { Earth } from '@earthkit/globe'
-import { Color, Group, Mesh } from 'three'
+import type { Group} from 'three';
+import { Color, Mesh } from 'three'
 import { bool, float, vec3, vec4 } from 'three/tsl'
 import { describe, expect, it, vi } from 'vitest'
 

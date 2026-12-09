@@ -25,7 +25,7 @@ export function normalizeAttributions(input: AttributionInput | readonly Attribu
   const result: string[] = []
   for (const entry of strings) {
     const trimmed = entry.slice(0, MAXIMUM_ATTRIBUTION_LENGTH).trim()
-    const key = trimmed.replace(/\s+/g, ' ')
+    const key = trimmed.replaceAll(/\s+/g, ' ')
     if (trimmed === '' || seen.has(key)) continue
     seen.add(key)
     result.push(trimmed)
@@ -102,7 +102,7 @@ const NAMED_ENTITIES: Record<string, string> = {
 
 /** Decodes the common named and numeric character references. Unknown ones stay as written. */
 function decodeEntities(text: string): string {
-  return text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]+));/g, (match, decimal?: string, hexadecimal?: string, name?: string) => {
+  return text.replaceAll(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]+));/g, (match, decimal?: string, hexadecimal?: string, name?: string) => {
     if (name !== undefined) return NAMED_ENTITIES[name] ?? match
     const codePoint = decimal !== undefined ? Number(decimal) : Number.parseInt(hexadecimal!, 16)
     return codePoint > 0 && codePoint <= 0x10ffff && !(codePoint >= 0xd800 && codePoint <= 0xdfff) ? String.fromCodePoint(codePoint) : match
@@ -120,7 +120,7 @@ function readSafeHref(attributes: string): string | undefined {
     if (match[1]!.toLowerCase() !== 'href') continue
     // Browsers ignore tabs, newlines and other control characters inside a URL: strip them before checking the scheme.
     // eslint-disable-next-line no-control-regex
-    const value = decodeEntities(match[2] ?? match[3] ?? match[4] ?? '').replace(/[\u0000- \u007f-\u009f]/g, '')
+    const value = decodeEntities(match[2] ?? match[3] ?? match[4] ?? '').replaceAll(/[\u0000- \u007f-\u009f]/g, '')
     if (!/^https?:\/\//i.test(value)) return undefined
     try {
       const url = new URL(value)
@@ -148,7 +148,7 @@ export function parseAttribution(html: string): AttributionSegment[] {
     if (buffer === '') return
     const text = decodeEntities(buffer)
     buffer = ''
-    const last = segments[segments.length - 1]
+    const last = segments.at(-1)
     if (last !== undefined && last.href === href) last.text += text
     else segments.push(href === undefined ? { text } : { text, href })
   }
@@ -195,7 +195,7 @@ export function parseAttribution(html: string): AttributionSegment[] {
   const nonEmpty = segments.filter(segment => segment.text !== '')
   const first = nonEmpty[0]
   if (first !== undefined) first.text = first.text.trimStart()
-  const last = nonEmpty[nonEmpty.length - 1]
+  const last = nonEmpty.at(-1)
   if (last !== undefined) last.text = last.text.trimEnd()
   return nonEmpty.filter(segment => segment.text !== '')
 }

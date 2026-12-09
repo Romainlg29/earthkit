@@ -400,7 +400,7 @@ export function MapDemo() {
   window.setExaggeration = setExaggeration
   return (
     <>
-      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: forceWebGL, trackTimestamp: showStatistics || params.has('timestamps') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: showStatistics || params.has('timestamps') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth date={date} view={view} plugins={plugins}>
           <InitialView />
           {showStatistics ? <PerformanceStats /> : null}

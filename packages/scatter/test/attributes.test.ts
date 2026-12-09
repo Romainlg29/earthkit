@@ -1,4 +1,5 @@
-import { BoxGeometry, InstancedMesh, type InstancedBufferAttribute } from 'three'
+import type { InstancedMesh} from 'three';
+import { BoxGeometry, type InstancedBufferAttribute } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { resolveScatterSettings, Scatter, scatterAttribute, scatterAttributeName, type ScatterOptions } from '../src/index.js'

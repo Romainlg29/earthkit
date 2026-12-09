@@ -319,7 +319,7 @@ export function wallShade(top: 0 | 1, baseMeters: number, heightMeters: number):
 
 /** The ring without its closing point. */
 function openRing(ring: readonly ExtrusionPoint[]): ExtrusionPoint[] {
-  const last = ring[ring.length - 1]
+  const last = ring.at(-1)
   const first = ring[0]
   return ring.length > 1 && first !== undefined && last !== undefined && first.x === last.x && first.y === last.y ? ring.slice(0, -1) : [...ring]
 }

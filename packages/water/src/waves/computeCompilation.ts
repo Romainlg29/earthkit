@@ -76,7 +76,7 @@ export class ComputeCompilation {
    */
   afterCompile(dispose: () => void): void {
     if (this.inFlight.size === 0) dispose()
-    else void Promise.all([...this.inFlight]).then(dispose)
+    else void Promise.all(this.inFlight).then(dispose)
   }
 
   /** Forgets the group: the next `ready` compiles again (after its nodes were disposed). */

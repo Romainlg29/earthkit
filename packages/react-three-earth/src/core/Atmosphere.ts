@@ -270,7 +270,7 @@ export class Atmosphere {
       let buffer: ArrayBuffer
       if (typeof source === 'string' || source instanceof URL) {
         const download = this.precomputedTexturesDownload
-        if (download !== null && download.source === source) buffer = download.buffer
+        if (download?.source === source) buffer = download.buffer
         else {
           const response = await fetch(source, { signal })
           if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${String(source)}`)

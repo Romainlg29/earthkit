@@ -125,7 +125,7 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
   set exaggeration(value: number) {
     if (value === this.exaggerationValue) return
     this.exaggerationValue = value
-    this.traverse(tile => void this.fitExaggeratedVolume(tile), null, false)
+    this.traverse(tile =>  this.fitExaggeratedVolume(tile), null, false)
   }
 
   override preprocessNode(tile: Tile, tilesetDirectory: string, parentTile: Tile | null = null): void {

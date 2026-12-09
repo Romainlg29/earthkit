@@ -28,7 +28,7 @@ describe('editing helpers', () => {
     const moved = moveVertex(square(), { ring: 0, index: 0 }, [-0.5, -0.5])
     const ring = (moved.geometry as Polygon).coordinates[0]!
     expect(ring[0]).toEqual([-0.5, -0.5])
-    expect(ring[ring.length - 1]).toEqual([-0.5, -0.5])
+    expect(ring.at(-1)).toEqual([-0.5, -0.5])
     expect(moved.properties).toEqual({ name: 'field' })
     expect((moveVertex(line(), { ring: 0, index: 1 }, [2, 0]).geometry as LineString).coordinates[1]).toEqual([2, 0, 300])
   })

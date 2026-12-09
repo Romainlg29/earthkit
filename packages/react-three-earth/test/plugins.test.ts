@@ -140,7 +140,7 @@ describe('earth.addPlugin / removePlugin', () => {
     const second = vi.fn()
     earth.addPlugin(
       plugin('quitter', context => {
-        context.onUpdate(() => void earth.removePlugin('quitter'))
+        context.onUpdate(() =>  earth.removePlugin('quitter'))
         context.onUpdate(second)
       }),
     )

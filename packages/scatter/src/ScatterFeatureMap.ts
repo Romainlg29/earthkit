@@ -181,7 +181,7 @@ export class ScatterFeatureMap {
       // A source whose minimum zoom covers this wide region far away with too many tiles holds nothing to place here.
       if (error instanceof Error && error.message.includes('pass a lower `zoom`')) return []
       // Other failures may pass (a style still loading, a source being added): the scatter reads the tile again later.
-      throw new Error(`ScatterFeatureMap: could not read "${sourceId}": ${error instanceof Error ? error.message : String(error)}`)
+      throw new Error(`ScatterFeatureMap: could not read "${sourceId}": ${error instanceof Error ? error.message : String(error)}`, { cause: error })
     }
     // The worker applied the filter (at the tile's zoom): only the weights are left to give.
     return this.pick(features, false)
@@ -304,7 +304,7 @@ export function fillPolygon(
     for (let ringIndex = 0; ringIndex < rowsOfRings.length; ringIndex++) {
       const rowsOfRing = rowsOfRings[ringIndex]!
       const columnsOfRing = columnsOfRings[ringIndex]!
-      let fromY = rowsOfRing[rowsOfRing.length - 1]!
+      let fromY = rowsOfRing.at(-1)!
       let fromX = columnsOfRing[rowsOfRing.length - 1]!
       for (let index = 0; index < rowsOfRing.length; index++) {
         const toY = rowsOfRing[index]!

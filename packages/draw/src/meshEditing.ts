@@ -32,7 +32,7 @@ export function meshVertexFaces(mesh: IndexedMesh): readonly (readonly number[])
       for (const ring of face) {
         for (const index of ring) {
           const list = map![index]!
-          if (list[list.length - 1] !== faceIndex) list.push(faceIndex)
+          if (list.at(-1) !== faceIndex) list.push(faceIndex)
         }
       }
     })

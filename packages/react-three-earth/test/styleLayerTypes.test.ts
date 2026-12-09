@@ -120,8 +120,8 @@ describe('custom style layer types in the worker', () => {
     const color = attribute(mesh, 'paint0')!
     expect(color).toMatchObject({ itemSize: 4, normalized: true })
     // Data-driven: the first square is blue, the second takes the default red.
-    expect([...color.array.slice(0, 4)]).toEqual([0, 0, 255, 255])
-    expect([...color.array.slice(20, 24)]).toEqual([255, 0, 0, 255])
+    expect(color.array.slice(0, 4)).toEqual([0, 0, 255, 255])
+    expect(color.array.slice(20, 24)).toEqual([255, 0, 0, 255])
     expect([...attribute(mesh, 'paint1')!.array]).toEqual(new Array(vertexCount).fill(4))
     // Between buildings and roads, which no longer share a group.
     const groups = bucket.shapes!.groups.map(group => group.group)

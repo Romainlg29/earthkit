@@ -281,7 +281,7 @@ function handleOnScreen(mode: SelectMode, handle: GizmoHandle): { x: number; y: 
 function dragOnScreen(mode: SelectMode, from: { x: number; y: number }, path: Array<[number, number]>, options: { shiftKey?: boolean } = {}): boolean {
   const taken = mode.pointerDown(screenEvent(from.x, from.y))
   for (const [dx, dy] of path) mode.pointerMove(screenEvent(from.x + dx, from.y + dy, options))
-  const [dx, dy] = path[path.length - 1]!
+  const [dx, dy] = path.at(-1)!
   mode.pointerUp(screenEvent(from.x + dx, from.y + dy, options))
   return taken
 }

@@ -36,7 +36,7 @@ interface Registration {
 
 type EarthPointerType = 'click' | 'doubleclick' | 'contextmenu' | 'pointermove' | 'pointerout'
 const DISCRETE_TYPES = ['click', 'doubleclick', 'contextmenu'] as const
-const HOVER_TYPES: readonly LayerEventType[] = ['pointermove', 'pointerenter', 'pointerleave']
+const HOVER_TYPES: readonly LayerEventType[] = new Set(['pointermove', 'pointerenter', 'pointerleave'])
 
 /**
  * Layer-scoped pointer events, cursors and hover state for an `Earth` (`earth.layerEvents`). Each pointer event is
@@ -157,7 +157,7 @@ export class LayerEvents {
   protected updateEarthListeners(): void {
     const needed = new Set<EarthPointerType>()
     for (const { type } of this.registrations) {
-      if (HOVER_TYPES.includes(type)) needed.add('pointermove').add('pointerout')
+      if (HOVER_TYPES.has(type)) needed.add('pointermove').add('pointerout')
       else needed.add(type as EarthPointerType)
     }
     for (const [type, listener] of this.earthListeners) {
@@ -206,7 +206,7 @@ export class LayerEvents {
       while (this.pendingMove !== null) {
         const event = this.pendingMove
         this.pendingMove = null
-        const registrations = [...this.registrations].filter(registration => HOVER_TYPES.includes(registration.type))
+        const registrations = [...this.registrations].filter(registration => HOVER_TYPES.has(registration.type))
         if (registrations.length === 0) break
         const exitCount = this.exitCount
         let answers: Map<Registration, RenderedFeature[]>

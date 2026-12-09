@@ -549,11 +549,11 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
    */
   async resolveResource(request: ResourceRequest, signal: AbortSignal = new AbortController().signal): Promise<ResourceAnswer> {
     let { url } = request
-    let headers = { ...(this.options.requestHeaders ?? {}), ...request.headers }
+    let headers = { ...this.options.requestHeaders, ...request.headers }
     const transformed = this.options.transformRequest?.(url, request.kind)
     if (transformed) {
       url = transformed.url ?? url
-      headers = { ...headers, ...(transformed.headers ?? {}) }
+      headers = { ...headers, ...transformed.headers }
     }
     const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1]?.toLowerCase()
     const loader = scheme === undefined ? undefined : this.protocols.get(scheme)

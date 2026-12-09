@@ -207,7 +207,7 @@ export class PointerInteractions {
     for (let index = this.interactions.length - 1; index >= 0; index--) {
       const interaction = this.interactions[index]!
       let takes = false
-      callSafely(() => (takes = interaction.pointerDown(interactionEvent) === true))
+      callSafely(() => (takes =  interaction.pointerDown(interactionEvent)))
       if (!takes) continue
       this.taken = { pointerId: event.pointerId, pointerType: event.pointerType, interaction }
       // Hidden from the element's listeners (the controls), not from other window listeners.

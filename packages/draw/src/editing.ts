@@ -42,7 +42,7 @@ function openRings(feature: DrawFeature): Position[][] {
   if (geometry.type === 'Point') return [[geometry.coordinates]]
   if (geometry.type === 'LineString') return [geometry.coordinates]
   if (geometry.type === 'MultiPolygon') return []
-  return geometry.coordinates.map(ring => (ring.length > 1 && samePosition(ring[0]!, ring[ring.length - 1]!) ? ring.slice(0, -1) : ring))
+  return geometry.coordinates.map(ring => (ring.length > 1 && samePosition(ring[0]!, ring.at(-1)!) ? ring.slice(0, -1) : ring))
 }
 
 function samePosition(a: Position, b: Position): boolean {
@@ -161,7 +161,7 @@ export function insertVertex(feature: DrawFeature, path: VertexPath, position: L
   const rings = openRings(feature).map(ring => [...ring])
   const ring = rings[path.ring]
   if (ring === undefined || path.index < 0 || path.index > ring.length) return feature
-  const before = ring[path.index - 1] ?? ring[ring.length - 1]!
+  const before = ring[path.index - 1] ?? ring.at(-1)!
   const after = ring[path.index] ?? ring[0]!
   const longitude = unwrapLongitudeNear(position[0], before[0]!)
   const vertex: Position = before.length > 2 && after.length > 2 ? [longitude, position[1], (before[2]! + after[2]!) / 2] : [longitude, position[1]]

@@ -12,7 +12,8 @@ import {
   type WaveSurface,
 } from '@earthkit/water'
 import { useEffect, useState } from 'react'
-import { Vector2, Vector3 } from 'three'
+import type { Vector3 } from 'three';
+import { Vector2 } from 'three'
 import { WebGPURenderer, type StorageBufferNode } from 'three/webgpu'
 
 const SIZE = 64

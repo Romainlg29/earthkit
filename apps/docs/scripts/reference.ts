@@ -229,7 +229,7 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
 }
 
 function slugOf(group: string): string {
-  return group.toLowerCase().replace(/[^a-z]+/g, '-')
+  return group.toLowerCase().replaceAll(/[^a-z]+/g, '-')
 }
 
 /** `memo(...)` and `forwardRef(...)` hold components. */

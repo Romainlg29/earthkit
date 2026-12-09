@@ -1382,7 +1382,7 @@ export function splitSymbolDrawRuns(indices: ArrayLike<number>, labelIndices: Ar
   for (let triangle = 0; triangle + 2 < indices.length; triangle += 3) {
     const materialIndex = materialOf(labelIndices[indices[triangle]!]!)
     const last = runs.at(-1)
-    if (last !== undefined && last.materialIndex === materialIndex) last.count += 3
+    if (last?.materialIndex === materialIndex) last.count += 3
     else runs.push({ start: triangle, count: 3, materialIndex })
   }
   return runs

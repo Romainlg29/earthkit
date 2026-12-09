@@ -143,7 +143,7 @@ export class SunShadowMap {
     try {
       renderer.setRenderTarget(this.target)
       // One view of a multi-view camera: an array camera would draw each of its viewports into the map.
-      renderer.render(this.quad, (camera as ArrayCamera).isArrayCamera === true ? ((camera as ArrayCamera).cameras[0] ?? camera) : camera)
+      renderer.render(this.quad,  (camera as ArrayCamera).isArrayCamera ? ((camera as ArrayCamera).cameras[0] ?? camera) : camera)
     } finally {
       renderer.autoClear = previousAutoClear
       renderer.setRenderTarget(previousTarget, previousCubeFace, previousMipmapLevel)

@@ -23,7 +23,7 @@ export function useCompareState<T>(compare: Compare, selector?: (state: CompareS
     const state = compare.getState()
     const previous = memory.current
     const select = latestSelector.current
-    if (previous !== null && previous.state === state && previous.select === select) return previous.selected
+    if (previous?.state === state && previous.select === select) return previous.selected
     const next = select === undefined ? state : select(state)
     const selected = previous !== null && Object.is(previous.selected, next) ? previous.selected : next
     memory.current = { state, select, selected }

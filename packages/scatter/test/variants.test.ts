@@ -1,4 +1,5 @@
-import { BoxGeometry, InstancedMesh } from 'three'
+import type { InstancedMesh } from 'three';
+import { BoxGeometry } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 

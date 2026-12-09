@@ -123,9 +123,9 @@ describe('heatmap layers in the worker', () => {
     const [first, second] = processor.summary.heatmapLayers!
     expect(first!.id).toBe('heat')
     // Premultiplied: half density is half-red at half alpha (the style specification interpolates straight colours).
-    expect([...first!.colorRamp.slice(0, 4)]).toEqual([0, 0, 0, 0])
-    expect([...first!.colorRamp.slice(255 * 4, 256 * 4)]).toEqual([255, 0, 0, 255])
-    const middle = [...first!.colorRamp.slice(128 * 4, 129 * 4)]
+    expect(first!.colorRamp.slice(0, 4)).toEqual([0, 0, 0, 0])
+    expect(first!.colorRamp.slice(255 * 4, 256 * 4)).toEqual([255, 0, 0, 255])
+    const middle = first!.colorRamp.slice(128 * 4, 129 * 4)
     expect(middle[0]).toBeCloseTo(64, -1)
     expect(middle[3]).toBeCloseTo(128, -1)
     expect(first!.opacityByZoom[0]).toBe(1)
@@ -144,7 +144,7 @@ describe('heatmap layers in the worker', () => {
     const { processor: plain } = await createProcessor()
     const ramp = plain.summary.heatmapLayers![0]!.colorRamp
     expect(ramp[3]).toBe(0)
-    expect([...ramp.slice(255 * 4)]).toEqual([255, 0, 0, 255])
+    expect(ramp.slice(255 * 4)).toEqual([255, 0, 0, 255])
   })
 
   it('follows setPaintProperty: the summary and the tile change', async () => {

@@ -187,7 +187,7 @@ export class SymbolPlacement {
     for (const candidate of candidates) {
       let fade = candidate.match
       // A match taken by a label placed earlier in this pass: look for a free one, else this label repeats it.
-      if (fade !== null && fade.claimedBy === placement) fade = this.findFade(candidate, placement)
+      if (fade?.claimedBy === placement) fade = this.findFade(candidate, placement)
       if (fade === null && this.hasClaimedMatch(candidate, placement)) {
         candidate.fade = null
         candidate.placed = false

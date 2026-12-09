@@ -883,16 +883,16 @@ export class SelectMode extends DrawMode {
 
   override keyDown(event: KeyboardEvent): boolean {
     // Edit mode, as in Blender: A picks every element, Alt+A none (on a Mac, Option+A types å: the key's code tells).
-    if (this.vertexEditing && this.keyboardTransform === null && event.ctrlKey !== true && event.metaKey !== true) {
+    if (this.vertexEditing && this.keyboardTransform === null && ! event.ctrlKey && ! event.metaKey) {
       // The key's code only where Alt typed no letter (Option+A on a Mac): Alt+Q on an AZERTY keyboard is not Alt+A.
-      if (event.altKey === true && (event.key.toLowerCase() === 'a' || (!/^[a-z]$/i.test(event.key) && event.code === 'KeyA'))) {
+      if (event.altKey && (event.key.toLowerCase() === 'a' || (!/^[a-z]$/i.test(event.key) && event.code === 'KeyA'))) {
         this.clearElementSelection()
         return true
       }
-      if (event.altKey !== true && event.key.toLowerCase() === 'a') return this.selectAllElements()
+      if (!event.altKey && event.key.toLowerCase() === 'a') return this.selectAllElements()
     }
     // Shortcuts of the browser and the system (Ctrl+R, Cmd+S…) are theirs.
-    if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return false
+    if (event.ctrlKey ||  event.metaKey ||  event.altKey) return false
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
     const transform = this.keyboardTransform
     if (transform !== null) {
@@ -1014,7 +1014,7 @@ export class SelectMode extends DrawMode {
     for (const id of this.selectedFeatureIds()) {
       const stored = context.store.get(id)
       if (stored === undefined) continue
-      const drag = this.drag !== null && this.drag.feature.id === id && (this.dragging || this.drag.kind === 'vertex') ? this.drag : null
+      const drag = this.drag?.feature.id === id && (this.dragging || this.drag.kind === 'vertex') ? this.drag : null
       const feature = this.editedFeature(id) ?? stored
       const style = context.style(feature, SELECTED_STATE)
       if (live.has(id)) content.features.push({ feature, style })
@@ -1078,7 +1078,7 @@ export class SelectMode extends DrawMode {
       selection: [...this.selection],
       editingVertices: this.vertexEditing,
       elementMode: this.element,
-      picked: this.picked === null ? null : { featureId: this.picked.feature.id, ...this.picked.elements[this.picked.elements.length - 1]! },
+      picked: this.picked === null ? null : { featureId: this.picked.feature.id, ...this.picked.elements.at(-1)! },
       pickedElements: this.picked === null ? [] : this.picked.elements.map(element => ({ ...element })),
       gizmoTool: this.tool,
       gizmoSpace: this.space,
@@ -1122,7 +1122,7 @@ export class SelectMode extends DrawMode {
     const transform = this.keyboardTransform
     if (transform === null) return
     this.notePointer(event)
-    this.keyboardTransform = { ...transform, pointer: { x: event.screen.xPixels, y: event.screen.yPixels }, shiftKey: event.originalEvent?.shiftKey === true }
+    this.keyboardTransform = { ...transform, pointer: { x: event.screen.xPixels, y: event.screen.yPixels }, shiftKey:  event.originalEvent?.shiftKey }
     this.refreshKeyboardTransform()
   }
 
@@ -1200,7 +1200,7 @@ export class SelectMode extends DrawMode {
   protected editedFeature(id: string): DrawFeature | null {
     if (this.keyboardTransform?.base.id === id) return this.keyboardTransform.feature
     const drag = this.drag
-    if (drag !== null && drag.feature.id === id && (this.dragging || drag.kind === 'vertex')) return drag.feature
+    if (drag?.feature.id === id && (this.dragging || drag.kind === 'vertex')) return drag.feature
     return null
   }
 
@@ -1273,7 +1273,7 @@ export class SelectMode extends DrawMode {
   /** What `extrude()` would do with the picked elements of a feature version (kept per pick), or null for nothing. */
   protected extrusionOf(feature: DrawFeature, picked: readonly PickedElement[]): Extrusion | null {
     const cached = this.extrusionCache.get(picked)
-    if (cached !== undefined && cached.feature === feature) return cached.extrusion
+    if (cached?.feature === feature) return cached.extrusion
     const extrusion = this.findExtrusion(feature, picked)
     this.extrusionCache.set(picked, { feature, extrusion })
     return extrusion
@@ -1533,7 +1533,7 @@ export class SelectMode extends DrawMode {
     if (arrow !== null) return arrow.lengthMeters * EXTRUDE_ARROW_SHARE
     const elements = this.elementsOf(feature)
     const mesh = elements === null ? null : (elements.mesh ?? { vertices: elements.positions, faces: elements.faces })
-    const area = mesh === null || mesh.faces[face] === undefined ? 0 : meshFaceArea(mesh, face)
+    const area = mesh?.faces[face] === undefined ? 0 : meshFaceArea(mesh, face)
     return area > 0 ? Math.sqrt(area) / 4 : 1
   }
 
@@ -1866,7 +1866,7 @@ export class SelectMode extends DrawMode {
   protected buildArrow(feature: DrawFeature, face: number): PushArrow | null {
     const context = this.context!
     const elements = this.elementsOf(feature)
-    if (elements === null || elements.faces[face] === undefined) return null
+    if (elements?.faces[face] === undefined) return null
     let frame: LocalFrame
     let normal: LocalPoint
     if (elements.mesh !== null) {
@@ -1987,7 +1987,7 @@ export class SelectMode extends DrawMode {
     }
     const arrow = this.arrowOf(feature)
     if (arrow === null) return
-    const color = this.hoveredArrow || (drag !== null && drag.element === null) ? ACTIVE_COLOR : AXIS_COLORS[2]
+    const color = this.hoveredArrow || (drag?.element === null) ? ACTIVE_COLOR : AXIS_COLORS[2]
     const center = arrow.frame.toGeographic(0, 0, 0)
     if (arrow.knob) {
       content.handles.push({ position: [center[0], center[1]], heightMeters: center[2], radiusPixels: 6, color, outlineColor: color, outlineWidthPixels: 0, offsetYPixels: -this.gizmoSizePixels * 0.85, stemWidthPixels: ARROW_WIDTH_PIXELS })
@@ -2029,7 +2029,7 @@ export class SelectMode extends DrawMode {
     const context = this.context!
     const view = context.viewVersion?.()
     const cached = this.hitInputCache
-    if (cached !== null && cached.event === event && cached.view === view) return cached.input
+    if (cached?.event === event && cached.view === view) return cached.input
     const ground = event.geographic
     const fallbackHeight = ground?.heightMeters ?? 0
     const input: HitTestInput = {
@@ -2230,7 +2230,7 @@ export class SelectMode extends DrawMode {
     const heightMeters = range === null ? groundMeters : (range.minimumMeters + range.maximumMeters) / 2
     const view = context.viewVersion?.()
     const cached = this.gizmoCache.get(feature)
-    if (view !== undefined && cached !== undefined && cached.view === view && cached.space === this.space && cached.heightMeters === heightMeters) return cached.basis
+    if (view !== undefined && cached?.view === view && cached.space === this.space && cached.heightMeters === heightMeters) return cached.basis
     const basis = this.basisAt(feature, center, heightMeters, range?.minimumMeters ?? groundMeters, range === null)
     if (basis !== null && view !== undefined) this.gizmoCache.set(feature, { view, space: this.space, heightMeters, basis })
     return basis
@@ -2266,7 +2266,7 @@ export class SelectMode extends DrawMode {
     const heightMeters = onTerrain ? context.heights.heightAt(longitude, latitude, this.groundFallbackMeters) : height
     const view = context.viewVersion?.()
     const cached = this.elementGizmoCache.get(feature)
-    if (view !== undefined && cached !== undefined && cached.view === view && cached.space === this.space && cached.picked === picked.elements && cached.heightMeters === heightMeters) return cached.basis
+    if (view !== undefined && cached?.view === view && cached.space === this.space && cached.picked === picked.elements && cached.heightMeters === heightMeters) return cached.basis
     const basis = this.basisAt(feature, center, heightMeters, heightMeters, onTerrain)
     if (basis === null) return null
     const { frame } = basis
@@ -2755,7 +2755,7 @@ export class SelectMode extends DrawMode {
           previousX = x
           previousY = y
         }
-        return this.turn(basis, axis, (sign * total * 180) / Math.PI, event.originalEvent?.shiftKey === true)
+        return this.turn(basis, axis, (sign * total * 180) / Math.PI,  event.originalEvent?.shiftKey)
       }
     }
     // Seen edge on: dragging along the arc where it was grabbed, as it lies on the screen.
@@ -2776,7 +2776,7 @@ export class SelectMode extends DrawMode {
     if (lengthSquared < 1) return null
     return event => {
       const radians = ((event.screen.xPixels - pressX) * perRadianX + (event.screen.yPixels - pressY) * perRadianY) / lengthSquared
-      return this.turn(basis, axis, (radians * 180) / Math.PI, event.originalEvent?.shiftKey === true)
+      return this.turn(basis, axis, (radians * 180) / Math.PI,  event.originalEvent?.shiftKey)
     }
   }
 
@@ -2830,7 +2830,7 @@ function edgeKey(a: number, b: number): string {
 
 /** Whether a press adds to what is picked (Shift), as in Blender. */
 function isAdditive(event: DrawPointerEvent): boolean {
-  return event.originalEvent?.shiftKey === true
+  return  event.originalEvent?.shiftKey
 }
 
 function dot(a: LocalPoint, b: LocalPoint): number {

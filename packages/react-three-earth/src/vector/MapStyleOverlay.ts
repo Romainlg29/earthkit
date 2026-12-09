@@ -1,5 +1,6 @@
 import { XYZTilesOverlay } from '3d-tiles-renderer/three/plugins'
-import { Color, HalfFloatType, type Material, LinearFilter, LinearSRGBColorSpace, Mesh, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, SRGBColorSpace, Vector4, type Texture, type Vector3 } from 'three'
+import type { Vector4} from 'three';
+import { Color, HalfFloatType, type Material, LinearFilter, LinearSRGBColorSpace, Mesh, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, SRGBColorSpace, type Texture, type Vector3 } from 'three'
 import { texture } from 'three/tsl'
 import type { MeshBasicNodeMaterial, NodeMaterial, WebGPURenderer } from 'three/webgpu'
 
@@ -683,7 +684,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     if (sources.size > 0) this.rebuildTiles(request => sources.has(request.sourceId))
     // GeoJSON data changes: only the tiles around what changed
     for (const { sourceId, rectangles, marginTiles } of result.rebuiltAreas ?? []) {
-      if (rectangles !== null && rectangles.length === 0) continue
+      if (rectangles?.length === 0) continue
       this.rebuildTiles(({ sourceId: tileSource, x, y, z }) => tileSource === sourceId && tileOverlapsWithMargin(x, y, z, rectangles, marginTiles))
     }
     const redrawn = new Set(result.rebuiltSources.filter(id => !sources.has(id)))
@@ -1548,7 +1549,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
 
   /** The offscreen layers' target: linear, half float (sums and maxima above 1 stay exact), no multisampling. */
   protected getLayerTarget(resolution: number): RenderTarget {
-    if (this.layerTarget !== null && this.layerTarget.width === resolution) return this.layerTarget
+    if (this.layerTarget?.width === resolution) return this.layerTarget
     this.layerTarget?.dispose()
     this.placeholderLayerTarget.dispose()
     this.layerTarget = new RenderTarget(resolution, resolution, { type: HalfFloatType, colorSpace: LinearSRGBColorSpace, depthBuffer: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter })
@@ -1573,7 +1574,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
 
   /** The multisampled target regions are drawn into, then resolved into their own single-sample texture. */
   protected getScratch(resolution: number): RenderTarget {
-    if (this.scratch !== null && this.scratch.width === resolution) return this.scratch
+    if (this.scratch?.width === resolution) return this.scratch
     this.scratch?.dispose()
     this.scratch = new RenderTarget(resolution, resolution, {
       samples: 4,

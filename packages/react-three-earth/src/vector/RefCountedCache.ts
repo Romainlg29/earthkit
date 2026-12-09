@@ -92,7 +92,7 @@ export class RefCountedCache<Value> {
   }
 
   protected lockEntry(key: string): Entry<Value> {
-    let entry = this.entries.get(key)
+    const entry = this.entries.get(key)
     if (entry !== undefined) {
       if (entry.count === 0) this.revive(key, entry)
       entry.count++

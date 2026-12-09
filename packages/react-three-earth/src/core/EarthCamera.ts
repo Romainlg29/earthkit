@@ -1486,8 +1486,7 @@ export class EarthCamera {
     const { origin, direction } = raycaster.ray
     const last = this.lastTerrainRaycast
     if (
-      last !== null &&
-      last.terrain === terrain &&
+      last?.terrain === terrain &&
       last.visibleTilesVersion === terrain.visibleTilesVersion &&
       last.activeTilesVersion === terrain.activeTilesVersion &&
       last.origin.equals(origin) &&

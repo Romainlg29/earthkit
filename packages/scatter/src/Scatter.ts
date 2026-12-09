@@ -2070,7 +2070,7 @@ function collectSurfaceMeshes(surface: Object3D, own: Object3D, meshes: Mesh[]):
   const walk = (object: Object3D): void => {
     if (!object.visible || object === own) return
     const mesh = object as Mesh
-    const geometry = mesh.isMesh === true ? mesh.geometry : undefined
+    const geometry =  mesh.isMesh ? mesh.geometry : undefined
     if (
       geometry !== undefined &&
       (mesh as Partial<InstancedMesh>).isInstancedMesh !== true &&
@@ -2119,7 +2119,7 @@ function surfaceRegion(mesh: Mesh): number[] {
 }
 
 function findMesh(scene: Object3D): Mesh | null {
-  if ((scene as Mesh).isMesh === true) return scene as Mesh
+  if ((scene as Mesh).isMesh) return scene as Mesh
   for (const child of scene.children) {
     const mesh = findMesh(child)
     if (mesh !== null) return mesh

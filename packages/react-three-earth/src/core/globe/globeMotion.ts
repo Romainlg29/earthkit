@@ -103,7 +103,7 @@ export function spinAboutCenter(camera: Camera, angularVelocity: Vector3, second
  * second, whatever the frame rate.
  */
 export function dampingRetention(dampingPerFrame: number, deltaSeconds: number): number {
-  return Math.pow(1 - MathUtils.clamp(dampingPerFrame, 0, 1), deltaSeconds * 60)
+  return (1 - MathUtils.clamp(dampingPerFrame, 0, 1)) ** (deltaSeconds * 60)
 }
 
 /**

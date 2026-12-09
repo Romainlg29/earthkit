@@ -1327,7 +1327,7 @@ export class MapStyleProcessor {
    */
   protected shapeTranslate(layer: CompiledStyleLayer, zoom: number): [number, number] {
     const cached = this.translateByLayer.get(layer)
-    if (cached !== undefined && cached.zoom === zoom) return cached.pixels
+    if (cached?.zoom === zoom) return cached.pixels
     const pixels = shapeTranslatePixels(layer, zoom)
     this.translateByLayer.set(layer, { zoom, pixels })
     if (pixels[0] === 0 && pixels[1] === 0) return pixels
@@ -1500,11 +1500,11 @@ export class MapStyleProcessor {
     const key = bucketKeyOf(request)
     const serial = tileSerial(tile)
     const known = this.placedLabels.get(key)
-    if (known !== undefined && known.tileSerial === serial && known.layers === layers) return known.labels
+    if (known?.tileSerial === serial && known.layers === layers) return known.labels
     await this.processTile(request)
     const laidOut = this.placedLabels.get(key)
     // Laid out from another tile or style (it changed meanwhile): the caller starts the query again.
-    return laidOut !== undefined && laidOut.tileSerial === serial && laidOut.layers === layers ? laidOut.labels : []
+    return laidOut?.tileSerial === serial && laidOut.layers === layers ? laidOut.labels : []
   }
 
   /**
@@ -1813,7 +1813,7 @@ function compileQueryFilter(filter: unknown): FeatureFilter | null {
   try {
     return featureFilter(filter as never, 'filter')
   } catch (error) {
-    throw new Error(`MapStyleSource: the query's \`filter\` is not a valid MapLibre filter expression; check it against the style specification. ${(error as Error).message}`)
+    throw new Error(`MapStyleSource: the query's \`filter\` is not a valid MapLibre filter expression; check it against the style specification. ${(error as Error).message}`, { cause: error })
   }
 }
 
@@ -1924,7 +1924,7 @@ function prefersVerticalText(layer: CompiledStyleLayer, zoom: number, feature: S
 
 /** Replaces `{name}` with the feature's `name` property (empty when missing). */
 export function resolveTokens(text: string, properties: Record<string, unknown>): string {
-  return text.replace(/{([^{}]+)}/g, (_, key: string) => {
+  return text.replaceAll(/{([^{}]+)}/g, (_, key: string) => {
     const value = properties[key]
     return value === undefined || value === null ? '' : String(value)
   })

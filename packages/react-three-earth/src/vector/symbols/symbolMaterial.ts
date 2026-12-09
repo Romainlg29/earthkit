@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, DataTexture, DoubleSide, FloatType, Mesh, NearestFilter, NoColorSpace, NormalBlending, RGBAFormat, Vector2, Vector3 } from 'three'
+import type { Vector2} from 'three';
+import { BufferAttribute, BufferGeometry, DataTexture, DoubleSide, FloatType, Mesh, NearestFilter, NoColorSpace, NormalBlending, RGBAFormat, Vector3 } from 'three'
 import { attribute, cos, float, Fn, fwidth, int, ivec2, max, select, sin, smoothstep, texture, textureLoad, uniform, varying, vec2, vec4 } from 'three/tsl'
 import { sRGBTransferEOTF } from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
@@ -65,7 +66,7 @@ export class SymbolStateTexture {
     this.free.splice(index, 0, { start, count })
     // Merge with the neighbours.
     const next = this.free[index + 1]
-    if (next !== undefined && start + count === next.start) {
+    if (start + count === next?.start) {
       this.free[index]!.count += next.count
       this.free.splice(index + 1, 1)
     }

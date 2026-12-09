@@ -95,7 +95,7 @@ export class GlobeController extends PointerCameraController {
 
   applyTwoFingerGesture(gesture: TwoFingerFrame): void {
     const camera = this.camera as PerspectiveCamera | null
-    if (camera === null || camera.isPerspectiveCamera !== true) return
+    if (camera === null || ! camera.isPerspectiveCamera) return
     this.stopMotion()
     if (gesture.mode === 'transform') {
       const maximumHeightMeters = Math.max(maximumGlobeDistanceMeters(camera) - WGS84_ELLIPSOID.radius.x, this.minimumHeightMeters)

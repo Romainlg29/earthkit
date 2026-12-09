@@ -100,7 +100,7 @@ export class ShapeBuilder {
   /** Starts or continues the draw group of the layers about to be added. */
   setGroup(group: number): void {
     const last = this.groups.at(-1)
-    if (last !== undefined && last.group === group) return
+    if (last?.group === group) return
     if (last !== undefined) last.count = this.indices.length - last.start
     this.groups.push({ group, start: this.indices.length, count: 0 })
   }

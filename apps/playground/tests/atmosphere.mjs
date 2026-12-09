@@ -30,7 +30,7 @@ for (let run = 0; run < (query.includes('cache') ? 2 : 1); run++) {
     idleMedianMilliseconds: [...(result.idleFrameIntervalsMilliseconds ?? [])].sort((a, b) => a - b)[15],
     frameMedianMilliseconds: sorted[sorted.length >> 1],
     frameP95Milliseconds: sorted[Math.floor(sorted.length * 0.95)],
-    frameMaxMilliseconds: sorted[sorted.length - 1],
+    frameMaxMilliseconds: sorted.at(-1),
     longestFrames: intervals.map((ms, frame) => [frame, Math.round(ms)]).sort((a, b) => b[1] - a[1]).slice(0, 8),
     errors,
   })

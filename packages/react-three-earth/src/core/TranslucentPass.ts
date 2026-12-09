@@ -75,7 +75,7 @@ export class TranslucentPassNode extends PassNode {
     let hasObjects = false
     // The scene pass draws with the camera's layers: the lights it uses light the translucent objects too.
     scene.traverseVisible(object => {
-      if ((object as Light).isLight === true) {
+      if ((object as Light).isLight) {
         if (object.layers.test(camera.layers) && !object.layers.isEnabled(TRANSLUCENT_LAYER)) lights.push(object as Light)
       } else if (!hasObjects && object.layers.isEnabled(TRANSLUCENT_LAYER)) {
         hasObjects = true
@@ -179,7 +179,7 @@ export class TranslucentCompositeNode extends Node {
    */
   protected nearestNeighbourViewZ(toViewZ: (depth: Node<'float'>) => Node<'float'>, viewZ: Node<'float'>, found: Node<'bool'>): void {
     const depthTexture = this.translucentDepthNode as unknown as TextureNode
-    if (depthTexture.isTextureNode !== true) return
+    if (!depthTexture.isTextureNode) return
     const texel = vec2(1).div(vec2(depthTexture.size(int(0)) as Node<'ivec2'>)).toConst()
     for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const depth = depthTexture.sample(uv().add(texel.mul(vec2(x, y)))).x.toConst()

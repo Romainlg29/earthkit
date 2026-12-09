@@ -1,4 +1,5 @@
-import { type BufferAttribute, InstancedMesh } from 'three'
+import type { InstancedMesh } from 'three';
+import { type BufferAttribute } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { Scatter } from '../src/index.js'

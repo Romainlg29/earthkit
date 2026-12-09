@@ -191,7 +191,7 @@ export class NightSky {
       const image = this.starMap?.image as { width?: number; height?: number } | null | undefined
       if (!image?.width || !image.height) return 0
       const texelSolidAngle = (2 * Math.PI * Math.PI) / (image.width * image.height)
-      return (Math.pow(10, 0.4 * SUN_MAGNITUDE) * STAR_DARK_ADAPTATION_GAIN) / texelSolidAngle
+      return (10 ** (0.4 * SUN_MAGNITUDE) * STAR_DARK_ADAPTATION_GAIN) / texelSolidAngle
     })
   }
 

@@ -344,5 +344,5 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
 }
 
 function geolocationAvailable(): boolean {
-  return typeof navigator !== 'undefined' && navigator.geolocation !== undefined
+  return navigator.geolocation !== undefined
 }
