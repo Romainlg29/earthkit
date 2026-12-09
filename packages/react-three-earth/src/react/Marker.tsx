@@ -1,5 +1,5 @@
 import { FiberProvider } from 'its-fine'
-import { use, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
+import { use, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
 
 import type { GeographicPosition } from '../core/camera.js'
 import { Marker as MarkerImpl, PIN_SVG, type MarkerHeight } from '../core/Marker.js'
@@ -7,6 +7,7 @@ import type { MarkerAlignment, ScreenAnchor, ScreenOffset } from '../core/marker
 import { useControlsContainer } from './controls.js'
 import { MarkerContext, useEarth, useElementClassName } from './context.js'
 import { useDomRoot } from './domRoot.js'
+import { useInstance } from './useInstance.js'
 
 // One object, so the fallback pin's props never change between renders
 const PIN_MARKUP = { __html: PIN_SVG }
@@ -105,9 +106,8 @@ function MarkerContent({
 
   // One element for the marker's life: React renders its content (and `<Popup>`s, which render nothing there)
   // into it, with a fallback pin that shows while there is no content of its own.
-  const marker = useMemo(
+  const marker = useInstance(
     () => new MarkerImpl({ longitudeDegrees, latitudeDegrees, heightMeters, element: document.createElement('div'), anchor: anchor ?? 'bottom' }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
   useImperativeHandle(ref, () => marker, [marker])

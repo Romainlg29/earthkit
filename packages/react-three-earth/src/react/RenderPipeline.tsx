@@ -1,10 +1,11 @@
 import { useRenderPipeline } from '@react-three/tsl'
-import { createContext, use, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, use, useLayoutEffect } from 'react'
 import type { PassNode } from 'three/webgpu'
 
 import type { Atmosphere } from '../core/Atmosphere.js'
 import { EarthRenderPipeline, type EarthRenderPipelineAntialiasing } from '../core/EarthRenderPipeline.js'
 import { useEarth } from './context.js'
+import { useInstance } from './useInstance.js'
 
 /**
  * Lets a child of `<Earth>` take charge of the canvas's render pipeline. Returns a function that gives the
@@ -50,8 +51,9 @@ export function EarthRenderPipelineHost(props: EarthRenderPipelineHostProps) {
 /** `EarthRenderPipelineHost` without the claim: `<Earth>` hosts this one while nobody else holds the pipeline. */
 export function RenderPipelineHost({ atmosphere = null, antialiasing = 'fxaa', dithering = true }: EarthRenderPipelineHostProps) {
   const earth = useEarth()
-  const [pipeline] = useState(() => new EarthRenderPipeline(earth, { atmosphere, antialiasing, dithering }))
-  const pendingDispose = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Freed one task after unmounting: `useRenderPipeline` releases the pipeline then and may render it until it does, and a render
+  // after `dispose` would allocate FXAA's targets again and leak them.
+  const pipeline = useInstance(() => new EarthRenderPipeline(earth, { atmosphere, antialiasing, dithering }), [earth], unmounted => void setTimeout(() => unmounted.dispose()))
 
   // Runs again when the scene or the camera changes, with a new scene pass.
   const { rebuild } = useRenderPipeline(({ renderPipeline, passes, camera }) => {
@@ -65,22 +67,9 @@ export function RenderPipelineHost({ atmosphere = null, antialiasing = 'fxaa', d
   }, [pipeline, atmosphere, antialiasing, dithering])
 
   useLayoutEffect(() => {
-    if (pendingDispose.current !== null) {
-      // StrictMode's clean-up and set-up again: keep the pipeline.
-      clearTimeout(pendingDispose.current)
-      pendingDispose.current = null
-    }
     // Under StrictMode the set-up runs again without the pipeline callback: rebuild through it.
     if (!pipeline.isAttached) rebuild()
-    return () => {
-      pipeline.detach()
-      // `useRenderPipeline` releases the pipeline one task later and may render it until then: free its targets
-      // (FXAA's) after that, or a render would allocate them again and leak them.
-      pendingDispose.current = setTimeout(() => {
-        pendingDispose.current = null
-        pipeline.dispose()
-      })
-    }
+    return () => pipeline.detach()
   }, [pipeline, rebuild])
 
   return null

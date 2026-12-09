@@ -281,9 +281,8 @@ A source is any object with the `kind` tag and one factory method, plus an optio
 
 ```tsx
 import { QuantizedMeshPlugin } from '3d-tiles-renderer/three/plugins'
-import { useMemo } from 'react'
 import { RasterTileSource, type ImagerySource, type TerrainSource } from '@earthkit/globe'
-import { useRegisterImagerySource, useRegisterTerrainSource } from '@earthkit/globe/react'
+import { useRegisterImagerySource, useRegisterTerrainSource, useInstance } from '@earthkit/globe/react'
 
 /** A tenant's tiles: picks the URL template, then reuses RasterTileSource's overlay. */
 export class TenantImagerySource implements ImagerySource {
@@ -309,13 +308,13 @@ export class CustomTerrainSource implements TerrainSource {
 
 /* JSX components: memoise on what changes the tiles, then register with the layer around them. */
 export function TenantImagery({ tenant }: { tenant: string }) {
-  const source = useMemo(() => new TenantImagerySource(tenant), [tenant])
+  const source = useInstance(() => new TenantImagerySource(tenant), [tenant])
   useRegisterImagerySource(source, 'TenantImagery')
   return null
 }
 
 export function CustomTerrain({ url }: { url: string }) {
-  const source = useMemo(() => new CustomTerrainSource(url), [url])
+  const source = useInstance(() => new CustomTerrainSource(url), [url])
   useRegisterTerrainSource(source, 'CustomTerrain')
   return null
 }

@@ -460,6 +460,19 @@ const expectations = {
       ...(name === '2d webgl2' ? [['WebGL2 draws the same heat as WebGPU', webgpu !== undefined && Math.abs(r.redShare - webgpu.redShare) <= webgpu.redShare * 0.1 && Math.abs(r.magentaShare - webgpu.magentaShare) <= webgpu.magentaShare * 0.2]] : []),
     ]
   }])),
+  // Instances live as long as their component: StrictMode's double mount disposes nothing early, a real unmount disposes each once.
+  ...Object.fromEntries(['plain', 'strict mode'].map(name => [`lifecycle, ${name}`, r => {
+    const live = entry => entry.calls === 1
+    const countOf = (disposals, kind) => disposals.filter(entry => entry.kind === kind).length
+    return [
+      ['terrain, imagery and the plugin are in place after the first mount', r.first.terrain && r.first.imageryOnTerrain === 1 && r.first.plugins === 1],
+      ['no instance is disposed more than once, then or later', [r.first.disposals, r.unmounted.disposals, r.second.disposals].every(list => list.every(live))],
+      ['unmounting disposes the one Earth that stayed live, and its terrain and imagery', countOf(r.unmounted.disposals, 'Earth') === countOf(r.first.disposals, 'Earth') + 1 && countOf(r.unmounted.disposals, 'Terrain') > countOf(r.first.disposals, 'Terrain') && countOf(r.unmounted.disposals, 'Imagery') > countOf(r.first.disposals, 'Imagery')],
+      ['the Earth of the first mount is not disposed before the unmount', countOf(r.first.disposals, 'Earth') === 0],
+      ['mounting again builds a working map', r.second.terrain && r.second.imageryOnTerrain === 1 && r.second.plugins === 1],
+      ['no error', r.errors.length === 0],
+    ]
+  }])),
   'sdf shapes plugin, strict mode': r => {
     const plain = results.find(other => other.check === 'sdf shapes plugin, near, atmosphere off')
     return [

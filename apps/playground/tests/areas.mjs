@@ -4,7 +4,7 @@
 export const AREAS = [
   'precision', 'map', '2d', 'vector', 'patterns', 'attribution', 'controls', 'accessibility', 'gestures', 'invalidate', 'style', 'geojson', 'heatmap',
   'query', 'afterburner', 'camera', 'markers', 'animations', 'sdf', 'layers', 'relief', 'georef', 'imagery', 'effects', 'labels', 'scripts', 'symbol-effects', 'buildings',
-  'roads', 'dem', 'exaggeration', 'water', 'clouds', 'scatter', 'style-root', 'screen-clip', 'examples', 'draw', 'measure',
+  'roads', 'dem', 'exaggeration', 'water', 'clouds', 'scatter', 'style-root', 'screen-clip', 'examples', 'draw', 'measure', 'lifecycle',
 ]
 
 /** A name that runs several areas: the group's own area first. */

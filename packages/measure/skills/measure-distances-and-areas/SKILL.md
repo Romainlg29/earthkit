@@ -53,7 +53,7 @@ metres; `formatLength` and `formatArea` turn them into text.
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthControls, Marker, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthControls, Marker, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { formatArea, formatLength, Measure, type Measurement } from '@earthkit/measure'
 import { useMeasureState } from '@earthkit/measure/react'
 import { useMemo } from 'react'
@@ -89,7 +89,7 @@ function Toolbar({ measure }: { measure: Measure }) {
 
 export function App() {
   // Once: a new Measure every render would reinstall the plugin and lose the measurements.
-  const measure = useMemo(() => new Measure(), [])
+  const measure = useInstance(() => new Measure(), [])
   const plugins = useMemo(() => [measure], [measure])
   return (
     <>

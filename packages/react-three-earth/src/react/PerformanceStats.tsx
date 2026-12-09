@@ -5,6 +5,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 import type { EarthInspection } from '../core/Earth.js'
 import { PerformanceMonitor, type PerformanceSample } from '../core/PerformanceMonitor.js'
 import { useEarth } from './context.js'
+import { useInstance } from './useInstance.js'
 
 export interface PerformanceStatsProps {
   /** Overlay refreshes per second, clamped to 0.5–30. Default: 4. */
@@ -47,11 +48,10 @@ export function PerformanceStats({ refreshesPerSecond = 4, corner = 'top-left' }
  */
 export function usePerformanceMonitor(): PerformanceMonitor {
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
-  const [monitor] = useState(() => new PerformanceMonitor(renderer))
+  const monitor = useInstance(() => new PerformanceMonitor(renderer), [renderer])
 
   useLayoutEffect(() => {
     monitor.start()
-    return () => monitor.dispose()
   }, [monitor])
 
   // No ids: the scheduler generates unique ones, so several monitors can coexist.

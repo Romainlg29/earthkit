@@ -1,4 +1,4 @@
-import { usePlugin } from '@earthkit/globe/react'
+import { useInstance, usePlugin } from '@earthkit/globe/react'
 import { useEffect, useImperativeHandle, useLayoutEffect, useState, type Ref } from 'react'
 
 import { Water as WaterImpl, type WaterOptions } from '../Water.js'
@@ -24,7 +24,7 @@ export interface WaterProps extends WaterOptions {
  * ```
  */
 export function Water({ ref, name, quality, adaptiveQuality, ...settings }: WaterProps) {
-  const [water] = useState(() => new WaterImpl({ name, quality, adaptiveQuality, ...settings }))
+  const water = useInstance(() => new WaterImpl({ name, quality, adaptiveQuality, ...settings }), [])
   usePlugin(water)
   const key = JSON.stringify(settings)
   useLayoutEffect(() => {

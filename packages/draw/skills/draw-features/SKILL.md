@@ -61,7 +61,7 @@ never redraws terrain textures per pointer move.
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthControls, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthControls, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { Draw } from '@earthkit/draw'
 import { useDrawState } from '@earthkit/draw/react'
 import { useMemo } from 'react'
@@ -84,7 +84,7 @@ function Toolbar({ draw }: { draw: Draw }) {
 
 export function App() {
   // Once: a new Draw every render would reinstall the plugin and lose the features.
-  const draw = useMemo(() => new Draw(), [])
+  const draw = useInstance(() => new Draw(), [])
   const plugins = useMemo(() => [draw], [draw])
   return (
     <>

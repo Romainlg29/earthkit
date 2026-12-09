@@ -64,12 +64,12 @@ In React, take the core source from `<GeoJsonSource>`'s `ref`:
 ```tsx
 import { Draw } from '@earthkit/draw'
 import type { GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe'
-import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
+import { GeoJsonSource, StyleLayer, useInstance } from '@earthkit/globe/react'
 import type { FeatureCollection } from 'geojson'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 export function EditableParcels({ data, editing }: { data: FeatureCollection; editing: boolean }) {
-  const draw = useMemo(() => new Draw({ name: 'parcels-editor' }), [])
+  const draw = useInstance(() => new Draw({ name: 'parcels-editor' }), [])
   const [source, setSource] = useState<GeoJsonSourceImpl | null>(null)
   useEffect(() => {
     draw.setSource(editing ? source : null)

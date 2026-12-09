@@ -1,7 +1,7 @@
 import { Compare, type CompareOrientation } from '@earthkit/compare'
 import { useCompareHandle, useCompareImagery, useCompareState } from '@earthkit/compare/react'
 import type { Earth as EarthImpl } from '@earthkit/globe'
-import { Imagery, MapStyleSource, RasterTileSource } from '@earthkit/globe/react'
+import { Imagery, MapStyleSource, RasterTileSource, useInstance } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
 import { SegmentedControl, SelectControl, SwitchControl } from './controls'
@@ -83,7 +83,7 @@ export function CompareExample() {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [place, setPlace] = useState<Place>(PLACES[0]!)
   const [pair, setPair] = useState<Pair>('map-satellite')
-  const compare = useMemo(() => new Compare(), [])
+  const compare = useInstance(() => new Compare(), [])
   const plugins = useMemo(() => [compare], [compare])
   const orientation = useCompareState(compare, state => state.orientation)
   const followPointer = useCompareState(compare, state => state.followPointer)

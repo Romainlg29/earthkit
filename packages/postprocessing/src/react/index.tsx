@@ -1,5 +1,5 @@
-import { usePlugin } from '@earthkit/globe/react'
-import { useImperativeHandle, useLayoutEffect, useState, type Ref } from 'react'
+import { useInstance, usePlugin } from '@earthkit/globe/react'
+import { useImperativeHandle, useLayoutEffect, type Ref } from 'react'
 
 import { BLOOM_DEFAULTS, Bloom as BloomImpl, type BloomOptions } from '../effects/Bloom.js'
 import { COLOR_GRADING_DEFAULTS, ColorGrading as ColorGradingImpl, type ColorGradingOptions } from '../effects/ColorGrading.js'
@@ -17,7 +17,7 @@ export interface EffectProps {
  * Installs a screen effect inside `<Earth>` while mounted: for effects of your own or from another package.
  *
  * ```tsx
- * const [underwater] = useState(() => new Underwater())
+ * const underwater = useInstance(() => new Underwater(), [])
  * <Earth>
  *   <Effect effect={underwater} enabled={diving} />
  * </Earth>
@@ -49,7 +49,7 @@ export function useScreenEffect<T extends ScreenEffect & { setSettings(settings:
   { enabled = true, ...settings }: O,
   ref: Ref<T> | undefined,
 ): T {
-  const [effect] = useState(create)
+  const effect = useInstance(create, [])
   // Before the plugin is installed, so a disabled effect never registers a pass to remove it again.
   useLayoutEffect(() => {
     effect.enabled = enabled

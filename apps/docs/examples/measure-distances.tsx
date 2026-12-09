@@ -1,5 +1,5 @@
 import { prefersWebGLBackend } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, Marker, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, Marker, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { formatArea, formatLength, Measure, type Measurement } from '@earthkit/measure'
 import { useMeasureState } from '@earthkit/measure/react'
 import { Canvas } from '@react-three/fiber'
@@ -49,7 +49,7 @@ function Toolbar({ measure }: { measure: Measure }) {
 /** Geodesic distances and areas over the Grand Canyon. */
 export default function MeasureDistances() {
   // Once: a new Measure every render would reinstall the plugin and lose the measurements
-  const measure = useMemo(() => new Measure({ mode: 'distance', keyboard: true }), [])
+  const measure = useInstance(() => new Measure({ mode: 'distance', keyboard: true }), [])
   const plugins = useMemo(() => [measure], [measure])
   return (
     <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>

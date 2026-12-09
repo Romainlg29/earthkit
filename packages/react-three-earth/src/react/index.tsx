@@ -30,6 +30,7 @@ export {
   type AttributionControlResult,
   type UseAttributionControlOptions,
 } from './AttributionControl.js'
+export { useInstance } from './useInstance.js'
 export { MarkerContext, useEarth, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
 export {
   useEarthCamera,
