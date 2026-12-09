@@ -434,8 +434,8 @@ export function selectionGlow(radiusDegrees = 0.03) {
 - Slots: imagery sources and draped layers share the terrain's 10 layer slots. Registering past them throws
   while a terrain is attached (layers added before it are logged and skipped when it attaches; remove an imagery source or a draped layer, or merge sources into one `MapStyleSource`).
 - Cost: every terrain tile carries the layer whatever `bounds` says: a CPU pass for its UVs, one more varying
-  and texture sample in its shader; tiles outside get a 1 × 1 texture and no draw. Registering or removing a
-  layer recompiles every terrain material and rebuilds every loaded tile's UVs: register once at install,
+  and texture sample in its shader; tiles outside get a 1 × 1 texture and no draw. A layer past the most the terrain held
+  compiles its shaders in the background; removing one compiles nothing. Either rebuilds loaded tiles' UVs: register once at install,
   leave it in place (bounds null while idle) and change it with `invalidate`, which queues one compositor job
   per region inside the bounds. Animate with scene objects or render passes, not by invalidating every frame.
   `earth.inspect().drapedLayers` lists `regions` and `regionsDrawn`.

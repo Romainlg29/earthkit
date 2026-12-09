@@ -7,8 +7,8 @@ import type { SymbolEffectRegistry } from '../plugins/symbolEffects.js'
 import type { TerrainShadingRegistry } from '../plugins/terrainShadings.js'
 import { EarthTilesRenderer } from '../tiles/EarthTilesRenderer.js'
 import { FlatMapPlugin } from '../tiles/FlatMapPlugin.js'
-import { ImageOverlayPlugin } from '../tiles/ImageOverlayPlugin.js'
-import { detachOverlayTextures, MAXIMUM_TERRAIN_LAYERS } from '../tiles/wrapOverlaysNodeMaterial.js'
+import { ImageOverlayPlugin, padLayerAttributes } from '../tiles/ImageOverlayPlugin.js'
+import { detachOverlayTextures, MAXIMUM_TERRAIN_LAYERS, setOverlayShaderLayers } from '../tiles/wrapOverlaysNodeMaterial.js'
 import { TileMaterialReplacementPlugin, type MaterialFactory } from '../tiles/TileMaterialReplacementPlugin.js'
 import { compileInBackground, type BackgroundCompilationGroup } from './backgroundCompilation.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
@@ -115,6 +115,13 @@ export class Terrain implements AttributionProvider {
     this.tiles.registerPlugin(materials)
     this.overlays = new ImageOverlayPlugin({ compositionBudgetMilliseconds: imageryCompositionBudgetMilliseconds, shadings: this.shadings })
     this.tiles.registerPlugin(this.overlays)
+    // An imagery layer added once tiles are on screen needs one more layer slot in the tiles' shader: the tiles keep the
+    // shader they have, the new layer waiting, until the new one has compiled behind them.
+    this.overlays.onShaderLayersWanted = layerCount => {
+      if (!this.compilationGroup.drawn) return true
+      if (this.shadingWarmUp?.shaderLayers !== layerCount) this.warmUpShadings()
+      return false
+    }
     if (fade) this.tiles.registerPlugin(new TilesFadePlugin())
     this.flatMap = new FlatMapPlugin()
     this.tiles.registerPlugin(this.flatMap)
@@ -228,7 +235,9 @@ export class Terrain implements AttributionProvider {
    */
   protected warmUpShadings(): void {
     this.disposeWarmUp(this.shadingWarmUp)
-    const warmUp: ShadingWarmUp = { meshes: [], waiting: 0, ready: false, startMilliseconds: performance.now() }
+    // A larger imagery layer count waiting for its shader (`ImageOverlayPlugin.onShaderLayersWanted`) compiles with it.
+    const shaderLayers = this.overlays.pendingShaderLayers
+    const warmUp: ShadingWarmUp = { meshes: [], waiting: 0, ready: false, startMilliseconds: performance.now(), shaderLayers }
     const seen = new Set<string>()
     // The visible tiles only: they take the new pipelines over at the swap, before the stand-ins go. A cached tile out of
     // view would lose its pipeline with them, and compile when it shows again.
@@ -237,9 +246,14 @@ export class Terrain implements AttributionProvider {
         if (!(object instanceof Mesh) || Array.isArray(object.material)) return
         const material = cloneRecomposedTerrainMaterial(object.material as Material)
         if (material === null) return
-        const key = warmUpKey(material, object.geometry as BufferGeometry)
-        const geometry = seen.has(key) ? null : warmUpGeometry(object.geometry as BufferGeometry)
+        if (shaderLayers > 0) setOverlayShaderLayers(material, shaderLayers)
+        const geometry = warmUpGeometry(object.geometry as BufferGeometry, shaderLayers)
         if (geometry === null) return void material.dispose()
+        const key = warmUpKey(material, geometry)
+        if (seen.has(key)) {
+          geometry.dispose()
+          return void material.dispose()
+        }
         seen.add(key)
         detachOverlayTextures(material)
         const mesh = new Mesh(geometry, material)
@@ -258,7 +272,7 @@ export class Terrain implements AttributionProvider {
         warmUp.meshes.push(mesh)
       })
     }
-    if (warmUp.meshes.length === 0) return this.recomposeTiles()
+    if (warmUp.meshes.length === 0) return this.swapWarmedShaders()
     this.shadingWarmUp = warmUp
     this.tiles.group.add(...warmUp.meshes)
     this.requestRender()
@@ -285,6 +299,12 @@ export class Terrain implements AttributionProvider {
     if (!warmUp.ready && !overdue) return
     this.shadingWarmUp = null
     this.retiredWarmUp = warmUp
+    this.swapWarmedShaders()
+  }
+
+  /** The tiles take the shaders a warm-up compiled: the current shadings, and the imagery layer count it waited for. */
+  protected swapWarmedShaders(): void {
+    this.overlays.takeWantedShaderLayers()
     this.recomposeTiles()
   }
 
@@ -580,6 +600,8 @@ interface ShadingWarmUp {
   /** Every pipeline compiled: the next `update` swaps the shadings in. */
   ready: boolean
   startMilliseconds: number
+  /** The imagery layer count it compiles for, or 0 when none waits. */
+  shaderLayers: number
 }
 
 /** How long a change of shadings waits for its shaders before it swaps in regardless (and compiles at once). */
@@ -589,12 +611,14 @@ const SHADING_WARM_UP_LIMIT_MILLISECONDS = 10_000
  * Three vertices of a tile's geometry, with its attributes' layout (what the pipeline depends on): the warm-up mesh keeps
  * no reference to a tile that may unload meanwhile. Null for interleaved attributes (copying would de-interleave them).
  */
-function warmUpGeometry(geometry: BufferGeometry): BufferGeometry | null {
+function warmUpGeometry(geometry: BufferGeometry, layerCount: number): BufferGeometry | null {
   const copy = new BufferGeometry()
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
     if (!(attribute instanceof BufferAttribute)) return null
     copy.setAttribute(name, new BufferAttribute(attribute.array.slice(0, attribute.itemSize * 3), attribute.itemSize, attribute.normalized))
   }
+  // The layer UVs the tiles will have once they take the layer count (`ImageOverlayPlugin.takeWantedShaderLayers`).
+  padLayerAttributes(copy, layerCount)
   return copy
 }
 

@@ -1,7 +1,7 @@
 // Adapted from takram three-geospatial (MIT, (c) 2024 Shota Matsuda), storybook-webgpu at b012ad06.
 // Extends 3DTilesRendererJS's ImageOverlayPlugin (Apache-2.0, (c) NASA-AMMOS and contributors), v0.5.4.
 import { ImageOverlayPlugin as ImageOverlayPluginBase } from '3d-tiles-renderer/three/plugins'
-import { Mesh, type Color, type Object3D, type Texture, type Vector3 } from 'three'
+import { BufferAttribute, Mesh, type BufferGeometry, type Color, type Object3D, type Texture, type Vector3 } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
 import type { DrapedLayerRegistry, RegisteredDrapedLayer } from '../plugins/drapedLayers.js'
@@ -13,7 +13,12 @@ import { ImageryCompositor } from './imagery/ImageryCompositor.js'
 import { ImageryStatistics } from './imagery/ImageryStatistics.js'
 import { isGpuComposedOverlay } from './imagery/XYZImageryOverlay.js'
 import { attachTerrainShadings, type TerrainShadingSet } from './terrainMaterialSlots.js'
-import { MAXIMUM_TERRAIN_LAYERS, wrapOverlaysNodeMaterial } from './wrapOverlaysNodeMaterial.js'
+import {
+  MAXIMUM_TERRAIN_LAYERS,
+  refreshOverlayShaderLayers,
+  wrapOverlaysNodeMaterial,
+  type OverlayShaderLayers,
+} from './wrapOverlaysNodeMaterial.js'
 
 /** An overlay that draws custom style layer types and symbol effects (`MapStyleOverlay`). */
 interface StyleLayerTypeConsumer {
@@ -90,8 +95,10 @@ function terrainFullError(what: string): Error {
  * Relies on the base class's `_wrapMaterials`, `_updateLayers`, `_initTileSceneOverlayInfo`,
  * `expandVirtualChildren` and `meshParams` internals: pinned to 3d-tiles-renderer 0.5.x.
  */
-export class ImageOverlayPlugin extends ImageOverlayPluginBase {
+export class ImageOverlayPlugin extends ImageOverlayPluginBase implements OverlayShaderLayers {
   declare meshParams: WeakMap<Object3D, OverlayParams>
+  /** Upstream's tiles with overlay state. */
+  declare processedTiles: Set<{ engineData?: { scene?: Object3D | null } }>
   declare tiles: { dispatchEvent(event: { type: string }): void } | null
   /** Upstream's per-overlay state; only `order` is read here. */
   declare overlayInfo: Map<object, { order: number }>
@@ -103,6 +110,16 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase {
   /** Main-thread imagery work, per frame and in total. */
   readonly statistics = new ImageryStatistics()
   protected readonly shadings: TerrainShadingSet | null
+  /** The layer count every tile shader is built for now (`OverlayShaderLayers`). */
+  protected shaderLayers = 0
+  /** A larger count waiting for its shaders to compile, or 0. */
+  protected wantedShaderLayers = 0
+  /**
+   * Asked, with the count, when a tile needs more layers than the shaders are built for. True grows the count at once
+   * (before the terrain has drawn: its tiles compile in the background); false keeps it until `takeWantedShaderLayers`,
+   * once the owner has compiled the shaders for it (`Terrain` does). Default: grow at once.
+   */
+  onShaderLayersWanted: ((layerCount: number) => boolean) | null = null
 
   constructor({ compositionBudgetMilliseconds, resolutionPixels, overlays = [], enableTileSplitting, shadings = null }: ImageOverlayPluginOptions = {}) {
     const options = { resolution: resolutionPixels, enableTileSplitting, overlays: [], renderer: null as never }
@@ -269,14 +286,55 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase {
     scene.traverse(object => {
       if (object instanceof Mesh) {
         attachTerrainShadings(object.material, this.shadings)
-        const params = wrapOverlaysNodeMaterial(object.material)
+        const params = wrapOverlaysNodeMaterial(object.material, this)
         this.meshParams.set(object, params)
       }
     })
   }
 
+  /** The layer count that tile shaders wait to take (0 for none): what a stand-in compiles before they take it. */
+  get pendingShaderLayers(): number {
+    return this.wantedShaderLayers
+  }
+
+  shaderLayerCount(tileLayerCount: number): number {
+    if (tileLayerCount <= this.shaderLayers) return this.shaderLayers
+    const wanted = Math.max(this.wantedShaderLayers, tileLayerCount)
+    if (wanted === this.wantedShaderLayers) return this.shaderLayers
+    this.wantedShaderLayers = wanted
+    if (this.onShaderLayersWanted?.(wanted) === false) return this.shaderLayers
+    this.takeWantedShaderLayers()
+    return this.shaderLayers
+  }
+
+  /** Builds every loaded tile's shader for the wanted layer count: call once its stand-ins have compiled. */
+  takeWantedShaderLayers(): void {
+    if (this.wantedShaderLayers <= this.shaderLayers) return void (this.wantedShaderLayers = 0)
+    this.shaderLayers = this.wantedShaderLayers
+    this.wantedShaderLayers = 0
+    for (const tile of this.processedTiles) {
+      tile.engineData?.scene?.traverse(object => {
+        if (!this.meshParams.has(object)) return
+        padLayerAttributes((object as Mesh).geometry as BufferGeometry, this.shaderLayers)
+        refreshOverlayShaderLayers((object as Mesh).material as never)
+      })
+    }
+  }
+
   _updateLayers(tile: object): void {
-    this.statistics.measure('layerSetupMilliseconds', () => upstream._updateLayers.call(this, tile))
+    this.statistics.measure('layerSetupMilliseconds', () => {
+      upstream._updateLayers.call(this, tile)
+      // Upstream sets the length on the parameters' holder, not on its array: without this, a slot a shader keeps after
+      // its layer went would still draw the layer, from its released texture.
+      const count = this.overlays.length
+      ;(tile as { engineData?: { scene?: Object3D | null } }).engineData?.scene?.traverse(object => {
+        const params = this.meshParams.get(object)
+        if (params === undefined) return
+        if (params.layerMaps.value.length > count) params.layerMaps.value.length = count
+        if (params.layerInfo.value.length > count) params.layerInfo.value.length = count
+        padLayerAttributes((object as Mesh).geometry as BufferGeometry, this.shaderLayers)
+      })
+    })
   }
 
   // Measures the synchronous part only: once the overlay is ready, that is the per-vertex layer UV
@@ -290,4 +348,20 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase {
   expandVirtualChildren(scene: Object3D, tile: object): Promise<void> {
     return this.statistics.measure('tileSplittingMilliseconds', () => upstream.expandVirtualChildren.call(this, scene, tile))
   }
+}
+
+/**
+ * Gives a tile geometry the layer UVs its shader reads past its own layers (empty slots, skipped in the shader): a tile
+ * with fewer layers than the shared count would otherwise build a shader of its own, without them.
+ */
+export function padLayerAttributes(geometry: BufferGeometry, layerCount: number): void {
+  let padded = false
+  for (let index = 0; index < layerCount; index++) {
+    const name = `layer_uv_${index}`
+    if (geometry.getAttribute(name) !== undefined) continue
+    const vertexCount = geometry.getAttribute('position')?.count ?? 0
+    geometry.setAttribute(name, new BufferAttribute(new Float32Array(vertexCount * 3), 3))
+    padded = true
+  }
+  if (padded) geometry.dispose()
 }

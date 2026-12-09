@@ -75,6 +75,15 @@ const layerMapFlipY = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
   })
 )
 
+// Whether the slot holds a layer: a shader keeps the slots it was built with after a layer goes (see
+// `OverlayShaderLayers`), and an empty one skips its sample at a uniform branch.
+const layerPresent = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
+  uniform('bool').onObjectUpdate(({ material }, self) => {
+    const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
+    self.value = params?.layerInfo.value[index] != null
+  })
+)
+
 const layerColor = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
   uniform('color').onObjectUpdate(({ material }, { value }) => {
     const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
@@ -145,39 +154,41 @@ function getColorNode(layerCount: number, baseColorNode: Node | null): Node {
     const result = vec4(baseColorNode ?? materialColor).toVar()
 
     for (let i = 0; i < layerCount; ++i) {
-      const tint = layerMap[i]
-        .sample(
-          layerMapFlipY[i]
-            .select(layerUV[i].xy.flipY(), layerUV[i].xy)
-            .uniformFlow()
-        )
-        .toVar()
+      If(layerPresent[i], () => {
+        const tint = layerMap[i]
+          .sample(
+            layerMapFlipY[i]
+              .select(layerUV[i].xy.flipY(), layerUV[i].xy)
+              .uniformFlow()
+          )
+          .toVar()
 
-      // Discard texture outside 0, 1 on w - offset the stepped value by an
-      // epsilon to avoid cases where wDelta is near 0 (eg a flat surface) at
-      // the w boundary, resulting in artifacts on some hardware.
-      const wDelta = fwidth(layerUV[i].z).max(1e-7).toConst()
-      const wOpacity = smoothstep(wDelta.negate(), 0, layerUV[i].z)
-        .mul(smoothstep(wDelta.add(1), 1, layerUV[i].z))
-        .toConst()
+        // Discard texture outside 0, 1 on w - offset the stepped value by an
+        // epsilon to avoid cases where wDelta is near 0 (eg a flat surface) at
+        // the w boundary, resulting in artifacts on some hardware.
+        const wDelta = fwidth(layerUV[i].z).max(1e-7).toConst()
+        const wOpacity = smoothstep(wDelta.negate(), 0, layerUV[i].z)
+          .mul(smoothstep(wDelta.add(1), 1, layerUV[i].z))
+          .toConst()
 
-      // Apply tint color and opacity
-      tint.rgb.mulAssign(layerColor[i])
-      tint.mulAssign(layerOpacity[i].mul(wOpacity).mul(screenClipFactor(layerScreenClip[i])))
+        // Apply tint color and opacity
+        tint.rgb.mulAssign(layerColor[i])
+        tint.mulAssign(layerOpacity[i].mul(wOpacity).mul(screenClipFactor(layerScreenClip[i])))
 
-      // Invert the alpha
-      If(layerAlphaInvert[i], () => {
-        tint.a.assign(tint.a.oneMinus())
-      })
-
-      // Apply the alpha across all existing layers if alpha mask is true
-      If(layerAlphaMask[i], () => {
-        result.a.mulAssign(tint.a)
-      }).Else(() => {
-        If(layerPremultipliedAlpha[i].not(), () => {
-          tint.rgb.mulAssign(tint.a)
+        // Invert the alpha
+        If(layerAlphaInvert[i], () => {
+          tint.a.assign(tint.a.oneMinus())
         })
-        result.assign(tint.add(result.mul(tint.a.oneMinus())))
+
+        // Apply the alpha across all existing layers if alpha mask is true
+        If(layerAlphaMask[i], () => {
+          result.a.mulAssign(tint.a)
+        }).Else(() => {
+          If(layerPremultipliedAlpha[i].not(), () => {
+            tint.rgb.mulAssign(tint.a)
+          })
+          result.assign(tint.add(result.mul(tint.a.oneMinus())))
+        })
       })
     }
 
@@ -188,8 +199,32 @@ function getColorNode(layerCount: number, baseColorNode: Node | null): Node {
   return colorNode
 }
 
+/**
+ * The layer count a terrain's tile shaders are built for, shared by its tile materials: one count for every tile, so a
+ * tile never needs a shader of its own. It grows when a tile needs more layers (once the new shader has compiled, when
+ * the terrain has drawn) and does not shrink when a layer goes: the slot is left empty, skipped at a uniform branch, so
+ * taking a layer away compiles nothing.
+ */
+export interface OverlayShaderLayers {
+  /** The count a tile material's shader is built for, given the layers its tile has now. */
+  shaderLayerCount(tileLayerCount: number): number
+}
+
+/** Builds a copy's imagery blend for `layerCount` layers (a stand-in compiled before the tiles take that count). */
+export function setOverlayShaderLayers(material: NodeMaterial, layerCount: number): void {
+  if ((material as OverlayNodeMaterial)[OVERLAY_PARAMS] == null) return
+  setTerrainMaterialOverlay(material, `overlayLayers${layerCount}`, baseColorNode => getColorNode(layerCount, baseColorNode))
+}
+
+/** Builds the material's imagery blend again for the count its terrain's shaders take now (`OverlayShaderLayers`). */
+export function refreshOverlayShaderLayers(material: NodeMaterial): void {
+  const overlay = material as OverlayNodeMaterial
+  if (overlay[OVERLAY_PARAMS] != null) overlay.defines.LAYER_COUNT = overlay.defines.LAYER_COUNT
+}
+
 export function wrapOverlaysNodeMaterial(
-  material: NodeMaterial
+  material: NodeMaterial,
+  shaderLayers: OverlayShaderLayers | null = null
 ): OverlayParams {
   reinterpretType<OverlayNodeMaterial>(material)
 
@@ -204,6 +239,8 @@ export function wrapOverlaysNodeMaterial(
   material[OVERLAY_PARAMS] = params
 
   let layerCount = 0
+  // The count its blend is built for: 0 before any is set, as no blend (a terrain without imagery).
+  let shaderLayerCount = 0
   // The blend goes over the colour the material's factory set and under the plugins' terrain shadings
   // (`terrainMaterialSlots`), which own the slots. The layer count names the blend in the program cache: the colour
   // node of each count is a parameterless `Fn`, so three's node cache key does not tell them apart, and a layer added
@@ -221,10 +258,11 @@ export function wrapOverlaysNodeMaterial(
       return layerCount
     },
     set(value: number) {
-      if (value !== layerCount) {
-        layerCount = value
-        setTerrainMaterialOverlay(material, `overlayLayers${value}`, baseColorNode => getColorNode(value, baseColorNode))
-      }
+      layerCount = value
+      const count = shaderLayers?.shaderLayerCount(value) ?? value
+      if (count === shaderLayerCount) return
+      shaderLayerCount = count
+      setTerrainMaterialOverlay(material, `overlayLayers${count}`, baseColorNode => getColorNode(count, baseColorNode))
     },
   })
 
