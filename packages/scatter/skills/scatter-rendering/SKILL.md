@@ -136,12 +136,12 @@ export function Forest() {
 
 ### Wind sway
 
-`windSwayDegrees` (0 to 30, default 0: off) leans the objects downwind and sways them in gusts that roll across the
-woods: each vertex moves along the wind by its height above the object's base times the lean, so trunks stay planted.
+`windSwayDegrees` (0 to 15, default 0: off) leans the objects downwind and sways them in gusts that roll across the
+woods: each vertex moves along the wind by its height above the object's base times the lean, so trunks stay planted (a shear, not a rotation).
 `windDirectionDegrees` is the compass direction the wind blows towards (default 90, east); `windSwayFrequencyHertz`
 how often they sway (default 0.4). It runs in the vertex shader behind a uniform branch, so 0 costs nothing and no
-setting places anything again. Impostors do not sway (they are far). While on and objects are drawn, the earth
-renders every frame.
+setting places anything again. Impostors are drawn upright, so objects come to rest before the switch to them.
+While on and swaying objects are drawn, the earth renders every frame.
 
 ```tsx
 import { Scatter } from '@earthkit/scatter/react'

@@ -18,15 +18,18 @@ describe('Scatter wind sway', () => {
     expect(wind.lean!.value).toBeCloseTo((6 * Math.PI) / 180)
     expect(wind.north!.value).toBeCloseTo(-1)
     expect(wind.east!.value).toBeCloseTo(0)
-    expect(wind.angularFrequency!.value).toBeCloseTo(Math.PI)
+    expect(wind.phase!.value).toBeGreaterThanOrEqual(0)
     // Not placed again: the sway is in the shader.
     expect(scatter.inspect().tiles).toBeGreaterThan(0)
+    const before = wind.phase!.value
     expect(harness.run(at)).toBe(true)
+    // Advanced by a frame (1/60 s) at 0.5 Hz.
+    expect(wind.phase!.value - before).toBeCloseTo(Math.PI / 60)
     harness.dispose()
   })
 
   it('states the fix for wrong settings', () => {
-    expect(() => new Scatter({ geometry, windSwayDegrees: 45 })).toThrow('windSwayDegrees must be between 0 and 30')
+    expect(() => new Scatter({ geometry, windSwayDegrees: 20 })).toThrow('windSwayDegrees must be between 0 and 15')
     expect(() => new Scatter({ geometry, windDirectionDegrees: Number.NaN })).toThrow('windDirectionDegrees')
     expect(() => new Scatter({ geometry, windSwayFrequencyHertz: 0 })).toThrow('windSwayFrequencyHertz')
   })
