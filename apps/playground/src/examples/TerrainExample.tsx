@@ -12,12 +12,12 @@ import { flyToPlace, placesFor, type Place } from './places'
 
 const MOUNTAINS = placesFor<Place>(
   [
-    { name: 'Matterhorn', view: { longitudeDegrees: 7.6586, latitudeDegrees: 45.9763, heightMeters: 3600, distanceMeters: 16_000, headingDegrees: -110, pitchDegrees: -18 } },
-    { name: 'Everest', view: { longitudeDegrees: 86.925, latitudeDegrees: 27.9881, heightMeters: 7000, distanceMeters: 32_000, headingDegrees: 200, pitchDegrees: -16 } },
-    { name: 'Grand Canyon', view: { longitudeDegrees: -112.11, latitudeDegrees: 36.1, heightMeters: 1500, distanceMeters: 22_000, headingDegrees: 20, pitchDegrees: -28 } },
-    { name: 'Mount Fuji', view: { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 2500, distanceMeters: 40_000, headingDegrees: -40, pitchDegrees: -20 } },
+    { name: 'Matterhorn', view: { center: [7.6586, 45.9763, 3600], distanceMeters: 16_000, headingDegrees: -110, pitchDegrees: -18 } },
+    { name: 'Everest', view: { center: [86.925, 27.9881, 7000], distanceMeters: 32_000, headingDegrees: 200, pitchDegrees: -16 } },
+    { name: 'Grand Canyon', view: { center: [-112.11, 36.1, 1500], distanceMeters: 22_000, headingDegrees: 20, pitchDegrees: -28 } },
+    { name: 'Mount Fuji', view: { center: [138.7274, 35.3606, 2500], distanceMeters: 40_000, headingDegrees: -40, pitchDegrees: -20 } },
   ],
-  [{ name: 'Fixture peak', view: { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 2000, distanceMeters: 60_000, headingDegrees: 30, pitchDegrees: -25 } }],
+  [{ name: 'Fixture peak', view: { center: [-90, 0, 2000], distanceMeters: 60_000, headingDegrees: 30, pitchDegrees: -25 } }],
 )
 
 type Look = 'relief' | 'map' | 'stylized'

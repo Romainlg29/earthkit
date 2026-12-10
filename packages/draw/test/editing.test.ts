@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { featureMidpoints, featureVertices, groundBox, groundBoxWithinReach, hitFeature, insertVertex, moveVertex, offsetVertices, removeVertex, translateFeature } from '../src/editing.js'
 import { FeatureStore } from '../src/FeatureStore.js'
-import { distanceMeters } from '../src/geometry/positions.js'
+import { distanceMeters as distanceBetween } from '../src/geometry/positions.js'
 import { LocalFrame } from '../src/localFrame.js'
 import { indexMesh, meshFromIndexed, prismMesh } from '../src/mesh.js'
 import { moveMeshVertices } from '../src/meshEditing.js'
@@ -13,6 +13,8 @@ import { createCircle, createRectangle, createSphere } from '../src/shapes.js'
 import { featureCenter } from '../src/transform.js'
 import { DEFAULT_DRAW_STYLE } from '../src/style.js'
 import type { DrawFeature, DrawPointerEvent } from '../src/types.js'
+
+const distanceMeters = (from: Position, to: Position): number => distanceBetween([from[0]!, from[1]!], [to[0]!, to[1]!])
 
 const square = (): DrawFeature<Polygon> => ({ type: 'Feature', id: 'square', properties: { name: 'field' }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] } })
 const line = (): DrawFeature<LineString> => ({ type: 'Feature', id: 'road', properties: {}, geometry: { type: 'LineString', coordinates: [[0, 0, 100], [1, 0, 300]] } })
@@ -160,7 +162,7 @@ const createContext = (features: DrawFeature[]) => {
 }
 
 const pointer = (x: number, y: number, pointerType = 'touch'): DrawPointerEvent => {
-  return { screen: { xPixels: x, yPixels: y }, geographic: { longitudeDegrees: x / 100, latitudeDegrees: y / 100, heightMeters: 0 }, pointerType, originalEvent: {} as MouseEvent }
+  return { screen: { xPixels: x, yPixels: y }, geographic: [x / 100, y / 100, 0], pointerType, originalEvent: {} as MouseEvent }
 }
 
 describe('select mode double-click zoom hold', () => {
@@ -255,7 +257,7 @@ describe('select mode', () => {
     const mode = new SelectMode()
     mode.enter(context)
     // The ray hits the ground far beyond the ridge, as past a crest.
-    mode.click({ ...pointer(0, 0, 'mouse'), geographic: { longitudeDegrees: 0, latitudeDegrees: -40, heightMeters: 0 } })
+    mode.click({ ...pointer(0, 0, 'mouse'), geographic: [0, -40, 0] })
     expect(mode.selectedFeatureIds()).toEqual(['ridge'])
   })
 
@@ -531,7 +533,7 @@ describe('select mode, edit mode', () => {
     created.context.projectAtHeight = ([longitude, latitude], heightMeters) => ({ x: longitude * 100, y: -latitude * 100 - heightMeters / 1000 })
     return created
   }
-  const at = (x: number, y: number, pointerType = 'mouse'): DrawPointerEvent => ({ screen: { xPixels: x, yPixels: y }, geographic: { longitudeDegrees: x / 100, latitudeDegrees: -y / 100, heightMeters: 0 }, pointerType, originalEvent: {} as MouseEvent })
+  const at = (x: number, y: number, pointerType = 'mouse'): DrawPointerEvent => ({ screen: { xPixels: x, yPixels: y }, geographic: [x / 100, -y / 100, 0], pointerType, originalEvent: {} as MouseEvent })
   const drag = (mode: SelectMode, from: { x: number; y: number }, to: { x: number; y: number }) => {
     expect(mode.pointerDown(at(from.x, from.y))).toBe(true)
     mode.pointerMove(at((from.x + to.x) / 2, (from.y + to.y) / 2))

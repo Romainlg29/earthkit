@@ -151,7 +151,7 @@ const createContext = () => {
 }
 
 const pointer = (longitude: number, latitude: number): DrawPointerEvent => {
-  return { screen: { xPixels: longitude * 10_000, yPixels: latitude * 10_000 }, geographic: { longitudeDegrees: longitude, latitudeDegrees: latitude, heightMeters: 0 }, pointerType: 'mouse', originalEvent: {} as MouseEvent }
+  return { screen: { xPixels: longitude * 10_000, yPixels: latitude * 10_000 }, geographic: [longitude, latitude, 0], pointerType: 'mouse', originalEvent: {} as MouseEvent }
 }
 
 const line = (id: string, coordinates: number[][]): DrawFeature => ({ type: 'Feature', id, properties: {}, geometry: { type: 'LineString', coordinates } })

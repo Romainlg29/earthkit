@@ -130,7 +130,7 @@ export const MeasureExample = () => {
     <ExampleShell
       title="Measure distances, areas and elevation"
       description="Pick Distance or Area and tap the map to place vertices; the figure follows the pointer and finishes on a tap on the last vertex. Lengths and areas are geodesic on the WGS84 ellipsoid, on the globe and the flat map. A line shows the terrain's profile along it. Select a measurement to drag its vertices."
-      camera={{ longitudeDegrees: 6.6, latitudeDegrees: 46.45, heightMeters: 0, distanceMeters: 70_000, headingDegrees: 0, pitchDegrees: -60 }}
+      camera={{ center: [6.6, 46.45, 0], distanceMeters: 70_000, headingDegrees: 0, pitchDegrees: -60 }}
       plugins={plugins}
       panel={<MeasurePanel measure={measure} unitSystem={unitSystem} setUnitSystem={setUnitSystem} />}
     >

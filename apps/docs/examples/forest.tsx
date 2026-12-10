@@ -15,7 +15,7 @@ const rockMaterial = new MeshStandardNodeMaterial({ color: '#8a8580', roughness:
 /** Conifers and boulders over the Black Forest, placed per terrain tile in a worker and thinned with distance. */
 export default function Forest() {
   return (
-    <EarthProvider initialView={{ longitudeDegrees: 8.1, latitudeDegrees: 47.9, zoom: 15.5, headingDegrees: 30, pitchDegrees: -14 }}>
+    <EarthProvider initialView={{ center: [8.1, 47.9], zoom: 15.5, headingDegrees: 30, pitchDegrees: -14 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>
           <Terrain>

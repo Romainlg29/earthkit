@@ -6,7 +6,7 @@ import { collectAttributions, type AttributionProvider } from './attribution.js'
 import type { Atmosphere } from './Atmosphere.js'
 import type { CameraController } from './CameraController.js'
 import type { EarthViewControls } from './EarthViewControls.js'
-import type { GeographicPosition } from './camera.js'
+import type { ElevatedTuple, GroundedTuple } from './geographicTuple.js'
 import type { CameraLimits } from './cameraLimits.js'
 import { EarthCamera, type MapView, type MapViewChange } from './EarthCamera.js'
 import { CameraMotionDetector, EarthEventTracker, type EarthEventMap, type EarthFrameState, type EarthPointerEvent, type ViewSample } from './events.js'
@@ -258,9 +258,7 @@ export class Earth extends Group<EarthEventMap> {
   /** The camera's view for UI, read in React with `useEarthView(selector)`. Written when the camera moves. */
   readonly viewStore: Store<EarthViewState> = createStore<EarthViewState>({
     ready: false,
-    longitudeDegrees: 0,
-    latitudeDegrees: 0,
-    heightMeters: 0,
+    center: [0, 0, 0],
     zoom: 0,
     headingDegrees: 0,
     pitchDegrees: 0,
@@ -793,7 +791,7 @@ export class Earth extends Group<EarthEventMap> {
     // The view on the ellipsoid (no raycast), brought up to the terrain at the screen centre with one height read: on a
     // plateau the ground is nearer than the ellipsoid, so the zoom is deeper (MapLibre's zoom follows the terrain too).
     const degrees = Math.PI / 180
-    const groundHeightMeters = terrain.sampleElevation(view.longitudeDegrees * degrees, view.latitudeDegrees * degrees) ?? 0
+    const groundHeightMeters = terrain.sampleElevation(view.center[0] * degrees, view.center[1] * degrees) ?? 0
     const sine = Math.max(MINIMUM_CENTER_RAY_SINE, Math.sin(-view.pitchDegrees * degrees))
     // At most MAXIMUM_GROUND_ZOOM_GAIN levels deeper: ground at or above the camera (a ridge behind the ellipsoid point,
     // seen from a valley) must not send the zoom to the maximum.
@@ -851,9 +849,9 @@ export class Earth extends Group<EarthEventMap> {
     const view = this.frameEllipsoidView ?? this.camera.readEllipsoidView()
     if (
       current.ready &&
-      current.longitudeDegrees === view.longitudeDegrees &&
-      current.latitudeDegrees === view.latitudeDegrees &&
-      current.heightMeters === view.heightMeters &&
+      current.center[0] === view.center[0] &&
+      current.center[1] === view.center[1] &&
+      current.center[2] === view.center[2] &&
       current.zoom === view.zoom &&
       current.headingDegrees === view.headingDegrees &&
       current.pitchDegrees === view.pitchDegrees &&
@@ -861,9 +859,7 @@ export class Earth extends Group<EarthEventMap> {
     ) return
     this.viewStore.setState({
       ready: true,
-      longitudeDegrees: view.longitudeDegrees,
-      latitudeDegrees: view.latitudeDegrees,
-      heightMeters: view.heightMeters,
+      center: view.center,
       zoom: view.zoom,
       headingDegrees: view.headingDegrees,
       pitchDegrees: view.pitchDegrees,
@@ -942,12 +938,12 @@ export class Earth extends Group<EarthEventMap> {
   }
 
   /** Where a geographic position appears on the screen. See `EarthCamera.project`. */
-  project(position: GeographicPosition): ProjectedPosition {
+  project(position: GeographicTuple): ProjectedPosition {
     return this.camera.project(position)
   }
 
   /** The geographic position under a screen point, or null on sky. See `EarthCamera.unproject`. */
-  unproject(screen: ScreenPosition): (GeographicPosition & { heightMeters: number }) | null {
+  unproject(screen: ScreenPosition): ElevatedTuple | null {
     return this.camera.unproject(screen)
   }
 
@@ -1017,7 +1013,7 @@ export class Earth extends Group<EarthEventMap> {
   }
 
   /** Height of the loaded terrain at a position, or null where none is loaded. See `EarthCamera.queryTerrainElevation`. */
-  queryTerrainElevation(position: GeographicPosition): number | null {
+  queryTerrainElevation(position: GroundedTuple): number | null {
     return this.camera.queryTerrainElevation(position)
   }
 

@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import type { CameraLimits, AnchorHtml as AnchorHtmlImpl, Earth as EarthImpl } from '@earthkit/globe'
+import type { CameraLimits, GeographicTuple, AnchorHtml as AnchorHtmlImpl, Earth as EarthImpl } from '@earthkit/globe'
 import { AnchorHtml, GeoJsonSource, Imagery, MapStyleSource, StyleLayer } from '@earthkit/globe/react'
 import type { FeatureCollection, Point } from 'geojson'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -9,7 +9,7 @@ import { rasterBasemapStyle } from './data'
 import { ExampleShell } from './ExampleShell'
 
 /** No height: the orbit circles the summit where the terrain has it. */
-const MONT_BLANC = { longitudeDegrees: 6.8652, latitudeDegrees: 45.8326 }
+const MONT_BLANC: GeographicTuple = [6.8652, 45.8326]
 
 /** Summits of the western Alps: what "Frame the summits" fits. */
 const summits: FeatureCollection<Point, { name: string }> = {
@@ -81,7 +81,7 @@ const CameraPanel = ({ earth, paraglider }: { earth: EarthImpl | null; paraglide
   return (
     <>
       <ActionButtons label="Fly">
-        <ActionButton onClick={() => void camera.flyTo({ longitudeDegrees: 7.6586, latitudeDegrees: 45.9763, zoom: 13, pitchDegrees: -55, headingDegrees: 200 })}>Fly to the Matterhorn</ActionButton>
+        <ActionButton onClick={() => void camera.flyTo({ center: [7.6586, 45.9763], zoom: 13, pitchDegrees: -55, headingDegrees: 200 })}>Fly to the Matterhorn</ActionButton>
         <ActionButton onClick={() => void camera.fitBounds(summits, { paddingPixels: 60, pitchDegrees: -45 })}>Frame the summits</ActionButton>
       </ActionButtons>
       <ActionButtons label="Follow">
@@ -134,7 +134,7 @@ export const CameraExample = () => {
     <ExampleShell
       title="Camera helpers"
       description="Curved flights, framing a set of places, following a moving element, circling a summit, and limits that keep the user over the Alps."
-      camera={{ longitudeDegrees: 7.1, latitudeDegrees: 45.6, heightMeters: 0, distanceMeters: 120_000, headingDegrees: 10, pitchDegrees: -50 }}
+      camera={{ center: [7.1, 45.6, 0], distanceMeters: 120_000, headingDegrees: 10, pitchDegrees: -50 }}
       onEarth={setEarth}
       panel={<CameraPanel earth={earth} paraglider={paraglider} />}
     >

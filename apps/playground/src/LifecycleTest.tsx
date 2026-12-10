@@ -50,7 +50,7 @@ export const LifecycleTest = () => {
   // The provider owns the Earth, so unmounting it (not only <Earth>) is what disposes the instance.
   if (!mounted) return null
   return (
-    <EarthProvider initialView={{ longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 3900, distanceMeters: 40_000, headingDegrees: -40, pitchDegrees: -30 }}>
+    <EarthProvider initialView={{ center: [-90, 0, 3900], distanceMeters: 40_000, headingDegrees: -40, pitchDegrees: -30 }}>
       <Canvas renderer={{ forceWebGL: new URLSearchParams(location.search).has('webgl') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={1}>
         <Earth>
           <Expose />

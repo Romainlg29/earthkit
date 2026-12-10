@@ -15,7 +15,7 @@ export default function WeatherPresets() {
   const [preset, setPreset] = useState<WeatherPreset>('fair')
   const weather = useWeather({ preset })
   return (
-    <EarthProvider initialView={{ longitudeDegrees: -4.75, latitudeDegrees: 48.33, zoom: 13, headingDegrees: 250, pitchDegrees: -35 }}>
+    <EarthProvider initialView={{ center: [-4.75, 48.33], zoom: 13, headingDegrees: 250, pitchDegrees: -35 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 1.5]}>
         <Earth>
           <Terrain>

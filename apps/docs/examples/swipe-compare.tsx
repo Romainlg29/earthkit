@@ -26,7 +26,7 @@ export default function SwipeCompare() {
     <div style={{ position: 'absolute', inset: 0 }}>
       <EarthProvider
         plugins={plugins}
-        initialView={{ longitudeDegrees: 2.2945, latitudeDegrees: 48.8584, zoom: 14.5, headingDegrees: -30, pitchDegrees: -45 }}
+        initialView={{ center: [2.2945, 48.8584], zoom: 14.5, headingDegrees: -30, pitchDegrees: -45 }}
       >
         <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
           <Earth>

@@ -60,7 +60,7 @@ const InitialView = () => {
   const camera = useThree(state => state.camera)
   const earth = useEarth()
   useLayoutEffect(() => {
-    setCameraView(camera, { longitudeDegrees, latitudeDegrees, heightMeters, distanceMeters, headingDegrees, pitchDegrees })
+    setCameraView(camera, { center: [longitudeDegrees, latitudeDegrees, heightMeters], distanceMeters, headingDegrees, pitchDegrees })
     window.earth = earth
   }, [camera, earth])
   return null

@@ -15,7 +15,7 @@ const COVERAGE = [
 export default function CloudLayer() {
   const [coverage, setCoverage] = useState(0.45)
   return (
-    <EarthProvider initialView={{ longitudeDegrees: -20, latitudeDegrees: 30, zoom: 3.2, headingDegrees: 0, pitchDegrees: -60 }}>
+    <EarthProvider initialView={{ center: [-20, 30], zoom: 3.2, headingDegrees: 0, pitchDegrees: -60 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 50, near: 10, far: 1e8 }} dpr={[1, 1.5]}>
         <Earth>
           <Terrain>

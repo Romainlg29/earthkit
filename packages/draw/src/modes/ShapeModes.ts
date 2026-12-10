@@ -74,7 +74,7 @@ export abstract class TwoTapShapeMode extends DrawMode {
     const position = this.rememberGround(ground)
     if (this.start === null) {
       this.start = position
-      this.startHeightMeters = ground.heightMeters
+      this.startHeightMeters = ground[2]
       context.changed()
       return
     }

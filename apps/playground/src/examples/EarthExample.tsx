@@ -9,9 +9,9 @@ import { ExampleShell } from './ExampleShell'
 import { flyToPlace, type Place } from './places'
 
 const VIEWS: Place[] = [
-  { name: 'Western Alps', view: { longitudeDegrees: 7.1, latitudeDegrees: 45.35, heightMeters: 0, distanceMeters: 260_000, headingDegrees: 15, pitchDegrees: -32 } },
-  { name: 'Mont Blanc', view: { longitudeDegrees: 6.865, latitudeDegrees: 45.83, heightMeters: 3000, distanceMeters: 22_000, headingDegrees: 150, pitchDegrees: -18 } },
-  { name: 'Whole Earth', view: { longitudeDegrees: 8, latitudeDegrees: 35, heightMeters: 0, distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 } },
+  { name: 'Western Alps', view: { center: [7.1, 45.35, 0], distanceMeters: 260_000, headingDegrees: 15, pitchDegrees: -32 } },
+  { name: 'Mont Blanc', view: { center: [6.865, 45.83, 3000], distanceMeters: 22_000, headingDegrees: 150, pitchDegrees: -18 } },
+  { name: 'Whole Earth', view: { center: [8, 35, 0], distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 } },
 ]
 
 /** A small app dataset: a road trip around Mont Blanc, a line and its stops. */

@@ -88,7 +88,7 @@ const SelectedPlace = ({ geocoder }: { geocoder: Geocoder }) => {
   const selected = useGeocoderState(geocoder, state => state.selected)
   if (selected === null) return null
   return (
-    <AnchorHtml position={[selected.longitudeDegrees, selected.latitudeDegrees]} anchor="bottom">
+    <AnchorHtml position={selected.position} anchor="bottom">
       <div className="example-pin" role="img" aria-label={selected.name} />
     </AnchorHtml>
   )
@@ -107,7 +107,7 @@ export const GeocoderExample = () => {
     <ExampleShell
       title="Search places"
       description="Type a place's name: results come as you type, from the app's own summits and from OpenStreetMap. Pick one with the arrow keys and Enter, or a tap, and the camera flies there. Tap the map to look up what is there."
-      camera={useFixtures ? { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 0, distanceMeters: 400_000, headingDegrees: 0, pitchDegrees: -90 } : { longitudeDegrees: 10, latitudeDegrees: 30, heightMeters: 0, distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 }}
+      camera={useFixtures ? { center: [-90, 0, 0], distanceMeters: 400_000, headingDegrees: 0, pitchDegrees: -90 } : { center: [10, 30, 0], distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 }}
       plugins={plugins}
       panel={
         <>

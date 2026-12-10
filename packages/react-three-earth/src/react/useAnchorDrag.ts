@@ -135,8 +135,8 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
       yPixels: event.clientY - current.containerTop - current.grabYPixels,
     })
     if (ground === null) return // over the sky: stay at the last place on the ground
-    position.current = [ground.longitudeDegrees, ground.latitudeDegrees]
-    placement.moveTo(ground.longitudeDegrees, ground.latitudeDegrees, ground.heightMeters)
+    position.current = [ground[0], ground[1]]
+    placement.moveTo(ground[0], ground[1], ground[2])
     onDrag?.(position.current)
   }
 

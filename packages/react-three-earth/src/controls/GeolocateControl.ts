@@ -1,6 +1,7 @@
 import { EventDispatcher } from 'three'
 
 import type { Earth } from '../core/Earth.js'
+import type { GeographicTuple } from '../core/geographicTuple.js'
 import { groundMetersPerPixelToZoom } from '../core/zoom.js'
 import { CONTROLS_ATTRIBUTE, MapControl } from './Controls.js'
 import { resolveLocale, type ControlsLocale } from './locale.js'
@@ -247,7 +248,7 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
     if (!earth.camera.ready) return
     const { longitude, latitude, accuracy } = position.coords
     const camera = earth.camera
-    const target = { longitudeDegrees: longitude, latitudeDegrees: latitude }
+    const target = { center: [longitude, latitude] as GeographicTuple }
     if (keepZoom) {
       void camera.easeTo(target, { durationSeconds: 0.5, easing: t => t })
     } else {

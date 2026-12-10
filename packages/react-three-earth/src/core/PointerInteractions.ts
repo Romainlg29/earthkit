@@ -1,4 +1,4 @@
-import type { GeographicPosition } from './camera.js'
+import type { ElevatedTuple } from './geographicTuple.js'
 import type { EarthCamera } from './EarthCamera.js'
 import type { ScreenPosition } from './projection.js'
 import { SYNTHETIC_TOUCH_EVENTS } from './TouchGestures.js'
@@ -15,7 +15,7 @@ export interface PointerInteractionEvent {
    * The position under the pointer, on the loaded terrain (`earth.camera.unproject`), or null on sky. Computed when
    * first read.
    */
-  readonly geographic: (GeographicPosition & { heightMeters: number }) | null
+  readonly geographic: ElevatedTuple | null
   /** The DOM event. */
   originalEvent: PointerEvent
 }

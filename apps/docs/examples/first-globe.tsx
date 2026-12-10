@@ -8,10 +8,10 @@ const TERRAIN_URL = 'https://terrain.reearth.land/cesium-mesh/ellipsoid/'
 const IMAGERY_URL = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg'
 
 const PLACES: { name: string; view: MapViewChange }[] = [
-  { name: 'Mount Fuji', view: { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, zoom: 11, headingDegrees: -40, pitchDegrees: -25 } },
-  { name: 'Matterhorn', view: { longitudeDegrees: 7.6586, latitudeDegrees: 45.9763, zoom: 12.5, headingDegrees: -110, pitchDegrees: -18 } },
-  { name: 'Grand Canyon', view: { longitudeDegrees: -112.11, latitudeDegrees: 36.1, zoom: 11.5, headingDegrees: 20, pitchDegrees: -28 } },
-  { name: 'The whole Earth', view: { longitudeDegrees: 10, latitudeDegrees: 25, zoom: 1.5, headingDegrees: 0, pitchDegrees: -90 } },
+  { name: 'Mount Fuji', view: { center: [138.7274, 35.3606], zoom: 11, headingDegrees: -40, pitchDegrees: -25 } },
+  { name: 'Matterhorn', view: { center: [7.6586, 45.9763], zoom: 12.5, headingDegrees: -110, pitchDegrees: -18 } },
+  { name: 'Grand Canyon', view: { center: [-112.11, 36.1], zoom: 11.5, headingDegrees: 20, pitchDegrees: -28 } },
+  { name: 'The whole Earth', view: { center: [10, 25], zoom: 1.5, headingDegrees: 0, pitchDegrees: -90 } },
 ]
 
 /** Buttons over the map. `<Controls>` renders HTML from inside `<Earth>`, so they can use the camera's hooks. */

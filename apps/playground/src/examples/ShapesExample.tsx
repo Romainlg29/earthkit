@@ -51,8 +51,8 @@ const useStartingShapes = (earth: EarthImpl | null, draw: Draw): void => {
     if (earth === null) return
     const add = () => {
       if (draw.getFeatures().features.length > 0) return
-      const fallback = earth.queryTerrainElevation({ longitudeDegrees: CENTER[0], latitudeDegrees: CENTER[1] }) ?? 0
-      draw.addFeatures(startingShapes((longitudeDegrees, latitudeDegrees) => earth.queryTerrainElevation({ longitudeDegrees, latitudeDegrees }) ?? fallback))
+      const fallback = earth.queryTerrainElevation([CENTER[0], CENTER[1]]) ?? 0
+      draw.addFeatures(startingShapes((longitudeDegrees, latitudeDegrees) => earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? fallback))
     }
     if (earth.inspect().loaded) {
       add()
@@ -143,7 +143,7 @@ export const ShapesExample = () => {
     <ExampleShell
       title="Shapes and solids"
       description="Circles, rectangles and spheres in two taps; polygons and walls vertex by vertex. Pick a height to make them cylinders, boxes and prisms standing on the terrain. Everything stays GeoJSON: solids are multipolygons of faces, the third coordinate an altitude."
-      camera={{ longitudeDegrees: CENTER[0], latitudeDegrees: CENTER[1], heightMeters: 0, distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -45 }}
+      camera={{ center: [CENTER[0], CENTER[1], 0], distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -45 }}
       onEarth={setEarth}
       plugins={plugins}
       panel={<ShapesToolbar draw={draw} setSolidHeight={setSolidHeight} />}

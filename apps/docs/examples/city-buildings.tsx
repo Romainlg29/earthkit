@@ -37,7 +37,7 @@ const style: StyleSpecification = {
 /** Lower Manhattan from the harbour: a MapLibre style with 3D buildings, draped on the terrain under the sky. */
 export default function CityBuildings() {
   return (
-    <EarthProvider initialView={{ longitudeDegrees: -74.012, latitudeDegrees: 40.707, zoom: 15.2, headingDegrees: 30, pitchDegrees: -35 }}>
+    <EarthProvider initialView={{ center: [-74.012, 40.707], zoom: 15.2, headingDegrees: 30, pitchDegrees: -35 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>
           <Terrain>

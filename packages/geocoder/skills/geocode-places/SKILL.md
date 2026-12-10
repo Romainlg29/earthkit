@@ -180,8 +180,7 @@ const assetSearch: GeocoderProvider = {
         id: `assets:${asset.id}`,
         name: asset.label,
         description: asset.site,
-        longitudeDegrees: asset.lon,
-        latitudeDegrees: asset.lat,
+        position: [asset.lon, asset.lat],
         bounds: null,
         category: 'asset',
         provider: 'assets',
@@ -226,7 +225,7 @@ function SelectedPlace({ geocoder }: { geocoder: Geocoder }) {
   const selected = useGeocoderState(geocoder, state => state.selected)
   if (selected === null) return null
   return (
-    <AnchorHtml position={[selected.longitudeDegrees, selected.latitudeDegrees]} anchor="bottom">
+    <AnchorHtml position={selected.position} anchor="bottom">
       <div className="place-pin">{selected.name}</div>
     </AnchorHtml>
   )

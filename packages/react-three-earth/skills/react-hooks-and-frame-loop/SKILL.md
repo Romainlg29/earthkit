@@ -53,18 +53,18 @@ Everything the vanilla API offers is available from there: `earth.terrain`, `ear
 `useEarth(selector)` and `useEarthView(selector)` read two stores that the Earth writes from its frame loop,
 and only when a value changed: nothing is written, and no component renders, while the map is idle. A component
 renders again only when the value its selector picked changed, compared one level deep, so an inline tuple
-such as `useEarthView(view => [view.longitudeDegrees, view.latitudeDegrees])` never loops.
+such as `useEarthView(view => [view.center[0], view.center[1]])` never loops.
 
 | Hook | Picks from | Fields |
 |---|---|---|
 | `useEarth(selector)` | `EarthState` | `instance` (the vanilla `Earth`), `loaded`, `idle`, `viewMode`, `viewMorph`, `viewTransitioning` |
-| `useEarthView(selector)` | `EarthViewState` | `ready`, `longitudeDegrees`, `latitudeDegrees`, `heightMeters`, `zoom`, `headingDegrees`, `pitchDegrees`, `distanceMeters` |
+| `useEarthView(selector)` | `EarthViewState` | `ready`, `center` (`[longitudeDegrees, latitudeDegrees, heightMeters]`), `zoom`, `headingDegrees`, `pitchDegrees`, `distanceMeters` |
 
 `useEarth()` with no selector returns the vanilla `Earth`. The view store is written when the camera moves
 (a `zoom` readout needs no per-frame code); the numbers are zeros until `ready`. For other numbers (tile counts,
 memory) read `earth.inspect()` in a handler or in `useEarthFrame`, never in render. View values follow camera moves only:
 terrain loading under a still camera does not update them. They are read on the ellipsoid, without terrain
-(`heightMeters` about 0 on the globe, `zoom` not following the ground); call `earth.camera.getView()` for terrain values.
+(`center[2]` about 0 on the globe, `zoom` not following the ground); call `earth.camera.getView()` for terrain values.
 
 A component under `<Canvas>` lives in the R3F renderer and cannot return DOM elements, but the provider sits
 outside it: put the HUD beside the canvas and read the view there.

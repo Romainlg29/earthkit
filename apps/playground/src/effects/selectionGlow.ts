@@ -1,7 +1,7 @@
 // An example plugin for draped layers: a glow around a selected place, draped on the terrain above every
 // imagery layer. It is static: `select` redraws only the regions around the old and the new place.
 import { PLUGIN_API_VERSION, type DrapedLayerHandle, type EarthPlugin } from '@earthkit/globe/plugin'
-import { type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
+import { type GeographicBounds, type ElevatedTuple } from '@earthkit/globe'
 import { Color, Mesh, NoBlending, PlaneGeometry, Scene } from 'three'
 import { smoothstep, uniform, uv, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
@@ -15,16 +15,16 @@ export interface SelectionGlowOptions {
 
 export interface SelectionGlowPlugin extends EarthPlugin {
   /** Glows around `position`, or nowhere with null. */
-  select(position: GeographicPosition | null): void
-  readonly selected: GeographicPosition | null
+  select(position: ElevatedTuple | null): void
+  readonly selected: ElevatedTuple | null
 }
 
 const METERS_PER_DEGREE_OF_LATITUDE = 111_320
 
 export const selectionGlow = ({ color = '#ff2bd6', radiusMeters = 3000 }: SelectionGlowOptions = {}): SelectionGlowPlugin => {
-  let selected: GeographicPosition | null = null
+  let selected: ElevatedTuple | null = null
   let handle: DrapedLayerHandle | null = null
-  const boundsAround = ({ longitudeDegrees, latitudeDegrees }: GeographicPosition): GeographicBounds => {
+  const boundsAround = ([longitudeDegrees, latitudeDegrees]: ElevatedTuple): GeographicBounds => {
     const latitudeSpan = radiusMeters / METERS_PER_DEGREE_OF_LATITUDE
     const longitudeSpan = latitudeSpan / Math.max(Math.cos((latitudeDegrees * Math.PI) / 180), 0.01)
     return { westDegrees: longitudeDegrees - longitudeSpan, southDegrees: latitudeDegrees - latitudeSpan, eastDegrees: longitudeDegrees + longitudeSpan, northDegrees: latitudeDegrees + latitudeSpan }
@@ -60,7 +60,7 @@ export const selectionGlow = ({ color = '#ff2bd6', radiusMeters = 3000 }: Select
         draw: ({ renderer, region }) => {
           if (selected === null) return
           const centre = region.project(selected)
-          const north = region.project({ ...selected, latitudeDegrees: selected.latitudeDegrees + radiusMeters / METERS_PER_DEGREE_OF_LATITUDE })
+          const north = region.project([selected[0], selected[1] + radiusMeters / METERS_PER_DEGREE_OF_LATITUDE, selected[2]])
           // Web Mercator is conformal: the circle has the same size in x and y in Mercator units.
           const radiusY = north.y - centre.y
           const [west, south, east, northEdge] = region.mercatorRange

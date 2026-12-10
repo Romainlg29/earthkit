@@ -1,4 +1,4 @@
-import type { GeographicPosition } from '@earthkit/globe'
+import type { GeographicTuple } from '@earthkit/globe'
 
 import type { GeocoderProvider, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 import { asNumber, asString, boundsParameter, buildUrl, featuresOf, fetchJson, languageParameter, pointOf, toBounds, type HttpProviderOptions } from './http.js'
@@ -36,7 +36,7 @@ export class MapTilerProvider implements GeocoderProvider {
         limit,
         autocomplete,
         language: languageParameter(language),
-        proximity: proximity === null || proximity === undefined ? undefined : `${proximity.longitudeDegrees},${proximity.latitudeDegrees}`,
+        proximity: proximity === null || proximity === undefined ? undefined : `${proximity[0]},${proximity[1]}`,
         bbox: boundsParameter(bounds),
         country: countryCodes === undefined || countryCodes.length === 0 ? undefined : countryCodes.join(','),
         ...this.options.parameters,
@@ -47,7 +47,7 @@ export class MapTilerProvider implements GeocoderProvider {
   }
 
   /** No `limit`: the service refuses one above 1 on a reverse search without a single `types`. */
-  async reverse({ longitudeDegrees, latitudeDegrees }: GeographicPosition, { signal, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
+  async reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
     const json = await this.fetch(buildUrl(this.options.url, `${longitudeDegrees},${latitudeDegrees}.json`, { key: this.options.key, language: languageParameter(language), ...this.options.parameters }), signal)
     return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
@@ -73,8 +73,7 @@ export class MapTilerProvider implements GeocoderProvider {
         id: `${this.name}:${asString(feature.id) ?? `${point[0]},${point[1]}`}`,
         name,
         description,
-        longitudeDegrees: point[0],
-        latitudeDegrees: point[1],
+        position: [point[0], point[1]],
         bounds: toBounds(bbox[0], bbox[1], bbox[2], bbox[3]),
         category: placeType,
         provider: this.name,

@@ -8,7 +8,7 @@ import { rasterBasemapStyle } from './data'
 import { ExampleShell } from './ExampleShell'
 import type { Place } from './places'
 
-const VIEW: Place = { name: 'Lake Geneva', view: { longitudeDegrees: 6.6, latitudeDegrees: 46.25, heightMeters: 0, distanceMeters: 90_000, headingDegrees: 120, pitchDegrees: -12 } }
+const VIEW: Place = { name: 'Lake Geneva', view: { center: [6.6, 46.25, 0], distanceMeters: 90_000, headingDegrees: 120, pitchDegrees: -12 } }
 
 /** The atmosphere's state, read from the vanilla object a few times a second. */
 interface AtmosphereStatus {

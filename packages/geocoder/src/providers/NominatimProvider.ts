@@ -1,4 +1,4 @@
-import type { GeographicPosition } from '@earthkit/globe'
+import type { GeographicTuple } from '@earthkit/globe'
 
 import type { GeocoderProvider, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 import { asNumber, asString, buildUrl, fetchJson, isRecord, joinDescription, languageParameter, toBounds, type HttpProviderOptions } from './http.js'
@@ -34,7 +34,7 @@ export class NominatimProvider implements GeocoderProvider {
   async search(query: string, { signal, limit, language, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
     const { url, email, countryCodes, parameters } = this.options
     // Nominatim has no proximity bias: a box around the view only ranks places inside it first (`bounded=0`).
-    const viewbox = bounds ?? (proximity === null || proximity === undefined ? null : { westDegrees: proximity.longitudeDegrees - 1, southDegrees: proximity.latitudeDegrees - 1, eastDegrees: proximity.longitudeDegrees + 1, northDegrees: proximity.latitudeDegrees + 1 })
+    const viewbox = bounds ?? (proximity === null || proximity === undefined ? null : { westDegrees: proximity[0] - 1, southDegrees: proximity[1] - 1, eastDegrees: proximity[0] + 1, northDegrees: proximity[1] + 1 })
     const json = await this.fetch(
       buildUrl(url, 'search', {
         q: query,
@@ -53,7 +53,7 @@ export class NominatimProvider implements GeocoderProvider {
     return Array.isArray(json) ? json.flatMap(item => this.toResult(item)) : []
   }
 
-  async reverse({ longitudeDegrees, latitudeDegrees }: GeographicPosition, { signal, language, zoom }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
+  async reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, language, zoom }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
     const { url, email, parameters } = this.options
     const json = await this.fetch(
       buildUrl(url, 'reverse', {
@@ -99,8 +99,7 @@ export class NominatimProvider implements GeocoderProvider {
         id: `${this.name}:${osmType !== null && osmId !== null ? `${osmType}/${osmId}` : (asString(item.place_id) ?? displayName)}`,
         name,
         description: joinDescription(name, street === name && houseNumber !== null ? parts.filter(part => part !== houseNumber && part !== road) : parts),
-        longitudeDegrees,
-        latitudeDegrees,
+        position: [longitudeDegrees, latitudeDegrees],
         bounds: toBounds(box[2], box[0], box[3], box[1]),
         category: asString(item.addresstype) ?? asString(item.type),
         provider: this.name,

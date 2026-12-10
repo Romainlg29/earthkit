@@ -47,7 +47,7 @@ export default function MeasureDistances() {
   return (
     <EarthProvider
       plugins={plugins}
-      initialView={{ longitudeDegrees: -112.11, latitudeDegrees: 36.1, zoom: 12, headingDegrees: 20, pitchDegrees: -40 }}
+      initialView={{ center: [-112.11, 36.1], zoom: 12, headingDegrees: 20, pitchDegrees: -40 }}
     >
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>

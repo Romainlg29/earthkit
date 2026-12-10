@@ -1,12 +1,12 @@
 import { FirstPersonController, FlyController, OrbitTargetController } from '@earthkit/controls'
 import { useCameraController } from '@earthkit/controls/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { type CameraController, type Earth as EarthInstance } from '@earthkit/globe'
+import { type CameraController, type GeographicTuple, type Earth as EarthInstance } from '@earthkit/globe'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, EarthControlsBoxZoom, EarthControlsDoubleClickZoom, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
-const MONT_BLANC = { longitudeDegrees: 6.8652, latitudeDegrees: 45.8326, heightMeters: 4806 }
+const MONT_BLANC: GeographicTuple = [6.8652, 45.8326, 4806]
 
 /** Each mode's controller, made on mount. The map's own controller needs none. */
 const MODES = {
@@ -38,7 +38,7 @@ export default function CameraModes() {
   const [mode, setMode] = useState<Mode>('fly')
   const create = MODES[mode]
   return (
-    <EarthProvider initialView={{ longitudeDegrees: 6.87, latitudeDegrees: 45.9, zoom: 12.5, headingDegrees: 200, pitchDegrees: -20 }}>
+    <EarthProvider initialView={{ center: [6.87, 45.9], zoom: 12.5, headingDegrees: 200, pitchDegrees: -20 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 1.5]}>
         <Earth>
           <Terrain>

@@ -18,7 +18,7 @@ const createEarth = (view: '2d' | '3d' = '3d') => {
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
   earth.camera.setCamera(camera)
   earth.camera.setViewportSize(WIDTH_PIXELS, HEIGHT_PIXELS)
-  earth.camera.jumpTo({ longitudeDegrees: 139.69, latitudeDegrees: 35.69, zoom: 10, headingDegrees: 0, pitchDegrees: -90 })
+  earth.camera.jumpTo({ center: [139.69, 35.69], zoom: 10, headingDegrees: 0, pitchDegrees: -90 })
   if (view === '2d') {
     earth.setView('2d', { durationSeconds: 0 })
     earth.view.update(camera, 0)
@@ -40,8 +40,8 @@ const runAnimation = (earth: Earth, onFrame?: () => void): number => {
 
 const angleDifference = (a: number, b: number) => ((((a - b + 180) % 360) + 360) % 360) - 180
 
-const TOKYO = { longitudeDegrees: 139.69, latitudeDegrees: 35.69 }
-const PARIS = { longitudeDegrees: 2.35, latitudeDegrees: 48.86 }
+const TOKYO = { center: [139.69, 35.69] as [number, number] }
+const PARIS = { center: [2.35, 48.86] as [number, number] }
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -97,14 +97,14 @@ describe('flyTo and easeTo', () => {
       const frames = runAnimation(earth, () => (lowestZoom = Math.min(lowestZoom, earth.camera.getView().zoom)))
       await expect(done).resolves.toBe(true)
       const end = earth.camera.getView()
-      expect(end.longitudeDegrees).toBeCloseTo(target.longitudeDegrees, 6)
-      expect(end.latitudeDegrees).toBeCloseTo(target.latitudeDegrees, 6)
+      expect(end.center[0]).toBeCloseTo(target.center[0], 6)
+      expect(end.center[1]).toBeCloseTo(target.center[1], 6)
       expect(end.zoom).toBeCloseTo(target.zoom, 6)
       expect(angleDifference(end.headingDegrees, target.headingDegrees)).toBeCloseTo(0, 3)
       expect(end.pitchDegrees).toBeCloseTo(target.pitchDegrees, 3)
       // Zooms out far above both ends, and takes as long as the curve says.
       expect(lowestZoom).toBeLessThan(5)
-      const flight = createFlightPath({ startWidthPixels: WIDTH_PIXELS, distancePixels: mercatorDistancePixels(TOKYO, PARIS, 10), zoomChange: 2 })
+      const flight = createFlightPath({ startWidthPixels: WIDTH_PIXELS, distancePixels: mercatorDistancePixels(TOKYO.center, PARIS.center, 10), zoomChange: 2 })
       const durationSeconds = flightDurationSeconds(flight, {})
       expect(Math.abs(frames - durationSeconds * 60)).toBeLessThanOrEqual(1)
       expect(durationSeconds).toBeGreaterThan(3)
@@ -129,19 +129,19 @@ describe('flyTo and easeTo', () => {
     const done = earth.camera.flyTo({ ...PARIS, zoom: 12 }, { maximumDurationSeconds: 0.5 })
     expect(earth.camera.animating).toBe(false)
     await expect(done).resolves.toBe(true)
-    expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(PARIS.longitudeDegrees, 6)
+    expect(earth.camera.getView().center[0]).toBeCloseTo(PARIS.center[0], 6)
   })
 
   it('eases along the short way round, heading included', () => {
     const { earth } = createEarth()
-    earth.camera.jumpTo({ longitudeDegrees: 175, latitudeDegrees: 0, zoom: 6, headingDegrees: 170, pitchDegrees: -60 })
-    void earth.camera.easeTo({ longitudeDegrees: -175, headingDegrees: -170 }, { durationSeconds: 1 })
+    earth.camera.jumpTo({ center: [175, 0], zoom: 6, headingDegrees: 170, pitchDegrees: -60 })
+    void earth.camera.easeTo({ center: [-175, 0], headingDegrees: -170 }, { durationSeconds: 1 })
     for (let frame = 0; frame < 30; frame++) earth.camera.advanceAnimation(1 / 60)
     const middle = earth.camera.getView()
-    expect(Math.abs(middle.longitudeDegrees)).toBeGreaterThan(175)
+    expect(Math.abs(middle.center[0])).toBeGreaterThan(175)
     expect(Math.abs(middle.headingDegrees)).toBeGreaterThan(170)
     runAnimation(earth)
-    expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(-175, 6)
+    expect(earth.camera.getView().center[0]).toBeCloseTo(-175, 6)
     expect(earth.camera.getView().zoom).toBeCloseTo(6, 6)
   })
 
@@ -149,7 +149,7 @@ describe('flyTo and easeTo', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }))
     const { earth } = createEarth()
     await expect(earth.camera.flyTo({ ...PARIS, zoom: 12 })).resolves.toBe(true)
-    expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(PARIS.longitudeDegrees, 6)
+    expect(earth.camera.getView().center[0]).toBeCloseTo(PARIS.center[0], 6)
     void earth.camera.flyTo({ ...TOKYO, zoom: 12 }, { essential: true })
     expect(earth.camera.animating).toBe(true)
   })
@@ -175,8 +175,8 @@ describe('flyTo and easeTo', () => {
     void earth.camera.panBy({ xPixels: 100, yPixels: 0 })
     runAnimation(earth)
     const after = earth.camera.getView()
-    expect(after.longitudeDegrees).toBeCloseTo(target.longitudeDegrees, 6)
-    expect(after.latitudeDegrees).toBeCloseTo(target.latitudeDegrees, 6)
+    expect(after.center[0]).toBeCloseTo(target[0], 6)
+    expect(after.center[1]).toBeCloseTo(target[1], 6)
     expect(after.zoom).toBeCloseTo(before.zoom, 6)
   })
 })
@@ -191,7 +191,7 @@ describe('cancelling animations', () => {
     await expect(done).resolves.toBe(false)
     expect(earth.camera.animating).toBe(false)
     expect(earth.camera.advanceAnimation(1 / 60)).toBe(false)
-    expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(middle.longitudeDegrees, 9)
+    expect(earth.camera.getView().center[0]).toBeCloseTo(middle.center[0], 9)
   })
 
   it('jumpTo, another animation, a morph and user input on the controls stop it', async () => {
@@ -226,7 +226,7 @@ describe('cancelling animations', () => {
     let frames = 0
     while (earth.update(camera, renderer, 1 / 60) && frames < 1000) frames++
     await expect(done).resolves.toBe(true)
-    expect(earth.camera.getView().latitudeDegrees).toBeCloseTo(PARIS.latitudeDegrees, 6)
+    expect(earth.camera.getView().center[1]).toBeCloseTo(PARIS.center[1], 6)
   })
 })
 
@@ -239,10 +239,10 @@ const projectBoundsEdges = (earth: Earth, { westDegrees, southDegrees, eastDegre
     const longitudeDegrees = westDegrees + (east - westDegrees) * amount
     const latitudeDegrees = southDegrees + (northDegrees - southDegrees) * amount
     for (const position of [
-      { longitudeDegrees, latitudeDegrees: southDegrees },
-      { longitudeDegrees, latitudeDegrees: northDegrees },
-      { longitudeDegrees: westDegrees, latitudeDegrees },
-      { longitudeDegrees: east, latitudeDegrees },
+      [longitudeDegrees, southDegrees] as [number, number],
+      [longitudeDegrees, northDegrees] as [number, number],
+      [westDegrees, latitudeDegrees] as [number, number],
+      [east, latitudeDegrees] as [number, number],
     ]) {
       points.push({ ...earth.project(position) })
     }
@@ -357,8 +357,8 @@ describe('fitBounds', () => {
       { widthPixels: 800, heightPixels: 600, padding: toViewPadding({ leftPixels: 200 }), viewPadding: toViewPadding(0), headingDegrees: 0 },
     )!
     // The free area is 600 wide, its middle 100 pixels right of the screen's: the centre sits west of the box's.
-    expect(fit.longitudeDegrees).toBeLessThan(0)
-    expect(fit.latitudeDegrees).toBeCloseTo(0, 9)
+    expect(fit.center[0]).toBeLessThan(0)
+    expect(fit.center[1]).toBeCloseTo(0, 9)
   })
 })
 
@@ -368,12 +368,12 @@ describe('view padding', () => {
       const { earth } = createEarth(view)
       earth.camera.setPadding({ leftPixels: 300, topPixels: 100 })
       earth.camera.jumpTo({ ...PARIS, zoom: 11, headingDegrees: 20, pitchDegrees: -60 })
-      const projected = earth.project(PARIS)
+      const projected = earth.project(PARIS.center)
       expect(projected.xPixels).toBeCloseTo(300 + (WIDTH_PIXELS - 300) / 2, 3)
       expect(projected.yPixels).toBeCloseTo(100 + (HEIGHT_PIXELS - 100) / 2, 3)
       const read = earth.camera.getView()
-      expect(read.longitudeDegrees).toBeCloseTo(PARIS.longitudeDegrees, 6)
-      expect(read.latitudeDegrees).toBeCloseTo(PARIS.latitudeDegrees, 6)
+      expect(read.center[0]).toBeCloseTo(PARIS.center[0], 6)
+      expect(read.center[1]).toBeCloseTo(PARIS.center[1], 6)
       expect(read.zoom).toBeCloseTo(11, 6)
       expect(read.headingDegrees).toBeCloseTo(20, 4)
       expect(read.pitchDegrees).toBeCloseTo(-60, 4)
@@ -440,7 +440,7 @@ describe('initialView', () => {
     const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
     const done = earth.camera.easeTo({ zoom: 11 }, { durationSeconds: 0.5 })
     earth.update(camera, renderer, 1 / 60)
-    expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(TOKYO.longitudeDegrees, 6)
+    expect(earth.camera.getView().center[0]).toBeCloseTo(TOKYO.center[0], 6)
     let frames = 0
     while (earth.update(camera, renderer, 1 / 60) && frames < 1000) frames++
     await expect(done).resolves.toBe(true)
@@ -459,7 +459,7 @@ describe('initialView', () => {
     const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
     earth.update(camera, renderer, 1 / 60)
     const view = earth.camera.getView()
-    expect(view.longitudeDegrees).toBeCloseTo(PARIS.longitudeDegrees, 6)
+    expect(view.center[0]).toBeCloseTo(PARIS.center[0], 6)
     expect(view.zoom).toBeCloseTo(9, 6)
     expect(view.pitchDegrees).toBeCloseTo(-70, 4)
   })
@@ -493,7 +493,7 @@ describe('pointer events', () => {
     element.fire('click', center)
     expect(clicks).toHaveLength(1)
     expect(clicks[0]!.screen).toEqual({ xPixels: WIDTH_PIXELS / 2, yPixels: HEIGHT_PIXELS / 2 })
-    expect(clicks[0]!.geographic).toMatchObject({ longitudeDegrees: expect.closeTo(TOKYO.longitudeDegrees, 6), latitudeDegrees: expect.closeTo(TOKYO.latitudeDegrees, 6) })
+    expect(clicks[0]!.geographic).toEqual([expect.closeTo(TOKYO.center[0], 6), expect.closeTo(TOKYO.center[1], 6), expect.any(Number)])
 
     // A drag of 10 pixels is not a click.
     element.fire('pointerdown', { ...center, isPrimary: true })
@@ -535,15 +535,15 @@ describe('pointer events', () => {
 
 describe('view hash', () => {
   it('round-trips the view in MapLibre format', () => {
-    const view = { zoom: 12.3456, latitudeDegrees: 48.858_37, longitudeDegrees: 2.294_48, headingDegrees: -30.04, pitchDegrees: -40 }
+    const view = { zoom: 12.3456, center: [2.294_48, 48.858_37, 0] as [number, number, number], headingDegrees: -30.04, pitchDegrees: -40 }
     const hash = formatViewHash(view)
     expect(hash).toBe('#12.35/48.85837/2.29448/-30/50')
-    expect(parseViewHash(hash)).toEqual({ zoom: 12.35, latitudeDegrees: 48.858_37, longitudeDegrees: 2.294_48, headingDegrees: -30, pitchDegrees: -40 })
+    expect(parseViewHash(hash)).toEqual({ zoom: 12.35, center: [2.294_48, 48.858_37], headingDegrees: -30, pitchDegrees: -40 })
   })
 
   it('leaves out heading and pitch when they are 0, and rejects other hashes', () => {
-    expect(formatViewHash({ zoom: 3, latitudeDegrees: 10, longitudeDegrees: 20, headingDegrees: 0, pitchDegrees: -90 })).toBe('#3/10/20')
-    expect(parseViewHash('#3/10/20')).toEqual({ zoom: 3, latitudeDegrees: 10, longitudeDegrees: 20, headingDegrees: 0, pitchDegrees: -90 })
+    expect(formatViewHash({ zoom: 3, center: [20, 10, 0], headingDegrees: 0, pitchDegrees: -90 })).toBe('#3/10/20')
+    expect(parseViewHash('#3/10/20')).toEqual({ zoom: 3, center: [20, 10], headingDegrees: 0, pitchDegrees: -90 })
     expect(parseViewHash('#map')).toBeNull()
     expect(parseViewHash('#3/100/20')).toBeNull()
     expect(parseViewHash('')).toBeNull()

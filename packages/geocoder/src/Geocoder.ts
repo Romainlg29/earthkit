@@ -1,4 +1,4 @@
-import { type Earth, type FitBoundsOptions, type FlyToOptions, type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
+import { type Earth, type FitBoundsOptions, type FlyToOptions, type GeographicBounds, type GeographicTuple } from '@earthkit/globe'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
 import { EventDispatcher } from 'three'
 
@@ -47,7 +47,7 @@ export interface GeocoderOptions {
 export interface GeocoderReverseState {
   status: GeocoderStatus
   /** The position asked about, or null before the first reverse search. */
-  position: GeographicPosition | null
+  position: GeographicTuple | null
   /** The most precise place first. */
   results: readonly GeocoderResult[]
   error: Error | null
@@ -84,7 +84,7 @@ export interface GeocoderEventMap {
   /** A provider failed. The other providers' results still show. */
   error: { error: Error; query: string; provider: string }
   /** A reverse search answered. */
-  reverse: { position: GeographicPosition; results: GeocoderResult[] }
+  reverse: { position: GeographicTuple; results: GeocoderResult[] }
 }
 
 /** The keyboard event `handleKeyDown` reads: a DOM or a React one. */
@@ -311,7 +311,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
 
   protected async searchProvider(provider: GeocoderProvider, query: string, options: GeocoderSearchOptions): Promise<GeocoderResult[]> {
     const { proximity } = options
-    const key = JSON.stringify([provider.name, options.autocomplete, query, options.limit, options.language ?? '', proximity === null || proximity === undefined ? null : [proximity.longitudeDegrees.toFixed(2), proximity.latitudeDegrees.toFixed(2)]])
+    const key = JSON.stringify([provider.name, options.autocomplete, query, options.limit, options.language ?? '', proximity === null || proximity === undefined ? null : [proximity[0].toFixed(2), proximity[1].toFixed(2)]])
     if (provider.cacheable === false) return provider.search(query, options)
     const cached = this.cache.get(key)
     if (cached !== undefined) {
@@ -330,12 +330,12 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
   }
 
   /** The view's centre when zoomed in enough for `proximity`, or null. */
-  protected proximity(): GeographicPosition | null {
+  protected proximity(): GeographicTuple | null {
     const earth = this.earth
     if (this.options.proximity === false || earth === null || !earth.camera.ready) return null
     const view = earth.camera.readEllipsoidView()
     if (view.zoom < (this.options.proximityMinimumZoom ?? 9)) return null
-    return { longitudeDegrees: view.longitudeDegrees, latitudeDegrees: view.latitudeDegrees }
+    return [view.center[0], view.center[1]]
   }
 
   // ---- Picking a result ----
@@ -430,8 +430,7 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
     if (result.bounds === null) {
       // A point: its centre at `pointZoom`, with the heading, pitch and `linear` of a fit (padding needs an extent).
       const change = {
-        longitudeDegrees: result.longitudeDegrees,
-        latitudeDegrees: result.latitudeDegrees,
+        center: result.position,
         zoom: Math.min(this.options.pointZoom ?? 16, merged.maximumZoom ?? Number.POSITIVE_INFINITY),
         ...(merged.headingDegrees === undefined ? {} : { headingDegrees: merged.headingDegrees }),
         ...(merged.pitchDegrees === undefined ? {} : { pitchDegrees: merged.pitchDegrees }),
@@ -457,14 +456,14 @@ export class Geocoder extends EventDispatcher<GeocoderEventMap> implements Earth
    * The places at a position, from every provider that can reverse geocode, the most precise first. Sets
    * `getState().reverse` (unless a newer reverse search started) and fires `reverse`.
    */
-  async reverse(position: GeographicPosition): Promise<GeocoderResult[]> {
+  async reverse(position: GeographicTuple): Promise<GeocoderResult[]> {
     const providers = this.providers.filter(provider => provider.reverse !== undefined)
     if (providers.length === 0) throw new Error(`Geocoder.reverse: none of the providers (${this.providers.map(provider => provider.name).join(', ')}) can reverse geocode; add one with a \`reverse\` method.`)
     this.reverseController?.abort()
     const controller = new AbortController()
     this.reverseController = controller
     const number = ++this.reverseNumber
-    const point = { longitudeDegrees: position.longitudeDegrees, latitudeDegrees: position.latitudeDegrees }
+    const point: GeographicTuple = [position[0], position[1]]
     this.setState({ reverse: { status: 'loading', position: point, results: this.state.reverse.results, error: null } })
     const earth = this.earth
     const zoom = earth?.camera.ready ? earth.camera.readEllipsoidView().zoom : undefined

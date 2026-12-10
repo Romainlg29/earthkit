@@ -12,11 +12,11 @@ import { flyToPlace, placesFor, type Place } from './places'
 
 const PLACES = placesFor<Place>(
   [
-    { name: 'Paris', view: { longitudeDegrees: 2.2945, latitudeDegrees: 48.8584, heightMeters: 40, distanceMeters: 3200, headingDegrees: -30, pitchDegrees: -40 } },
-    { name: 'Dubai', view: { longitudeDegrees: 55.135, latitudeDegrees: 25.115, heightMeters: 0, distanceMeters: 28_000, headingDegrees: 0, pitchDegrees: -70 } },
-    { name: 'Mount Fuji', view: { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 2500, distanceMeters: 30_000, headingDegrees: -40, pitchDegrees: -30 } },
+    { name: 'Paris', view: { center: [2.2945, 48.8584, 40], distanceMeters: 3200, headingDegrees: -30, pitchDegrees: -40 } },
+    { name: 'Dubai', view: { center: [55.135, 25.115, 0], distanceMeters: 28_000, headingDegrees: 0, pitchDegrees: -70 } },
+    { name: 'Mount Fuji', view: { center: [138.7274, 35.3606, 2500], distanceMeters: 30_000, headingDegrees: -40, pitchDegrees: -30 } },
   ],
-  [{ name: 'Fixture city', view: { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 3900, distanceMeters: 1800, headingDegrees: 20, pitchDegrees: -40 } }],
+  [{ name: 'Fixture city', view: { center: [-90, 0, 3900], distanceMeters: 1800, headingDegrees: 20, pitchDegrees: -40 } }],
 )
 
 /** EOX's Sentinel-2 cloudless mosaics (s2maps.eu), one per year; `VITE_SATELLITE_URL` overrides the recent one. */

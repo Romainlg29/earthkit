@@ -58,7 +58,7 @@ export class FlatMapController extends PointerCameraController {
       const position = this.earth.unproject({ xPixels: clientX - rect.left, yPixels: clientY - rect.top })
       if (position !== null) {
         const view = this.earth.view
-        view.geodeticToFlat(MathUtils.degToRad(position.longitudeDegrees), MathUtils.degToRad(position.latitudeDegrees), position.heightMeters, pointFlat)
+        view.geodeticToFlat(MathUtils.degToRad(position[0]), MathUtils.degToRad(position[1]), position[2], pointFlat)
         // The copy of the world under the pointer, not the one nearest the camera: far out, the screen spans several.
         const reference = cameraFlat.copy(onPlane ?? this.camera.position).applyMatrix4(view.earthToFlat).x
         pointFlat.x = wrapMercatorXNear(pointFlat.x, reference)

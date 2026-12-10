@@ -1,4 +1,4 @@
-import type { Earth as EarthImpl } from '@earthkit/globe'
+import type { CameraView, Earth as EarthImpl } from '@earthkit/globe'
 import type { StyleSpecification, ExpressionSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
@@ -14,15 +14,15 @@ interface City extends Place {
   script: string
 }
 
-const fixtureView = { longitudeDegrees: 138.58, latitudeDegrees: 35.35, heightMeters: 0, distanceMeters: 45_000, headingDegrees: 0, pitchDegrees: -70 }
+const fixtureView: CameraView = { center: [138.58, 35.35, 0], distanceMeters: 45_000, headingDegrees: 0, pitchDegrees: -70 }
 
 const CITIES: City[] = placesFor<City>(
   [
-    { name: 'Cairo', language: 'ar', script: 'Arabic, right to left', view: { longitudeDegrees: 31.2357, latitudeDegrees: 30.0444, heightMeters: 30, distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -60 } },
-    { name: 'Tel Aviv', language: 'he', script: 'Hebrew, right to left', view: { longitudeDegrees: 34.7818, latitudeDegrees: 32.0853, heightMeters: 20, distanceMeters: 25_000, headingDegrees: 0, pitchDegrees: -60 } },
-    { name: 'Delhi', language: 'hi', script: 'Hindi, Devanagari clusters', view: { longitudeDegrees: 77.209, latitudeDegrees: 28.6139, heightMeters: 220, distanceMeters: 35_000, headingDegrees: 0, pitchDegrees: -60 } },
-    { name: 'Bangkok', language: 'th', script: 'Thai, no spaces between words', view: { longitudeDegrees: 100.5018, latitudeDegrees: 13.7563, heightMeters: 5, distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -60 } },
-    { name: 'Tokyo', language: 'ja', script: 'Japanese, vertical or horizontal', view: { longitudeDegrees: 139.7454, latitudeDegrees: 35.6586, heightMeters: 30, distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -60 } },
+    { name: 'Cairo', language: 'ar', script: 'Arabic, right to left', view: { center: [31.2357, 30.0444, 30], distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -60 } },
+    { name: 'Tel Aviv', language: 'he', script: 'Hebrew, right to left', view: { center: [34.7818, 32.0853, 20], distanceMeters: 25_000, headingDegrees: 0, pitchDegrees: -60 } },
+    { name: 'Delhi', language: 'hi', script: 'Hindi, Devanagari clusters', view: { center: [77.209, 28.6139, 220], distanceMeters: 35_000, headingDegrees: 0, pitchDegrees: -60 } },
+    { name: 'Bangkok', language: 'th', script: 'Thai, no spaces between words', view: { center: [100.5018, 13.7563, 5], distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -60 } },
+    { name: 'Tokyo', language: 'ja', script: 'Japanese, vertical or horizontal', view: { center: [139.7454, 35.6586, 30], distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -60 } },
   ],
   [{ name: 'Fixture names', language: 'local', script: 'Arabic, Hebrew, Hindi, Thai and Japanese', view: fixtureView }],
 )

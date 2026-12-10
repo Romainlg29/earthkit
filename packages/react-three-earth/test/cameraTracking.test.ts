@@ -14,7 +14,7 @@ const createEarth = (view: '2d' | '3d' = '3d') => {
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
   earth.camera.setCamera(camera)
   earth.camera.setViewportSize(WIDTH_PIXELS, HEIGHT_PIXELS)
-  earth.camera.jumpTo({ longitudeDegrees: 139.69, latitudeDegrees: 35.69, zoom: 10, headingDegrees: 0, pitchDegrees: -90 })
+  earth.camera.jumpTo({ center: [139.69, 35.69], zoom: 10, headingDegrees: 0, pitchDegrees: -90 })
   if (view === '2d') {
     earth.setView('2d', { durationSeconds: 0 })
     earth.view.update(camera, 0)
@@ -48,7 +48,7 @@ describe('geographicBoundsOf', () => {
   it('reads position objects, longitude-latitude pairs, features and geometries', () => {
     expect(
       geographicBoundsOf([
-        { longitudeDegrees: 2.35, latitudeDegrees: 48.86 },
+        [2.35, 48.86],
         [-0.13, 51.51],
       ]),
     ).toEqual({ westDegrees: -0.13, southDegrees: 48.86, eastDegrees: 2.35, northDegrees: 51.51 })
@@ -87,11 +87,11 @@ describe('geographicBoundsOf', () => {
 describe('fitBounds on features', () => {
   it('frames positions and GeoJSON like their box, and resolves false without coordinates', async () => {
     const { earth } = createEarth()
-    const points = [[2.35, 48.86], [-0.13, 51.51], [4.9, 52.37]]
+    const points: [number, number][] = [[2.35, 48.86], [-0.13, 51.51], [4.9, 52.37]]
     const fromBox = earth.camera.cameraForBounds(geographicBoundsOf(points)!)!
     const fromPoints = earth.camera.cameraForBounds(points)!
     expect(fromPoints.zoom).toBeCloseTo(fromBox.zoom!, 9)
-    expect(fromPoints.longitudeDegrees).toBeCloseTo(fromBox.longitudeDegrees!, 9)
+    expect(fromPoints.center![0]).toBeCloseTo(fromBox.center![0], 9)
 
     const done = earth.camera.fitBounds({ type: 'MultiPoint', coordinates: points }, { durationSeconds: 1 })
     await arrive(earth)
@@ -104,21 +104,21 @@ describe('fitBounds on features', () => {
 describe('follow', () => {
   it('flies to the target with the options given, then keeps it at the centre as it moves', async () => {
     const { earth } = createEarth()
-    const target = { longitudeDegrees: 2.35, latitudeDegrees: 48.86, heightMeters: 0 }
+    const target: [number, number, number] = [2.35, 48.86, 0]
     earth.camera.follow(target, { zoom: 14, pitchDegrees: -50, headingDegrees: 30 })
     expect(earth.camera.trackingMode).toBe('follow')
     await arrive(earth)
     let view = earth.camera.getView()
-    expect(view.longitudeDegrees).toBeCloseTo(2.35, 6)
+    expect(view.center[0]).toBeCloseTo(2.35, 6)
     expect(view.zoom).toBeCloseTo(14, 6)
     const distanceMeters = view.distanceMeters
 
-    target.longitudeDegrees = 2.36
-    target.latitudeDegrees = 48.87
+    target[0] = 2.36
+    target[1] = 48.87
     frames(earth, 1)
     view = earth.camera.getView()
-    expect(view.longitudeDegrees).toBeCloseTo(2.36, 6)
-    expect(view.latitudeDegrees).toBeCloseTo(48.87, 6)
+    expect(view.center[0]).toBeCloseTo(2.36, 6)
+    expect(view.center[1]).toBeCloseTo(48.87, 6)
     // The distance stays; the zoom follows the latitude (the ground's scale on the map).
     expect(view.distanceMeters).toBeCloseTo(distanceMeters, 3)
     expect(view.zoom).toBeCloseTo(14, 2)
@@ -128,75 +128,75 @@ describe('follow', () => {
 
   it('holds the target from the frame its flight lands, without waiting for a promise', () => {
     const { earth } = createEarth()
-    const target = { longitudeDegrees: 2.35, latitudeDegrees: 48.86, heightMeters: 0 }
+    const target: [number, number, number] = [2.35, 48.86, 0]
     earth.camera.follow(target, { durationSeconds: 0.5 })
     while (earth.camera.animating) earth.camera.advanceAnimation(1 / 60)
-    target.longitudeDegrees = 2.36
+    target[0] = 2.36
     earth.camera.advanceAnimation(1 / 60)
-    expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(2.36, 6)
+    expect(earth.camera.getView().center[0]).toBeCloseTo(2.36, 6)
   })
 
   it('follows a moving target during the flight, and reads markers, anchors and functions', async () => {
     const { earth } = createEarth()
     let longitudeDegrees = 100
-    earth.camera.follow(() => ({ longitudeDegrees, latitudeDegrees: 10, heightMeters: 0 }), { durationSeconds: 1 })
+    earth.camera.follow(() => [longitudeDegrees, 10, 0], { durationSeconds: 1 })
     for (let frame = 0; frame < 30; frame++) {
       longitudeDegrees += 0.01
       earth.camera.advanceAnimation(1 / 60)
     }
     await arrive(earth)
-    expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(longitudeDegrees, 6)
+    expect(earth.camera.getView().center[0]).toBeCloseTo(longitudeDegrees, 6)
 
-    const anchor = { geographicPosition: { longitudeDegrees: 7, latitudeDegrees: 46, heightMeters: 0 } }
+    const anchor: { geographicPosition: [number, number, number] } = { geographicPosition: [7, 46, 0] }
     earth.camera.follow(anchor, { durationSeconds: 0 })
     await arrive(earth)
-    anchor.geographicPosition.longitudeDegrees = 7.01
+    anchor.geographicPosition[0] = 7.01
     frames(earth, 1)
-    expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(7.01, 6)
+    expect(earth.camera.getView().center[0]).toBeCloseTo(7.01, 6)
   })
 
   it('keeps the user\'s zoom, turn and tilt, and zoomTo and jumpTo without a centre', async () => {
     const { earth, camera } = createEarth()
-    const target = { longitudeDegrees: 2.35, latitudeDegrees: 48.86, heightMeters: 0 }
+    const target: [number, number, number] = [2.35, 48.86, 0]
     earth.camera.follow(target, { zoom: 12, durationSeconds: 0 })
     await arrive(earth)
     // The user zooms in and turns: the camera moves, as the controls would move it.
     earth.camera.handleUserInput()
     camera.position.multiplyScalar(1 - 1e-4)
     camera.updateMatrixWorld()
-    target.longitudeDegrees = 2.4
+    target[0] = 2.4
     frames(earth, 1)
     expect(earth.camera.trackingMode).toBe('follow')
-    expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(2.4, 6)
+    expect(earth.camera.getView().center[0]).toBeCloseTo(2.4, 6)
 
     earth.camera.jumpTo({ zoom: 15, headingDegrees: 90 })
     const distanceMeters = earth.camera.getView().distanceMeters
-    target.latitudeDegrees = 48.9
+    target[1] = 48.9
     frames(earth, 1)
     let view = earth.camera.getView()
     expect(earth.camera.trackingMode).toBe('follow')
     expect(view.distanceMeters).toBeCloseTo(distanceMeters, 3)
-    expect(view.latitudeDegrees).toBeCloseTo(48.9, 6)
+    expect(view.center[1]).toBeCloseTo(48.9, 6)
     expect(angleDifference(view.headingDegrees, 90)).toBeCloseTo(0, 4)
 
     const zoomed = earth.camera.zoomTo(13, { durationSeconds: 0.5 })
-    target.longitudeDegrees = 2.5
+    target[0] = 2.5
     frames(earth, 40)
     await expect(zoomed).resolves.toBe(true)
     frames(earth, 1)
     view = earth.camera.getView()
     expect(earth.camera.trackingMode).toBe('follow')
     expect(view.zoom).toBeCloseTo(13, 4)
-    expect(view.longitudeDegrees).toBeCloseTo(2.5, 6)
+    expect(view.center[0]).toBeCloseTo(2.5, 6)
   })
 
   it('ends on a pan, an animation or jump that moves the centre, stop, and its own stop function', async () => {
     const { earth } = createEarth()
-    const target = { longitudeDegrees: 2.35, latitudeDegrees: 48.86 }
+    const target: [number, number] = [2.35, 48.86]
     const cases: ((stopFollow: () => void) => void)[] = [
       () => earth.camera.handleUserInput('pan'),
-      () => void earth.camera.panTo({ longitudeDegrees: 3, latitudeDegrees: 49 }),
-      () => earth.camera.jumpTo({ longitudeDegrees: 3, latitudeDegrees: 49 }),
+      () => void earth.camera.panTo([3, 49]),
+      () => earth.camera.jumpTo({ center: [3, 49] }),
       () => earth.camera.stop(),
       stopFollow => stopFollow(),
     ]
@@ -215,7 +215,7 @@ describe('follow', () => {
       handlePointerDown(event: { clientX: number; clientY: number }): void
       handlePointerMove(event: { clientX: number; clientY: number }): void
     }
-    earth.camera.follow({ longitudeDegrees: 2.35, latitudeDegrees: 48.86 }, { durationSeconds: 0 })
+    earth.camera.follow([2.35, 48.86], { durationSeconds: 0 })
     await arrive(earth)
     // A press or a wheel step begins: not yet a drag.
     controls.globe.onStart?.()
@@ -232,14 +232,14 @@ describe('follow', () => {
 
   it('user input during the flight ends it, and a stop function does not end a later follow', async () => {
     const { earth } = createEarth()
-    earth.camera.follow({ longitudeDegrees: 2.35, latitudeDegrees: 48.86 })
+    earth.camera.follow([2.35, 48.86])
     frames(earth, 5)
     earth.camera.handleUserInput()
     await Promise.resolve()
     expect(earth.camera.trackingMode).toBeNull()
 
-    const stopFirst = earth.camera.follow({ longitudeDegrees: 2.35, latitudeDegrees: 48.86 }, { durationSeconds: 0 })
-    earth.camera.follow({ longitudeDegrees: 3, latitudeDegrees: 49 }, { durationSeconds: 0 })
+    const stopFirst = earth.camera.follow([2.35, 48.86], { durationSeconds: 0 })
+    earth.camera.follow([3, 49], { durationSeconds: 0 })
     await arrive(earth)
     stopFirst()
     expect(earth.camera.trackingMode).toBe('follow')
@@ -247,40 +247,40 @@ describe('follow', () => {
 
   it('holds while the target has no position, then centres it', async () => {
     const { earth } = createEarth()
-    let position: { longitudeDegrees: number; latitudeDegrees: number; heightMeters: number } | null = null
+    let position: [number, number, number] | null = null
     earth.camera.follow(() => position)
     await arrive(earth)
     const before = earth.camera.getView()
     frames(earth, 3)
-    expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(before.longitudeDegrees, 9)
-    position = { longitudeDegrees: 140, latitudeDegrees: 36, heightMeters: 0 }
+    expect(earth.camera.getView().center[0]).toBeCloseTo(before.center[0], 9)
+    position = [140, 36, 0]
     frames(earth, 1)
     const view = earth.camera.getView()
-    expect(view.longitudeDegrees).toBeCloseTo(140, 6)
+    expect(view.center[0]).toBeCloseTo(140, 6)
     expect(view.distanceMeters).toBeCloseTo(before.distanceMeters, 3)
   })
 
   it('keeps to the camera limits', async () => {
     const { earth } = createEarth()
     earth.camera.setLimits({ maximumZoom: 12, maximumBounds: { westDegrees: 0, southDegrees: 40, eastDegrees: 10, northDegrees: 50 } })
-    const target = { longitudeDegrees: 5, latitudeDegrees: 45, heightMeters: 0 }
+    const target: [number, number, number] = [5, 45, 0]
     earth.camera.follow(target, { zoom: 16, durationSeconds: 0 })
     await arrive(earth)
     expect(earth.camera.getView().zoom).toBeCloseTo(12, 4)
-    target.longitudeDegrees = 20
+    target[0] = 20
     frames(earth, 1)
-    expect(earth.camera.getView().longitudeDegrees).toBeLessThanOrEqual(10 + 1e-6)
+    expect(earth.camera.getView().center[0]).toBeLessThanOrEqual(10 + 1e-6)
   })
 
   it('follows on the flat map', async () => {
     const { earth } = createEarth('2d')
-    const target = { longitudeDegrees: 139.7, latitudeDegrees: 35.7, heightMeters: 0 }
+    const target: [number, number, number] = [139.7, 35.7, 0]
     earth.camera.follow(target, { zoom: 12, durationSeconds: 0 })
     await arrive(earth)
-    target.longitudeDegrees = 139.72
+    target[0] = 139.72
     frames(earth, 1)
     const view = earth.camera.getView()
-    expect(view.longitudeDegrees).toBeCloseTo(139.72, 5)
+    expect(view.center[0]).toBeCloseTo(139.72, 5)
     expect(view.zoom).toBeCloseTo(12, 4)
   })
 })
@@ -288,7 +288,7 @@ describe('follow', () => {
 describe('orbit', () => {
   it('turns around the point at the speed given after easing in, keeping zoom and tilt', async () => {
     const { earth } = createEarth()
-    const point = { longitudeDegrees: 6.86, latitudeDegrees: 45.83, heightMeters: 0 }
+    const point: [number, number, number] = [6.86, 45.83, 0]
     earth.camera.orbit(point, { zoom: 12, pitchDegrees: -40, headingDegrees: 0, degreesPerSecond: 10, durationSeconds: 0 })
     expect(earth.camera.trackingMode).toBe('orbit')
     await arrive(earth)
@@ -301,7 +301,7 @@ describe('orbit', () => {
     frames(earth, 60)
     const view = earth.camera.getView()
     expect(angleDifference(view.headingDegrees, eased)).toBeCloseTo(10, 1)
-    expect(view.longitudeDegrees).toBeCloseTo(6.86, 6)
+    expect(view.center[0]).toBeCloseTo(6.86, 6)
     expect(view.zoom).toBeCloseTo(12, 4)
     expect(view.pitchDegrees).toBeCloseTo(-40, 4)
   })
@@ -311,7 +311,7 @@ describe('orbit', () => {
     earth.camera.orbit(undefined, { pitchDegrees: -45, durationSeconds: 0 })
     await arrive(earth)
     frames(earth, 120)
-    expect(earth.camera.getView().longitudeDegrees).toBeCloseTo(139.69, 6)
+    expect(earth.camera.getView().center[0]).toBeCloseTo(139.69, 6)
     earth.camera.handleUserInput()
     expect(earth.camera.trackingMode).toBeNull()
   })

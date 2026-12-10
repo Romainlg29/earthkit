@@ -1,7 +1,7 @@
 import earcut from 'earcut'
 import type { Position } from 'geojson'
 import { EARTH_MEAN_RADIUS_METERS, greatCircleDistanceMeters } from '@earthkit/globe/geodesy'
-import { type GeographicBounds } from '@earthkit/globe'
+import { type GeographicBounds, type GeographicTuple } from '@earthkit/globe'
 
 import type { DrawGeometry, LongitudeLatitude } from '../types.js'
 
@@ -52,7 +52,8 @@ export const unwrapPositions = (positions: readonly (readonly number[])[]): Long
 
 /** Great-circle distance between two positions, in metres (the globe's `greatCircleDistanceMeters`). */
 export const distanceMeters = (from: readonly number[], to: readonly number[]): number => {
-  return greatCircleDistanceMeters(from[0]!, from[1]!, to[0]!, to[1]!)
+  // GeoJSON positions are longitude and latitude first; the cast avoids copying them into a tuple.
+  return greatCircleDistanceMeters(from as GeographicTuple, to as GeographicTuple)
 }
 
 /** The lines of a geometry: a line string's coordinates, or the rings (closed) of its polygons. Points have none. */

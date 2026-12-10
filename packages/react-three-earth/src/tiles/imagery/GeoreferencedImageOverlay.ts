@@ -179,7 +179,7 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
     const shift = Math.round(unwrappedCentreX - centreX)
     const point = (index: number) => {
       const longitude = this.unwrapped.longitudes[index] ?? 0
-      const { y } = region.project({ longitudeDegrees: 0, latitudeDegrees: this.corners[index]?.[1] ?? 0 })
+      const { y } = region.project([0, this.corners[index]?.[1] ?? 0])
       return { x: ((longitude + 180) / 360 - shift - minimumX) / width, y }
     }
     // Unit square corners bottom-left, bottom-right, top-right, top-left ↔ corners 3, 2, 1, 0.

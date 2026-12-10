@@ -72,7 +72,7 @@ describe('two-finger gestures on the globe', () => {
 
   it('keeps the ground under the fingers when zoomed in', () => {
     const camera = new PerspectiveCamera(60, 0.6, 1, 1e8)
-    setCameraView(camera, { longitudeDegrees: 2.35, latitudeDegrees: 48.85, distanceMeters: 20_000, pitchDegrees: -90 })
+    setCameraView(camera, { center: [2.35, 48.85], distanceMeters: 20_000, pitchDegrees: -90 })
     const ground0 = groundOnGlobe(camera, -0.2, 0)
     const ground1 = groundOnGlobe(camera, 0.2, 0)
     applyTwoFingerTransformOnGlobe(camera, frame([-0.2, 0, 0.2, 0], [-0.3, 0.2, 0.3, -0.1]))
@@ -85,7 +85,7 @@ describe('two-finger gestures on the globe', () => {
   // reached the ground tilted sideways, and levelling it spun the view.
   it('pinches in from far out without turning or tilting the view', () => {
     const camera = new PerspectiveCamera(60, 0.6, 1, 1e9)
-    setCameraView(camera, { longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 2e7, pitchDegrees: -90 })
+    setCameraView(camera, { center: [0, 0], distanceMeters: 2e7, pitchDegrees: -90 })
     const north = new Vector3(0, 0, 1)
     for (let step = 0; step < 60; step++) {
       const middle = groundOnGlobe(camera, 0.1, 0.25)
@@ -105,7 +105,7 @@ describe('two-finger gestures on the globe', () => {
 
   it('zooms towards the Earth from orbit when the fingers miss the globe', () => {
     const camera = new PerspectiveCamera(60, 0.6, 1, 1e9)
-    setCameraView(camera, { longitudeDegrees: 0, latitudeDegrees: 0, distanceMeters: 40_000_000, pitchDegrees: -90 })
+    setCameraView(camera, { center: [0, 0], distanceMeters: 40_000_000, pitchDegrees: -90 })
     const altitude = camera.position.length() - WGS84_ELLIPSOID.radius.x
     applyTwoFingerTransformOnGlobe(camera, frame([-0.9, 0, 0.9, 0], [-0.95, 0, 0.95, 0]))
     expect((camera.position.length() - WGS84_ELLIPSOID.radius.x) / altitude).toBeCloseTo(0.9 / 0.95, 6)
@@ -118,7 +118,7 @@ describe('wheel zoom on the globe', () => {
   const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(widthPixels, heightPixels) } as unknown as WebGPURenderer
 
   // A tilted regional view, as the gallery's Alps
-  const ALPS: MapViewChange = { longitudeDegrees: 7.1, latitudeDegrees: 45.35, zoom: 7, pitchDegrees: -30, headingDegrees: 15 }
+  const ALPS: MapViewChange = { center: [7.1, 45.35], zoom: 7, pitchDegrees: -30, headingDegrees: 15 }
 
   const heightMeters = (position: Vector3): number => {
     const cartographic = { lat: 0, lon: 0, height: 0 }
@@ -149,7 +149,7 @@ describe('wheel zoom on the globe', () => {
     globe.setPointer(cursor[0], cursor[1])
     let pointHeightMeters = 0
     if (hillRadiusMeters !== undefined) {
-      const hill = new Sphere(earth.camera.toScenePosition({ longitudeDegrees: view.longitudeDegrees!, latitudeDegrees: view.latitudeDegrees! }), hillRadiusMeters)
+      const hill = new Sphere(earth.camera.toScenePosition(view.center as [number, number]), hillRadiusMeters)
       globe.pointUnder = (clientX, clientY, target) => {
         const ray = globe.screenRay(clientX, clientY)
         const onHill = ray.intersectSphere(hill, target)
@@ -192,7 +192,7 @@ describe('wheel zoom on the globe', () => {
   it('zooms out with the pointer on a hillside higher than the camera', () => {
     // 440 m up, 5 km from a 3 km high hill, the pointer near the top of the screen, on the hill above the camera (its
     // highest hit is above the camera)
-    const view = { longitudeDegrees: 7.1, latitudeDegrees: 45.35, heightMeters: 0, distanceMeters: 5000, pitchDegrees: -5, headingDegrees: 15 }
+    const view: MapViewChange = { center: [7.1, 45.35, 0], distanceMeters: 5000, pitchDegrees: -5, headingDegrees: 15 }
     const { before, after, pointHeightMeters } = wheel(100, 5, [400, 60], view, 3000)
     expect(pointHeightMeters).toBeGreaterThan(before.heightMeters)
     // Not held at its height by the hill above it: five notches raise it by about half its height.
@@ -232,7 +232,7 @@ describe('EarthViewControls with an app\'s own controller', () => {
     expect(controls.keyboard.maximumTiltDegrees).toBe(90)
     // No two-finger gestures of its own: every touch reaches it as it is
     expect(controls.touchGestures.enabled).toBe(false)
-    const flight = earth.camera.flyTo({ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 10 })
+    const flight = earth.camera.flyTo({ center: [2.35, 48.86], zoom: 10 })
     controller.onStart?.()
     await expect(flight).resolves.toBe(false)
     controls.dispose()
@@ -258,7 +258,7 @@ describe('the default globe controller\'s pointer input', () => {
     const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
     earth.camera.setCamera(camera)
     earth.camera.setViewportSize(widthPixels, heightPixels)
-    earth.camera.jumpTo({ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 10, pitchDegrees: -90 })
+    earth.camera.jumpTo({ center: [2.35, 48.86], zoom: 10, pitchDegrees: -90 })
     const controls = new EarthViewControls(earth)
     controls.setCamera(camera)
     const input = controls.globe as unknown as PointerInput
@@ -300,11 +300,11 @@ describe('the default globe controller\'s pointer input', () => {
     for (let step = 0; step < 5; step++) frame()
     const flung = earth.camera.getView()
     // On past the release, the way the drag went: the pointer moved right, so the camera goes west.
-    expect(flung.longitudeDegrees).toBeLessThan(atRelease.longitudeDegrees)
+    expect(flung.center[0]).toBeLessThan(atRelease.center[0])
     for (let step = 0; step < 120; step++) frame()
     const stopped = earth.camera.getView()
     frame()
-    expect(earth.camera.getView().longitudeDegrees).toBe(stopped.longitudeDegrees)
+    expect(earth.camera.getView().center[0]).toBe(stopped.center[0])
     dispose()
   })
 
@@ -319,7 +319,7 @@ describe('the default globe controller\'s pointer input', () => {
     release(500, 300)
     const atRelease = earth.camera.getView()
     for (let step = 0; step < 10; step++) frame()
-    expect(earth.camera.getView().longitudeDegrees).toBe(atRelease.longitudeDegrees)
+    expect(earth.camera.getView().center[0]).toBe(atRelease.center[0])
     press(400, 300)
     controls.globe.enabled = false
     expect(controls.globe.panning).toBe(false)

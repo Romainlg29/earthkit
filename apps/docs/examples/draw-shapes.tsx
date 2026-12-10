@@ -44,7 +44,7 @@ export default function DrawShapes() {
   return (
     <EarthProvider
       plugins={plugins}
-      initialView={{ longitudeDegrees: 6.15, latitudeDegrees: 46.2, zoom: 12.5, headingDegrees: 0, pitchDegrees: -50 }}
+      initialView={{ center: [6.15, 46.2], zoom: 12.5, headingDegrees: 0, pitchDegrees: -50 }}
     >
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>

@@ -18,7 +18,7 @@ export default function Anchors() {
   const [selected, setSelected] = useState<string | null>(null)
   const open = PEAKS.find(peak => peak.name === selected)
   return (
-    <EarthProvider initialView={{ longitudeDegrees: 6.92, latitudeDegrees: 45.86, zoom: 11.6, headingDegrees: 120, pitchDegrees: -30 }}>
+    <EarthProvider initialView={{ center: [6.92, 45.86], zoom: 11.6, headingDegrees: 120, pitchDegrees: -30 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>
           <Terrain>

@@ -112,7 +112,7 @@ export abstract class PathMode extends DrawMode {
     const ground = event.geographic
     if (ground === null) return
     this.vertices.push(this.rememberGround(ground))
-    this.vertexHeights.push(ground.heightMeters)
+    this.vertexHeights.push(ground[2])
     context.changed()
   }
 

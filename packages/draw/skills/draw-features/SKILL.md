@@ -378,7 +378,7 @@ class OnePointMode extends DrawMode {
   override click(event: DrawPointerEvent): void {
     const context = this.context
     if (context === null || event.geographic === null) return
-    const { longitudeDegrees, latitudeDegrees } = event.geographic
+    const [longitudeDegrees, latitudeDegrees] = event.geographic
     context.create([{ type: 'Feature', id: context.createId(), properties: {}, geometry: { type: 'Point', coordinates: [longitudeDegrees, latitudeDegrees] } }])
   }
 }

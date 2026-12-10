@@ -116,7 +116,7 @@ describe('AtmosphereIlluminance', () => {
   it('lights a point with the sun overhead, not one at night, and has no skylight before the read-back', () => {
     const parameters = new AtmosphereParameters()
     const illuminance = new AtmosphereIlluminance(parameters)
-    const position = toCartesian({ longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 3000 })
+    const position = toCartesian([0, 0, 3000])
     const up = position.clone().normalize()
     const day = illuminance.getSunAndSkyIlluminance(position, up)
     expect(day.skyAvailable).toBe(false)

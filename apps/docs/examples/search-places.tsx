@@ -28,7 +28,7 @@ const SelectedPlace = ({ geocoder }: { geocoder: Geocoder }) => {
   const selected = useGeocoderState(geocoder, state => state.selected)
   if (selected === null) return null
   return (
-    <AnchorHtml position={[selected.longitudeDegrees, selected.latitudeDegrees]} anchor="bottom">
+    <AnchorHtml position={selected.position} anchor="bottom">
       <div role="img" aria-label={selected.name} style={{ width: 18, height: 18, border: '2px solid #fff', borderRadius: '50% 50% 50% 0', background: '#171717', transform: 'translateY(-9px) rotate(-45deg)' }} />
     </AnchorHtml>
   )
@@ -40,7 +40,7 @@ export default function SearchPlaces() {
   const geocoder = useInstance(() => new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) }), [])
   const plugins = useMemo(() => [geocoder], [geocoder])
   return (
-    <EarthProvider plugins={plugins} initialView={{ longitudeDegrees: 10, latitudeDegrees: 30, zoom: 1.6, headingDegrees: 0, pitchDegrees: -90 }}>
+    <EarthProvider plugins={plugins} initialView={{ center: [10, 30], zoom: 1.6, headingDegrees: 0, pitchDegrees: -90 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>
           <Terrain>

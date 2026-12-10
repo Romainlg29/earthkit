@@ -131,10 +131,10 @@ describe('DrapedLayerOverlay', () => {
     expect(region.bounds.northDegrees).toBeCloseTo(85.0511, 3)
     expect(region.resolutionPixels).toBe(256)
     expect(region.zoom).toBe(0) // 256 pixels across half of a world 512 pixels wide at zoom 0
-    expect(region.project({ longitudeDegrees: -180, latitudeDegrees: 0 })).toEqual({ x: 0, y: 0.5 })
-    expect(region.project({ longitudeDegrees: -90, latitudeDegrees: 0 }).x).toBeCloseTo(0.5, 12)
+    expect(region.project([-180, 0])).toEqual({ x: 0, y: 0.5 })
+    expect(region.project([-90, 0]).x).toBeCloseTo(0.5, 12)
     // The copy of the longitude closest to the region: 179° E sits just west of it.
-    expect(region.project({ longitudeDegrees: 179, latitudeDegrees: 0 }).x).toBeCloseTo(-1 / 180, 12)
+    expect(region.project([179, 0]).x).toBeCloseTo(-1 / 180, 12)
   })
 
   it('prioritises a region being waited for', async () => {
