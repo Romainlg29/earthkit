@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
+import { useMemo, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 
 import { NavigationControl as NavigationControlImpl, type NavigationControlOptions, type NavigationControlState } from '../controls/NavigationControl.js'
 import {
@@ -91,7 +91,8 @@ export interface NavigationCompassProps extends ButtonAttributes<UseNavigationCo
  */
 export const NavigationCompass = ({ visualizePitch, durationSeconds, locale, children, className, ...attributes }: NavigationCompassProps) => {
   const navigation = useNavigationControl({ visualizePitch, durationSeconds, locale })
-  const needle = typeof children === 'function' ? children(navigation) : (children ?? <span style={{ transform: navigation.compassTransform }}>▲</span>)
+  const needleStyle = useMemo(() => ({ transform: navigation.compassTransform }), [navigation.compassTransform])
+  const needle = typeof children === 'function' ? children(navigation) : (children ?? <span style={needleStyle}>▲</span>)
   return (
     <button data-north={navigation.north || undefined} {...attributes} {...navigation.compassButtonProps} className={withClass('earthkit-navigation-compass', className)}>
       {needle}
@@ -124,8 +125,9 @@ export type NavigationScaleProps = Omit<ComponentProps<'div'>, 'role' | 'childre
  */
 export const NavigationScale = ({ unit, maximumWidthPixels, locale, style, className, ...attributes }: NavigationScaleProps) => {
   const { scaleProps, widthPixels, label } = useScaleControl({ unit, maximumWidthPixels, locale })
+  const barStyle = useMemo(() => ({ ...style, width: widthPixels }), [style, widthPixels])
   return (
-    <div {...attributes} {...scaleProps} className={withClass('earthkit-navigation-scale', className)} style={{ ...style, width: widthPixels }}>
+    <div {...attributes} {...scaleProps} className={withClass('earthkit-navigation-scale', className)} style={barStyle}>
       {label}
     </div>
   )
