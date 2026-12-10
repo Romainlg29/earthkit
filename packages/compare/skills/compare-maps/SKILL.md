@@ -32,7 +32,7 @@ it ships no slider, the app draws the handle and `attachHandle` makes it work.
 
 | maplibre-gl-compare | @earthkit/compare |
 | --- | --- |
-| `new Compare(beforeMap, afterMap, container)` | `new Compare({ before: [imagery], after: [imagery] })`, `earth.addPlugin(compare)` or `<EarthProvider plugins={[compare]}>` |
+| `new Compare(beforeMap, afterMap, container)` | `new Compare({ before: [imagery], after: [imagery] })`, `earth.addPlugin(compare)`, or in React a provider made with `createPluginStore` |
 | two maps, cameras synced by events | one earth, one camera: nothing to sync |
 | `{ orientation: 'vertical' \| 'horizontal' }` | the same, `compare.orientation = 'horizontal'` |
 | `{ mousemove: true }` | `{ followPointer: true }`, `compare.followPointer = true` |
@@ -49,39 +49,48 @@ rebuild, no extra draw, so a drag holds 60 fps on a phone. Two `Earth`s would lo
 ```tsx
 import { Compare } from '@earthkit/compare'
 import { useCompareHandle, useCompareImagery } from '@earthkit/compare/react'
-import { Earth, EarthProvider, Imagery, MapStyleSource, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
+import { Earth, EarthProvider, Imagery, MapStyleSource, QuantizedMeshSource, RasterTileSource, Terrain, createPluginStore } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
-import { useMemo } from 'react'
+
+// The provider owns the plugin: made at mount, installed on the EarthProvider, disposed at unmount.
+const { Provider: CompareProvider, usePluginStore: useComparePlugin } = createPluginStore({ name: 'Compare', create: () => new Compare({ orientation: 'vertical' }) })
 
 function Handle({ compare }: { compare: Compare }) {
   const handleRef = useCompareHandle(compare, { label: 'Before and after' })
   return <div ref={handleRef} className="swiper" />
 }
 
-export function BeforeAfter() {
-  const compare = useInstance(() => new Compare({ orientation: 'vertical' }), [])
-  const plugins = useMemo(() => [compare], [compare])
+function Comparison() {
+  const compare = useComparePlugin()
   const streetsRef = useCompareImagery(compare, 'before')
   const satelliteRef = useCompareImagery(compare, 'after')
   return (
     <div style={{ position: 'relative', height: '100vh' }}>
-      <EarthProvider plugins={plugins}>
-        <Canvas>
-          <Earth>
-            <Terrain>
-              <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
-            </Terrain>
-            <Imagery ref={streetsRef}>
-              <MapStyleSource url="https://example.com/streets/style.json" />
-            </Imagery>
-            <Imagery ref={satelliteRef}>
-              <RasterTileSource url="https://example.com/satellite/{z}/{x}/{y}.jpg" levels={19} />
-            </Imagery>
-          </Earth>
-        </Canvas>
-      </EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
+          </Terrain>
+          <Imagery ref={streetsRef}>
+            <MapStyleSource url="https://example.com/streets/style.json" />
+          </Imagery>
+          <Imagery ref={satelliteRef}>
+            <RasterTileSource url="https://example.com/satellite/{z}/{x}/{y}.jpg" levels={19} />
+          </Imagery>
+        </Earth>
+      </Canvas>
       <Handle compare={compare} />
     </div>
+  )
+}
+
+export function BeforeAfter() {
+  return (
+    <EarthProvider>
+      <CompareProvider>
+        <Comparison />
+      </CompareProvider>
+    </EarthProvider>
   )
 }
 ```
@@ -189,10 +198,10 @@ Wrong: two maps side by side with their cameras synced by events, as with maplib
 terrain twice, doubles GPU memory and drifts by a frame while moving. Correct: one `<Earth>` and a `Compare` with the
 layers on each side.
 
-### HIGH: A new `Compare` or plugins array every render
+### HIGH: Making the `Compare` in render
 
-`<EarthProvider plugins>` compares by identity: create both in `useMemo` (or at module scope). A new array reinstalls the
-plugin each render; a new `Compare` also starts the slider over, with no layers.
+A `new Compare()` in a component body is a new plugin each render: it starts the slider over, with no layers. Let a provider made
+with `createPluginStore` make it (as in Setup), or create it once at module scope.
 
 ### MEDIUM: Re-rendering the map on every drag frame
 

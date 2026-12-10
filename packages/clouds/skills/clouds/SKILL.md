@@ -289,12 +289,13 @@ the layer (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below
 ### HIGH: A new `Clouds` every render
 
 ```tsx
-import { EarthProvider } from '@earthkit/globe/react'
+import { useInstallPlugin } from '@earthkit/globe/react'
 import { Clouds } from '@earthkit/clouds'
 
 // Wrong: a new plugin (and shader) on every render
 export function Wrong() {
-  return <EarthProvider plugins={[new Clouds()]}>…</EarthProvider>
+  useInstallPlugin(new Clouds())
+  return null
 }
 ```
 

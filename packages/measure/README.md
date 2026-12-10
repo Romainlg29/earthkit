@@ -18,27 +18,30 @@ pnpm add -E @earthkit/measure@alpha @earthkit/draw@alpha @earthkit/globe@alpha t
 ```
 
 ```tsx no-check
-import { Measure, formatLength } from '@earthkit/measure'
-import { useMeasureState } from '@earthkit/measure/react'
+import { formatLength } from '@earthkit/measure'
+import { MeasureProvider, useMeasure } from '@earthkit/measure/react'
 import { Canvas } from '@react-three/fiber'
 import { Earth, EarthProvider } from '@earthkit/globe/react'
 
-const measure = new Measure()
-const plugins = [measure]
-
 function Readout() {
-  const live = useMeasureState(measure, state => state.live)
-  return live?.kind === 'distance' ? <output>{formatLength(live.lengthMeters)}</output> : null
+  const [live, setMode] = useMeasure(state => [state.live, state.setMode] as const)
+  return (
+    <>
+      <button onClick={() => setMode('distance')}>Measure a distance</button>
+      {live?.kind === 'distance' ? <output>{formatLength(live.lengthMeters)}</output> : null}
+    </>
+  )
 }
 
 function App() {
   return (
-    <EarthProvider plugins={plugins}>
-      <button onClick={() => measure.setMode('distance')}>Measure a distance</button>
-      <Readout />
-      <Canvas>
-        <Earth>{/* sources and layers */}</Earth>
-      </Canvas>
+    <EarthProvider>
+      <MeasureProvider>
+        <Readout />
+        <Canvas>
+          <Earth>{/* sources and layers */}</Earth>
+        </Canvas>
+      </MeasureProvider>
     </EarthProvider>
   )
 }

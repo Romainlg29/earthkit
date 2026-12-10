@@ -1,55 +1,77 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPluginStore, type PluginState } from '@earthkit/globe/react'
+import { useEffect, useState, type ReactNode } from 'react'
 
-import type { Measurement } from '../Measure.js'
-
-import type { Measure, MeasureState } from '../Measure.js'
+import { Measure, type Measurement, type MeasureOptions } from '../Measure.js'
 import type { ElevationProfile, ElevationProfileOptions } from '../profile.js'
 
-/**
- * The state of a `Measure` (mode, finished measurements, the one being drawn), re-rendering on each change. Works
- * anywhere, inside or outside `<Earth>`: install the measure with `<EarthProvider plugins={[measure]}>` or `usePlugin(measure)`.
- *
- * ```tsx
- * const measure = useInstance(() => new Measure(), [])
- * const live = useMeasureState(measure, state => state.live)
- * ```
- */
-export function useMeasureState(measure: Measure): MeasureState
-/** A part of the state, re-rendering only when it changes (compared with `Object.is`). */
-export function useMeasureState<T>(measure: Measure, selector: (state: MeasureState) => T): T
-export function useMeasureState<T>(measure: Measure, selector?: (state: MeasureState) => T): T | MeasureState {
-  const latestSelector = useRef(selector)
-  latestSelector.current = selector
-  // The last state, the selector that read it and what it selected: a selector of a new render (new props) reads the
-  // state again, while an unchanged selected part returns the same value, so React skips the render.
-  const memory = useRef<{ state: MeasureState; selector: ((state: MeasureState) => T) | undefined; selected: T | MeasureState } | null>(null)
-  const getSnapshot = useCallback((): T | MeasureState => {
-    const state = measure.getState()
-    const select = latestSelector.current
-    const previous = memory.current
-    if (previous?.state === state && previous.selector === select) return previous.selected
-    const next = select === undefined ? state : select(state)
-    const selected = previous !== null && Object.is(previous.selected, next) ? previous.selected : next
-    memory.current = { state, selector: select, selected }
-    return selected
-  }, [measure])
-  return useSyncExternalStore(measure.subscribe, getSnapshot, getSnapshot)
-}
+/** The functions the store holds beside the state: the `Measure`'s actions, bound so they can be picked and passed around. */
+const createMeasureActions = (measure: Measure) => ({
+  setMode: (name: string) => measure.setMode(name),
+  finish: () => measure.finish(),
+  cancel: () => measure.cancel(),
+  undo: () => measure.undo(),
+  select: (ids: readonly string[]) => measure.select(ids),
+  deleteSelected: () => measure.deleteSelected(),
+  remove: (ids: readonly string[]) => measure.remove(ids),
+  clear: () => measure.clear(),
+})
 
 /**
- * The terrain's elevation profile along a measurement (by id), or null without one (no id, an unknown id, or the
- * measure not installed yet). Sampled again when the measurement changes and whenever the earth settles
- * (`terrainchange`), so it gets finer as terrain loads. `sampleCount` defaults to 256.
- *
- * ```tsx
- * const profile = useElevationProfile(measure, selectedId, { sampleCount: 128 })
- * if (profile !== null) chart(profile.samples.map(sample => [sample.distanceMeters, sample.heightMeters]))
- * ```
+ * What `useMeasure` selects from: the `Measure`'s state (`mode`, `measurements`, `live`, `canFinish`, …), its actions
+ * (`setMode`, `finish`, `undo`, …) and `instance`, the `Measure` itself.
+ * @example const pick = (state: MeasureStoreState) => state.live
  */
-export const useElevationProfile = (measure: Measure, id: string | null | undefined, { sampleCount }: ElevationProfileOptions = {}): ElevationProfile | null => {
+export type MeasureStoreState = PluginState<Measure, ReturnType<typeof createMeasureActions>>
+
+/**
+ * The props of `<MeasureProvider>`: the `Measure`'s options, read once at mount, and the children.
+ * @example const props: MeasureProviderProps = { keyboard: true }
+ */
+export type MeasureProviderProps = MeasureOptions & { children?: ReactNode }
+
+const measureStore = createPluginStore({ name: 'Measure', hookName: 'useMeasure', create: (options: MeasureOptions) => new Measure(options), actions: createMeasureActions })
+
+/**
+ * Makes a `Measure`, installs it on the nearest `<EarthProvider>` and disposes it at unmount. Its props are the
+ * `Measure`'s options, read once at mount. Everything under it, inside or outside `<Canvas>`, reads it with `useMeasure`.
+ * @example
+ * <EarthProvider>
+ *   <MeasureProvider keyboard>
+ *     <Readout />
+ *     <Canvas><Earth>…</Earth></Canvas>
+ *   </MeasureProvider>
+ * </EarthProvider>
+ */
+export const MeasureProvider: (props: MeasureProviderProps) => ReactNode = measureStore.Provider
+
+/**
+ * Without a selector, the `Measure` of the nearest `<MeasureProvider>` (reading it never renders). With one, a value of
+ * its store (state, actions and `instance`) that renders again only when that value changed, compared one level deep, so
+ * an inline tuple is fine. Works anywhere under the provider, inside or outside the canvas.
+ * @example
+ * const [mode, setMode] = useMeasure(state => [state.mode, state.setMode])
+ * const live = useMeasure(state => state.live)
+ */
+export const useMeasure: {
+  (): Measure
+  <Selected>(selector: (state: MeasureStoreState) => Selected): Selected
+} = measureStore.usePluginStore
+
+const selectMeasurementById = (id: string | null | undefined) => (state: MeasureStoreState): Measurement | null =>
+  id === null || id === undefined ? null : id === state.live?.id ? state.live : (state.measurements.find(each => each.id === id) ?? null)
+
+/**
+ * The terrain's elevation profile along a measurement (by id) of the nearest `<MeasureProvider>`, or null without one (no
+ * id, an unknown id, or the measure not installed yet). Sampled again when the measurement changes and whenever the earth
+ * settles (`terrainchange`), so it gets finer as terrain loads. `sampleCount` defaults to 256.
+ * @example
+ * const profile = useElevationProfile(selectedId, { sampleCount: 128 })
+ * if (profile !== null) chart(profile.samples.map(sample => [sample.distanceMeters, sample.heightMeters]))
+ */
+export const useElevationProfile = (id: string | null | undefined, { sampleCount }: ElevationProfileOptions = {}): ElevationProfile | null => {
+  const measure = useMeasure()
   // The measurement itself: a new object whenever it changes, so the profile follows edits.
-  const select = useCallback((state: MeasureState): Measurement | null => (id === null || id === undefined ? null : id === state.live?.id ? state.live : (state.measurements.find(each => each.id === id) ?? null)), [id])
-  const measurement = useMeasureState(measure, select)
+  const measurement = useMeasure(selectMeasurementById(id))
   const [terrainVersion, setTerrainVersion] = useState(0)
   useEffect(() => {
     const onTerrain = () => setTerrainVersion(version => version + 1)

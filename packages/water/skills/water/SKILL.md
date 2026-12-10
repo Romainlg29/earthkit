@@ -482,7 +482,7 @@ try `RasterDemSource` with its default sea level.
 
 ### HIGH: A new `Water` every render
 
-`new Water()` in a component body (or `plugins={[new Water()]}`) installs a new plugin each render. Use `<Water>`, or
+`new Water()` in a component body (with `useInstallPlugin`) installs a new plugin each render. Use `<Water>`, or
 create the plugin once.
 
 ### MEDIUM: Expecting a glossy sea without the atmosphere

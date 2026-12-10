@@ -1,4 +1,4 @@
-import { useInstance, usePlugin } from '@earthkit/globe/react'
+import { useInstance, useInstallPlugin } from '@earthkit/globe/react'
 import { createContext, use, useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } from 'react'
 
 import { CloudCoverageMap, type CloudCoverageMapOptions } from '../CloudCoverageMap.js'
@@ -30,7 +30,7 @@ export interface CloudsProps extends CloudOptions {
  */
 export const Clouds = ({ ref, name, quality, createNoiseWorker, children, ...settings }: CloudsProps) => {
   const clouds = useInstance(() => new CloudsImpl({ name, quality, createNoiseWorker, ...settings }), [])
-  usePlugin(clouds)
+  useInstallPlugin(clouds)
   const key = JSON.stringify(settings)
   useLayoutEffect(() => {
     clouds.setSettings(settings)

@@ -6,12 +6,13 @@ import { selectionGlow } from '../effects/selectionGlow'
 import { vignette } from '../effects/vignette'
 import { ActionButton, ActionButtons, ControlStatus, SliderControl } from './controls'
 import { rasterBasemapStyle, useFixtures } from './data'
+import { pluginProvider } from '../PluginProvider'
 import { ExampleShell } from './ExampleShell'
 
 // Module scope: the plugins are created once and installed on the earth for the page's life.
 const vignettePlugin = vignette()
 const glowPlugin = selectionGlow({ color: '#f5f5f5', radiusMeters: 4000 })
-const plugins = [vignettePlugin, glowPlugin]
+const provider = pluginProvider([vignettePlugin, glowPlugin])
 
 const VIEW = useFixtures
   ? { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 0, distanceMeters: 60_000, headingDegrees: 0, pitchDegrees: -50 }
@@ -41,7 +42,7 @@ export const RenderPassesExample = () => {
       title="Render passes"
       description="Plugins that add render passes and draped layers: a vignette over the finished picture, a lift of the brightest highlights, and a glow draped on the terrain. Click the map to move the glow."
       camera={VIEW}
-      plugins={plugins}
+      provider={provider}
       panel={
         <>
           <SliderControl

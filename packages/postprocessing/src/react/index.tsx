@@ -1,4 +1,4 @@
-import { useEarthRenderPipeline, useInstance, usePlugin } from '@earthkit/globe/react'
+import { useEarthRenderPipeline, useInstallPlugin, useInstance } from '@earthkit/globe/react'
 import { useImperativeHandle, useLayoutEffect, type Ref } from 'react'
 
 import { BLOOM_DEFAULTS, Bloom as BloomImpl, type BloomOptions } from '../effects/Bloom.js'
@@ -27,7 +27,7 @@ export const Effect = ({ effect, active = true }: EffectProps) => {
   useLayoutEffect(() => {
     effect.active = active
   }, [effect, active])
-  usePlugin(effect)
+  useInstallPlugin(effect)
   return null
 }
 
@@ -54,7 +54,7 @@ export const useScreenEffect = <T extends ScreenEffect & { setSettings(settings:
   useLayoutEffect(() => {
     effect.active = active
   }, [effect, active])
-  usePlugin(effect)
+  useInstallPlugin(effect)
   const key = JSON.stringify(settings)
   useLayoutEffect(() => {
     effect.setSettings({ ...defaults, ...withoutUndefined(settings) } as S)

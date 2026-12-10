@@ -114,7 +114,7 @@ What each piece does:
   Chrome on the same Mac). `reversedDepthBuffer: true` keeps the haze clean from orbit. `near`/`far` are starting values: `<EarthControls>` refits them every frame.
 - `<EarthProvider>` sits outside `<Canvas>` and owns the `Earth` and its stores (R3F carries it into the canvas), so a panel
   beside the canvas reads the same map with `useEarth`, `useEarthView` and `useEarthEvent`. It takes `initialView`, `view`,
-  `date`, `cameraLimits`, and `plugins`. Each provider is one map: two on a page are two maps.
+  `date` and `cameraLimits`. Plugins install through their own providers inside it (`<DrawProvider>`). Each provider is one map: two on a page are two maps.
 - `<Earth>` connects it to the canvas: it turns on `renderer.highPrecision` (64-bit model-view matrices,
   centimetre-stable anywhere on the planet) and updates tiles and the sun every frame. Everything else goes inside it.
 - `<Terrain>` takes exactly one terrain source. `<Imagery>` stacks raster sources bottom to top.

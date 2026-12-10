@@ -6,6 +6,7 @@ import { useMemo } from 'react'
 
 import { rasterBasemapStyle, useFixtures } from './data'
 import { ControlStatus } from './controls'
+import { pluginProvider } from '../PluginProvider'
 import { ExampleShell } from './ExampleShell'
 import { peaks } from './peaks'
 
@@ -101,14 +102,14 @@ export const GeocoderExample = () => {
     ;(window as unknown as { geocoder: Geocoder }).geocoder = created
     return created
   }, [])
-  const plugins = useMemo(() => [geocoder], [geocoder])
+  const provider = useMemo(() => pluginProvider([geocoder]), [geocoder])
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.2 }), [])
   return (
     <ExampleShell
       title="Search places"
       description="Type a place's name: results come as you type, from the app's own summits and from OpenStreetMap. Pick one with the arrow keys and Enter, or a tap, and the camera flies there. Tap the map to look up what is there."
       camera={useFixtures ? { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 0, distanceMeters: 400_000, headingDegrees: 0, pitchDegrees: -90 } : { longitudeDegrees: 10, latitudeDegrees: 30, heightMeters: 0, distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 }}
-      plugins={plugins}
+      provider={provider}
       panel={
         <>
           <SearchBox geocoder={geocoder} />
