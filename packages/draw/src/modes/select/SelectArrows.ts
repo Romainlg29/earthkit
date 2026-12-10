@@ -167,25 +167,11 @@ export abstract class SelectArrows extends SelectElementEditing {
   }
 
   protected buildArrow(feature: DrawFeature, face: number): PushArrow | null {
-    const context = this.context!
-    const elements = this.elementsOf(feature)
+    const placed = this.arrowPlace(feature, face)
 
-    if (elements?.faces[face] === undefined) return null
+    if (placed === null) return null
 
-    let frame: LocalFrame
-    let normal: LocalPoint
-
-    if (elements.mesh !== null) {
-      frame = meshElementFrame(elements.mesh, meshFaceVertices(elements.mesh, face))
-      normal = meshFaceNormal(elements.mesh, face, frame)
-      if (normal[0] === 0 && normal[1] === 0 && normal[2] === 0) return null
-    } else {
-      const { center, range } = this.geometryOf(feature)
-
-      frame = new LocalFrame(center[0], center[1], range?.minimumMeters ?? context.heights.heightAt(center[0], center[1], this.groundFallbackMeters))
-      normal = [0, 0, 1]
-    }
-
+    const { frame, normal } = placed
     const from = this.gizmoScreenOf(frame, [0, 0, 0])
 
     if (from === null) return null
@@ -204,21 +190,42 @@ export abstract class SelectArrows extends SelectElementEditing {
 
     // Along the line of sight: a face seen squarely (a top from above, a wall from in front) pulls up the screen, as the
     // gizmo's up knob, when it faces the camera; a face turned away shows none.
-    const depthAtHeight = this.context!.depthAtHeight
-    let facesCamera = normal[2] > 0
-
-    if (depthAtHeight !== undefined) {
-      const center = frame.toGeographic(0, 0, 0)
-      const tip = frame.toGeographic(normal[0] * lengthMeters, normal[1] * lengthMeters, normal[2] * lengthMeters)
-      const centerDepth = depthAtHeight([center[0], center[1]], center[2])
-      const tipDepth = depthAtHeight([tip[0], tip[1]], tip[2])
-
-      if (centerDepth !== null && tipDepth !== null) facesCamera = tipDepth < centerDepth
-    }
-
-    if (!facesCamera) return null
+    if (!this.facesCamera(frame, normal, lengthMeters)) return null
 
     return { feature, face, frame, normal, lengthMeters, from, along: { x: 0, y: -this.gizmoSizePixels }, knob: true }
+  }
+
+  /** The frame and the outward normal of a face (up, for a polygon), null for a face without one. */
+  protected arrowPlace(feature: DrawFeature, face: number): { frame: LocalFrame; normal: LocalPoint } | null {
+    const elements = this.elementsOf(feature)
+
+    if (elements?.faces[face] === undefined) return null
+
+    if (elements.mesh !== null) {
+      const frame = meshElementFrame(elements.mesh, meshFaceVertices(elements.mesh, face))
+      const normal = meshFaceNormal(elements.mesh, face, frame)
+
+      return normal[0] === 0 && normal[1] === 0 && normal[2] === 0 ? null : { frame, normal }
+    }
+
+    const { center, range } = this.geometryOf(feature)
+    const height = range?.minimumMeters ?? this.context!.heights.heightAt(center[0], center[1], this.groundFallbackMeters)
+
+    return { frame: new LocalFrame(center[0], center[1], height), normal: [0, 0, 1] }
+  }
+
+  /** Whether a face whose normal points along the line of sight faces the camera. */
+  protected facesCamera(frame: LocalFrame, normal: LocalPoint, lengthMeters: number): boolean {
+    const depthAtHeight = this.context!.depthAtHeight
+
+    if (depthAtHeight === undefined) return normal[2] > 0
+
+    const center = frame.toGeographic(0, 0, 0)
+    const tip = frame.toGeographic(normal[0] * lengthMeters, normal[1] * lengthMeters, normal[2] * lengthMeters)
+    const centerDepth = depthAtHeight([center[0], center[1]], center[2])
+    const tipDepth = depthAtHeight([tip[0], tip[1]], tip[2])
+
+    return centerDepth !== null && tipDepth !== null ? tipDepth < centerDepth : normal[2] > 0
   }
 
   /** The selected feature's push and pull arrow under a press (within reach of its shaft or knob), or null. */

@@ -3,10 +3,42 @@ import { extrudeMeshEdges, extrudeMeshFaces, meshElementFrame, meshFaceArea, mes
 import type { DrawFeature, DrawPointerEvent } from '../../types.js'
 import { SelectGizmoDrag } from './SelectGizmoDrag.js'
 import { edgeKey, elementFits, sameElement, samePlace } from './selectHelpers.js'
-import type { Extrusion, PickedElement, SelectDrag } from './selectShared.js'
+import type { Extrusion, FeatureElements, PickedElement, SelectDrag } from './selectShared.js'
 
 /** `extrude()` without a distance goes this share of the push and pull arrow's length. */
 const EXTRUDE_ARROW_SHARE = 0.5
+
+/** The elements an extrusion made. */
+interface MadeElements {
+  vertices: number[]
+  edges: Array<[number, number]>
+  faces: number[]
+}
+
+/** An extruded feature and what it made. */
+interface ExtrudeResult {
+  edited: DrawFeature
+  made: MadeElements
+}
+
+/** The picked edges as indices into `edges`: picked ones, and those between two picked vertices. */
+const pickedEdgeIndices = (elements: FeatureElements, picked: readonly PickedElement[]): number[] => {
+  const pickedVertices = new Set(picked.flatMap(element => (element.kind === 'vertex' ? [element.index] : [])))
+  const edgeKeys = new Set(picked.flatMap(element => (element.kind === 'edge' ? [edgeKey(element.from, element.to)] : [])))
+
+  return elements.edges.flatMap(([from, to], index) => (edgeKeys.has(edgeKey(from, to)) || (pickedVertices.has(from) && pickedVertices.has(to)) ? [index] : []))
+}
+
+/** The picked faces, and as in Blender every face whose edges are all picked. */
+const pickedFaces = (elements: FeatureElements, picked: readonly PickedElement[], pickedEdges: ReadonlySet<number>): Set<number> => {
+  const faces = new Set(picked.flatMap(element => (element.kind === 'face' ? [element.index] : [])))
+
+  elements.faceEdges.forEach((edges, faceIndex) => {
+    if (edges.length > 0 && edges.every(edge => pickedEdges.has(edge))) faces.add(faceIndex)
+  })
+
+  return faces
+}
 
 /**
  * Picking, deleting and extruding elements in the select mode's edit mode.
@@ -60,58 +92,51 @@ export abstract class SelectElementEditing extends SelectGizmoDrag {
 
     // A line has no face to keep its other segments: the whole of it becomes a wall.
     if (feature.geometry.type === 'LineString') {
-      return elements.edges.some(([a, b]) => !samePlace(elements.positions[a]!, elements.positions[b]!)) ? { kind: 'wall' } : null
+      return elements.edges.some(([from, to]) => !samePlace(elements.positions[from]!, elements.positions[to]!)) ? { kind: 'wall' } : null
     }
 
-    // The picked edges, as indices into `edges`: picked ones, and those between two picked vertices.
-    const pickedVertices = new Set(picked.flatMap(element => (element.kind === 'vertex' ? [element.index] : [])))
-    const edgeKeys = new Set(picked.flatMap(element => (element.kind === 'edge' ? [edgeKey(element.from, element.to)] : [])))
-    const edgeIndices = elements.edges.flatMap(([a, b], index) =>
-      edgeKeys.has(edgeKey(a, b)) || (pickedVertices.has(a) && pickedVertices.has(b)) ? [index] : [],
-    )
-    const pickedEdges = new Set(edgeIndices)
-    // As in Blender, a face whose every edge is picked is picked too.
-    const faces = new Set(picked.flatMap(element => (element.kind === 'face' ? [element.index] : [])))
+    const edgeIndices = pickedEdgeIndices(elements, picked)
+    const faces = pickedFaces(elements, picked, new Set(edgeIndices))
 
-    elements.faceEdges.forEach((edges, faceIndex) => {
-      if (edges.length > 0 && edges.every(edge => pickedEdges.has(edge))) faces.add(faceIndex)
-    })
     // Faces win: picked edges outside them (a stray edge) stay as they are.
-    if (faces.size > 0) {
-      if (elements.mesh === null) return { kind: 'prism' }
-
-      const region = [...faces]
-
-      // Faces pointing every way (a whole box) have no direction to go together.
-      if (region.length > 1) {
-        const frame = meshElementFrame(
-          elements.mesh,
-          this.pickedVertices(
-            elements,
-            region.map(index => ({ kind: 'face', index })),
-          ),
-        )
-        const sum = [0, 0, 0]
-
-        for (const faceIndex of region) {
-          const normal = meshFaceNormal(elements.mesh, faceIndex, frame)
-          const area = meshFaceArea(elements.mesh, faceIndex)
-
-          for (let axis = 0; axis < 3; axis++) sum[axis]! += normal[axis]! * area
-        }
-
-        const area = region.reduce((total, faceIndex) => total + meshFaceArea(elements.mesh!, faceIndex), 0)
-
-        if (!(Math.hypot(sum[0]!, sum[1]!, sum[2]!) > area * PARALLEL_NORMALS_SHARE)) return null
-      }
-
-      return { kind: 'faces', faces: region }
-    }
+    if (faces.size > 0) return this.faceExtrusion(elements, [...faces])
 
     // An edge of no length (a vertex placed twice) would make a face of no area.
-    const edges = edgeIndices.map(index => elements.edges[index]!).filter(([a, b]) => !samePlace(elements.positions[a]!, elements.positions[b]!))
+    const edges = edgeIndices.map(index => elements.edges[index]!).filter(([from, to]) => !samePlace(elements.positions[from]!, elements.positions[to]!))
 
     return edges.length > 0 ? { kind: 'edges', edges } : null
+  }
+
+  /** The extrusion of picked faces: a prism of a polygon's face, one region of a mesh's (null when they have no common direction). */
+  protected faceExtrusion(elements: FeatureElements, region: number[]): Extrusion | null {
+    const mesh = elements.mesh
+
+    if (mesh === null) return { kind: 'prism' }
+
+    // Faces pointing every way (a whole box) have no direction to go together.
+    if (region.length > 1) {
+      const frame = meshElementFrame(
+        mesh,
+        this.pickedVertices(
+          elements,
+          region.map(index => ({ kind: 'face', index })),
+        ),
+      )
+      const sum = [0, 0, 0]
+
+      for (const faceIndex of region) {
+        const normal = meshFaceNormal(mesh, faceIndex, frame)
+        const area = meshFaceArea(mesh, faceIndex)
+
+        for (let axis = 0; axis < 3; axis++) sum[axis]! += normal[axis]! * area
+      }
+
+      const area = region.reduce((total, faceIndex) => total + meshFaceArea(mesh, faceIndex), 0)
+
+      if (!(Math.hypot(sum[0]!, sum[1]!, sum[2]!) > area * PARALLEL_NORMALS_SHARE)) return null
+    }
+
+    return { kind: 'faces', faces: region }
   }
 
   /** How many elements are picked in edit mode (`selectAllElements` picks them all). */
@@ -133,10 +158,10 @@ export abstract class SelectElementEditing extends SelectGizmoDrag {
 
     const all: PickedElement[] =
       this.element === 'vertex'
-        ? elements.positions.map((_, index) => ({ kind: 'vertex', index }))
+        ? elements.positions.map((_position, index) => ({ kind: 'vertex', index }))
         : this.element === 'edge'
           ? elements.edges.map(([from, to]) => ({ kind: 'edge', from, to }))
-          : elements.faces.map((_, index) => ({ kind: 'face', index }))
+          : elements.faces.map((_face, index) => ({ kind: 'face', index }))
 
     if (all.length === 0) return false
 
@@ -219,7 +244,7 @@ export abstract class SelectElementEditing extends SelectGizmoDrag {
     // From the last, so the indices of those still to remove hold.
     const targets = picked.elements
       .flatMap(each => (each.kind === 'vertex' && paths[each.index] !== undefined ? [paths[each.index]!] : []))
-      .sort((a, b) => b.ring - a.ring || b.index - a.index)
+      .sort((first, second) => second.ring - first.ring || second.index - first.index)
     let edited = feature
 
     for (const path of targets) edited = removeVertex(edited, path) ?? edited
@@ -233,18 +258,10 @@ export abstract class SelectElementEditing extends SelectGizmoDrag {
   }
 
   /**
-   * Extrudes what is picked, as E does with the `keyboard` option, as Blender's extrude:
-   *
-   * - faces of a mesh go out along their mean outward normal as one region (`extrudeMeshFaces`), new walls joining
-   *   their outline to where it was; a polygon's face becomes a prism (`prismMesh`) that tall;
-   * - edges of a mesh or polygon (or those between two picked vertices) each grow a face straight up
-   *   (`extrudeMeshEdges`); a line, whatever is picked of it, becomes a wall (one face per segment) that tall;
-   * - as in Blender, every edge (or vertex) of a face picked picks the face.
-   *
-   * What it made stays picked (the moved faces, the new top edges or vertices), with the move gizmo over it to carry
-   * it further. Without `distanceMeters`, half the arrow's length (about 40 px on the screen). One `update`, one undo
-   * step. Returns false when nothing can be extruded (`canExtrude`), and for a negative distance on a line or a
-   * polygon's face (walls and prisms only grow up; a mesh's faces extrude inwards, its edges down).
+   * Extrudes what is picked, as E does with the `keyboard` option, as Blender's extrude: faces of a mesh out as one
+   * region, edges up, a line to a wall, a polygon's face to a prism. What it made stays picked, with the move gizmo
+   * over it. Without `distanceMeters`, half the arrow's length. One `update`, one undo step. Returns false when nothing
+   * can be extruded (`canExtrude`), and for a negative distance on a line or a polygon's face.
    */
   extrude(distanceMeters?: number): boolean {
     const context = this.context
@@ -263,48 +280,58 @@ export abstract class SelectElementEditing extends SelectGizmoDrag {
 
     if (extrusion === null || elements === null) return false
 
-    const distance = distanceMeters ?? this.defaultExtrusionMeters(feature, picked)
-    let edited: DrawFeature
-    let made: { vertices: number[]; edges: Array<[number, number]>; faces: number[] }
+    const result = this.extrudedFeature(feature, elements, extrusion, distanceMeters ?? this.defaultExtrusionMeters(feature, picked))
 
-    if (extrusion.kind === 'wall' || extrusion.kind === 'prism') {
-      if (distance < 0) return false
+    if (result === null) return false
 
-      if (extrusion.kind === 'wall') {
-        const wall = this.wallOf(feature, distance)
-
-        if (wall === null) return false
-
-        edited = this.withMesh(feature, wall.mesh)
-        made = { vertices: [...new Set(wall.top.flat())], edges: wall.top, faces: [] }
-      } else {
-        edited = this.prismOf(feature, distance)
-        // A prism has its top first.
-        made = this.faceElementsOf(edited, [0])
-      }
-    } else if (extrusion.kind === 'faces') {
-      edited = this.withMesh(feature, extrudeMeshFaces(elements.mesh!, extrusion.faces, distance))
-      made = this.faceElementsOf(edited, extrusion.faces)
-    } else {
-      const mesh = elements.mesh ?? this.meshOfPolygon(feature, elements)
-      const extruded = extrudeMeshEdges(mesh, extrusion.edges, [0, 0, distance])
-
-      edited = this.withMesh(feature, extruded.mesh)
-      made = { vertices: [...new Set(extruded.edges.flat())], edges: extruded.edges, faces: [] }
-    }
+    const { edited, made } = result
 
     this.commit([feature], () => context.update([edited]))
-    const kept =
-      this.element === 'vertex'
-        ? made.vertices.map(index => ({ kind: 'vertex', index }) as const)
-        : this.element === 'edge'
-          ? made.edges.map(([from, to]) => ({ kind: 'edge', from: Math.min(from, to), to: Math.max(from, to) }) as const)
-          : made.faces.map(index => ({ kind: 'face', index }) as const)
+
+    const kept = this.keptElements(made)
 
     this.picked = kept.length === 0 ? null : { feature: edited, elements: kept }
     context.changed()
 
     return true
+  }
+
+  /** The feature extruded by `distance`, and the elements it made; null for a negative distance on a wall or a prism. */
+  protected extrudedFeature(feature: DrawFeature, elements: FeatureElements, extrusion: Extrusion, distance: number): ExtrudeResult | null {
+    if (extrusion.kind === 'wall') {
+      const wall = distance < 0 ? null : this.wallOf(feature, distance)
+
+      return wall === null ? null : { edited: this.withMesh(feature, wall.mesh), made: { vertices: [...new Set(wall.top.flat())], edges: wall.top, faces: [] } }
+    }
+
+    if (extrusion.kind === 'prism') {
+      if (distance < 0) return null
+
+      const edited = this.prismOf(feature, distance)
+
+      // A prism has its top first.
+      return { edited, made: this.faceElementsOf(edited, [0]) }
+    }
+
+    if (extrusion.kind === 'faces') {
+      const edited = this.withMesh(feature, extrudeMeshFaces(elements.mesh!, extrusion.faces, distance))
+
+      return { edited, made: this.faceElementsOf(edited, extrusion.faces) }
+    }
+
+    const mesh = elements.mesh ?? this.meshOfPolygon(feature, elements)
+    const extruded = extrudeMeshEdges(mesh, extrusion.edges, [0, 0, distance])
+
+    return { edited: this.withMesh(feature, extruded.mesh), made: { vertices: [...new Set(extruded.edges.flat())], edges: extruded.edges, faces: [] } }
+  }
+
+  /** What stays picked after an extrusion: the made elements of the element mode's kind. */
+  protected keptElements(made: MadeElements): PickedElement[] {
+    if (this.element === 'vertex') return made.vertices.map(index => ({ kind: 'vertex', index }))
+
+    if (this.element === 'edge') return made.edges.map(([from, to]) => ({ kind: 'edge', from: Math.min(from, to), to: Math.max(from, to) }))
+
+    return made.faces.map(index => ({ kind: 'face', index }))
   }
 
   /** `extrude()`'s distance: a picked face's half arrow, else half the move gizmo's arrow over what is picked. */
