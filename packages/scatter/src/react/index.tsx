@@ -29,7 +29,9 @@ export interface ScatterProps extends ScatterOptions {
  * ```tsx
  * <Earth>
  *   <Terrain><QuantizedMeshSource url={url} /></Terrain>
- *   <Atmosphere />
+ *   <RenderPipeline>
+ *     <Atmosphere />
+ *   </RenderPipeline>
  *   <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} slopeDegrees={[0, 35]} />
  *   <Scatter name="rocks" geometry={rockGeometry} spacingMeters={12} slopeDegrees={[12, 65]} alignToSurface={1} seed={3} />
  * </Earth>

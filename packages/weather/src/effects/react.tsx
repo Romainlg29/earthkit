@@ -13,15 +13,17 @@ export interface PrecipitationProps extends PrecipitationOptions {
 }
 
 /**
- * Rain or snow around the camera, inside `<Earth>`: a `Precipitation` effect while mounted. The settings follow the props
+ * Rain or snow around the camera, inside `<RenderPipeline>`: a `Precipitation` effect while mounted. The settings follow the props
  * (uniforms only); `name` and `order` are read once. Spread `useWeather(...).precipitation` on it to follow a weather.
  *
  * ```tsx
  * const weather = useWeather({ preset: 'rain' })
  * <Earth>
- *   <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+ *   <RenderPipeline>
+ *     <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+ *     <Precipitation {...weather.precipitation} />
+ *   </RenderPipeline>
  *   <Clouds {...weather.clouds} />
- *   <Precipitation {...weather.precipitation} />
  * </Earth>
  * ```
  */
@@ -35,7 +37,7 @@ export interface LightningProps extends LightningOptions {
 }
 
 /**
- * Flashes of lightning in the clouds, inside `<Earth>`: a `Lightning` effect while mounted. Spread
+ * Flashes of lightning in the clouds, inside `<RenderPipeline>`: a `Lightning` effect while mounted. Spread
  * `useWeather(...).lightning` on it to follow a weather; `name` and `order` are read once.
  */
 export const Lightning = ({ ref, name, order, ...settings }: LightningProps) => {
@@ -48,7 +50,7 @@ export interface LensDropletsProps extends LensDropletsOptions {
 }
 
 /**
- * Raindrops on the camera's lens, inside `<Earth>`: a `LensDroplets` effect while mounted. Spread
+ * Raindrops on the camera's lens, inside `<RenderPipeline>`: a `LensDroplets` effect while mounted. Spread
  * `useWeather(...).lensDroplets` on it to follow a weather; `name` and `order` are read once.
  */
 export const LensDroplets = ({ ref, name, order, ...settings }: LensDropletsProps) => {

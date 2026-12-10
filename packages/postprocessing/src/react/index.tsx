@@ -76,8 +76,10 @@ export interface BloomProps extends BloomOptions {
  *
  * ```tsx
  * <Earth>
- *   <Atmosphere />
- *   <Bloom strength={0.4} />
+ *   <RenderPipeline>
+ *     <Atmosphere />
+ *     <Bloom strength={0.4} />
+ *   </RenderPipeline>
  * </Earth>
  * ```
  */

@@ -39,7 +39,6 @@ const scratchPosition = new Vector3()
  * behind them (upside down, as a drop does), with a dark rim, coming and going over a few seconds. It renders the stage to
  * a half-float target to read it at the drops' offsets. It fades on the flat map and above `ceilingMeters`, and stands its
  * pass by while the lens stays dry there or at an amount of 0 (no texture rendered then).
- * without it the pass is dropped).
  *
  * ```ts
  * earth.addPlugin(new LensDroplets({ amount: 0.5 }))
