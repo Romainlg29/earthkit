@@ -1,7 +1,7 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { CloudCoverageMap, type CloudQuality, type CloudType, type Clouds as CloudsImpl } from '@earthkit/clouds'
-import { CloudCoverageSource, Clouds } from '@earthkit/clouds/react'
+import { CloudCoverageSource, Clouds, CloudShadows } from '@earthkit/clouds/react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { SegmentedControl, SelectControl, SliderControl, SwitchControl } from './controls'
@@ -154,10 +154,11 @@ export const CloudsExample = () => {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <Clouds key={quality} ref={setClouds} quality={quality} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} thicknessMeters={thicknessMeters} windMetersPerSecond={windMetersPerSecond} shadows={shadows} cloudType={cloudType}>
+      <Clouds key={quality} ref={setClouds} quality={quality} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} thicknessMeters={thicknessMeters} windMetersPerSecond={windMetersPerSecond} cloudType={cloudType}>
+        {shadows ? <CloudShadows /> : null}
         {coverageUrl === null ? null : <CloudCoverageSource url={coverageUrl} />}
       </Clouds>
-      {cirrusAbove ? <Clouds key={`cirrus-${quality}`} name="cirrus" cloudType="cirrus" quality={quality} coverage={0.3} altitudeMeters={9000} thicknessMeters={0} windMetersPerSecond={windMetersPerSecond * 2} seed={5} shadows={shadows} /> : null}
+      {cirrusAbove ? <Clouds key={`cirrus-${quality}`} name="cirrus" cloudType="cirrus" quality={quality} coverage={0.3} altitudeMeters={9000} thicknessMeters={0} windMetersPerSecond={windMetersPerSecond * 2} seed={5}>{shadows ? <CloudShadows /> : null}</Clouds> : null}
     </ExampleShell>
   )
 }

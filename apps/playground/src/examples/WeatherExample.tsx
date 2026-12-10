@@ -1,6 +1,6 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource, QuantizedMeshSource, QuantizedMeshWaterMask, RasterDemSource } from '@earthkit/globe/react'
-import { Clouds } from '@earthkit/clouds/react'
+import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import { WEATHER_PRESETS, type WeatherPreset, type WeatherSettings } from '@earthkit/weather'
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
@@ -140,7 +140,11 @@ export const WeatherExample = () => {
         <MapStyleSource style={style} />
       </Imagery>
       <WeatherHaze weather={weather} />
-      {cloudLayer ? <Clouds {...weather.clouds} /> : null}
+      {cloudLayer ? (
+        <Clouds {...weather.clouds}>
+          <CloudShadows />
+        </Clouds>
+      ) : null}
       <Water preset="open-ocean" {...weather.water}>
         <WaterWaves />
         <WaterWaveMesh />

@@ -4,8 +4,8 @@ description: >
   Use when objects scattered with @earthkit/scatter (trees, rocks, woods) need to cost less or look better far away:
   simpler levels of detail from a distance (levelsOfDetail), each object switching at its own distance with a dithered
   per-pixel crossfade (levelOfDetailCrossfade), octahedral impostors (billboards baked from every direction,
-  ScatterImpostor) for far woods, a ground tint where woods stand past the last object (groundTint), soft contact shadows under objects so they stand on the ground
-  (contactShadowOpacity), wind sway in rolling gusts (windSwayDegrees), a foliage material preset with per-object colour
+  ScatterImpostor) for far woods, a ground tint where woods stand past the last object (ScatterGroundTint), soft contact shadows under objects so they stand on the ground
+  (ScatterContactShadow), wind sway in rolling gusts (ScatterWindSway), a foliage material preset with per-object colour
   variation (createFoliageMaterial), per-object culling on the GPU (gpuCulling, WebGPU), and reading how
   many draw calls the scatter makes (inspect().drawCalls).
 metadata:
@@ -18,6 +18,7 @@ sources:
   - 'Romainlg29/earthkit:packages/scatter/src/Scatter.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/impostor.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/groundTint.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/react/ScatterParts.tsx'
   - 'Romainlg29/earthkit:packages/scatter/src/foliage.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/gpuCulling.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/react/index.tsx'
@@ -99,19 +100,23 @@ The bake compiles its two shaders in the background, then draws both atlases in 
 
 ### Woods to the horizon: the ground tint
 
-Past `maximumDistanceMeters` nothing is drawn. `groundTint` (a CSS colour) tints the ground where objects would stand,
+Past `maximumDistanceMeters` nothing is drawn. `<ScatterGroundTint color opacity>` (`groundTint` and `groundTintOpacity` on the plugin; `color` is CSS) tints the ground where objects would stand,
 fading in from half of that distance to all of it, so woods keep reading as woods out to the horizon: the same
 procedural patches, slope and elevation limits and density, in a terrain shading (one per scatter, registered the
 first time a tint is set; turning it off later sets its opacity to 0 without rebuilding the terrain's shaders).
 
 ```tsx
-import { Scatter } from '@earthkit/scatter/react'
+import { Scatter, ScatterGroundTint } from '@earthkit/scatter/react'
 import { ConeGeometry } from 'three'
 
 const tree = new ConeGeometry(2, 9, 6).translate(0, 4.5, 0)
 
 export function Forest() {
-  return <Scatter name="trees" geometry={tree} groundTint="#1d3b22" groundTintOpacity={0.6} />
+  return (
+    <Scatter name="trees" geometry={tree}>
+      <ScatterGroundTint color="#1d3b22" opacity={0.6} />
+    </Scatter>
+  )
 }
 ```
 
@@ -120,40 +125,48 @@ flat map. A `density` given as an expression tints at 0.75.
 
 ### Standing on the ground: contact shadows
 
-`contactShadowOpacity` (0 to 1, default 0: off) draws a soft dark disc on the ground under each object, along the
+`<ScatterContactShadow opacity radius distanceMeters>` (`contactShadowOpacity` from 0 to 1, default 0: off, on the plugin; the part's default opacity is 0.6) draws a soft dark disc on the ground under each object, along the
 ground's normal there, so trees and rocks stand on the terrain instead of floating over it (with or without sun
-shadows). `contactShadowRadius` (default 1) scales the disc from the object's widest reach from its axis;
-`contactShadowDistanceMeters` (default 300) is how far from the camera they show, fading over its last quarter.
+shadows). `radius` (`contactShadowRadius`, default 1) scales the disc from the object's widest reach from its axis;
+`distanceMeters` (`contactShadowDistanceMeters`, default 300) is how far from the camera they show, fading over its last quarter.
 One more instanced draw per tile and variant while a tile is near enough; off, they cost no mesh at all.
 
 ```tsx
-import { Scatter } from '@earthkit/scatter/react'
+import { Scatter, ScatterContactShadow } from '@earthkit/scatter/react'
 import { ConeGeometry } from 'three'
 
 const tree = new ConeGeometry(2, 9, 6).translate(0, 4.5, 0)
 
 export function Forest() {
-  return <Scatter name="trees" geometry={tree} contactShadowOpacity={0.6} contactShadowRadius={1.1} />
+  return (
+    <Scatter name="trees" geometry={tree}>
+      <ScatterContactShadow opacity={0.6} radius={1.1} />
+    </Scatter>
+  )
 }
 ```
 
 ### Wind sway
 
-`windSwayDegrees` (0 to 15, default 0: off) leans the objects downwind and sways them in gusts that roll across the
+`<ScatterWindSway degrees directionDegrees frequencyHertz>` (`windSwayDegrees`, 0 to 15, default 0: off, on the plugin; the part's default is 3) leans the objects downwind and sways them in gusts that roll across the
 woods: each vertex moves along the wind by its height above the object's base times the lean, so trunks stay planted (a shear, not a rotation).
-`windDirectionDegrees` is the compass direction the wind blows towards (default 90, east); `windSwayFrequencyHertz`
+`directionDegrees` (`windDirectionDegrees`) is the compass direction the wind blows towards (default 90, east); `frequencyHertz` (`windSwayFrequencyHertz`)
 how often they sway (default 0.4). It runs in the vertex shader behind a uniform branch, so 0 costs nothing and no
 setting places anything again. Impostors are drawn upright, so objects come to rest before the switch to them.
 While on and swaying objects are drawn, the earth renders every frame.
 
 ```tsx
-import { Scatter } from '@earthkit/scatter/react'
+import { Scatter, ScatterWindSway } from '@earthkit/scatter/react'
 import { ConeGeometry } from 'three'
 
 const tree = new ConeGeometry(2, 9, 6).translate(0, 4.5, 0)
 
 export function WindyForest() {
-  return <Scatter name="trees" geometry={tree} windSwayDegrees={3} windDirectionDegrees={60} />
+  return (
+    <Scatter name="trees" geometry={tree}>
+      <ScatterWindSway degrees={3} directionDegrees={60} />
+    </Scatter>
+  )
 }
 ```
 
@@ -212,13 +225,13 @@ GPU culling it counts the objects tested, before culling: the GPU's count is not
 - An impostor that is not the last level, or a level with both `geometry` and `impostor`: rejected with the fix.
 - An impostor of a material that reads `scatterAttribute(name)` without `attributeValues`: it bakes with 0 there
   (black under a multiplier). Pass the neutral value, such as `{ attributeValues: { shade: 1 } }`.
-- Expecting `groundTint` over woods placed from a density map: it follows the procedural patches only, so it is off
+- Expecting `<ScatterGroundTint>` over woods placed from a density map: it follows the procedural patches only, so it is off
   there.
 - Contact shadows that read too faint: the disc lies mostly under the object. Raise
-  `contactShadowOpacity` (0.6 to 0.8) or `contactShadowRadius` (1.2 to 1.5) before anything else.
+  `<ScatterContactShadow>`'s `opacity` (0.6 to 0.8) or `radius` (1.2 to 1.5) before anything else.
 - Turning contact shadows on or off in an animation: switching between 0 and above 0 builds every tile's meshes
   again. Keep it above 0 and change the opacity instead.
-- A large `windSwayDegrees` (above about 5) on tall objects: tops travel metres and the geometry visibly shears.
+- A large `<ScatterWindSway>` `degrees` (above about 5) on tall objects: tops travel metres and the geometry visibly shears.
   Keep it to 1 to 4 for trees.
 - Expecting an idle earth with wind on: swaying objects render every frame. Set it to 0 when the scene should rest.
 - Expecting culled objects in another view (a planar reflection, a second camera): GPU culling keeps only what the

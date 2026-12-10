@@ -1,6 +1,6 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
-import { Scatter } from '@earthkit/scatter/react'
+import { Scatter, ScatterContactShadow, ScatterWindSway } from '@earthkit/scatter/react'
 import { Canvas } from '@react-three/fiber'
 import { ConeGeometry, DodecahedronGeometry } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
@@ -32,7 +32,10 @@ export default function Forest() {
             <Atmosphere />
           </RenderPipeline>
           {/* Placement rules are settings: density, patches, slope and height limits, scale and tilt */}
-          <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} />
+          <Scatter name="trees" geometry={treeGeometry} material={treeMaterial}>
+            <ScatterContactShadow opacity={0.6} />
+            <ScatterWindSway degrees={3} />
+          </Scatter>
           <Scatter
             name="rocks"
             geometry={rockGeometry}

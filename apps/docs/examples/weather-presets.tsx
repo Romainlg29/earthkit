@@ -1,4 +1,4 @@
-import { Clouds } from '@earthkit/clouds/react'
+import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { Atmosphere, AtmosphereHeightFog, AtmosphereStandInSky, AtmosphereStars, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
 import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
@@ -47,7 +47,9 @@ export default function WeatherPresets() {
             <Lightning {...weather.lightning} />
             <LensDroplets {...weather.lensDroplets} />
           </RenderPipeline>
-          <Clouds {...weather.clouds} />
+          <Clouds {...weather.clouds}>
+            <CloudShadows />
+          </Clouds>
           <Water preset="open-ocean" {...weather.water}>
             <WaterWaves />
             <WaterWaveMesh />
