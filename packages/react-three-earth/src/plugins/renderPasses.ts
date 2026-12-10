@@ -104,7 +104,7 @@ export interface RegisteredRenderPass {
 }
 
 /** Checks a definition, throwing an error that states the fix. */
-export function validateRenderPass(definition: RenderPassDefinition): void {
+function validateRenderPass(definition: RenderPassDefinition): void {
   const name = definition?.name
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerRenderPass: give the pass a non-empty `name`.')
   if (!RENDER_PASS_STAGES.includes(definition.stage)) {

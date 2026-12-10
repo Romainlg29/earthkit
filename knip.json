@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": { "entry": ["scripts/*.mjs"] },
+    "packages/*": {},
+    "apps/playground": {
+      "entry": ["src/main.tsx", "src/examples/*.tsx", "tests/*.mjs"]
+    },
+    "apps/docs": {}
+  }
+}

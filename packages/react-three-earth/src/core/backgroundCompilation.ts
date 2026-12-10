@@ -24,9 +24,9 @@ interface ReleasedPipeline extends UsedProgram {
 }
 
 /** How long a pipeline nothing draws with any more is kept, in case its objects come back. */
-export const PIPELINE_RETENTION_MILLISECONDS = 60_000
+const PIPELINE_RETENTION_MILLISECONDS = 60_000
 /** The most pipelines kept unused at once: past it, the longest unused go first. */
-export const MAXIMUM_RETAINED_PIPELINES = 64
+const MAXIMUM_RETAINED_PIPELINES = 64
 
 /** The pipelines and stages of one renderer that three released, kept until `releaseUnusedPipelines` lets them go. */
 interface RetainedPipelines {

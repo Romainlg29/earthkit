@@ -187,7 +187,7 @@ interface AtlasPixels {
  * The main thread's copy of an atlas the worker packs (glyphs, images): it grows when the worker's does,
  * keeping what it holds, and uploads once per batch of changes.
  */
-export class MirroredAtlasTexture {
+class MirroredAtlasTexture {
   texture: DataTexture
   /** Atlas size in pixels, to turn pixel coordinates into texture coordinates. */
   readonly size = uniform(new Vector2(1, 1))
@@ -473,7 +473,7 @@ function toVector3(pairs: ArrayLike<number>): Float32Array {
 }
 
 /** The GPU geometry of one custom layer mesh from the worker. Positions are padded to vec3. */
-export function createCustomLayerGeometry(mesh: CustomLayerMesh): BufferGeometry {
+function createCustomLayerGeometry(mesh: CustomLayerMesh): BufferGeometry {
   const geometry = new BufferGeometry()
   for (const { name, array, itemSize, normalized } of mesh.attributes) {
     if (name === 'position') {

@@ -309,7 +309,7 @@ export type BaseHeightOf = (position: Position) => number
  * east-north-up frame at the ring's middle (the mean of its directions from the Earth's centre), so it holds for a
  * ring around a pole or across the antimeridian, where plain degrees give noise.
  */
-export function signedAreaFromAbove(ring: readonly Position[]): number {
+function signedAreaFromAbove(ring: readonly Position[]): number {
   let x = 0
   let y = 0
   let z = 0

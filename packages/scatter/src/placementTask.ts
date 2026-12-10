@@ -33,7 +33,7 @@ export const OBJECT_SETTINGS = {
 } as const satisfies Record<string, number>
 export type ObjectSettingName = keyof typeof OBJECT_SETTINGS
 /** The salt `variant`'s `['random']` and ranges read, and the random pick without one. */
-export const VARIANT_RANDOM_KEY = 14
+const VARIANT_RANDOM_KEY = 14
 
 /** Compiles `variant` (null: none, a random pick), throwing an error that names the fix. */
 export function compileVariant(variant: ScatterExpression | null): CompiledScatterExpression | null {
@@ -43,7 +43,7 @@ export function compileVariant(variant: ScatterExpression | null): CompiledScatt
 /** The most numbers per object a scatter gives its material (`attributes`): each is one more vertex buffer. */
 export const MAXIMUM_SCATTER_ATTRIBUTES = 4
 /** The salt of the first attribute's `['random']` and ranges; the next ones count up from it. */
-export const ATTRIBUTE_RANDOM_KEY = 100
+const ATTRIBUTE_RANDOM_KEY = 100
 
 /** Compiles the per-object attributes in their order, throwing an error that names the attribute and the fix. */
 export function compileAttributes(attributes: Readonly<Record<string, ScatterExpression>> | undefined): CompiledScatterExpression[] {
@@ -60,7 +60,7 @@ export function compileAttributes(attributes: Readonly<Record<string, ScatterExp
 }
 
 /** The salt `density`'s `['random']` and ranges read (not 4, which decides whether a cell holds an object against it). */
-export const DENSITY_RANDOM_KEY = 13
+const DENSITY_RANDOM_KEY = 13
 
 /** Compiles `density`, which a number or an expression gives, throwing an error that names the fix. */
 export function compileDensity(density: ScatterExpression): CompiledScatterExpression {

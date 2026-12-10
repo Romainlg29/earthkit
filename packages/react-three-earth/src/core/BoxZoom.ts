@@ -33,7 +33,7 @@ export function boundsAroundPositions(positions: readonly GeographicPosition[]):
  * True when a pointer event landed on the map itself (its element or the canvas), not on a marker, popup or control
  * inside it, which keep their own handling.
  */
-export function isMapSurface(target: EventTarget | null, domElement: HTMLElement): boolean {
+function isMapSurface(target: EventTarget | null, domElement: HTMLElement): boolean {
   return target === domElement || (typeof HTMLCanvasElement !== 'undefined' && target instanceof HTMLCanvasElement)
 }
 
