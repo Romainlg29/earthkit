@@ -19,6 +19,7 @@
     "pedantic": "error"
   },
   "jsPlugins": [
+    { "name": "earthkit", "specifier": "./tools/oxlint-earthkit/index.js" },
     { "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" },
     { "name": "sonarjs", "specifier": "eslint-plugin-sonarjs" }
   ],
@@ -41,9 +42,21 @@
     "**/test-results/**",
     "**/public/**",
     "apps/docs/.source/**",
-    "apps/docs/content/**"
+    "apps/docs/content/**",
+    "tools/oxlint-earthkit/test/fixtures/**"
   ],
   "rules": {
+    // The earthkit plugin (tools/oxlint-earthkit): a file that cannot be fixed yet sits in its allowlist.json, which only shrinks.
+    "earthkit/comment-length": "error",
+    "earthkit/no-abbreviations": "error",
+    "earthkit/no-allocation-in-hot-code": "error",
+    "earthkit/no-dotted-compound-parts": "error",
+    "earthkit/no-filler-comments": "error",
+    "earthkit/no-glsl": "error",
+    "earthkit/no-hardcoded-urls": "error",
+    "earthkit/no-new-in-render": "error",
+    "earthkit/no-object-dictionaries": "error",
+    "earthkit/no-private-fields": "error",
     // Pedantic stays on in full except for these, each off for a reason (the allowlist file holds the rules that are on
     // but whose violations are not cleared yet).
     // prefer-readonly-parameter-types: the maths types are mutable on purpose, three's own API takes them mutable.
@@ -261,6 +274,7 @@
         "**/*.config.ts",
         "**/*.config.mjs",
         "**/*.config.js",
+        "tools/oxlint-earthkit/index.js",
         "apps/docs/app/**/{page,layout,not-found,loading,error,route,sitemap,robots}.{ts,tsx}",
         "apps/docs/**/*.config.{ts,mjs}"
       ],

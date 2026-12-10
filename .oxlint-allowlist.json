@@ -95,7 +95,8 @@
         "packages/water/src/waves/WaveMesh.ts",
         "packages/water/src/waves/WaveSurface.ts",
         "packages/water/src/waves/surfRefraction.ts",
-        "packages/weather/src/Weather.ts"
+        "packages/weather/src/Weather.ts",
+        "tools/oxlint-earthkit/rules/noObjectDictionaries.js"
       ],
       "rules": {
         "complexity": "off"
@@ -314,7 +315,8 @@
         "packages/weather/src/lightning.ts",
         "packages/weather/src/precipitation.ts",
         "scripts/baseline.mjs",
-        "scripts/lint-allowlist.mjs"
+        "scripts/lint-allowlist.mjs",
+        "tools/oxlint-earthkit/check-allowlist.mjs"
       ],
       "rules": {
         "id-length": "off"
@@ -474,7 +476,8 @@
         "packages/weather/test/Precipitation.test.ts",
         "packages/weather/test/StormEffects.test.ts",
         "packages/weather/test/Weather.test.ts",
-        "packages/weather/test/WeatherProvider.test.tsx"
+        "packages/weather/test/WeatherProvider.test.tsx",
+        "tools/oxlint-earthkit/rules/noAllocationInHotCode.js"
       ],
       "rules": {
         "max-lines-per-function": "off"
@@ -1071,7 +1074,8 @@
         "packages/water/src/waves/WaveInteraction.ts",
         "packages/water/src/waves/fourierPass.ts",
         "packages/water/test/mesh.test.ts",
-        "scripts/check-examples.mjs"
+        "scripts/check-examples.mjs",
+        "tools/oxlint-earthkit/test/rules.test.mjs"
       ],
       "rules": {
         "unicorn/no-array-callback-reference": "off"
@@ -1142,7 +1146,8 @@
         "packages/react-three-earth/test/sprites.test.ts",
         "packages/react-three-earth/test/symbolEffects.test.ts",
         "packages/react-three-earth/test/vector.test.ts",
-        "packages/water/test/mesh.test.ts"
+        "packages/water/test/mesh.test.ts",
+        "tools/oxlint-earthkit/rules/noObjectDictionaries.js"
       ],
       "rules": {
         "unicorn/no-useless-undefined": "off"
@@ -1154,6 +1159,14 @@
       ],
       "rules": {
         "unicorn/prefer-array-some": "off"
+      }
+    },
+    {
+      "files": [
+        "tools/oxlint-earthkit/allowlist.js"
+      ],
+      "rules": {
+        "unicorn/prefer-import-meta-properties": "off"
       }
     },
     {

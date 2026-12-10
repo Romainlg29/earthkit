@@ -1,9 +1,5 @@
-// The shrinking allowlist of `.oxlint-allowlist.json`: for each strict rule whose violations are not all cleared yet,
-// the files that still break it. A rule stays on for every other file, so a new violation fails `pnpm lint`.
-//
-//   node scripts/lint-allowlist.mjs          fails when a listed file no longer breaks its rule (delete its line)
-//   node scripts/lint-allowlist.mjs --update removes those lines; it never adds a file
-//   node scripts/lint-allowlist.mjs --init   rewrites the whole list from today's violations (one time, or a new rule)
+// Shrinking allowlist of .oxlint-allowlist.json: per built-in rule, the files that still break it (the plugin's own is tools/oxlint-earthkit).
+// `--update` removes files that no longer break; `--init` rewrites from today's violations.
 import { spawnSync } from 'node:child_process'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
@@ -35,6 +31,7 @@ const report = JSON.parse(result.stdout)
 
 const violations = new Map()
 for (const diagnostic of report.diagnostics) {
+  if (diagnostic.code.startsWith('earthkit(')) continue
   const rule = ruleKey(diagnostic.code)
   const file = relative(root, resolve(root, diagnostic.filename)).replaceAll('\\', '/')
   if (!violations.has(rule)) violations.set(rule, new Set())
@@ -58,6 +55,6 @@ if (mode === '--init' || mode === '--update') {
   writeFileSync(allowlistPath, `${JSON.stringify({ overrides }, null, 2)}\n`)
   console.log(`${next.size} rules, ${[...next.values()].reduce((sum, files) => sum + files.length, 0)} entries written`)
 } else if (stale.length > 0) {
-  console.error(`These files no longer break the rule they are allowed to. Run \`pnpm lint:allowlist:update\` to remove them:\n${stale.join('\n')}`)
+  console.error(`These files no longer break the rule they are allowed to. Run \`pnpm lint:rules:update\` to remove them:\n${stale.join('\n')}`)
   process.exit(1)
 }

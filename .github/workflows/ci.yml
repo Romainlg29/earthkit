@@ -31,6 +31,11 @@ jobs:
       - run: pnpm typecheck
       # oxlint, type-aware, zero warnings (.oxlintrc.json)
       - run: pnpm lint
+      # The earthkit lint plugin's own tests, and its allowlist (only shrinks: a fixed file must leave it)
+      - run: pnpm test:lint-plugin
+      - run: pnpm lint:allowlist
+      - if: github.event_name == 'pull_request'
+        run: git fetch --depth=1 origin ${{ github.base_ref }} && pnpm lint:allowlist --base origin/${{ github.base_ref }}
       - run: pnpm test
       # jscpd (clones of 8 lines or 70 tokens) and knip (unused files, exports, dependencies), against baselines that only shrink
       - run: pnpm duplication

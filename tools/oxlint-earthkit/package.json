@@ -1,0 +1,7 @@
+{
+  "name": "oxlint-earthkit",
+  "private": true,
+  "type": "module",
+  "description": "Local oxlint plugin with the earthkit rules no published plugin has (see AGENTS.md).",
+  "main": "index.js"
+}
