@@ -8,6 +8,14 @@
  * ```tsx
  * <Canvas renderer={{ forceWebGL: prefersWebGLBackend(), reversedDepthBuffer: true }}>
  * ```
+ *
+ * @example
+ * ```ts
+ * import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+ * import { WebGPURenderer } from 'three/webgpu'
+ *
+ * const renderer = new WebGPURenderer({ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() })
+ * ```
  */
 export const prefersWebGLBackend = (
   userAgent: string = globalThis.navigator?.userAgent ?? '',

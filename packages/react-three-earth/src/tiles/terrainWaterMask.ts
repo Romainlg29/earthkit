@@ -24,7 +24,11 @@ export interface TerrainWaterMaskState {
 const WATER_MASK_STATE = Symbol('WATER_MASK_STATE')
 type WaterMaskMesh = Object3D & { [WATER_MASK_STATE]?: TerrainWaterMaskState }
 
-/** The state the node reads for `object`, if a water mask plugin set one. For tests and plugins. */
+/**
+ * The state the node reads for `object`, if a water mask plugin set one. For tests and plugins.
+ *
+ * @internal
+ */
 export const getTerrainWaterMaskState = (object: Object3D): TerrainWaterMaskState | undefined => {
   return (object as WaterMaskMesh)[WATER_MASK_STATE]
 }
@@ -64,7 +68,15 @@ const elevationWater = clamp(
  * terrain source: the tiles' water mask for `QuantizedMeshSource` (the `watermask` extension, when the server has
  * it), heights at or below `seaLevelMeters` for `RasterDemSource`; 0 where the source gives none. For terrain
  * materials (`material`), as `terrainElevationMeters`.
- * @example material.colorNode = mix(landColor, waterColor, terrainWaterMask)
+ * @example
+ * ```ts
+ * import { terrainWaterMask } from '@earthkit/globe/nodes'
+ * import { color, mix } from 'three/tsl'
+ * import { MeshStandardNodeMaterial } from 'three/webgpu'
+ *
+ * const material = new MeshStandardNodeMaterial()
+ * material.colorNode = mix(color('#6b8f4e'), color('#1f5f8b'), terrainWaterMask)
+ * ```
  */
 export const terrainWaterMask: Node<'float'> = select(
   modeUniform.equal(WaterMaskMode.Texture),
@@ -83,6 +95,9 @@ export const terrainWaterMask: Node<'float'> = select(
  */
 export const terrainWaterLevelMeters: Node<'float'> = select(modeUniform.equal(WaterMaskMode.Elevation), seaLevelUniform, terrainElevationMeters) as unknown as Node<'float'>
 
+/**
+ * Options of `TerrainWaterMaskPlugin`: where the terrain is sea.
+ */
 export interface TerrainWaterMaskPluginOptions {
   /** Read the quantized-mesh tiles' `watermask` extension. Tiles without one are land. */
   tileMasks?: boolean
@@ -98,6 +113,16 @@ interface ClassicMaterialWithMask {
  * Gives every terrain tile mesh what `terrainWaterMask` reads. Sources register it (`QuantizedMeshSource`,
  * `RasterDemSource`). Runs before `TileMaterialReplacementPlugin`, which drops the loader's material: 3DTilesRenderer's
  * quantized-mesh loader puts the decoded mask on its `roughnessMap` (inverted: 0 water, 255 land).
+ *
+ * @example
+ * ```ts
+ * import { EarthTilesRenderer, TerrainWaterMaskPlugin } from '@earthkit/globe/tiles'
+ *
+ * declare const tiles: EarthTilesRenderer
+ *
+ * // Water wherever the ground is at or below sea level, for tiles that carry no mask of their own.
+ * tiles.registerPlugin(new TerrainWaterMaskPlugin({ seaLevelMeters: 0 }))
+ * ```
  */
 export class TerrainWaterMaskPlugin {
   readonly name = 'TERRAIN_WATER_MASK_PLUGIN'
@@ -209,6 +234,8 @@ const findLoaderMask = (scene: Object3D): NonNullable<ClassicMaterialWithMask['r
 /**
  * The loader's mask (two channels, 0 water and 255 land, rows from the north) as a one-channel texture of water (255),
  * rows from the north, with no flip: both backends upload the first row at v = 0.
+ *
+ * @internal
  */
 export const toMaskTexture = (map: { image: { data: Uint8Array; width: number } }): DataTexture => {
   const { data, width } = map.image

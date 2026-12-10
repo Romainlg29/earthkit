@@ -17,6 +17,21 @@ import { createFxaaEntry, dither } from './renderPipelineNodes.js'
 /** Edge antialiasing in the `display` stage. */
 export type EarthRenderPipelineAntialiasing = 'fxaa' | 'none'
 
+/**
+ * What an `EarthRenderPipeline` composites and how it finishes the image.
+ *
+ * @example
+ * ```ts
+ * import { EarthRenderPipeline, type EarthRenderPipelineOptions } from '@earthkit/globe/rendering'
+ * import type { Atmosphere, Earth } from '@earthkit/globe'
+ *
+ * declare const earth: Earth
+ * declare const atmosphere: Atmosphere
+ *
+ * const options: EarthRenderPipelineOptions = { atmosphere, antialiasing: 'fxaa', dithering: true }
+ * const pipeline = new EarthRenderPipeline(earth, options)
+ * ```
+ */
 export interface EarthRenderPipelineOptions {
   /**
    * The atmosphere composited in the `radiance` stage (aerial perspective and the sky). Null leaves the
@@ -117,6 +132,19 @@ const COMPOSITE_COMPILATION_LIMIT_MILLISECONDS = 10_000
  * one to their own pipeline.
  *
  * @example
+ * ```ts
+ * import { EarthRenderPipeline } from '@earthkit/globe/rendering'
+ * import type { Atmosphere, Earth } from '@earthkit/globe'
+ * import type { PerspectiveCamera, Scene } from 'three'
+ * import { pass } from 'three/tsl'
+ * import { RenderPipeline, type WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const earth: Earth
+ * declare const atmosphere: Atmosphere
+ * declare const renderer: WebGPURenderer
+ * declare const scene: Scene
+ * declare const camera: PerspectiveCamera
+ *
  * const renderPipeline = new RenderPipeline(renderer)
  * const earthPipeline = new EarthRenderPipeline(earth, { atmosphere })
  * earthPipeline.attach(renderPipeline, pass(scene, camera), camera)
@@ -124,6 +152,7 @@ const COMPOSITE_COMPILATION_LIMIT_MILLISECONDS = 10_000
  *   earth.update(camera, renderer)
  *   renderPipeline.render()
  * })
+ * ```
  */
 export class EarthRenderPipeline {
   readonly earth: Earth

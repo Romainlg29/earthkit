@@ -26,6 +26,23 @@ const scratchReference = /*#__PURE__*/ new Vector3()
  * reflection elsewhere reads it where its mirror ray meets the lowest layer's height (`SkyLayerDefinition.altitudeMeters`),
  * seen from the ground point, so the clouds mirror where they stand; without a height, along its own direction. Rays
  * that look below the point's horizon read the horizon.
+ *
+ * @example
+ * ```ts
+ * import { SkyLayerMap } from '@earthkit/globe/atmosphere'
+ * import type { Earth } from '@earthkit/globe'
+ * import { Vector3, type PerspectiveCamera } from 'three'
+ * import type { WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const earth: Earth
+ * declare const renderer: WebGPURenderer
+ * declare const camera: PerspectiveCamera
+ *
+ * const map = new SkyLayerMap(new Vector3(6_378_137, 6_378_137, 6_356_752.314245))
+ * // Each frame: redraw the layers the plugins registered, as seen from the ground under the camera.
+ * map.update(renderer, camera, earth.skyLayers, camera.position, 0.1)
+ * map.dispose()
+ * ```
  */
 export class SkyLayerMap {
   readonly target: RenderTarget

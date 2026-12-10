@@ -104,6 +104,7 @@ pnpm lint        # oxlint, type-aware, zero warnings; `pnpm lint --fix` applies 
 pnpm duplication && pnpm dead-code   # jscpd and knip: fail on a finding the baselines (.jscpd-baseline.json, .knip-baseline.json) do not hold
 pnpm test        # about 10 s; `pnpm test:changed` runs only the unit tests the branch's changes reach
 pnpm -r --if-present validate:skills
+pnpm -r --if-present check:examples   # every @example in the JSDoc typechecks (a package with the script)
 pnpm build
 pnpm dev &   # then:
 xvfb-run -a node apps/playground/tests/run.mjs && node apps/playground/tests/assert-results.mjs
@@ -138,6 +139,14 @@ and run the checks with `NODE_PATH="$(npm root -g)"` in front. The browser check
 the sandbox cannot reach tile hosts, so they use `?fixtures`. They run on SwiftShader, a CPU
 rasteriser: they prove correctness, never frame times. On a machine with a GPU (Windows included, no xvfb), set
 `BROWSER_CHECKS_GPU=1` to run them on it, about four times faster. Screenshots land in `apps/playground/test-results/`.
+
+## Documenting exports
+
+Every export of a package's entry points has a JSDoc description, and every function, class and component a fenced
+`@example` that compiles on its own (imports from the public subpaths, `declare const` for what the app owns; mark a
+fence `no-check` only when it cannot). `pnpm lint` requires both in the files listed under the JSDoc override of
+`.oxlintrc.json`, and `scripts/reference.ts` fails the docs build for the entry points marked `requireDocumentation`.
+An export that is not part of the entry points says `@internal` instead of an example.
 
 ## Keeping the skills current
 

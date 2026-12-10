@@ -135,6 +135,16 @@ const PASS_COST = {
   multipleScattering: 153,
 } as const
 
+/**
+ * Options of `AtmosphereTextures.generate`.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereTextureCache, type AtmosphereTexturesGenerateOptions } from '@earthkit/globe/atmosphere'
+ *
+ * const options: AtmosphereTexturesGenerateOptions = { cache: new AtmosphereTextureCache(), precomputed: null }
+ * ```
+ */
 export interface AtmosphereTexturesGenerateOptions {
   /** Loads the textures from this cache when it holds them, and stores them in it otherwise. */
   cache?: AtmosphereTextureCache | null
@@ -149,6 +159,19 @@ export interface AtmosphereTexturesGenerateOptions {
  * The precomputed lookup textures of the Bruneton model: transmittance, scattering (4D packed into 3D) and
  * ground irradiance. `generate` fills them once, on the GPU, with fragment passes only (3D textures are
  * rendered slice by slice), so the WebGL 2 backend works too.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereModel, AtmosphereParameters, AtmosphereTextureCache, AtmosphereTextures } from '@earthkit/globe/atmosphere'
+ * import type { WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const renderer: WebGPURenderer
+ *
+ * const textures = new AtmosphereTextures(new AtmosphereModel(AtmosphereParameters.create()))
+ * // Fills the lookups on the GPU over several frames; a cache makes the next visit skip it.
+ * await textures.generate(renderer, undefined, { cache: new AtmosphereTextureCache() })
+ * textures.dispose()
+ * ```
  */
 export class AtmosphereTextures implements AtmosphereTextureSet {
   readonly model: AtmosphereModel
@@ -757,6 +780,8 @@ const reverseRows = <Data extends Float32Array | Uint16Array>(data: Data, rowLen
  * Whether read-back textures can be right: every value finite, transmittance within [0, 1] and reaching
  * 1 somewhere (rays that leave the atmosphere at once), irradiance and scattering not negative, and
  * scattering not all zero.
+ *
+ * @internal
  */
 export const isPlausible = (data: AtmosphereTextureData): boolean => {
   const transmittance = data.transmittance

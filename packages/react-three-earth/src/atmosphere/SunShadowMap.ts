@@ -63,6 +63,24 @@ const scratchReference = /*#__PURE__*/ new Vector3()
  * points above every caster's `topAltitudeMeters` are in the sun. Two cascades side by side: a near one, three times the
  * camera's altitude across (8 km at least, in powers of two), and a far one sixteen times wider or to the camera's horizon (the whole globe from orbit). Beyond, no shadow. Redrawn every frame
  * while shadows are registered (`update`), so they move with the wind and the sun.
+ *
+ * @example
+ * ```ts
+ * import { SunShadowMap } from '@earthkit/globe/atmosphere'
+ * import type { Earth } from '@earthkit/globe'
+ * import { Vector3, type PerspectiveCamera } from 'three'
+ * import type { WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const earth: Earth
+ * declare const renderer: WebGPURenderer
+ * declare const camera: PerspectiveCamera
+ * declare const sunDirection: Vector3
+ *
+ * const map = new SunShadowMap(new Vector3(6_378_137, 6_378_137, 6_356_752.314245))
+ * // Each frame: redraw the shadows the plugins registered, along the sun's rays around the camera.
+ * map.update(renderer, camera, earth.sunShadows, camera.position, sunDirection, 0.1)
+ * map.dispose()
+ * ```
  */
 export class SunShadowMap {
   readonly target: RenderTarget

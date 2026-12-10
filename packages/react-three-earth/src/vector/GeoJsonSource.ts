@@ -80,9 +80,14 @@ const same = (a: unknown, b: unknown): boolean => {
  * worker. The source survives `setStyle`. `<GeoJsonSource>` in React wraps it.
  *
  * @example
+ * ```ts
+ * import { GeoJsonSource } from '@earthkit/globe/vector'
+ *
+ * declare const mapStyleSource: Parameters<GeoJsonSource['addTo']>[0]
+ *
  * const points = new GeoJsonSource({ id: 'stations', data: '/stations.geojson', cluster: true })
- * mapStyleSource.addGeoJsonSource(points)
- * mapStyleSource.addLayer({ id: 'clusters', type: 'circle', source: 'stations', filter: ['has', 'point_count'], paint: { 'circle-radius': 18 } })
+ * points.addTo(mapStyleSource)
+ * ```
  */
 export class GeoJsonSource {
   readonly id: string
@@ -190,7 +195,14 @@ export class GeoJsonSource {
   /**
    * Changes features by id without sending the whole data again (MapLibre's `updateData`): cheap enough for moving
    * vehicles. Every feature needs an id (`id`, or the `promoteId` property). Needs the data as an object, not a URL.
-   * @example source.updateData({ update: [{ id: 'bus-12', newGeometry: { type: 'Point', coordinates: [2.35, 48.86] } }] })
+   * @example
+   * ```ts
+   * import type { GeoJsonSource } from '@earthkit/globe/vector'
+   *
+   * declare const source: GeoJsonSource
+   *
+   * source.updateData({ update: [{ id: 'bus-12', newGeometry: { type: 'Point', coordinates: [2.35, 48.86] } }] })
+   * ```
    */
   updateData(diff: GeoJsonSourceDiff): void {
     const { data, promoteId } = this.options

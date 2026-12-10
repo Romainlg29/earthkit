@@ -3,7 +3,19 @@ import { TilesFadePlugin as TilesFadePluginBase } from '3d-tiles-renderer/three/
 
 import { FadeMaterialManager } from './FadeMaterialManager.js'
 
-/** 3DTilesRenderer's `TilesFadePlugin`, with the dithered fade written in TSL for node materials. */
+/**
+ * 3DTilesRenderer's `TilesFadePlugin`, with the dithered fade written in TSL for node materials.
+ *
+ * @example
+ * ```ts
+ * import { EarthTilesRenderer, TilesFadePlugin } from '@earthkit/globe/tiles'
+ *
+ * declare const tiles: EarthTilesRenderer
+ *
+ * // New tiles dither in instead of popping.
+ * tiles.registerPlugin(new TilesFadePlugin())
+ * ```
+ */
 export class TilesFadePlugin extends TilesFadePluginBase {
   declare protected _fadeMaterialManager: unknown
 

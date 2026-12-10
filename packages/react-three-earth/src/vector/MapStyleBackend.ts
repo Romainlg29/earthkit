@@ -67,6 +67,14 @@ export interface MapStyleBackendHost {
 /**
  * Starts the vector tile worker shipped with the library. Bundlers that do not follow
  * `new Worker(new URL(…, import.meta.url))` can pass their own factory as `createWorker`.
+ *
+ * @example
+ * ```ts
+ * import { MapStyleOverlay, createVectorTileWorker } from '@earthkit/globe/vector'
+ *
+ * // A bundler that does not follow `new Worker(new URL(...))` can pass its own factory instead.
+ * const overlay = new MapStyleOverlay({ style: 'https://example.com/style.json', createWorker: createVectorTileWorker })
+ * ```
  */
 export const createVectorTileWorker = (): Worker => {
   // The build rewrites this path to the bundled worker (dist/vector-worker.js).
@@ -102,7 +110,11 @@ const yieldToMainThread = (): Promise<void> => {
   })
 }
 
-/** Runs the processor in a dedicated worker; typed arrays come back transferred, not copied. */
+/**
+ * Runs the processor in a dedicated worker; typed arrays come back transferred, not copied.
+ *
+ * @internal
+ */
 export class WorkerMapStyleBackend implements MapStyleBackend {
   protected readonly worker: Worker
   protected readonly pending = new Map<number, Pending>()
@@ -344,7 +356,11 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
   }
 }
 
-/** Runs the processor on the main thread: for environments without module workers, and tests. */
+/**
+ * Runs the processor on the main thread: for environments without module workers, and tests.
+ *
+ * @internal
+ */
 export class InlineMapStyleBackend implements MapStyleBackend {
   protected processor: Promise<MapStyleProcessor> | null = null
   /** The last processor that loaded: a reload after a failed one still keeps its atlases and slots. */

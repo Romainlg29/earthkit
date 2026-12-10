@@ -47,6 +47,18 @@ interface PipelineBackend {
  * Materials that compile in the background only until one of them has been drawn (`onlyBeforeFirstDraw`): the tiles of a
  * terrain share one pipeline per shader, so once some are on screen a change of shader must compile at once for all of
  * them. Were one still compiling in the background, the others would find its pipeline unready and vanish meanwhile.
+ *
+ * @example
+ * ```ts
+ * import { BackgroundCompilationGroup, compileInBackground } from '@earthkit/globe/rendering'
+ * import type { Material } from 'three'
+ *
+ * declare const tileMaterials: Material[]
+ *
+ * // Tiles that share one shader compile in the background until the first of them is on screen.
+ * const group = new BackgroundCompilationGroup()
+ * for (const material of tileMaterials) compileInBackground(material, { onlyBeforeFirstDraw: group })
+ * ```
  */
 export class BackgroundCompilationGroup {
   /** Whether a material of the group has been drawn. Set by the renderer `enableBackgroundCompilation` wraps. */
@@ -57,6 +69,8 @@ export class BackgroundCompilationGroup {
  * Whether the materials of `group` still wait for their first draw while a mesh of `object` is shown: the frame a mesh
  * appears, its compile has not started yet (the renderer asks for the pipeline in that frame's render, after `update`),
  * so an owner reports itself loading meanwhile, and `load` or `idle` wait for it to be drawn.
+ *
+ * @internal
  */
 export const waitingForFirstDraw = (group: BackgroundCompilationGroup, object: Object3D): boolean => {
   if (group.drawn) return false
@@ -114,6 +128,17 @@ let skippedDraws = 0
  * frames, such as a layer drawn into its own render target, never for one whose output must exist on its first frame
  * (a texture generated once, a read back). The earth turns it on for its renderer in `update`, and counts as loading
  * (no `load` or `idle` event) while a pipeline compiles. Marking a material again replaces its options.
+ *
+ * @example
+ * ```ts
+ * import { compileInBackground } from '@earthkit/globe/rendering'
+ * import type { Material } from 'three'
+ *
+ * declare const material: Material
+ * declare function requestFrame(): void
+ *
+ * compileInBackground(material, { onReady: requestFrame })
+ * ```
  */
 export const compileInBackground = (material: Material, options: BackgroundCompilationOptions = {}): void => {
   const { onReady = null, onlyBeforeFirstDraw = false } = options
@@ -121,12 +146,29 @@ export const compileInBackground = (material: Material, options: BackgroundCompi
   backgroundMaterials.set(material, { onReady, group })
 }
 
-/** Takes the mark of `compileInBackground` off: the material's next draw compiles at once, as unmarked ones do. */
+/**
+ * Takes the mark of `compileInBackground` off: the material's next draw compiles at once, as unmarked ones do.
+ *
+ * @internal
+ */
 export const stopCompilingInBackground = (material: Material): void => {
   backgroundMaterials.delete(material)
 }
 
-/** Whether `compileInBackground` marked this material. */
+/**
+ * Whether `compileInBackground` marked this material.
+ *
+ * @example
+ * ```ts
+ * import { compileInBackground, compilesInBackground } from '@earthkit/globe/rendering'
+ * import type { Material } from 'three'
+ *
+ * declare const material: Material
+ *
+ * compileInBackground(material)
+ * const marked = compilesInBackground(material) // true
+ * ```
+ */
 export const compilesInBackground = (material: Material): boolean => {
   return backgroundMaterials.has(material)
 }
@@ -134,6 +176,14 @@ export const compilesInBackground = (material: Material): boolean => {
 /**
  * The number of pipelines compiling in the background, on every renderer, plus the earths' outputs waiting for their
  * composite to compile (an earth counts them all as loading).
+ *
+ * @example
+ * ```ts
+ * import { backgroundCompilationsPending } from '@earthkit/globe/rendering'
+ *
+ * // Hold a loading screen while shaders are still compiling.
+ * const stillCompiling = backgroundCompilationsPending() > 0
+ * ```
  */
 export const backgroundCompilationsPending = (): number => {
   return pendingCompilations
@@ -142,6 +192,8 @@ export const backgroundCompilationsPending = (): number => {
 /**
  * Counts a wait in `backgroundCompilationsPending` until the returned function is called (once; later calls do
  * nothing): for what is not on screen until a material compiles, before its pipeline has been asked for.
+ *
+ * @internal
  */
 export const holdBackgroundCompilation = (): () => void => {
   pendingCompilations++
@@ -153,7 +205,20 @@ export const holdBackgroundCompilation = (): () => void => {
   }
 }
 
-/** Calls `listener` each time a pipeline compiled in the background settles. Returns the function that removes it. */
+/**
+ * Calls `listener` each time a pipeline compiled in the background settles. Returns the function that removes it.
+ *
+ * @example
+ * ```ts
+ * import { onBackgroundCompilationSettled } from '@earthkit/globe/rendering'
+ *
+ * declare function requestFrame(): void
+ *
+ * // An app that renders on demand draws again when a pipeline is ready.
+ * const stopListening = onBackgroundCompilationSettled(requestFrame)
+ * stopListening()
+ * ```
+ */
 export const onBackgroundCompilationSettled = (listener: () => void): () => void => {
   settledListeners.add(listener)
   return () => void settledListeners.delete(listener)
@@ -163,6 +228,8 @@ export const onBackgroundCompilationSettled = (listener: () => void): () => void
  * How many draws of materials marked with `compileInBackground` the renderers have skipped so far because their pipeline
  * still compiled. Compare it before and after a render into a texture that must be whole (a composite): when it went up,
  * something is missing from it; draw it again once `onBackgroundCompilationSettled` calls.
+ *
+ * @internal
  */
 export const backgroundDrawsSkipped = (): number => {
   return skippedDraws
@@ -173,6 +240,17 @@ export const backgroundDrawsSkipped = (): number => {
  * Returns false while the renderer is not initialised yet. Calling it again for the same renderer does nothing. Wraps
  * three r187's private `Pipelines.getForRender` and its backend's `destroyPipeline` (a pipeline released while it
  * compiles is destroyed once it is done: three's WebGL 2 backend would otherwise poll the deleted program forever).
+ *
+ * @example
+ * ```ts
+ * import { enableBackgroundCompilation } from '@earthkit/globe/rendering'
+ * import type { WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const renderer: WebGPURenderer
+ *
+ * // An earth does this for its own renderer; call it for a renderer you draw materials with yourself.
+ * const enabled = enableBackgroundCompilation(renderer) // false until the renderer is initialised
+ * ```
  */
 export const enableBackgroundCompilation = (renderer: WebGPURenderer): boolean => {
   const internals = renderer as unknown as { _pipelines?: RenderPipelines | null; backend?: PipelineBackend | null }
@@ -261,6 +339,8 @@ const retainReleasedPipelines = (pipelines: RenderPipelines): void => {
  * Releases the pipelines and shader stages of the renderer that nothing has drawn with for `retentionMilliseconds`, and
  * the longest unused past `maximumRetained`; forgets those used again. `Earth.update` calls it every frame (cheap: a
  * few comparisons while some are kept). Does nothing for a renderer `enableBackgroundCompilation` has not wrapped.
+ *
+ * @internal
  */
 export const releaseUnusedPipelines = (
   renderer: WebGPURenderer,
@@ -302,7 +382,11 @@ const releaseRetained = (pipelines: RenderPipelines, retained: RetainedPipelines
   }
 }
 
-/** The pipelines kept unused on the renderer (`releaseUnusedPipelines`), for `inspect`. */
+/**
+ * The pipelines kept unused on the renderer (`releaseUnusedPipelines`), for `inspect`.
+ *
+ * @internal
+ */
 export const retainedPipelineCount = (renderer: WebGPURenderer): number => {
   const pipelines = (renderer as unknown as { _pipelines?: RenderPipelines | null })._pipelines
   return pipelines == null ? 0 : (retainedPipelines.get(pipelines)?.pipelines.size ?? 0)

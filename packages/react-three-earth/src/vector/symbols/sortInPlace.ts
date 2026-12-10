@@ -4,7 +4,7 @@
  * order every pair of distinct items (label placement ends on a unique `order`).
  *
  * @example
- * ```ts
+ * ```ts no-check
  * sortInPlace(labels, (a, b) => a.order - b.order)
  * ```
  */

@@ -107,6 +107,20 @@ const sourceColor = sourceTexture.sample(uv().flipY())
  * `prioritize` moves a composition that is being waited for ahead of the ones that are only preloads.
  * Recompositions (content that changed under a texture already shown) go between the two: a stale texture is
  * better than a hole, and a preload that becomes visible is prioritised then.
+ *
+ * @example
+ * ```ts
+ * import { ImageryCompositor } from '@earthkit/globe/tiles'
+ * import type { WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const renderer: WebGPURenderer
+ *
+ * const compositor = new ImageryCompositor({ budgetMilliseconds: 2 })
+ * const target = compositor.createTarget(256)
+ * // Each frame: draws the queued compositions, until the budget is spent.
+ * const drawn = compositor.render(renderer)
+ * compositor.dispose()
+ * ```
  */
 export class ImageryCompositor {
   /** Main-thread time `render` may spend per frame. At least one composition runs per frame regardless. */

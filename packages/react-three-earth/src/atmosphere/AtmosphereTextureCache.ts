@@ -32,6 +32,13 @@ const AGE_INDEX = 'storedAtMilliseconds'
 /**
  * The identity of a set of lookup textures: every parameter (sizes included), the scattering texture's
  * storage type and the precomputation version. Plain JSON, so it is stable across sessions.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, createAtmosphereCacheKey } from '@earthkit/globe/atmosphere'
+ *
+ * const key = createAtmosphereCacheKey(AtmosphereParameters.create(), true)
+ * ```
  */
 export const createAtmosphereCacheKey = (parameters: AtmosphereParameters, scatteringHalfFloat: boolean): string => {
   // 'iterated' is left out, so that its textures cached before the setting existed (the same ones) still match.
@@ -49,7 +56,11 @@ const sortKeys = (value: unknown): unknown => {
   return result
 }
 
-/** FNV-1a hash of a string, as 8 hex digits: a short fingerprint, not a security measure. */
+/**
+ * FNV-1a hash of a string, as 8 hex digits: a short fingerprint, not a security measure.
+ *
+ * @internal
+ */
 export const hashString = (text: string): string => {
   let hash = 0x811c9dc5
   for (let index = 0; index < text.length; index++) {
@@ -79,6 +90,17 @@ const transactionDone = (transaction: IDBTransaction): Promise<void> => {
  * generation (8 MB with half-float scattering, 16 MB with 32-bit). Holds the `maximumEntries` most recent
  * sets. Every method fails soft: without IndexedDB (private browsing, workers without it, quota), reads
  * miss and writes are dropped.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, AtmosphereTextureCache, createAtmosphereCacheKey } from '@earthkit/globe/atmosphere'
+ *
+ * const cache = new AtmosphereTextureCache(2)
+ * const key = createAtmosphereCacheKey(AtmosphereParameters.create(), true)
+ * const stored = await cache.read(key) // null the first visit
+ * if (stored === null) console.info('Generating the lookup textures')
+ * await cache.clear()
+ * ```
  */
 export class AtmosphereTextureCache {
   readonly maximumEntries: number

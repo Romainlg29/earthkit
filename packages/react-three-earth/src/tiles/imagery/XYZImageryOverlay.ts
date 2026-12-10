@@ -10,7 +10,11 @@ export interface GpuComposedOverlay {
   compositor: ImageryCompositor | null
 }
 
-/** Whether an overlay takes a compositor. */
+/**
+ * Whether an overlay takes a compositor.
+ *
+ * @internal
+ */
 export const isGpuComposedOverlay = (overlay: unknown): overlay is GpuComposedOverlay => {
   return typeof overlay === 'object' && overlay !== null && 'compositor' in overlay
 }
@@ -32,7 +36,11 @@ export type XYZImageryOverlayOptions = ConstructorParameters<typeof XYZTilesOver
   onTileJson?: (info: TileJsonInfo) => void
 }
 
-/** Reads a TileJSON document's tile template, zoom levels and attribution. Throws an error that states the fix. */
+/**
+ * Reads a TileJSON document's tile template, zoom levels and attribution. Throws an error that states the fix.
+ *
+ * @internal
+ */
 export const readTileJson = (tileJson: unknown, tileJsonUrl: string, sourceName = 'RasterTileSource'): TileJsonInfo => {
   const { tiles, maxzoom, scheme, attribution } = (tileJson ?? {}) as { tiles?: unknown; maxzoom?: unknown; scheme?: unknown; attribution?: unknown }
   const template = Array.isArray(tiles) ? tiles.find((entry): entry is string => typeof entry === 'string') : undefined
@@ -50,6 +58,17 @@ export const readTileJson = (tileJson: unknown, tileJsonUrl: string, sourceName 
  * 3DTilesRenderer's `XYZTilesOverlay`, composing each terrain tile's texture on the GPU instead of on a
  * main-thread canvas. Source tiles are still fetched and decoded upstream (`createImageBitmap`, which decodes
  * off the main thread).
+ *
+ * @example
+ * ```ts
+ * import { ImageOverlayPlugin, XYZImageryOverlay } from '@earthkit/globe/tiles'
+ *
+ * declare const overlays: ImageOverlayPlugin
+ *
+ * overlays.addOverlay(new XYZImageryOverlay({ url: 'https://example.com/imagery/{z}/{x}/{y}.png', levels: 18, projection: 'EPSG:3857' }))
+ * // Or read the template and zoom range from a TileJSON document.
+ * overlays.addOverlay(new XYZImageryOverlay({ tileJsonUrl: 'https://example.com/imagery.json', url: '', projection: 'EPSG:3857' }))
+ * ```
  */
 export class XYZImageryOverlay extends XYZTilesOverlay implements GpuComposedOverlay {
   /** Set by `ImageOverlayPlugin` when the overlay is added to it. Null composes on a canvas, as upstream. */

@@ -16,6 +16,9 @@ const emptyFrame = (): ImageryFrameStatistics => {
   return { tilesComposited: 0, compositionMilliseconds: 0, layerSetupMilliseconds: 0, tileSplittingMilliseconds: 0, mainThreadMilliseconds: 0 }
 }
 
+/**
+ * The main-thread work `ImageryStatistics` counts.
+ */
 export type ImageryTiming = 'compositionMilliseconds' | 'layerSetupMilliseconds' | 'tileSplittingMilliseconds'
 
 /**
@@ -24,6 +27,17 @@ export type ImageryTiming = 'compositionMilliseconds' | 'layerSetupMilliseconds'
  * Timings come from `performance.now()` around the synchronous code paths, so they are cheap (a few calls per
  * tile) and include nothing that runs off the main thread: image fetch and decode, and GPU execution, are not
  * counted. Work done between two frames counts towards the frame interval it falls in.
+ *
+ * @example
+ * ```ts
+ * import { ImageryStatistics } from '@earthkit/globe/tiles'
+ *
+ * const statistics = new ImageryStatistics()
+ * const result = statistics.measure('layerSetupMilliseconds', () => 42)
+ * statistics.addTilesComposited(3)
+ * statistics.endFrame()
+ * const { mainThreadMilliseconds, tilesComposited } = statistics.lastFrame
+ * ```
  */
 export class ImageryStatistics {
   /** The last complete frame interval: from one `endFrame` to the next. Reused: copy it to keep it. */

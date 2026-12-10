@@ -56,6 +56,8 @@ export const terrainAspectDegrees: Node<'float'> = terrainAspectRadians.mul(180 
  * Writes one vertex of `TERRAIN_SURFACE_ATTRIBUTE` into `target` at `index`: the elevation, and the normal (`normalX`…,
  * in ECEF, any length) projected on the east and north axes at the vertex's geodetic position. A zero normal (a mesh
  * without normals) is taken as flat ground.
+ *
+ * @internal
  */
 export const writeTerrainSurface = (
   target: Float32Array,

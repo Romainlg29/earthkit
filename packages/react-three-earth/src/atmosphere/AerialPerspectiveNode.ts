@@ -67,6 +67,22 @@ const BACKGROUND_FOG_DISTANCE_KILOMETERS = 1e5
  *
  * Geometry within `AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS` reads the haze from the camera's
  * `AerialPerspectiveVolume`, which this node fills before it draws, when built with `volume: true`.
+ *
+ * @example
+ * ```ts
+ * import { AerialPerspectiveNode } from '@earthkit/globe/nodes'
+ * import type { Atmosphere } from '@earthkit/globe'
+ * import type { PerspectiveCamera } from 'three'
+ * import type { Node } from 'three/webgpu'
+ *
+ * declare const atmosphere: Atmosphere
+ * declare const camera: PerspectiveCamera
+ * declare const sceneColor: Node<'vec4'>
+ * declare const sceneDepth: Node<'vec4'>
+ *
+ * // As `atmosphere.createAerialPerspective(color, depth, camera)` builds it, here with the precomputed volume: the sky behind the geometry, haze in front of it.
+ * const aerialPerspective = new AerialPerspectiveNode(atmosphere.context, sceneColor, sceneDepth, camera, { showSun: true, volume: true })
+ * ```
  */
 export class AerialPerspectiveNode extends Node {
   static get type(): string {

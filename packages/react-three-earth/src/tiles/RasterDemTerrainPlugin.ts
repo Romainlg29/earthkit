@@ -66,6 +66,9 @@ interface TilesRendererLike {
   preprocessTileset(json: object, url: string, parent?: unknown): void
 }
 
+/**
+ * Options of `RasterDemTerrainPlugin`: the tiles' URL, how elevation is packed into their colours, and the terrain worker.
+ */
 export interface RasterDemTerrainPluginOptions {
   /** URL template with `{z}`, `{x}` and `{y}` (or `{-y}`). Pass this or `tileJsonUrl`. */
   url?: string
@@ -99,6 +102,23 @@ export interface RasterDemTerrainPluginOptions {
  * - Tiles deeper than the data (`maximumZoom`) read a part of their ancestor's raster, until a grid cell spans a
  *   pixel; the ancestor's encoded bytes are kept for them, so they need no new request.
  * - Web Mercator stops at about ±85.05°: two caps, built from the zoom 0 raster, close the globe at the poles.
+ *
+ * @example
+ * ```ts
+ * import { EarthTilesRenderer, RasterDemTerrainPlugin, createRasterDemWorker } from '@earthkit/globe/tiles'
+ *
+ * declare const tiles: EarthTilesRenderer
+ *
+ * // Terrarium tiles: elevation = (red * 256 + green + blue / 256) - 32768 metres.
+ * tiles.registerPlugin(
+ *   new RasterDemTerrainPlugin({
+ *     url: 'https://example.com/terrarium/{z}/{x}/{y}.png',
+ *     maximumZoom: 15,
+ *     factors: { red: 256, green: 1, blue: 1 / 256, baseShift: 32768 },
+ *     createWorker: createRasterDemWorker,
+ *   }),
+ * )
+ * ```
  */
 export class RasterDemTerrainPlugin {
   readonly name = 'RASTER_DEM_TERRAIN_PLUGIN'

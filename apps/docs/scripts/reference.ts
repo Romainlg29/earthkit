@@ -6,6 +6,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
+import { failOnMissingDocumentation, missingDocumentation } from './documentation.ts'
+
 interface EntryPoint {
   /** The import path an app writes. */
   importPath: string
@@ -17,6 +19,8 @@ interface EntryPoint {
   description: string
   /** One page per source folder instead of one page for the whole entry point. */
   splitByGroup?: boolean
+  /** Fails the build for an export without a description, or a function, class or component without an `@example`. */
+  requireDocumentation?: boolean
 }
 
 interface Section {
@@ -49,6 +53,7 @@ const SECTIONS: Section[] = [
         importPath: '@earthkit/globe/nodes',
         file: 'packages/react-three-earth/src/nodes.ts',
         slug: 'nodes',
+        requireDocumentation: true,
         title: 'Nodes',
         description: 'TSL nodes and node builders in @earthkit/globe/nodes.',
       },
@@ -56,6 +61,7 @@ const SECTIONS: Section[] = [
         importPath: '@earthkit/globe/rendering',
         file: 'packages/react-three-earth/src/rendering.ts',
         slug: 'rendering',
+        requireDocumentation: true,
         title: 'Rendering',
         description: 'The render pipeline and its passes in @earthkit/globe/rendering.',
       },
@@ -70,6 +76,7 @@ const SECTIONS: Section[] = [
         importPath: '@earthkit/globe/atmosphere',
         file: 'packages/react-three-earth/src/atmosphere/index.ts',
         slug: 'atmosphere',
+        requireDocumentation: true,
         title: 'Atmosphere',
         description: 'The atmosphere model, sky and ephemeris in @earthkit/globe/atmosphere.',
         splitByGroup: true,
@@ -78,6 +85,7 @@ const SECTIONS: Section[] = [
         importPath: '@earthkit/globe/tiles',
         file: 'packages/react-three-earth/src/tiles/index.ts',
         slug: 'tiles',
+        requireDocumentation: true,
         title: 'Tiles',
         description: 'The 3DTilesRenderer plugins and the imagery compositor in @earthkit/globe/tiles.',
         splitByGroup: true,
@@ -86,6 +94,7 @@ const SECTIONS: Section[] = [
         importPath: '@earthkit/globe/vector',
         file: 'packages/react-three-earth/src/vector/index.ts',
         slug: 'vector',
+        requireDocumentation: true,
         title: 'Vector',
         description: 'The map style engine in @earthkit/globe/vector.',
         splitByGroup: true,
@@ -94,6 +103,7 @@ const SECTIONS: Section[] = [
         importPath: '@earthkit/globe/geodesy',
         file: 'packages/react-three-earth/src/geodesy.ts',
         slug: 'geodesy',
+        requireDocumentation: true,
         title: 'Geodesy',
         description: 'Coordinates, projections and zoom helpers in @earthkit/globe/geodesy.',
       },
@@ -169,6 +179,8 @@ interface Entry {
   documentation: string
   signature: string
   sourceLink: string
+  hasDescription: boolean
+  hasExample: boolean
 }
 
 const KIND_ORDER: Entry['kind'][] = ['Component', 'Hook', 'Class', 'Function', 'Constant', 'Interface', 'Type']
@@ -348,7 +360,9 @@ const describe = (exported: ts.Symbol, entryFile: string, section: Section): Ent
   } else {
     return undefined
   }
-  return { name, kind, group: groupOf(sourceFile.fileName, root), documentation: documentationOf(symbol), signature, sourceLink }
+  const hasDescription = ts.displayPartsToString(symbol.getDocumentationComment(checker)).trim() !== ''
+  const hasExample = symbol.getJsDocTags(checker).some((tag) => tag.name === 'example')
+  return { name, kind, group: groupOf(sourceFile.fileName, root), documentation: documentationOf(symbol), signature, sourceLink, hasDescription, hasExample }
 }
 
 /** Keeps headings in the doc comments below the entry's own level. */
@@ -388,6 +402,7 @@ const page = (title: string, description: string, importPath: string, entries: E
   return lines.join('\n')
 }
 
+const undocumented: string[] = []
 for (const section of SECTIONS) {
   const folder = `${contentRoot}${section.section}/reference/`
   rmSync(folder, { recursive: true, force: true })
@@ -402,6 +417,7 @@ for (const section of SECTIONS) {
       .getExportsOfModule(moduleSymbol)
       .map((exported) => describe(exported, entry.file, section))
       .filter((item): item is Entry => item !== undefined)
+    if (entry.requireDocumentation) undocumented.push(...entries.flatMap((item) => missingDocumentation(item, entry.importPath)))
     if (!entry.splitByGroup) {
       writeFileSync(`${folder}${entry.slug}.md`, page(entry.title, entry.description, entry.importPath, entries))
       pages.push(entry.slug)
@@ -420,3 +436,5 @@ for (const section of SECTIONS) {
   }
   writeFileSync(`${folder}meta.json`, `${JSON.stringify({ title: 'Reference', pages }, null, 2)}\n`)
 }
+
+failOnMissingDocumentation(undocumented)

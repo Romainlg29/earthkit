@@ -13,6 +13,16 @@ interface TilesRendererWithPreprocess {
  * which makes TilesRenderer warn that 1.1 has "limited support" on every quantized-mesh terrain.
  * The synthesized tileset uses no 1.1 feature, so this relabels that root as 1.0 before the check.
  * Only installed alongside QuantizedMeshPlugin, whose root tileset is always the synthesized one.
+ *
+ * @example
+ * ```ts
+ * import { EarthTilesRenderer, QuantizedMeshVersionPlugin } from '@earthkit/globe/tiles'
+ *
+ * declare const tiles: EarthTilesRenderer
+ *
+ * // Beside the quantized-mesh plugin: stops 3DTilesRenderer's warning about its synthesized 1.1 tileset.
+ * tiles.registerPlugin(new QuantizedMeshVersionPlugin())
+ * ```
  */
 export class QuantizedMeshVersionPlugin {
   readonly name = 'QUANTIZED_MESH_VERSION_PLUGIN'

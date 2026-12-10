@@ -61,6 +61,17 @@ const rangeRectangle = ([minimumX, minimumY, maximumX, maximumY]: readonly numbe
  * redraws in place, resizing a region's target when it enters or leaves the bounds.
  *
  * Extends 3DTilesRenderer's `XYZTilesOverlay` only for its Web Mercator tiling; nothing is fetched.
+ *
+ * @example
+ * ```ts
+ * import { DrapedLayerOverlay } from '@earthkit/globe/tiles'
+ *
+ * declare const layer: ConstructorParameters<typeof DrapedLayerOverlay>[0]
+ *
+ * // The terrain makes one for each `context.registerDrapedLayer`; its tiles are drawn, not fetched.
+ * const overlay = new DrapedLayerOverlay(layer)
+ * const showsContent = overlay.hasContent()
+ * ```
  */
 export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOverlay, DrapedLayerDrawer {
   /** Set by `ImageOverlayPlugin` when the overlay is added to it. */

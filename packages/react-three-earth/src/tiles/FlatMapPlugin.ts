@@ -96,6 +96,8 @@ const crestLift = vec3(0, 0, unrollCrest.mul(unrollCrest).mul(distanceFromAnchor
  * A position morphed between the globe and the flat map, as the terrain's: `globePosition` in the mesh's own frame,
  * `flatMapPosition` in Web Mercator metres from the mesh's flat centre. For meshes set up with `enableFlatMorph`
  * (their `positionFlat` attribute decides where the unroll front reaches them).
+ *
+ * @internal
  */
 export const morphPosition = (globePosition: Node<'vec3'>, flatMapPosition: Node<'vec3'>): Node<'vec3'> => {
   return mix(globeToFlatUniform.mul(vec4(globePosition, 1)).xyz, flatMapPosition.add(worldCopyOffset), localMorph).add(crestLift) as unknown as Node<'vec3'>
@@ -169,6 +171,18 @@ const centerOffset = new Matrix4()
  *
  * Runs after the material replacement and imagery overlay plugins (priority 0), and again on the meshes
  * that imagery tile splitting creates (their attribute is interpolated by the splitter, then recomputed).
+ *
+ * @example
+ * ```ts
+ * import { EarthTilesRenderer, FlatMapPlugin } from '@earthkit/globe/tiles'
+ *
+ * declare const tiles: EarthTilesRenderer
+ *
+ * // Lets the terrain's tiles morph between the globe and the flat map; Terrain registers it for you.
+ * const flatMap = new FlatMapPlugin()
+ * tiles.registerPlugin(flatMap)
+ * flatMap.exaggeration = 2
+ * ```
  */
 export class FlatMapPlugin implements FlatMorphHost {
   readonly name = 'FLAT_MAP_PLUGIN'
@@ -262,6 +276,8 @@ export interface FlatMorphHost {
  * per world copy on the map), and while the morph is under way or done it is drawn with its flat frame's matrix,
  * centred on `center` (Web Mercator metres). The geometry must hold `positionFlat` relative to `center`, and its
  * material must place vertices with `morphPosition`. Its parent's world matrix must place it in ECEF.
+ *
+ * @internal
  */
 export const enableFlatMorph = (mesh: Mesh, center: readonly [number, number, number], host: FlatMorphHost): void => {
   const flatMesh = mesh as FlatMesh
@@ -375,6 +391,8 @@ const wrapMaterial = (material: Material, hasNormals: boolean): void => {
  * The same geometry (shared attributes, index and groups) as an `InstancedBufferGeometry`, so world copies
  * are drawn by its `instanceCount`. Instancing through `mesh.count` instead would give every tile mesh its
  * own render cache key in three r187, and so its own node build: a hitch per tile loaded on the map.
+ *
+ * @internal
  */
 export const toInstancedGeometry = (geometry: BufferGeometry): InstancedBufferGeometry => {
   if ((geometry as InstancedBufferGeometry).isInstancedBufferGeometry) return geometry as InstancedBufferGeometry
@@ -399,6 +417,8 @@ export const toInstancedGeometry = (geometry: BufferGeometry): InstancedBufferGe
  * relative to the centre of the mesh's flat bounding box, and `heightOffset`: each vertex's height along the
  * ellipsoid normal, in the mesh's frame, and `terrainSurface` (see `TERRAIN_SURFACE_ATTRIBUTE`): each vertex's
  * elevation and its normal in east-north-up. Returns the flat centre.
+ *
+ * @internal
  */
 export const computeFlatPositions = (geometry: BufferGeometry, meshToEarth: Matrix4, referenceLongitude: number | null): [number, number, number] => {
   const position = geometry.getAttribute('position')

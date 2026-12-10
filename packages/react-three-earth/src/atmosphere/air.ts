@@ -22,7 +22,17 @@ export const AEROSOL_SINGLE_SCATTERING_ALBEDO = 0.9
 /** Asymmetry of haze's phase function: light is scattered mostly forwards. */
 export const AEROSOL_PHASE_ASYMMETRY = 0.7
 
-/** Relative density of air molecules at an altitude (CPU mirror of `AtmosphereModel.rayleighDensity`). */
+/**
+ * Relative density of air molecules at an altitude (CPU mirror of `AtmosphereModel.rayleighDensity`).
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, getRayleighDensity } from '@earthkit/globe/atmosphere'
+ *
+ * const parameters = AtmosphereParameters.create()
+ * const densityAtTenKilometers = getRayleighDensity(parameters, 10_000) // about 0.34
+ * ```
+ */
 export const getRayleighDensity = (parameters: AtmosphereParameters, altitudeMeters: number): number => {
   if (parameters.rayleighDensityProfile === 'exponential') {
     return Math.min(Math.max(Math.exp(-altitudeMeters / parameters.rayleighScaleHeightMeters), 0), 1)
@@ -30,12 +40,32 @@ export const getRayleighDensity = (parameters: AtmosphereParameters, altitudeMet
   return getStandardAir(altitudeMeters, parameters.temperatureOffsetKelvin, standardAirScratch).densityRatio
 }
 
-/** Relative aerosol density at an altitude (CPU mirror of `AtmosphereModel.mieDensity`). */
+/**
+ * Relative aerosol density at an altitude (CPU mirror of `AtmosphereModel.mieDensity`).
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, getMieDensity } from '@earthkit/globe/atmosphere'
+ *
+ * const parameters = AtmosphereParameters.create()
+ * const densityAtOneKilometer = getMieDensity(parameters, 1000)
+ * ```
+ */
 export const getMieDensity = (parameters: AtmosphereParameters, altitudeMeters: number): number => {
   return Math.min(Math.max(Math.exp(-altitudeMeters / parameters.mieScaleHeightMeters), 0), 1)
 }
 
-/** Relative ozone density at an altitude (CPU mirror of `AtmosphereModel.ozoneDensity`). */
+/**
+ * Relative ozone density at an altitude (CPU mirror of `AtmosphereModel.ozoneDensity`).
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, getOzoneDensity } from '@earthkit/globe/atmosphere'
+ *
+ * const parameters = AtmosphereParameters.create()
+ * const densityInTheOzoneLayer = getOzoneDensity(parameters, parameters.ozoneCenterAltitudeMeters) // 1
+ * ```
+ */
 export const getOzoneDensity = (parameters: AtmosphereParameters, altitudeMeters: number): number => {
   return Math.max(1 - Math.abs(altitudeMeters - parameters.ozoneCenterAltitudeMeters) / parameters.ozoneHalfWidthMeters, 0)
 }
@@ -54,7 +84,18 @@ export interface AirExtinction {
   ozone: [number, number, number]
 }
 
-/** The extinction of the air at an altitude, from the atmosphere's own profiles. */
+/**
+ * The extinction of the air at an altitude, from the atmosphere's own profiles.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, getAirExtinction, type AirExtinction } from '@earthkit/globe/atmosphere'
+ *
+ * const parameters = AtmosphereParameters.create()
+ * const reused: AirExtinction = { rayleigh: [0, 0, 0], aerosol: [0, 0, 0], ozone: [0, 0, 0] }
+ * const { rayleigh, aerosol } = getAirExtinction(parameters, 2000, reused)
+ * ```
+ */
 export const getAirExtinction = (parameters: AtmosphereParameters, altitudeMeters: number, target?: AirExtinction): AirExtinction => {
   const result = target ?? { rayleigh: [0, 0, 0], aerosol: [0, 0, 0], ozone: [0, 0, 0] }
   const rayleighDensity = getRayleighDensity(parameters, altitudeMeters)
@@ -76,6 +117,15 @@ export const getAirExtinction = (parameters: AtmosphereParameters, altitudeMeter
 /**
  * Horizontal visibility (meteorological optical range) at an altitude: Koschmieder's constant over the
  * extinction in the green channel, whose wavelength is the visibility's 550 nm by default.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, getVisibilityMeters } from '@earthkit/globe/atmosphere'
+ *
+ * const parameters = AtmosphereParameters.create()
+ * const clear = getVisibilityMeters(parameters)
+ * const hazy = getVisibilityMeters(AtmosphereParameters.fromVisibility(20_000)) // about 20,000
+ * ```
  */
 export const getVisibilityMeters = (parameters: AtmosphereParameters, altitudeMeters = 0): number => {
   const air = getAirExtinction(parameters, altitudeMeters)
@@ -104,6 +154,16 @@ export interface Haze {
  *
  * @param visibilityMeters Meteorological optical range at the ground.
  * @param parameters For the wavelengths and the air molecules' scattering at the ground.
+ *
+ * @example
+ * ```ts
+ * import { AtmosphereParameters, getHazeForVisibility } from '@earthkit/globe/atmosphere'
+ *
+ * const parameters = AtmosphereParameters.create()
+ * const haze = getHazeForVisibility(20_000, parameters, { angstromExponent: 1.3 })
+ * parameters.mieExtinctionPerMeter = haze.mieExtinctionPerMeter
+ * parameters.mieScatteringPerMeter = haze.mieScatteringPerMeter
+ * ```
  */
 export const getHazeForVisibility = (visibilityMeters: number, parameters: AtmosphereParameters, options: HazeOptions = {}): Haze => {
   const { angstromExponent = ANGSTROM_EXPONENT, singleScatteringAlbedo = AEROSOL_SINGLE_SCATTERING_ALBEDO } = options
@@ -155,7 +215,16 @@ export const AEROSOL_TYPES: Readonly<Record<AerosolType, Readonly<AerosolPropert
   desert: { singleScatteringAlbedo: 0.89, meanScatteringCosine: 0.73, angstromExponent: 0.19, typicalVisibilityMeters: 20_000, scaleHeightMeters: 2000 },
 }
 
-/** Mean scattering cosine of the Cornette-Shanks phase function with parameter g: 3g(4 + g²) / (5(2 + g²)). */
+/**
+ * Mean scattering cosine of the Cornette-Shanks phase function with parameter g: 3g(4 + g²) / (5(2 + g²)).
+ *
+ * @example
+ * ```ts
+ * import { getCornetteShanksMeanCosine } from '@earthkit/globe/atmosphere'
+ *
+ * const meanCosine = getCornetteShanksMeanCosine(0.65) // about 0.71
+ * ```
+ */
 export const getCornetteShanksMeanCosine = (asymmetry: number): number => {
   const squared = asymmetry * asymmetry
   return (3 * asymmetry * (4 + squared)) / (5 * (2 + squared))
@@ -165,6 +234,14 @@ export const getCornetteShanksMeanCosine = (asymmetry: number): number => {
  * The Cornette-Shanks parameter g (`miePhaseAsymmetry`) whose phase function has the given mean scattering cosine.
  * Cornette-Shanks scatters more forwards than Henyey-Greenstein with the same g, so a measured asymmetry of 0.71
  * needs g of about 0.65. Mean cosines outside [0, 1) are clamped.
+ *
+ * @example
+ * ```ts
+ * import { getCornetteShanksAsymmetry } from '@earthkit/globe/atmosphere'
+ *
+ * // A measured mean scattering cosine of 0.71 needs a Cornette-Shanks parameter of about 0.65.
+ * const miePhaseAsymmetry = getCornetteShanksAsymmetry(0.71)
+ * ```
  */
 export const getCornetteShanksAsymmetry = (meanScatteringCosine: number): number => {
   const target = Math.min(Math.max(meanScatteringCosine, 0), 0.999)

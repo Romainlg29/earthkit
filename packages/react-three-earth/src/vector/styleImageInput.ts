@@ -27,6 +27,8 @@ export interface StyleImageOptions {
 /**
  * Reads an `addImage` input into RGBA bytes (a copy), with its options. Throws with the fix when the input
  * cannot be read: an image element that has not loaded, or pixels that do not match the size.
+ *
+ * @internal
  */
 export const toStyleImage = (id: string, input: StyleImageInput, options: StyleImageOptions = {}): StyleImage => {
   const { width, height, data } = readPixels(id, input)

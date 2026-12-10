@@ -15,7 +15,11 @@ export type GeoreferencedCorners = readonly [
   readonly [longitudeDegrees: number, latitudeDegrees: number],
 ]
 
-/** Throws an error stating the fix when `corners` is not four finite `[longitude, latitude]` pairs. */
+/**
+ * Throws an error stating the fix when `corners` is not four finite `[longitude, latitude]` pairs.
+ *
+ * @internal
+ */
 // oxlint-disable-next-line func-style -- an assertion signature needs a function declaration
 export function validateCorners(corners: unknown, componentName: string): asserts corners is GeoreferencedCorners {
   const valid =
@@ -49,6 +53,8 @@ export function validateCorners(corners: unknown, componentName: string): assert
  * Longitudes made continuous from the first corner (a picture across the antimeridian lists 179 then -179: the
  * second becomes 181), and the bounds that hold them. West is greater than east when the box crosses the
  * antimeridian, as `GeographicBounds` everywhere.
+ *
+ * @internal
  */
 export const unwrapCorners = (corners: GeoreferencedCorners): { longitudes: number[]; bounds: GeographicBounds } => {
   const first = corners[0][0]
@@ -66,6 +72,8 @@ export const unwrapCorners = (corners: GeoreferencedCorners): { longitudes: numb
  * The projective map from the unit square of a picture (u right, v up, 0 to 1) to a quad in the region's space:
  * Heckbert's `squareToQuad`. Corners are bottom-left, bottom-right, top-right, top-left. Returns the matrix
  * row-major as nine numbers, or null for a degenerate quad (zero area, or not convex).
+ *
+ * @internal
  */
 export const squareToQuad = (points: ReadonlyArray<{ x: number; y: number }>): number[] | null => {
   const [p0, p1, p2, p3] = points as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }]
@@ -86,6 +94,9 @@ export const squareToQuad = (points: ReadonlyArray<{ x: number; y: number }>): n
   return [p1.x - p0.x + g * p1.x, p3.x - p0.x + h * p3.x, p0.x, p1.y - p0.y + g * p1.y, p3.y - p0.y + h * p3.y, p0.y, g, h, 1]
 }
 
+/**
+ * Options of `GeoreferencedImageOverlay`: the picture's corners, opacity and a name for error messages.
+ */
 export interface GeoreferencedImageOverlayOptions {
   /** The picture's corners (see `GeoreferencedCorners`). */
   coordinates: GeoreferencedCorners
@@ -104,6 +115,22 @@ let overlayCount = 0
  * It is a draped layer owned by the source: the same region cache, per-frame budget and redraw-in-place as
  * plugins' draped layers. A new picture or new corners redraw only the regions they touch. Give it a texture
  * with `setTexture` and call `invalidate` when its content changed.
+ *
+ * @example
+ * ```ts
+ * import { GeoreferencedImageOverlay } from '@earthkit/globe/tiles'
+ * import type { Texture } from 'three'
+ *
+ * declare const picture: Texture
+ *
+ * // Top-left, top-right, bottom-right, bottom-left, in degrees.
+ * const overlay = new GeoreferencedImageOverlay({
+ *   coordinates: [[-80, 30], [-70, 30], [-70, 20], [-80, 20]],
+ *   opacity: 0.8,
+ *   label: 'Radar',
+ * })
+ * overlay.setTexture(picture)
+ * ```
  */
 export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
   protected corners: GeoreferencedCorners
