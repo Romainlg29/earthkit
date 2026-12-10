@@ -5,17 +5,13 @@ import type { WeatherPrecipitation, WeatherPresetValues, WeatherState } from './
 
 /**
  * Whether `value` is a finite number within the range, ends included.
- *
- * @example
- * inRange(0.4, 0, 1) // true
+ * @internal
  */
 export const inRange = (value: number, minimum: number, maximum: number): boolean => Number.isFinite(value) && value >= minimum && value <= maximum
 
 /**
  * Throws, stating the fix, when a resolved weather state has a value out of range.
- *
- * @example
- * validateWeatherState(resolveWeatherState({ preset: 'storm' }))
+ * @internal
  */
 export const validateWeatherState = (state: WeatherState): void => {
   if (!inRange(state.cloudCover, 0, 1)) throw new Error(`Weather: cloudCover must be between 0 (clear) and 1 (overcast), got ${String(state.cloudCover)}.`)
@@ -78,15 +74,15 @@ export const PRECIPITATIONS: ReadonlySet<WeatherPrecipitation> = new Set<Weather
  * The rate each kind of precipitation takes when a preset that has none is given one, mm/h: moderate.
  *
  * @example
- * PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR.rain // 4
+ * import { PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR } from '@earthkit/weather'
+ *
+ * console.log(PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR.rain) // 4
  */
 export const PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR: Readonly<Record<PrecipitationKind, number>> = { rain: 4, snow: 1.5 }
 
 /**
  * The rate for a kind: none falls at 0; a kind the preset brings at its rate, another at its default rate.
- *
- * @example
- * precipitationRate('rain', undefined, WEATHER_PRESETS.storm) // the storm's rate
+ * @internal
  */
 export const precipitationRate = (precipitation: WeatherPrecipitation, rate: number | undefined, preset: Readonly<WeatherPresetValues>): number => {
   if (rate !== undefined && !inRange(rate, 0, 100)) {
