@@ -75,10 +75,10 @@ describe('ScatterDensityMap', () => {
     expect(urls).toEqual(['https://tiles.test/12/2053/2053.png'])
 
     // A region 10° wide reads at most 16 tiles: zoom 7 (4 × 4 tiles of 2.8°), but not below minimumZoom.
-    expect(zoomForRegion(0, 0, 10 / DEGREES, 10 / DEGREES, 12, 6)).toBe(7)
-    expect(zoomForRegion(0, 0, 10 / DEGREES, 10 / DEGREES, 12, 9)).toBe(9)
+    expect(zoomForRegion([0, 0, 10 / DEGREES, 10 / DEGREES], 12, 6)).toBe(7)
+    expect(zoomForRegion([0, 0, 10 / DEGREES, 10 / DEGREES], 12, 9)).toBe(9)
     // 1° wide: zoom 10 (4 × 4 tiles of 0.35°).
-    expect(zoomForRegion(0, 0, 1 / DEGREES, 1 / DEGREES, 12, 0)).toBe(10)
+    expect(zoomForRegion([0, 0, 1 / DEGREES, 1 / DEGREES], 12, 0)).toBe(10)
 
     const failing = new ScatterDensityMap({ tiles: { url: 'https://tiles.test/fail/{z}/{x}/{y}.png', zoom: 3 }, outsideWeight: 0.5 }, load)
 

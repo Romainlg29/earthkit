@@ -74,6 +74,8 @@
     "jsdoc/require-returns": "off",
     "jsdoc/require-param-type": "off",
     "jsdoc/require-returns-type": "off",
+    // `@hot` marks a per-frame function for earthkit/no-allocation-in-hot-code.
+    "jsdoc/check-tag-names": ["error", { "definedTags": ["hot"] }],
     // A short trailing comment is the clearest place for a unit or a reason.
     "no-inline-comments": "off",
     // The u flag changes what an escape means and has no bug behind it here.
@@ -468,7 +470,7 @@
           }
         ],
         "jsdoc-js/check-param-names": ["error", { "disableMissingParamChecks": true }],
-        "jsdoc-js/check-tag-names": ["error", { "definedTags": ["internal"] }],
+        "jsdoc-js/check-tag-names": ["error", { "definedTags": ["internal", "hot"] }],
         "jsdoc/check-access": "error",
         "jsdoc/empty-tags": "error",
         "jsdoc/no-bad-blocks": "error",
@@ -520,9 +522,6 @@
         "packages/react-three-earth/test/symbols.test.ts",
         "packages/react-three-earth/test/vector.test.ts",
         "packages/react-three-earth/test/view.test.ts",
-        "packages/scatter/src/Scatter.ts",
-        "packages/scatter/src/gpuCulling.ts",
-        "packages/scatter/src/placementTask.ts",
         "packages/water/src/Water.ts",
         "packages/water/src/waves/WaveDepthCache.ts",
         "packages/water/src/waves/WaveField.ts",

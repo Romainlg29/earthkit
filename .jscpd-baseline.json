@@ -14,7 +14,7 @@
   "react-three-earth/src/atmosphere/AtmosphereModel.ts | react-three-earth/src/atmosphere/AtmosphereModel.ts": 1,
   "react-three-earth/src/atmosphere/SkyLayerMap.ts | react-three-earth/src/atmosphere/SunShadowMap.ts": 1,
   "react-three-earth/src/plugins/skyLayers.ts | react-three-earth/src/plugins/sunShadows.ts": 1,
-  "react-three-earth/src/tiles/terrainHeights.ts | scatter/src/placementTask.ts": 3,
+  "react-three-earth/src/tiles/terrainHeights.ts | scatter/src/triangleGrid.ts": 1,
   "react-three-earth/src/vector/extrusions/Extrusions.ts | react-three-earth/src/vector/symbols/ScreenSymbols.ts": 1,
   "react-three-earth/src/vector/symbols/ScreenSymbols.ts | react-three-earth/src/vector/symbols/ScreenSymbols.ts": 1,
   "react-three-earth/src/vector/worker/glyphs.ts | react-three-earth/src/vector/worker/imageAtlas.ts": 1,

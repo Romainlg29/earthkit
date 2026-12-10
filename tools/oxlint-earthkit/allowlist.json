@@ -73,12 +73,6 @@
     "packages/react-three-earth/src/vector/symbols/symbolMaterial.ts": 1,
     "packages/react-three-earth/src/vector/worker/tileSources.ts": 1,
     "packages/react-three-earth/src/view/ViewMorph.ts": 1,
-    "packages/scatter/src/expression.ts": 1,
-    "packages/scatter/src/gpuCulling.ts": 1,
-    "packages/scatter/src/placement/seededBlocks.ts": 1,
-    "packages/scatter/src/react/index.tsx": 1,
-    "packages/scatter/src/Scatter.ts": 3,
-    "packages/scatter/src/ScatterFeatureMap.ts": 1,
     "packages/water/src/Water.ts": 2,
     "packages/water/src/waves/caustics.ts": 1,
     "packages/water/src/waves/depth.ts": 1,
@@ -127,9 +121,7 @@
     "packages/react-three-earth/src/tiles/dem/demTasks.ts": 5,
     "packages/react-three-earth/src/tiles/dem/rasterDemWorker.ts": 5,
     "packages/react-three-earth/src/vector/heatmap/heatmapWorker.ts": 37,
-    "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts": 48,
-    "packages/scatter/src/placementTask.ts": 84,
-    "packages/scatter/src/scatterWorker.ts": 2
+    "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts": 48
   },
   "no-filler-comments": {
     "packages/draw/src/Draw.ts": 9,
@@ -145,8 +137,7 @@
   },
   "no-hardcoded-urls": {
     "packages/clouds/src/CloudCoverageMap.ts": 1,
-    "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts": 1,
-    "packages/scatter/src/ScatterDensityMap.ts": 1
+    "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts": 1
   },
   "no-new-in-render": {
     "apps/docs/examples/search-places.tsx": 1,
@@ -164,7 +155,6 @@
     "packages/react-three-earth/src/vector/worker/geoJsonSource.ts": 2,
     "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts": 2,
     "packages/react-three-earth/test/vector.test.ts": 3,
-    "packages/scatter/src/placementTask.ts": 1,
     "packages/water/src/waves/surfRefraction.ts": 5,
     "scripts/baseline.mjs": 2,
     "scripts/check-examples.mjs": 1

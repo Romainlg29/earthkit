@@ -21,6 +21,11 @@ sources:
   - 'Romainlg29/earthkit:packages/scatter/src/react/ScatterParts.tsx'
   - 'Romainlg29/earthkit:packages/scatter/src/foliage.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/gpuCulling.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/cullingKernels.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/cullingPool.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/scatterLevels.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/scatterMaterials.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/scatterMeshes.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/react/index.tsx'
 requires:
   - '@earthkit/scatter#scatter'

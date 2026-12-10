@@ -183,7 +183,7 @@ describe('CullingPool', () => {
 
     expect(sources[first.start * 16]).toBe(1)
     expect(sources[second.start * 16]).toBe(2)
-    expect(pool.createGeometry(first, 0, geometry, false, false).getAttribute('i')).toBe(pool.instances)
+    expect(pool.createGeometry(first, 0, { geometry, impostor: false, shadow: false }).getAttribute('i')).toBe(pool.instances)
   })
 
   it('keeps three numbers per object flat, so that three does not pad them', () => {

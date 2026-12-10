@@ -12,6 +12,8 @@ export {
   valueNoise,
   visibleCount,
   type ScatterCandidate,
+  type ScatterPatches,
+  type ScatterRegion,
 } from './seededBlocks.js'
 export {
   MAXIMUM_SCATTER_ATTRIBUTES,
