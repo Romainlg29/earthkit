@@ -33,9 +33,7 @@ describe('draw hit test allocates nothing', () => {
     ['a polygon at an altitude', feature({ type: 'Polygon', coordinates: [ring(100)] })],
     ['a multipolygon', feature({ type: 'MultiPolygon', coordinates: [[ring()], [ring()]] })],
   ]
-  for (const [name, subject] of features) {
-    it(name, () => {
-      expectNoAllocations(() => void hitFeature(subject, tap), 5_000)
-    })
-  }
+  it.each(features)('%s', (_name, subject) => {
+    expectNoAllocations(() => void hitFeature(subject, tap), 5_000)
+  })
 })
