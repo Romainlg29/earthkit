@@ -1,0 +1,1190 @@
+{
+  "overrides": [
+    {
+      "files": [
+        "packages/react-three-earth/src/core/EarthViewControls.ts",
+        "packages/react-three-earth/test/skyLayers.test.ts",
+        "packages/react-three-earth/test/sunShadows.test.ts"
+      ],
+      "rules": {
+        "accessor-pairs": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/docs/scripts/reference.ts",
+        "apps/playground/fixtures/quantizedMesh.ts",
+        "apps/playground/fixtures/vectorTiles.ts",
+        "apps/playground/fixtures/vitePlugin.ts",
+        "apps/playground/src/MapDemo.tsx",
+        "apps/playground/src/examples/ExampleShell.tsx",
+        "apps/playground/src/examples/LoadingExample.tsx",
+        "apps/playground/src/examples/PerformanceExample.tsx",
+        "apps/playground/tests/assert-results.mjs",
+        "apps/playground/tests/coverage.mjs",
+        "apps/playground/tests/run.mjs",
+        "packages/boats/src/Boat.ts",
+        "packages/clouds/src/CloudCoverageMap.ts",
+        "packages/clouds/src/Clouds.ts",
+        "packages/draw/src/Draw.ts",
+        "packages/draw/src/editing.ts",
+        "packages/draw/src/meshEditing.ts",
+        "packages/draw/src/modes/SelectMode.ts",
+        "packages/draw/src/render/SolidFeatures.ts",
+        "packages/draw/src/transform.ts",
+        "packages/geocoder/src/Geocoder.ts",
+        "packages/geocoder/src/providers/GeoJSONProvider.ts",
+        "packages/geocoder/src/providers/MapTilerProvider.ts",
+        "packages/geocoder/src/providers/NominatimProvider.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
+        "packages/react-three-earth/src/core/AnchorHtml.ts",
+        "packages/react-three-earth/src/core/Atmosphere.ts",
+        "packages/react-three-earth/src/core/Earth.ts",
+        "packages/react-three-earth/src/core/EarthCamera.ts",
+        "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
+        "packages/react-three-earth/src/core/EarthViewControls.ts",
+        "packages/react-three-earth/src/core/FlatMapController.ts",
+        "packages/react-three-earth/src/core/KeyboardControls.ts",
+        "packages/react-three-earth/src/core/LayerEvents.ts",
+        "packages/react-three-earth/src/core/PointerCameraController.ts",
+        "packages/react-three-earth/src/core/PointerInteractions.ts",
+        "packages/react-three-earth/src/core/ScreenOverlay.ts",
+        "packages/react-three-earth/src/core/attribution.ts",
+        "packages/react-three-earth/src/core/events.ts",
+        "packages/react-three-earth/src/core/featureQuery.ts",
+        "packages/react-three-earth/src/core/sources.ts",
+        "packages/react-three-earth/src/core/store.ts",
+        "packages/react-three-earth/src/plugins/styleLayerTypes.ts",
+        "packages/react-three-earth/src/react/useStableValue.ts",
+        "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
+        "packages/react-three-earth/src/tiles/dem/demSurface.ts",
+        "packages/react-three-earth/src/tiles/terrainHeights.ts",
+        "packages/react-three-earth/src/tiles/terrainMaterialSlots.ts",
+        "packages/react-three-earth/src/vector/MapStyle.ts",
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
+        "packages/react-three-earth/src/vector/StyleLayer.ts",
+        "packages/react-three-earth/src/vector/extrusions/Extrusions.ts",
+        "packages/react-three-earth/src/vector/styleRoot.ts",
+        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
+        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
+        "packages/react-three-earth/src/vector/worker/arabic.ts",
+        "packages/react-three-earth/src/vector/worker/bidi.ts",
+        "packages/react-three-earth/src/vector/worker/customLayers.ts",
+        "packages/react-three-earth/src/vector/worker/extrusions.ts",
+        "packages/react-three-earth/src/vector/worker/featureIndex.ts",
+        "packages/react-three-earth/src/vector/worker/geoJsonData.ts",
+        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
+        "packages/react-three-earth/src/vector/worker/labels.ts",
+        "packages/react-three-earth/src/vector/worker/styleDocument.ts",
+        "packages/react-three-earth/src/vector/worker/styleLayers.ts",
+        "packages/react-three-earth/src/vector/worker/types.ts",
+        "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
+        "packages/react-three-earth/test/helpers/encodeVectorTile.ts",
+        "packages/scatter/src/Scatter.ts",
+        "packages/scatter/src/ScatterDensityMap.ts",
+        "packages/scatter/src/ScatterFeatureMap.ts",
+        "packages/scatter/src/expression.ts",
+        "packages/scatter/src/placementTask.ts",
+        "packages/terrain-style/src/compile.ts",
+        "packages/terrain-style/src/expression.ts",
+        "packages/water/src/Water.ts",
+        "packages/water/src/waves/WaveDepthCache.ts",
+        "packages/water/src/waves/WaveInteraction.ts",
+        "packages/water/src/waves/WaveMesh.ts",
+        "packages/water/src/waves/WaveSurface.ts",
+        "packages/water/src/waves/surfRefraction.ts",
+        "packages/weather/src/Weather.ts",
+        "tools/oxlint-earthkit/rules/noObjectDictionaries.js"
+      ],
+      "rules": {
+        "complexity": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/docs/app/docs/??...slug??/page.tsx",
+        "apps/docs/components/landing/hero-globe.tsx",
+        "apps/docs/lib/source.ts",
+        "apps/docs/scripts/reference.ts",
+        "apps/playground/fixtures/dem.ts",
+        "apps/playground/fixtures/png.ts",
+        "apps/playground/fixtures/quantizedMesh.ts",
+        "apps/playground/fixtures/vectorTiles.ts",
+        "apps/playground/src/InteractionTest.tsx",
+        "apps/playground/src/PrecisionTest.tsx",
+        "apps/playground/src/examples/places.ts",
+        "apps/playground/src/geojson/GeoJsonExample.tsx",
+        "apps/playground/src/sdf/distance.ts",
+        "apps/playground/src/sdf/sdfShapes.ts",
+        "apps/playground/src/styleLayers/sdfGlow.ts",
+        "apps/playground/tests/assert-results.mjs",
+        "apps/playground/tests/atmosphere-cost.mjs",
+        "apps/playground/tests/atmosphere.mjs",
+        "apps/playground/tests/coverage.mjs",
+        "apps/playground/tests/run.mjs",
+        "apps/playground/tests/selection.mjs",
+        "packages/boats/src/BoatSpray.ts",
+        "packages/boats/src/hull/hullModel.ts",
+        "packages/boats/src/waterline.ts",
+        "packages/boats/test/spray.test.ts",
+        "packages/clouds/src/Clouds.ts",
+        "packages/clouds/src/noiseVoxels.ts",
+        "packages/clouds/src/shell.ts",
+        "packages/clouds/test/coverageMap.test.ts",
+        "packages/clouds/test/noise.test.ts",
+        "packages/clouds/test/overcast.test.ts",
+        "packages/clouds/test/temporal.test.ts",
+        "packages/compare/src/react/store.tsx",
+        "packages/draw/src/Draw.ts",
+        "packages/draw/src/editing.ts",
+        "packages/draw/src/geometry/positions.ts",
+        "packages/draw/src/localFrame.ts",
+        "packages/draw/src/mesh.ts",
+        "packages/draw/src/meshEditing.ts",
+        "packages/draw/src/modes/SelectMode.ts",
+        "packages/draw/src/react/index.ts",
+        "packages/draw/src/render/DrapedFeatures.ts",
+        "packages/draw/src/render/LiveOverlay.ts",
+        "packages/draw/src/render/ShapeBatch.ts",
+        "packages/draw/src/render/SolidFeatures.ts",
+        "packages/draw/src/shapes.ts",
+        "packages/draw/src/transform.ts",
+        "packages/draw/src/types.ts",
+        "packages/draw/test/allocations.test.ts",
+        "packages/draw/test/draw.test.ts",
+        "packages/draw/test/editing.test.ts",
+        "packages/draw/test/meshEditing.test.ts",
+        "packages/draw/test/shapes.test.ts",
+        "packages/draw/test/transform.test.ts",
+        "packages/geocoder/src/providers/GeoJSONProvider.ts",
+        "packages/geocoder/src/providers/NominatimProvider.ts",
+        "packages/geocoder/src/providers/PhotonProvider.ts",
+        "packages/geocoder/src/react/store.tsx",
+        "packages/geocoder/test/providers.test.ts",
+        "packages/measure/src/Measure.ts",
+        "packages/measure/src/geodesic.ts",
+        "packages/measure/test/measure.test.ts",
+        "packages/postprocessing/src/react/index.tsx",
+        "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereIlluminance.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
+        "packages/react-three-earth/src/atmosphere/StandInSky.ts",
+        "packages/react-three-earth/src/atmosphere/SunShadowMap.ts",
+        "packages/react-three-earth/src/controls/Controls.ts",
+        "packages/react-three-earth/src/controls/GeolocateControl.ts",
+        "packages/react-three-earth/src/core/Atmosphere.ts",
+        "packages/react-three-earth/src/core/EarthCamera.ts",
+        "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
+        "packages/react-three-earth/src/core/LayerEvents.ts",
+        "packages/react-three-earth/src/core/PerformanceMonitor.ts",
+        "packages/react-three-earth/src/core/TouchGestures.ts",
+        "packages/react-three-earth/src/core/cameraAnimation.ts",
+        "packages/react-three-earth/src/core/featureQuery.ts",
+        "packages/react-three-earth/src/core/geodesy.ts",
+        "packages/react-three-earth/src/core/geographicBounds.ts",
+        "packages/react-three-earth/src/core/globe/globeMotion.ts",
+        "packages/react-three-earth/src/core/sceneNodes.ts",
+        "packages/react-three-earth/src/core/screenClip.ts",
+        "packages/react-three-earth/src/core/screenNodes.ts",
+        "packages/react-three-earth/src/core/sources.ts",
+        "packages/react-three-earth/src/core/types.ts",
+        "packages/react-three-earth/src/plugins/PluginManager.ts",
+        "packages/react-three-earth/src/plugins/plugin.ts",
+        "packages/react-three-earth/src/plugins/pluginWorker.ts",
+        "packages/react-three-earth/src/plugins/renderPasses.ts",
+        "packages/react-three-earth/src/plugins/terrainShadings.ts",
+        "packages/react-three-earth/src/react/context.ts",
+        "packages/react-three-earth/src/react/hooks.ts",
+        "packages/react-three-earth/src/react/initialProps.ts",
+        "packages/react-three-earth/src/react/useInstance.ts",
+        "packages/react-three-earth/src/react/useSourcedLayer.ts",
+        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
+        "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts",
+        "packages/react-three-earth/src/tiles/dem/demSurface.ts",
+        "packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts",
+        "packages/react-three-earth/src/tiles/terrainHeights.ts",
+        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
+        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
+        "packages/react-three-earth/src/vector/CameraTilePyramid.ts",
+        "packages/react-three-earth/src/vector/GeoJsonSource.ts",
+        "packages/react-three-earth/src/vector/MapStyle.ts",
+        "packages/react-three-earth/src/vector/MapStyleBackend.ts",
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
+        "packages/react-three-earth/src/vector/StyleLayer.ts",
+        "packages/react-three-earth/src/vector/extrusions/Extrusions.ts",
+        "packages/react-three-earth/src/vector/extrusions/extrusionMaterial.ts",
+        "packages/react-three-earth/src/vector/featureTransfer.ts",
+        "packages/react-three-earth/src/vector/heatmap/HeatmapLayers.ts",
+        "packages/react-three-earth/src/vector/heatmap/heatmapWorker.ts",
+        "packages/react-three-earth/src/vector/raster/RasterLayerRenderer.ts",
+        "packages/react-three-earth/src/vector/raster/rasterLayers.ts",
+        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
+        "packages/react-three-earth/src/vector/symbols/SymbolPlacement.ts",
+        "packages/react-three-earth/src/vector/symbols/sortInPlace.ts",
+        "packages/react-three-earth/src/vector/symbols/symbolMaterial.ts",
+        "packages/react-three-earth/src/vector/worker/Growable.ts",
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
+        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
+        "packages/react-three-earth/src/vector/worker/bidi.ts",
+        "packages/react-three-earth/src/vector/worker/customLayers.ts",
+        "packages/react-three-earth/src/vector/worker/extrusions.ts",
+        "packages/react-three-earth/src/vector/worker/featureIndex.ts",
+        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
+        "packages/react-three-earth/src/vector/worker/labels.ts",
+        "packages/react-three-earth/src/vector/worker/rectangles.ts",
+        "packages/react-three-earth/src/vector/worker/styleDocument.ts",
+        "packages/react-three-earth/src/vector/worker/styleLayers.ts",
+        "packages/react-three-earth/src/vector/worker/symbols.ts",
+        "packages/react-three-earth/src/vector/worker/tileSources.ts",
+        "packages/react-three-earth/test/EarthCamera.test.ts",
+        "packages/react-three-earth/test/allocations.test.ts",
+        "packages/react-three-earth/test/anchorHtml.test.ts",
+        "packages/react-three-earth/test/atmosphere-air.test.ts",
+        "packages/react-three-earth/test/atmosphere-ephemeris.test.ts",
+        "packages/react-three-earth/test/atmosphere-texture-file.test.ts",
+        "packages/react-three-earth/test/atmosphere.test.ts",
+        "packages/react-three-earth/test/camera.test.ts",
+        "packages/react-three-earth/test/cameraAnimation.test.ts",
+        "packages/react-three-earth/test/cameraTilePyramid.test.ts",
+        "packages/react-three-earth/test/cameraTracking.test.ts",
+        "packages/react-three-earth/test/ellipsoidAxes.test.ts",
+        "packages/react-three-earth/test/extrusions.test.ts",
+        "packages/react-three-earth/test/featureTransfer.test.ts",
+        "packages/react-three-earth/test/geodesy.test.ts",
+        "packages/react-three-earth/test/geojson.test.ts",
+        "packages/react-three-earth/test/georeferenced.test.ts",
+        "packages/react-three-earth/test/heatmap.test.ts",
+        "packages/react-three-earth/test/helpers/encodeArchives.ts",
+        "packages/react-three-earth/test/helpers/encodeVectorTile.ts",
+        "packages/react-three-earth/test/imagery.test.ts",
+        "packages/react-three-earth/test/invalidate.test.ts",
+        "packages/react-three-earth/test/raster.test.ts",
+        "packages/react-three-earth/test/rasterDem.test.ts",
+        "packages/react-three-earth/test/screenClip.test.ts",
+        "packages/react-three-earth/test/scripts.test.ts",
+        "packages/react-three-earth/test/shapeProperties.test.ts",
+        "packages/react-three-earth/test/skyLayers.test.ts",
+        "packages/react-three-earth/test/sourceComponents.test.ts",
+        "packages/react-three-earth/test/sprites.test.ts",
+        "packages/react-three-earth/test/stableValue.test.ts",
+        "packages/react-three-earth/test/stores.test.tsx",
+        "packages/react-three-earth/test/style.test.ts",
+        "packages/react-three-earth/test/styleLayerTypes.test.ts",
+        "packages/react-three-earth/test/sunShadows.test.ts",
+        "packages/react-three-earth/test/symbolEffects.test.ts",
+        "packages/react-three-earth/test/symbols.test.ts",
+        "packages/react-three-earth/test/vector.test.ts",
+        "packages/scatter/src/Scatter.ts",
+        "packages/scatter/src/ScatterDensityMap.ts",
+        "packages/scatter/src/ScatterFeatureMap.ts",
+        "packages/scatter/src/expression.ts",
+        "packages/scatter/src/gpuCulling.ts",
+        "packages/scatter/src/groundTint.ts",
+        "packages/scatter/src/impostor.ts",
+        "packages/scatter/src/placement/seededBlocks.ts",
+        "packages/scatter/src/placementTask.ts",
+        "packages/scatter/test/attributes.test.ts",
+        "packages/scatter/test/avoid.test.ts",
+        "packages/scatter/test/expression.test.ts",
+        "packages/scatter/test/gpuCulling.test.ts",
+        "packages/scatter/test/locate.test.ts",
+        "packages/terrain-style/src/expression.ts",
+        "packages/water/src/optics.ts",
+        "packages/water/src/waves/WaveComputeField.ts",
+        "packages/water/src/waves/WaveField.ts",
+        "packages/water/src/waves/WaveInteraction.ts",
+        "packages/water/src/waves/WaveMesh.ts",
+        "packages/water/src/waves/WaveSurface.ts",
+        "packages/water/src/waves/fft.ts",
+        "packages/water/src/waves/foam.ts",
+        "packages/water/src/waves/foamTexture.ts",
+        "packages/water/src/waves/fourierPass.ts",
+        "packages/water/src/waves/interaction.ts",
+        "packages/water/src/waves/surf.ts",
+        "packages/water/src/waves/surfRefraction.ts",
+        "packages/water/src/waves/tileVariation.ts",
+        "packages/water/test/compute-compilation.test.ts",
+        "packages/water/test/depth.test.ts",
+        "packages/water/test/interaction.test.ts",
+        "packages/water/test/surf.test.ts",
+        "packages/water/test/tileVariation.test.ts",
+        "packages/water/test/waves.test.ts",
+        "packages/weather/src/lightning.ts",
+        "packages/weather/src/precipitation.ts",
+        "scripts/baseline.mjs",
+        "scripts/lint-allowlist.mjs",
+        "tools/oxlint-earthkit/check-allowlist.mjs"
+      ],
+      "rules": {
+        "id-length": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/tests/run.mjs",
+        "packages/draw/src/modes/SelectMode.ts",
+        "packages/react-three-earth/src/core/EarthCamera.ts",
+        "packages/react-three-earth/src/core/LayerEvents.ts",
+        "packages/react-three-earth/src/tiles/dem/demSurface.ts",
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
+        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
+        "packages/react-three-earth/src/vector/worker/labels.ts",
+        "packages/scatter/src/ScatterFeatureMap.ts",
+        "packages/scatter/src/placementTask.ts",
+        "packages/water/src/waves/WaveMesh.ts",
+        "scripts/lint-allowlist.mjs"
+      ],
+      "rules": {
+        "max-depth": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/docs/examples/boats.tsx",
+        "apps/playground/fixtures/quantizedMesh.ts",
+        "apps/playground/fixtures/vitePlugin.ts",
+        "apps/playground/src/MapDemo.tsx",
+        "apps/playground/src/examples/BoatsExample.tsx",
+        "apps/playground/src/examples/CloudsExample.tsx",
+        "apps/playground/src/examples/LoadingExample.tsx",
+        "apps/playground/src/examples/PeaksExample.tsx",
+        "apps/playground/src/examples/PerformanceExample.tsx",
+        "apps/playground/src/examples/ScatterExample.tsx",
+        "apps/playground/src/examples/SeaExample.tsx",
+        "apps/playground/src/examples/WeatherExample.tsx",
+        "apps/playground/src/sdf/sdfShapes.ts",
+        "apps/playground/src/styleLayers/sdfGlowWorker.js",
+        "apps/playground/tests/run.mjs",
+        "apps/playground/tests/selection.mjs",
+        "packages/boats/test/boat.test.ts",
+        "packages/boats/test/spray.test.ts",
+        "packages/clouds/src/Clouds.ts",
+        "packages/clouds/test/overcast.test.ts",
+        "packages/compare/src/Compare.ts",
+        "packages/compare/test/Compare.test.ts",
+        "packages/draw/src/Draw.ts",
+        "packages/draw/src/modes/SelectMode.ts",
+        "packages/draw/src/render/SolidFeatures.ts",
+        "packages/draw/test/draw.test.ts",
+        "packages/draw/test/editing.test.ts",
+        "packages/draw/test/meshEditing.test.ts",
+        "packages/draw/test/shapes.test.ts",
+        "packages/draw/test/transform.test.ts",
+        "packages/geocoder/test/geocoder.test.ts",
+        "packages/measure/test/measure.test.ts",
+        "packages/postprocessing/test/ScreenEffect.test.ts",
+        "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
+        "packages/react-three-earth/src/atmosphere/HeightFog.ts",
+        "packages/react-three-earth/src/atmosphere/StandInSky.ts",
+        "packages/react-three-earth/src/atmosphere/precompute.ts",
+        "packages/react-three-earth/src/core/EarthCamera.ts",
+        "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
+        "packages/react-three-earth/src/react/Atmosphere.tsx",
+        "packages/react-three-earth/src/react/sources.tsx",
+        "packages/react-three-earth/src/react/useAnchorDrag.ts",
+        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
+        "packages/react-three-earth/src/tiles/dem/demSurface.ts",
+        "packages/react-three-earth/src/tiles/imagery/composeRegionsOnGpu.ts",
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
+        "packages/react-three-earth/src/vector/extrusions/Extrusions.ts",
+        "packages/react-three-earth/src/vector/raster/RasterLayerRenderer.ts",
+        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
+        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
+        "packages/react-three-earth/src/vector/worker/bidi.ts",
+        "packages/react-three-earth/src/vector/worker/extrusions.ts",
+        "packages/react-three-earth/src/vector/worker/labels.ts",
+        "packages/react-three-earth/src/vector/worker/styleDocument.ts",
+        "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
+        "packages/react-three-earth/test/EarthCamera.test.ts",
+        "packages/react-three-earth/test/PerformanceMonitor.test.ts",
+        "packages/react-three-earth/test/allocations.test.ts",
+        "packages/react-three-earth/test/anchorHtml.test.ts",
+        "packages/react-three-earth/test/atmosphere-air.test.ts",
+        "packages/react-three-earth/test/atmosphere-haze.test.ts",
+        "packages/react-three-earth/test/atmosphere-texture-file.test.ts",
+        "packages/react-three-earth/test/attribution.test.ts",
+        "packages/react-three-earth/test/background-compilation.test.ts",
+        "packages/react-three-earth/test/cameraAnimation.test.ts",
+        "packages/react-three-earth/test/cameraLimits.test.ts",
+        "packages/react-three-earth/test/cameraTracking.test.ts",
+        "packages/react-three-earth/test/controls.test.ts",
+        "packages/react-three-earth/test/drapedLayers.test.ts",
+        "packages/react-three-earth/test/extrusions.test.ts",
+        "packages/react-three-earth/test/featureQuery.test.ts",
+        "packages/react-three-earth/test/geojson.test.ts",
+        "packages/react-three-earth/test/gestures.test.ts",
+        "packages/react-three-earth/test/globeMotion.test.ts",
+        "packages/react-three-earth/test/heatmap.test.ts",
+        "packages/react-three-earth/test/imagery.test.ts",
+        "packages/react-three-earth/test/invalidate.test.ts",
+        "packages/react-three-earth/test/keyboard.test.ts",
+        "packages/react-three-earth/test/mapControls.test.ts",
+        "packages/react-three-earth/test/overlayShaderLayers.test.ts",
+        "packages/react-three-earth/test/plugins.test.ts",
+        "packages/react-three-earth/test/pointerInteractions.test.ts",
+        "packages/react-three-earth/test/raster.test.ts",
+        "packages/react-three-earth/test/rasterDem.test.ts",
+        "packages/react-three-earth/test/renderPasses.test.ts",
+        "packages/react-three-earth/test/shapeProperties.test.ts",
+        "packages/react-three-earth/test/sprites.test.ts",
+        "packages/react-three-earth/test/standInSky.test.ts",
+        "packages/react-three-earth/test/style.test.ts",
+        "packages/react-three-earth/test/styleLayerTypes.test.ts",
+        "packages/react-three-earth/test/styleRoot.test.ts",
+        "packages/react-three-earth/test/symbolEffects.test.ts",
+        "packages/react-three-earth/test/symbols.test.ts",
+        "packages/react-three-earth/test/terrainShadings.test.ts",
+        "packages/react-three-earth/test/useInstance.test.tsx",
+        "packages/react-three-earth/test/vector.test.ts",
+        "packages/react-three-earth/test/view.test.ts",
+        "packages/react-three-earth/test/waterMask.test.ts",
+        "packages/scatter/src/Scatter.ts",
+        "packages/scatter/src/ScatterFeatureMap.ts",
+        "packages/scatter/src/expression.ts",
+        "packages/scatter/src/gpuCulling.ts",
+        "packages/scatter/src/placementTask.ts",
+        "packages/scatter/test/densityMap.test.ts",
+        "packages/scatter/test/expression.test.ts",
+        "packages/scatter/test/featureMap.test.ts",
+        "packages/scatter/test/gpuCulling.test.ts",
+        "packages/scatter/test/scatter.test.ts",
+        "packages/scatter/test/surface.test.ts",
+        "packages/terrain-style/src/compile.ts",
+        "packages/terrain-style/src/expression.ts",
+        "packages/water/src/Water.ts",
+        "packages/water/src/waves/WaveComputeField.ts",
+        "packages/water/src/waves/WaveDepthCache.ts",
+        "packages/water/src/waves/WaveField.ts",
+        "packages/water/src/waves/WaveInteraction.ts",
+        "packages/water/src/waves/WaveSurface.ts",
+        "packages/water/src/waves/surfRefraction.ts",
+        "packages/water/test/caustics.test.ts",
+        "packages/water/test/depth.test.ts",
+        "packages/water/test/filtering.test.ts",
+        "packages/water/test/foam.test.ts",
+        "packages/water/test/mesh.test.ts",
+        "packages/water/test/refraction.test.ts",
+        "packages/water/test/surf.test.ts",
+        "packages/water/test/water.test.ts",
+        "packages/water/test/waterStore.test.tsx",
+        "packages/water/test/waves.test.ts",
+        "packages/weather/test/Precipitation.test.ts",
+        "packages/weather/test/StormEffects.test.ts",
+        "packages/weather/test/Weather.test.ts",
+        "packages/weather/test/WeatherProvider.test.tsx",
+        "tools/oxlint-earthkit/rules/noAllocationInHotCode.js"
+      ],
+      "rules": {
+        "max-lines-per-function": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/fixtures/vectorTiles.ts",
+        "apps/playground/src/heatmap/HeatmapExample.tsx",
+        "packages/boats/src/BoatSpray.ts",
+        "packages/boats/src/hull/hullModel.ts",
+        "packages/boats/src/waterline.ts",
+        "packages/clouds/src/CloudCoverageMap.ts",
+        "packages/clouds/src/Clouds.ts",
+        "packages/clouds/src/noiseVoxels.ts",
+        "packages/draw/src/editing.ts",
+        "packages/draw/src/geometry/positions.ts",
+        "packages/draw/src/modes/SelectMode.ts",
+        "packages/draw/src/render/DrapedFeatures.ts",
+        "packages/draw/src/render/LiveOverlay.ts",
+        "packages/draw/src/render/ShapeBatch.ts",
+        "packages/draw/src/render/SolidFeatures.ts",
+        "packages/draw/src/shapes.ts",
+        "packages/draw/src/transform.ts",
+        "packages/react-three-earth/src/atmosphere/AerialPerspectiveNode.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereLight.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereModel.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
+        "packages/react-three-earth/src/atmosphere/NightSky.ts",
+        "packages/react-three-earth/src/atmosphere/SkyLayerMap.ts",
+        "packages/react-three-earth/src/atmosphere/StandInSky.ts",
+        "packages/react-three-earth/src/atmosphere/SunShadowMap.ts",
+        "packages/react-three-earth/src/atmosphere/precompute.ts",
+        "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
+        "packages/react-three-earth/src/core/FlatMapController.ts",
+        "packages/react-three-earth/src/core/GlobeController.ts",
+        "packages/react-three-earth/src/core/PointerCameraController.ts",
+        "packages/react-three-earth/src/core/Terrain.ts",
+        "packages/react-three-earth/src/core/TouchGestures.ts",
+        "packages/react-three-earth/src/core/TranslucentPass.ts",
+        "packages/react-three-earth/src/core/anchorLayout.ts",
+        "packages/react-three-earth/src/core/camera.ts",
+        "packages/react-three-earth/src/core/geodesy.ts",
+        "packages/react-three-earth/src/core/globe/globeMotion.ts",
+        "packages/react-three-earth/src/core/projection.ts",
+        "packages/react-three-earth/src/tiles/EarthTilesRenderer.ts",
+        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
+        "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts",
+        "packages/react-three-earth/src/tiles/dem/demSurface.ts",
+        "packages/react-three-earth/src/tiles/terrainHeights.ts",
+        "packages/react-three-earth/src/tiles/terrainSurface.ts",
+        "packages/react-three-earth/src/vector/CameraTilePyramid.ts",
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
+        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
+        "packages/react-three-earth/src/vector/symbols/symbolMaterial.ts",
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
+        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
+        "packages/react-three-earth/src/vector/worker/extrusions.ts",
+        "packages/react-three-earth/src/vector/worker/featureIndex.ts",
+        "packages/react-three-earth/src/vector/worker/labels.ts",
+        "packages/react-three-earth/src/vector/worker/rectangles.ts",
+        "packages/react-three-earth/src/vector/worker/sprites.ts",
+        "packages/react-three-earth/src/vector/worker/styleLayers.ts",
+        "packages/react-three-earth/src/vector/worker/symbols.ts",
+        "packages/react-three-earth/src/vector/worker/tileProviders.ts",
+        "packages/react-three-earth/src/vector/worker/tileSources.ts",
+        "packages/react-three-earth/test/controls.test.ts",
+        "packages/react-three-earth/test/helpers/encodeArchives.ts",
+        "packages/react-three-earth/test/imagery.test.ts",
+        "packages/react-three-earth/test/invalidate.test.ts",
+        "packages/react-three-earth/test/view.test.ts",
+        "packages/scatter/src/Scatter.ts",
+        "packages/scatter/src/ScatterDensityMap.ts",
+        "packages/scatter/src/ScatterFeatureMap.ts",
+        "packages/scatter/src/expression.ts",
+        "packages/scatter/src/gpuCulling.ts",
+        "packages/scatter/src/placement/seededBlocks.ts",
+        "packages/scatter/src/placementTask.ts",
+        "packages/scatter/test/featureMap.test.ts",
+        "packages/scatter/test/placement.test.ts",
+        "packages/scatter/test/surface.test.ts",
+        "packages/water/src/waves/WaveComputeField.ts",
+        "packages/water/src/waves/WaveDepthCache.ts",
+        "packages/water/src/waves/WaveMesh.ts",
+        "packages/water/src/waves/WaveProbe.ts",
+        "packages/water/src/waves/WaveSurface.ts",
+        "packages/water/src/waves/foamTexture.ts",
+        "packages/water/src/waves/interaction.ts",
+        "packages/water/src/waves/surfRefraction.ts",
+        "packages/water/test/refraction.test.ts",
+        "packages/weather/src/effects/Precipitation.ts"
+      ],
+      "rules": {
+        "max-params": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/water/test/waves.test.ts",
+        "scripts/check-examples.mjs"
+      ],
+      "rules": {
+        "no-loop-func": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/src/AtmosphereTest.tsx",
+        "apps/playground/tests/atmosphere-cost.mjs",
+        "apps/playground/tests/run.mjs",
+        "packages/clouds/src/noise.ts",
+        "packages/geocoder/test/geocoder.test.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
+        "packages/react-three-earth/src/atmosphere/GpuIdleWaiter.ts",
+        "packages/react-three-earth/src/core/EarthCamera.ts",
+        "packages/react-three-earth/src/core/sources.ts",
+        "packages/react-three-earth/src/vector/MapStyle.ts",
+        "packages/react-three-earth/src/vector/MapStyleBackend.ts",
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
+        "packages/react-three-earth/test/PerformanceMonitor.test.ts",
+        "packages/react-three-earth/test/atmosphere-air.test.ts",
+        "packages/react-three-earth/test/atmosphere-haze.test.ts",
+        "packages/react-three-earth/test/background-compilation.test.ts",
+        "packages/react-three-earth/test/drapedLayers.test.ts",
+        "packages/react-three-earth/test/featureFilter.test.ts",
+        "packages/react-three-earth/test/featureQuery.test.ts",
+        "packages/react-three-earth/test/gestures.test.ts",
+        "packages/react-three-earth/test/imagery.test.ts",
+        "packages/react-three-earth/test/invalidate.test.ts",
+        "packages/react-three-earth/test/keyboard.test.ts",
+        "packages/react-three-earth/test/plugins.test.ts",
+        "packages/react-three-earth/test/style.test.ts",
+        "packages/react-three-earth/test/useEarthLoaded.test.tsx",
+        "packages/react-three-earth/test/vector.test.ts",
+        "packages/scatter/src/ScatterFeatureMap.ts",
+        "packages/scatter/test/densityMap.test.ts",
+        "packages/scatter/test/featureMap.test.ts",
+        "packages/water/test/compute-compilation.test.ts",
+        "packages/water/test/gpuTimes.test.ts",
+        "packages/water/test/mesh.test.ts",
+        "packages/water/test/waves.test.ts"
+      ],
+      "rules": {
+        "no-promise-executor-return": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
+        "packages/react-three-earth/src/vector/worker/styleDocument.ts"
+      ],
+      "rules": {
+        "no-useless-return": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/tests/coverage.mjs",
+        "apps/playground/tests/run.mjs",
+        "packages/geocoder/test/geocoder.test.ts",
+        "packages/geocoder/test/providers.test.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts",
+        "packages/react-three-earth/src/vector/MapStyleBackend.ts",
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
+        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
+        "packages/react-three-earth/src/vector/worker/tileProviders.ts",
+        "packages/react-three-earth/test/PerformanceMonitor.test.ts",
+        "packages/react-three-earth/test/cameraAnimation.test.ts",
+        "packages/react-three-earth/test/featureQuery.test.ts",
+        "packages/react-three-earth/test/geojson.test.ts",
+        "packages/react-three-earth/test/helpers/encodeArchives.ts",
+        "packages/react-three-earth/test/imagery.test.ts",
+        "packages/react-three-earth/test/invalidate.test.ts",
+        "packages/react-three-earth/test/plugins.test.ts",
+        "packages/react-three-earth/test/raster.test.ts",
+        "packages/react-three-earth/test/rasterDem.test.ts",
+        "packages/react-three-earth/test/sprites.test.ts",
+        "packages/react-three-earth/test/style.test.ts",
+        "packages/react-three-earth/test/useEarthLoaded.test.tsx",
+        "packages/react-three-earth/test/vector.test.ts",
+        "packages/scatter/test/densityMap.test.ts",
+        "packages/scatter/test/featureMap.test.ts",
+        "packages/scatter/test/groundTint.test.ts",
+        "packages/water/test/gpuTimes.test.ts",
+        "packages/water/test/mesh.test.ts"
+      ],
+      "rules": {
+        "require-await": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/docs/scripts/reference.ts",
+        "apps/playground/fixtures/quantizedMesh.ts",
+        "apps/playground/fixtures/vectorTiles.ts",
+        "apps/playground/fixtures/vitePlugin.ts",
+        "apps/playground/src/MapDemo.tsx",
+        "apps/playground/src/examples/LoadingExample.tsx",
+        "apps/playground/tests/coverage.mjs",
+        "apps/playground/tests/run.mjs",
+        "apps/playground/tests/selection.mjs",
+        "packages/boats/src/Boat.ts",
+        "packages/boats/src/BoatSpray.ts",
+        "packages/boats/src/waterline.ts",
+        "packages/clouds/src/Clouds.ts",
+        "packages/draw/src/Draw.ts",
+        "packages/draw/src/editing.ts",
+        "packages/draw/src/mesh.ts",
+        "packages/draw/src/meshEditing.ts",
+        "packages/draw/src/modes/SelectMode.ts",
+        "packages/draw/src/render/LiveOverlay.ts",
+        "packages/draw/src/render/SolidFeatures.ts",
+        "packages/draw/src/transform.ts",
+        "packages/geocoder/src/providers/GeoJSONProvider.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextures.ts",
+        "packages/react-three-earth/src/atmosphere/StandInSky.ts",
+        "packages/react-three-earth/src/controls/GeolocateControl.ts",
+        "packages/react-three-earth/src/core/Atmosphere.ts",
+        "packages/react-three-earth/src/core/Earth.ts",
+        "packages/react-three-earth/src/core/EarthCamera.ts",
+        "packages/react-three-earth/src/core/EarthRenderPipeline.ts",
+        "packages/react-three-earth/src/core/LayerEvents.ts",
+        "packages/react-three-earth/src/core/PointerCameraController.ts",
+        "packages/react-three-earth/src/core/PointerInteractions.ts",
+        "packages/react-three-earth/src/core/attribution.ts",
+        "packages/react-three-earth/src/core/backgroundCompilation.ts",
+        "packages/react-three-earth/src/core/events.ts",
+        "packages/react-three-earth/src/core/featureQuery.ts",
+        "packages/react-three-earth/src/core/store.ts",
+        "packages/react-three-earth/src/plugins/styleLayerTypes.ts",
+        "packages/react-three-earth/src/react/useStableValue.ts",
+        "packages/react-three-earth/src/tiles/EarthTilesRenderer.ts",
+        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
+        "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
+        "packages/react-three-earth/src/tiles/dem/demSurface.ts",
+        "packages/react-three-earth/src/vector/CameraTilePyramid.ts",
+        "packages/react-three-earth/src/vector/MapStyle.ts",
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
+        "packages/react-three-earth/src/vector/StyleLayer.ts",
+        "packages/react-three-earth/src/vector/VectorTileMeshes.ts",
+        "packages/react-three-earth/src/vector/extrusions/Extrusions.ts",
+        "packages/react-three-earth/src/vector/raster/RasterLayerRenderer.ts",
+        "packages/react-three-earth/src/vector/styleRoot.ts",
+        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
+        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
+        "packages/react-three-earth/src/vector/worker/arabic.ts",
+        "packages/react-three-earth/src/vector/worker/bidi.ts",
+        "packages/react-three-earth/src/vector/worker/clusters.ts",
+        "packages/react-three-earth/src/vector/worker/customLayers.ts",
+        "packages/react-three-earth/src/vector/worker/extrusions.ts",
+        "packages/react-three-earth/src/vector/worker/featureIndex.ts",
+        "packages/react-three-earth/src/vector/worker/geoJsonData.ts",
+        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
+        "packages/react-three-earth/src/vector/worker/labels.ts",
+        "packages/react-three-earth/src/vector/worker/sprites.ts",
+        "packages/react-three-earth/src/vector/worker/styleDocument.ts",
+        "packages/react-three-earth/src/vector/worker/styleLayers.ts",
+        "packages/react-three-earth/src/vector/worker/types.ts",
+        "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
+        "packages/react-three-earth/test/helpers/encodeVectorTile.ts",
+        "packages/scatter/src/Scatter.ts",
+        "packages/scatter/src/ScatterDensityMap.ts",
+        "packages/scatter/src/ScatterFeatureMap.ts",
+        "packages/scatter/src/expression.ts",
+        "packages/scatter/src/placementTask.ts",
+        "packages/terrain-style/src/compile.ts",
+        "packages/terrain-style/src/expression.ts",
+        "packages/water/src/Water.ts",
+        "packages/water/src/waves/WaveDepthCache.ts",
+        "packages/water/src/waves/WaveField.ts",
+        "packages/water/src/waves/WaveInteraction.ts",
+        "packages/water/src/waves/WaveMesh.ts",
+        "packages/water/src/waves/surfRefraction.ts",
+        "packages/weather/src/Weather.ts"
+      ],
+      "rules": {
+        "sonarjs/cognitive-complexity": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/docs/scripts/reference.ts"
+      ],
+      "rules": {
+        "sonarjs/no-duplicated-branches": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/tests/run.mjs",
+        "packages/draw/src/modes/PathModes.ts",
+        "packages/react-three-earth/src/vector/VectorTileMeshes.ts"
+      ],
+      "rules": {
+        "sonarjs/no-identical-functions": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/fixtures/quantizedMesh.ts",
+        "apps/playground/tests/run.mjs",
+        "packages/clouds/src/CloudCoverageMap.ts",
+        "packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts",
+        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
+        "packages/react-three-earth/src/vector/symbols/SymbolPlacement.ts"
+      ],
+      "rules": {
+        "sort-vars": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
+        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
+        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts"
+      ],
+      "rules": {
+        "typescript/ban-ts-comment": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts",
+        "packages/react-three-earth/src/vector/worker/styleLayers.ts"
+      ],
+      "rules": {
+        "typescript/ban-types": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/vite.config.ts",
+        "packages/baked-atmosphere/tsdown.config.ts",
+        "packages/boats/tsdown.config.ts",
+        "packages/clouds/tsdown.config.ts",
+        "packages/compare/tsdown.config.ts",
+        "packages/controls/tsdown.config.ts",
+        "packages/draw/tsdown.config.ts",
+        "packages/geocoder/tsdown.config.ts",
+        "packages/measure/tsdown.config.ts",
+        "packages/postprocessing/tsdown.config.ts",
+        "packages/react-three-earth/test/styleTypes.test.tsx",
+        "packages/scatter/tsdown.config.ts",
+        "packages/terrain-style/tsdown.config.ts",
+        "packages/water/tsdown.config.ts",
+        "packages/weather/tsdown.config.ts"
+      ],
+      "rules": {
+        "typescript/no-deprecated": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/docs/examples/first-globe.tsx",
+        "apps/playground/tests/run.mjs"
+      ],
+      "rules": {
+        "typescript/no-misused-promises": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/boats/src/waterline.ts",
+        "packages/draw/src/modes/SelectMode.ts",
+        "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
+        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
+        "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",
+        "packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts",
+        "packages/react-three-earth/src/tiles/imagery/XYZImageryOverlay.ts",
+        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
+        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
+        "packages/react-three-earth/src/vector/worker/featureIndex.ts",
+        "packages/react-three-earth/test/helpers/encodeArchives.ts",
+        "packages/scatter/src/Scatter.ts",
+        "packages/terrain-style/src/compile.ts"
+      ],
+      "rules": {
+        "typescript/no-unsafe-argument": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/docs/next.config.ts",
+        "apps/playground/src/AfterburnerDemo.tsx",
+        "apps/playground/src/MapDemo.tsx",
+        "apps/playground/src/examples/CompareExample.tsx",
+        "apps/playground/src/examples/EmbeddedExample.tsx",
+        "apps/playground/src/examples/ExampleShell.tsx",
+        "apps/playground/src/examples/OverlayExample.tsx",
+        "apps/playground/src/examples/SeaParts.tsx",
+        "apps/playground/src/examples/TerrainExample.tsx",
+        "apps/playground/src/examples/WeatherExample.tsx",
+        "apps/playground/src/examples/data.ts",
+        "packages/draw/test/transform.test.ts",
+        "packages/geocoder/src/providers/GeoJSONProvider.ts",
+        "packages/react-three-earth/src/core/store.ts",
+        "packages/react-three-earth/src/react/useStableValue.ts",
+        "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
+        "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
+        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
+        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
+        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
+        "packages/react-three-earth/src/vector/worker/tileSources.ts",
+        "packages/react-three-earth/test/EarthCamera.test.ts",
+        "packages/react-three-earth/test/mapControls.test.ts",
+        "packages/react-three-earth/test/renderPasses.test.ts",
+        "packages/scatter/src/Scatter.ts",
+        "packages/terrain-style/src/compile.ts",
+        "packages/water/test/waves.test.ts"
+      ],
+      "rules": {
+        "typescript/no-unsafe-assignment": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react-three-earth/src/tiles/FadeMaterialManager.ts",
+        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
+        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
+        "packages/terrain-style/src/compile.ts"
+      ],
+      "rules": {
+        "typescript/no-unsafe-call": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react-three-earth/src/atmosphere/AtmosphereParameters.ts"
+      ],
+      "rules": {
+        "typescript/no-unsafe-function-type": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/docs/next.config.ts",
+        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
+        "packages/react-three-earth/src/tiles/wrapOverlaysNodeMaterial.ts",
+        "packages/react-three-earth/src/vector/worker/sprites.ts",
+        "packages/react-three-earth/test/featureQuery.test.ts",
+        "packages/terrain-style/src/compile.ts"
+      ],
+      "rules": {
+        "typescript/no-unsafe-member-access": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/docs/next.config.ts",
+        "packages/draw/test/draw.test.ts",
+        "packages/react-three-earth/src/react/context.ts",
+        "packages/react-three-earth/src/tiles/wrapFadeNodeMaterial.ts",
+        "packages/react-three-earth/test/featureQuery.test.ts",
+        "packages/react-three-earth/test/mapControls.test.ts",
+        "packages/react-three-earth/test/rasterDem.test.ts",
+        "packages/terrain-style/src/compile.ts"
+      ],
+      "rules": {
+        "typescript/no-unsafe-return": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react-three-earth/src/vector/MapStyleBackend.ts"
+      ],
+      "rules": {
+        "typescript/only-throw-error": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
+        "packages/react-three-earth/src/tiles/imagery/ImageryCompositor.ts",
+        "packages/react-three-earth/src/vector/MapStyleBackend.ts",
+        "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
+        "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
+        "packages/react-three-earth/test/drapedLayers.test.ts",
+        "packages/react-three-earth/test/vector.test.ts"
+      ],
+      "rules": {
+        "typescript/prefer-promise-reject-errors": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/tests/coverage.mjs",
+        "apps/playground/tests/run.mjs",
+        "packages/geocoder/test/geocoder.test.ts",
+        "packages/geocoder/test/providers.test.ts",
+        "packages/react-three-earth/src/vector/MapStyleBackend.ts",
+        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
+        "packages/react-three-earth/src/vector/worker/tileProviders.ts",
+        "packages/react-three-earth/test/PerformanceMonitor.test.ts",
+        "packages/react-three-earth/test/cameraAnimation.test.ts",
+        "packages/react-three-earth/test/featureQuery.test.ts",
+        "packages/react-three-earth/test/geojson.test.ts",
+        "packages/react-three-earth/test/helpers/encodeArchives.ts",
+        "packages/react-three-earth/test/imagery.test.ts",
+        "packages/react-three-earth/test/invalidate.test.ts",
+        "packages/react-three-earth/test/plugins.test.ts",
+        "packages/react-three-earth/test/raster.test.ts",
+        "packages/react-three-earth/test/rasterDem.test.ts",
+        "packages/react-three-earth/test/sprites.test.ts",
+        "packages/react-three-earth/test/style.test.ts",
+        "packages/react-three-earth/test/useEarthLoaded.test.tsx",
+        "packages/react-three-earth/test/vector.test.ts",
+        "packages/scatter/test/densityMap.test.ts",
+        "packages/scatter/test/featureMap.test.ts",
+        "packages/scatter/test/groundTint.test.ts",
+        "packages/water/test/gpuTimes.test.ts",
+        "packages/water/test/mesh.test.ts"
+      ],
+      "rules": {
+        "typescript/require-await": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/docs/app/docs/??...slug??/page.tsx",
+        "apps/docs/lib/source.ts",
+        "apps/docs/scripts/reference.ts",
+        "apps/playground/fixtures/vectorTiles.ts",
+        "apps/playground/fixtures/vitePlugin.ts",
+        "apps/playground/src/examples/ExampleSidebar.tsx",
+        "apps/playground/src/examples/TimeOfDay.tsx",
+        "apps/playground/src/examples/controls.tsx",
+        "packages/compare/src/Compare.ts",
+        "packages/geocoder/src/Geocoder.ts",
+        "packages/react-three-earth/src/atmosphere/NightSky.ts",
+        "packages/react-three-earth/src/plugins/styleLayerTypes.ts",
+        "packages/react-three-earth/src/vector/RefCountedCache.ts",
+        "packages/react-three-earth/src/vector/worker/arabic.ts",
+        "packages/react-three-earth/src/vector/worker/labels.ts",
+        "packages/react-three-earth/test/atmosphere-no-haze.test.ts",
+        "packages/react-three-earth/test/featureTransfer.test.ts",
+        "packages/react-three-earth/test/scripts.test.ts",
+        "packages/react-three-earth/test/vector.test.ts",
+        "packages/scatter/src/expression.ts",
+        "packages/scatter/src/placementTask.ts",
+        "packages/terrain-style/src/expression.ts",
+        "packages/water/src/waves/surfRefraction.ts"
+      ],
+      "rules": {
+        "typescript/strict-boolean-expressions": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react-three-earth/src/vector/featureTransfer.ts",
+        "packages/scatter/src/ScatterFeatureMap.ts"
+      ],
+      "rules": {
+        "typescript/switch-exhaustiveness-check": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/fixtures/quantizedMesh.ts",
+        "apps/playground/tests/assert-results.mjs",
+        "apps/playground/tests/run.mjs",
+        "packages/boats/src/Boat.ts",
+        "packages/draw/src/Draw.ts",
+        "packages/draw/src/editing.ts",
+        "packages/draw/src/geometry/positions.ts",
+        "packages/draw/src/mesh.ts",
+        "packages/draw/src/meshEditing.ts",
+        "packages/draw/src/modes/SelectMode.ts",
+        "packages/draw/src/render/SolidFeatures.ts",
+        "packages/draw/src/transform.ts",
+        "packages/draw/test/editing.test.ts",
+        "packages/draw/test/transform.test.ts",
+        "packages/geocoder/src/providers/GeoJSONProvider.ts",
+        "packages/react-three-earth/src/atmosphere/AtmosphereTextureCache.ts",
+        "packages/react-three-earth/src/controls/AttributionControl.ts",
+        "packages/react-three-earth/src/core/cameraLimits.ts",
+        "packages/react-three-earth/src/plugins/PluginManager.ts",
+        "packages/react-three-earth/src/vector/heatmap/heatmapWorker.ts",
+        "packages/react-three-earth/src/vector/raster/rasterLayers.ts",
+        "packages/react-three-earth/src/vector/styleRoot.ts",
+        "packages/react-three-earth/src/vector/worker/arabic.ts",
+        "packages/react-three-earth/src/vector/worker/bidi.ts",
+        "packages/react-three-earth/src/vector/worker/geoJsonSource.ts",
+        "packages/react-three-earth/src/vector/worker/tileProviders.ts",
+        "packages/react-three-earth/src/vector/worker/tileSources.ts",
+        "packages/react-three-earth/test/atmosphere-no-haze.test.ts",
+        "packages/scatter/src/Scatter.ts",
+        "packages/scatter/test/expression.test.ts",
+        "packages/scatter/test/placement.test.ts",
+        "packages/water/src/waves/WaveBuoyancy.ts",
+        "packages/water/src/waves/WaveInteraction.ts",
+        "packages/water/src/waves/fourierPass.ts",
+        "packages/water/test/mesh.test.ts",
+        "scripts/check-examples.mjs",
+        "tools/oxlint-earthkit/test/rules.test.mjs"
+      ],
+      "rules": {
+        "unicorn/no-array-callback-reference": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/tests/run.mjs"
+      ],
+      "rules": {
+        "unicorn/no-hex-escape": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/tests/run.mjs"
+      ],
+      "rules": {
+        "unicorn/no-immediate-mutation": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react-three-earth/src/core/EarthCamera.ts",
+        "packages/react-three-earth/src/vector/symbols/ScreenSymbols.ts",
+        "packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts",
+        "packages/react-three-earth/src/vector/worker/glyphs.ts",
+        "packages/react-three-earth/src/vector/worker/imageAtlas.ts"
+      ],
+      "rules": {
+        "unicorn/no-lonely-if": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/tests/run.mjs",
+        "packages/controls/src/geodesy.ts",
+        "packages/controls/src/orientation.ts",
+        "packages/draw/src/Draw.ts",
+        "packages/react-three-earth/src/atmosphere/ephemeris.ts",
+        "packages/react-three-earth/src/core/EarthCamera.ts",
+        "packages/react-three-earth/src/vector/extrusions/extrusionMaterial.ts",
+        "packages/react-three-earth/src/vector/symbols/symbolMaterial.ts",
+        "packages/react-three-earth/src/vector/worker/ShapeBuilder.ts",
+        "packages/water/src/waves/WaveSurface.ts",
+        "packages/water/src/waves/caustics.ts"
+      ],
+      "rules": {
+        "unicorn/no-object-as-default-parameter": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/draw/src/Draw.ts",
+        "packages/react-three-earth/src/tiles/imagery/GeoreferencedImageOverlay.ts",
+        "packages/water/src/waves/WaveProbe.ts"
+      ],
+      "rules": {
+        "unicorn/no-this-assignment": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react-three-earth/src/tiles/imagery/ImageryCompositor.ts",
+        "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts",
+        "packages/react-three-earth/test/attribution.test.ts",
+        "packages/react-three-earth/test/mapControls.test.ts",
+        "packages/react-three-earth/test/sprites.test.ts",
+        "packages/react-three-earth/test/symbolEffects.test.ts",
+        "packages/react-three-earth/test/vector.test.ts",
+        "packages/water/test/mesh.test.ts",
+        "tools/oxlint-earthkit/rules/noObjectDictionaries.js"
+      ],
+      "rules": {
+        "unicorn/no-useless-undefined": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react-three-earth/src/plugins/PluginManager.ts"
+      ],
+      "rules": {
+        "unicorn/prefer-array-some": "off"
+      }
+    },
+    {
+      "files": [
+        "tools/oxlint-earthkit/allowlist.js"
+      ],
+      "rules": {
+        "unicorn/prefer-import-meta-properties": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react-three-earth/src/vector/symbols/SymbolPlacement.ts"
+      ],
+      "rules": {
+        "unicorn/prefer-math-min-max": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/playground/tests/run.mjs"
+      ],
+      "rules": {
+        "unicorn/prefer-native-coercion-functions": "off"
+      }
+    }
+  ]
+}

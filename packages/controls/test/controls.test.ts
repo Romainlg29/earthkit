@@ -193,7 +193,7 @@ describe('input', () => {
     element.dispatchEvent(space)
     expect(space.defaultPrevented).toBe(true)
     const input = document.createElement('input')
-    element.appendChild(input)
+    element.append(input)
     input.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', bubbles: true }))
     expect(controller.keys.isHeld('KeyD')).toBe(false)
     controller.dispose()

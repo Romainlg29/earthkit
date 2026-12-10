@@ -211,7 +211,7 @@ describe('raster sources in the worker', () => {
     expect(requests.filter(request => request.url.endsWith('/sat/1/1/0.png'))).toHaveLength(2)
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const failing = await MapStyleProcessor.create({ style: reliefStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, decodeRasterImage: async () => Promise.reject(new Error('not an image')) })
+    const failing = await MapStyleProcessor.create({ style: reliefStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, decodeRasterImage: async () => { throw new Error('not an image') } })
     expect(await failing.processTile(tile)).toMatchObject({ raster: null, byteLength: 0 })
     await failing.processTile({ ...tile, x: 0 })
     expect(warn).toHaveBeenCalledTimes(1)

@@ -205,7 +205,7 @@ describe('MapStyleProcessor sprites and patterns', () => {
     let bucket = await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10 })
     expect(bucket.missingImages).toEqual([])
     const vertices = bucket.shapes!.positions.length / 2
-    const patterned = [...Array(vertices).keys()].filter(index => bucket.shapes!.patterns![index * 4 + 2]! > 0)
+    const patterned = [...new Array(vertices).keys()].filter(index => bucket.shapes!.patterns![index * 4 + 2]! > 0)
     expect(patterned.length).toBe(vertices) // fill and line both patterned
 
     // Same size: rewritten in place. Another size: meshes must be rebuilt. Removed: rebuilt, then missing.

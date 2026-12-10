@@ -311,7 +311,7 @@ describe('MapStyle', () => {
     expect(() => mapStyle.setFeatureState({ source: 'base', id: 1 }, {})).toThrow(/sourceLayer/)
     expect(() => mapStyle.setFeatureState({ source: 'nope', sourceLayer: 'x', id: 1 }, {})).toThrow(/no source "nope"/)
     await microtask()
-    const states = changes.flatMap(({ change }) => (change.type === 'featureState' ? [[change.key.split('\u001f')[2], change.state]] : []))
+    const states = changes.flatMap(({ change }) => (change.type === 'featureState' ? [[change.key.split('\u001F')[2], change.state]] : []))
     expect(states).toEqual([
       ['7', { hover: true }],
       ['7', { hover: true, selected: 1 }],

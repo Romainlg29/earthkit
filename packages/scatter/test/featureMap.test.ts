@@ -101,7 +101,7 @@ describe('ScatterFeatureMap', () => {
 
   it('rejects a reading that fails, for the scatter to try again, but holds nothing where the source is too coarse', async () => {
     let failure = new Error('the style has no source "base"')
-    const mapStyleSource = { querySourceFeatures: async () => Promise.reject(failure) } as unknown as MapStyleSource
+    const mapStyleSource = { querySourceFeatures: async () => { throw failure; } } as unknown as MapStyleSource
     const map = new ScatterFeatureMap({ source: { mapStyleSource, sourceId: 'base' }, outsideWeight: 0.5 })
     await expect(map.sample(region, 2)).rejects.toThrow(/could not read "base": the style has no source/)
     failure = new Error('MapStyleSource.querySourceFeatures: these bounds cover more than 64 tiles at zoom 6; pass a lower `zoom` or smaller bounds.')

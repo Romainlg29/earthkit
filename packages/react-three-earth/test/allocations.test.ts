@@ -62,7 +62,7 @@ describe('allocation-free hot paths', () => {
     }, 2_000)
   })
 
-  // TODO: a whole `Earth.update` still allocates about 50 bytes a frame at rest: boxed doubles (`performance.now()` and
+  // Known gap: a whole `Earth.update` still allocates about 50 bytes a frame at rest: boxed doubles (`performance.now()` and
   // the timestamps and deltas kept in fields), found with V8's sampling heap profiler. Change this test to `expectNoAllocations`
   // alone once it does not: it then fails to say so. https://github.com/romainlg29/earthkit/issues/346
   it('the camera: a whole `earth.update` at rest still allocates', () => {

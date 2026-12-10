@@ -86,7 +86,7 @@ describe('ExtrusionBuilder', () => {
     expect(mesh.flatPositions[2]).toBeCloseTo(30, 3)
     // Roof vertices move by the height's change to the next zoom; wall feet by the base's.
     expect(mesh.heightDeltas[0]).toBe(20)
-    const feet = [...Array(mesh.positions.length / 3).keys()].filter(index => index >= 4 && mesh.normals[index * 3 + 2] === 0 && (index - 4) % 4 < 2)
+    const feet = [...new Array(mesh.positions.length / 3).keys()].filter(index => index >= 4 && mesh.normals[index * 3 + 2] === 0 && (index - 4) % 4 < 2)
     for (const index of feet) expect(mesh.heightDeltas[index]).toBe(0)
   })
 

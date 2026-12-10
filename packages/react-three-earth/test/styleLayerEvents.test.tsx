@@ -24,11 +24,11 @@ describe('useStyleLayerEvents', () => {
     }
     const root = createRoot(document.createElement('div'))
     const render = (onClick: () => void) => act(() => root.render(<Probe onClick={onClick} />))
-    render(() => undefined)
+    render(() => {})
     expect(addEventListener.mock.calls.map(call => [call[0], call[2].layers])).toEqual([['click', ['roads']], ['pointerenter', ['roads']]])
     expect(addCursor).toHaveBeenCalledWith(['roads'], 'pointer', { tolerancePixels: 0 })
     // A new arrow each render subscribes nothing again.
-    render(() => undefined)
+    render(() => {})
     expect(addEventListener).toHaveBeenCalledTimes(2)
     act(() => root.unmount())
     for (const remove of removes) expect(remove).toHaveBeenCalled()

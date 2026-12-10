@@ -32,7 +32,7 @@ describe('scatter parts', () => {
 
   it('throws, stating the fix, outside <Scatter>', () => {
     const root = createRoot(document.createElement('div'))
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(() => act(() => root.render(<ScatterWindSway />))).toThrow('<ScatterWindSway> must sit inside <Scatter>.')
     error.mockRestore()
   })

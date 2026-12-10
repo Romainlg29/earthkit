@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   water: null as unknown,
 }))
 vi.mock('@earthkit/globe/react', async importOriginal => ({ ...(await importOriginal<object>()), useAtmosphere: (selector: (state: unknown) => unknown) => selector(mocks.atmosphereState) }))
-vi.mock('@react-three/fiber', () => ({ useThree: (selector: (state: unknown) => unknown) => selector({ invalidate: () => undefined }) }))
+vi.mock('@react-three/fiber', () => ({ useThree: (selector: (state: unknown) => unknown) => selector({ invalidate: () => {} }) }))
 vi.mock('@earthkit/clouds/react', () => ({ useCloudsInstance: () => mocks.clouds }))
 vi.mock('@earthkit/water/react', () => ({ useWater: () => mocks.water }))
 
@@ -124,7 +124,7 @@ describe('<WeatherProvider>', () => {
     act(() => root.render(<WeatherProvider preset="storm"><Probe /></WeatherProvider>))
     expect(seen).toBeGreaterThan(0.5)
     act(() => root.unmount())
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(() => act(() => createRoot(document.createElement('div')).render(<Probe />))).toThrow('useWeather must sit inside <WeatherProvider>.')
     error.mockRestore()
   })

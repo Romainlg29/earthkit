@@ -11,7 +11,7 @@ export interface FeatureIdentifier {
   id: string | number
 }
 
-const SEPARATOR = '\u001f'
+const SEPARATOR = '\u001F'
 
 /**
  * One string per feature. Ids compare as strings, as in MapLibre (`1` and `'1'` are the same feature).

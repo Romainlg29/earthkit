@@ -31,7 +31,7 @@ describe('GenerationPacer', () => {
   it('grows batches at most by maximumGrowth over the last measured one', () => {
     const pacer = new GenerationPacer(1000)
     pacer.observe(1, 1e-9) // a fence that signalled almost at once
-    expect(pacer.plan(Array(100).fill(1), 0)).toBe(2)
+    expect(pacer.plan(new Array(100).fill(1), 0)).toBe(2)
   })
 
   it('never plans a batch heavier than maximumWeight', () => {
@@ -39,7 +39,7 @@ describe('GenerationPacer', () => {
     pacer.maximumGrowth = Infinity
     pacer.maximumWeight = 25
     pacer.observe(10, 1e-9)
-    expect(pacer.plan(Array(100).fill(10), 0)).toBe(2)
+    expect(pacer.plan(new Array(100).fill(10), 0)).toBe(2)
   })
 
   it('follows a costlier measurement at once and a cheaper one gradually', () => {

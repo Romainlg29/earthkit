@@ -12,12 +12,18 @@
     "promise",
     "vitest"
   ],
-  "jsPlugins": [{ "name": "earthkit", "specifier": "./tools/oxlint-earthkit/index.js" }],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
-    "perf": "error"
+    "perf": "error",
+    "pedantic": "error"
   },
+  "jsPlugins": [
+    { "name": "earthkit", "specifier": "./tools/oxlint-earthkit/index.js" },
+    { "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" },
+    { "name": "sonarjs", "specifier": "eslint-plugin-sonarjs" }
+  ],
+  "extends": ["./.oxlint-allowlist.json"],
   "options": {
     "typeAware": true,
     "denyWarnings": true,
@@ -51,6 +57,57 @@
     "earthkit/no-new-in-render": "error",
     "earthkit/no-object-dictionaries": "error",
     "earthkit/no-private-fields": "error",
+    // Pedantic stays on in full except for these, each off for a reason (the allowlist file holds the rules that are on
+    // but whose violations are not cleared yet).
+    // prefer-readonly-parameter-types: the maths types are mutable on purpose, three's own API takes them mutable.
+    "typescript/prefer-readonly-parameter-types": "off",
+    // jsdoc require-param, require-returns and the type tags: TypeScript already states the types, and a description that
+    // restates the name is filler. check-param-names below keeps the names that are written honest.
+    "jsdoc/require-param": "off",
+    "jsdoc/require-returns": "off",
+    "jsdoc/require-param-type": "off",
+    "jsdoc/require-returns-type": "off",
+    // A short trailing comment is the clearest place for a unit or a reason.
+    "no-inline-comments": "off",
+    // The u flag changes what an escape means and has no bug behind it here.
+    "require-unicode-regexp": "off",
+    // Arrow shorthand that returns a void call (`() => callback()`) is how callbacks are written here.
+    "typescript/no-confusing-void-expression": "off",
+    "typescript/strict-void-return": "off",
+    // `if (!found) {...} else {...}` often reads best with the short branch first.
+    "no-negated-condition": "off",
+    "unicorn/no-negated-condition": "off",
+    // File size is limited by max-lines; the import count and the class count of a file add no bug to catch.
+    "import/max-dependencies": "off",
+    "max-classes-per-file": "off",
+    // Table-driven tests branch on their cases.
+    "vitest/no-conditional-in-test": "off",
+    // A validator throws one error class for a bad type and a bad range alike, and TypeError would misname state and range errors.
+    "unicorn/prefer-type-error": "off",
+    // `| 0` is the int32 idiom of the hot paths (optimize-javascript skill), and Math.trunc differs past 2^31.
+    "unicorn/prefer-math-trunc": "off",
+    // charCodeAt reads UTF-16 units, which is what the glyph, cluster and hash code wants.
+    "unicorn/prefer-code-point": "off",
+    // parseFloat accepts a trailing unit ("12px") or text from a service, where Number gives NaN.
+    "unicorn/prefer-number-coercion": "off",
+    // A data attribute is greppable by its full name; dataset camel-cases it.
+    "unicorn/prefer-dom-node-dataset": "off",
+    // A const and a type of the same name is the TypeScript idiom for an enum-like object.
+    "no-redeclare": "off",
+    "typescript/strict-boolean-expressions": ["error", { "allowNullableObject": true }],
+    "id-length": ["error", { "min": 2, "exceptions": ["i", "j", "k", "x", "y", "z"] }],
+    "curly": ["error", "multi-line"],
+    "max-lines-per-function": ["error", { "max": 60, "skipBlankLines": true, "skipComments": true }],
+    "complexity": ["error", 15],
+    "max-depth": ["error", 4],
+    "max-params": ["error", 4],
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "sonarjs/cognitive-complexity": ["error", 15],
+    "sonarjs/no-identical-functions": "error",
+    "sonarjs/no-duplicated-branches": "error",
+    "sonarjs/no-commented-code": "error",
+    "jsdoc-js/check-param-names": ["error", { "disableMissingParamChecks": true }],
+    "no-warning-comments": ["error", { "terms": ["todo", "fixme", "xxx"], "location": "anywhere" }],
     // Rules that are off because they have hundreds of manual violations, or a fix that changes behaviour (counts when
     // this file was written). Each turns on in the PR that clears it: no-non-null-assertion 3995, no-unsafe-type-assertion
     // 1975, no-unnecessary-type-assertion 825 (its autofix disagrees with tsc), no-await-in-loop 100,
@@ -138,6 +195,18 @@
     "unicorn/no-array-reverse": "off"
   },
   "overrides": [
+    {
+      // Plain JavaScript (the browser checks, scripts, a worker) has no types to read: playwright's page is `any` there.
+      "files": ["**/*.{js,mjs,cjs}"],
+      "rules": {
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/no-unsafe-argument": "off",
+        "typescript/strict-boolean-expressions": "off"
+      }
+    },
     {
       // Every export of the globe's root, /react and /plugin entry points has a description and an @example (PR 14).
       // jsPlugins is alpha in oxlint, so eslint-plugin-jsdoc is pinned exactly.

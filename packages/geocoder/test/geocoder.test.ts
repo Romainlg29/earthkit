@@ -174,7 +174,7 @@ describe('Geocoder', () => {
   })
 
   it('keeps the results of the providers that answered, and reports the one that failed', async () => {
-    const failing: GeocoderService = { name: 'down', autocomplete: true, search: async () => Promise.reject(new Error('503')) }
+    const failing: GeocoderService = { name: 'down', autocomplete: true, search: async () => { throw new Error('503') } }
     const geocoder = new Geocoder({ provider: [local(), failing] })
     const errors: string[] = []
     geocoder.addEventListener('error', event => errors.push(`${event.provider}: ${event.error.message}`))

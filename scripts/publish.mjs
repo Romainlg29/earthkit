@@ -75,7 +75,7 @@ for (const { directory, manifest } of packages) {
   }
 }
 
-console.log(published.length ? `Published${dryRun ? ' (dry run)' : ''} under "${distTag}": ${published.join(', ')}` : 'Nothing to publish.');
+console.log(published.length > 0 ? `Published${dryRun ? ' (dry run)' : ''} under "${distTag}": ${published.join(', ')}` : 'Nothing to publish.');
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `published=${published.length > 0 && !dryRun}\nversion=${version}\n`);
 }

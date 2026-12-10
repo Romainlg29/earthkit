@@ -3,14 +3,13 @@
 // By default only the checks a change can reach run: see selection.mjs for the options (--list, --all, names).
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
 
 import { CoverageRecorder } from './coverage.mjs'
 import { PENDING, checkRecord, emptyRecord, environmentHashes, selectChecks, writeRecord } from './selection.mjs'
 
 const BASE = process.env.PLAYGROUND_URL ?? 'http://localhost:5173'
 // Started first, so the coverage of this script's top level is complete
-const recorder = await new CoverageRecorder({ origin: new URL(BASE).origin, scripts: [fileURLToPath(import.meta.url)] }).start()
+const recorder = await new CoverageRecorder({ origin: new URL(BASE).origin, scripts: [import.meta.filename] }).start()
 
 // The pre-installed Playwright resolves through require (NODE_PATH), not ESM import.
 const { chromium } = createRequire(import.meta.url)('playwright')
@@ -152,7 +151,7 @@ const standInSky = async () => {
       return context.getImageData(0, 0, image.width, image.height).data
     }
     const [a, b] = [await decode(first), await decode(second)]
-    let standInSky = 0, realSky = 0, black = 0, difference = 0
+    let black = 0, difference = 0, realSky = 0, standInSky = 0
     const isSky = (px, i) => px[i + 2] > px[i] + 15 && px[i + 2] > px[i + 1]
     // The sky: the top tenth of the view, above the horizon whether the terrain has loaded or not.
     const skyEnd = Math.floor(a.length / 4 / 10) * 4
@@ -1204,7 +1203,7 @@ const afterburnerChecks = async () => {
   const off = await afterburner(false)
   const on = await afterburner(true)
   // Pixels the plume changed, and how much it brightened them
-  let changed = 0, brighter = 0
+  let brighter = 0, changed = 0
   for (let i = 0; i < on.stats.png.length; i += 4) {
     const a = on.stats.png[i] + on.stats.png[i + 1] + on.stats.png[i + 2]
     const b = off.stats.png[i] + off.stats.png[i + 1] + off.stats.png[i + 2]
@@ -1593,7 +1592,7 @@ const scriptLabels = async (name, query) => {
     window.earth.terrain.getScreenLabels()
       // Anything outside ASCII, the control characters included
       // oxlint-disable-next-line no-control-regex
-      .filter(l => /[^\x00-\x7f]/.test(l.text))
+      .filter(l => /[^\x00-\x7F]/.test(l.text))
       .map(l => ({ text: l.text, box: l.box.map(Math.round), heightOverWidth: +((l.box[3] - l.box[1]) / (l.box[2] - l.box[0])).toFixed(2) })),
   )
   // Text-colour pixels inside each label's box.
@@ -2749,7 +2748,7 @@ const waterMask = async (name, query) => {
       return px[i + 2] > px[i] + 100 ? 'water' : px[i] > px[i + 2] + 100 ? 'land' : 'other'
     })
   `)
-  let compared = 0, agreeing = 0, water = 0
+  let agreeing = 0, compared = 0, water = 0
   grid.forEach((point, index) => {
     const height = fixtureWaterHeightMeters(point.longitudeDegrees, point.latitudeDegrees)
     if (Math.abs(height) < 300) return
@@ -3016,22 +3015,24 @@ const scatterDensity = async () => {
     const toEarth = window.earth.matrixWorld.clone().invert()
     // Each tile's conifers as placed (its first mesh, and the matrices it keeps: with GPU culling the mesh's own are
     // packed on the GPU).
-    for (const state of window.scatters.conifers.tiles.values()) for (const { levels, matrices } of state.meshes ?? []) {
-      const object = levels[0].mesh
-      object.updateWorldMatrix(true, false)
-      const array = matrices
-      for (let index = 0; index < array.length / 16; index++) {
-        matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toEarth)
-        const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
-        // ECEF (the earth's frame) to geodetic degrees, by Bowring's formula.
-        const p = Math.hypot(x, y), theta = Math.atan2(z * a, p * b)
-        const longitude = (Math.atan2(y, x) * 180) / Math.PI
-        const latitude = (Math.atan2(z + ep2 * b * Math.sin(theta) ** 3, p - e2 * a * Math.cos(theta) ** 3) * 180) / Math.PI
-        if (longitude < west || longitude >= east || latitude < south || latitude >= north) { counts.outside++; continue }
-        const column = Math.floor(((longitude - west) / (east - west)) * squares)
-        const row = Math.floor(((latitude - south) / (north - south)) * squares)
-        if ((column + row) % 2 === 0) counts.woods++
-        else counts.open++
+    for (const state of window.scatters.conifers.tiles.values()) {
+      for (const { levels, matrices } of state.meshes ?? []) {
+        const object = levels[0].mesh
+        object.updateWorldMatrix(true, false)
+        const array = matrices
+        for (let index = 0; index < array.length / 16; index++) {
+          matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toEarth)
+          const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
+          // ECEF (the earth's frame) to geodetic degrees, by Bowring's formula.
+          const p = Math.hypot(x, y), theta = Math.atan2(z * a, p * b)
+          const longitude = (Math.atan2(y, x) * 180) / Math.PI
+          const latitude = (Math.atan2(z + ep2 * b * Math.sin(theta) ** 3, p - e2 * a * Math.cos(theta) ** 3) * 180) / Math.PI
+          if (longitude < west || longitude >= east || latitude < south || latitude >= north) { counts.outside++; continue }
+          const column = Math.floor(((longitude - west) / (east - west)) * squares)
+          const row = Math.floor(((latitude - south) / (north - south)) * squares)
+          if ((column + row) % 2 === 0) counts.woods++
+          else counts.open++
+        }
       }
     }
     return counts
@@ -3062,9 +3063,11 @@ const scatterFeatures = async () => {
     // Even-odd over a polygon's rings.
     const inside = (rings, longitude, latitude) => {
       let odd = false
-      for (const ring of rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const [xi, yi] = ring[i], [xj, yj] = ring[j]
-        if (yi > latitude !== yj > latitude && longitude < ((xj - xi) * (latitude - yi)) / (yj - yi) + xi) odd = !odd
+      for (const ring of rings) {
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [xi, yi] = ring[i], [xj, yj] = ring[j]
+          if (yi > latitude !== yj > latitude && longitude < ((xj - xi) * (latitude - yi)) / (yj - yi) + xi) odd = !odd
+        }
       }
       return odd
     }
@@ -3078,20 +3081,22 @@ const scatterFeatures = async () => {
     const toEarth = window.earth.matrixWorld.clone().invert()
     // Each tile's conifers as placed (its first mesh, and the matrices it keeps: with GPU culling the mesh's own are
     // packed on the GPU).
-    for (const state of window.scatters.conifers.tiles.values()) for (const { levels, matrices } of state.meshes ?? []) {
-      const object = levels[0].mesh
-      object.updateWorldMatrix(true, false)
-      const array = matrices
-      for (let index = 0; index < array.length / 16; index++) {
-        matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toEarth)
-        const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
-        const p = Math.hypot(x, y), theta = Math.atan2(z * a, p * b)
-        const longitude = (Math.atan2(y, x) * 180) / Math.PI
-        const latitude = (Math.atan2(z + ep2 * b * Math.sin(theta) ** 3, p - e2 * a * Math.cos(theta) ** 3) * 180) / Math.PI
-        if (forests.some(rings => inside(rings, longitude, latitude))) counts.forest++
-        else if (clearing.some(rings => inside(rings, longitude, latitude))) counts.clearing++
-        else if (farmland.some(rings => inside(rings, longitude, latitude))) counts.farmland++
-        else counts.elsewhere++
+    for (const state of window.scatters.conifers.tiles.values()) {
+      for (const { levels, matrices } of state.meshes ?? []) {
+        const object = levels[0].mesh
+        object.updateWorldMatrix(true, false)
+        const array = matrices
+        for (let index = 0; index < array.length / 16; index++) {
+          matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toEarth)
+          const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
+          const p = Math.hypot(x, y), theta = Math.atan2(z * a, p * b)
+          const longitude = (Math.atan2(y, x) * 180) / Math.PI
+          const latitude = (Math.atan2(z + ep2 * b * Math.sin(theta) ** 3, p - e2 * a * Math.cos(theta) ** 3) * 180) / Math.PI
+          if (forests.some(rings => inside(rings, longitude, latitude))) counts.forest++
+          else if (clearing.some(rings => inside(rings, longitude, latitude))) counts.clearing++
+          else if (farmland.some(rings => inside(rings, longitude, latitude))) counts.farmland++
+          else counts.elsewhere++
+        }
       }
     }
     return counts
@@ -3124,20 +3129,22 @@ const scatterSurface = async () => {
     const counts = { onTops: 0, elsewhere: 0, drawn: 0 }
     // Each tile's conifers as placed (its first mesh, and the matrices it keeps: with GPU culling the mesh's own are
     // packed on the GPU).
-    for (const state of window.scatters.conifers.tiles.values()) for (const { levels, matrices } of state.meshes ?? []) {
-      const object = levels[0].mesh
-      object.updateWorldMatrix(true, false)
-      counts.drawn += levels.some(({ mesh }) => mesh.visible && !mesh.name.endsWith('contact shadow')) ? object.count : 0
-      const array = matrices
-      for (let index = 0; index < array.length / 16; index++) {
-        matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toModel)
-        const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
-        // On a terrace's top (within 0.5 m), and within its half width: a top at 30 m under the 60 m one is hidden.
-        const top = Object.entries(tops).find(([height]) => Math.abs(z - Number(height)) < 0.5)
-        const half = top === undefined ? -1 : top[1]
-        const higher = Object.entries(tops).find(([height, width]) => Number(height) > z + 0.5 && Math.abs(x) < width && Math.abs(y) < width)
-        if (top !== undefined && Math.abs(x) <= half + 0.5 && Math.abs(y) <= half + 0.5 && higher === undefined) counts.onTops++
-        else counts.elsewhere++
+    for (const state of window.scatters.conifers.tiles.values()) {
+      for (const { levels, matrices } of state.meshes ?? []) {
+        const object = levels[0].mesh
+        object.updateWorldMatrix(true, false)
+        counts.drawn += levels.some(({ mesh }) => mesh.visible && !mesh.name.endsWith('contact shadow')) ? object.count : 0
+        const array = matrices
+        for (let index = 0; index < array.length / 16; index++) {
+          matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toModel)
+          const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
+          // On a terrace's top (within 0.5 m), and within its half width: a top at 30 m under the 60 m one is hidden.
+          const top = Object.entries(tops).find(([height]) => Math.abs(z - Number(height)) < 0.5)
+          const half = top === undefined ? -1 : top[1]
+          const higher = Object.entries(tops).find(([height, width]) => Number(height) > z + 0.5 && Math.abs(x) < width && Math.abs(y) < width)
+          if (top !== undefined && Math.abs(x) <= half + 0.5 && Math.abs(y) <= half + 0.5 && higher === undefined) counts.onTops++
+          else counts.elsewhere++
+        }
       }
     }
     return counts

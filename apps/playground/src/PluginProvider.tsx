@@ -7,7 +7,7 @@ import type { ComponentType, ReactNode } from 'react'
  * the provider is mounted. Call it once, outside render. A plugin of a package has its own provider (`DrawProvider`).
  */
 export const pluginProvider = (plugins: readonly EarthPlugin[]): ComponentType<{ children?: ReactNode }> => {
-  return ({ children }) => (
+  const PluginProvider = ({ children }: { children?: ReactNode }) => (
     <>
       {plugins.map(plugin => (
         <InstallPlugin key={plugin.name} plugin={plugin} />
@@ -15,6 +15,8 @@ export const pluginProvider = (plugins: readonly EarthPlugin[]): ComponentType<{
       {children}
     </>
   )
+
+  return PluginProvider
 }
 
 /** Installs without disposing: the app owns these plugins and reuses them after the example is left and entered again. */

@@ -1374,7 +1374,7 @@ export class Clouds implements EarthPlugin {
       // The light at the ray's middle, at mid-height: the same over the volume.
       const middle = cameraKilometers.add(direction.mul(halfway)).toConst()
       const up = middle.mul(this.inverseSquaredRadii).normalize().toConst()
-      let sun: Node<'vec3'>, sky: Node<'vec3'>, moon: Node<'vec3'>, sunDirection: Node<'vec3'>, moonDirection: Node<'vec3'>
+      let moon: Node<'vec3'>, moonDirection: Node<'vec3'>, sky: Node<'vec3'>, sun: Node<'vec3'>, sunDirection: Node<'vec3'>
       if (atmosphere !== null) {
         ;({ sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(middle, up, { overcast: false }))
         sunDirection = this.sunDirection

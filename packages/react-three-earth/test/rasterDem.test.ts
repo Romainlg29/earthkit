@@ -453,7 +453,7 @@ describe('RasterDemTerrainPlugin', () => {
   })
 
   it('names the source when a tile cannot be decoded', async () => {
-    const plugin = new RasterDemTerrainPlugin({ url: 'https://example.com/{z}/{x}/{y}.png', factors: demUnpackFactors({}), createWorker: null, decodeImage: async () => Promise.reject(new Error('not an image')) })
+    const plugin = new RasterDemTerrainPlugin({ url: 'https://example.com/{z}/{x}/{y}.png', factors: demUnpackFactors({}), createWorker: null, decodeImage: async () => { throw new Error('not an image') } })
     plugin.init(fakeTiles() as never)
     const tileset = (await plugin.loadRootTileset()) as { root: { children: PluginTile[] } }
     await expect(parse(plugin, tileset.root.children[0]!)).rejects.toThrow(/RasterDemSource: the elevation tile .* could not be decoded \(not an image\)/)

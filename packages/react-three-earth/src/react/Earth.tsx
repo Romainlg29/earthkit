@@ -74,7 +74,5 @@ export const Earth = ({ children }: EarthProps) => {
     { id: 'earth:update', phase: 'update' },
   )
 
-  return (
-    <>{children}</>
-  )
+  return children
 }

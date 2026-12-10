@@ -221,7 +221,7 @@ const classSignature = (declaration: ts.ClassDeclaration, name: string): string 
     const modifiers = (ts.canHaveModifiers(member) ? ts.getModifiers(member) ?? [] : [])
       .filter((modifier) => modifier.kind !== ts.SyntaxKind.PublicKeyword && modifier.kind !== ts.SyntaxKind.OverrideKeyword)
       .map((modifier) => modifier.getText())
-    const prefix = modifiers.length ? `${modifiers.join(' ')} ` : ''
+    const prefix = modifiers.length > 0 ? `${modifiers.join(' ')} ` : ''
     const memberName = member.name?.getText() ?? ''
     if (ts.isConstructorDeclaration(member)) {
       const signature = checker.getSignatureFromDeclaration(member)
@@ -275,7 +275,7 @@ const parametersOf = (signature: ts.Signature, declaration: ts.Node): string => 
 const functionSignature = (symbol: ts.Symbol, declaration: ts.Node, name: string, destructuredName: string): string => {
   const type = checker.getTypeOfSymbolAtLocation(symbol, declaration)
   const signatures = type.getCallSignatures()
-  if (!signatures.length) return `const ${name}: ${checker.typeToString(type, declaration, typeFormat)}`
+  if (signatures.length === 0) return `const ${name}: ${checker.typeToString(type, declaration, typeFormat)}`
   return signatures
     .map((signature) => `function ${name}${methodText(signature, declaration, destructuredName)}`)
     .join('\n')
@@ -395,7 +395,7 @@ const page = (title: string, description: string, importPath: string, entries: E
   const lines = frontmatter(title, description, `Import from \`${importPath}\`.`)
   for (const kind of KIND_ORDER) {
     const ofKind = sortEntries(entries.filter((item) => item.kind === kind))
-    if (!ofKind.length) continue
+    if (ofKind.length === 0) continue
     lines.push(`## ${kind === 'Class' ? 'Classes' : `${kind}s`}`, '')
     for (const item of ofKind) lines.push(...entryLines(item, '###'))
   }

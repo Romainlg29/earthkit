@@ -323,10 +323,12 @@ const addFace = (soup: TriangleSoup, face: PreparedFace, frame: LocalFrame, maxi
   })
   ringStarts.push(positions.length)
   // A mostly level face wider than the limit gets inner points, so it bends with the Earth (a wall bends along its edges).
-  if (Math.abs(n[2]) > 0.5) addInnerPoints(face, frame, maximumEdgeMeters * INNER_POINT_SPACING, { n, u, v }, flat, ringStarts, (geographic, local) => {
-    holes.push(positions.length)
-    push(geographic, local)
-  })
+  if (Math.abs(n[2]) > 0.5) {
+    addInnerPoints(face, frame, maximumEdgeMeters * INNER_POINT_SPACING, { n, u, v }, flat, ringStarts, (geographic, local) => {
+      holes.push(positions.length)
+      push(geographic, local)
+    })
+  }
   const indices = earcut(flat, holes.length > 0 ? holes : undefined, 2)
   // Counter-clockwise in the plane, so each triangle faces as the face does.
   for (let index = 0; index < indices.length; index += 3) {

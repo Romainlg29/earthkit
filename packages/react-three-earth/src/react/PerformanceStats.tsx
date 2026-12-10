@@ -146,7 +146,7 @@ const createOverlay = (canvas: HTMLCanvasElement, corner: NonNullable<Performanc
     whiteSpace: 'pre',
     zIndex: '10',
   })
-  container.appendChild(element)
+  container.append(element)
   return element
 }
 
