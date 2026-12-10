@@ -1,6 +1,6 @@
-import { RenderTarget, UnsignedByteType, type Camera, type Material, type Object3D } from 'three'
+import type { Camera, Material, Object3D, RenderTarget } from 'three'
 import { renderOutput, select, uniform, vec4 } from 'three/tsl'
-import { RenderPipeline, RendererUtils, type Node, type PassNode, type UniformNode } from 'three/webgpu'
+import { RendererUtils, type Node, type PassNode, type RenderPipeline, type UniformNode } from 'three/webgpu'
 
 import {
   sortRenderPasses,
@@ -13,6 +13,7 @@ import type { Atmosphere } from './Atmosphere.js'
 import { compileInBackground, holdBackgroundCompilation, stopCompilingInBackground } from './backgroundCompilation.js'
 import type { Earth } from './Earth.js'
 import { createFxaaEntry, dither } from './renderPipelineNodes.js'
+import { afterRender, createCompiler, disposeAll, type RendererState } from './renderPipelineSupport.js'
 
 /** Edge antialiasing in the `display` stage. */
 export type EarthRenderPipelineAntialiasing = 'fxaa' | 'none'
@@ -648,38 +649,6 @@ export class EarthRenderPipeline {
   }
 }
 
-const createCompiler = (renderer: RenderPipeline['renderer']): { pipeline: RenderPipeline; target: RenderTarget; state: RendererState | null } => {
-  const pipeline = new RenderPipeline(renderer, vec4(0) as never)
-
-  pipeline.outputColorTransform = false
-
-  return { pipeline, target: new RenderTarget(1, 1, { type: UnsignedByteType, depthBuffer: false }), state: null }
-}
-
-/** Calls `callback` after each `renderPipeline.render()` until the returned function is called. */
-const afterRender = (renderPipeline: RenderPipeline, callback: () => void): (() => void) => {
-  const render = renderPipeline.render
-
-  renderPipeline.render = function (this: RenderPipeline) {
-    render.call(this)
-    callback()
-  }
-
-  return () => void (renderPipeline.render = render)
-}
-
-type RendererState = RendererUtils.RendererState
-
 const sameInputs = (a: EarthRenderPipelineInputs, b: EarthRenderPipelineInputs): boolean => {
   return a.color === b.color && a.depth === b.depth && a.camera === b.camera
-}
-
-const disposeAll = (resources: readonly RenderPassResource[]): void => {
-  for (const resource of resources) {
-    try {
-      resource.dispose()
-    } catch (error) {
-      console.error('EarthRenderPipeline: a render pass resource threw on dispose.', error)
-    }
-  }
 }

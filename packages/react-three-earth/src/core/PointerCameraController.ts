@@ -1,80 +1,34 @@
-import {
-  MathUtils,
-  Raycaster,
-  Vector2,
-  Vector3,
-  type Camera,
-  type Intersection,
-  type Material,
-  type Mesh,
-  type Object3D,
-  type PerspectiveCamera,
-  type Ray,
-} from 'three'
+import { MathUtils, Vector2, Vector3, type Camera, type Material, type Mesh, type Object3D, type PerspectiveCamera, type Ray } from 'three'
 
 import type { CameraController } from './CameraController.js'
 import type { Earth } from './Earth.js'
 import { dampingRetention, rotateAroundPivot } from './globe/globeMotion.js'
 import { createPivotMarker } from './globe/pivotMarker.js'
 import { getScreenRay, type TwoFingerFrame } from './TouchGestures.js'
+import {
+  DOUBLE_CLICK_MILLISECONDS,
+  DOUBLE_CLICK_PIXELS,
+  TAP_TOLERANCE_PIXELS,
+  FLING_MAXIMUM_PAUSE_SECONDS,
+  FLING_MINIMUM_PAUSE_FRAMES,
+  FLING_STOP_SHARE,
+  VELOCITY_SMOOTHING,
+  FLING_MINIMUM_MOVING_FRAMES,
+  type PointerPress,
+  type DoubleClickZoom,
+  nearestIntersection,
+  stepDoubleClick,
+} from './pointerGestures.js'
+
+const screenPoint = new Vector2()
+
+export type { PointerPress }
 
 /**
  * A wheel notch (100 pixels) zooms in by 6.25 % of the distance; pixels compound, so a frame's sum is a frame rate's.
  * @internal
  */
 export const WHEEL_SCALE_PER_PIXEL = Math.log(1 - 0.0625) / 100
-/** A double click or a double tap halves the distance to the point, over this long. */
-const DOUBLE_CLICK_ZOOM_SECONDS = 0.25
-/** Two presses this close in time and place are a double click or a double tap. */
-const DOUBLE_CLICK_MILLISECONDS = 300
-const DOUBLE_CLICK_PIXELS = 30
-/** A press that moves less than this is a tap or a click. */
-const TAP_TOLERANCE_PIXELS = 3
-/**
- * A press held still this long, in frames' time, and over at least `FLING_MINIMUM_PAUSE_FRAMES` frames, stops: its
- * release is not a fling. The frames count for slow ones, where a single frame can outlast a pause between two moves.
- */
-const FLING_MAXIMUM_PAUSE_SECONDS = 0.08
-const FLING_MINIMUM_PAUSE_FRAMES = 2
-/** A fling ends once its speed falls below this share of its speed at the release. */
-const FLING_STOP_SHARE = 0.02
-/** How much of the speed measured over a sixtieth of a second goes into the drag's velocity; the rest is the time before. */
-const VELOCITY_SMOOTHING = 0.6
-/** After a pause, this many frames with travel before a release flings: a twitch is not a fling. */
-const FLING_MINIMUM_MOVING_FRAMES = 2
-
-const screenPoint = new Vector2()
-const raycaster = new Raycaster()
-const intersections: Intersection[] = []
-
-/** A press of the pointer on the map, from `pointerdown` to its lift. */
-export interface PointerPress {
-  /** `pan` drags the map; `rotate` (the right button, or Ctrl or Shift with the left) turns and tilts about the pivot. */
-  mode: 'pan' | 'rotate'
-  pointerId: number
-  startX: number
-  startY: number
-  /**
-   * Pan: the point grabbed at the press (`grabPoint`), which a drag keeps under the pointer. Rotate: the point turned
-   * about, under the pointer at the press (`pointUnder`).
-   */
-  point: Vector3
-  /** The ground's normal at `point` (`groundUpAt`). */
-  groundUp: Vector3
-  /** Rotate: the pointer's travel since the last frame, in client pixels. */
-  pendingXPixels: number
-  pendingYPixels: number
-  /** The mouse button held for the press, as a bit of `PointerEvent.buttons` (1 left, 2 right); 0 for touch and pen. */
-  buttonBit: number
-}
-
-interface DoubleClickZoom {
-  point: Vector3
-  /** Distance from the camera to the point when the zoom began, in metres. */
-  startDistanceMeters: number
-  elapsedSeconds: number
-}
-
 /**
  * The pointer input of a map camera controller, for any surface: a mouse or one-finger drag pans (the point grabbed
  * stays under the pointer), the right button (or Ctrl or Shift with the left) turns the view about the point under the pointer,
@@ -631,32 +585,14 @@ export abstract class PointerCameraController implements CameraController {
 
   /** Halves the distance to the double-clicked point over `DOUBLE_CLICK_ZOOM_SECONDS`, easing out. */
   protected stepDoubleClickZoom(camera: Camera, deltaSeconds: number): void {
-    const zoom = this.doubleClick!
-
-    zoom.elapsedSeconds = Math.min(zoom.elapsedSeconds + deltaSeconds, DOUBLE_CLICK_ZOOM_SECONDS)
-    const progress = 1 - (1 - zoom.elapsedSeconds / DOUBLE_CLICK_ZOOM_SECONDS) ** 3
-    const targetDistance = Math.max(zoom.startDistanceMeters * 0.5 ** progress, this.minimumHeightMeters)
-    const distance = camera.position.distanceTo(zoom.point)
-
-    if (distance > 0) camera.position.lerp(zoom.point, 1 - targetDistance / distance)
-
-    camera.updateMatrixWorld()
-    if (zoom.elapsedSeconds >= DOUBLE_CLICK_ZOOM_SECONDS) this.doubleClick = null
+    if (stepDoubleClick(camera, this.doubleClick!, deltaSeconds, this.minimumHeightMeters)) this.doubleClick = null
   }
 
   /** The nearest point of `pickableObjects` under the pointer (client pixels), into `target`; null when none is there. */
   protected pickObject(clientX: number, clientY: number, target: Vector3): Vector3 | null {
     if (this.pickableObjects.length === 0 || this.element === null || this.camera === null) return null
 
-    raycaster.ray.copy(this.screenRay(clientX, clientY))
-    raycaster.camera = this.camera
-    intersections.length = 0
-    raycaster.intersectObjects(this.pickableObjects, true, intersections)
-    const nearest = intersections[0]
-
-    intersections.length = 0
-
-    return nearest === undefined ? null : target.copy(nearest.point)
+    return nearestIntersection(this.screenRay(clientX, clientY), this.camera, this.pickableObjects, target)
   }
 
   /** The ray from the camera through a point of the element, in client pixels. */
