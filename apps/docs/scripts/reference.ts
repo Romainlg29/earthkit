@@ -64,7 +64,7 @@ const SECTIONS: Section[] = [
         file: 'packages/react-three-earth/src/plugin.ts',
         slug: 'plugin',
         title: 'Plugin',
-        description: 'Plugin authoring: EarthPlugin and the registries in @earthkit/globe/plugin.',
+        description: 'EarthPlugin and the registries, for plugin authoring, in @earthkit/globe/plugin.',
       },
       {
         importPath: '@earthkit/globe/atmosphere',
