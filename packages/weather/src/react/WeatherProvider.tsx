@@ -1,4 +1,5 @@
 import { useAtmosphere, useInstance, useStableValue } from '@earthkit/globe/react'
+import { useThree } from '@react-three/fiber'
 import type { AtmosphereParametersOverrides } from '@earthkit/globe/atmosphere'
 import { useLayoutEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 
@@ -7,7 +8,10 @@ import { createCloudLayerRegistry, WeatherContext, useWeatherContext, type Weath
 
 /** The props of `<WeatherProvider>`: the weather's settings (a preset, then any setting over it), and what to give the atmosphere. */
 export interface WeatherProviderProps extends WeatherSettings {
-  /** Other atmosphere fields, as for `AtmosphereParameters.fromAerosol`. Read with the haze: a change remakes the parameters. */
+  /**
+   * Other atmosphere fields, as for `AtmosphereParameters.fromAerosol`. Only those that apply live (the haze's own) follow a
+   * change; fields compiled into the shaders (`scatteringOrders`, `groundAlbedo`…) belong on `<Atmosphere initialParameters>`.
+   */
   atmosphereOverrides?: AtmosphereParametersOverrides
   children?: ReactNode
 }
@@ -69,7 +73,19 @@ const WeatherAtmosphere = ({ atmosphereOverrides }: { atmosphereOverrides: Atmos
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const parameters = useMemo(() => atmosphereParametersForWeather(state, overrides), [hazeKey, overrides])
   useLayoutEffect(() => setHaze(parameters), [setHaze, parameters])
-  useLayoutEffect(() => (atmosphere === null ? undefined : weather.driveHeightFog(atmosphere)), [weather, atmosphere])
+  const invalidate = useThree(threeState => threeState.invalidate)
+  useLayoutEffect(() => {
+    if (atmosphere === null) return undefined
+    const stop = weather.driveHeightFog(atmosphere)
+    invalidate()
+    return () => {
+      stop()
+      atmosphere.heightFog.set({})
+      invalidate()
+    }
+  }, [weather, atmosphere, invalidate])
+  // A new weather redraws a demand-driven canvas.
+  useLayoutEffect(() => invalidate(), [state, invalidate])
   // A cloud layer sets `sunOcclusion` itself.
   const layers = useSyncExternalStore(cloudLayers.subscribe, cloudLayers.count)
   useLayoutEffect(() => {
@@ -78,8 +94,9 @@ const WeatherAtmosphere = ({ atmosphereOverrides }: { atmosphereOverrides: Atmos
     return () => {
       stop()
       atmosphere.sunOcclusion = 0
+      invalidate()
     }
-  }, [weather, atmosphere, layers])
+  }, [weather, atmosphere, layers, invalidate])
   return null
 }
 

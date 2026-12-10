@@ -263,7 +263,7 @@ export const waterSettingsForWeather = (state: WeatherState, { cloudShadows = tr
 
 /**
  * The atmosphere's parameters for a weather: its kind of haze at its visibility (`AtmosphereParameters.fromAerosol`).
- * A new haze applies live to an existing atmosphere (`atmosphere.setParameters`, `Weather.driveHaze`, or `<WeatherHaze>`
+ * A new haze applies live to an existing atmosphere (`atmosphere.setParameters`, `Weather.driveHaze`, or `<WeatherProvider>`
  * in React): its lookup textures load aside while the old sky stays, then swap in; no shader compiles.
  *
  * @param overrides Other fields, as for `fromAerosol`.
@@ -326,7 +326,7 @@ export interface WeatherHeightFogTarget {
 }
 
 /**
- * Changes exactly when the weather's haze does. The haze applies live (`Weather.driveHaze`, `<WeatherHaze>`):
+ * Changes exactly when the weather's haze does. The haze applies live (`Weather.driveHaze`, `<WeatherProvider>`):
  * no `key` is needed for it.
  */
 export const atmosphereKeyForWeather = (state: WeatherState): string => {

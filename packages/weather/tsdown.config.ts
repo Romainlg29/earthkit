@@ -7,7 +7,7 @@ export default defineConfig({
   platform: 'browser',
   dts: true,
   clean: true,
-  external: [/^@earthkit\/(globe|postprocessing|clouds|water)(\/.*)?$/, /^three(\/.*)?$/, 'react'],
+  external: [/^@earthkit\/(globe|postprocessing|clouds|water)(\/.*)?$/, /^three(\/.*)?$/, /^@react-three\/fiber$/, 'react'],
   // Not minified, so the published code reads as it is
   sourcemap: false,
 })

@@ -45,7 +45,7 @@ Read `@earthkit/globe#atmosphere-and-sun`, `@earthkit/clouds#clouds` and `@earth
 turns it into the settings of each part, so that they agree: the clouds' coverage, density, heights and drift, the sea's
 wind (its waves, gloss, whitecaps and foam), the atmosphere's haze (`AtmosphereParameters.fromAerosol`) and height fog,
 and the `Precipitation` screen effect. The weather itself installs nothing: it is a thin layer over the other packages'
-public settings, and works with any of them missing. The rain and snow are drawn by `Precipitation`, a separate entry
+public settings: the vanilla core works with any of them missing; the React parts need `@earthkit/clouds` and `@earthkit/water`. The rain and snow are drawn by `Precipitation`, a separate entry
 (`@earthkit/weather/effects`) built on `@earthkit/postprocessing`'s `ScreenEffect`.
 
 ## Setup
@@ -99,8 +99,8 @@ make those plugins follow it over their other settings (seed, shadows, water pre
 `useWeather(weather => weather.state.cloudCover)`; change it through the provider's props, which state above the canvas can hold.
 The core (`Weather`, the presets, the mapping functions) comes from `@earthkit/weather`.
 
-A prop on a driven component wins over the weather (`<Precipitation kind="snow" />`). `<Clouds coverage={0.2}>` does not: with
-`<WeatherClouds>` the weather writes the cloud settings after it.
+A prop on `<Precipitation>`, `<Lightning>` or `<LensDroplets>` wins over the weather (`<Precipitation kind="snow" />`). A prop on
+`<Clouds>` or `<Water>` does not: with `<WeatherClouds>` or `<WeatherWater>` the weather writes those settings after it.
 
 ## Core Patterns
 
@@ -115,8 +115,8 @@ left out take the preset's.
 | `cloudCover` | 0 to 1 | clouds' `coverage`, and their `densityScale` (`cloudDensityScaleForCover`: 0.7 + cover) |
 | `windSpeedMetersPerSecond` | 0 to 60, 10 m up | sea's `windSpeedMetersPerSecond` (waves, gloss, whitecaps, foam); clouds' drift |
 | `windDirectionDegrees` | from, clockwise from north | sea's `windDirectionDegrees`; clouds drift with its eastward part |
-| `visibilityMeters` | 1000 to 300 000 | the atmosphere's haze (read when it mounts) |
-| `aerosol` | an `AerosolType` | the haze's colour and absorption (read when it mounts) |
+| `visibilityMeters` | 1000 to 300 000 | the atmosphere's haze (live) |
+| `aerosol` | an `AerosolType` | the haze's colour and absorption (live) |
 | `cloudAltitudeMeters` | 100 to 20 000 | clouds' `altitudeMeters` |
 | `cloudThicknessMeters` | 0 to 10 000 | clouds' `thicknessMeters` |
 | `cloudDensityScale` | 0 and more | clouds' `densityScale`, instead of the cover's |
@@ -182,7 +182,8 @@ function WeatherPanel() {
 }
 ```
 
-Other atmosphere fields go in `atmosphereOverrides` (`<WeatherProvider atmosphereOverrides={{ groundAlbedo: new Vector3(0.3, 0.3, 0.3) }} />`).
+Other haze fields go in `atmosphereOverrides` and follow live. Fields compiled into the shaders (`scatteringOrders`, `groundAlbedo`) do not: give them to
+`<Atmosphere initialParameters>`, made with `atmosphereParametersForWeather(resolveWeatherState(settings), overrides)`.
 
 ### The sea's cloud cover and the cloud layer's shadows
 
@@ -310,13 +311,16 @@ The pure functions do the same without holding anything: `resolveWeatherState`, 
 Map a forecast onto the settings; the library makes no request. Cloud cover in oktas is `oktas / 8`; visibility and wind
 at 10 m are what weather APIs report. For cover that varies over the globe, give the clouds a coverage map
 (`<CloudCoverageSource>`). With a map, the clouds' `coverage` shifts the map's cover (0.5 shows it as it is), so the weather's 0.9 of
-`overcast` clouds nearly the whole map: leave `<WeatherClouds>` out and set `coverage={0.5}` yourself, keeping the weather's heights and wind with
-`useWeather`:
+`overcast` would cloud nearly the whole map. Set `cloudCover: 0.5` on the provider to show the map as it is (the sea and the haze follow that cover
+too), with the map as a child of the driven clouds:
 
 ```tsx no-check
-<Clouds coverage={0.5} altitudeMeters={weatherAltitudeMeters}>
-  <CloudCoverageSource url={coverageUrl} />
-</Clouds>
+<WeatherProvider preset="overcast" cloudCover={0.5}>
+  <Clouds>
+    <CloudCoverageSource url={coverageUrl} />
+    <WeatherClouds />
+  </Clouds>
+</WeatherProvider>
 ```
 
 ## Common Mistakes
@@ -335,7 +339,7 @@ and the frame stalls. Leave the key off: `<WeatherProvider>` applies the haze li
 ### MEDIUM: Dimming the sea twice
 
 A sea with the weather's cover under a cloud layer that casts shadows dims the sun everywhere and again under each
-cloud. Mount `<CloudShadows />` before `<WeatherClouds />` so `<WeatherWater>` leaves the sea's cover at 0.
+cloud. Mount `<CloudShadows />` before `<WeatherClouds />` and leave it mounted, so `<WeatherWater>` (which reads it when it drives the sea) leaves the sea's cover at 0.
 
 ### MEDIUM: Two writers of `sunOcclusion`
 

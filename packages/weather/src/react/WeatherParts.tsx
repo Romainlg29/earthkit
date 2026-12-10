@@ -1,6 +1,6 @@
 import { useCloudsInstance } from '@earthkit/clouds/react'
 import { useWater } from '@earthkit/water/react'
-import { useLayoutEffect, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
 
 import { useWeatherContext } from './context.js'
 
@@ -15,7 +15,9 @@ import { useWeatherContext } from './context.js'
 export const WeatherClouds = (): null => {
   const { weather, cloudLayers } = useWeatherContext('<WeatherClouds>')
   const clouds = useCloudsInstance()
-  useLayoutEffect(() => weather.driveClouds(clouds), [weather, clouds])
+  // After the render, every render: `<Clouds>` and `<Water>` replace their settings in a layout effect that runs after their
+  // children's, so a passive effect is what puts the weather back over them.
+  useEffect(() => weather.driveClouds(clouds))
   useLayoutEffect(() => cloudLayers.add(() => clouds.state.shadows), [cloudLayers, clouds])
   return null
 }
@@ -33,6 +35,6 @@ export const WeatherWater = (): null => {
   const { weather, cloudLayers } = useWeatherContext('<WeatherWater>')
   const water = useWater()
   const cloudShadows = useSyncExternalStore(cloudLayers.subscribe, cloudLayers.shades)
-  useLayoutEffect(() => weather.driveWater(water, { cloudShadows }), [weather, water, cloudShadows])
+  useEffect(() => weather.driveWater(water, { cloudShadows }))
   return null
 }

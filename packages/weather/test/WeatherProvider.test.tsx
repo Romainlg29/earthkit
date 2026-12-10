@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react'
+import { act, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   water: null as unknown,
 }))
 vi.mock('@earthkit/globe/react', async importOriginal => ({ ...(await importOriginal<object>()), useAtmosphere: (selector: (state: unknown) => unknown) => selector(mocks.atmosphereState) }))
+vi.mock('@react-three/fiber', () => ({ useThree: (selector: (state: unknown) => unknown) => selector({ invalidate: () => undefined }) }))
 vi.mock('@earthkit/clouds/react', () => ({ useCloudsInstance: () => mocks.clouds }))
 vi.mock('@earthkit/water/react', () => ({ useWater: () => mocks.water }))
 
@@ -33,7 +34,33 @@ const setup = () => {
   return { atmosphere, clouds: mocks.clouds as ReturnType<typeof holder>, water: mocks.water as ReturnType<typeof holder>, setHaze: (mocks.atmosphereState as { setHaze: ReturnType<typeof vi.fn> }).setHaze }
 }
 
+/** A host that replaces its settings in a layout effect after its children's, as `<Clouds>` does. */
+const ReplacingHost = ({ children }: { children: ReactNode }) => {
+  useLayoutEffect(() => (mocks.clouds as ReturnType<typeof holder>).setSettings({}))
+  return children
+}
+
 describe('<WeatherProvider>', () => {
+  it('puts the weather back over a host that replaces its settings after its children', () => {
+    const { clouds } = setup()
+    const root = createRoot(document.createElement('div'))
+    const render = () =>
+      act(() =>
+        root.render(
+          <WeatherProvider preset="storm">
+            <ReplacingHost>
+              <WeatherClouds />
+            </ReplacingHost>
+          </WeatherProvider>,
+        ),
+      )
+    render()
+    expect((clouds.settings as { coverage: number }).coverage).toBeGreaterThan(0.5)
+    render()
+    expect((clouds.settings as { coverage: number }).coverage).toBeGreaterThan(0.5)
+    act(() => root.unmount())
+  })
+
   it('drives the clouds, the sea, the haze and the fog, and follows its props', () => {
     const { atmosphere, clouds, water, setHaze } = setup()
     const root = createRoot(document.createElement('div'))
@@ -87,7 +114,10 @@ describe('<WeatherProvider>', () => {
     setup()
     let seen: number | undefined
     const Probe = () => {
-      seen = useWeather(weather => weather.state.cloudCover)
+      const cloudCover = useWeather(weather => weather.state.cloudCover)
+      useEffect(() => {
+        seen = cloudCover
+      })
       return null
     }
     const root = createRoot(document.createElement('div'))

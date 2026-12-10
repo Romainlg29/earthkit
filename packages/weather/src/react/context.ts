@@ -46,7 +46,10 @@ export const createCloudLayerRegistry = (): CloudLayerRegistry => {
         notify()
       }
     },
-    shades: () => [...layers].some(shadows => shadows()),
+    shades: () => {
+      for (const shadows of layers) if (shadows()) return true
+      return false
+    },
     count: () => layers.size,
     subscribe: listener => {
       listeners.add(listener)
