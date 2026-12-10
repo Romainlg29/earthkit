@@ -269,7 +269,9 @@ describe('WaveProbe, a flat sea', () => {
       ]),
     ).toThrow(/capacity/)
     probe.setPoints([[0, 0]])
-    probe.update()
+    const noRenderer: WebGPURenderer | undefined = void 0
+
+    probe.update(noRenderer)
     expect(probe.samples[0]).toMatchObject({ heightMeters: -1, waveHeightMeters: 0, ready: true })
     expect(probe.samples[0]!.normal.toArray()).toEqual([0, 0, 1])
     probe.dispose()
