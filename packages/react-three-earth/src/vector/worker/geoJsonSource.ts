@@ -671,6 +671,6 @@ const toTileFeature = (feature: LegacyFeature, id: unknown): VectorTileFeatureLi
 
       return [minimumX, minimumY, maximumX, maximumY]
     },
-    toGeoJSON: (x, y, z) => ({ geometry: tileFeatureGeometry(feature.type, loadGeometry(), TILE_EXTENT, x, y, z) }),
+    toGeoJSON: (x, y, z) => ({ geometry: tileFeatureGeometry(feature.type, loadGeometry(), TILE_EXTENT, { x, y, z }) }),
   }
 }

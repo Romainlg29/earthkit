@@ -5,10 +5,10 @@
  *
  * @example
  * ```ts no-check
- * sortInPlace(labels, (a, b) => a.order - b.order)
+ * sortInPlace(labels, (left, right) => left.order - right.order)
  * ```
  */
-export const sortInPlace = <T>(items: T[], compare: (a: T, b: T) => number): void => {
+export const sortInPlace = <Item>(items: Item[], compare: (left: Item, right: Item) => number): void => {
   const count = items.length
 
   for (let root = (count >> 1) - 1; root >= 0; root--) siftDown(items, root, count, compare)
@@ -22,7 +22,7 @@ export const sortInPlace = <T>(items: T[], compare: (a: T, b: T) => number): voi
   }
 }
 
-const siftDown = <T>(items: T[], from: number, count: number, compare: (a: T, b: T) => number): void => {
+const siftDown = <Item>(items: Item[], from: number, count: number, compare: (left: Item, right: Item) => number): void => {
   const moving = items[from]!
   let root = from
 

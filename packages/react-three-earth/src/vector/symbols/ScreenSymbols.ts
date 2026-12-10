@@ -344,29 +344,36 @@ export class ScreenSymbols {
   constructor(host: ScreenSymbolsHost, { fadeDurationSeconds = 0.3 }: { fadeDurationSeconds?: number } = {}) {
     this.host = host
     this.placement = new SymbolPlacement({ fadeDurationSeconds })
-    this.material = createSymbolMaterial(
-      host.glyphAtlas,
-      host.imageAtlas,
-      this.state,
-      this.glyphState,
-      this.viewportPixels,
-      this.luminance,
-      {
+    this.material = this.createMaterial(null)
+    this.object.name = 'MapStyleSymbols'
+    this.object.matrixAutoUpdate = false
+    this.object.raycast = () => {}
+  }
+
+  /** The symbol material, plain (`effect` null) or with a symbol effect's shading. */
+  protected createMaterial(effect: SymbolEffectDefinition | null): MeshBasicNodeMaterial {
+    const host = this.host
+
+    return createSymbolMaterial({
+      atlas: host.glyphAtlas,
+      imageAtlas: host.imageAtlas,
+      state: this.state,
+      glyphState: this.glyphState,
+      viewportPixels: this.viewportPixels,
+      luminance: this.luminance,
+      opacity: {
         get value() {
           return host.opacity
         },
       },
-      null,
-      {
+      effect,
+      clipPlane: {
         get value() {
           return host.screenClipPlane ?? UNCLIPPED_PLANE
         },
       },
-      this.compilationGroup,
-    )
-    this.object.name = 'MapStyleSymbols'
-    this.object.matrixAutoUpdate = false
-    this.object.raycast = () => {}
+      compilationGroup: this.compilationGroup,
+    })
   }
 
   inspect(): ScreenSymbolsInspection {
@@ -715,27 +722,7 @@ export class ScreenSymbols {
     let entry = this.effectMaterials.get(name)
 
     if (entry === undefined) {
-      const host = this.host
-      const material = createSymbolMaterial(
-        host.glyphAtlas,
-        host.imageAtlas,
-        this.state,
-        this.glyphState,
-        this.viewportPixels,
-        this.luminance,
-        {
-          get value() {
-            return host.opacity
-          },
-        },
-        definition,
-        {
-          get value() {
-            return host.screenClipPlane ?? UNCLIPPED_PLANE
-          },
-        },
-        this.compilationGroup,
-      )
+      const material = this.createMaterial(definition)
 
       entry = { definition, material }
       this.effectMaterials.set(name, entry)

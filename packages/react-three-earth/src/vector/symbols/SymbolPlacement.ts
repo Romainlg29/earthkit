@@ -128,8 +128,9 @@ export class CollisionGrid {
       for (let column = fromColumn; column <= toColumn; column++) {
         const cell = row * this.columns + column
         const indices = this.cells[cell]!
+        const count = this.cellCounts[cell]!
 
-        for (let slot = 0, count = this.cellCounts[cell]!; slot < count; slot++) {
+        for (let slot = 0; slot < count; slot++) {
           const index = indices[slot]!
 
           if (minimumX < boxes[index + 2]! && boxes[index]! < maximumX && minimumY < boxes[index + 3]! && boxes[index + 1]! < maximumY) return true
@@ -243,7 +244,7 @@ export class SymbolPlacement {
    * dropped. Returns true while any opacity is still changing.
    */
   fade(deltaSeconds: number): boolean {
-    this.fadeStep[0] = this.fadeDurationSeconds > 0 ? (deltaSeconds > 0 ? deltaSeconds : 0) / this.fadeDurationSeconds : Infinity
+    this.fadeStep[0] = this.fadeDurationSeconds > 0 ? Math.max(deltaSeconds, 0) / this.fadeDurationSeconds : Infinity
     this.fadeChanging = false
     this.fades.forEach(this.advanceFades)
 
@@ -440,30 +441,30 @@ export const boundBoxes = (candidate: PlacementCandidate): void => {
 }
 
 /** Pixels between two labels' anchors. Not `Math.hypot`: that allocates on every call. */
-const distanceBetween = (a: { xPixels: number; yPixels: number }, b: { xPixels: number; yPixels: number }): number => {
-  const dx = a.xPixels - b.xPixels
-  const dy = a.yPixels - b.yPixels
+const distanceBetween = (first: { xPixels: number; yPixels: number }, second: { xPixels: number; yPixels: number }): number => {
+  const dx = first.xPixels - second.xPixels
+  const dy = first.yPixels - second.yPixels
 
   return Math.sqrt(dx * dx + dy * dy)
 }
 
 /** Placement order: see `place`. A hidden label (fading out) goes after the rest, so the same label from another tile that fits takes its fade. */
-const compareCandidates = (a: PlacementCandidate, b: PlacementCandidate): number => {
+const compareCandidates = (left: PlacementCandidate, right: PlacementCandidate): number => {
   return (
-    b.layerIndex - a.layerIndex ||
-    a.sortKey - b.sortKey ||
-    Number(a.hidden) - Number(b.hidden) ||
-    visibleRank(b.match) - visibleRank(a.match) ||
-    a.order - b.order ||
-    a.xPixels - b.xPixels ||
-    a.yPixels - b.yPixels ||
-    compareKeys(a.key, b.key)
+    right.layerIndex - left.layerIndex ||
+    left.sortKey - right.sortKey ||
+    Number(left.hidden) - Number(right.hidden) ||
+    visibleRank(right.match) - visibleRank(left.match) ||
+    left.order - right.order ||
+    left.xPixels - right.xPixels ||
+    left.yPixels - right.yPixels ||
+    compareKeys(left.key, right.key)
   )
 }
 
 /** Last tie-break: `order` repeats for a tile with 1,024 labels or more, and a heapsort, unlike `Array.sort`, does not keep ties in input order. */
-const compareKeys = (a: string, b: string): number => {
-  return a < b ? -1 : a > b ? 1 : 0
+const compareKeys = (left: string, right: string): number => {
+  return left < right ? -1 : left > right ? 1 : 0
 }
 
 const visibleRank = (fade: SymbolFade | null): number => {

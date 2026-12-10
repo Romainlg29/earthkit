@@ -138,7 +138,9 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
     this.worker = worker
     let fail: (reason: unknown) => void = () => {}
 
-    this.failed = new Promise<never>((_, reject) => (fail = reject))
+    this.failed = new Promise<never>((_resolve, reject) => {
+      fail = reject
+    })
     this.failed.catch(() => {})
     worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => this.receive(data)
     worker.onerror = event => {
@@ -177,7 +179,7 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
     return new Promise((resolve, reject) => {
       const onAbort = () => {
         this.send({ type: 'cancel', id } satisfies WorkerRequest)
-        reject(signal.reason)
+        reject(signal.reason as Error)
       }
 
       signal.addEventListener('abort', onAbort, { once: true })
@@ -239,10 +241,10 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
   }
 
   /** Sends a request and waits for its answer; with `sending`, it fails instead when a piece of its features could not be sent. */
-  protected call<T>(message: Extract<WorkerRequest, { id: number }>, transfer: Transferable[] = [], sending: FeatureSending | null = null): Promise<T> {
+  protected call<Result>(message: Extract<WorkerRequest, { id: number }>, transfer: Transferable[] = [], sending: FeatureSending | null = null): Promise<Result> {
     if (this.failure !== null) return Promise.reject(this.failure)
 
-    return new Promise<T>((resolve, reject) => {
+    return new Promise<Result>((resolve, reject) => {
       this.pending.set(message.id, { resolve: resolve as (value: never) => void, reject })
       this.send(
         message,
@@ -250,7 +252,7 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
         error => {
           // A message that cannot be cloned (a function in a feature's properties): the caller hears it, nothing waits on it.
           this.pending.delete(message.id)
-          reject(error)
+          reject(error as Error)
         },
         sending,
       )
@@ -273,7 +275,7 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
 
     this.sendLater(() => {
       try {
-        if (sending?.error != null) throw sending.error
+        if (sending?.error != null) throw sending.error as Error
 
         this.worker.postMessage(message, transfer)
       } catch (error) {
@@ -389,7 +391,7 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
     const controller = new AbortController()
 
     this.resources.set(id, controller)
-    const resolve = this.host.resolveResource ?? (async ({ url, headers }: ResourceRequest) => ({ url, headers }))
+    const resolve = this.host.resolveResource ?? (({ url, headers }: ResourceRequest) => Promise.resolve({ url, headers }))
 
     resolve(request, controller.signal).then(
       answer => {

@@ -1073,7 +1073,7 @@ export class MapStyleProcessor {
       const generation = this.rawRasterGeneration
 
       try {
-        bytes = await fetcher.fetchTile(x, y, z, signal, revalidate)
+        bytes = await fetcher.fetchTile(x, y, z, { signal, revalidate })
       } catch (error) {
         if (revalidate) this.revalidatedTiles.add(key) // an aborted or failed refetch must not use up the revalidation
 
@@ -2372,7 +2372,7 @@ export class MapStyleProcessor {
         z,
         controller,
         waiters: 0,
-        promise: fetcher.loadTile(x, y, z, controller.signal, revalidate),
+        promise: fetcher.loadTile(x, y, z, { signal: controller.signal, revalidate }),
       }
 
       created.promise.catch(() => {

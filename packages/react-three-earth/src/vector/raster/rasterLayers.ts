@@ -97,7 +97,7 @@ const premultiplied = (color: Color | undefined): [number, number, number, numbe
 }
 
 /** The value at `index`, or the last one when the list is shorter (MapLibre pads shorter illumination lists). */
-const padded = <T>(values: readonly T[], index: number, fallback: T): T => {
+const padded = <Value>(values: readonly Value[], index: number, fallback: Value): Value => {
   return values[Math.min(index, values.length - 1)] ?? fallback
 }
 
@@ -136,7 +136,7 @@ const hillshade: RasterLayerTypeHandler = {
       method === HILLSHADE_METHODS.indexOf('multidirectional')
         ? Math.min(Math.max(directions.length, altitudes.length, shadows.length, highlights.length, 1), MAXIMUM_HILLSHADE_LIGHTS)
         : 1
-    const lights = Array.from({ length: count }, (_, index) => index)
+    const lights = Array.from({ length: count }, (_value, index) => index)
 
     return {
       method: Math.max(method, 0),
@@ -206,7 +206,7 @@ export const colorReliefRamp = (layer: CompiledStyleLayer): { elevations: number
 
   if (stepped) {
     // A step holds its output up to the next label: two stops at each label, the lower one just below it.
-    const labels = expression!.labels!.filter(Number.isFinite)
+    const labels = expression!.labels!.filter(label => Number.isFinite(label))
 
     elevations =
       labels.length === 0
@@ -229,10 +229,10 @@ export const colorReliefRamp = (layer: CompiledStyleLayer): { elevations: number
     const first = elevations[0]!
     const last = elevations.at(-1)!
 
-    elevations = Array.from({ length: MAXIMUM_COLOR_RELIEF_STOPS }, (_, index) => first + ((last - first) * index) / (MAXIMUM_COLOR_RELIEF_STOPS - 1))
+    elevations = Array.from({ length: MAXIMUM_COLOR_RELIEF_STOPS }, (_value, index) => first + ((last - first) * index) / (MAXIMUM_COLOR_RELIEF_STOPS - 1))
   }
 
-  const ramp = { elevations, colors: elevations.flatMap(evaluate) }
+  const ramp = { elevations, colors: elevations.flatMap(elevation => evaluate(elevation)) }
 
   ramps.set(layer, ramp)
 
@@ -250,7 +250,7 @@ export const summarizeRasterLayers = (layers: readonly CompiledStyleLayer[], sou
 
     if (sources[layer.source]?.type !== handler.sourceType) continue
 
-    const paintByZoom = Array.from({ length: MAXIMUM_ZOOM + 1 }, (_, zoom) => {
+    const paintByZoom = Array.from({ length: MAXIMUM_ZOOM + 1 }, (_value, zoom) => {
       if (!layer.isVisibleAtZoom(zoom)) return null
 
       try {
