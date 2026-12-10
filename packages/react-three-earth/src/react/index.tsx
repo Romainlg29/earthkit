@@ -5,6 +5,23 @@ export { Imagery, type ImageryProps } from './Imagery.js'
 export { Atmosphere, useAtmosphere, type AtmosphereProps } from './Atmosphere.js'
 export { EarthRenderPipelineHost, useClaimRenderPipeline, type EarthRenderPipelineHostProps } from './RenderPipeline.js'
 export { EarthControls, type EarthControlsProps } from './EarthControls.js'
+export { EarthControlsBoxZoom, EarthControlsCooperativeGestures, EarthControlsDefaults, EarthControlsDoubleClickZoom, EarthControlsKeyboard } from './EarthControlsParts.js'
+export {
+  NavigationCompass,
+  NavigationFullscreen,
+  NavigationGeolocate,
+  NavigationGroup,
+  NavigationScale,
+  NavigationView,
+  NavigationZoomIn,
+  NavigationZoomOut,
+  type NavigationCompassProps,
+  type NavigationFullscreenProps,
+  type NavigationGeolocateProps,
+  type NavigationScaleProps,
+  type NavigationViewProps,
+  type NavigationZoomProps,
+} from './NavigationParts.js'
 export { PerformanceStats, formatStatistics, usePerformanceMonitor, usePerformanceSample, type PerformanceStatsProps, type UsePerformanceSampleOptions } from './PerformanceStats.js'
 export {
   MapStyleSource,
@@ -32,7 +49,7 @@ export {
   type UseAttributionControlOptions,
 } from './AttributionControl.js'
 export { useInstance } from './useInstance.js'
-export { MarkerContext, useEarth, useEarthView, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
+export { MarkerContext, useEarth, useEarthControls, useEarthView, useRegisterImagerySource, useRegisterTerrainSource } from './context.js'
 export { useStore, type ReadableStore } from './useStore.js'
 export { createPluginStore, type PluginState, type PluginStore, type PluginStoreHook, type PluginStoreOptions } from './createPluginStore.js'
 export {

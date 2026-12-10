@@ -7,6 +7,8 @@ import {
   Atmosphere,
   Earth, EarthProvider,
   EarthControls,
+  EarthControlsCooperativeGestures,
+  EarthControlsDefaults,
   ImageSource,
   Imagery,
   MapStyleSource,
@@ -432,7 +434,10 @@ export const MapDemo = () => {
             ) : (
               <PlainLights />
             )}
-            <EarthControls cooperativeGestures={cooperativeGestures} />
+            <EarthControls>
+              <EarthControlsDefaults />
+              {cooperativeGestures ? <EarthControlsCooperativeGestures /> : null}
+            </EarthControls>
             <MapControls onViewChange={setView} geolocate />
             {showMarkers ? <Markers /> : null}
             {showSdfShapes ? <SdfShapes /> : null}

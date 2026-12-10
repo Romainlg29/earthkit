@@ -8,7 +8,7 @@ description: >
   keys, zoom keys, the map's label, reduced motion), box zoom, or a map inside a scrolling page that should not catch
   the wheel or one finger (cooperative gestures), or a camera controller of the app's own (first-person, drone, game).
 metadata:
-  purpose: 'Documents the headless controls: <Controls>, useNavigationControl, useScaleControl, useGeolocateControl, useFullscreenControl, useViewControl and their vanilla classes (state, actions, button props, events, locale, accessibility); <EarthControls> keyboard, label, double-click zoom, box zoom and cooperative gestures.'
+  purpose: 'Documents the headless controls: <Controls>, useNavigationControl, useScaleControl, useGeolocateControl, useFullscreenControl, useViewControl and their vanilla classes (state, actions, button props, events, locale, accessibility); <EarthControls> with its keyboard, double-click zoom, box zoom and cooperative gestures parts and useEarthControls; the Navigation* parts.'
   type: framework
   framework: 'react'
   library: '@earthkit/globe'
@@ -209,6 +209,27 @@ export function MapWithControls() {
 The playground's `apps/playground/src/controls/MapControls.tsx` and `mapControls.css` are a complete styled set
 (MapLibre's look, 44-pixel buttons on touch screens, safe-area insets) to copy.
 
+### Ready-made parts
+
+When plain buttons are enough, skip the hook: `NavigationZoomIn`, `NavigationZoomOut`, `NavigationCompass`,
+`NavigationGroup`, `NavigationScale`, `NavigationView`, `NavigationFullscreen` and `NavigationGeolocate` render one
+unstyled element each, with a class (`earthkit-navigation-zoom-in`…), the ARIA from the hook, and your `className`,
+`style` and children (the glyph). `NavigationZoomIn`, `NavigationZoomOut`, `NavigationCompass`, `NavigationScale`
+and `NavigationView` work anywhere under `<EarthProvider>`, a toolbar beside the canvas included; `NavigationFullscreen`
+and `NavigationGeolocate` need the canvas (they sit in `<Controls>`). They ship no CSS.
+
+```tsx
+import { NavigationCompass, NavigationGroup, NavigationZoomIn, NavigationZoomOut } from '@earthkit/globe/react'
+
+export const Zoom = () => (
+  <NavigationGroup className="zoom">
+    <NavigationZoomIn />
+    <NavigationZoomOut />
+    <NavigationCompass visualizePitch>{state => <span style={{ transform: state.compassTransform }}>N</span>}</NavigationCompass>
+  </NavigationGroup>
+)
+```
+
 ### Vanilla
 
 Each vanilla control takes the earth, computes its state, and exposes `getState()` and `subscribe(listener)` (which
@@ -301,18 +322,20 @@ as in MapLibre), and a held key keeps moving. Keys with `Ctrl`, `Alt` or
 Double-click or double-tap zooms in on that point.
 
 ```tsx
-import { EarthControls } from '@earthkit/globe/react'
+import { EarthControls, EarthControlsBoxZoom, EarthControlsKeyboard } from '@earthkit/globe/react'
 
 export const accessibleControls = (
-  <EarthControls
-    label="Map of the trail around Mont Blanc"
-    keyboard={{ panStepPixels: 60, zoomStep: 0.5 }}
-    doubleClickZoom={false}
-  />
+  <EarthControls label="Map of the trail around Mont Blanc">
+    <EarthControlsKeyboard panStepPixels={60} zoomStep={0.5} />
+    <EarthControlsBoxZoom />
+  </EarthControls>
 )
 ```
 
-`keyboard={false}` turns the keys off; the map stays a named region in the tab order (give the element
+Each feature is a part, on while it is mounted: `<EarthControlsKeyboard>`, `<EarthControlsBoxZoom>`,
+`<EarthControlsDoubleClickZoom>` and `<EarthControlsCooperativeGestures>`. `<EarthControlsDefaults />` is the first three,
+and is what `<EarthControls>` mounts when it has no children, so list the defaults again next to the parts you add. Leave a part
+out to turn it off (above, no double-click zoom); the map stays a named region in the tab order (give the element
 `tabindex="-1"` to take it out). In vanilla, `EarthViewControls` has `label` (set before `attach`),
 `doubleClickZoom`, and `keyboard` (a `KeyboardControls`: `enabled`, `setOptions`, and a protected `actionFor` to
 override for other bindings); `keyboardAction(press, steps)` is the binding table on its own.
@@ -321,23 +344,28 @@ override for other bindings); `keyboardAction(press, steps)` is the binding tabl
 
 `Shift` + drag with the mouse on the map draws a box; releasing eases the camera to centre the box and zoom until it
 fills the screen, keeping heading and pitch (`Escape` cancels; the release is not a map `click`). It takes `Shift` + drag over from rotating: rotate with the right button, as in MapLibre.
-`boxZoom={false}` gives `Shift` + drag back to rotation. The box is `.earthkit-box-zoom`, styled by
+Without `<EarthControlsBoxZoom>`, `Shift` + drag rotates again. The box is `.earthkit-box-zoom`, styled by
 `--earthkit-box-zoom-border` and `--earthkit-box-zoom-background`.
 
-For a map inside a page that scrolls, turn on `cooperativeGestures`: the wheel then zooms only with `Ctrl` (`⌘` on
+For a map inside a page that scrolls, mount `<EarthControlsCooperativeGestures>`: the wheel then zooms only with `Ctrl` (`⌘` on
 Apple systems), and one finger scrolls the page while two fingers pinch, twist, pan and tilt the map. A hint over the
 map says so, in a `role="status"` region screen readers announce. One-finger double-tap zoom is off in this mode.
 Draggable markers, popups and `<Controls>` keep their own touches, and popups and `<Controls>` their wheel.
 
 ```tsx
-import { EarthControls } from '@earthkit/globe/react'
+import { EarthControls, EarthControlsCooperativeGestures, EarthControlsDefaults } from '@earthkit/globe/react'
 
 export const mapInArticle = (
-  <EarthControls
-    cooperativeGestures={{ locale: { wheel: 'Ctrl + molette pour zoomer', wheelApple: '⌘ + molette pour zoomer', touch: 'Deux doigts pour déplacer la carte' } }}
-  />
+  <EarthControls>
+    <EarthControlsDefaults />
+    <EarthControlsCooperativeGestures locale={{ wheel: 'Ctrl + molette pour zoomer', wheelApple: '⌘ + molette pour zoomer', touch: 'Deux doigts pour déplacer la carte' }} />
+  </EarthControls>
 )
 ```
+
+Read what is on from anywhere under `<EarthProvider>`, such as a settings panel beside the canvas, with
+`useEarthControls(controls => controls.cooperativeGestures)` (`keyboard`, `boxZoom`, `doubleClickZoom`,
+`cooperativeGestures`, and the vanilla `instance`). The store is read-only: flip app state that mounts the part.
 
 The hint is `.earthkit-cooperative-hint`, styled by `--earthkit-cooperative-hint-font`, `-color` and
 `-background`. In vanilla: `controls.boxZoom` (`BoxZoom`: `enabled`, `durationSeconds`) and
@@ -428,7 +456,7 @@ the shorter way when the surface is the globe.
 - Giving the canvas's parent a `role` or `aria-label` of your own and expecting it to stay: `<EarthControls>` sets
   them while mounted (and puts yours back after); name the map with `label` instead.
 - Expecting `Shift` + left drag to rotate: with box zoom on (the default) it draws a box; rotate with the right button.
-- Turning on `cooperativeGestures` for a full-screen map: there is no page to scroll, so it only gets in the way.
+- Mounting `<EarthControlsCooperativeGestures>` for a full-screen map: there is no page to scroll, so it only gets in the way.
 - Testing the keys without focusing the map first: they only work while the map's element has focus (a click or `Tab`).
 
 ## Completion

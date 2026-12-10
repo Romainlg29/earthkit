@@ -1,6 +1,6 @@
 import { FirstPersonController, FlyController, geodeticFromCartesian, groundHeightMeters, OrbitTargetController } from '@earthkit/controls'
 import { toCartesian, type CameraController, type Earth as EarthImpl } from '@earthkit/globe'
-import { Imagery, MapStyleSource, useEarth } from '@earthkit/globe/react'
+import { EarthControlsBoxZoom, EarthControlsDoubleClickZoom, Imagery, MapStyleSource, useEarth } from '@earthkit/globe/react'
 import { useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 
@@ -64,7 +64,7 @@ const CheckHandle = ({ setMode }: { setMode: Dispatch<SetStateAction<Mode>> }) =
 
 /**
  * `?example=controllers`: the camera controllers of `@earthkit/controls` (walk, drone, orbit) in place of the map's
- * own, switched from the panel. Each is passed to `<EarthControls globe>`, remounted with a key, keyboard off.
+ * own, switched from the panel. Each is passed to `<EarthControls globe>`, remounted with a key, keyboard part left out.
  */
 export const ControllersExample = () => {
   const [mode, setMode] = useState<Mode>('map')
@@ -77,7 +77,7 @@ export const ControllersExample = () => {
       camera={START}
       createGlobeController={CONTROLLERS[mode]}
       controlsKey={mode}
-      controls={{ keyboard: mode === 'map' }}
+      controls={{ children: mode === 'map' ? undefined : [<EarthControlsBoxZoom key="box" />, <EarthControlsDoubleClickZoom key="double" />] }}
       panel={
         <>
           <SegmentedControl

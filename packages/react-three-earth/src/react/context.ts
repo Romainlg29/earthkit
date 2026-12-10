@@ -1,7 +1,9 @@
 import { useThree } from '@react-three/fiber/extension'
 import { createContext, use, useLayoutEffect, useMemo, useRef } from 'react'
 
-import type { Earth, EarthState, EarthViewState } from '../core/Earth.js'
+import type { Earth, EarthControlsState, EarthState, EarthViewState } from '../core/Earth.js'
+import type { CameraController } from '../core/CameraController.js'
+import type { EarthViewControls } from '../core/EarthViewControls.js'
 import { useStore } from './useStore.js'
 
 export const EarthContext = createContext<Earth | null>(null)
@@ -49,6 +51,22 @@ export const useEarthView = <Selected>(selector: (view: EarthViewState) => Selec
   useLayoutEffect(() => earth.requestFrame(), [earth])
   return useStore(earth.viewStore, selector)
 }
+
+/**
+ * Which pointer and keyboard features the mounted `<EarthControls>` has on (`keyboard`, `boxZoom`, `doubleClickZoom`,
+ * `cooperativeGestures`), and its vanilla `instance`, from anywhere under `<EarthProvider>`, such as a settings panel
+ * outside the canvas. Read-only: a feature is on while its `EarthControls*` part is mounted. Renders again only when
+ * the picked value changed. Before `<EarthControls>` mounts everything is false and `instance` null.
+ * @example
+ * const keyboard = useEarthControls(controls => controls.keyboard)
+ * const [boxZoom, doubleClickZoom] = useEarthControls(controls => [controls.boxZoom, controls.doubleClickZoom])
+ */
+export const useEarthControls = <Selected>(selector: (state: EarthControlsState) => Selected): Selected => {
+  return useStore(useEarthInstance().controlsStore, selector)
+}
+
+/** The vanilla controls of the nearest `<EarthControls>`, for its `EarthControls*` parts. */
+export const EarthControlsContext = createContext<EarthViewControls<CameraController, CameraController> | null>(null)
 
 /** Lets a layer component collect the source components rendered inside it. */
 export interface SourceRegistry<T> {

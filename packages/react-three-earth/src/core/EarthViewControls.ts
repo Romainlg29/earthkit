@@ -69,6 +69,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
       earth.interactions.cancelTouch()
     }
     // A key press replaces the fling of the last drag (the press starts its own animation).
+    this.keyboard.onEnabledChange = this.boxZoom.onEnabledChange = this.cooperativeGestures.onEnabledChange = this.syncStore
     this.keyboard.onStart = () => {
       this.globe.stopMotion?.()
       this.flatMap.stopMotion?.()
@@ -102,6 +103,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     // gestures come last, to set `touch-action` over the controllers' 'none'.
     this.boxZoom.attach(domElement)
     this.cooperativeGestures.attach(domElement)
+    this.syncStore()
   }
 
   detach(): void {
@@ -120,6 +122,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     this.cooperativeGestures.detach()
     const domElement = this.domElement
     this.domElement = null
+    this.syncStore()
     if (domElement === null) return
     for (const [name, value] of this.savedAttributes) {
       if (value === null) domElement.removeAttribute(name)
@@ -160,6 +163,21 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     this.domElement?.setAttribute('aria-label', value)
   }
 
+  /**
+   * Mirrors the features into `earth.controlsStore` while attached, and clears them on `detach` (only when this
+   * instance is the one shown, so a new controls attached first is not wiped by the old one's detach).
+   */
+  protected readonly syncStore = (): void => {
+    const { controlsStore } = this.earth
+    const attached = this.domElement !== null
+    if (!attached && controlsStore.getState().instance !== this) return
+    controlsStore.setState(
+      attached
+        ? { instance: this, keyboard: this.keyboard.enabled, boxZoom: this.boxZoom.enabled, doubleClickZoom: this.doubleClickZoomEnabled, cooperativeGestures: this.cooperativeGestures.enabled }
+        : { instance: null, keyboard: false, boxZoom: false, doubleClickZoom: false, cooperativeGestures: false },
+    )
+  }
+
   /** Sets the map's accessibility attributes, keeping the element's own values to put back on `detach`. */
   protected describe(domElement: HTMLElement): void {
     const attributes: Record<string, string> = { tabindex: '0', role: 'region', 'aria-label': this.mapLabel }
@@ -183,6 +201,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
    */
   set doubleClickZoom(value: boolean) {
     this.doubleClickZoomEnabled = value
+    this.syncStore()
     const allowed = value && this.earth.interactions.doubleClickZoomAllowed
     this.globe.doubleClickZoom = allowed
     this.flatMap.doubleClickZoom = allowed
