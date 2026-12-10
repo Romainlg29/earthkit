@@ -6,7 +6,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
 import { Atmosphere as AtmosphereImpl, type AtmosphereOptions } from '../core/Atmosphere.js'
 import { useEarth } from './context.js'
-import { RenderPipelineHost, useClaimRenderPipeline } from './RenderPipeline.js'
+import { RenderPipelineContext } from './RenderPipeline.js'
 import { useInstance } from './useInstance.js'
 
 /** What an unset `parameters` stands for. */
@@ -23,27 +23,6 @@ export interface AtmosphereProps extends AtmosphereOptions {
    * Leave it unset while `@earthkit/clouds` is installed: the clouds drive it. Unsetting it returns it to 0.
    */
   sunOcclusion?: number
-  /**
-   * Edge antialiasing after the atmosphere pass. The pass decides sky or ground per pixel from one depth
-   * sample, which undoes the canvas's multisampling along silhouettes such as the planet's limb. `'fxaa'` is a
-   * single cheap pass that smooths them again; it also softens fine text in imagery slightly. It runs last in
-   * the pipeline's `display` stage, after plugins' display passes. Ignored when `renderPipeline` is false.
-   * Default: `'fxaa'`.
-   */
-  antialiasing?: 'fxaa' | 'none'
-  /**
-   * Half a step of noise on the 8-bit output, so that smooth sky gradients (dusk, deep blue) do not band. Runs
-   * after tone mapping, before the `display` passes. Ignored when `renderPipeline` is false. Default: true.
-   */
-  dithering?: boolean
-  /**
-   * Whether the atmosphere sets the canvas's render pipeline output: an `EarthRenderPipeline` with the scene,
-   * aerial perspective and the sky, and the render passes plugins register (`earth.renderPasses`). False
-   * leaves the pipeline to the children, which build it from `useAtmosphere()`: for example with
-   * `createBackdropNode` as the `backdropNode` of @aeronautic/core's `volume_pass`, or with their own
-   * `EarthRenderPipeline` for the plugins' passes. Default: true.
-   */
-  renderPipeline?: boolean
   /** Rendered inside the atmosphere: `useAtmosphere()` returns it there. */
   children?: ReactNode
 }
@@ -61,8 +40,8 @@ export const useAtmosphere = (): AtmosphereImpl => {
 }
 
 /**
- * Sky, sunlight and aerial perspective. Takes over the canvas's render pipeline (unless `renderPipeline` is
- * false) and sets AgX tone mapping (restored on unmount). New `parameters` that change only the haze (`fromVisibility`,
+ * Sky, sunlight and aerial perspective. Composited by the `<RenderPipeline>` it sits inside; outside one the app
+ * composes it (`useAtmosphere().createBackdropNode`) in its own render pipeline. Sets AgX tone mapping (restored on unmount). New `parameters` that change only the haze (`fromVisibility`,
  * `fromAerosol`) apply live (`Atmosphere.setParameters`: the textures load again, no shader compiles); others warn and
  * need a remount with a `key`. The first `parameters`, `cache`, `precomputedTextures`,
  * `generationBudgetMillisecondsPerFrame`, `aerialPerspectiveVolume`, `lightShafts` and `stars.starMap` are read once, at mount: the lookup textures are generated from the
@@ -85,9 +64,6 @@ export const Atmosphere = ({
   lightShafts,
   standInSky,
   sunOcclusion,
-  antialiasing = 'fxaa',
-  dithering = true,
-  renderPipeline = true,
   children,
 }: AtmosphereProps) => {
   const earth = useEarth()
@@ -165,12 +141,18 @@ export const Atmosphere = ({
     }
   }, [renderer, exposure, earth])
 
-  // The atmosphere decides the render pipeline (its own, or the app's): <Earth> does not host one meanwhile.
-  useClaimRenderPipeline()
+  // Joins the pipeline it sits in; without one the app composes it.
+  const pipeline = use(RenderPipelineContext)
+  useLayoutEffect(() => {
+    if (pipeline === null) return
+    pipeline.atmosphere = atmosphere
+    return () => {
+      pipeline.atmosphere = null
+    }
+  }, [pipeline, atmosphere])
 
   return (
     <AtmosphereContext value={atmosphere}>
-      {renderPipeline ? <RenderPipelineHost atmosphere={atmosphere} antialiasing={antialiasing} dithering={dithering} /> : null}
       {children}
     </AtmosphereContext>
   )

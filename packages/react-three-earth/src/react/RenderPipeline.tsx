@@ -1,59 +1,56 @@
 import { useRenderPipeline } from '@react-three/tsl'
-import { createContext, use, useLayoutEffect } from 'react'
+import { createContext, use, useLayoutEffect, type ReactNode } from 'react'
 import type { PassNode } from 'three/webgpu'
 
-import type { Atmosphere } from '../core/Atmosphere.js'
 import { EarthRenderPipeline, type EarthRenderPipelineAntialiasing } from '../core/EarthRenderPipeline.js'
 import { useEarth } from './context.js'
 import { useInstance } from './useInstance.js'
 
-/**
- * Lets a child of `<Earth>` take charge of the canvas's render pipeline. Returns a function that gives the
- * charge back. While nobody holds it, `<Earth>` hosts a pipeline once render passes are registered.
- */
-export const RenderPipelineClaimContext = createContext<(() => () => void) | null>(null)
+export const RenderPipelineContext = createContext<EarthRenderPipeline | null>(null)
 
 /**
- * Tells the nearest `<Earth>` that this component sets the canvas's render pipeline (its own
- * `useRenderPipeline`), so `<Earth>` never hosts one for plugins' render passes. Build the passes into yours
- * with an `EarthRenderPipeline`, or they do not run. `<Atmosphere>` and `<EarthRenderPipelineHost>` claim
- * the pipeline themselves.
+ * The `EarthRenderPipeline` of the nearest `<RenderPipeline>`, for a component that composes its own passes with it.
+ * Throws outside one.
  * @example
- * function MyEffects() {
- *   useClaimRenderPipeline()
- *   useRenderPipeline(({ renderPipeline, passes }) => { … })
+ * const MyEffects = () => {
+ *   const pipeline = useEarthRenderPipeline()
+ *   useEffect(() => void pipeline.invalidate(), [pipeline])
  *   return null
  * }
  */
-export const useClaimRenderPipeline = (): void => {
-  const claimRenderPipeline = use(RenderPipelineClaimContext)
-  useLayoutEffect(() => claimRenderPipeline?.(), [claimRenderPipeline])
+export const useEarthRenderPipeline = (): EarthRenderPipeline => {
+  const pipeline = use(RenderPipelineContext)
+  if (pipeline === null) throw new Error('This component draws through the render pipeline: put it inside <RenderPipeline>, inside <Earth>.')
+  return pipeline
 }
 
-export interface EarthRenderPipelineHostProps {
-  /** Composited in the `radiance` stage. Default: null. */
-  atmosphere?: Atmosphere | null
+export interface RenderPipelineProps {
+  /** Edge antialiasing, last in the `display` stage, while an `<Atmosphere>` is inside. Default: `'fxaa'`. */
   antialiasing?: EarthRenderPipelineAntialiasing
-  /** Noise against banding in smooth skies, while an atmosphere is composited. Default: true. */
+  /** Noise against banding in smooth skies, while an `<Atmosphere>` is inside. Default: true. */
   dithering?: boolean
+  /** An `<Atmosphere>` and screen effects (`<Bloom>`, `<Precipitation>`, `<Effect>`) join the pipeline by being inside it. */
+  children?: ReactNode
 }
 
 /**
- * Plugs a vanilla `EarthRenderPipeline` into R3F's render pipeline: `useRenderPipeline` owns the pipeline and
- * the scene pass, and the earth pipeline builds the output node from the pass's colour and depth, with the
- * render passes plugins register. Claims the pipeline, so `<Earth>` does not host a second one.
+ * The canvas's one render pipeline: it plugs a vanilla `EarthRenderPipeline` into R3F's `useRenderPipeline`, which owns the
+ * pipeline and the scene pass. An `<Atmosphere>` inside it is composited (aerial perspective and sky), and screen effects
+ * inside it register their passes; without `<RenderPipeline>` R3F renders the scene directly. An app that sets the
+ * pipeline's output itself (its own `useRenderPipeline`) leaves `<RenderPipeline>` out and nests nothing in it.
+ * @example
+ * <Earth>
+ *   <RenderPipeline antialiasing="fxaa">
+ *     <Atmosphere />
+ *     <Bloom strength={0.3} />
+ *   </RenderPipeline>
+ * </Earth>
  */
-export const EarthRenderPipelineHost = (props: EarthRenderPipelineHostProps) => {
-  useClaimRenderPipeline()
-  return <RenderPipelineHost {...props} />
-}
-
-/** `EarthRenderPipelineHost` without the claim: `<Earth>` hosts this one while nobody else holds the pipeline. */
-export const RenderPipelineHost = ({ atmosphere = null, antialiasing = 'fxaa', dithering = true }: EarthRenderPipelineHostProps) => {
+export const RenderPipeline = ({ antialiasing = 'fxaa', dithering = true, children }: RenderPipelineProps) => {
   const earth = useEarth()
   // Freed one task after unmounting: `useRenderPipeline` releases the pipeline then and may render it until it does, and a render
   // after `dispose` would allocate FXAA's targets again and leak them.
-  const pipeline = useInstance(() => new EarthRenderPipeline(earth, { atmosphere, antialiasing, dithering }), [earth], unmounted => void setTimeout(() => unmounted.dispose()))
+  const pipeline = useInstance(() => new EarthRenderPipeline(earth, { antialiasing, dithering }), [earth], unmounted => void setTimeout(() => unmounted.dispose()))
 
   // Runs again when the scene or the camera changes, with a new scene pass.
   const { rebuild } = useRenderPipeline(({ renderPipeline, passes, camera }) => {
@@ -61,10 +58,9 @@ export const RenderPipelineHost = ({ atmosphere = null, antialiasing = 'fxaa', d
   })
 
   useLayoutEffect(() => {
-    pipeline.atmosphere = atmosphere
     pipeline.antialiasing = antialiasing
     pipeline.dithering = dithering
-  }, [pipeline, atmosphere, antialiasing, dithering])
+  }, [pipeline, antialiasing, dithering])
 
   useLayoutEffect(() => {
     // Under StrictMode the set-up runs again without the pipeline callback: rebuild through it.
@@ -72,5 +68,5 @@ export const RenderPipelineHost = ({ atmosphere = null, antialiasing = 'fxaa', d
     return () => pipeline.detach()
   }, [pipeline, rebuild])
 
-  return null
+  return <RenderPipelineContext value={pipeline}>{children}</RenderPipelineContext>
 }

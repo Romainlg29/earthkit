@@ -38,8 +38,7 @@ const scratchPosition = new Vector3()
  * Raindrops on the camera's lens, as a screen effect at the end of the `radiance` stage: round drops that bend the picture
  * behind them (upside down, as a drop does), with a dark rim, coming and going over a few seconds. It renders the stage to
  * a half-float target to read it at the drops' offsets. It fades on the flat map and above `ceilingMeters`, and stands its
- * pass by while the lens stays dry there or at an amount of 0 (`standby`, on by default here: no texture rendered then;
- * without it the pass is dropped).
+ * pass by while the lens stays dry there or at an amount of 0 (no texture rendered then).
  *
  * ```ts
  * earth.addPlugin(new LensDroplets({ amount: 0.5 }))
@@ -56,8 +55,8 @@ export class LensDroplets extends ScreenEffect {
   /** The stage rendered to a texture by the last build: rendered only while the drops draw (`syncPass`). */
   protected sceneTexture: ReturnType<typeof rtt> | null = null
 
-  constructor({ name, order = LENS_DROPLETS_PASS_ORDER, enabled, standby, ...settings }: LensDropletsOptions = {}) {
-    super({ name: 'lens-droplets', stage: 'radiance', order: LENS_DROPLETS_PASS_ORDER, standby: true }, { name, order, enabled, standby })
+  constructor({ name, order = LENS_DROPLETS_PASS_ORDER, active, ...settings }: LensDropletsOptions = {}) {
+    super({ name: 'lens-droplets', stage: 'radiance', order: LENS_DROPLETS_PASS_ORDER, standby: true }, { name, order, active })
     this.settingsValue = resolveLensDropletsSettings(settings)
     this.applySettings()
   }
@@ -107,7 +106,7 @@ export class LensDroplets extends ScreenEffect {
     // Disabled or at an amount of 0 nothing shows: no work until it is turned on again. Turned on, the pass comes back at
     // once if the lens was not dry long (drawing nothing until the next frame computes the wetness), else at the next
     // frame that wets it.
-    if (!this._enabled || this.settingsValue.amount === 0) {
+    if (!this._active || this.settingsValue.amount === 0) {
       this.wetness.value = 0
       return false
     }

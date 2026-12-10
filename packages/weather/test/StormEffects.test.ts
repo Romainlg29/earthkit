@@ -77,10 +77,10 @@ describe('Lightning and LensDroplets', () => {
     pipeline.dispose()
   })
 
-  it('register fused and target passes in the radiance stage, and without standby none at a rate or amount of 0', () => {
+  it('register fused and target passes in the radiance stage, and keep them standing by at a rate or amount of 0', () => {
     const earth = new Earth()
-    const lightning = new Lightning({ standby: false })
-    const lens = new LensDroplets({ standby: false })
+    const lightning = new Lightning()
+    const lens = new LensDroplets()
     earth.addPlugin(lightning)
     earth.addPlugin(lens)
     const pipeline = attachedPipeline(earth)
@@ -89,26 +89,9 @@ describe('Lightning and LensDroplets', () => {
     expect(report).toContainEqual(expect.objectContaining({ name: 'lens-droplets', stage: 'radiance', active: true, timing: 'unavailable' }))
     lightning.setSettings({ flashesPerMinute: 0 })
     lens.setSettings({ amount: 0 })
-    expect(earth.renderPasses.has('lightning')).toBe(false)
-    expect(earth.renderPasses.has('lens-droplets')).toBe(false)
-    pipeline.dispose()
-  })
-
-  it('without standby, drop the lens pass once it has stayed dry a moment, and bring it back as soon as it is wet', () => {
-    const earth = new Earth()
-    const lens = new LensDroplets({ standby: false })
-    earth.addPlugin(lens)
-    const pipeline = attachedPipeline(earth)
-    const camera = new PerspectiveCamera()
-    const update = (morph: number) => (lens as unknown as { update(frame: object): boolean }).update({ morph, camera, deltaSeconds: 0.25 })
-    // On the flat map the lens is dry: it keeps drawing for a second, then the pass goes.
-    expect(update(1)).toBe(true)
-    expect(earth.renderPasses.has('lens-droplets')).toBe(true)
-    for (let frame = 0; frame < 4; frame++) update(1)
-    expect(earth.renderPasses.has('lens-droplets')).toBe(false)
-    expect(update(1)).toBe(false)
-    expect(update(0)).toBe(true)
-    expect(earth.renderPasses.has('lens-droplets')).toBe(true)
+    expect(earth.renderPasses.has('lightning')).toBe(true)
+    expect(lightning.inspect().drawing).toBe(false)
+    expect(lens.inspect().drawing).toBe(false)
     pipeline.dispose()
   })
 

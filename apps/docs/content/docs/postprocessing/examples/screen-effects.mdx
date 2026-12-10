@@ -5,6 +5,6 @@ description: 'Bloom, colour grading and a vignette over the Alps, each turned on
 
 <Example name="screen-effects" />
 
-Each effect is its own plugin: mounting `<Bloom>`, `<ColorGrading>` or `<Vignette>` adds its render pass (none while its settings change nothing: a strength of 0, or a grade of 1, 1, 1), unmounting it (or `enabled={false}`) removes it. Their settings are uniforms, so a slider changes them without rebuilding the pipeline.
+Each effect is its own plugin: mounting `<Bloom>`, `<ColorGrading>` or `<Vignette>` adds its render pass (none while its settings change nothing: a strength of 0, or a grade of 1, 1, 1), unmounting it (or `active={false}`) removes it. Their settings are uniforms, so a slider changes them without rebuilding the pipeline.
 
 See [Screen effects](../guides/add-screen-effects.md) for the stages, effects of your own and vanilla three.js.

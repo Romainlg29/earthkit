@@ -370,9 +370,8 @@ export function screenEffects(): EarthPlugin {
   new output compiles in the background, the old one skipping a removed pass: free its targets through `disposeOnRebuild`.
 - `color` is a texture node only for the first pass of the `scene` stage, then a plain node: to sample neighbours (blur,
   edges), wrap it in `convertToTexture(color)` or `rtt(color)` and hand that to `disposeOnRebuild`, as FXAA does.
-- Without `<Atmosphere>` or `<EarthRenderPipelineHost>` (both claim the pipeline), `<Earth>` hosts it itself while a pass is
-  registered. An app with its own `useRenderPipeline` opts out with `<Earth renderPipeline={false}>` (or `useClaimRenderPipeline()`),
-  as with `<Atmosphere renderPipeline={false}>`: attach an `EarthRenderPipeline` there (atmosphere-and-sun) or the passes do not run.
+- Passes run in the one pipeline `<RenderPipeline>` hosts, inside `<Earth>`; without it R3F renders the scene directly and no pass runs.
+  An app with its own `useRenderPipeline` leaves `<RenderPipeline>` out and attaches an `EarthRenderPipeline` there (atmosphere-and-sun).
 - Cost: pure node passes are fused into the stage's fullscreen shader (`timing: 'fused'` in `earth.inspect().renderPasses`),
   passes owning targets report `'unavailable'`. Every pass costs fill rate on a phone: prefer one fused pass.
 - A shader that takes seconds to compile, drawn into a target of its own (a `QuadMesh`): `compileInBackground(material, { onReady })`

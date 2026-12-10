@@ -2,7 +2,7 @@ import { FirstPersonController, FlyController, OrbitTargetController } from '@ea
 import { useCameraController } from '@earthkit/controls/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { type CameraController, type Earth as EarthInstance } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, EarthControlsBoxZoom, EarthControlsDoubleClickZoom, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, EarthControlsBoxZoom, EarthControlsDoubleClickZoom, Imagery, RasterDemSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
@@ -56,7 +56,9 @@ export default function CameraModes() {
               attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
             />
           </Imagery>
-          <Atmosphere />
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
           {/* A controller is read on mount: the key remounts the controls when the mode changes */}
           {create === null ? <EarthControls key="map" /> : <CustomControls key={mode} create={create} />}
           <Controls className="example-panel">

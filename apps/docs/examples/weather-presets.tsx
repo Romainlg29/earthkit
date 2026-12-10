@@ -1,6 +1,6 @@
 import { Clouds } from '@earthkit/clouds/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { Water } from '@earthkit/water/react'
 import type { WeatherPreset } from '@earthkit/weather'
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
@@ -35,13 +35,15 @@ export default function WeatherPresets() {
             />
           </Imagery>
           {/* The haze changes the atmosphere's parameters, which are read at mount: the key remounts it when they do */}
-          <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+          <RenderPipeline>
+            <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+            {/* Rain or snow around the camera: no pass at all while the weather is dry */}
+            <Precipitation {...weather.precipitation} />
+            <Lightning {...weather.lightning} />
+            <LensDroplets {...weather.lensDroplets} />
+          </RenderPipeline>
           <Clouds {...weather.clouds} />
           <Water preset="open-ocean" {...weather.water} />
-          {/* Rain or snow around the camera: no pass at all while the weather is dry */}
-          <Precipitation {...weather.precipitation} />
-          <Lightning {...weather.lightning} />
-          <LensDroplets {...weather.lensDroplets} />
           <EarthControls />
           <Controls className="example-panel">
             {PRESETS.map(name => (
