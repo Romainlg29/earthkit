@@ -19,6 +19,9 @@ export type ScatterExpression = number | boolean | string | readonly ScatterExpr
  *   (`ScatterFeatureMap`'s `properties`); 0 where the map gives none, or without a map.
  */
 export const SCATTER_INPUTS = ['elevation', 'slope', 'aspect', 'longitude', 'latitude', 'weight'] as const
+/**
+ * One of the `SCATTER_INPUTS`: the name an expression reads as `[name]`.
+ */
 export type ScatterInput = (typeof SCATTER_INPUTS)[number]
 
 /** The place of one object, for an expression. `random(salt)` is the object's random number for a salt, 0 to 1. */
@@ -101,6 +104,12 @@ const interpolationFactor = (x: number, low: number, high: number, exponentialBa
 /**
  * Compiles a setting's expression, throwing an error that names the setting, the place in the expression and the fix.
  * `randomKey` is the salt `['random']` (and a `[minimum, maximum]` range) reads for this setting.
+ * @example
+ * import { compileScatterExpression } from '@earthkit/scatter'
+ *
+ * // Smaller higher up, still varied per object.
+ * const scale = compileScatterExpression(['*', ['interpolate', ['linear'], ['elevation'], 500, 1.2, 2000, 0.6], [0.8, 1.2]], 'scale', 1)
+ * const factor = scale({ elevation: 1200, slope: 10, aspect: 0, longitude: 10, latitude: 50, weight: 1, random: () => 0.5, get: () => 0 })
  */
 export const compileScatterExpression = (expression: ScatterExpression, setting: string, randomKey: number): CompiledScatterExpression => {
   const fail = (message: string, path: string): never => {

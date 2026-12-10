@@ -5,6 +5,7 @@ import { CloudsContext } from './context.js'
 import { CloudCoverageMap, type CloudCoverageMapOptions } from '../CloudCoverageMap.js'
 import { Clouds as CloudsImpl, type CloudOptions } from '../Clouds.js'
 
+/** The props of `<Clouds>`: the `CloudOptions` (the settings, `name`, `quality`, `createNoiseWorker`) and a `ref` to the plugin. */
 export interface CloudsProps extends Omit<CloudOptions, 'shadows'> {
   /** The `Clouds` plugin, for `clouds.state` or `setSettings` outside React. */
   ref?: Ref<CloudsImpl>
@@ -17,15 +18,19 @@ export interface CloudsProps extends Omit<CloudOptions, 'shadows'> {
  * (uniforms only, no rebuild). `name`, `quality` and `createNoiseWorker` are read once. With no props it draws procedural clouds; a
  * `<CloudCoverageSource>` child draws real cover instead, and `<CloudShadows>` makes the clouds shade the ground.
  *
- * ```tsx
- * <Earth>
- *   <Terrain><QuantizedMeshSource url={url} /></Terrain>
- *   <RenderPipeline>
- *     <Atmosphere />
- *   </RenderPipeline>
- *   <Clouds coverage={0.6} windMetersPerSecond={15} />
- * </Earth>
- * ```
+ * @example
+ * import { Atmosphere, Earth, QuantizedMeshSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
+ * import { Clouds } from '@earthkit/clouds/react'
+ *
+ * const View = ({ url }: { url: string }) => (
+ *   <Earth>
+ *     <Terrain><QuantizedMeshSource url={url} /></Terrain>
+ *     <RenderPipeline>
+ *       <Atmosphere />
+ *     </RenderPipeline>
+ *     <Clouds coverage={0.6} windMetersPerSecond={15} />
+ *   </Earth>
+ * )
  */
 export const Clouds = ({ ref, name, quality, createNoiseWorker, children, ...settings }: CloudsProps) => {
   const clouds = useInstance(() => new CloudsImpl({ name, quality, createNoiseWorker, shadows: false, ...settings }), [])
@@ -39,6 +44,7 @@ export const Clouds = ({ ref, name, quality, createNoiseWorker, children, ...set
   return <CloudsContext value={clouds}>{children}</CloudsContext>
 }
 
+/** The props of `<CloudCoverageSource>`: the options of a `CloudCoverageMap`. */
 export type CloudCoverageSourceProps = CloudCoverageMapOptions
 
 /**
@@ -46,11 +52,14 @@ export type CloudCoverageSourceProps = CloudCoverageMapOptions
  * (`tiles`): a `CloudCoverageMap`, loaded once and remade when its props change. Until it loads, and when it is removed,
  * the weather is procedural.
  *
- * ```tsx
- * <Clouds>
- *   <CloudCoverageSource url="https://example.com/cloud-cover.png" />
- * </Clouds>
- * ```
+ * @example
+ * import { CloudCoverageSource, Clouds } from '@earthkit/clouds/react'
+ *
+ * const View = () => (
+ *   <Clouds>
+ *     <CloudCoverageSource url="https://example.com/cloud-cover.png" />
+ *   </Clouds>
+ * )
  */
 export const CloudCoverageSource = (props: CloudCoverageSourceProps) => {
   const clouds = use(CloudsContext)
@@ -73,8 +82,14 @@ export { CloudShadows } from './CloudShadows.js'
  * The `Clouds` plugin of the nearest `<Clouds>`: for a component that drives it (`<WeatherClouds>` of `@earthkit/weather`).
  * Reading it never renders; throws, stating the fix, outside `<Clouds>`.
  * @example
- * const clouds = useCloudsInstance()
- * useFrame(() => console.log(clouds.state.coverage))
+ * import { useFrame } from '@react-three/fiber'
+ * import { useCloudsInstance } from '@earthkit/clouds/react'
+ *
+ * const CoverageLogger = () => {
+ *   const clouds = useCloudsInstance()
+ *   useFrame(() => console.log(clouds.state.coverage))
+ *   return null
+ * }
  */
 export const useCloudsInstance = (): CloudsImpl => {
   const clouds = use(CloudsContext)

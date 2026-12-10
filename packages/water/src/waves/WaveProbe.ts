@@ -32,6 +32,7 @@ export interface WaveProbeSample {
   ready: boolean
 }
 
+/** How many points a probe samples. */
 export interface WaveProbeOptions {
   /** How many points it can sample at once. Default: `WAVE_PROBE_CAPACITY`. */
   capacity?: number
@@ -49,6 +50,18 @@ export interface WaveProbeOptions {
  * normal straight up) without a dispatch.
  *
  * Create it with `water.createProbe()`, which updates it every frame; `dispose` stops it.
+ * @example
+ * import { Water } from '@earthkit/water'
+ *
+ * const water = new Water({ preset: 'open-ocean', waves: true, waveMesh: true })
+ * earth.addPlugin(water)
+ *
+ * const probe = water.createProbe({ capacity: 4 })
+ * probe.setPoints([[0.19, 49.71]])
+ * // Each frame: the sample lags a frame or two and is `ready` once a reading landed.
+ * const sample = probe.samples[0]
+ * const heightMeters = sample?.ready === true ? sample.heightMeters : null
+ * probe.dispose()
  */
 export class WaveProbe {
   readonly capacity: number

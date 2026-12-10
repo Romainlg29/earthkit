@@ -8,6 +8,9 @@ import { BoatSpray, type BoatSprayInput } from './BoatSpray.js'
 import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds, bowFoamPatch, froudeNumber, hullPressurePatch, offsetGeographic, sternFoamPatch, type HullPatch, type HullShape } from './hull/hullModel.js'
 import { measureWaterline, waterlineFromShape, type HullWaterline } from './waterline.js'
 
+/**
+ * What a `Boat` is made from: the sea it floats on, its place and course, and its hull's size.
+ */
 export interface BoatOptions extends HullShape {
   /** The sea it floats on: an installed `Water` plugin (a `<Boat>` takes the one of the `<Water>` around it). */
   water: Water
@@ -71,11 +74,17 @@ export const BOAT_UNREAD_WARNING_SECONDS = 10
  * `draftMeters` above the keel cuts it), measured when a model is added or removed or the draft changes
  * (`measureWaterline()` after editing a model already in it); without one, a pointed bow over the front quarter.
  *
- * ```ts
+ * @example
+ * import { Boat } from '@earthkit/boats'
+ * import type { Water } from '@earthkit/water'
+ * import type { Object3D } from 'three'
+ *
+ * declare const water: Water
+ * declare const model: Object3D
+ *
  * const boat = new Boat({ water, lengthMeters: 12, beamMeters: 4, draftMeters: 0.6, position: [0.19, 49.7], speedMetersPerSecond: 6 })
  * boat.hull.add(model)
  * earth.addPlugin(boat)
- * ```
  */
 export class Boat implements EarthPlugin {
   readonly name: string

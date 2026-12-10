@@ -83,7 +83,7 @@ export const NavigationZoomOut = ({ zoomStep, durationSeconds, locale, children,
   )
 }
 
-/** Props of `NavigationCompass`. @example <NavigationCompass visualizePitch aria-describedby="help" /> */
+/** Props of `NavigationCompass`. */
 export interface NavigationCompassProps extends ButtonAttributes<UseNavigationControlOptions & { children: unknown }> {
   /** Tilt the needle with the camera's pitch. Default: false. */
   visualizePitch?: boolean
@@ -138,7 +138,7 @@ export const NavigationGroup = ({ children, className, ...attributes }: Omit<Com
   )
 }
 
-/** Props of `NavigationScale`: div attributes and the scale options. @example <NavigationScale unit="imperial" /> */
+/** Props of `NavigationScale`: div attributes and the scale options. */
 export type NavigationScaleProps = Omit<ComponentProps<'div'>, 'role' | 'children'> & UseScaleControlOptions
 
 /**
@@ -163,7 +163,7 @@ export const NavigationScale = ({ unit, maximumWidthPixels, locale, style, class
   )
 }
 
-/** Props of `NavigationView`: button attributes and the view options. @example <NavigationView transition={{ durationSeconds: 1 }} /> */
+/** Props of `NavigationView`: button attributes and the view options. */
 export type NavigationViewProps = ButtonAttributes<UseViewControlOptions> & UseViewControlOptions
 
 /**
@@ -186,7 +186,7 @@ export const NavigationView = ({ transition, locale, onViewChange, children, cla
   )
 }
 
-/** Props of `NavigationFullscreen`. @example <NavigationFullscreen unsupported="hide" /> */
+/** Props of `NavigationFullscreen`. */
 export type NavigationFullscreenProps = ButtonAttributes<UseFullscreenControlOptions> & UseFullscreenControlOptions
 
 /**
@@ -210,7 +210,7 @@ export const NavigationFullscreen = ({ container, unsupported, locale, children,
   )
 }
 
-/** Props of `NavigationGeolocate`. @example <NavigationGeolocate trackUser /> */
+/** Props of `NavigationGeolocate`. */
 export type NavigationGeolocateProps = ButtonAttributes<UseGeolocateControlOptions> & UseGeolocateControlOptions
 
 /**

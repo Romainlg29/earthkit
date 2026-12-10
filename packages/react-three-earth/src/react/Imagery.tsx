@@ -16,7 +16,7 @@ export interface ImageryProps {
    * Keeps the layer to one side of a line across the canvas (`Imagery.screenClip`): its imagery, and a map style's
    * labels and 3D buildings. Compared by value, so an inline object is fine; changing it costs nothing. For a line that
    * moves every frame (a swipe slider), set `imagery.screenClip` through a callback `ref` instead of re-rendering. Default: null.
-   * @example <Imagery screenClip={{ side: 'left', positionFraction: 0.5 }}>
+   * @example <Imagery screenClip={{ side: 'left', positionFraction: 0.5 }} />
    */
   screenClip?: ScreenClip | null
   /**

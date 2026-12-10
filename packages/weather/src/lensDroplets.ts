@@ -16,7 +16,14 @@ export interface LensDropletsSettings {
 /** The settings a `LensDroplets` effect starts from. */
 export const LENS_DROPLETS_DEFAULTS: Readonly<Required<LensDropletsSettings>> = { amount: 0.4, radius: 0.025, ceilingMeters: Infinity }
 
-/** Resolves settings against the defaults, throwing an error that states the fix on a value out of range. */
+/**
+ * Resolves settings against the defaults, throwing an error that states the fix on a value out of range.
+ *
+ * @example
+ * import { resolveLensDropletsSettings } from '@earthkit/weather'
+ *
+ * const settings = resolveLensDropletsSettings({ amount: 0.6, radius: 0.03 })
+ */
 export const resolveLensDropletsSettings = (settings: LensDropletsSettings = {}): Required<LensDropletsSettings> => {
   const resolved = { ...LENS_DROPLETS_DEFAULTS, ...withoutUndefined(settings) }
   if (!(Number.isFinite(resolved.amount) && resolved.amount >= 0 && resolved.amount <= 1)) throw new Error(`LensDroplets: amount must be between 0 (dry) and 1, got ${String(resolved.amount)}.`)

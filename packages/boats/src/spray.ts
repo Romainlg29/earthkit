@@ -37,6 +37,13 @@ export interface SprayLaunch {
  * Spray drops as clumps on the CPU: thrown ballistically, slowed towards the wind by air drag, growing as they spread and
  * gone when they fall back below the water. A few hundred per boat cost a few microseconds a frame and work on WebGL2 too.
  * Positions are in a local east-north-up frame, metres.
+ *
+ * @example
+ * import { SprayParticles } from '@earthkit/boats'
+ *
+ * const particles = new SprayParticles(128)
+ * particles.emit({ east: 0, north: 5, up: 0.2, velocityEast: 1, velocityNorth: 4, velocityUp: 3, sizeMeters: 0.3 })
+ * particles.step(1 / 60, 0, 1, 0)
  */
 export class SprayParticles {
   readonly capacity: number
@@ -142,12 +149,26 @@ export class SprayParticles {
   }
 }
 
-/** How far a hull's bow wave breaks at a speed, 0 (smooth) to 1 (breaking in full): Baba's Froude numbers. */
+/**
+ * How far a hull's bow wave breaks at a speed, 0 (smooth) to 1 (breaking in full): Baba's Froude numbers.
+ *
+ * @example
+ * import { bowBreaking } from '@earthkit/boats'
+ *
+ * const breaking = bowBreaking({ lengthMeters: 12, beamMeters: 4, draftMeters: 0.6 }, 6)
+ */
 export const bowBreaking = (shape: HullShape, speedMetersPerSecond: number): number => {
   return smoothstep(BOAT_BOW_BREAKING_FROUDE_NUMBERS[0], BOAT_BOW_BREAKING_FROUDE_NUMBERS[1], froudeNumber(speedMetersPerSecond, shape.lengthMeters))
 }
 
-/** Clumps a second a hull's bows throw at a speed (both sides together). */
+/**
+ * Clumps a second a hull's bows throw at a speed (both sides together).
+ *
+ * @example
+ * import { bowSprayRate } from '@earthkit/boats'
+ *
+ * const clumpsPerSecond = bowSprayRate({ lengthMeters: 12, beamMeters: 4, draftMeters: 0.6 }, 8)
+ */
 export const bowSprayRate = (shape: HullShape, speedMetersPerSecond: number): number => {
   return BOAT_SPRAY_RATE * bowBreaking(shape, speedMetersPerSecond) * Math.abs(speedMetersPerSecond) * shape.beamMeters
 }
@@ -156,6 +177,11 @@ export const bowSprayRate = (shape: HullShape, speedMetersPerSecond: number): nu
  * The speed a bow's sheet leaves the hull at, m/s: the water pushed aside by a bow of half-entrance angle α meets it at
  * 2 U sin α, α from the waterline's widest half-width over its entrance's length (without one, the half beam over a
  * quarter of the length), at most 45°.
+ *
+ * @example
+ * import { bowSheetSpeed } from '@earthkit/boats'
+ *
+ * const metersPerSecond = bowSheetSpeed({ lengthMeters: 12, beamMeters: 4, draftMeters: 0.6 }, 8)
  */
 export const bowSheetSpeed = (shape: HullShape, speedMetersPerSecond: number, waterline?: HullWaterline): number => {
   const halfEntrance =
@@ -166,12 +192,27 @@ export const bowSheetSpeed = (shape: HullShape, speedMetersPerSecond: number, wa
   return 2 * Math.abs(speedMetersPerSecond) * Math.sin(halfEntrance)
 }
 
-/** Clumps a second a bow slamming down at `descentMetersPerSecond` (positive down) throws. */
+/**
+ * Clumps a second a bow slamming down at `descentMetersPerSecond` (positive down) throws.
+ *
+ * @example
+ * import { slamSprayRate } from '@earthkit/boats'
+ *
+ * const clumpsPerSecond = slamSprayRate({ lengthMeters: 12, beamMeters: 4, draftMeters: 0.6 }, 3)
+ */
 export const slamSprayRate = (shape: HullShape, descentMetersPerSecond: number): number => {
   return Math.max(descentMetersPerSecond - BOAT_SPRAY_SLAM_SPEED_METERS_PER_SECOND, 0) * shape.beamMeters * BOAT_SPRAY_SLAM_CLUMPS
 }
 
-/** A small seeded random generator (mulberry32): the same seed, the same spray. */
+/**
+ * A small seeded random generator (mulberry32): the same seed, the same spray.
+ *
+ * @example
+ * import { seededRandom } from '@earthkit/boats'
+ *
+ * const random = seededRandom(42)
+ * const first = random()
+ */
 export const seededRandom = (seed: number): () => number => {
   let state = seed >>> 0
   return () => {

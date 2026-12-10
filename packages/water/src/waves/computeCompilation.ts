@@ -9,12 +9,16 @@ export interface ComputeCompilationHooks {
 }
 
 /**
- * Compiles a group of compute nodes in the background before their first dispatch: a dispatch of a node whose pipeline
+ * Internal. Compiles a group of compute nodes in the background before their first dispatch: a dispatch of a node whose pipeline
  * is new compiles it at once, and the GPU stalls the frame meanwhile (tens of milliseconds a shader on Windows, a second
  * or more for the sea's dozens). `ready` starts three's `compileComputeAsync` for the group and answers false until its
  * pipelines are ready; the caller skips the group's work meanwhile, and dispatches as before once it answers true.
  * A failed compile stays not ready (the group's work stays skipped). Only on WebGPU: elsewhere (WebGL 2's transform
  * feedback) it answers true at once, as before.
+ * @example
+ * // no-check
+ * // const compilation = new ComputeCompilation(surface.compilationHooks)
+ * // if (compilation.ready(renderer, kernels)) renderer.compute(kernels)
  */
 export class ComputeCompilation {
   /** Read at each compilation, so one hooks object set later serves every group sharing it. */

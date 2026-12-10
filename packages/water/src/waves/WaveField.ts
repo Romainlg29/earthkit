@@ -101,10 +101,11 @@ export interface WaveCascade {
   swellShare: number
 }
 
+/** The CPU wave field's cascades, grid and seed. */
 export interface WaveFieldOptions {
-  /** Default: `WAVE_CASCADE_LENGTHS_METERS`. */
+  /** The tile length of each cascade, metres, longest first. Default: `WAVE_CASCADE_LENGTHS_METERS`. */
   lengthsMeters?: readonly number[]
-  /** Default: `WAVE_GRID_SIZE`. */
+  /** Texels a side of each cascade, a power of two. Default: `WAVE_GRID_SIZE`. */
   gridSize?: number
   /** Seeds the random phases: the same seed draws the same sea, its long waves alike on grids of any size. Default: 1. */
   seed?: number
@@ -143,6 +144,19 @@ const unitInterval = (hash: number): number => {
  * The sea's surface simulated on the CPU (Tessendorf 2001): per cascade, a random field shaped by the wave spectrum,
  * advanced in time by each wave's own frequency and transformed to slopes by an inverse FFT every `update`. About
  * 1.5 ms a frame for four 64² cascades on a desktop CPU (only the cells and rows in each band are computed).
+ * @example
+ * import { WaveField } from '@earthkit/water'
+ *
+ * const field = new WaveField({ gridSize: 64, seed: 7 })
+ * field.setSeaState({
+ *   windSpeedMetersPerSecond: 10,
+ *   windDirectionDegrees: 270,
+ *   fetchKilometers: 100,
+ *   temperatureCelsius: 15,
+ *   salinityPartsPerThousand: 35,
+ * })
+ * // The slopes of every cascade at 12.5 s, in `field.texture`.
+ * field.update(12.5)
  */
 export class WaveField {
   readonly cascades: WaveCascade[]

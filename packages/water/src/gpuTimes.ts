@@ -25,7 +25,19 @@ interface TimestampPools {
   backend?: { trackTimestamp?: boolean; timestampQueryPool?: { compute?: { timestamps?: Map<string, number> } | null } }
 }
 
-/** True when the renderer records GPU timestamps (`trackTimestamp: true` and a device that supports them). */
+/**
+ * True when the renderer records GPU timestamps (`trackTimestamp: true` and a device that supports them). Without them
+ * `computeGroupMilliseconds` and `Water.gpuTimes` stay null.
+ *
+ * @example
+ * ```ts
+ * import { tracksGpuTimestamps } from '@earthkit/water'
+ * import type { WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const renderer: WebGPURenderer
+ * const measurable = tracksGpuTimestamps(renderer)
+ * ```
+ */
 export const tracksGpuTimestamps = (renderer: WebGPURenderer): boolean => {
   return (renderer as unknown as TimestampPools).backend?.trackTimestamp === true
 }
@@ -34,6 +46,16 @@ export const tracksGpuTimestamps = (renderer: WebGPURenderer): boolean => {
  * The GPU time of the last frame that ran this group of compute nodes (as passed to one `renderer.compute` call),
  * milliseconds, from the timestamps three resolved last; summed when the group ran several times in that frame. Null
  * when none was resolved. Reads three r187's private timestamp pool, whose keys are `c:<call>:<node ids>:f<frame>`.
+ *
+ * @example
+ * ```ts
+ * import { computeGroupMilliseconds } from '@earthkit/water'
+ * import type { ComputeNode, WebGPURenderer } from 'three/webgpu'
+ *
+ * declare const renderer: WebGPURenderer
+ * declare const nodes: readonly ComputeNode[]
+ * const milliseconds = computeGroupMilliseconds(renderer, nodes)
+ * ```
  */
 export const computeGroupMilliseconds = (renderer: WebGPURenderer, nodes: ComputeNode | readonly ComputeNode[]): number | null => {
   const timestamps = (renderer as unknown as TimestampPools).backend?.timestampQueryPool?.compute?.timestamps
