@@ -1,16 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
-
-import { MapStyleSource } from '../../src/core/sources.js'
-import { bucketKey, MapStyleOverlay } from '../../src/vector/MapStyleOverlay.js'
-import { RefCountedCache } from '../../src/vector/RefCountedCache.js'
-import { GlyphAtlas, GlyphProvider, parseFontName, parseGlyphRange, type Glyph } from '../../src/vector/worker/glyphs.js'
-import { CollisionGrid, layoutLineLabels, shapeText, type ShapingOptions } from '../../src/vector/worker/labels.js'
-import { MapStyleProcessor, resolveTokens } from '../../src/vector/worker/MapStyleProcessor.js'
-import { ShapeBuilder, splitIntoDashes } from '../../src/vector/worker/ShapeBuilder.js'
-import { compileStyleLayers, toRgba } from '../../src/vector/worker/styleLayers.js'
-import { PMTilesFetcher, resolveTemplate } from '../../src/vector/worker/tileSources.js'
-import type { TileBucket } from '../../src/vector/worker/types.js'
-import { createFakeFetch, encodeGlyphRange, encodePMTiles } from './encodeArchives.js'
+import { MapStyleOverlay } from '../../src/vector/MapStyleOverlay.js'
+import { type Glyph } from '../../src/vector/worker/glyphs.js'
+import { type ShapingOptions } from '../../src/vector/worker/labels.js'
 import { encodeVectorTile } from './encodeVectorTile.js'
 
 /** Area covered by a shape mesh's triangles (in tile units squared), counting overlaps twice. */

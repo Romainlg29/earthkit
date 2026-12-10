@@ -1,18 +1,11 @@
-import type { Feature, FeatureCollection } from 'geojson'
+import type { FeatureCollection } from 'geojson'
 import { describe, expect, it, vi } from 'vitest'
 
-import { MapStyleSource } from '../src/core/sources.js'
 import { GeoJsonSource } from '../src/vector/GeoJsonSource.js'
 import { MapStyle } from '../src/vector/MapStyle.js'
-import { featureKey } from '../src/vector/worker/featureState.js'
-import { applyGeoJsonDiff, featureRectangles, geoJsonBounds } from '../src/vector/worker/geoJsonData.js'
 import { GEOJSON_LAYER } from '../src/vector/worker/geoJsonSource.js'
-import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
-import { tileOverlapsWithMargin } from '../src/vector/worker/rectangles.js'
 import { applyStyleCommand, copyStyleDocument } from '../src/vector/worker/styleDocument.js'
-import type { MercatorRectangle } from '../src/vector/worker/rectangles.js'
-import type { StyleCommand, TileBucket } from '../src/vector/worker/types.js'
-import { createFakeFetch } from './helpers/encodeArchives.js'
+import type { StyleCommand } from '../src/vector/worker/types.js'
 import { point, collection, route, createProcessor, colors, setUp } from './helpers/geojsonHelpers.js'
 
 describe('GeoJSON sources in the worker (5 of 8)', () => {

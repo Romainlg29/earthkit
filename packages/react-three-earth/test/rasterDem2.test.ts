@@ -1,23 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { RasterDemSource } from '../src/core/sources.js'
-import {
-  buildDemTileSurface,
-  buildPolarCapSurface,
-  buildSurface,
-  holdsFilledSea,
-  demTileGeometricError,
-  sampleRaster,
-  webMercatorTileBounds,
-  type ElevationRaster,
-  type TerrainSurface,
-} from '../src/tiles/dem/demSurface.js'
 import type { DemImageDecoder } from '../src/tiles/dem/demTasks.js'
 import { RasterDemTerrainPlugin } from '../src/tiles/RasterDemTerrainPlugin.js'
 import { DemMeshBuilder } from '../src/tiles/dem/DemMeshBuilder.js'
 import { demUnpackFactors } from '../src/vector/raster/rasterTiles.js'
-import { earthCenteredToGeodetic, type GeodeticRadians } from '../src/core/geodesy.js'
-import { WEB_MERCATOR_MAX_LATITUDE_RADIANS } from '../src/view/webMercator.js'
 import { terrariumDecoder, fakeTiles, PluginTile, start, parse } from './helpers/rasterDemHelpers.js'
 
 describe('RasterDemTerrainPlugin (2 of 5)', () => {

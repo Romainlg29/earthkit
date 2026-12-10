@@ -1,13 +1,9 @@
-import { Object3D, PerspectiveCamera } from 'three'
-import type { WebGPURenderer } from 'three/webgpu'
+import { PerspectiveCamera } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { GeographicBounds } from '../src/core/camera.js'
-import { createFlightPath, cubicBezier, fitBoundsOnMap, flightDurationSeconds, mercatorDistancePixels, toViewPadding } from '../src/core/cameraAnimation.js'
+import { createFlightPath, cubicBezier, flightDurationSeconds, mercatorDistancePixels } from '../src/core/cameraAnimation.js'
 import { Earth } from '../src/core/Earth.js'
 import { EarthViewControls } from '../src/core/EarthViewControls.js'
-import { CameraMotionDetector, EarthEventTracker, type EarthEventType } from '../src/core/events.js'
-import { formatViewHash, parseViewHash } from '../src/core/viewHash.js'
 import { WIDTH_PIXELS, HEIGHT_PIXELS, renderer, createEarth, runAnimation, angleDifference, TOKYO, PARIS } from './helpers/cameraAnimationHelpers.js'
 
 afterEach(() => {

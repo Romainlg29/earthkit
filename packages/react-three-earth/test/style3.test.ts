@@ -1,21 +1,7 @@
-import type { RenderTarget } from 'three'
-import type { WebGPURenderer } from 'three/webgpu'
-import { describe, expect, it, vi } from 'vitest'
-
-import type { StyleSpecification } from '../src/vector/styleTypes.js'
+import { describe, expect, it } from 'vitest'
 
 import { MapStyleSource } from '../src/core/sources.js'
-import { ImageryCompositor } from '../src/tiles/imagery/ImageryCompositor.js'
-import { MapStyle, type SequencedStyleChange } from '../src/vector/MapStyle.js'
-import type { MapStyleBackend } from '../src/vector/MapStyleBackend.js'
-import { bucketKey, MapStyleOverlay } from '../src/vector/MapStyleOverlay.js'
-import { StyleLayer } from '../src/vector/StyleLayer.js'
-import { FeatureColorTable, featureKey } from '../src/vector/worker/featureState.js'
-import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
-import { applyStyleCommand, copyStyleDocument, type StyleDocumentLayer } from '../src/vector/worker/styleDocument.js'
-import type { FeatureStateChange, StyleCommand, TileBucket, TileRequest } from '../src/vector/worker/types.js'
-import { createFakeFetch } from './helpers/encodeArchives.js'
-import { encodeVectorTile } from './helpers/encodeVectorTile.js'
+import { MapStyle } from '../src/vector/MapStyle.js'
 import { TILES, baseStyle, microtask, StyleTestOverlay, setUpOfMapstyleoverlayFeatureQueries } from './helpers/styleHelpers.js'
 
 describe('MapStyleOverlay feature queries (2 of 3)', () => {

@@ -1,29 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { bucketKey } from '../src/vector/MapStyleOverlay.js'
 import { Vector3 } from 'three'
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { rayHitsTerrain } from '../src/vector/symbols/ScreenSymbols.js'
-import { boundBoxes, moveToAnchor, CollisionGrid, SymbolPlacement, type PlacementCandidate } from '../src/vector/symbols/SymbolPlacement.js'
-import { SymbolStateTexture, SYMBOL_STATE_WIDTH } from '../src/vector/symbols/symbolMaterial.js'
-import type { Glyph } from '../src/vector/worker/glyphs.js'
+import { boundBoxes, moveToAnchor, SymbolPlacement } from '../src/vector/symbols/SymbolPlacement.js'
 import { lineLabelPaths, radialAnchorOffset, textOffsetForAnchor, variableAnchorShifts } from '../src/vector/worker/labels.js'
-import { featureKey } from '../src/vector/worker/featureState.js'
 import { iconPaddingPixels, MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
-import {
-  ICON_GLYPH_INDEX,
-  SDF_ICON_GLYPH_INDEX,
-  SymbolBuilder,
-  SYMBOL_ALLOW_OVERLAP,
-  SYMBOL_ICON,
-  SYMBOL_ICON_ONLY,
-  SYMBOL_KEEP_UPRIGHT,
-  SYMBOL_LINE,
-  type ScreenLabel,
-} from '../src/vector/worker/symbols.js'
+import { ICON_GLYPH_INDEX, SDF_ICON_GLYPH_INDEX, SYMBOL_ICON, SYMBOL_ICON_ONLY } from '../src/vector/worker/symbols.js'
 import { createFakeFetch } from './helpers/encodeArchives.js'
-import { encodeVectorTile } from './helpers/encodeVectorTile.js'
-import { drawLocalGlyph, baseUrl, labelStyle, labelTile, candidate, pin, peak, iconSymbols, glyph, shaped, label } from './helpers/symbolsHelpers.js'
+import { drawLocalGlyph, baseUrl, labelStyle, labelTile, candidate, iconSymbols } from './helpers/symbolsHelpers.js'
 
 describe('line labels on the screen', () => {
   it('keeps the stretch of line around each anchor, one window on each side, with the anchor among its points', () => {

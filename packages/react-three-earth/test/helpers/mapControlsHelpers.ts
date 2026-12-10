@@ -1,17 +1,8 @@
 // @vitest-environment happy-dom
 import { EventDispatcher } from 'three'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { vi } from 'vitest'
 
-import { AttributionControl, appendAttribution } from '../../src/controls/AttributionControl.js'
-import { Controls } from '../../src/controls/Controls.js'
-import { FullscreenControl } from '../../src/controls/FullscreenControl.js'
 import { GeolocateControl } from '../../src/controls/GeolocateControl.js'
-import { DEFAULT_CONTROLS_LOCALE, resolveLocale } from '../../src/controls/locale.js'
-import { compassIsReset, compassRotation, compassTransform } from '../../src/controls/navigation.js'
-import { NavigationControl } from '../../src/controls/NavigationControl.js'
-import { computeScaleBar, formatScaleBar, roundScaleLength } from '../../src/controls/scale.js'
-import { ScaleControl } from '../../src/controls/ScaleControl.js'
-import { ViewControl } from '../../src/controls/ViewControl.js'
 import type { Earth } from '../../src/core/Earth.js'
 
 /** The parts of an Earth that controls read: events, a camera with a view, and the view mode. */

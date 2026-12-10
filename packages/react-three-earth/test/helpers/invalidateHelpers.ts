@@ -1,18 +1,11 @@
 import { RenderTarget } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
-import { describe, expect, it, vi } from 'vitest'
 
 import type { GeographicBounds } from '../../src/core/camera.js'
-import { MapStyleSource } from '../../src/core/sources.js'
-import { COMPOSITION_DEFERRED, ImageryCompositor } from '../../src/tiles/imagery/ImageryCompositor.js'
+import { ImageryCompositor } from '../../src/tiles/imagery/ImageryCompositor.js'
 import type { MapStyleBackend } from '../../src/vector/MapStyleBackend.js'
 import { bucketKey, MapStyleOverlay } from '../../src/vector/MapStyleOverlay.js'
-import { RefCountedCache } from '../../src/vector/RefCountedCache.js'
-import { MapStyleProcessor } from '../../src/vector/worker/MapStyleProcessor.js'
-import { boundsToMercatorRectangles, tileOverlaps } from '../../src/vector/worker/rectangles.js'
 import type { ImageChange, TileBucket, TileRequest } from '../../src/vector/worker/types.js'
-import { createFakeFetch } from './encodeArchives.js'
-import { encodeVectorTile } from './encodeVectorTile.js'
 
 /** Just enough of `WebGPURenderer` for the compositor. */
 export const fakeRenderer = (): WebGPURenderer => {

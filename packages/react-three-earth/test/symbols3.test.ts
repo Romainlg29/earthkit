@@ -1,29 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { bucketKey } from '../src/vector/MapStyleOverlay.js'
-import { Vector3 } from 'three'
-import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { rayHitsTerrain } from '../src/vector/symbols/ScreenSymbols.js'
-import { boundBoxes, moveToAnchor, CollisionGrid, SymbolPlacement, type PlacementCandidate } from '../src/vector/symbols/SymbolPlacement.js'
-import { SymbolStateTexture, SYMBOL_STATE_WIDTH } from '../src/vector/symbols/symbolMaterial.js'
-import type { Glyph } from '../src/vector/worker/glyphs.js'
-import { lineLabelPaths, radialAnchorOffset, textOffsetForAnchor, variableAnchorShifts } from '../src/vector/worker/labels.js'
-import { featureKey } from '../src/vector/worker/featureState.js'
-import { iconPaddingPixels, MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
-import {
-  ICON_GLYPH_INDEX,
-  SDF_ICON_GLYPH_INDEX,
-  SymbolBuilder,
-  SYMBOL_ALLOW_OVERLAP,
-  SYMBOL_ICON,
-  SYMBOL_ICON_ONLY,
-  SYMBOL_KEEP_UPRIGHT,
-  SYMBOL_LINE,
-  type ScreenLabel,
-} from '../src/vector/worker/symbols.js'
-import { createFakeFetch } from './helpers/encodeArchives.js'
-import { encodeVectorTile } from './helpers/encodeVectorTile.js'
-import { glyph, shaped, label } from './helpers/symbolsHelpers.js'
+import { SymbolBuilder } from '../src/vector/worker/symbols.js'
+import { shaped, label } from './helpers/symbolsHelpers.js'
 
 describe('SymbolBuilder', () => {
   it('hands out exactly sized arrays of the mesh types, 16-bit indices up to 65535 vertices and 32-bit past them', () => {

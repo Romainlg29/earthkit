@@ -1,14 +1,11 @@
-import { createStore } from '../src/core/store.js'
-import { Mesh, PerspectiveCamera, Scene } from 'three'
+import { Mesh, Scene } from 'three'
 import { float, vec4 } from 'three/tsl'
-import type { Node, PassNode, RenderPipeline } from 'three/webgpu'
+import type { Node, PassNode } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { Atmosphere } from '../src/core/Atmosphere.js'
 import { Earth } from '../src/core/Earth.js'
 import { EarthRenderPipeline } from '../src/core/EarthRenderPipeline.js'
-import { PLUGIN_API_VERSION } from '../src/plugins/plugin.js'
-import { RenderPassRegistry, type RenderPassDefinition } from '../src/plugins/renderPasses.js'
+import { RenderPassRegistry } from '../src/plugins/renderPasses.js'
 import { TRANSLUCENT_LAYER, TRANSLUCENT_RENDER_PASS_NAME, TranslucentCompositeNode, TranslucentPassNode } from '../src/core/TranslucentPass.js'
 import { camera, passOutput, recordingPass, fakeRenderPipeline, fakeScenePass, fakeAtmosphere } from './helpers/renderPassesHelpers.js'
 

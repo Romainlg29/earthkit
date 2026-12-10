@@ -1,6 +1,5 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import {
-  Box3,
   BufferAttribute,
   BufferGeometry,
   DoubleSide,
@@ -14,25 +13,11 @@ import {
   Vector3,
   type Intersection,
 } from 'three'
-import { describe, expect, it, vi } from 'vitest'
 
 import { setCameraView } from '../../src/core/camera.js'
-import { getFlatRegionBox } from '../../src/tiles/EarthTilesRenderer.js'
-import { computeFlatPositions, FLAT_POSITION_ATTRIBUTE, FlatMapPlugin, HEIGHT_OFFSET_ATTRIBUTE, toInstancedGeometry } from '../../src/tiles/FlatMapPlugin.js'
-import { sampleTerrainHeight } from '../../src/tiles/terrainHeights.js'
+import { computeFlatPositions, FlatMapPlugin } from '../../src/tiles/FlatMapPlugin.js'
 import { TERRAIN_SURFACE_ATTRIBUTE } from '../../src/tiles/terrainSurface.js'
 import { ViewMorph } from '../../src/view/ViewMorph.js'
-import { earthCenteredToGeodetic } from '../../src/core/geodesy.js'
-import {
-  latitudeToMercatorY,
-  longitudeToMercatorX,
-  mercatorScaleFactor,
-  mercatorYToLatitude,
-  unwrapLongitude,
-  wrapMercatorXNear,
-  WEB_MERCATOR_HALF_EXTENT_METERS,
-  WEB_MERCATOR_MAX_LATITUDE_RADIANS,
-} from '../../src/view/webMercator.js'
 
 export const degrees = MathUtils.degToRad
 export const FUJI = { longitude: degrees(138.7274), latitude: degrees(35.3606) }

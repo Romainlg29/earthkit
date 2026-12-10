@@ -1,24 +1,10 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import {
-  Box3,
-  BufferAttribute,
-  BufferGeometry,
-  DoubleSide,
-  Group,
-  MathUtils,
-  Matrix4,
-  Mesh,
-  MeshBasicMaterial,
-  PerspectiveCamera,
-  Raycaster,
-  Vector3,
-  type Intersection,
-} from 'three'
-import { describe, expect, it, vi } from 'vitest'
+import { Box3, BufferAttribute, BufferGeometry, MathUtils, Matrix4, PerspectiveCamera, Raycaster, Vector3, type Intersection } from 'three'
+import { describe, expect, it } from 'vitest'
 
 import { setCameraView } from '../src/core/camera.js'
 import { getFlatRegionBox } from '../src/tiles/EarthTilesRenderer.js'
-import { computeFlatPositions, FLAT_POSITION_ATTRIBUTE, FlatMapPlugin, HEIGHT_OFFSET_ATTRIBUTE, toInstancedGeometry } from '../src/tiles/FlatMapPlugin.js'
+import { computeFlatPositions, FLAT_POSITION_ATTRIBUTE, FlatMapPlugin, HEIGHT_OFFSET_ATTRIBUTE } from '../src/tiles/FlatMapPlugin.js'
 import { sampleTerrainHeight } from '../src/tiles/terrainHeights.js'
 import { TERRAIN_SURFACE_ATTRIBUTE } from '../src/tiles/terrainSurface.js'
 import { ViewMorph } from '../src/view/ViewMorph.js'
