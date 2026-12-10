@@ -90,12 +90,13 @@ export interface ExtrusionMaterials {
 
 /** `clipPlane`: the part of the canvas the buildings keep (the imagery layer's `screenClip`, from `screenClipPlane`). */
 export const createExtrusionMaterials = (
-  clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) },
+  clipPlane?: { readonly value: Vector3 },
   compilationGroup = new BackgroundCompilationGroup(),
 ): ExtrusionMaterials => {
+  const plane = clipPlane ?? { value: screenClipPlane(null) }
   // Discarded, not faded: a clipped building must not hide what is behind it in the depth buffer either.
   const kept = screenClipFactor(
-    uniform(new Vector3()).onRenderUpdate((_, self) => void self.value.copy(clipPlane.value)) as unknown as Node<'vec3'>,
+    uniform(new Vector3()).onRenderUpdate((_frame, self) => void self.value.copy(plane.value)) as unknown as Node<'vec3'>,
   ).greaterThan(0.5)
   const create = (transparent: boolean) => {
     const material = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0, transparent })
@@ -124,10 +125,9 @@ export const createExtrusionMaterials = (
   prepareScreenClipMask(depth, kept)
   const materials = { opaque: create(false), translucent: create(true), depth }
 
-  // Drawn on screen every frame: the buildings of a style added at runtime show a few frames later rather than a frame
-  // stalling while the driver compiles their shaders. One group for the three: once buildings have been drawn, a shader
-  // they switch to (translucent when their opacity drops below 1) or a later change (the scene's lights) compiles at
-  // once, as before, so buildings on screen never blink out.
+  // Compiled in the background so a style added at runtime shows a few frames late instead of stalling a frame. One group
+  // for the three: once drawn, a shader they switch to (translucent below opacity 1) or a later change (the lights)
+  // compiles at once, so buildings on screen never blink out.
   for (const material of Object.values(materials)) compileInBackground(material, { onlyBeforeFirstDraw: compilationGroup })
 
   return materials

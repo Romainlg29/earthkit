@@ -671,6 +671,15 @@ export type WorkerResponse =
   /** The worker gave up on a `resource` request (its tile was cancelled). */
   | { type: 'resource-cancel'; id: number }
 
+const collectShapeBuffers = (shapes: NonNullable<TileBucket['shapes']>, buffers: ArrayBufferLike[]): void => {
+  buffers.push(shapes.positions.buffer, shapes.colors.buffer, shapes.indices.buffer)
+  if (shapes.colorSlots) buffers.push(shapes.colorSlots.buffer)
+
+  if (shapes.patterns != null && shapes.patternCoordinates !== null) buffers.push(shapes.patterns.buffer, shapes.patternCoordinates.buffer)
+
+  if (shapes.edges) buffers.push(shapes.edges.buffer)
+}
+
 /**
  * Typed arrays a bucket can hand over without copying.
  *
@@ -684,13 +693,7 @@ export const collectTransferables = (bucket: TileBucket | null): Transferable[] 
 
   if (raster?.kind === 'dem') buffers.push(raster.elevations.buffer)
 
-  if (shapes !== null) buffers.push(shapes.positions.buffer, shapes.colors.buffer, shapes.indices.buffer)
-
-  if (shapes?.colorSlots) buffers.push(shapes.colorSlots.buffer)
-
-  if (shapes?.patterns != null && shapes.patternCoordinates !== null) buffers.push(shapes.patterns.buffer, shapes.patternCoordinates.buffer)
-
-  if (shapes?.edges) buffers.push(shapes.edges.buffer)
+  if (shapes !== null) collectShapeBuffers(shapes, buffers)
 
   if (text !== null) {
     buffers.push(text.positions.buffer, text.uvs.buffer, text.colors.buffer, text.haloColors.buffer, text.haloEdges.buffer, text.indices.buffer)

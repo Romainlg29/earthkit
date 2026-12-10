@@ -55,7 +55,7 @@ const readInitialView = (style: StyleDocument): MapViewChange | null => {
   const view: MapViewChange = {}
   const { center, zoom, bearing, pitch } = style
 
-  if (Array.isArray(center) && center.length >= 2 && center.slice(0, 2).every(isFiniteNumber)) {
+  if (Array.isArray(center) && center.length >= 2 && center.slice(0, 2).every(value => isFiniteNumber(value))) {
     view.center = [center[0] as number, center[1] as number]
   }
 
@@ -96,16 +96,17 @@ const readExaggeration = (value: unknown, warnings: string[]): number => {
   return 1
 }
 
+const TERRAIN_FIX = 'or put a <RasterDemSource> in the <Terrain> yourself'
+
 const readTerrain = (style: StyleDocument, baseUrl: string, warnings: string[]): StyleTerrain | null => {
   const terrain = style.terrain as { source?: unknown; exaggeration?: unknown } | undefined
 
   if (terrain === undefined || terrain === null) return null
 
   const sourceId = terrain.source
-  const fix = 'or put a <RasterDemSource> in the <Terrain> yourself'
 
   if (typeof sourceId !== 'string') {
-    warnings.push(`MapStyleSource: the style's terrain needs a \`source\` naming a raster-dem source; it is ignored. Add one, ${fix}.`)
+    warnings.push(`MapStyleSource: the style's terrain needs a \`source\` naming a raster-dem source; it is ignored. Add one, ${TERRAIN_FIX}.`)
 
     return null
   }
@@ -114,14 +115,24 @@ const readTerrain = (style: StyleDocument, baseUrl: string, warnings: string[]):
 
   if (source === undefined || source.type !== 'raster-dem') {
     warnings.push(
-      `MapStyleSource: the style's terrain names "${sourceId}", which is ${source === undefined ? 'not a source of the style' : `a ${String(source.type)} source`}; it is ignored. Name a raster-dem source, ${fix}.`,
+      `MapStyleSource: the style's terrain names "${sourceId}", which is ${source === undefined ? 'not a source of the style' : `a ${String(source.type)} source`}; it is ignored. Name a raster-dem source, ${TERRAIN_FIX}.`,
     )
 
     return null
   }
 
   const exaggeration = readExaggeration(terrain.exaggeration, warnings)
+  const options = readTerrainLocation(sourceId, source, baseUrl, warnings)
 
+  if (options === null) return null
+
+  readDemEncoding(source, options)
+
+  return { sourceId, source: options, exaggeration }
+}
+
+/** Where the terrain source's tiles load from, or null (with a warning) when terrain cannot load them. */
+const readTerrainLocation = (sourceId: string, source: Record<string, unknown>, baseUrl: string, warnings: string[]): RasterDemSourceOptions | null => {
   const options: RasterDemSourceOptions = {}
   const tiles = source.tiles
   const url = source.url
@@ -134,14 +145,14 @@ const readTerrain = (style: StyleDocument, baseUrl: string, warnings: string[]):
   } else if (typeof url === 'string') {
     options.tileJsonUrl = resolveUrl(url, baseUrl)
   } else {
-    warnings.push(`MapStyleSource: the terrain source "${sourceId}" has neither \`tiles\` nor a TileJSON \`url\`; the terrain is ignored. Give it one, ${fix}.`)
+    warnings.push(`MapStyleSource: the terrain source "${sourceId}" has neither \`tiles\` nor a TileJSON \`url\`; the terrain is ignored. Give it one, ${TERRAIN_FIX}.`)
 
     return null
   }
 
   if (options.url !== undefined && !(['{z}', '{x}'].every(part => options.url!.includes(part)) && /{-?y}/.test(options.url))) {
     warnings.push(
-      `MapStyleSource: the terrain source "${sourceId}" tiles ${options.url} need {z}, {x} and {y} placeholders (terrain reads no {quadkey} or {bbox-epsg-3857}); the terrain is ignored. Use a {z}/{x}/{y} URL, ${fix}.`,
+      `MapStyleSource: the terrain source "${sourceId}" tiles ${options.url} need {z}, {x} and {y} placeholders (terrain reads no {quadkey} or {bbox-epsg-3857}); the terrain is ignored. Use a {z}/{x}/{y} URL, ${TERRAIN_FIX}.`,
     )
 
     return null
@@ -151,12 +162,16 @@ const readTerrain = (style: StyleDocument, baseUrl: string, warnings: string[]):
 
   if (!/^(https?|blob|data|file):/i.test(location)) {
     warnings.push(
-      `MapStyleSource: the terrain source "${sourceId}" loads from ${location}, a scheme terrain cannot load (protocols, transformRequest and pmtiles:// serve the drape only); the terrain is ignored. Use an http(s) URL, ${fix}.`,
+      `MapStyleSource: the terrain source "${sourceId}" loads from ${location}, a scheme terrain cannot load (protocols, transformRequest and pmtiles:// serve the drape only); the terrain is ignored. Use an http(s) URL, ${TERRAIN_FIX}.`,
     )
 
     return null
   }
 
+  return options
+}
+
+const readDemEncoding = (source: Record<string, unknown>, options: RasterDemSourceOptions): void => {
   if (typeof source.encoding === 'string' && (ENCODINGS as readonly string[]).includes(source.encoding)) options.encoding = source.encoding as DemEncoding
 
   for (const [from, to] of [
@@ -170,8 +185,6 @@ const readTerrain = (style: StyleDocument, baseUrl: string, warnings: string[]):
   }
 
   if (typeof source.attribution === 'string') options.attribution = source.attribution
-
-  return { sourceId, source: options, exaggeration }
 }
 
 const isFiniteNumber = (value: unknown): value is number => {

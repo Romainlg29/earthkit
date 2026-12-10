@@ -268,31 +268,67 @@ const isNeutral = (bidiClass: BidiClass) => bidiClass === 'B' || bidiClass === '
  * `paragraphLevel` when omitted). Even levels run left to right, odd ones right to left.
  */
 export const resolveLevels = (codePoints: readonly number[], level?: 0 | 1): Uint8Array => {
-  const classes = codePoints.map(bidiClassOf)
+  const classes = codePoints.map(codePoint => bidiClassOf(codePoint))
   const base = level ?? paragraphLevel(classes)
   const types = [...classes]
-  const count = types.length
   const embedding: BidiClass = base === 1 ? 'R' : 'L'
+
+  resolveWeakTypes(types, embedding)
+  resolveNeutralTypes(types, embedding)
+
+  const levels = levelsOfTypes(types, base)
+
+  resetSeparatorLevels(classes, levels, base)
+
+  return levels
+}
+
+/** W1 to W7: marks, digits, separators and terminators take their class from their neighbours. */
+const resolveWeakTypes = (types: BidiClass[], embedding: BidiClass): void => {
+  const count = types.length
 
   // W1: a mark takes the class of the character before it (or the paragraph's direction at the start).
   for (let index = 0; index < count; index++) {
     if (types[index] === 'NSM') types[index] = index === 0 ? embedding : types[index - 1] === 'BN' ? 'ON' : types[index - 1]!
   }
 
-  // W2: European digits after Arabic letters are Arabic digits. W3: Arabic letters are R.
-  let lastStrong: BidiClass = embedding
+  resolveArabicDigits(types, embedding)
+  joinNumberSeparators(types)
+  resolveTerminators(types)
 
-  for (let index = 0; index < count; index++) {
+  resolveLeftDigits(types, embedding)
+}
+
+/** W6: other separators and terminators are neutral. W7: European digits after L are L. */
+const resolveLeftDigits = (types: BidiClass[], embedding: BidiClass): void => {
+  let lastStrong = embedding
+
+  for (let index = 0; index < types.length; index++) {
+    const type = types[index]!
+
+    if (type === 'ES' || type === 'ET' || type === 'CS') types[index] = 'ON'
+    else if (type === 'L' || type === 'R') lastStrong = type
+    else if (type === 'EN' && lastStrong === 'L') types[index] = 'L'
+  }
+}
+
+/** W2: European digits after Arabic letters are Arabic digits. W3: Arabic letters are R. */
+const resolveArabicDigits = (types: BidiClass[], embedding: BidiClass): void => {
+  let lastStrong = embedding
+
+  for (let index = 0; index < types.length; index++) {
     const type = types[index]!
 
     if (type === 'L' || type === 'R' || type === 'AL') lastStrong = type
     else if (type === 'EN' && lastStrong === 'AL') types[index] = 'AN'
   }
 
-  for (let index = 0; index < count; index++) if (types[index] === 'AL') types[index] = 'R'
+  for (let index = 0; index < types.length; index++) if (types[index] === 'AL') types[index] = 'R'
+}
 
-  // W4: one separator between two numbers of the same kind joins them.
-  for (let index = 1; index < count - 1; index++) {
+/** W4: one separator between two numbers of the same kind joins them. */
+const joinNumberSeparators = (types: BidiClass[]): void => {
+  for (let index = 1; index < types.length - 1; index++) {
     const type = types[index]
     const before = types[index - 1]
     const after = types[index + 1]
@@ -300,8 +336,12 @@ export const resolveLevels = (codePoints: readonly number[], level?: 0 | 1): Uin
     if (type === 'ES' && before === 'EN' && after === 'EN') types[index] = 'EN'
     else if (type === 'CS' && before === after && (before === 'EN' || before === 'AN')) types[index] = before!
   }
+}
 
-  // W5: terminators (currency, percent) next to European digits are digits.
+/** W5: terminators (currency, percent) next to European digits are digits. */
+const resolveTerminators = (types: BidiClass[]): void => {
+  const count = types.length
+
   for (let index = 0; index < count; index++) {
     if (types[index] !== 'ET') continue
 
@@ -313,19 +353,14 @@ export const resolveLevels = (codePoints: readonly number[], level?: 0 | 1): Uin
 
     index = end - 1
   }
+}
 
-  // W6: other separators and terminators are neutral. W7: European digits after L are L.
-  lastStrong = embedding
-  for (let index = 0; index < count; index++) {
-    const type = types[index]!
+/** The direction a resolved type gives the neutrals next to it (digits count as R); null for none. */
+const neutralDirection = (type: BidiClass): 'L' | 'R' | null => (type === 'L' ? 'L' : type === 'R' || type === 'EN' || type === 'AN' ? 'R' : null)
 
-    if (type === 'ES' || type === 'ET' || type === 'CS') types[index] = 'ON'
-    else if (type === 'L' || type === 'R') lastStrong = type
-    else if (type === 'EN' && lastStrong === 'L') types[index] = 'L'
-  }
-
-  // N1, N2: neutrals between characters of one direction take it (digits count as R); others, the paragraph's.
-  const direction = (type: BidiClass): 'L' | 'R' | null => (type === 'L' ? 'L' : type === 'R' || type === 'EN' || type === 'AN' ? 'R' : null)
+/** N1, N2: neutrals between characters of one direction take it; others, the paragraph's. */
+const resolveNeutralTypes = (types: BidiClass[], embedding: BidiClass): void => {
+  const count = types.length
 
   for (let index = 0; index < count; index++) {
     if (!isNeutral(types[index]!)) continue
@@ -334,36 +369,40 @@ export const resolveLevels = (codePoints: readonly number[], level?: 0 | 1): Uin
 
     while (end < count && isNeutral(types[end]!)) end++
 
-    const before = index > 0 ? direction(types[index - 1]!) : embedding
-    const after = end < count ? direction(types[end]!) : embedding
+    const before = index > 0 ? neutralDirection(types[index - 1]!) : embedding
+    const after = end < count ? neutralDirection(types[end]!) : embedding
     const resolved: BidiClass = before === after && before !== null ? before : embedding
 
     for (let fill = index; fill < end; fill++) types[fill] = resolved
 
     index = end - 1
   }
+}
 
-  // I1, I2: levels from the resolved types.
-  const levels = new Uint8Array(count)
+/** I1, I2: levels from the resolved types. */
+const levelsOfTypes = (types: readonly BidiClass[], base: 0 | 1): Uint8Array => {
+  const levels = new Uint8Array(types.length)
 
-  for (let index = 0; index < count; index++) {
+  for (let index = 0; index < types.length; index++) {
     const type = types[index]
 
     if (base === 0) levels[index] = type === 'R' ? 1 : type === 'AN' || type === 'EN' ? 2 : 0
     else levels[index] = type === 'L' || type === 'EN' || type === 'AN' ? 2 : 1
   }
 
-  // L1: separators, and whitespace at the end of the paragraph, go back to the paragraph level.
-  for (let index = count - 1; index >= 0 && (classes[index] === 'WS' || classes[index] === 'BN'); index--) levels[index] = base
+  return levels
+}
 
-  for (let index = 0; index < count; index++) {
+/** L1: separators, and whitespace at the end of the paragraph, go back to the paragraph level. */
+const resetSeparatorLevels = (classes: readonly BidiClass[], levels: Uint8Array, base: 0 | 1): void => {
+  for (let index = classes.length - 1; index >= 0 && (classes[index] === 'WS' || classes[index] === 'BN'); index--) levels[index] = base
+
+  for (let index = 0; index < classes.length; index++) {
     if (classes[index] !== 'S' && classes[index] !== 'B') continue
 
     levels[index] = base
     for (let before = index - 1; before >= 0 && (classes[before] === 'WS' || classes[before] === 'BN'); before--) levels[before] = base
   }
-
-  return levels
 }
 
 /**
@@ -371,7 +410,7 @@ export const resolveLevels = (codePoints: readonly number[], level?: 0 | 1): Uin
  * down to the lowest odd one, every run at that level or higher is reversed.
  */
 export const visualOrder = (levels: ArrayLike<number>): number[] => {
-  const order = Array.from({ length: levels.length }, (_, index) => index)
+  const order = Array.from({ length: levels.length }, (_value, index) => index)
   let highest = 0
   let lowestOdd = Infinity
 

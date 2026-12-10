@@ -73,8 +73,8 @@ export const boundsToMercatorRectangles = ({ westDegrees, southDegrees, eastDegr
 }
 
 /** Whether two rectangles overlap; rectangles that only share an edge do not. */
-export const rectanglesOverlap = (a: MercatorRectangle, b: MercatorRectangle): boolean => {
-  return a.minimumX < b.maximumX && b.minimumX < a.maximumX && a.minimumY < b.maximumY && b.minimumY < a.maximumY
+export const rectanglesOverlap = (first: MercatorRectangle, second: MercatorRectangle): boolean => {
+  return first.minimumX < second.maximumX && second.minimumX < first.maximumX && first.minimumY < second.maximumY && second.minimumY < first.maximumY
 }
 
 /** The rectangle of tile x, y (rows from the north) at zoom z. */

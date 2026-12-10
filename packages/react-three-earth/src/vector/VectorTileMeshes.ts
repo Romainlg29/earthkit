@@ -116,19 +116,37 @@ export const discardOutsideTile = (): void => {
   })
 }
 
+/** A texture the main thread writes on the CPU and uploads once per batch of changes. */
+abstract class BatchedDataTexture {
+  abstract texture: DataTexture
+  protected dirty = false
+
+  /** Uploads the texture if it changed since the last upload. Call before drawing: one upload per batch. */
+  upload(): void {
+    if (!this.dirty) return
+
+    this.texture.needsUpdate = true
+    this.dirty = false
+  }
+
+  dispose(): void {
+    this.texture.dispose()
+  }
+}
+
 /**
  * The main thread's copy of the worker's feature colour table: one RGBA texel per slot, `width` slots per row,
  * straight-alpha sRGB. Grows by rows; changed slots are written in place and uploaded once per batch.
  */
-export class FeatureColorTexture {
+export class FeatureColorTexture extends BatchedDataTexture {
   readonly width = 1024
   texture: DataTexture
   /** The texture node read by shape materials; its value follows `texture` when the table grows. */
   readonly node: ReturnType<typeof texture>
   protected data: Uint8Array
-  protected dirty = false
 
   constructor() {
+    super()
     this.data = new Uint8Array(this.width * 4)
     this.texture = this.createTexture(1)
     this.node = texture(this.texture)
@@ -151,18 +169,6 @@ export class FeatureColorTexture {
 
     update.slots.forEach((slot, index) => this.data.set(update.colors.subarray(index * 4, index * 4 + 4), slot * 4))
     this.dirty = true
-  }
-
-  /** Uploads the table if colours changed since the last upload. Call before drawing. */
-  upload(): void {
-    if (!this.dirty) return
-
-    this.texture.needsUpdate = true
-    this.dirty = false
-  }
-
-  dispose(): void {
-    this.texture.dispose()
   }
 
   protected createTexture(rows: number): DataTexture {
@@ -202,19 +208,19 @@ interface AtlasPixels {
  * The main thread's copy of an atlas the worker packs (glyphs, images): it grows when the worker's does,
  * keeping what it holds, and uploads once per batch of changes.
  */
-class MirroredAtlasTexture {
+class MirroredAtlasTexture extends BatchedDataTexture {
   texture: DataTexture
   /** Atlas size in pixels, to turn pixel coordinates into texture coordinates. */
   readonly size = uniform(new Vector2(1, 1))
   /** The texture node read by materials; its value follows `texture` when the atlas grows. */
   readonly node: ReturnType<typeof texture>
   protected data = new Uint8Array(1)
-  protected dirty = false
 
   constructor(
     protected readonly channels: 1 | 4,
     protected readonly name: string,
   ) {
+    super()
     this.data = new Uint8Array(channels)
     this.texture = this.createTexture(1, 1)
     this.node = texture(this.texture)
@@ -248,18 +254,6 @@ class MirroredAtlasTexture {
     }
 
     if (entries.length > 0) this.dirty = true
-  }
-
-  /** Uploads the atlas if pixels arrived since the last upload. Call before drawing: one upload per batch. */
-  upload(): void {
-    if (!this.dirty) return
-
-    this.texture.needsUpdate = true
-    this.dirty = false
-  }
-
-  dispose(): void {
-    this.texture.dispose()
   }
 
   protected createTexture(width: number, height: number): DataTexture {
@@ -433,38 +427,7 @@ export class BucketMeshes {
   constructor(bucket: TileBucket, shapeMaterials: ShapeMaterials, textMaterial: MeshBasicNodeMaterial) {
     const { shapes, text } = bucket
 
-    if (shapes !== null) {
-      // Two components a vertex, as the worker sends them: the shader reads them as vec3 with z = 0, so the main thread
-      // copies nothing (padding to vec3 took up to 230 ms a batch for dense tiles).
-      const position = new BufferAttribute(shapes.positions, 2)
-      const color = new BufferAttribute(shapes.colors, 4, true)
-      const slots = shapes.colorSlots == null ? null : new BufferAttribute(shapes.colorSlots, 1)
-      const index = new BufferAttribute(shapes.indices, 1)
-      const patterned = shapes.patterns != null && shapes.patternCoordinates != null
-      const pattern = patterned ? new BufferAttribute(shapes.patterns!, 4, true) : null
-      const patternCoordinates = patterned ? new BufferAttribute(shapes.patternCoordinates!, 2) : null
-      const edges = shapes.edges == null ? null : new BufferAttribute(shapes.edges, 2)
-
-      for (const { group, start, count } of shapes.groups) {
-        const geometry = new BufferGeometry()
-
-        geometry.setAttribute('position', position)
-        geometry.setAttribute('color', color)
-        if (slots !== null) geometry.setAttribute('colorSlot', slots)
-
-        if (pattern !== null && patternCoordinates !== null) {
-          geometry.setAttribute('pattern', pattern)
-          geometry.setAttribute('patternCoordinates', patternCoordinates)
-        }
-
-        if (edges !== null) geometry.setAttribute('edge', edges)
-
-        geometry.setIndex(index)
-        geometry.setDrawRange(start, count)
-        this.geometries.push(geometry)
-        this.shapes.push({ group, mesh: createMesh(geometry, chooseShapeMaterial(shapeMaterials, patterned, slots !== null, edges !== null)) })
-      }
-    }
+    if (shapes !== null) this.addShapes(shapes, shapeMaterials)
 
     for (const layer of bucket.layers) {
       const geometry = createCustomLayerGeometry(layer)
@@ -474,16 +437,45 @@ export class BucketMeshes {
     }
 
     if (text !== null) {
-      const geometry = new BufferGeometry()
+      const geometry = createTextGeometry(text)
 
-      geometry.setAttribute('position', new BufferAttribute(text.positions, 2))
-      geometry.setAttribute('atlasUv', new BufferAttribute(text.uvs, 2))
-      geometry.setAttribute('fillColor', new BufferAttribute(text.colors, 4, true))
-      geometry.setAttribute('haloColor', new BufferAttribute(text.haloColors, 4, true))
-      geometry.setAttribute('haloEdge', new BufferAttribute(text.haloEdges, 1))
-      geometry.setIndex(new BufferAttribute(text.indices, 1))
       this.geometries.push(geometry)
       this.text = createMesh(geometry, textMaterial)
+    }
+  }
+
+  /** One mesh per layer group, all sharing the bucket's shape buffers. */
+  protected addShapes(shapes: NonNullable<TileBucket['shapes']>, shapeMaterials: ShapeMaterials): void {
+    // Two components a vertex, as the worker sends them: the shader reads them as vec3 with z = 0, so the main thread
+    // copies nothing (padding to vec3 took up to 230 ms a batch for dense tiles).
+    const position = new BufferAttribute(shapes.positions, 2)
+    const color = new BufferAttribute(shapes.colors, 4, true)
+    const slots = shapes.colorSlots == null ? null : new BufferAttribute(shapes.colorSlots, 1)
+    const index = new BufferAttribute(shapes.indices, 1)
+    const patterned = shapes.patterns != null && shapes.patternCoordinates != null
+    const pattern = patterned ? new BufferAttribute(shapes.patterns!, 4, true) : null
+    const patternCoordinates = patterned ? new BufferAttribute(shapes.patternCoordinates!, 2) : null
+    const edges = shapes.edges == null ? null : new BufferAttribute(shapes.edges, 2)
+    const material = chooseShapeMaterial(shapeMaterials, patterned, slots !== null, edges !== null)
+
+    for (const { group, start, count } of shapes.groups) {
+      const geometry = new BufferGeometry()
+
+      geometry.setAttribute('position', position)
+      geometry.setAttribute('color', color)
+      if (slots !== null) geometry.setAttribute('colorSlot', slots)
+
+      if (pattern !== null && patternCoordinates !== null) {
+        geometry.setAttribute('pattern', pattern)
+        geometry.setAttribute('patternCoordinates', patternCoordinates)
+      }
+
+      if (edges !== null) geometry.setAttribute('edge', edges)
+
+      geometry.setIndex(index)
+      geometry.setDrawRange(start, count)
+      this.geometries.push(geometry)
+      this.shapes.push({ group, mesh: createMesh(geometry, material) })
     }
   }
 
@@ -513,6 +505,19 @@ export class BucketMeshes {
  */
 const TILE_BOUNDS_CENTER = new Vector3(TILE_EXTENT / 2, TILE_EXTENT / 2, 0)
 const TILE_BOUNDS_RADIUS = TILE_EXTENT * 2
+
+const createTextGeometry = (text: NonNullable<TileBucket['text']>): BufferGeometry => {
+  const geometry = new BufferGeometry()
+
+  geometry.setAttribute('position', new BufferAttribute(text.positions, 2))
+  geometry.setAttribute('atlasUv', new BufferAttribute(text.uvs, 2))
+  geometry.setAttribute('fillColor', new BufferAttribute(text.colors, 4, true))
+  geometry.setAttribute('haloColor', new BufferAttribute(text.haloColors, 4, true))
+  geometry.setAttribute('haloEdge', new BufferAttribute(text.haloEdges, 1))
+  geometry.setIndex(new BufferAttribute(text.indices, 1))
+
+  return geometry
+}
 
 const createMesh = (geometry: BufferGeometry, material: MeshBasicNodeMaterial): Mesh => {
   geometry.boundingSphere ??= new Sphere(TILE_BOUNDS_CENTER.clone(), TILE_BOUNDS_RADIUS)
