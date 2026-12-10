@@ -92,7 +92,7 @@ export const DrawExample = () => {
     <ExampleShell
       title="Draw and edit points, lines and polygons"
       description="Pick a tool and tap the map to place vertices; tap the last vertex to finish. Select a feature to move, turn or scale it with its gizmo; tap it again to drag its vertices and add new ones at the midpoints. One finger still pans between taps and two fingers pinch, on the globe and the flat map. Features are kept as GeoJSON."
-      camera={{ longitudeDegrees: 6.6, latitudeDegrees: 46.45, heightMeters: 0, distanceMeters: 70_000, headingDegrees: 0, pitchDegrees: -60 }}
+      camera={{ center: [6.6, 46.45, 0], distanceMeters: 70_000, headingDegrees: 0, pitchDegrees: -60 }}
       provider={DrawingProvider}
       panel={<DrawToolbar />}
     >

@@ -1,4 +1,5 @@
 import type { Feature, LineString, MultiPolygon, Point, Polygon } from 'geojson'
+import type { ElevatedTuple } from '@earthkit/globe'
 
 /** A longitude and a latitude, in degrees: a GeoJSON position. */
 export type LongitudeLatitude = [longitudeDegrees: number, latitudeDegrees: number]
@@ -72,7 +73,7 @@ export interface DrawPointerEvent {
   /** CSS pixels from the canvas's top-left corner. */
   screen: { xPixels: number; yPixels: number }
   /** The ground under the pointer (terrain where loaded), or null on sky. */
-  geographic: { longitudeDegrees: number; latitudeDegrees: number; heightMeters: number } | null
+  geographic: ElevatedTuple | null
   /** `'mouse'`, `'touch'` or `'pen'`. */
   pointerType: string
   originalEvent: MouseEvent

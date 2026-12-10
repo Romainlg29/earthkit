@@ -40,7 +40,7 @@ declare global {
 
 const initialDate = (view: CameraView): Date => {
   const startView = cameraFromParams(view)
-  return requestedTimeOfDay === null ? (date ?? new Date()) : dateAtLocalSolarHours(requestedTimeOfDay, startView.longitudeDegrees, date)
+  return requestedTimeOfDay === null ? (date ?? new Date()) : dateAtLocalSolarHours(requestedTimeOfDay, startView.center[0], date)
 }
 
 const InitialView = ({ view, onEarth }: { view: CameraView; onEarth?: (earth: EarthImpl) => void }) => {
@@ -124,7 +124,7 @@ export interface ExampleShellProps {
 export const ExampleShell = ({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, terrainKey, panel, controls, onEarth, provider: PluginProvider = Fragment, overlay, createGlobeController, controlsKey, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereSunOcclusion, atmosphereHeightFog, atmosphereLoading, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) => {
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
-  const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).longitudeDegrees)
+  const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).center[0])
   // The browser checks clear the map of the sidebar and the time bar (`?details=0`, or `setExampleDetailsHidden`).
   const [detailsHidden, setDetailsHidden] = useState(hideDetails)
   useEffect(() => {

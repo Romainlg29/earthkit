@@ -45,7 +45,7 @@ export const Water = ({ ref, name, quality, adaptiveQuality, ...settings }: Wate
  * const probe = useWaveProbe(water, [{ longitudeDegrees: 0.19, latitudeDegrees: 49.71 }])
  * useFrame(() => {
  *   const sample = probe?.samples[0]
- *   if (sample?.ready) anchor.setPosition({ longitudeDegrees: 0.19, latitudeDegrees: 49.71, heightMeters: sample.heightMeters })
+ *   if (sample?.ready) anchor.setPosition([0.19, 49.71, sample.heightMeters])
  * })
  * ```
  */

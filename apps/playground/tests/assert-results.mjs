@@ -278,7 +278,7 @@ const expectations = {
     ['the earth built the terrain from the style', r.fromStyle === true],
     ['every point of the grid has a height', r.heights?.count === 49],
     ['heights read 1.5 times the fixture\'s (within 8 m)', r.heights?.maximum < 8],
-    ['the camera starts at the style\'s center', Math.abs(r.camera?.longitudeDegrees + 90) < 0.05 && Math.abs(r.camera?.latitudeDegrees) < 0.05],
+    ['the camera starts at the style\'s center', Math.abs(r.camera?.center[0] + 90) < 0.05 && Math.abs(r.camera?.center[1]) < 0.05],
     ['at its zoom, bearing and pitch', Math.abs(r.camera?.zoom - 9) < 0.15 && Math.abs(r.camera?.headingDegrees - 30) < 0.5 && Math.abs(r.camera?.pitchDegrees + 70) < 0.5],
     ['the style\'s raster layer drapes on it (over 50 % checker pixels)', r.greenShare > 0.5],
     ['the terrain credit shows', r.attributions?.includes('Synthetic test elevation')],
@@ -339,7 +339,7 @@ const expectations = {
       ['unproject lands on the terrain queryTerrainElevation reports (within 1 m)', r.worstElevationErrorMeters < 1],
       ['a terrain point round-trips through the screen within 1 m', r.worstRoundTripMeters < 1],
       ['the flat map round-trips within 1 px', r.worstFlatProjectErrorPixels < 1],
-      ['getView keeps centre, zoom and heading through the morph', Math.abs(r.flatView.longitudeDegrees - r.topDownView.longitudeDegrees) < 1e-4 && Math.abs(r.flatView.latitudeDegrees - r.topDownView.latitudeDegrees) < 1e-4 && Math.abs(r.flatView.zoom - r.topDownView.zoom) < 0.01 && angle(r.flatView.headingDegrees, r.topDownView.headingDegrees) < 0.1],
+      ['getView keeps centre, zoom and heading through the morph', Math.abs(r.flatView.center[0] - r.topDownView.center[0]) < 1e-4 && Math.abs(r.flatView.center[1] - r.topDownView.center[1]) < 1e-4 && Math.abs(r.flatView.zoom - r.topDownView.zoom) < 0.01 && angle(r.flatView.headingDegrees, r.topDownView.headingDegrees) < 0.1],
       ['the morph fires movestart, moveend, then idle', r.morphEvents.join() === 'movestart,moveend,idle'],
     ]
   },
@@ -363,8 +363,8 @@ const expectations = {
     const angle = (a, b) => Math.abs(((((a - b + 180) % 360) + 360) % 360) - 180)
     const endsAt = (flight, pitchDegrees) =>
       flight.completed &&
-      Math.abs(flight.view.longitudeDegrees - r.target.longitudeDegrees) < 1e-6 &&
-      Math.abs(flight.view.latitudeDegrees - r.target.latitudeDegrees) < 1e-6 &&
+      Math.abs(flight.view.center[0] - r.target.center[0]) < 1e-6 &&
+      Math.abs(flight.view.center[1] - r.target.center[1]) < 1e-6 &&
       Math.abs(flight.view.zoom - r.target.zoom) < 1e-3 &&
       angle(flight.view.headingDegrees, r.target.headingDegrees) < 0.01 &&
       Math.abs(flight.view.pitchDegrees - pitchDegrees) < 0.01
@@ -379,7 +379,7 @@ const expectations = {
       ['fitBounds puts the box inside 40 px of padding', r.fit.completed && r.fit.corners.every(corner => corner.xPixels > 39 && corner.xPixels < 761 && corner.yPixels > 39 && corner.yPixels < 561)],
       ['one click (a drag is not a click)', r.clicks.length === 1],
       ['the click reports its screen position', click?.screen.xPixels === 400 && click?.screen.yPixels === 300],
-      ['the click reports the position under it, on the terrain', click?.geographic != null && Math.abs(click.geographic.longitudeDegrees + 89.6) < 1e-4 && Math.abs(click.geographic.latitudeDegrees - 0.3) < 1e-4 && Math.abs(click.geographic.heightMeters - r.elevationAtCenter) < 1 && r.elevationAtCenter > 1000],
+      ['the click reports the position under it, on the terrain', click?.geographic != null && Math.abs(click.geographic[0] + 89.6) < 1e-4 && Math.abs(click.geographic[1] - 0.3) < 1e-4 && Math.abs(click.geographic[2] - r.elevationAtCenter) < 1 && r.elevationAtCenter > 1000],
       ['pointermove fires with the pointer', r.pointerMoves > 0],
     ]
   },
@@ -678,7 +678,7 @@ expectations['gallery example, afterburner'] = r => [
 expectations['gallery example, geocoder'] = r => [
   ['typing a word searches once, after the pause, and lists the fixture places', JSON.stringify(r.geocoder.searches) === '["fixture"]' && r.geocoder.options.length === 3 && r.geocoder.options[0].startsWith('Fixture Peak') && r.geocoder.expanded === 'true'],
   ['the down arrow picks the first result, announced with aria-activedescendant', r.geocoder.activeDescendant !== null && r.geocoder.activeDescendant === r.geocoder.activeOptionId],
-  ['Enter selects it: the name fills the box, the list closes, the camera flies to the point at zoom 16', r.geocoder.query === 'Fixture Peak' && r.geocoder.listHidden && Math.abs(r.geocoder.view.longitudeDegrees + 90) < 0.01 && Math.abs(r.geocoder.view.latitudeDegrees) < 0.01 && Math.abs(r.geocoder.view.zoom - 16) < 0.5],
+  ['Enter selects it: the name fills the box, the list closes, the camera flies to the point at zoom 16', r.geocoder.query === 'Fixture Peak' && r.geocoder.listHidden && Math.abs(r.geocoder.view.center[0] + 90) < 0.01 && Math.abs(r.geocoder.view.center[1]) < 0.01 && Math.abs(r.geocoder.view.zoom - 16) < 0.5],
   ['a pin named after the place drops on it', r.geocoder.marker?.label === 'Fixture Peak' && r.geocoder.marker.visibility !== 'hidden'],
   ['a click on the map reverse geocodes it: the peak nearby', r.geocoder.reverse === 'Here: Fixture Peak, Synthetic range'],
 ]

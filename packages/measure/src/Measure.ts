@@ -229,7 +229,7 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
       if (measurement === null || measurement === undefined) throw new Error(`Measure.elevationProfile: no measurement "${target}"; pass the id of one in getState().measurements.`)
       positions = measurement.kind === 'area' && measurement.positions.length > 0 ? [...measurement.positions, measurement.positions[0]!] : measurement.positions
     } else positions = target
-    return elevationProfile(positions, (longitudeDegrees, latitudeDegrees) => earth.queryTerrainElevation({ longitudeDegrees, latitudeDegrees }), options)
+    return elevationProfile(positions, (longitudeDegrees, latitudeDegrees) => earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees]), options)
   }
 
   // ---- Plugin ----

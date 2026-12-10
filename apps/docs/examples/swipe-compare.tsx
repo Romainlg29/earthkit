@@ -6,7 +6,7 @@ import { Canvas } from '@react-three/fiber'
 /** A street map and satellite imagery on either side of a slider: one terrain, one camera, one render. */
 export default function SwipeCompare() {
   return (
-    <EarthProvider initialView={{ longitudeDegrees: 2.2945, latitudeDegrees: 48.8584, zoom: 14.5, headingDegrees: -30, pitchDegrees: -45 }}>
+    <EarthProvider initialView={{ center: [2.2945, 48.8584], zoom: 14.5, headingDegrees: -30, pitchDegrees: -45 }}>
       <CompareProvider orientation="vertical">
         <SwipeMap />
       </CompareProvider>

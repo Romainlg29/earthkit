@@ -18,10 +18,10 @@ declare global {
 
 /** From orbit down to under the clouds: the same shell is seen from above, across and below. */
 const VIEWS: Place[] = [
-  { name: 'From orbit', view: { longitudeDegrees: -30, latitudeDegrees: 25, heightMeters: 0, distanceMeters: 12_000_000, headingDegrees: 0, pitchDegrees: -90 } },
-  { name: 'A region', view: { longitudeDegrees: -5, latitudeDegrees: 45, heightMeters: 0, distanceMeters: 900_000, headingDegrees: 20, pitchDegrees: -45 } },
-  { name: 'Above the clouds', view: { longitudeDegrees: 2.35, latitudeDegrees: 48.85, heightMeters: 0, distanceMeters: 40_000, headingDegrees: 250, pitchDegrees: -12 } },
-  { name: 'Under the clouds', view: { longitudeDegrees: 2.35, latitudeDegrees: 48.85, heightMeters: 0, distanceMeters: 400, headingDegrees: 250, pitchDegrees: -2 } },
+  { name: 'From orbit', view: { center: [-30, 25, 0], distanceMeters: 12_000_000, headingDegrees: 0, pitchDegrees: -90 } },
+  { name: 'A region', view: { center: [-5, 45, 0], distanceMeters: 900_000, headingDegrees: 20, pitchDegrees: -45 } },
+  { name: 'Above the clouds', view: { center: [2.35, 48.85, 0], distanceMeters: 40_000, headingDegrees: 250, pitchDegrees: -12 } },
+  { name: 'Under the clouds', view: { center: [2.35, 48.85, 0], distanceMeters: 400, headingDegrees: 250, pitchDegrees: -2 } },
 ]
 
 /**

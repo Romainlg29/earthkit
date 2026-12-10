@@ -2,7 +2,8 @@ import { XYZTilesOverlay } from '3d-tiles-renderer/three/plugins'
 import { OrthographicCamera, RenderTarget, type Texture } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
-import type { GeographicBounds, GeographicPosition } from '../../core/camera.js'
+import type { GeographicBounds } from '../../core/camera.js'
+import type { GeographicTuple } from '../../core/geographicTuple.js'
 import type { DrapedLayerDrawer, DrapedLayerRegion, RegisteredDrapedLayer } from '../../plugins/drapedLayers.js'
 import { boundsToMercatorRectangles, rectanglesOverlap, type MercatorRectangle } from '../../vector/worker/rectangles.js'
 import type { CompositionPriority, ImageryCompositor } from './ImageryCompositor.js'
@@ -306,7 +307,7 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
       zoom: Math.log2(resolutionPixels / (MAP_TILE_SIZE_PIXELS * width)),
       resolutionPixels,
       camera: this.camera,
-      project: ({ longitudeDegrees, latitudeDegrees }: GeographicPosition) => {
+      project: ([longitudeDegrees, latitudeDegrees]: GeographicTuple) => {
         // The copy of the longitude closest to the region, so regions next to the antimeridian see both sides.
         let x = (longitudeDegrees + 180) / 360
         x -= Math.round(x - centreX)

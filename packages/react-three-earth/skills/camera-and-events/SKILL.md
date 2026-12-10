@@ -39,7 +39,7 @@ first frame.
 
 | MapLibre | @earthkit/globe |
 | --- | --- |
-| `getCenter`, `getZoom`, `getBearing`, `getPitch` | `earth.camera.getView()` → `{ longitudeDegrees, latitudeDegrees, heightMeters, zoom, headingDegrees, pitchDegrees, distanceMeters }` |
+| `getCenter`, `getZoom`, `getBearing`, `getPitch` | `earth.camera.getView()` → `{ center: [longitudeDegrees, latitudeDegrees, heightMeters], zoom, headingDegrees, pitchDegrees, distanceMeters }` |
 | `jumpTo` | `earth.camera.jumpTo({ … })` |
 | `easeTo`, `flyTo`, `fitBounds`, `cameraForBounds` | same names on `earth.camera`; they return a promise |
 | fitting features (`turf.bbox` then `fitBounds`) | `earth.camera.fitBounds(geojsonOrPositions)`, `geographicBoundsOf(…)` |
@@ -71,10 +71,10 @@ export function GoToParis({ onView }: { onView: (text: string) => void }) {
   const earth = useEarth()
   const camera = useEarthCamera() // the vanilla EarthCamera; never re-renders
   useEarthEvent('moveend', () => {
-    const { longitudeDegrees, latitudeDegrees, zoom } = camera.getView()
+    const { center: [longitudeDegrees, latitudeDegrees], zoom } = camera.getView()
     onView(`${zoom.toFixed(2)}/${latitudeDegrees.toFixed(4)}/${longitudeDegrees.toFixed(4)}`)
   })
-  const goToParis = () => camera.jumpTo({ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 12, pitchDegrees: -60 })
+  const goToParis = () => camera.jumpTo({ center: [2.35, 48.86], zoom: 12, pitchDegrees: -60 })
   useEarthEvent('load', goToParis)
   // `load` fires once: a component mounted later checks `earth.loaded` instead.
   useEffect(() => {
@@ -85,7 +85,7 @@ export function GoToParis({ onView }: { onView: (text: string) => void }) {
 ```
 
 `jumpTo` changes only the fields given: moving the centre keeps zoom, heading and pitch. Give `zoom` or
-`distanceMeters` (zoom wins when both are given). Without `heightMeters`, a new centre sits on the loaded
+`distanceMeters` (zoom wins when both are given). Without a height in `center`, a new centre sits on the loaded
 terrain (0 where none is loaded). It asks for a frame itself, so it works with `frameloop="demand"`.
 
 Vanilla:
@@ -99,7 +99,7 @@ const camera = new PerspectiveCamera(60, 16 / 9, 1, 1e8)
 // earth.update(camera, renderer) sets both every frame; before the first frame, set them yourself:
 earth.camera.setCamera(camera)
 earth.camera.setViewportSize(1280, 720)
-earth.camera.jumpTo({ longitudeDegrees: 138.73, latitudeDegrees: 35.36, zoom: 11, headingDegrees: -40, pitchDegrees: -30 })
+earth.camera.jumpTo({ center: [138.73, 35.36], zoom: 11, headingDegrees: -40, pitchDegrees: -30 })
 earth.addEventListener('idle', () => console.log(earth.camera.getBounds()))
 ```
 
@@ -114,7 +114,7 @@ export function useTour(france: GeographicBounds) {
   const camera = useEarthCamera()
   const flyToParis = async () => {
     // Zooms out and back in along the way (MapLibre's flyTo); resolves false when stopped.
-    const arrived = await camera.flyTo({ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 12, pitchDegrees: -60 })
+    const arrived = await camera.flyTo({ center: [2.35, 48.86], zoom: 12, pitchDegrees: -60 })
     if (arrived) await camera.rotateTo(90, { durationSeconds: 2 })
   }
   const showFrance = () => camera.fitBounds(france, { paddingPixels: 40, pitchDegrees: -90 })
@@ -137,15 +137,14 @@ export function useTour(france: GeographicBounds) {
   fit is measured on screen, so it holds on the globe and when tilted.
 - `setPadding({ leftPixels: 320 })` keeps part of the screen clear, under a side panel: `getView`,
   `jumpTo`, the animations and `fitBounds` use the middle of the rest. It does not move the camera.
-- Without `heightMeters`, the end sits on the terrain, read again every frame as finer tiles load.
+- Without a height in `center`, the end sits on the terrain, read again every frame as finer tiles load.
 - Animations run in `earth.update` and ask for frames, so they work with `frameloop="demand"`; before the
   first frame they wait for the camera, so calling `flyTo` at mount is fine.
 
 ### Frame GeoJSON or a list of points
 
 `fitBounds` and `cameraForBounds` take a `{ westDegrees, … }` box, or anything `geographicBoundsOf` reads: a
-feature collection, a feature, a geometry, or a list of `{ longitudeDegrees, latitudeDegrees }` objects,
-`[longitude, latitude]` pairs and features, mixed.
+feature collection, a feature, a geometry, or a list of `[longitudeDegrees, latitudeDegrees]` tuples and features, mixed.
 
 ```ts
 import { geographicBoundsOf, type Earth } from '@earthkit/globe'
@@ -202,8 +201,8 @@ export function FollowedBus({ positionAt }: { positionAt: (seconds: number) => [
 ```
 
 - The target is read every frame: an `AnchorHtml` or an `Anchor` holding a model
-  (`geographicPosition`), a position object the app mutates, or a function returning the position (null holds the
-  camera where it is). Without `heightMeters`, the terrain's height under it is used.
+  (`geographicPosition`), a position tuple the app mutates, or a function returning one (null holds the
+  camera where it is). Without a height in the tuple, the terrain's height under it is used.
 - The camera first flies there (a `flyTo`: its options, plus `zoom`, `distanceMeters`, `headingDegrees` and
   `pitchDegrees` for the view it arrives at), then keeps the target at the centre of the padded screen, inside the
   camera limits. It keeps its distance to the target, so the zoom drifts a little with latitude.
@@ -220,7 +219,7 @@ import type { Earth } from '@earthkit/globe'
 
 export function showcaseMontBlanc(earth: Earth): () => void {
   // Flies there, then circles at 6°/s (the default) keeping zoom and tilt. Returns the function that ends it.
-  return earth.camera.orbit({ longitudeDegrees: 6.865, latitudeDegrees: 45.833 }, { zoom: 12, pitchDegrees: -30, degreesPerSecond: 4 })
+  return earth.camera.orbit([6.865, 45.833], { zoom: 12, pitchDegrees: -30, degreesPerSecond: 4 })
 }
 ```
 
@@ -243,7 +242,7 @@ function KeepHash() {
 
 export function App() {
   return (
-    <EarthProvider initialView={parseViewHash(location.hash) ?? { longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 4 }}>
+    <EarthProvider initialView={parseViewHash(location.hash) ?? { center: [2.35, 48.86], zoom: 4 }}>
       <Canvas camera={{ fov: 60, near: 1, far: 1e8 }}>
         <Earth>
           <KeepHash />
@@ -266,7 +265,7 @@ import { Earth, EarthProvider, EarthControls } from '@earthkit/globe/react'
 export function AlpsMap() {
   return (
     <EarthProvider
-      initialView={{ longitudeDegrees: 7.5, latitudeDegrees: 46.3, zoom: 8 }}
+      initialView={{ center: [7.5, 46.3], zoom: 8 }}
       cameraLimits={{
           minimumZoom: 6,
           maximumZoom: 16,
@@ -319,7 +318,7 @@ export function LogClicks() {
   useEarthEvent('click', event => {
     const position = event.geographic // computed when read; null on sky
     if (position === null) return
-    console.log(position.longitudeDegrees, position.latitudeDegrees, position.heightMeters, event.screen.xPixels)
+    console.log(position[0], position[1], position[2], event.screen.xPixels)
   })
   return null
 }

@@ -41,7 +41,7 @@ const Toolbar = () => {
 /** Geodesic distances and areas over the Grand Canyon. */
 export default function MeasureDistances() {
   return (
-    <EarthProvider initialView={{ longitudeDegrees: -112.11, latitudeDegrees: 36.1, zoom: 12, headingDegrees: 20, pitchDegrees: -40 }}>
+    <EarthProvider initialView={{ center: [-112.11, 36.1], zoom: 12, headingDegrees: 20, pitchDegrees: -40 }}>
       <MeasureProvider mode="distance" keyboard>
         <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
           <Earth>

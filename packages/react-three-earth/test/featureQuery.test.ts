@@ -91,8 +91,8 @@ describe('hit tests', () => {
 
 describe('screen queries', () => {
   it('converts positions to normalised Web Mercator, y to the north', () => {
-    expect(geographicToMercator({ longitudeDegrees: 0, latitudeDegrees: 0 })).toEqual({ x: 0.5, y: 0.5 })
-    expect(geographicToMercator({ longitudeDegrees: -180, latitudeDegrees: 89.9 }).y).toBeCloseTo(1)
+    expect(geographicToMercator([0, 0])).toEqual({ x: 0.5, y: 0.5 })
+    expect(geographicToMercator([-180, 89.9]).y).toBeCloseTo(1)
   })
 
   it('follows a box along its outline, leaves out the sky, and unwraps the antimeridian', () => {
@@ -100,7 +100,7 @@ describe('screen queries', () => {
     const unproject = ({ xPixels, yPixels }: { xPixels: number; yPixels: number }) => {
       if (yPixels < 10) return null // sky
       const longitude = 170 + xPixels / 5
-      return { longitudeDegrees: longitude > 180 ? longitude - 360 : longitude, latitudeDegrees: -yPixels / 10 }
+      return [longitude > 180 ? longitude - 360 : longitude, -yPixels / 10] as [number, number]
     }
     const polygon = screenToMercatorQuery([{ xPixels: 0, yPixels: 0 }, { xPixels: 100, yPixels: 100 }], unproject)!
     expect(polygon.length).toBeGreaterThanOrEqual(3)
@@ -113,7 +113,7 @@ describe('screen queries', () => {
   it('samples inside a box whose outline is all sky, as when the whole globe fits the screen', () => {
     // A globe in the middle of a 100 × 100 screen: ground within 30 pixels of the centre only
     const unproject = ({ xPixels, yPixels }: { xPixels: number; yPixels: number }) =>
-      Math.hypot(xPixels - 50, yPixels - 50) > 30 ? null : { longitudeDegrees: (xPixels - 50) * 2, latitudeDegrees: (50 - yPixels) * 2 }
+      Math.hypot(xPixels - 50, yPixels - 50) > 30 ? null : ([(xPixels - 50) * 2, (50 - yPixels) * 2] as [number, number])
     const polygon = screenToMercatorQuery([{ xPixels: 0, yPixels: 0 }, { xPixels: 100, yPixels: 100 }], unproject)!
     expect(polygon.length).toBeGreaterThanOrEqual(3)
     const xs = polygon.map(point => point.x)

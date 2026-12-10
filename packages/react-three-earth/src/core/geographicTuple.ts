@@ -12,3 +12,10 @@ export type GeographicTuple = [longitudeDegrees: number, latitudeDegrees: number
  * const summit: GroundedTuple = [138.73, 35.36, 'terrain']
  */
 export type GroundedTuple = [longitudeDegrees: number, latitudeDegrees: number, heightMeters?: number | 'terrain']
+
+/**
+ * A place whose height is always known, as the camera reads one back (`getView().center`, `unproject`, pointer events).
+ * @example
+ * const [longitudeDegrees, latitudeDegrees, heightMeters] = earth.camera.getView().center
+ */
+export type ElevatedTuple = [longitudeDegrees: number, latitudeDegrees: number, heightMeters: number]

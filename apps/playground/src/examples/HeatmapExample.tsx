@@ -24,7 +24,7 @@ export const HeatmapExample = () => {
     <ExampleShell
       title="Heatmap"
       description="Nearly 90 of the largest urban areas, weighted by population. The heat stays smooth across tile edges and turns into circles as you zoom in."
-      camera={{ longitudeDegrees: 80, latitudeDegrees: 25, heightMeters: 0, distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 }}
+      camera={{ center: [80, 25, 0], distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 }}
       panel={
         <SegmentedControl
           label="Ramp"

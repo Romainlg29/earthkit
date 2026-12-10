@@ -37,7 +37,7 @@ const Toolbar = () => {
 /** Points, lines, polygons and circles draped on the terrain, then picked and edited. */
 export default function DrawShapes() {
   return (
-    <EarthProvider initialView={{ longitudeDegrees: 6.15, latitudeDegrees: 46.2, zoom: 12.5, headingDegrees: 0, pitchDegrees: -50 }}>
+    <EarthProvider initialView={{ center: [6.15, 46.2], zoom: 12.5, headingDegrees: 0, pitchDegrees: -50 }}>
       <DrawProvider keyboard>
         <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
           <Earth>

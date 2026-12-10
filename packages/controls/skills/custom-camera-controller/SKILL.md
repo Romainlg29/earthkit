@@ -119,9 +119,9 @@ the eyes' height. Where no terrain tile is loaded under it, it keeps its height.
 
 ```ts
 import { OrbitTargetController } from '@earthkit/controls'
-import type { Earth, GeographicPosition } from '@earthkit/globe'
+import type { Earth, GeographicTuple } from '@earthkit/globe'
 
-export function followBoat(earth: Earth, boatPosition: () => GeographicPosition) {
+export function followBoat(earth: Earth, boatPosition: () => GeographicTuple) {
   const orbit = new OrbitTargetController(earth, { target: boatPosition, distanceMeters: 120, pitchDegrees: -20 })
   orbit.autoRotateRadiansPerSecond = 0.1
   orbit.followPerSecond = 4 // catches up with the boat smoothly; Infinity for a rigid follow
@@ -145,7 +145,7 @@ export function Cameras({ mode }: { mode: 'map' | 'fly' | 'orbit' }) {
   const earth = useEarth()
   const globe = useMemo(() => {
     if (mode === 'fly') return new FlyController(earth)
-    if (mode === 'orbit') return new OrbitTargetController(earth, { target: { longitudeDegrees: 6.86, latitudeDegrees: 45.83 } })
+    if (mode === 'orbit') return new OrbitTargetController(earth, { target: [6.86, 45.83] })
     return undefined
   }, [earth, mode])
   return (

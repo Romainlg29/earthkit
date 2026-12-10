@@ -7,6 +7,7 @@ import {
   mercatorYToLatitude,
 } from '../view/webMercator.js'
 import type { GeographicBounds } from './camera.js'
+import type { GeographicTuple } from './geographicTuple.js'
 import { wrapLongitudeDegrees } from './projection.js'
 import { zoomToMercatorMetersPerPixel } from './zoom.js'
 
@@ -139,35 +140,32 @@ export const toMercatorMeters = (longitudeDegrees: number, latitudeDegrees: numb
 }
 
 /** The position of Web Mercator metres; the longitude is wrapped to [-180, 180). */
-export const fromMercatorMeters = (xMeters: number, yMeters: number): { longitudeDegrees: number; latitudeDegrees: number } => {
-  return {
-    longitudeDegrees: wrapLongitudeDegrees(MathUtils.radToDeg(mercatorXToLongitude(xMeters))),
-    latitudeDegrees: MathUtils.radToDeg(mercatorYToLatitude(yMeters)),
-  }
+export const fromMercatorMeters = (xMeters: number, yMeters: number): GeographicTuple => {
+  return [wrapLongitudeDegrees(MathUtils.radToDeg(mercatorXToLongitude(xMeters))), MathUtils.radToDeg(mercatorYToLatitude(yMeters))]
 }
 
 /** A centre between two others, at `amount` (0 to 1) of the way. */
-export type CenterPath = (amount: number) => { longitudeDegrees: number; latitudeDegrees: number }
+export type CenterPath = (amount: number) => GeographicTuple
 
 /** A straight line on the Web Mercator map, the short way round the antimeridian. */
 export const mercatorCenterPath = (
-  from: { longitudeDegrees: number; latitudeDegrees: number },
-  to: { longitudeDegrees: number; latitudeDegrees: number },
+  from: GeographicTuple,
+  to: GeographicTuple,
 ): CenterPath => {
-  const start = toMercatorMeters(from.longitudeDegrees, from.latitudeDegrees)
-  const end = toMercatorMeters(from.longitudeDegrees + wrapLongitudeDegrees(to.longitudeDegrees - from.longitudeDegrees), to.latitudeDegrees)
+  const start = toMercatorMeters(from[0], from[1])
+  const end = toMercatorMeters(from[0] + wrapLongitudeDegrees(to[0] - from[0]), to[1])
   return amount => {
-    if (amount >= 1) return { longitudeDegrees: to.longitudeDegrees, latitudeDegrees: to.latitudeDegrees }
+    if (amount >= 1) return [to[0], to[1]]
     return fromMercatorMeters(MathUtils.lerp(start.xMeters, end.xMeters, amount), MathUtils.lerp(start.yMeters, end.yMeters, amount))
   }
 }
 
 /** The great circle between two positions (on a sphere, close enough for a camera path). */
 export const greatCircleCenterPath = (
-  from: { longitudeDegrees: number; latitudeDegrees: number },
-  to: { longitudeDegrees: number; latitudeDegrees: number },
+  from: GeographicTuple,
+  to: GeographicTuple,
 ): CenterPath => {
-  const unit = ({ longitudeDegrees, latitudeDegrees }: { longitudeDegrees: number; latitudeDegrees: number }) => {
+  const unit = ([longitudeDegrees, latitudeDegrees]: GeographicTuple) => {
     const longitude = MathUtils.degToRad(longitudeDegrees)
     const latitude = MathUtils.degToRad(latitudeDegrees)
     return [Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude)] as const
@@ -179,24 +177,24 @@ export const greatCircleCenterPath = (
   if (angle < 1e-9 || Math.PI - angle < 1e-6) return mercatorCenterPath(from, to)
   const sine = Math.sin(angle)
   return amount => {
-    if (amount >= 1) return { longitudeDegrees: to.longitudeDegrees, latitudeDegrees: to.latitudeDegrees }
+    if (amount >= 1) return [to[0], to[1]]
     const weightA = Math.sin((1 - amount) * angle) / sine
     const weightB = Math.sin(amount * angle) / sine
     const x = weightA * a[0] + weightB * b[0]
     const y = weightA * a[1] + weightB * b[1]
     const z = weightA * a[2] + weightB * b[2]
-    return { longitudeDegrees: MathUtils.radToDeg(Math.atan2(y, x)), latitudeDegrees: MathUtils.radToDeg(Math.atan2(z, Math.hypot(x, y))) }
+    return [MathUtils.radToDeg(Math.atan2(y, x)), MathUtils.radToDeg(Math.atan2(z, Math.hypot(x, y)))]
   }
 }
 
 /** Distance between two centres on the Web Mercator map, in pixels at `zoom`, the short way round. */
 export const mercatorDistancePixels = (
-  from: { longitudeDegrees: number; latitudeDegrees: number },
-  to: { longitudeDegrees: number; latitudeDegrees: number },
+  from: GeographicTuple,
+  to: GeographicTuple,
   zoom: number,
 ): number => {
-  const start = toMercatorMeters(from.longitudeDegrees, from.latitudeDegrees)
-  const end = toMercatorMeters(from.longitudeDegrees + wrapLongitudeDegrees(to.longitudeDegrees - from.longitudeDegrees), to.latitudeDegrees)
+  const start = toMercatorMeters(from[0], from[1])
+  const end = toMercatorMeters(from[0] + wrapLongitudeDegrees(to[0] - from[0]), to[1])
   return Math.hypot(end.xMeters - start.xMeters, end.yMeters - start.yMeters) / zoomToMercatorMetersPerPixel(zoom)
 }
 
@@ -290,7 +288,7 @@ export const fitBoundsOnMap = (
     headingDegrees,
     maximumZoom = DEFAULT_FIT_MAXIMUM_ZOOM,
   }: { widthPixels: number; heightPixels: number; padding: ViewPadding; viewPadding: ViewPadding; headingDegrees: number; maximumZoom?: number },
-): { longitudeDegrees: number; latitudeDegrees: number; zoom: number } | null => {
+): { center: GeographicTuple; zoom: number } | null => {
   const availableWidth = widthPixels - padding.leftPixels - padding.rightPixels
   const availableHeight = heightPixels - padding.topPixels - padding.bottomPixels
   if (availableWidth <= 0 || availableHeight <= 0) return null
@@ -329,5 +327,5 @@ export const fitBoundsOnMap = (
   const centerUp = (minimumY + maximumY) / 2 + extraDown * pixelMeters
   const x = centerRight * cosine + centerUp * sine
   const y = -centerRight * sine + centerUp * cosine
-  return { ...fromMercatorMeters(x, y), zoom }
+  return { center: fromMercatorMeters(x, y), zoom }
 }

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { Draw } from '../src/Draw.js'
 import { FeatureStore } from '../src/FeatureStore.js'
-import { distanceMeters } from '../src/geometry/positions.js'
+import { distanceMeters as distanceBetween } from '../src/geometry/positions.js'
 import { LocalFrame } from '../src/localFrame.js'
 import { indexMesh, isClosedMesh, meshVolume } from '../src/mesh.js'
 import type { DrawModeContext } from '../src/modes/DrawMode.js'
@@ -30,6 +30,8 @@ import {
   transformFrame,
 } from '../src/transform.js'
 import type { DrawFeature, DrawPointerEvent } from '../src/types.js'
+
+const distanceMeters = (from: Position, to: Position): number => distanceBetween([from[0]!, from[1]!], [to[0]!, to[1]!])
 
 const CENTER: [number, number] = [6.6, 46.45]
 /** A box mesh 1000 m across, 2000 m along (north), on the ellipsoid, 300 m tall. */
@@ -259,7 +261,7 @@ const createContext = (features: DrawFeature[], { oblique = false }: { oblique?:
 const screenEvent = (x: number, y: number, options: { shiftKey?: boolean; pointerType?: string } = {}): DrawPointerEvent => {
   return {
     screen: { xPixels: x, yPixels: y },
-    geographic: { longitudeDegrees: CENTER[0] + x / 10_000, latitudeDegrees: CENTER[1] - y / 10_000, heightMeters: 0 },
+    geographic: [CENTER[0] + x / 10_000, CENTER[1] - y / 10_000, 0],
     pointerType: options.pointerType ?? 'mouse',
     originalEvent: { shiftKey: options.shiftKey ?? false } as MouseEvent,
   }

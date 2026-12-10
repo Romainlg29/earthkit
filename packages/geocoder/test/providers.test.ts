@@ -37,7 +37,7 @@ describe('NominatimProvider', () => {
   it('asks /search and reads the bounding box as south, north, west, east', async () => {
     const fetch = fakeFetch([place])
     const provider = new NominatimProvider({ url: 'https://nominatim.example', fetch, email: 'me@example.com' })
-    const [result] = await provider.search('Chamonix', { ...searchOptions, language: 'fr', proximity: { longitudeDegrees: 6.8, latitudeDegrees: 45.9 } })
+    const [result] = await provider.search('Chamonix', { ...searchOptions, language: 'fr', proximity: [6.8, 45.9] })
     const url = new URL(fetch.urls[0]!)
     expect(url.pathname).toBe('/search')
     expect(url.searchParams.get('q')).toBe('Chamonix')
@@ -50,8 +50,7 @@ describe('NominatimProvider', () => {
       id: 'nominatim:relation/79227',
       name: 'Chamonix-Mont-Blanc',
       description: 'Bonneville, Haute-Savoie, France',
-      longitudeDegrees: 6.8694,
-      latitudeDegrees: 45.9237,
+      position: [6.8694, 45.9237],
       bounds: { westDegrees: 6.7, southDegrees: 45.8, eastDegrees: 7, northDegrees: 46 },
       category: 'town',
       provider: 'nominatim',
@@ -72,10 +71,10 @@ describe('NominatimProvider', () => {
   it('reverse geocodes one place, and none at sea', async () => {
     const fetch = fakeFetch(place)
     const provider = new NominatimProvider({ url: 'https://nominatim.example', fetch })
-    expect(await provider.reverse({ longitudeDegrees: 6.87, latitudeDegrees: 45.92 }, { limit: 5, zoom: 25.4 })).toHaveLength(1)
+    expect(await provider.reverse([6.87, 45.92], { limit: 5, zoom: 25.4 })).toHaveLength(1)
     expect(new URL(fetch.urls[0]!).searchParams.get('zoom')).toBe('18')
     const sea = new NominatimProvider({ url: 'https://nominatim.example', fetch: fakeFetch({ error: 'Unable to geocode' }) })
-    expect(await sea.reverse({ longitudeDegrees: -30, latitudeDegrees: 40 }, { limit: 5 })).toEqual([])
+    expect(await sea.reverse([-30, 40], { limit: 5 })).toEqual([])
   })
 
   it('names the provider and the status when the service fails', async () => {
@@ -102,7 +101,7 @@ describe('PhotonProvider', () => {
   it('asks /api with the proximity and the box, and reads the extent as west, north, east, south', async () => {
     const fetch = fakeFetch(answer)
     const provider = new PhotonProvider({ url: 'https://photon.example/', fetch })
-    const results = await provider.search('cham', { ...searchOptions, autocomplete: true, proximity: { longitudeDegrees: 6, latitudeDegrees: 45 }, bounds: { westDegrees: 5, southDegrees: 44, eastDegrees: 8, northDegrees: 47 } })
+    const results = await provider.search('cham', { ...searchOptions, autocomplete: true, proximity: [6, 45], bounds: { westDegrees: 5, southDegrees: 44, eastDegrees: 8, northDegrees: 47 } })
     expect(fetch.urls[0]).toBe('https://photon.example/api?q=cham&limit=5&lon=6&lat=45&bbox=5%2C44%2C8%2C47')
     expect(results[0]).toMatchObject({ id: 'photon:R79227', name: 'Chamonix', description: 'Auvergne-Rhône-Alpes, France', bounds: { westDegrees: 6.7, southDegrees: 45.8, eastDegrees: 7, northDegrees: 46 }, category: 'town' })
     // An address with no name: the street and number name it.
@@ -111,7 +110,7 @@ describe('PhotonProvider', () => {
 
   it('reverse geocodes through /reverse', async () => {
     const fetch = fakeFetch(answer)
-    await new PhotonProvider({ url: 'https://photon.example', fetch }).reverse({ longitudeDegrees: 6.87, latitudeDegrees: 45.92 }, { limit: 1 })
+    await new PhotonProvider({ url: 'https://photon.example', fetch }).reverse([6.87, 45.92], { limit: 1 })
     expect(fetch.urls[0]).toBe('https://photon.example/reverse?lon=6.87&lat=45.92&limit=1')
     await new PhotonProvider({ url: 'https://photon.example', fetch }).search('x', { ...searchOptions, language: 'fr-CH' })
     expect(new URL(fetch.urls[1]!).searchParams.get('lang')).toBe('fr')
@@ -149,7 +148,7 @@ describe('MapTilerProvider', () => {
   it('puts the query in the path and reads the Carmen format', async () => {
     const fetch = fakeFetch(answer)
     const provider = new MapTilerProvider({ url: 'https://maptiler.example/geocoding', key: 'abc', fetch })
-    const [result] = await provider.search('Cham onix', { ...searchOptions, proximity: { longitudeDegrees: 6, latitudeDegrees: 45 } })
+    const [result] = await provider.search('Cham onix', { ...searchOptions, proximity: [6, 45] })
     const url = new URL(fetch.urls[0]!)
     expect(url.pathname).toBe('/geocoding/Cham%20onix.json')
     expect(url.searchParams.get('key')).toBe('abc')

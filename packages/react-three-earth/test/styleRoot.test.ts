@@ -29,7 +29,7 @@ describe('readStyleRoot', () => {
 
   it("maps center, zoom, bearing and pitch onto a view, MapLibre's pitch 0 looking straight down", () => {
     const root = readStyleRoot(style({ center: [2.35, 48.86], zoom: 11, bearing: 30, pitch: 60 }), BASE_URL)
-    expect(root.initialView).toEqual({ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 11, headingDegrees: 30, pitchDegrees: -30 })
+    expect(root.initialView).toEqual({ center: [2.35, 48.86], zoom: 11, headingDegrees: 30, pitchDegrees: -30 })
     expect(readStyleRoot(style({ zoom: 3 }), BASE_URL).initialView).toEqual({ zoom: 3 })
     expect(readStyleRoot(style({ pitch: 0 }), BASE_URL).initialView).toEqual({ pitchDegrees: -90 })
   })
@@ -154,7 +154,7 @@ describe('Earth following a style root', () => {
     earth.addImagery(new Imagery({ sources: [source] }))
     await loaded(source)
     await vi.waitFor(() => expect(earth.view.mode).toBe('2d'))
-    expect((earth as unknown as { pendingInitialView: unknown }).pendingInitialView).toEqual({ longitudeDegrees: 10, latitudeDegrees: 20, zoom: 5 })
+    expect((earth as unknown as { pendingInitialView: unknown }).pendingInitialView).toEqual({ center: [10, 20], zoom: 5 })
 
     const chosen = new Earth({ view: '3d', initialView: { zoom: 2 } })
     const other = styleSource({ projection: { type: 'mercator' }, center: [10, 20], zoom: 5 })

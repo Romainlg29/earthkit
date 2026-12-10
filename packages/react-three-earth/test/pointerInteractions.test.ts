@@ -10,7 +10,7 @@ const setup = () => {
   const canvas = document.createElement('canvas')
   element.append(canvas)
   document.body.append(element)
-  const camera = { ready: true, unproject: vi.fn(() => ({ longitudeDegrees: 1, latitudeDegrees: 2, heightMeters: 3 })) } as unknown as EarthCamera
+  const camera = { ready: true, unproject: vi.fn(() => ([1, 2, 3])) } as unknown as EarthCamera
   const interactions = new PointerInteractions(camera)
   interactions.attach(element, canvas)
   // What the camera controls see: listeners on the element.
@@ -43,7 +43,7 @@ describe('PointerInteractions', () => {
     const calls: string[] = []
     const interaction: PointerInteraction = {
       pointerDown: event => {
-        calls.push(`down ${event.screen.xPixels},${event.screen.yPixels} ${event.geographic?.longitudeDegrees}`)
+        calls.push(`down ${event.screen.xPixels},${event.screen.yPixels} ${event.geographic?.[0]}`)
         return true
       },
       pointerMove: () => void calls.push('move'),

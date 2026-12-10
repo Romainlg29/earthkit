@@ -107,7 +107,7 @@ export class HeightSampler {
     const key = this.key(longitude, latitude)
     const known = this.heights.get(key)
     if (immediate) {
-      const height = this.earth.queryTerrainElevation({ longitudeDegrees: longitude, latitudeDegrees: latitude })
+      const height = this.earth.queryTerrainElevation([longitude, latitude])
       if (height === null) return known ?? fallback
       this.remember(longitude, latitude, height)
       return height
@@ -118,7 +118,7 @@ export class HeightSampler {
       return fallback
     }
     this.samplesLeft--
-    const height = this.earth.queryTerrainElevation({ longitudeDegrees: longitude, latitudeDegrees: latitude })
+    const height = this.earth.queryTerrainElevation([longitude, latitude])
     // Not loaded yet: try again later rather than remembering sea level.
     if (height === null) {
       this.pending = true
@@ -207,7 +207,7 @@ export class LiveOverlay {
   project(longitude: number, latitude: number, heightMeters: number, target: { x: number; y: number }): { x: number; y: number } | null {
     const camera = this.camera
     if (camera === null) return null
-    this.earth.camera.toScenePosition({ longitudeDegrees: longitude, latitudeDegrees: latitude, heightMeters }, scenePoint)
+    this.earth.camera.toScenePosition([longitude, latitude, heightMeters], scenePoint)
     if (this.onGlobe && isOccludedByEllipsoid(cameraPosition, scenePoint)) return null
     viewPoint.copy(scenePoint).applyMatrix4(camera.matrixWorldInverse)
     if (viewPoint.z >= 0) return null
@@ -221,7 +221,7 @@ export class LiveOverlay {
   depth(longitude: number, latitude: number, heightMeters: number): number | null {
     const camera = this.camera
     if (camera === null) return null
-    this.earth.camera.toScenePosition({ longitudeDegrees: longitude, latitudeDegrees: latitude, heightMeters }, scenePoint)
+    this.earth.camera.toScenePosition([longitude, latitude, heightMeters], scenePoint)
     viewPoint.copy(scenePoint).applyMatrix4(camera.matrixWorldInverse)
     return -viewPoint.z
   }

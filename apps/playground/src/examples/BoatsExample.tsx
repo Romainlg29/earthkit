@@ -32,8 +32,8 @@ const requestedQuality = (() => {
  * the boats circle within 90 m of the view's centre. The fixture's water lies at about -700 m.
  */
 const [HARBOUR] = placesFor<Place>(
-  [{ name: 'Solent', view: { longitudeDegrees: -1.29, latitudeDegrees: 50.79, heightMeters: 0, distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 } }],
-  [{ name: 'Fixture sea', view: { longitudeDegrees: -60, latitudeDegrees: -7.5, heightMeters: -774, distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 } }],
+  [{ name: 'Solent', view: { center: [-1.29, 50.79, 0], distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 } }],
+  [{ name: 'Fixture sea', view: { center: [-60, -7.5, -774], distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 } }],
 )
 
 const METERS_PER_DEGREE_LATITUDE = 111_132
@@ -45,7 +45,7 @@ const TRAWLER_TURN = -3
 
 /** A point some metres east and north of the harbour's centre. */
 const nearHarbour = (eastMeters: number, northMeters: number) => {
-  const { longitudeDegrees, latitudeDegrees } = HARBOUR!.view
+  const [longitudeDegrees, latitudeDegrees] = HARBOUR!.view.center
   const metersPerDegreeLongitude = METERS_PER_DEGREE_LATITUDE * Math.cos((latitudeDegrees * Math.PI) / 180)
   return { longitudeDegrees: longitudeDegrees + eastMeters / metersPerDegreeLongitude, latitudeDegrees: latitudeDegrees + northMeters / METERS_PER_DEGREE_LATITUDE }
 }

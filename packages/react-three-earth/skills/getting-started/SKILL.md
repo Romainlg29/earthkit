@@ -67,7 +67,7 @@ function InitialView() {
   const camera = useThree(state => state.camera)
   useLayoutEffect(() => {
     // Mount Fuji from 60 km, looking north-west and down 25 degrees
-    setCameraView(camera, { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 2000, distanceMeters: 60_000, headingDegrees: -40, pitchDegrees: -25 })
+    setCameraView(camera, { center: [138.7274, 35.3606, 2000], distanceMeters: 60_000, headingDegrees: -40, pitchDegrees: -25 })
   }, [camera])
   return null
 }
@@ -144,7 +144,7 @@ await renderer.init()
 
 const scene = new Scene()
 const camera = new PerspectiveCamera(60, innerWidth / innerHeight, 1, 1e8)
-setCameraView(camera, { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 2000, distanceMeters: 60_000, pitchDegrees: -25 })
+setCameraView(camera, { center: [138.7274, 35.3606, 2000], distanceMeters: 60_000, pitchDegrees: -25 })
 
 const earth = new Earth()
 earth.connect(renderer)

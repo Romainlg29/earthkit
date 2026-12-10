@@ -57,7 +57,7 @@ export default function Boats() {
   const [speed, setSpeed] = useState(9)
   const froude = speed / Math.sqrt(9.81 * 11)
   return (
-    <EarthProvider initialView={{ longitudeDegrees: LONGITUDE, latitudeDegrees: LATITUDE, heightMeters: 0, distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 }}>
+    <EarthProvider initialView={{ center: [LONGITUDE, LATITUDE, 0], distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>
           <Terrain>

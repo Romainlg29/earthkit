@@ -28,7 +28,7 @@ const SelectedPlace = () => {
   const selected = useGeocoder(state => state.selected)
   if (selected === null) return null
   return (
-    <AnchorHtml position={[selected.longitudeDegrees, selected.latitudeDegrees]} anchor="bottom">
+    <AnchorHtml position={selected.position} anchor="bottom">
       <div role="img" aria-label={selected.name} style={{ width: 18, height: 18, border: '2px solid #fff', borderRadius: '50% 50% 50% 0', background: '#171717', transform: 'translateY(-9px) rotate(-45deg)' }} />
     </AnchorHtml>
   )
@@ -38,7 +38,7 @@ const SelectedPlace = () => {
 export default function SearchPlaces() {
   const [photon] = useState(() => new PhotonProvider({ url: 'https://photon.komoot.io' }))
   return (
-    <EarthProvider initialView={{ longitudeDegrees: 10, latitudeDegrees: 30, zoom: 1.6, headingDegrees: 0, pitchDegrees: -90 }}>
+    <EarthProvider initialView={{ center: [10, 30], zoom: 1.6, headingDegrees: 0, pitchDegrees: -90 }}>
       <GeocoderProvider provider={photon}>
         <SearchMap />
       </GeocoderProvider>

@@ -51,8 +51,7 @@ const readInitialView = (style: StyleDocument): MapViewChange | null => {
   const view: MapViewChange = {}
   const { center, zoom, bearing, pitch } = style
   if (Array.isArray(center) && center.length >= 2 && center.slice(0, 2).every(isFiniteNumber)) {
-    view.longitudeDegrees = center[0] as number
-    view.latitudeDegrees = center[1] as number
+    view.center = [center[0] as number, center[1] as number]
   }
   if (isFiniteNumber(zoom)) view.zoom = zoom
   if (isFiniteNumber(bearing)) view.headingDegrees = bearing
