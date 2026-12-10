@@ -479,6 +479,12 @@ export const transformFrame = (feature: DrawFeature): TransformFrame => {
   return { center, rotationDegrees, corners, sideHandles, rotationHandle, baseHeightMeters, topHeightMeters }
 }
 
+/** A stretch: positions multiply their distance from the line `fixedMeters` from the center by `factor`. */
+export interface StretchAbout {
+  fixedMeters: number
+  factor: number
+}
+
 /**
  * The feature stretched by `factor` along one horizontal axis of a frame (`frame.center`, turned
  * `frame.rotationDegrees`), keeping the line `fixedMeters` from the center on that axis where it is: each position's
@@ -490,15 +496,14 @@ export const transformFrame = (feature: DrawFeature): TransformFrame => {
  * import { createRectangle, transformFrame, stretchFeature } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
  * const frame = transformFrame(plot)
- * const longer = stretchFeature(plot, frame, 'along', 0, 1.5)
+ * const longer = stretchFeature(plot, frame, 'along', { fixedMeters: 0, factor: 1.5 })
  * ```
  */
 export const stretchFeature = (
   feature: DrawFeature,
   frame: Pick<TransformFrame, 'center' | 'rotationDegrees'>,
   axis: TransformAxis,
-  fixedMeters: number,
-  factor: number,
+  { fixedMeters, factor }: StretchAbout,
 ): DrawFeature => {
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error(`stretchFeature: factor is ${factor}; give a positive number.`)
 

@@ -10,13 +10,13 @@ import { distanceMeters, hasAltitude, storedPositions, unwrapLongitudeNear } fro
 import { LocalFrame } from '../localFrame.js'
 import { type IndexedMesh, indexMesh, isClosedMesh, isMeshGeometry, meshSharpEdges, meshVolume, openRing } from '../mesh.js'
 import type { DrawFeature, DrawStyle } from '../types.js'
-import { refineTriangles } from './refineTriangles.js'
+import { type RefinableMesh, refineTriangles } from './refineTriangles.js'
 import { addFace, geographicPoint, prepareFace, splitEdge } from './solidFaces.js'
 import type { GeographicPoint } from './solidTypes.js'
 import { TriangleSoup } from './TriangleSoup.js'
 
 export { LocalFrame } from '../localFrame.js'
-export { refineTriangles }
+export { refineTriangles, type RefinableMesh }
 
 /** Edges longer than this are split, and faces wider than this get inner vertices, so solids follow the curve of the Earth. */
 const MAXIMUM_EDGE_METERS = 2000

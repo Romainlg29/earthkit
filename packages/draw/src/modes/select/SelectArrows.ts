@@ -11,6 +11,10 @@ import { ARROW_START, ARROWHEAD_PIXELS, MINIMUM_AXIS_SHARE, type PickedElement, 
 /** The shortest prism a polygon's face arrow pulls up, in metres: less leaves the polygon flat. */
 const MINIMUM_PRISM_METERS = 0.5
 
+const pressPoint = { x: 0, y: 0 }
+const shaftStart = { x: 0, y: 0 }
+const shaftEnd = { x: 0, y: 0 }
+
 /**
  * The push and pull arrow of a picked face, and dragging elements level under the pointer.
  *
@@ -238,16 +242,15 @@ export abstract class SelectArrows extends SelectElementEditing {
     const x = event.screen.xPixels
     const y = event.screen.yPixels
     const reach = Math.max(hitTolerancePixels(event.pointerType), ARROWHEAD_PIXELS / 2)
-    const distance = arrow.knob
-      ? Math.hypot(x - arrow.from.x, y - (arrow.from.y + arrow.along.y * 0.85))
-      : distanceToSegment(
-          x,
-          y,
-          arrow.from.x + arrow.along.x * ARROW_START,
-          arrow.from.y + arrow.along.y * ARROW_START,
-          arrow.from.x + arrow.along.x,
-          arrow.from.y + arrow.along.y,
-        )
+
+    pressPoint.x = x
+    pressPoint.y = y
+    shaftStart.x = arrow.from.x + arrow.along.x * ARROW_START
+    shaftStart.y = arrow.from.y + arrow.along.y * ARROW_START
+    shaftEnd.x = arrow.from.x + arrow.along.x
+    shaftEnd.y = arrow.from.y + arrow.along.y
+
+    const distance = arrow.knob ? Math.hypot(x - arrow.from.x, y - (arrow.from.y + arrow.along.y * 0.85)) : distanceToSegment(pressPoint, shaftStart, shaftEnd)
 
     return distance <= reach ? arrow : null
   }

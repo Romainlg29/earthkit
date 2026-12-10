@@ -192,6 +192,12 @@ export const moveVertices = (feature: DrawFeature, paths: readonly VertexPath[],
   return changed ? withRings(feature, rings) : feature
 }
 
+/** Where `offsetVertices` moves: the metric `frame`, and the terrain's height for positions without an altitude. */
+export interface VertexOffsetting {
+  frame: LocalFrame
+  groundHeightMeters?: number | GroundHeight
+}
+
 /**
  * The feature with the vertices at `paths` moved by `offset`, metres east, north and up in `frame`, as the gizmo moves
  * a line's or polygon's picked vertices. A vertex at an altitude moves exactly in the frame; one on the terrain moves
@@ -203,15 +209,14 @@ export const moveVertices = (feature: DrawFeature, paths: readonly VertexPath[],
  * ```ts
  * import { createRectangle, offsetVertices, LocalFrame } from '@earthkit/draw/geometry'
  * const plot = { ...createRectangle([6.14, 46.2], 20, 30), id: 'plot' }
- * const edited = offsetVertices(plot, [{ ring: 0, index: 0 }], [5, 0, 0], new LocalFrame(6.14, 46.2, 0))
+ * const edited = offsetVertices(plot, [{ ring: 0, index: 0 }], [5, 0, 0], { frame: new LocalFrame(6.14, 46.2, 0) })
  * ```
  */
 export const offsetVertices = (
   feature: DrawFeature,
   paths: readonly VertexPath[],
   offset: readonly [number, number, number],
-  frame: LocalFrame,
-  groundHeightMeters: number | GroundHeight = 0,
+  { frame, groundHeightMeters = 0 }: VertexOffsetting,
 ): DrawFeature => {
   if (!offset.every(value => Number.isFinite(value))) {
     throw new Error(`offsetVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
@@ -534,6 +539,7 @@ const insideRings = (rings: readonly Position[][], lowest: number | null, input:
 
 /** The closest screen distance found so far, in a typed array: a number returned from a function or kept in an object's field can be boxed on the heap. */
 const nearest = new Float64Array(1)
+const segmentStart = { x: 0, y: 0 }
 
 /** Lowers `nearest[0]` to the screen distance from the tap to the line as drawn, if smaller. */
 const closestOnLine = (line: readonly Position[], input: HitTestInput): void => {
@@ -546,7 +552,10 @@ const closestOnLine = (line: readonly Position[], input: HitTestInput): void => 
     const current = input.project(line[index]!)
 
     if (previous !== null && current !== null) {
-      const distance = distanceToSegment(input.screen.x, input.screen.y, previousX, previousY, current.x, current.y)
+      segmentStart.x = previousX
+      segmentStart.y = previousY
+
+      const distance = distanceToSegment(input.screen, segmentStart, current)
 
       if (distance < nearest[0]!) nearest[0] = distance
     }

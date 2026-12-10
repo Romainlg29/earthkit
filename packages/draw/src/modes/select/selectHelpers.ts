@@ -298,6 +298,10 @@ export const nearestVertex = (screens: ElementScreens, pointer: PointerPixels, r
   return best < 0 ? null : { kind: 'vertex', index: best }
 }
 
+const pointerPoint = { x: 0, y: 0 }
+const edgeStart = { x: 0, y: 0 }
+const edgeEnd = { x: 0, y: 0 }
+
 /**
  * The edge under the pointer: the nearest visible one within reach (pixels).
  *
@@ -308,12 +312,21 @@ export const nearestEdge = (elements: FeatureElements, screens: ElementScreens, 
   let best: [number, number] | null = null
   let bestDistance = reach
 
+  pointerPoint.x = pointer.xPixels
+  pointerPoint.y = pointer.yPixels
+
   for (let edgeIndex = 0; edgeIndex < elements.edges.length; edgeIndex++) {
     if (visibleEdges[edgeIndex] !== 1) continue
 
     const edge = elements.edges[edgeIndex]!
     const [from, to] = edge
-    const distance = distanceToSegment(pointer.xPixels, pointer.yPixels, x[from]!, y[from]!, x[to]!, y[to]!)
+
+    edgeStart.x = x[from]!
+    edgeStart.y = y[from]!
+    edgeEnd.x = x[to]!
+    edgeEnd.y = y[to]!
+
+    const distance = distanceToSegment(pointerPoint, edgeStart, edgeEnd)
 
     if (distance <= bestDistance) {
       best = edge

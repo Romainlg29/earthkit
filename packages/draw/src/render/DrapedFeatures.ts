@@ -5,7 +5,7 @@ import { Scene, type BufferGeometry } from 'three'
 import { geometryBounds, geometryLines, geometryPolygons, toMercator, triangulatePolygon, type MercatorCoordinate } from '../geometry/positions.js'
 import { linearColor } from '../style.js'
 import type { DrawFeature, DrawStyle } from '../types.js'
-import { ShapeBatch } from './ShapeBatch.js'
+import { ShapeBatch, type ShapePoint } from './ShapeBatch.js'
 
 /** A feature ready to drape: its geometry in Web Mercator, triangulated once, and its style. */
 interface PreparedFeature {
@@ -202,31 +202,35 @@ interface RegionMapping {
   texelsPerPixel: number
 }
 
+const trianglePoints: ShapePoint[] = [
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+]
+
 const drawPrepared = (batch: ShapeBatch, { style, lines, fill, point }: PreparedFeature, { toX, toY, texelsPerPixel }: RegionMapping): void => {
   if (fill !== null && style.fillOpacity > 0) {
-    const color = linearColor(style.fillColor)
     const { vertices, indices } = fill
+
+    batch.pen(linearColor(style.fillColor), style.fillOpacity)
 
     for (let index = 0; index < indices.length; index += 3) {
       const first = indices[index]! * 2
       const second = indices[index + 1]! * 2
       const third = indices[index + 2]! * 2
 
-      batch.triangle(
-        toX(vertices[first]!),
-        toY(vertices[first + 1]!),
-        toX(vertices[second]!),
-        toY(vertices[second + 1]!),
-        toX(vertices[third]!),
-        toY(vertices[third + 1]!),
-        color,
-        style.fillOpacity,
-      )
+      trianglePoints[0]!.x = toX(vertices[first]!)
+      trianglePoints[0]!.y = toY(vertices[first + 1]!)
+      trianglePoints[1]!.x = toX(vertices[second]!)
+      trianglePoints[1]!.y = toY(vertices[second + 1]!)
+      trianglePoints[2]!.x = toX(vertices[third]!)
+      trianglePoints[2]!.y = toY(vertices[third + 1]!)
+      batch.triangle(trianglePoints[0]!, trianglePoints[1]!, trianglePoints[2]!)
     }
   }
 
   if (lines.length > 0 && style.lineOpacity > 0 && style.lineWidthPixels > 0) {
-    const color = linearColor(style.lineColor)
+    batch.pen(linearColor(style.lineColor), style.lineOpacity)
 
     for (const line of lines) {
       const pixels = new Float64Array(line.length)
@@ -236,15 +240,16 @@ const drawPrepared = (batch: ShapeBatch, { style, lines, fill, point }: Prepared
         pixels[index + 1] = toY(line[index + 1]!)
       }
 
-      batch.polyline(pixels, style.lineWidthPixels * texelsPerPixel, color, style.lineOpacity)
+      batch.polyline(pixels, style.lineWidthPixels * texelsPerPixel)
     }
   }
 
   if (point !== null) {
-    const x = toX(point.x)
-    const y = toY(point.y)
+    const center = { x: toX(point.x), y: toY(point.y) }
 
-    batch.circle(x, y, (style.pointRadiusPixels + style.pointOutlineWidthPixels) * texelsPerPixel, linearColor(style.pointOutlineColor), 1)
-    batch.circle(x, y, style.pointRadiusPixels * texelsPerPixel, linearColor(style.pointColor), 1)
+    batch.pen(linearColor(style.pointOutlineColor), 1)
+    batch.circle(center, (style.pointRadiusPixels + style.pointOutlineWidthPixels) * texelsPerPixel)
+    batch.pen(linearColor(style.pointColor), 1)
+    batch.circle(center, style.pointRadiusPixels * texelsPerPixel)
   }
 }

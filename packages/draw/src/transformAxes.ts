@@ -100,6 +100,20 @@ export const offsetFeature = (
   return translateFeature(result, center, destination(center, horizontal, (Math.atan2(east, north) * 180) / Math.PI))
 }
 
+/** A turn of `angleDegrees` around `axis` (east, north, up) through `center` (longitude, latitude, altitude in metres). */
+export interface AxisRotation {
+  center: readonly number[]
+  axis: readonly [number, number, number]
+  angleDegrees: number
+}
+
+/** A scaling by `factor` along `axis` (east, north, up) through `center` (longitude, latitude, altitude in metres). */
+export interface AxisScale {
+  center: readonly number[]
+  axis: readonly [number, number, number]
+  factor: number
+}
+
 /**
  * The feature turned by `angleDegrees` around an axis through `center` (longitude, latitude, altitude in metres), the
  * axis in the center's east-north-up frame (`[1, 0, 0]` is east); counter-clockwise seen from its tip, the opposite of
@@ -112,14 +126,12 @@ export const offsetFeature = (
  * import { createRectangle, featureCenter, rotateFeatureAroundAxis } from '@earthkit/draw/geometry'
  * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
  * const [longitude, latitude] = featureCenter(box)
- * const tilted = rotateFeatureAroundAxis(box, [longitude, latitude, 0], [1, 0, 0], 15) // around the east axis
+ * const tilted = rotateFeatureAroundAxis(box, { center: [longitude, latitude, 0], axis: [1, 0, 0], angleDegrees: 15 }) // around the east axis
  * ```
  */
 export const rotateFeatureAroundAxis = (
   feature: DrawFeature,
-  center: readonly number[],
-  axis: readonly [number, number, number],
-  angleDegrees: number,
+  { center, axis, angleDegrees }: AxisRotation,
   groundHeightMeters: number | GroundHeight = 0,
 ): DrawFeature => {
   if (!Number.isFinite(angleDegrees)) throw new Error(`rotateFeatureAroundAxis: angleDegrees is ${angleDegrees}; give a finite number of degrees.`)
@@ -163,14 +175,12 @@ export const rotateFeatureAroundAxis = (
  * import { createRectangle, featureCenter, scaleFeatureAlongAxis } from '@earthkit/draw/geometry'
  * const box = { ...createRectangle([6.14, 46.2], 20, 30, { heightMeters: 10 }), id: 'box' }
  * const [longitude, latitude] = featureCenter(box)
- * const taller = scaleFeatureAlongAxis(box, [longitude, latitude, 0], [0, 0, 1], 2)
+ * const taller = scaleFeatureAlongAxis(box, { center: [longitude, latitude, 0], axis: [0, 0, 1], factor: 2 })
  * ```
  */
 export const scaleFeatureAlongAxis = (
   feature: DrawFeature,
-  center: readonly number[],
-  axis: readonly [number, number, number],
-  factor: number,
+  { center, axis, factor }: AxisScale,
   groundHeightMeters: number | GroundHeight = 0,
 ): DrawFeature => {
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error(`scaleFeatureAlongAxis: factor is ${factor}; give a positive number.`)
@@ -185,7 +195,7 @@ export const scaleFeatureAlongAxis = (
     // The frame's x axis (`across`) turned clockwise from east by the axis's angle counter-clockwise, negated.
     const rotationDegrees = (-Math.atan2(unit[1], unit[0]) * 180) / Math.PI
 
-    return stretchFeature(feature, { center: [center[0]!, center[1]!], rotationDegrees }, 'across', 0, factor)
+    return stretchFeature(feature, { center: [center[0]!, center[1]!], rotationDegrees }, 'across', { fixedMeters: 0, factor })
   }
 
   const ground = groundFunction(groundHeightMeters)

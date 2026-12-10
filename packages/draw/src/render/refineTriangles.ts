@@ -5,6 +5,13 @@ const EDGE_KEY_BASE = 2 ** 26
 
 type Triangle = [number, number, number]
 
+/** The triangles to refine: `indices` in threes into `positions` (longitude, latitude, altitude) and their `local` points. */
+export interface RefinableMesh {
+  positions: Array<[number, number, number]>
+  local: LocalPoint[]
+  indices: readonly number[]
+}
+
 interface LongestEdge {
   corner: number
   length: number
@@ -169,16 +176,11 @@ class Refinement {
  * const frame = new LocalFrame(6.14, 46.2, 0)
  * const positions: Array<[number, number, number]> = [[6.14, 46.2, 0], [6.15, 46.2, 0], [6.14, 46.21, 0]]
  * const local = positions.map(position => frame.toLocal(...position))
- * const indices = refineTriangles(positions, local, [0, 1, 2], 200, frame)
+ * const indices = refineTriangles({ positions, local, indices: [0, 1, 2] }, 200, frame)
  * ```
  */
-export const refineTriangles = (
-  positions: Array<[number, number, number]>,
-  local: LocalPoint[],
-  indices: readonly number[],
-  maximumEdgeMeters: number,
-  frame: LocalFrame,
-): number[] => {
+export const refineTriangles = (mesh: RefinableMesh, maximumEdgeMeters: number, frame: LocalFrame): number[] => {
+  const { positions, local, indices } = mesh
   const limit = maximumEdgeMeters * maximumEdgeMeters
 
   // Nothing to split: the common case, once edges are split and inner points added before triangulating.

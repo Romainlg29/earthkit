@@ -430,16 +430,24 @@ export const pointInPolygon = (point: readonly number[], rings: readonly (readon
   return inside
 }
 
+/** A position on a plane, such as the screen in pixels. */
+export interface PlanePoint {
+  x: number
+  y: number
+}
+
 /**
  * Distance from a point to a segment, in the same units (screen pixels).
- *
  * @example
  * ```ts
  * import { distanceToSegment } from '@earthkit/draw/geometry'
- * const pixels = distanceToSegment(5, 5, 0, 0, 10, 0) // 5
+ * const pixels = distanceToSegment({ x: 5, y: 5 }, { x: 0, y: 0 }, { x: 10, y: 0 }) // 5
  * ```
  */
-export const distanceToSegment = (px: number, py: number, ax: number, ay: number, bx: number, by: number): number => {
+export const distanceToSegment = (point: PlanePoint, from: PlanePoint, to: PlanePoint): number => {
+  const { x: px, y: py } = point
+  const { x: ax, y: ay } = from
+  const { x: bx, y: by } = to
   const dx = bx - ax
   const dy = by - ay
   const lengthSquared = dx * dx + dy * dy

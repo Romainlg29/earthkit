@@ -143,8 +143,7 @@ export abstract class SelectGizmoBasis extends SelectElementModel {
         feature,
         indices.map(index => paths![index]!),
         offset,
-        frame,
-        basis.ground,
+        { frame, groundHeightMeters: basis.ground },
       )
   }
 

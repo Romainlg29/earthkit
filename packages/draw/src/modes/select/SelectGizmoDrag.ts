@@ -25,6 +25,8 @@ const MINIMUM_LIFT_METERS = 1
 /** A rotation arc seen more face on than this (its circle's screen area, in squared arrow lengths) turns with the pointer around the center. */
 const FACE_ON_SHARE = 0.25
 
+const pointerPoint = { x: 0, y: 0 }
+
 /** The half size in pixels a part is drawn at, which a press within it takes. */
 const drawnSize = (part: GizmoPart): number => {
   switch (part.kind) {
@@ -132,6 +134,9 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   protected planeDistance(corners: Array<Screen | null>, pointerX: number, pointerY: number): number {
     if (!corners.every(corner => corner !== null)) return Infinity
 
+    pointerPoint.x = pointerX
+    pointerPoint.y = pointerY
+
     const ring = corners as Screen[]
 
     if (insideConvex(pointerX, pointerY, ring)) return 0
@@ -142,7 +147,7 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
       const corner = ring[index]!
       const next = ring[(index + 1) % ring.length]!
 
-      distance = Math.min(distance, distanceToSegment(pointerX, pointerY, corner.x, corner.y, next.x, next.y))
+      distance = Math.min(distance, distanceToSegment(pointerPoint, corner, next))
     }
 
     return distance
@@ -152,13 +157,16 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   protected lineDistance(basis: GizmoBasis, part: GizmoPart, pointerX: number, pointerY: number): number {
     const screens = this.partScreens(basis, part)
     let previous: Screen | null = null
+
+    pointerPoint.x = pointerX
+    pointerPoint.y = pointerY
     let distance = Infinity
 
     for (let index = 0; index < part.local.length; index++) {
       const screen = screens[index]!
 
       if (screen !== null && previous !== null) {
-        const segment = distanceToSegment(pointerX, pointerY, previous.x, previous.y, screen.x, screen.y)
+        const segment = distanceToSegment(pointerPoint, previous, screen)
 
         if (segment < distance) {
           distance = segment
@@ -209,7 +217,11 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
   protected turn(basis: GizmoBasis, index: number, angleDegrees: number, shiftKey: boolean): DrawFeature {
     const angle = this.snapping && shiftKey && this.snapDegrees > 0 ? Math.round(angleDegrees / this.snapDegrees) * this.snapDegrees : angleDegrees
 
-    return rotateFeatureAroundAxis(basis.feature, [basis.center[0], basis.center[1], basis.heightMeters], basis.axes[index]!, angle, basis.ground)
+    return rotateFeatureAroundAxis(
+      basis.feature,
+      { center: [basis.center[0], basis.center[1], basis.heightMeters], axis: basis.axes[index]!, angleDegrees: angle },
+      basis.ground,
+    )
   }
 
   /**
@@ -224,7 +236,7 @@ export abstract class SelectGizmoDrag extends SelectGizmoParts {
 
     const pivotHeight = vertical ? basis.baseMeters : basis.heightMeters
 
-    return scaleFeatureAlongAxis(basis.feature, [basis.center[0], basis.center[1], pivotHeight], axis, factor, basis.ground)
+    return scaleFeatureAlongAxis(basis.feature, { center: [basis.center[0], basis.center[1], pivotHeight], axis, factor }, basis.ground)
   }
 
   /** The feature scaled uniformly around its center (a mesh from its base, `scaleFeature`). */

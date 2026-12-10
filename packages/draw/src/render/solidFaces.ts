@@ -243,7 +243,7 @@ export const addFace = (soup: TriangleSoup, face: PreparedFace, frame: LocalFram
   windCounterClockwise(flat, indices)
   if (positions.length > 4) makeDelaunay(flat, indices)
 
-  const triangles = refineTriangles(positions, points, indices, maximumEdgeMeters * REFINEMENT_SLACK, frame)
+  const triangles = refineTriangles({ positions, local: points, indices }, maximumEdgeMeters * REFINEMENT_SLACK, frame)
 
   for (let index = 0; index < triangles.length; index += 3) {
     soup.triangle(points[triangles[index]!]!, points[triangles[index + 1]!]!, points[triangles[index + 2]!]!)
