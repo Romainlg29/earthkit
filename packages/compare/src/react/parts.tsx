@@ -1,5 +1,5 @@
 import { Imagery, type ImageryProps } from '@earthkit/globe/react'
-import { useCallback, type ComponentProps, type ReactNode } from 'react'
+import { useCallback, useRef, type ComponentProps, type ReactNode } from 'react'
 
 import type { Imagery as ImageryImpl } from '@earthkit/globe'
 import type { CompareSide } from '../Compare.js'
@@ -10,12 +10,14 @@ export type CompareSideProps = Omit<ImageryProps, 'screenClip' | 'ref'>
 
 const CompareSideLayer = ({ side, ...props }: CompareSideProps & { side: CompareSide }): ReactNode => {
   const compare = useCompare()
-  // Called again with the layer a source change builds; its cleanup frees the old one.
+  const current = useRef<ImageryImpl | null>(null)
+  // `<Imagery>` calls its ref with the layer, and with null before it hands over a rebuilt one or unmounts: a function
+  // component's ref never runs a returned cleanup, so the old layer leaves the comparison on null.
   const ref = useCallback(
     (imagery: ImageryImpl | null) => {
-      if (imagery === null) return undefined
-      compare.addImagery(imagery, side)
-      return () => compare.removeImagery(imagery)
+      if (current.current !== null) compare.removeImagery(current.current)
+      current.current = imagery
+      if (imagery !== null) compare.addImagery(imagery, side)
     },
     [compare, side],
   )

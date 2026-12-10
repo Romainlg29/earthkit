@@ -14,7 +14,8 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/compare/src/Compare.ts'
-  - 'Romainlg29/earthkit:packages/compare/src/react/index.ts'
+  - 'Romainlg29/earthkit:packages/compare/src/react/store.tsx'
+  - 'Romainlg29/earthkit:packages/compare/src/react/parts.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/screenClip.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Imagery.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Imagery.tsx'

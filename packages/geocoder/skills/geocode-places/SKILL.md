@@ -7,13 +7,15 @@ description: >
   Pelias, MapTiler, Mapbox v5, or your own), searching the app's own GeoJSON offline, reverse geocoding a click (what
   is here?), and the public Nominatim server's no-autocomplete rule.
 metadata:
-  purpose: 'Documents @earthkit/geocoder: the Geocoder plugin (state, actions, events, flying, reverse), the React GeocoderProvider, GeocoderInput, GeocoderResults, useGeocoder(selector) and useGeocoderEvent, the bundled providers and the GeocoderProvider interface (the search backend).'
+  purpose: 'Documents @earthkit/geocoder: the Geocoder plugin (state, actions, events, flying, reverse), the React GeocoderProvider, GeocoderInput, GeocoderResults, useGeocoder(selector) and useGeocoderEvent, the bundled providers and the `GeocoderProvider` type of `@earthkit/geocoder` (the search backend interface, not the React component of the same name: import one `as` another name when both are needed).'
   type: framework
   framework: 'react'
   library: '@earthkit/geocoder'
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/geocoder/src/Geocoder.ts'
+  - 'Romainlg29/earthkit:packages/geocoder/src/react/store.tsx'
+  - 'Romainlg29/earthkit:packages/geocoder/src/react/parts.tsx'
   - 'Romainlg29/earthkit:packages/geocoder/src/types.ts'
   - 'Romainlg29/earthkit:packages/geocoder/src/text.ts'
   - 'Romainlg29/earthkit:packages/geocoder/src/providers/http.ts'
@@ -40,7 +42,7 @@ The app styles the search box: `GeocoderInput` and `GeocoderResults` are an acce
 | maplibre-gl-geocoder / mapbox-gl-geocoder | @earthkit/geocoder |
 | --- | --- |
 | `new MaplibreGeocoder(api, { maplibregl })`, `map.addControl(geocoder)` | `new Geocoder({ provider })`, `earth.addPlugin(geocoder)`, or in React `<GeocoderProvider provider>` |
-| `forwardGeocode(config)` in `api` | a `GeocoderProvider` (`search`, optional `reverse`), or a bundled one |
+| `forwardGeocode(config)` in `api` | a search provider (the `GeocoderProvider` interface of `@earthkit/geocoder`: `search`, optional `reverse`), or a bundled one |
 | `localGeocoder` | `new GeoJSONProvider({ features })`, listed first in `provider: [...]` |
 | `geocoder.query('Paris')` | `geocoder.search('Paris')` (no selection) or `geocoder.submit('Paris')` (selects the best) |
 | `geocoder.clear()` | `geocoder.clear()` |
@@ -200,7 +202,7 @@ null `bounds` flies to the point at `pointZoom`.
 
 ### Search as you type, done right
 
-`setQuery` (what `inputProps.onChange` calls) waits for a pause in typing (`debounceMilliseconds`, 250), then asks the
+`setQuery` (what `GeocoderInput`'s change handler calls) waits for a pause in typing (`debounceMilliseconds`, 250), then asks the
 providers whose `autocomplete` is true. A newer query aborts the older requests and drops their answers, answers are
 cached (`cacheSize`, 64; `geocoder.clearCache()` forgets them; `GeoJSONProvider` is never cached, so its `setFeatures`
 shows at once), and queries shorter than `minimumQueryLength` (2) clear the list. Old results stay listed
@@ -279,7 +281,7 @@ that lets users submit fast must wait between them. Keep it off typing, put Phot
 `new Geocoder(...)` in a component body is a new plugin each render and loses the query and results. Let
 `<GeocoderProvider>` make it (as in Setup), or create it once at module scope.
 
-### HIGH: Expecting an input or CSS
+### HIGH: Expecting styles
 
 Nothing is styled: `GeocoderInput` and `GeocoderResults` render plain elements, so pass them a `className` and style
 `[aria-selected='true']`. Building the box from your own elements instead? Call `geocoder.handleKeyDown(event)` from your
