@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 
 /**
  * Renders React children into a DOM element from inside the React Three Fiber tree, which cannot hold DOM
- * nodes itself. The contexts above (the app's, `<Earth>`'s, R3F's) are bridged in, so hooks such as `useEarth`
+ * nodes itself. The contexts above (the app's, `<EarthProvider>`'s, R3F's) are bridged in, so hooks such as `useEarth`
  * work in the children. Call it under an its-fine `<FiberProvider>`.
  */
 export function useDomRoot(element: HTMLElement | null, children: ReactNode): void {

@@ -1719,6 +1719,26 @@ async function lifecycle(name, query) {
 }
 
 
+/** Two maps side by side, each with a component outside its canvas and one inside it: both read one Earth per map. */
+async function provider() {
+  const { page, errors } = await open('/?test=provider', { width: 1000, height: 500 })
+  await page.waitForFunction(() => window.providerTest.earths.every(map => map.outside && map.inside) && window.providerTest.earths.length === 2, null, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(() => window.providerTest.earths.every(map => map.inside.inspect().terrain?.tilesLoaded > 0), null, { timeout: 240_000, polling: 500 }).catch(() => {})
+  const result = await page.evaluate(() => {
+    const [first, second] = window.providerTest.earths
+    return {
+      sameInstanceEachSide: first.outside === first.inside && second.outside === second.inside,
+      twoInstances: first.inside !== second.inside,
+      scenes: [first, second].map(map => map.inside.parent !== null),
+      scenesDiffer: first.inside.parent !== second.inside.parent,
+      tilesLoaded: [first, second].map(map => map.inside.inspect().terrain?.tilesLoaded ?? 0),
+      missingProviderMessage: window.providerTest.missingProviderMessage,
+    }
+  })
+  await page.close()
+  results.push({ check: 'provider', ...result, errors: errors.filter(message => !message.includes('<Earth> must sit inside <EarthProvider>')) })
+}
+
 /**
  * GeoJSON sources (`?geojson`): an area, a route with a line gradient and clustered points draw over the fixture
  * style; a new `data` prop moves the area; seen from close to the clusters, moving the area again redraws only the
@@ -4115,6 +4135,7 @@ const CHECKS = [
   ['style', () => vectorStyleRuntime()],
   ['lifecycle/plain', () => lifecycle('plain', '')],
   ['lifecycle/strict-mode', () => lifecycle('strict mode', '&strict')],
+  ['provider', () => provider()],
   ['geojson/webgpu', () => geoJsonSources('webgpu', '')],
   ['geojson/webgl2', () => geoJsonSources('webgl2', '&webgl')],
   ['geojson/strict-mode', () => geoJsonSources('strict mode', '&strict')],

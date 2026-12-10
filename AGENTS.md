@@ -69,8 +69,9 @@ instead.
 - Full names, no abbreviations. SI units spelled out in public names: `heightMeters`, `memoryBudgetBytes`,
   `imageryCompositionBudgetMilliseconds`.
 - `protected`, not `#private`, so classes stay extensible.
-- Vanilla is first-class: every React component wraps a core class of the same name, and the React layer
-  only wires it to R3F (scheduler, render pipeline, context).
+- Vanilla is first-class: a React provider wraps the class it is named after (`<EarthProvider>` owns the `Earth`), and each part
+  sets a property of its parent's class (`<Terrain>` the earth's terrain); the React layer only wires them to R3F (scheduler,
+  render pipeline, context). A component inside `<Canvas>` that needs the instance reads it from the provider.
 - Composable JSX: layers hold source components (`<Terrain><QuantizedMeshSource /></Terrain>`).
 - Errors and warnings state the fix (`<RasterTileSource> must sit inside <Imagery>`).
 - The library makes no network request of its own; every URL comes from the app.

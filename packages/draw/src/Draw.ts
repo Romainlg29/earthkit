@@ -559,7 +559,7 @@ export class Draw extends EventDispatcher<DrawEventMap> implements EarthPlugin {
   }
 
   protected requireEarth(): Earth {
-    if (this.earth === null) throw new Error(`Draw "${this.name}": not installed. Add it with earth.addPlugin(draw) or <Earth plugins={[draw]}>.`)
+    if (this.earth === null) throw new Error(`Draw "${this.name}": not installed. Add it with earth.addPlugin(draw) or <EarthProvider plugins={[draw]}>.`)
     return this.earth
   }
 
@@ -577,7 +577,7 @@ export class Draw extends EventDispatcher<DrawEventMap> implements EarthPlugin {
   }
 
   protected requireOverlay(): LiveOverlay {
-    if (this.overlay === null) throw new Error(`Draw "${this.name}": not installed. Add it with earth.addPlugin(draw) or <Earth plugins={[draw]}>.`)
+    if (this.overlay === null) throw new Error(`Draw "${this.name}": not installed. Add it with earth.addPlugin(draw) or <EarthProvider plugins={[draw]}>.`)
     return this.overlay
   }
 

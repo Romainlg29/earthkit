@@ -30,12 +30,14 @@ function App() {
   const handleRef = useCompareHandle(compare)
   return (
     <div style={{ position: 'relative', height: '100vh' }}>
-      <Canvas>
-        <Earth plugins={plugins}>
-          <Imagery ref={beforeRef}>{/* streets */}</Imagery>
-          <Imagery ref={afterRef}>{/* satellite */}</Imagery>
-        </Earth>
-      </Canvas>
+      <EarthProvider plugins={plugins}>
+        <Canvas>
+          <Earth>
+            <Imagery ref={beforeRef}>{/* streets */}</Imagery>
+            <Imagery ref={afterRef}>{/* satellite */}</Imagery>
+          </Earth>
+        </Canvas>
+      </EarthProvider>
       {/* .swiper { position: absolute; top: 0; bottom: 0; left: var(--compare-position) } */}
       <div ref={handleRef} className="swiper" />
     </div>

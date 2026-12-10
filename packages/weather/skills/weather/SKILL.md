@@ -55,22 +55,27 @@ pnpm add @earthkit/weather @earthkit/clouds @earthkit/water @earthkit/globe thre
 
 ```tsx
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 import { Water } from '@earthkit/water/react'
+import { Canvas } from '@react-three/fiber'
 import type { WeatherPreset } from '@earthkit/weather'
 import { useWeather } from '@earthkit/weather/react'
 
 function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
   const weather = useWeather({ preset })
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url={url} />
-      </Terrain>
-      <Atmosphere parameters={weather.atmosphereParameters} />
-      <Clouds {...weather.clouds} />
-      <Water preset="open-ocean" {...weather.water} />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url={url} />
+          </Terrain>
+          <Atmosphere parameters={weather.atmosphereParameters} />
+          <Clouds {...weather.clouds} />
+          <Water preset="open-ocean" {...weather.water} />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -178,17 +183,21 @@ the clouds over the camera), so the weather leaves it alone by default. With no 
 `overcast: false`), say so and pass it on:
 
 ```tsx
-import { Atmosphere, Earth } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider } from '@earthkit/globe/react'
 import { Water } from '@earthkit/water/react'
 import { useWeather } from '@earthkit/weather/react'
 
 function SeaWithoutClouds() {
   const weather = useWeather({ preset: 'storm' }, { cloudLayer: false, cloudShadows: false })
   return (
-    <Earth>
-      <Atmosphere parameters={weather.atmosphereParameters} sunOcclusion={weather.sunOcclusion} />
-      <Water {...weather.water} />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Atmosphere parameters={weather.atmosphereParameters} sunOcclusion={weather.sunOcclusion} />
+          <Water {...weather.water} />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -209,7 +218,7 @@ pnpm add @earthkit/postprocessing
 
 ```tsx
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, Earth } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider } from '@earthkit/globe/react'
 import type { WeatherSettings } from '@earthkit/weather'
 import { Precipitation } from '@earthkit/weather/effects/react'
 import { useWeather } from '@earthkit/weather/react'
@@ -217,11 +226,15 @@ import { useWeather } from '@earthkit/weather/react'
 function RainyScene({ settings }: { settings: WeatherSettings }) {
   const weather = useWeather(settings) // { preset: 'rain' }, { preset: 'snow' }, { preset: 'foggy', fogAltitudeMeters: 400 }
   return (
-    <Earth>
-      <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
-      <Clouds {...weather.clouds} />
-      <Precipitation {...weather.precipitation} />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+          <Clouds {...weather.clouds} />
+          <Precipitation {...weather.precipitation} />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

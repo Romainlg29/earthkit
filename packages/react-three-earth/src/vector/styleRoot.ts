@@ -66,7 +66,7 @@ function readProjection(style: StyleDocument, warnings: string[]): ViewMode | nu
   const type = projection.type
   if (type === 'mercator') return '2d'
   if (type === 'globe' || type === 'vertical-perspective' || Array.isArray(type)) return '3d'
-  warnings.push(`MapStyleSource: the style's projection type ${JSON.stringify(type)} is not one of 'mercator', 'globe' or 'vertical-perspective'; it is ignored. Pass <Earth view> to choose the view.`)
+  warnings.push(`MapStyleSource: the style's projection type ${JSON.stringify(type)} is not one of 'mercator', 'globe' or 'vertical-perspective'; it is ignored. Pass <EarthProvider view> to choose the view.`)
   return null
 }
 

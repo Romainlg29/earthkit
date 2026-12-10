@@ -18,13 +18,20 @@ pnpm add -E @earthkit/draw@alpha @earthkit/globe@alpha three@0.187.0
 
 ```tsx no-check
 import { Draw } from '@earthkit/draw'
-import { Earth } from '@earthkit/globe/react'
+import { Canvas } from '@react-three/fiber'
+import { Earth, EarthProvider } from '@earthkit/globe/react'
 
 const draw = new Draw()
 const plugins = [draw]
 
 function App() {
-  return <Earth plugins={plugins}>{/* sources and layers */}</Earth>
+  return (
+    <EarthProvider plugins={plugins}>
+      <Canvas>
+        <Earth>{/* sources and layers */}</Earth>
+      </Canvas>
+    </EarthProvider>
+  )
 }
 ```
 

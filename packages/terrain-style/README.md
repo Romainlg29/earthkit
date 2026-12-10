@@ -17,7 +17,7 @@ pnpm add -E @earthkit/terrain-style@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check
-import { Earth, RasterDemSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthProvider, RasterDemSource, Terrain } from '@earthkit/globe/react'
 import { useTerrainStyle } from '@earthkit/terrain-style/react'
 
 function App() {
@@ -25,11 +25,15 @@ function App() {
     color: ['case', ['>', ['slope'], 30], '#8a8580', ['>=', ['elevation'], 3000], '#ffffff', '#4f7f45'],
   })
   return (
-    <Earth>
-      <Terrain createMaterial={createMaterial}>
-        <RasterDemSource url="https://example.com/terrarium/{z}/{x}/{y}.png" encoding="terrarium" />
-      </Terrain>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain createMaterial={createMaterial}>
+            <RasterDemSource url="https://example.com/terrarium/{z}/{x}/{y}.png" encoding="terrarium" />
+          </Terrain>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

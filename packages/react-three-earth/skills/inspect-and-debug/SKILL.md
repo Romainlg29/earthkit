@@ -68,7 +68,7 @@ In React, get the Earth with `useEarth()`; for a HUD use `useEarth(selector)` or
 
 | Symptom | Check | Likely cause and fix |
 | --- | --- | --- |
-| Error `useEarth: call it inside <Earth>` | component tree | move the component inside `<Earth>` |
+| Error `useEarth: call it inside <EarthProvider>` or `<Earth> must sit inside <EarthProvider>` | component tree | wrap the `<Canvas>` (and any panel that reads the map) in `<EarthProvider>` |
 | Error `must sit inside <Imagery>` / `<Terrain>` | tree | put the source component in its layer |
 | Nothing at all, `terrain` is null | `inspect().terrain` | `<Terrain>` has no source child |
 | `tilesLoaded` stays 0, network errors | DevTools network | wrong terrain URL (it must hold `layer.json`), CORS, or offline |
@@ -109,7 +109,7 @@ the canvas renderer has `trackTimestamp: true` and the device has timestamp quer
 ```tsx
 import { Canvas } from '@react-three/fiber'
 import type { PerformanceSample } from '@earthkit/globe'
-import { Earth, usePerformanceSample } from '@earthkit/globe/react'
+import { Earth, EarthProvider, usePerformanceSample } from '@earthkit/globe/react'
 import { useEffect, useState } from 'react'
 
 // Inside <Earth>: lifts the sample out to a panel outside the canvas.
@@ -123,11 +123,13 @@ export function App() {
   const [sample, setSample] = useState<PerformanceSample | null>(null)
   return (
     <>
-      <Canvas renderer={{ trackTimestamp: true }}>
-        <Earth>
-          <FrameStatistics onSample={setSample} />
-        </Earth>
-      </Canvas>
+      <EarthProvider>
+        <Canvas renderer={{ trackTimestamp: true }}>
+          <Earth>
+            <FrameStatistics onSample={setSample} />
+          </Earth>
+        </Canvas>
+      </EarthProvider>
       <p>
         {sample === null ? '…' : `${sample.framesPerSecond.toFixed(0)} fps, ${sample.drawCalls} draw calls`}
         {sample?.gpuFrameMilliseconds == null ? '' : `, GPU ${sample.gpuFrameMilliseconds.toFixed(1)} ms`}

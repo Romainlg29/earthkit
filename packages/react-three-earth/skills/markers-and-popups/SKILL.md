@@ -52,19 +52,23 @@ injected once per document.
 ### A pin that opens a popup
 
 ```tsx
-import { Earth, EarthControls, Marker, Popup } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls, Marker, Popup } from '@earthkit/globe/react'
 
 export function Peak() {
   return (
-    <Earth>
-      <EarthControls />
-      <Marker longitudeDegrees={138.7274} latitudeDegrees={35.3606} label="Mount Fuji">
-        <Popup>
-          <strong>Mount Fuji</strong>
-          <div>3776 m</div>
-        </Popup>
-      </Marker>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <EarthControls />
+          <Marker longitudeDegrees={138.7274} latitudeDegrees={35.3606} label="Mount Fuji">
+            <Popup>
+              <strong>Mount Fuji</strong>
+              <div>3776 m</div>
+            </Popup>
+          </Marker>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -281,7 +285,7 @@ with variables on any ancestor, or override the classes `earthkit-marker`,
 `className` on `<Marker>` and `<Popup>` adds your own classes. A marker's root carries
 `data-visibility="visible" | "occluded" | "hidden"`, `data-draggable` and `data-dragging`, so CSS can react.
 
-To bring your own design, turn the built-in look off with `<Earth defaultOverlayStyles={false}>` (vanilla:
+To bring your own design, turn the built-in look off with `<EarthProvider defaultOverlayStyles={false}>` (vanilla:
 `new Earth({ defaultOverlayStyles: false })`): the popup's font, colours, box and tip, the close button's look and the focus
 rings go (the close button stays, as a plain `<button class="earthkit-popup-close">`), and what places markers and
 popups stays. The default pin keeps its shape and `--earthkit-marker-color`; pass your own `element` or

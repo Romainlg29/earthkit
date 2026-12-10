@@ -37,7 +37,7 @@ CSS. The app shows the numbers from the state, on the map with `<Marker>` or in 
 
 | mapbox-gl-measure / turf | @earthkit/measure |
 | --- | --- |
-| a measure control added to the map | `new Measure()`, `<Earth plugins={[measure]}>` or `earth.addPlugin(measure)` |
+| a measure control added to the map | `new Measure()`, `<EarthProvider plugins={[measure]}>` or `earth.addPlugin(measure)` |
 | start measuring a distance or an area | `measure.setMode('distance')`, `measure.setMode('area')` |
 | `turf.length(line, { units: 'kilometers' })` | `measurement.lengthMeters` or `pathLengthMeters(positions)` |
 | `turf.area(polygon)` | `measurement.areaSquareMeters` or `polygonAreaSquareMeters(rings)` |
@@ -53,7 +53,7 @@ metres; `formatLength` and `formatArea` turn them into text.
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, EarthControls, Marker, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls, Marker, QuantizedMeshSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { formatArea, formatLength, Measure, type Measurement } from '@earthkit/measure'
 import { useMeasureState } from '@earthkit/measure/react'
 import { useMemo } from 'react'
@@ -93,15 +93,17 @@ export function App() {
   const plugins = useMemo(() => [measure], [measure])
   return (
     <>
-      <Canvas>
-        <Earth plugins={plugins}>
-          <Terrain>
-            <QuantizedMeshSource url="https://example.com/terrain/layer.json" />
-          </Terrain>
-          <EarthControls />
-          <Labels measure={measure} />
-        </Earth>
-      </Canvas>
+      <EarthProvider plugins={plugins}>
+        <Canvas>
+          <Earth>
+            <Terrain>
+              <QuantizedMeshSource url="https://example.com/terrain/layer.json" />
+            </Terrain>
+            <EarthControls />
+            <Labels measure={measure} />
+          </Earth>
+        </Canvas>
+      </EarthProvider>
       <Toolbar measure={measure} />
     </>
   )
@@ -229,7 +231,7 @@ exported, take `properties`, and can be subclassed; a mode of your own shows a l
 
 ### HIGH: A new `Measure` or plugins array every render
 
-`<Earth plugins={[new Measure()]}>` reinstalls the plugin on each render and loses every measurement. Create it once
+`<EarthProvider plugins={[new Measure()]}>` reinstalls the plugin on each render and loses every measurement. Create it once
 (`useMemo`, a ref, or module scope) and keep the array stable.
 
 ### HIGH: Labels that catch taps

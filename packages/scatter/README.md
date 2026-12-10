@@ -36,11 +36,15 @@ import { Scatter } from '@earthkit/scatter/react'
 
 const treeGeometry = new ConeGeometry(2, 8, 6).translate(0, 4, 0) // standing on y = 0, +y up, metres
 
-<Earth>
-  <Terrain>…</Terrain>
-  <Atmosphere />
-  <Scatter name="trees" geometry={treeGeometry} density={0.8} />
-</Earth>
+<EarthProvider>
+  <Canvas>
+    <Earth>
+      <Terrain>…</Terrain>
+      <Atmosphere />
+      <Scatter name="trees" geometry={treeGeometry} density={0.8} />
+    </Earth>
+  </Canvas>
+</EarthProvider>
 ```
 
 See the `scatter` skill in `skills/scatter/SKILL.md`, `skills/scatter-rendering/SKILL.md` for levels of detail, impostors, shadows, wind and foliage, and

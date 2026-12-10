@@ -398,7 +398,7 @@ const scratchPosition = new Vector3()
 const scratchSun = new Vector3()
 
 /**
- * A global cloud layer, as a plugin: install it with `<Earth plugins={[clouds]}>`, `earth.addPlugin(clouds)` or
+ * A global cloud layer, as a plugin: install it with `<EarthProvider plugins={[clouds]}>`, `earth.addPlugin(clouds)` or
  * `<Clouds>` from `@earthkit/clouds/react`. It needs no input: the coverage is fractal noise on the globe, seeded,
  * drifting with the wind.
  *

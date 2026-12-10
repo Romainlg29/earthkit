@@ -1,5 +1,5 @@
 import { prefersWebGLBackend, type StyleSpecification } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Earth, EarthControls, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 
 // OpenFreeMap's OpenMapTiles vector tiles, free and keyless, drawn by a small style of our own
@@ -36,21 +36,23 @@ const style: StyleSpecification = {
 /** Lower Manhattan from the harbour: a MapLibre style with 3D buildings, draped on the terrain under the sky. */
 export default function CityBuildings() {
   return (
-    <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
-      <Earth initialView={{ longitudeDegrees: -74.012, latitudeDegrees: 40.707, zoom: 15.2, headingDegrees: 30, pitchDegrees: -35 }}>
-        <Terrain>
-          <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
-        </Terrain>
-        <Imagery>
-          <MapStyleSource
-            style={style}
-            attribution='<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          />
-        </Imagery>
-        <Atmosphere />
-        <EarthControls />
-        <AttributionControl className="example-credits" />
-      </Earth>
-    </Canvas>
+    <EarthProvider initialView={{ longitudeDegrees: -74.012, latitudeDegrees: 40.707, zoom: 15.2, headingDegrees: 30, pitchDegrees: -35 }}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
+          </Terrain>
+          <Imagery>
+            <MapStyleSource
+              style={style}
+              attribution='<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            />
+          </Imagery>
+          <Atmosphere />
+          <EarthControls />
+          <AttributionControl className="example-credits" />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }

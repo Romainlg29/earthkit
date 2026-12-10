@@ -20,7 +20,7 @@ export const PLUGIN_API_VERSION = 1
 
 /**
  * A package that extends @earthkit/globe: install it with `earth.addPlugin(plugin)` or
- * `<Earth plugins={[plugin]}>`. Everything it registers through its `PluginContext` is undone when it is
+ * `<EarthProvider plugins={[plugin]}>`. Everything it registers through its `PluginContext` is undone when it is
  * removed, so `earth.removePlugin(plugin)` leaves the earth as it was.
  *
  * @example

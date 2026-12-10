@@ -39,17 +39,21 @@ pnpm add -E @earthkit/postprocessing@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check
-import { Atmosphere, Earth } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider } from '@earthkit/globe/react'
 import { Bloom, ColorGrading, Vignette } from '@earthkit/postprocessing/react'
 
 export function Scene() {
   return (
-    <Earth>
-      <Atmosphere />
-      <Bloom strength={0.4} />
-      <ColorGrading contrast={1.05} saturation={1.1} />
-      <Vignette strength={0.4} />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Atmosphere />
+          <Bloom strength={0.4} />
+          <ColorGrading contrast={1.05} saturation={1.1} />
+          <Vignette strength={0.4} />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

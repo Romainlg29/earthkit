@@ -57,7 +57,7 @@ pnpm add @earthkit/scatter @earthkit/globe three@0.187.0
 ```
 
 ```tsx
-import { Atmosphere, Earth, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 import { Scatter } from '@earthkit/scatter/react'
 import { ConeGeometry } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
@@ -68,13 +68,17 @@ const treeMaterial = new MeshStandardNodeMaterial({ color: '#2d5a32', roughness:
 
 export function App() {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url="https://example.com/terrain/" />
-      </Terrain>
-      <Atmosphere />
-      <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url="https://example.com/terrain/" />
+          </Terrain>
+          <Atmosphere />
+          <Scatter name="trees" geometry={treeGeometry} material={treeMaterial} />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

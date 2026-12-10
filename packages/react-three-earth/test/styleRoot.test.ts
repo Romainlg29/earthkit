@@ -45,7 +45,7 @@ describe('readStyleRoot', () => {
     expect(readStyleRoot(style({ projection: { type: ['interpolate', ['linear'], ['zoom'], 10, 'vertical-perspective', 12, 'mercator'] } }), BASE_URL).view).toBe('3d')
     const unknown = readStyleRoot(style({ projection: { type: 'equirectangular' } }), BASE_URL)
     expect(unknown.view).toBeNull()
-    expect(unknown.warnings[0]).toMatch(/Pass <Earth view>/)
+    expect(unknown.warnings[0]).toMatch(/Pass <EarthProvider view>/)
   })
 
   it('builds raster-dem source options from the terrain, URLs resolved against the style', () => {

@@ -102,11 +102,11 @@ The earth follows a style's root properties when the app does not set them itsel
 | --- | --- | --- |
 | `terrain: { source, exaggeration }` | a `RasterDemSource` of that raster-dem source, with its exaggeration | the app sets a terrain source |
 | `center`, `zoom`, `bearing`, `pitch` | the starting camera (`pitch` 0 is `pitchDegrees: -90`) | `initialView`, or the app placed the camera first (`setCameraView`, `jumpTo`) |
-| `projection.type` | `'mercator'`: `view="2d"`; `'globe'`, `'vertical-perspective'`, expressions: `'3d'` | `<Earth view>` is given |
+| `projection.type` | `'mercator'`: `view="2d"`; `'globe'`, `'vertical-perspective'`, expressions: `'3d'` | `<EarthProvider view>` is given |
 
 ```tsx
 import type { StyleSpecification } from '@earthkit/globe'
-import { Earth, Imagery, MapStyleSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthProvider, Imagery, MapStyleSource, Terrain } from '@earthkit/globe/react'
 
 const style: StyleSpecification = {
   version: 8,
@@ -123,13 +123,17 @@ const style: StyleSpecification = {
 
 export function StyleTerrain() {
   return (
-    <Earth>
-      {/* Empty: the earth builds the terrain from the style's root `terrain`. */}
-      <Terrain />
-      <Imagery>
-        <MapStyleSource style={style} />
-      </Imagery>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          {/* Empty: the earth builds the terrain from the style's root `terrain`. */}
+          <Terrain />
+          <Imagery>
+            <MapStyleSource style={style} />
+          </Imagery>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

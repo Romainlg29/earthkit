@@ -19,9 +19,13 @@ pnpm add -E @earthkit/baked-atmosphere@alpha @earthkit/globe@alpha three@0.187.0
 ```tsx no-check
 import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 
-<Earth>
-  <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
-</Earth>
+<EarthProvider>
+  <Canvas>
+    <Earth>
+      <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
+    </Earth>
+  </Canvas>
+</EarthProvider>
 ```
 
 - The URL is resolved by your bundler (`new URL(..., import.meta.url)`): webpack 5 (Next.js on webpack) and Vite in a

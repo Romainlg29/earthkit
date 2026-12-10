@@ -53,7 +53,7 @@ atmospheric scattering (2017). It provides three things:
   `aerialPerspectiveVolume` (`<Atmosphere aerialPerspectiveVolume />`, read at mount; off by default), geometry within
   256 km reads its haze from a 32 × 32 × 32 volume refilled once per frame (Hillaire 2020) instead of the full model per
   pixel, within about 1/255 of the exact result: try it where the atmosphere pass is the bottleneck,
-- a solar ephemeris: the sun's direction is computed from `<Earth date>`. The disk is drawn with limb darkening (darker
+- a solar ephemeris: the sun's direction is computed from `<EarthProvider date>`. The disk is drawn with limb darkening (darker
   and redder towards its edge), and the sun, the Moon and the stars are lifted by refraction near the horizon (about half
   a degree there, flattening the setting sun): they show slightly before they rise and after they set by the ephemeris.
   The sunlight on the ground follows the true sun.
@@ -68,26 +68,26 @@ draws an approximate sky (`standInSky={false}`: neutral sunlight and no sky). No
 ### Set the time of day
 
 ```tsx
-import { Atmosphere, Earth } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider } from '@earthkit/globe/react'
+import { Canvas } from '@react-three/fiber'
 
-export function Sunset() {
-  // 16:00 in Tokyo on 22 November: low sun in the south-west
+export function Sunset() { // 16:00 in Tokyo on 22 November: low sun in the south-west
   return (
-    <Earth date={new Date('2026-11-22T07:00:00Z')}>
-      <Atmosphere />
-    </Earth>
+    <EarthProvider date={new Date('2026-11-22T07:00:00Z')}>
+      <Canvas>
+        <Earth><Atmosphere /></Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
 
-`date` defaults to the time of mount and does not advance on its own. To animate time, change the prop,
-or in a frame callback assign `earth.date = new Date(...)`; the sun is re-aimed every frame and costs
-almost nothing.
+`date` defaults to the time of mount and does not advance on its own. To animate time, change the prop, or
+assign `earth.date = new Date(...)` in a frame callback; the sun is re-aimed every frame, at almost no cost.
 
 ```tsx
 import { useEarthFrame } from '@earthkit/globe/react'
 
-/** Ten simulated minutes per real second. Render inside <Earth>. */
 export function FastClock() {
   useEarthFrame((earth, deltaSeconds) => {
     earth.date = new Date(earth.date.getTime() + deltaSeconds * 600_000)

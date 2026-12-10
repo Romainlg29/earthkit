@@ -33,17 +33,21 @@ blend over it. It works with any terrain source (quantized mesh or raster DEM) a
 ## Setup
 
 ```tsx
-import { Earth, RasterDemSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthProvider, RasterDemSource, Terrain } from '@earthkit/globe/react'
 import { useTerrainStyle } from '@earthkit/terrain-style/react'
 
 export function StylisedGlobe() {
   const createMaterial = useTerrainStyle({ color: 'alpine' })
   return (
-    <Earth>
-      <Terrain createMaterial={createMaterial}>
-        <RasterDemSource url="https://example.com/terrarium/{z}/{x}/{y}.png" encoding="terrarium" />
-      </Terrain>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain createMaterial={createMaterial}>
+            <RasterDemSource url="https://example.com/terrarium/{z}/{x}/{y}.png" encoding="terrarium" />
+          </Terrain>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

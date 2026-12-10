@@ -27,7 +27,8 @@ requires:
 
 # React hooks and the frame loop
 
-Read `getting-started` first. All hooks must be called inside `<Earth>`, which sits inside `<Canvas>`.
+Read `getting-started` first. `useEarth`, `useEarthView`, `useEarthCamera`, `useEarthEvent`, `useEarthLoaded` and `usePlugin` work anywhere under
+`<EarthProvider>`, inside or outside `<Canvas>`. `useEarthFrame` and R3F's own hooks need the canvas (inside `<Earth>`).
 
 ## Core Patterns
 
@@ -65,31 +66,26 @@ memory) read `earth.inspect()` in a handler or in `useEarthFrame`, never in rend
 terrain loading under a still camera does not update them. They are read on the ellipsoid, without terrain
 (`heightMeters` about 0 on the globe, `zoom` not following the ground); call `earth.camera.getView()` for terrain values.
 
-A component under `<Canvas>` lives in the R3F renderer and cannot return DOM elements. Keep the HUD
-outside `<Canvas>` and pass values out through a callback or a store:
+A component under `<Canvas>` lives in the R3F renderer and cannot return DOM elements, but the provider sits
+outside it: put the HUD beside the canvas and read the view there.
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Earth, useEarthView } from '@earthkit/globe/react'
-import { useEffect, useState } from 'react'
+import { Earth, EarthProvider, useEarthView } from '@earthkit/globe/react'
 
-function ReportZoom({ onChange }: { onChange: (zoom: number) => void }) {
+function ZoomReadout() {
   const zoom = useEarthView(view => Math.round(view.zoom * 10) / 10)
-  useEffect(() => onChange(zoom), [zoom, onChange])
-  return null
+  return <div style={{ position: 'absolute', top: 8, left: 8 }}>zoom {zoom}</div>
 }
 
 export function App() {
-  const [zoom, setZoom] = useState(0)
   return (
-    <>
+    <EarthProvider>
+      <ZoomReadout />
       <Canvas renderer={{ reversedDepthBuffer: true }}>
-        <Earth>
-          <ReportZoom onChange={setZoom} />
-        </Earth>
+        <Earth />
       </Canvas>
-      <div style={{ position: 'absolute', top: 8, left: 8 }}>zoom {zoom}</div>
-    </>
+    </EarthProvider>
   )
 }
 ```
@@ -109,7 +105,7 @@ component instead, so the `<Suspense>` around it shows its fallback meanwhile. I
 import { Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { useEarthLoaded } from '@earthkit/globe/react'
 
-// Inside <Earth>: tells the app's DOM (outside <Canvas>) to hide its loading screen, once.
+// Anywhere under <EarthProvider>, outside the canvas too: hides the app's loading screen, once.
 export function LoadingReporter({ onLoaded }: { onLoaded: () => void }) {
   const loaded = useEarthLoaded()
   const latest = useRef(onLoaded)
@@ -194,7 +190,7 @@ still being composed, `<Atmosphere>` invalidates once its lookup textures are re
 invalidates on `earth.camera.jumpTo` (the `framerequest` event) and for one more frame after the camera
 moves, so `moveend` fires. Call
 `useThree(state => state.invalidate)()` after your own changes (moving a marker, changing `earth.date`),
-and also after changing `<Earth date>`, `<Imagery opacity>` or `<Atmosphere exposure>`: those props
+and also after changing `<EarthProvider date>`, `<Imagery opacity>` or `<Atmosphere exposure>`: those props
 update the vanilla objects without requesting a frame.
 
 `<EarthControls>` does not request frames on pointer input yet, so with `frameloop="demand"` dragging
