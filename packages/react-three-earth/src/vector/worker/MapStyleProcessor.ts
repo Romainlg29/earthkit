@@ -215,6 +215,26 @@ interface FeatureStateUse {
   rebuildKeys: Set<string>
 }
 
+/** The line layer's offset (in tile units), cap, join and miter limit for a feature. */
+const lineGeometryOptions = (layer: CompiledStyleLayer, zoom: number, feature: StyleFeature, state: FeatureState, unitsPerPixel: number) => ({
+  offset: layer.evaluate<number>('paint', 'line-offset', zoom, feature, state) * unitsPerPixel,
+  cap: layer.evaluate<LineCap>('layout', 'line-cap', zoom, feature),
+  join: layer.evaluate<LineJoin>('layout', 'line-join', zoom, feature),
+  miterLimit: layer.evaluate<number>('layout', 'line-miter-limit', zoom, feature),
+})
+
+interface AcceptedFeatureSource {
+  sourceId: string
+  stateLayer: string | undefined
+  promotedProperty: string | undefined
+}
+
+interface AcceptedFeature {
+  feature: StyleFeature
+  key: string | undefined
+  state: FeatureState
+}
+
 /**
  * Turns vector tiles into triangles for one MapLibre style: fetches tiles (XYZ, TileJSON or PMTiles),
  * evaluates the style's filters and properties per feature, tessellates fills, lines and circles, and lays
@@ -364,6 +384,25 @@ export class MapStyleProcessor {
     )
     this.images = await imagesLoad
     this.summary = this.computeSummary()
+  }
+
+  /** The style feature of a vector tile feature, with its feature-state key and state; null when the layer's filter rejects it. */
+  protected acceptFeature(
+    layer: CompiledStyleLayer,
+    vectorFeature: VectorTileFeatureLike,
+    zoom: number,
+    source: AcceptedFeatureSource,
+  ): AcceptedFeature | null {
+    const { sourceId, stateLayer, promotedProperty } = source
+    const id = promotedProperty === undefined ? vectorFeature.id : asFeatureId(vectorFeature.properties[promotedProperty])
+    const feature: StyleFeature = { type: vectorFeature.type, properties: vectorFeature.properties, id }
+
+    if (!layer.accepts(zoom, feature)) return null
+
+    const key = layer.featureStateDependence === 'none' || id === undefined ? undefined : featureKey(sourceId, stateLayer, id)
+    const state = key === undefined ? NO_STATE : (this.featureStates.get(key) ?? NO_STATE)
+
+    return { feature, key, state }
   }
 
   /** Sprite sheets and runtime images. A reload with the same sprite keeps the previous images and atlas places. */
@@ -913,17 +952,16 @@ export class MapStyleProcessor {
       if (custom !== null) customBuilders.push(custom)
 
       const promotedProperty = typeof promoteId === 'string' ? promoteId : promoteId?.[layerName!]
+      const featureSource = { sourceId, stateLayer, promotedProperty }
       const sortKeyProperty = custom === null ? shapeSortKeyProperty(layer) : null
 
       for (let index = 0; index < sourceLayer.length; index++) {
         const vectorFeature = sourceLayer.feature(index)
-        const id = promotedProperty === undefined ? vectorFeature.id : asFeatureId(vectorFeature.properties[promotedProperty])
-        const feature: StyleFeature = { type: vectorFeature.type, properties: vectorFeature.properties, id }
+        const accepted = this.acceptFeature(layer, vectorFeature, zoom, featureSource)
 
-        if (!layer.accepts(zoom, feature)) continue
+        if (accepted === null) continue
 
-        const key = layer.featureStateDependence === 'none' || id === undefined ? undefined : featureKey(sourceId, stateLayer, id)
-        const state = key === undefined ? NO_STATE : (this.featureStates.get(key) ?? NO_STATE)
+        const { feature, key, state } = accepted
 
         if (key !== undefined && layer.featureStateDependence === 'geometry') uses.rebuildKeys.add(key)
 
@@ -1091,19 +1129,18 @@ export class MapStyleProcessor {
       const stateLayer = singleLayer === undefined ? layer.sourceLayer : undefined
       const factor = TILE_EXTENT / sourceLayer.extent
       const promotedProperty = typeof promoteId === 'string' ? promoteId : promoteId?.[layerName!]
+      const featureSource = { sourceId, stateLayer, promotedProperty }
 
       for (let index = 0; index < sourceLayer.length; index++) {
         const vectorFeature = sourceLayer.feature(index)
 
         if (vectorFeature.type !== 3) continue
 
-        const id = promotedProperty === undefined ? vectorFeature.id : asFeatureId(vectorFeature.properties[promotedProperty])
-        const feature: StyleFeature = { type: vectorFeature.type, properties: vectorFeature.properties, id }
+        const accepted = this.acceptFeature(layer, vectorFeature, zoom, featureSource)
 
-        if (!layer.accepts(zoom, feature)) continue
+        if (accepted === null) continue
 
-        const key = layer.featureStateDependence === 'none' || id === undefined ? undefined : featureKey(sourceId, stateLayer, id)
-        const state = key === undefined ? NO_STATE : (this.featureStates.get(key) ?? NO_STATE)
+        const { feature, key, state } = accepted
 
         if (key !== undefined) rebuildKeys.add(key)
 
@@ -1164,16 +1201,15 @@ export class MapStyleProcessor {
       const stateLayer = singleLayer === undefined ? layer.sourceLayer : undefined
       const factor = TILE_EXTENT / sourceLayer.extent
       const promotedProperty = typeof promoteId === 'string' ? promoteId : promoteId?.[layerName!]
+      const featureSource = { sourceId, stateLayer, promotedProperty }
 
       for (let index = 0; index < sourceLayer.length; index++) {
         const vectorFeature = sourceLayer.feature(index)
-        const id = promotedProperty === undefined ? vectorFeature.id : asFeatureId(vectorFeature.properties[promotedProperty])
-        const feature: StyleFeature = { type: vectorFeature.type, properties: vectorFeature.properties, id }
+        const accepted = this.acceptFeature(layer, vectorFeature, zoom, featureSource)
 
-        if (!layer.accepts(zoom, feature)) continue
+        if (accepted === null) continue
 
-        const key = layer.featureStateDependence === 'none' || id === undefined ? undefined : featureKey(sourceId, stateLayer, id)
-        const state = key === undefined ? NO_STATE : (this.featureStates.get(key) ?? NO_STATE)
+        const { feature, key, state } = accepted
 
         // Text paint is baked in the tile: a state change processes it again.
         if (key !== undefined) rebuildKeys.add(key)
@@ -1650,10 +1686,7 @@ export class MapStyleProcessor {
         const end = Number(feature.properties['mapbox_clip_end'])
 
         shapes.setColor([0, 0, 0, 0])
-        const offset = layer.evaluate<number>('paint', 'line-offset', zoom, feature, state) * unitsPerPixel
-        const cap = layer.evaluate<LineCap>('layout', 'line-cap', zoom, feature)
-        const join = layer.evaluate<LineJoin>('layout', 'line-join', zoom, feature)
-        const miterLimit = layer.evaluate<number>('layout', 'line-miter-limit', zoom, feature)
+        const { offset, cap, join, miterLimit } = lineGeometryOptions(layer, zoom, feature, state, unitsPerPixel)
 
         for (const line of geometry) {
           shapes.addLine(line, {
@@ -1691,10 +1724,7 @@ export class MapStyleProcessor {
       const dashLengths = dashes === undefined ? undefined : (Array.isArray(dashes) ? dashes : dashes.values).map(length => length * width)
 
       shapes.setPattern(rectangle)
-      const offset = layer.evaluate<number>('paint', 'line-offset', zoom, feature, state) * unitsPerPixel
-      const cap = layer.evaluate<LineCap>('layout', 'line-cap', zoom, feature)
-      const join = layer.evaluate<LineJoin>('layout', 'line-join', zoom, feature)
-      const miterLimit = layer.evaluate<number>('layout', 'line-miter-limit', zoom, feature)
+      const { offset, cap, join, miterLimit } = lineGeometryOptions(layer, zoom, feature, state, unitsPerPixel)
 
       for (const line of geometry) {
         shapes.addLine(line, {
