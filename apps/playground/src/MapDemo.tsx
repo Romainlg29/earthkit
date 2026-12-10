@@ -26,8 +26,6 @@ import {
   useEarth,
   useEarthEvent,
   useEarthFrame,
-  useHoverFeatureState,
-  useLayerCursor,
   VideoSource,
 } from '@earthkit/globe/react'
 import { useEffect, useLayoutEffect, useState } from 'react'
@@ -272,7 +270,7 @@ const StyleLayerTypeExamples = () => {
   )
 }
 
-/** The `?hover` layer: lakes turn pink under the pointer (feature-state set by `useHoverFeatureState`). */
+/** The `?hover` layer: lakes turn pink under the pointer (feature-state set by `hoverState` of a layer). */
 const HoverLayer = () => {
   return (
     <StyleLayer
@@ -288,11 +286,19 @@ const HoverLayer = () => {
 
 /** The `?hover` interactions: hover state on lakes, a pointer over lakes and roads, clicks logged. */
 const FeatureInteractions = () => {
-  useHoverFeatureState(['water'])
-  useLayerCursor(['water', 'road'])
-  useEarthEvent('click', event => (window.layerClicks ??= []).push(event.features), { layers: ['water', 'road', 'road-label', 'place-label'] })
-  useEarthEvent('pointerenter', event => void (window.hoveredFeatures = event.features), { layers: ['water'] })
-  useEarthEvent('pointerleave', () => void (window.hoveredFeatures = []), { layers: ['water'] })
+  const earth = useEarth()
+  // Layers of the style document have no <StyleLayer> to carry props, so they use the vanilla layer events.
+  useEffect(() => {
+    const { layerEvents } = earth
+    const removals = [
+      layerEvents.addHoverState(['water']),
+      layerEvents.addCursor(['water', 'road']),
+      layerEvents.addEventListener('click', event => (window.layerClicks ??= []).push(event.features), { layers: ['water', 'road', 'road-label', 'place-label'] }),
+      layerEvents.addEventListener('pointerenter', event => void (window.hoveredFeatures = event.features), { layers: ['water'] }),
+      layerEvents.addEventListener('pointerleave', () => void (window.hoveredFeatures = []), { layers: ['water'] }),
+    ]
+    return () => removals.forEach(remove => remove())
+  }, [earth])
   return null
 }
 

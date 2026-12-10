@@ -61,7 +61,7 @@ describe('style-spec types', () => {
     const custom: StyleLayerOptions<'striped-fill'> = { id: 'lake', type: 'striped-fill', source: 'map', paint: { 'striped-fill-color': '#2f7fd8', 'striped-fill-stripe-width-pixels': 5 } }
     // @ts-expect-error the type is not registered as a generic argument
     const unnamed: StyleLayerOptions = { id: 'lake', type: 'striped-fill', source: 'map' }
-    expectTypeOf<StyleLayerProps<'striped-fill'>>().toEqualTypeOf<StyleLayerOptions<'striped-fill'>>()
+    expectTypeOf<StyleLayerProps<'striped-fill'>>().toExtend<StyleLayerOptions<'striped-fill'>>()
     expect([custom, unnamed]).toHaveLength(2)
   })
 

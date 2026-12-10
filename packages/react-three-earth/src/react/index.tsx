@@ -67,8 +67,6 @@ export {
   useEarthEvent,
   useEarthFrame,
   useEarthLoaded,
-  useHoverFeatureState,
-  useLayerCursor,
   useInstallPlugin,
   type UseEarthLoadedOptions,
 } from './hooks.js'

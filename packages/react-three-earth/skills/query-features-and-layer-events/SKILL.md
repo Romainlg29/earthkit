@@ -8,7 +8,7 @@ description: >
   highlighting the hovered feature with feature-state; reading a source's features over any bounds, or filtering
   the app's own GeoJSON with a MapLibre filter expression (createFeatureFilter).
 metadata:
-  purpose: 'Documents earth.queryRenderedFeatures, MapStyleSource.querySourceFeatures, earth.layerEvents (addEventListener, addCursor, addHoverState), useEarthEvent with layers, useLayerCursor and useHoverFeatureState, and how hits follow what is drawn.'
+  purpose: 'Documents earth.queryRenderedFeatures, MapStyleSource.querySourceFeatures, earth.layerEvents (addEventListener, addCursor, addHoverState), `<StyleLayer>` onClick, onPointerEnter, cursor and hoverState, and how hits follow what is drawn.'
   type: framework
   framework: 'react'
   library: '@earthkit/globe'
@@ -23,6 +23,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/featureIndex.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/MapStyleProcessor.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/hooks.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/styleLayerEvents.ts'
 requires:
   - map-styles
   - camera-and-events
@@ -37,10 +38,10 @@ events) first.
 | --- | --- |
 | `map.queryRenderedFeatures(point \| box, { layers, filter })` | `await earth.queryRenderedFeatures(screen \| [corner, corner], { layers, filter, tolerancePixels })` |
 | `map.querySourceFeatures(sourceId, { sourceLayer, filter })` | `await mapStyleSource.querySourceFeatures(sourceId, { sourceLayer, filter })` |
-| `map.on('click', 'roads', listener)` | `useEarthEvent('click', listener, { layers: ['roads'] })`, `earth.layerEvents.addEventListener('click', listener, { layers: ['roads'] })` |
-| `mouseenter` / `mouseleave` / `mousemove` on a layer | `pointerenter` / `pointerleave` / `pointermove` with `{ layers }` |
-| `map.getCanvas().style.cursor = 'pointer'` on enter, `''` on leave | `useLayerCursor(['roads'])`, `earth.layerEvents.addCursor(['roads'])` |
-| hover `setFeatureState` on `mousemove` / `mouseleave` | `useHoverFeatureState(['countries'])`, `earth.layerEvents.addHoverState(['countries'])` |
+| `map.on('click', 'roads', listener)` | `<StyleLayer onClick={listener} />`, `earth.layerEvents.addEventListener('click', listener, { layers: ['roads'] })` |
+| `mouseenter` / `mouseleave` / `mousemove` on a layer | `onPointerEnter` / `onPointerLeave` / `onPointerMove` on `<StyleLayer>` |
+| `map.getCanvas().style.cursor = 'pointer'` on enter, `''` on leave | `<StyleLayer cursor="pointer" />`, `earth.layerEvents.addCursor(['roads'])` |
+| hover `setFeatureState` on `mousemove` / `mouseleave` | `<StyleLayer hoverState />`, `earth.layerEvents.addHoverState(['countries'])` |
 
 Both queries are **asynchronous**: the vector worker answers (about 2 ms on a desktop). Features are
 MapLibre-shaped: `{ type: 'Feature', id, geometry, properties, source, sourceLayer, state, layer }`, geometry as
@@ -50,13 +51,7 @@ GeoJSON in degrees, clipped to the tile it was read from. Rendered features also
 ## Setup
 
 ```tsx
-import { Earth, EarthProvider, EarthControls, Imagery, MapStyleSource, QuantizedMeshSource, Terrain, useEarthEvent, useLayerCursor } from '@earthkit/globe/react'
-
-function RoadPicker({ onPick }: { onPick: (name: string) => void }) {
-  useLayerCursor(['road'])
-  useEarthEvent('click', event => onPick(String(event.features[0]?.properties.name ?? '')), { layers: ['road'] })
-  return null
-}
+import { Earth, EarthProvider, EarthControls, Imagery, MapStyleSource, QuantizedMeshSource, StyleLayer, Terrain } from '@earthkit/globe/react'
 
 export function PickableMap({ onPick }: { onPick: (name: string) => void }) {
   return (
@@ -67,10 +62,11 @@ export function PickableMap({ onPick }: { onPick: (name: string) => void }) {
             <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
           </Terrain>
           <Imagery>
-            <MapStyleSource url="https://example.com/style.json" />
+            <MapStyleSource url="https://example.com/style.json">
+              <StyleLayer id="road-pick" type="line" source="base" sourceLayer="transportation" paint={{ 'line-color': '#f80', 'line-width': 3 }} cursor="pointer" onClick={event => onPick(String(event.features[0]?.properties.name ?? ''))} />
+            </MapStyleSource>
           </Imagery>
           <EarthControls />
-          <RoadPicker onPick={onPick} />
         </Earth>
       </Canvas>
     </EarthProvider>
@@ -166,14 +162,27 @@ export function forests(collection: FeatureCollection) {
 ### Layer events
 
 ```tsx
-import { useEarthEvent } from '@earthkit/globe/react'
+import { MapStyleSource, StyleLayer } from '@earthkit/globe/react'
 import { useState } from 'react'
 
 export function CountryTooltip() {
   const [country, setCountry] = useState<string | null>(null)
-  useEarthEvent('pointerenter', event => setCountry(String(event.features[0]?.properties.name)), { layers: ['countries'] })
-  useEarthEvent('pointerleave', () => setCountry(null), { layers: ['countries'] })
-  return country === null ? null : <div className="country-tooltip">{country}</div>
+  return (
+    <>
+      <MapStyleSource url="https://example.com/style.json">
+        <StyleLayer
+          id="countries"
+          type="fill"
+          source="base"
+          sourceLayer="countries"
+          paint={{ 'fill-color': 'rgba(0, 0, 0, 0)' }}
+          onPointerEnter={event => setCountry(String(event.features[0]?.properties.name))}
+          onPointerLeave={() => setCountry(null)}
+        />
+      </MapStyleSource>
+      {country === null ? null : <div className="country-tooltip">{country}</div>}
+    </>
+  )
 }
 ```
 
@@ -187,17 +196,16 @@ export function CountryTooltip() {
 The event has `features` (in the listener's layers, top-most first), `screen`, `geographic` and
 `originalEvent`. Every listener of a type shares one query per pointer event; pointer moves keep one query in
 flight and query the latest move next. Vanilla: `earth.layerEvents.addEventListener(type, listener, { layers })`
-returns a function that removes it.
+returns a function that removes it; it is also the way to listen on layers of a style document, which have no `<StyleLayer>`
+(call it in an effect with `useEarth()` and return the function it gives).
+
+Event props: `onClick`, `onDoubleClick`, `onContextMenu`, `onPointerMove`, `onPointerEnter`, `onPointerLeave`, `cursor`, `hoverState` and
+`tolerancePixels`. A handler's identity never re-subscribes it, and a layer with no handler costs no query.
 
 ### Hover highlight
 
 ```tsx
-import { MapStyleSource, StyleLayer, useHoverFeatureState } from '@earthkit/globe/react'
-
-export function HoverHighlight() {
-  useHoverFeatureState(['countries'])
-  return null
-}
+import { MapStyleSource, StyleLayer } from '@earthkit/globe/react'
 
 export function CountryStyle() {
   return (
@@ -207,6 +215,7 @@ export function CountryStyle() {
         type="fill"
         source="base"
         sourceLayer="countries"
+        hoverState
         paint={{ 'fill-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ffcc00', 'rgba(0, 0, 0, 0)'] }}
       />
     </MapStyleSource>
@@ -214,7 +223,7 @@ export function CountryStyle() {
 }
 ```
 
-`useHoverFeatureState(layers, { stateKey })` sets `{ hover: true }` on the top-most feature with an id under the
+`hoverState` (`true`, or a string naming the state key) sets `{ hover: true }` on the top-most feature with an id under the
 pointer and `false` when the pointer leaves it. Hover a colour or opacity: it only redraws the textures holding
 the feature (see `map-styles`).
 
@@ -254,11 +263,11 @@ export async function firstName(earth: Earth) {
 ### HIGH: Calling `preventDefault` in a layer listener
 
 Layer listeners run after the worker answered, too late for `originalEvent.preventDefault()`. Listen with
-`earth.addEventListener('contextmenu', …)` (or `useEarthEvent` without `layers`) for that.
+`earth.addEventListener('contextmenu', …)` (or `useEarthEvent`) for that.
 
 ### HIGH: Hover state on tiles without ids
 
-`useHoverFeatureState` needs feature ids; most MVT tiles have none. Set `promoteId` on the source. It warns
+`hoverState` needs feature ids; most MVT tiles have none. Set `promoteId` on the source. It warns
 once per layer when the features have no id.
 
 ### MEDIUM: Layer ids that are not in the style
@@ -290,7 +299,7 @@ radius larger than that can be missed near its edge.
 
 - `await earth.queryRenderedFeatures(earth.project(position))` returns the feature drawn there, with
   `feature.layer.id` and `feature.properties`.
-- A click on a feature reaches `useEarthEvent('click', …, { layers })` with it in `event.features`.
-- With `useHoverFeatureState`, `source.getFeatureState({ source, sourceLayer, id })` reads `{ hover: true }`
+- A click on a feature reaches `<StyleLayer onClick>` with it in `event.features`.
+- With `hoverState`, `source.getFeatureState({ source, sourceLayer, id })` reads `{ hover: true }`
   while the pointer is over it, and the highlight shows after the textures redraw
   (`earth.inspect().terrain.imageryRecompositionsPending` back to 0).

@@ -1,7 +1,8 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import type { ExpressionSpecification, GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe/vector'
-import { AnchorHtml, GeoJsonSource, Imagery, MapStyleSource, StyleLayer, useEarthEvent, useHoverFeatureState, useLayerCursor } from '@earthkit/globe/react'
-import { useMemo, useRef, useState, type RefObject } from 'react'
+import { AnchorHtml, GeoJsonSource, Imagery, MapStyleSource, StyleLayer } from '@earthkit/globe/react'
+import type { LayerPointerEvent } from '@earthkit/globe'
+import { useMemo, useRef, useState } from 'react'
 
 import { rasterBasemapStyle } from './data'
 import { ActionButton, ActionButtons } from './controls'
@@ -17,30 +18,6 @@ interface SelectedPeak extends PeakProperties {
 const ELEVATION_COLOR: ExpressionSpecification = ['interpolate', ['linear'], ['get', 'elevationMeters'], 1000, '#3aa267', 3500, '#e6b33c', 6000, '#e0603a', 8000, '#f4f1ff']
 
 /**
- * The clicks: a cluster flies in to where it splits (`getClusterExpansionZoom`), a peak opens its popup.
- * Inside `<Earth>`: layer events come from the earth.
- */
-const PeakInteractions = ({ source, onSelect }: { source: RefObject<GeoJsonSourceImpl | null>; onSelect: (peak: SelectedPeak) => void }) => {
-  useHoverFeatureState(['peak-points'])
-  useLayerCursor(['peak-points', 'peak-clusters'])
-  useEarthEvent(
-    'click',
-    event => {
-      const feature = event.features[0]
-      if (feature?.geometry.type !== 'Point') return
-      const [longitudeDegrees, latitudeDegrees] = feature.geometry.coordinates as [number, number]
-      if (feature.layer.id === 'peak-clusters') {
-        void source.current?.getClusterExpansionZoom(feature.properties.cluster_id as number).then(zoom => event.target.camera.flyTo({ center: [longitudeDegrees, latitudeDegrees], zoom: zoom + 0.5 }))
-        return
-      }
-      onSelect({ ...(feature.properties as unknown as PeakProperties), longitudeDegrees, latitudeDegrees })
-    },
-    { layers: ['peak-clusters', 'peak-points'], tolerancePixels: 12 },
-  )
-  return null
-}
-
-/**
  * `?example=geojson`: the world's notable summits from app data (`<GeoJsonSource cluster>`) over OpenStreetMap.
  * Clusters count their peaks and keep the highest; hovering a peak highlights it through feature-state.
  */
@@ -48,6 +25,17 @@ export const PeaksExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [selected, setSelected] = useState<SelectedPeak | null>(null)
   const source = useRef<GeoJsonSourceImpl | null>(null)
+  // A cluster flies in to where it splits (`getClusterExpansionZoom`), a peak opens its popup.
+  const onPick = (event: LayerPointerEvent<'click'>) => {
+    const feature = event.features[0]
+    if (feature?.geometry.type !== 'Point') return
+    const [longitudeDegrees, latitudeDegrees] = feature.geometry.coordinates as [number, number]
+    if (feature.layer.id === 'peak-clusters') {
+      void source.current?.getClusterExpansionZoom(feature.properties.cluster_id as number).then(zoom => event.target.camera.flyTo({ center: [longitudeDegrees, latitudeDegrees], zoom: zoom + 0.5 }))
+      return
+    }
+    setSelected({ ...(feature.properties as unknown as PeakProperties), longitudeDegrees, latitudeDegrees })
+  }
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.5, 'raster-brightness-max': 0.9 }), [])
   return (
     <ExampleShell
@@ -72,6 +60,9 @@ export const PeaksExample = () => {
             <StyleLayer
               id="peak-clusters"
               type="circle"
+              cursor="pointer"
+              tolerancePixels={12}
+              onClick={onPick}
               filter={['has', 'point_count']}
               paint={{
                 'circle-color': ['interpolate', ['linear'], ['get', 'highestMeters'], 3000, '#3aa267', 6000, '#e0603a', 8000, '#8f5cf6'],
@@ -85,6 +76,10 @@ export const PeaksExample = () => {
             <StyleLayer
               id="peak-points"
               type="circle"
+              cursor="pointer"
+              hoverState
+              tolerancePixels={12}
+              onClick={onPick}
               filter={['!', ['has', 'point_count']]}
               paint={{
                 'circle-color': ELEVATION_COLOR,
@@ -103,7 +98,6 @@ export const PeaksExample = () => {
           </GeoJsonSource>
         </MapStyleSource>
       </Imagery>
-      <PeakInteractions source={source} onSelect={setSelected} />
       {selected ? (
         <AnchorHtml key={selected.name} position={[selected.longitudeDegrees, selected.latitudeDegrees]} anchor="bottom" offsetPixels={{ xPixels: 0, yPixels: -10 }}>
           <div className="example-popup" role="dialog" aria-label={selected.name}>
