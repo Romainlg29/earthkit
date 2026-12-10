@@ -1,4 +1,4 @@
-import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type TerrainShadingDefinition } from '@earthkit/globe/plugin'
+import { PLUGIN_API_VERSION, type PluginContext, type StatefulPlugin, type TerrainShadingDefinition } from '@earthkit/globe/plugin'
 import { terrainElevationMeters, terrainFlatMorph, terrainWaterMask } from '@earthkit/globe/nodes'
 import { type Earth } from '@earthkit/globe'
 import { type SunShadowMap } from '@earthkit/globe/atmosphere'
@@ -253,6 +253,18 @@ export interface WaterSwell {
 /** The default period of a swell, seconds. */
 export const DEFAULT_SWELL_PERIOD_SECONDS = 12
 
+/**
+ * The switches of the sea's parts, each on while something claims it (`<WaterWaves>`, `<WaterWaveMesh>`, `<WaterSeafloor>`
+ * in React): `waves`, `waveMesh`, `seafloorFromShore` and `depthFromElevation` of `WaterSettings`.
+ */
+export type WaterFeature = 'waves' | 'waveMesh' | 'seafloorFromShore' | 'depthFromElevation'
+
+/** What `water.getState()` returns, and `useWater` selects from: the resolved settings and the quality drawn. */
+export interface WaterSnapshot extends WaterState {
+  /** The quality level it draws at now (`'auto'` resolved, lowered by `adaptiveQuality`). */
+  readonly quality: WaterQuality
+}
+
 /** The settings resolved over the preset, as `water.inspect()` reports them. */
 export interface WaterState {
   readonly preset: WaterPreset
@@ -315,7 +327,7 @@ const DIRECT_SUN_SHARE_WITHOUT_SKY = 0.8
 
 /**
  * A physically based sea for the terrain, as a plugin: install it with
- * `earth.addPlugin(water)` or `<Water>` from `@earthkit/water/react`. It shades wherever `terrainWaterMask` says the
+ * `earth.addPlugin(water)` or `<Water>` from `@earthkit/water/react`, whose `useWater` reads its state. It shades wherever `terrainWaterMask` says the
  * terrain is water, over the imagery and any terrain style:
  *
  * - The colour comes from the water's optics: absorption and scattering of seawater, phytoplankton (chlorophyll) and
@@ -328,11 +340,15 @@ const DIRECT_SUN_SHARE_WITHOUT_SKY = 0.8
  *
  * Changing the settings (`setSettings`) updates uniforms only: no shader rebuild, no tile reload.
  */
-export class Water implements EarthPlugin {
+export class Water implements StatefulPlugin<WaterSnapshot> {
   readonly name: string
   readonly apiVersion = PLUGIN_API_VERSION
   protected settingsValue: WaterSettings
   protected stateValue!: WaterState
+  protected snapshot!: WaterSnapshot
+  protected readonly stateListeners = new Set<(state: WaterSnapshot) => void>()
+  /** The features a part switched, over what the settings say: `setSettings` keeps them. */
+  protected readonly featureOverrides: Partial<Record<WaterFeature, boolean>> = {}
   protected earth: Earth | null = null
   /** The sun shadow map the mesh's material was built with (`undefined` until it is built), to build it again for a new atmosphere. */
   protected builtSunShadowMap: SunShadowMap | null | undefined = undefined
@@ -462,6 +478,7 @@ export class Water implements EarthPlugin {
     this.waveInteraction?.setGridSize(level.interactionGridSize)
     this.secondsSinceQualityChange = 0
     this.slowSeconds = 0
+    this.commitState()
   }
 
   /**
@@ -514,13 +531,39 @@ export class Water implements EarthPlugin {
     return this.stateValue
   }
 
+  /** The resolved settings and the quality drawn: a new object on each change, so it can be compared by identity. */
+  getState = (): WaterSnapshot => this.snapshot
+
+  /** Calls `listener` with the new state after each change (`setSettings`, `setFeature`, a change of quality); returns the function that stops it. */
+  subscribe = (listener: (state: WaterSnapshot) => void): (() => void) => {
+    this.stateListeners.add(listener)
+    return () => void this.stateListeners.delete(listener)
+  }
+
+  /**
+   * Turns one of the sea's parts on or off over what the settings say, until `null` gives it back to them: what
+   * `<WaterWaves>`, `<WaterWaveMesh>` and `<WaterSeafloor>` do while mounted. `setSettings` keeps it.
+   * @example water.setFeature('waves', true)
+   */
+  setFeature(feature: WaterFeature, enabled: boolean | null): void {
+    if (enabled === null) delete this.featureOverrides[feature]
+    else this.featureOverrides[feature] = enabled
+    this.setSettings(this.settingsValue)
+  }
+
+  /** Builds the state others read from the resolved settings and the quality, and tells them. */
+  protected commitState(): void {
+    this.snapshot = { ...this.stateValue, quality: this.qualityValue }
+    for (const listener of this.stateListeners) listener(this.snapshot)
+  }
+
   /**
    * Replaces the settings: those left out fall back to the preset's. To change one, spread the current ones:
    * `water.setSettings({ ...water.settings, windSpeedMetersPerSecond: 12 })`. Throws, stating the fix, on a value out
    * of range (nothing changes then). Updates uniforms only.
    */
   setSettings(settings: WaterSettings): void {
-    const state = resolveState(settings)
+    const state = resolveState({ ...settings, ...this.featureOverrides })
     this.setBathymetry(settings.bathymetry ?? null)
     this.settingsValue = { ...settings }
     this.stateValue = state
@@ -563,6 +606,7 @@ export class Water implements EarthPlugin {
     this.waveSurface.setWind(state.windSpeedMetersPerSecond, state.windDirectionDegrees)
     if (state.waves) this.waveSurface.setSeaState(seaStateOf(state))
     this.earth?.requestFrame()
+    this.commitState()
   }
 
   /** Builds the bathymetry's terrain for these options, if they changed (throws, stating the fix, on bad ones). */

@@ -1,8 +1,7 @@
 import { compileInBackground, prefersWebGLBackend } from '@earthkit/globe/rendering'
-import type { Water as WaterImpl } from '@earthkit/water'
-import { Boat } from '@earthkit/boats/react'
+import { Boat, BoatSpray, BoatWake } from '@earthkit/boats/react'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
-import { Water } from '@earthkit/water/react'
+import { Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
@@ -53,7 +52,6 @@ const Hull = ({ lengthMeters, beamMeters, depthMeters, paint }: { lengthMeters: 
  * wake comes out of the sea's own physics; fast enough, its bow breaks and throws spray. Wakes need WebGPU.
  */
 export default function Boats() {
-  const [water, setWater] = useState<WaterImpl | null>(null)
   const [speed, setSpeed] = useState(9)
   const froude = speed / Math.sqrt(9.81 * 11)
   return (
@@ -81,36 +79,42 @@ export default function Boats() {
           </Imagery>
           <Atmosphere />
           {/* The seafloor shows through the Solent's shallows, from the elevation's depth */}
-          <Water ref={setWater} preset="calm" depthFromElevation />
-          {/* The motorboat is 11 m long and light: past Froude 0.5 it starts to plane and its wake narrows */}
-          <Boat
-            water={water}
-            lengthMeters={11}
-            beamMeters={3.6}
-            draftMeters={0.5}
-            blockCoefficient={0.4}
-            // Heading east, turning to starboard: north of the centre
-            {...offset(0, MOTORBOAT_RADIUS_METERS)}
-            headingDegrees={90}
-            speedMetersPerSecond={speed}
-            rateOfTurnDegreesPerSecond={rateOfTurn(speed, MOTORBOAT_RADIUS_METERS)}
-          >
-            <Hull lengthMeters={11} beamMeters={3.6} depthMeters={1.2} paint={motorboatPaint} />
-          </Boat>
-          {/* The trawler is slow and deep: the classic 19.5° Kelvin wedge, no breaking bow */}
-          <Boat
-            water={water}
-            lengthMeters={22}
-            beamMeters={6.5}
-            draftMeters={2.2}
-            // Heading east, turning to port: south of the centre
-            {...offset(0, -TRAWLER_RADIUS_METERS)}
-            headingDegrees={90}
-            speedMetersPerSecond={TRAWLER_SPEED}
-            rateOfTurnDegreesPerSecond={-rateOfTurn(TRAWLER_SPEED, TRAWLER_RADIUS_METERS)}
-          >
-            <Hull lengthMeters={22} beamMeters={6.5} depthMeters={2.4} paint={trawlerPaint} />
-          </Boat>
+          <Water preset="calm">
+            <WaterWaves />
+            <WaterWaveMesh />
+            <WaterSeafloor source="elevation" />
+            {/* The motorboat is 11 m long and light: past Froude 0.5 it starts to plane and its wake narrows */}
+            <Boat
+              lengthMeters={11}
+              beamMeters={3.6}
+              draftMeters={0.5}
+              blockCoefficient={0.4}
+              // Heading east, turning to starboard: north of the centre
+              {...offset(0, MOTORBOAT_RADIUS_METERS)}
+              headingDegrees={90}
+              speedMetersPerSecond={speed}
+              rateOfTurnDegreesPerSecond={rateOfTurn(speed, MOTORBOAT_RADIUS_METERS)}
+            >
+              <BoatWake />
+              <BoatSpray />
+              <Hull lengthMeters={11} beamMeters={3.6} depthMeters={1.2} paint={motorboatPaint} />
+            </Boat>
+            {/* The trawler is slow and deep: the classic 19.5° Kelvin wedge, no breaking bow */}
+            <Boat
+              lengthMeters={22}
+              beamMeters={6.5}
+              draftMeters={2.2}
+              // Heading east, turning to port: south of the centre
+              {...offset(0, -TRAWLER_RADIUS_METERS)}
+              headingDegrees={90}
+              speedMetersPerSecond={TRAWLER_SPEED}
+              rateOfTurnDegreesPerSecond={-rateOfTurn(TRAWLER_SPEED, TRAWLER_RADIUS_METERS)}
+            >
+              <BoatWake />
+              <BoatSpray />
+              <Hull lengthMeters={22} beamMeters={6.5} depthMeters={2.4} paint={trawlerPaint} />
+            </Boat>
+          </Water>
           <EarthControls />
           <Controls className="example-panel">
             <label>

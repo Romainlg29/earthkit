@@ -56,7 +56,7 @@ pnpm add @earthkit/weather @earthkit/clouds @earthkit/water @earthkit/globe thre
 ```tsx
 import { Clouds } from '@earthkit/clouds/react'
 import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
-import { Water } from '@earthkit/water/react'
+import { Water, WaterWaves } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'
 import type { WeatherPreset } from '@earthkit/weather'
 import { useWeather } from '@earthkit/weather/react'
@@ -72,7 +72,9 @@ function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
           </Terrain>
           <Atmosphere parameters={weather.atmosphereParameters} />
           <Clouds {...weather.clouds} />
-          <Water preset="open-ocean" {...weather.water} />
+          <Water preset="open-ocean" {...weather.water}>
+            <WaterWaves />
+          </Water>
         </Earth>
       </Canvas>
     </EarthProvider>
@@ -184,7 +186,7 @@ the clouds over the camera), so the weather leaves it alone by default. With no 
 
 ```tsx
 import { Atmosphere, Earth, EarthProvider } from '@earthkit/globe/react'
-import { Water } from '@earthkit/water/react'
+import { Water, WaterWaves } from '@earthkit/water/react'
 import { useWeather } from '@earthkit/weather/react'
 
 function SeaWithoutClouds() {
@@ -194,7 +196,9 @@ function SeaWithoutClouds() {
       <Canvas>
         <Earth>
           <Atmosphere parameters={weather.atmosphereParameters} sunOcclusion={weather.sunOcclusion} />
-          <Water {...weather.water} />
+          <Water {...weather.water}>
+            <WaterWaves />
+          </Water>
         </Earth>
       </Canvas>
     </EarthProvider>

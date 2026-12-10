@@ -136,10 +136,18 @@ describe('terrain water mask', () => {
     expect(() => new TerrainWaterMaskPlugin({ seaLevelMeters: Number.POSITIVE_INFINITY })).toThrow(/finite/)
   })
 
-  it('is registered by quantized-mesh sources unless turned off', () => {
-    const names = (source: QuantizedMeshSource) => source.createPlugins().map(plugin => (plugin as { name?: string }).name)
-    expect(names(new QuantizedMeshSource({ url: 'https://example.com/terrain' }))).toContain('TERRAIN_WATER_MASK_PLUGIN')
-    expect(names(new QuantizedMeshSource({ url: 'https://example.com/terrain', waterMask: false }))).not.toContain('TERRAIN_WATER_MASK_PLUGIN')
+  it('is registered by quantized-mesh sources, reading tile masks unless turned off', () => {
+    const maskPlugin = (source: QuantizedMeshSource) => source.createPlugins().find(plugin => (plugin as { name?: string }).name === 'TERRAIN_WATER_MASK_PLUGIN') as { tileMasks: boolean }
+    expect(maskPlugin(new QuantizedMeshSource({ url: 'https://example.com/terrain' })).tileMasks).toBe(true)
+    expect(maskPlugin(new QuantizedMeshSource({ url: 'https://example.com/terrain', waterMask: false })).tileMasks).toBe(false)
+  })
+
+  it('turns the tile masks on and off after its plugins were made', () => {
+    const source = new QuantizedMeshSource({ url: 'https://example.com/terrain', waterMask: false })
+    const plugin = source.createPlugins().find(each => (each as { name?: string }).name === 'TERRAIN_WATER_MASK_PLUGIN') as { tileMasks: boolean }
+    source.setWaterMask(true)
+    expect(source.waterMask).toBe(true)
+    expect(plugin.tileMasks).toBe(true)
   })
 
   it('shades with the true elevation where the drawn ground was lifted', () => {

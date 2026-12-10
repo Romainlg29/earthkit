@@ -38,6 +38,8 @@ export interface PluginStore<Plugin extends EarthPlugin, Options extends object,
 export interface PluginStoreOptions<Plugin extends EarthPlugin, Options extends object, Actions extends object> {
   /** The name in errors: `'Draw'` gives `<DrawProvider>`. */
   name: string
+  /** The provider's component name in errors, when it is not `name` plus `Provider`: `'Water'` for a `<Water>` that is the provider. */
+  providerName?: string
   /** The hook's name in the error thrown outside the provider. Default: `use` plus `name`. */
   hookName?: string
   /** Makes the plugin from the provider's props, once per mount. */
@@ -95,13 +97,14 @@ const readPlugin = <Plugin extends EarthPlugin, State extends object>(plugin: Pl
  */
 export const createPluginStore = <Plugin extends EarthPlugin, Options extends object = object, Actions extends object = object>({
   name,
+  providerName = `${name}Provider`,
   hookName = `use${name}`,
   create,
   actions,
 }: PluginStoreOptions<Plugin, Options, Actions>): PluginStore<Plugin, Options, PluginState<Plugin, Actions>> => {
   type State = PluginState<Plugin, Actions>
   const Context: Context<PluginEntry<Plugin, State> | null> = createContext<PluginEntry<Plugin, State> | null>(null)
-  Context.displayName = `${name}Provider`
+  Context.displayName = providerName
 
   const Provider = ({ children, ...options }: Options & { children?: ReactNode }): ReactNode => {
     const entry = useInstance(() => {
@@ -111,11 +114,11 @@ export const createPluginStore = <Plugin extends EarthPlugin, Options extends ob
     useInstallPlugin(entry.plugin)
     return <Context value={entry}>{children}</Context>
   }
-  Provider.displayName = `${name}Provider`
+  Provider.displayName = providerName
 
   const usePluginStore = (<Selected,>(selector?: (state: State) => Selected): Plugin | Selected => {
     const entry = use(Context)
-    if (entry === null) throw new Error(`${hookName}: call it inside <${name}Provider>, which sits inside <EarthProvider>.`)
+    if (entry === null) throw new Error(`${hookName}: call it inside <${providerName}>, which sits inside <EarthProvider>.`)
     // Always the same hook calls: without a selector it picks the plugin, which never changes.
     return useStore<State, Plugin | Selected>(entry.store, selector ?? ((state: State) => state.instance))
   }) as PluginStoreHook<Plugin, State>

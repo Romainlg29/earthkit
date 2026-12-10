@@ -73,6 +73,9 @@ export interface SourceRegistry<T> {
   register(source: T): () => void
 }
 
+/** The `QuantizedMeshSource` of the nearest `<QuantizedMeshSource>`, for the parts it holds. */
+export const QuantizedMeshSourceContext = createContext<import('../core/sources.js').QuantizedMeshSource | null>(null)
+
 export const TerrainSourceContext = createContext<SourceRegistry<import('../core/sources.js').TerrainSource> | null>(null)
 export const ImagerySourceContext = createContext<SourceRegistry<import('../core/sources.js').ImagerySource> | null>(null)
 /** The vanilla `MapStyleSource` of the nearest `<MapStyleSource>`, for `<StyleLayer>`. */

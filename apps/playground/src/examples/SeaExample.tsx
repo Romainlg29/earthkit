@@ -1,21 +1,17 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
-import { Imagery, MapStyleSource, QuantizedMeshSource, RasterDemSource, useEarth } from '@earthkit/globe/react'
-import { resolveWaterState, WATER_PRESETS, WATER_QUALITY_LEVELS, type Water as WaterImpl, type WaterPreset, type WaterQuality, type WaterSettings } from '@earthkit/water'
-import { useWaveBuoyancy, Water } from '@earthkit/water/react'
+import { Imagery, MapStyleSource, useEarth } from '@earthkit/globe/react'
+import { WATER_PRESETS, WATER_QUALITY_LEVELS, type WaterPreset, type WaterQuality, type WaterSettings } from '@earthkit/water'
+import { useWater, useWaveBuoyancy, Water } from '@earthkit/water/react'
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { createContext, use, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { BoxGeometry, CylinderGeometry, Group, Mesh } from 'three'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 
-import { elevationAttribution, elevationTilesUrl, rasterBasemapStyle, useFixtures } from './data'
+import { rasterBasemapStyle, useFixtures } from './data'
 import { ActionButton, ActionButtons, ControlStatus, SegmentedControl, SelectControl, SliderControl, SwitchControl } from './controls'
+import { requestedQuality, SeaParts, seaTerrain } from './SeaParts'
 import { ExampleShell, trackTimestamp } from './ExampleShell'
 
-/** `?quality=minimal`, `low` or `high` forces the sea's quality level; by default the device decides. */
-const requestedQuality = (() => {
-  const quality = new URLSearchParams(location.search).get('quality')
-  return quality === 'minimal' || quality === 'low' || quality === 'high' ? quality : 'auto'
-})()
 import { flyToPlace, placesFor, type Place } from './places'
 
 interface Coast extends Place {
@@ -45,7 +41,6 @@ const HULL_LENGTH_METERS = 11
 const HULL_BEAM_METERS = 3.6
 
 interface BoatProps {
-  water: WaterImpl | null
   longitudeDegrees: number
   latitudeDegrees: number
   /** Where the bow points, degrees clockwise from north. */
@@ -56,10 +51,10 @@ interface BoatProps {
  * A small boat riding the waves: a `WaveBuoyancy` samples the sea at its hull's four corners and gives its height, pitch
  * and roll, followed with a little lag as a real hull's inertia would.
  */
-const Boat = ({ water, longitudeDegrees, latitudeDegrees, headingDegrees }: BoatProps) => {
+const Boat = ({ longitudeDegrees, latitudeDegrees, headingDegrees }: BoatProps) => {
   const earth = useEarth()
   const [boat, setBoat] = useState<ReturnType<typeof createBoat> | null>(null)
-  const buoyancy = useWaveBuoyancy(water, { longitudeDegrees, latitudeDegrees, headingDegrees, lengthMeters: HULL_LENGTH_METERS, beamMeters: HULL_BEAM_METERS }, { draftMeters: 0.4 })
+  const buoyancy = useWaveBuoyancy({ longitudeDegrees, latitudeDegrees, headingDegrees, lengthMeters: HULL_LENGTH_METERS, beamMeters: HULL_BEAM_METERS }, { draftMeters: 0.4 })
 
   // Made in the effect, not in state: a disposed anchor is no longer placed, and StrictMode runs effects twice.
   useLayoutEffect(() => {
@@ -116,7 +111,6 @@ const createBoat = (earth: EarthImpl, longitudeDegrees: number, latitudeDegrees:
  */
 export const SeaExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
-  const [water, setWater] = useState<WaterImpl | null>(null)
   const [coast, setCoast] = useState<Coast>(COASTS[0]!)
   const [preset, setPreset] = useState<WaterPreset>(COASTS[0]!.preset)
   // null: the preset's own wind.
@@ -125,6 +119,10 @@ export const SeaExample = () => {
   const [seafloor, setSeafloor] = useState(true)
   const [seed, setSeed] = useState(1)
   const style = useMemo(() => rasterBasemapStyle(), [])
+  const seaSettings = useMemo<SeaSettings>(
+    () => ({ settings: { quality: requestedQuality, preset, windSpeedMetersPerSecond: wind ?? undefined, windDirectionDegrees: windDirection, waveSeed: seed }, elevationSeafloor: seafloor && !useFixtures }),
+    [preset, wind, windDirection, seed, seafloor],
+  )
   const windShown = wind ?? WATER_PRESETS[preset].windSpeedMetersPerSecond
   const goTo = (place: Coast) => {
     setCoast(place)
@@ -134,19 +132,15 @@ export const SeaExample = () => {
   }
 
   return (
+    <SeaSettingsContext value={seaSettings}>
     <ExampleShell
+      provider={SeaWater}
       title="Sea"
       description="A physically based sea: its colour from the water's optics, its gloss, waves and whitecaps from the wind. Fly low over the water to see the waves."
       camera={COASTS[0]!.view}
       atmosphereExposure={preset === 'storm' ? STORM_EXPOSURE : undefined}
       onEarth={setEarth}
-      terrain={
-        useFixtures ? (
-          <QuantizedMeshSource url={`${import.meta.env.BASE_URL}fixtures/terrain-water/`} />
-        ) : (
-          <RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={15} flattenBelowSeaLevel seafloorMaximumZoom={10} attribution={elevationAttribution} />
-        )
-      }
+      terrain={seaTerrain}
       panel={
         <>
           <SelectControl
@@ -170,57 +164,37 @@ export const SeaExample = () => {
           <ActionButtons>
             <ActionButton onClick={() => setSeed(seed + 1)}>Another sea (seed {seed})</ActionButton>
           </ActionButtons>
-          <QualityPicker water={water} />
-          {trackTimestamp ? <GpuTimes water={water} /> : null}
-          <SeaState preset={preset} windSpeedMetersPerSecond={wind ?? undefined} windDirectionDegrees={windDirection} />
+          <QualityPicker />
+          {trackTimestamp ? <GpuTimes /> : null}
+          <SeaState />
         </>
       }
     >
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <Water
-        quality={requestedQuality}
-        ref={setWater}
-        preset={preset}
-        windSpeedMetersPerSecond={wind ?? undefined}
-        windDirectionDegrees={windDirection}
-        depthFromElevation={seafloor && !useFixtures}
-        waveSeed={seed}
-      />
-      <Boat key={coast.name} water={water} longitudeDegrees={coast.view.longitudeDegrees} latitudeDegrees={coast.view.latitudeDegrees} headingDegrees={windDirection} />
+      <Boat key={coast.name} longitudeDegrees={coast.view.longitudeDegrees} latitudeDegrees={coast.view.latitudeDegrees} headingDegrees={windDirection} />
     </ExampleShell>
+    </SeaSettingsContext>
   )
 }
 
 /**
  * The quality the sea draws at, and buttons to change it: `'auto'` may have picked `'minimal'` (no wave mesh) on a software
- * renderer, and `adaptiveQuality` lowers high to low when frames run slow; `water.quality` changes without a render, so
- * it is read every half second.
+ * renderer, and `adaptiveQuality` lowers high to low when frames run slow: the store follows both.
  */
-const QualityPicker = ({ water }: { water: WaterImpl | null }) => {
-  const [quality, setQuality] = useState<WaterQuality | null>(null)
-  useEffect(() => {
-    if (water === null) return
-    setQuality(water.quality)
-    const timer = setInterval(() => setQuality(water.quality), 500)
-    return () => clearInterval(timer)
-  }, [water])
+const QualityPicker = () => {
+  const [quality, setQuality] = useWater(state => [state.quality, state.setQuality] as const)
   return (
     <SegmentedControl
       label="Quality"
-      value={quality ?? ''}
+      value={quality}
       options={QUALITIES.map(level => ({
         value: level,
         label: level,
         name: level === 'minimal' ? 'minimal (no wave mesh)' : `${level} quality`,
-        disabled: water === null,
       }))}
-      onValueChange={choice => {
-        const level = choice as WaterQuality
-        water?.setQuality(level)
-        setQuality(level)
-      }}
+      onValueChange={choice => setQuality(choice as WaterQuality)}
     />
   )
 }
@@ -229,10 +203,10 @@ const QualityPicker = ({ water }: { water: WaterImpl | null }) => {
  * `?timings`: the sea's GPU time per pass, read every half second (null until the device's timestamps come back; none
  * on devices without timestamp queries).
  */
-const GpuTimes = ({ water }: { water: WaterImpl | null }) => {
+const GpuTimes = () => {
+  const water = useWater()
   const [text, setText] = useState('GPU times: waiting')
   useEffect(() => {
-    if (water === null) return
     const format = (milliseconds: number | null) => (milliseconds === null ? 'n/a' : `${milliseconds.toFixed(2)} ms`)
     const timer = setInterval(() => {
       const { waveFieldMilliseconds, depthCacheMilliseconds, probesMilliseconds } = water.gpuTimes
@@ -243,15 +217,31 @@ const GpuTimes = ({ water }: { water: WaterImpl | null }) => {
   return <ControlStatus>{text}</ControlStatus>
 }
 
-/**
- * What the settings resolve to, from the same settings as the `<Water>`: `water.state` would lag a render behind, as the
- * plugin takes new props in its layout effect, after the panel has rendered.
- */
-const SeaState = (settings: WaterSettings) => {
-  const { significantWaveHeightMeters, whitecapCoverage, waves } = resolveWaterState(settings)
+/** What the sea resolved to, from the store: it follows the settings above. */
+const SeaState = () => {
+  const [significantWaveHeightMeters, whitecapCoverage, waves] = useWater(state => [state.significantWaveHeightMeters, state.whitecapCoverage, state.waves] as const)
   return (
     <ControlStatus>
       {waves ? `Waves of ${significantWaveHeightMeters.toFixed(1)} m (significant height)` : 'No waves'}, {(whitecapCoverage * 100).toFixed(1)} % whitecaps.
     </ControlStatus>
+  )
+}
+
+interface SeaSettings {
+  settings: WaterSettings & { quality: WaterQuality | 'auto' }
+  /** Show the seafloor from the terrain's own elevation (Terrarium), not only the shore's slope. */
+  elevationSeafloor: boolean
+}
+
+const SeaSettingsContext = createContext<SeaSettings | null>(null)
+
+/** The sea the example's panel and map share: its settings come from the example's state. */
+const SeaWater = ({ children }: { children?: ReactNode }) => {
+  const { settings, elevationSeafloor } = use(SeaSettingsContext)!
+  return (
+    <Water {...settings}>
+      <SeaParts elevationSeafloor={elevationSeafloor} />
+      {children}
+    </Water>
   )
 }

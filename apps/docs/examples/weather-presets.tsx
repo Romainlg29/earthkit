@@ -1,7 +1,7 @@
 import { Clouds } from '@earthkit/clouds/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
-import { Water } from '@earthkit/water/react'
+import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import type { WeatherPreset } from '@earthkit/weather'
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
 import { useWeather } from '@earthkit/weather/react'
@@ -37,7 +37,10 @@ export default function WeatherPresets() {
           {/* The haze changes the atmosphere's parameters, which are read at mount: the key remounts it when they do */}
           <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
           <Clouds {...weather.clouds} />
-          <Water preset="open-ocean" {...weather.water} />
+          <Water preset="open-ocean" {...weather.water}>
+            <WaterWaves />
+            <WaterWaveMesh />
+          </Water>
           {/* Rain or snow around the camera: no pass at all while the weather is dry */}
           <Precipitation {...weather.precipitation} />
           <Lightning {...weather.lightning} />
