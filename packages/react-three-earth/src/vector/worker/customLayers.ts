@@ -14,7 +14,8 @@ import type {
   WorkerTileBuilder,
 } from '../../plugins/pluginWorker.js'
 import type { StyleLayerPropertyDefinition, WorkerLayerTypeDescriptor } from '../../plugins/styleLayerTypes.js'
-import { createHeatmapWorkerLayerType, HEATMAP_DESCRIPTOR, HEATMAP_SPECIFICATIONS } from '../heatmap/heatmapWorker.js'
+import { HEATMAP_DESCRIPTOR, HEATMAP_SPECIFICATIONS } from '../heatmap/heatmapLayerType.js'
+import { createHeatmapWorkerLayerType } from '../heatmap/heatmapWorker.js'
 import { ShapeBuilder, type LineCap, type LineJoin, type Point } from './ShapeBuilder.js'
 import type { CompiledStyleLayer, StyleFeature } from './styleLayers.js'
 import { TILE_EXTENT, type CustomLayerAttribute, type CustomLayerMesh, type FeatureState } from './types.js'

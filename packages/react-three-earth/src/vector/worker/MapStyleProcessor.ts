@@ -1,7 +1,7 @@
 import { classifyRings, featureFilter, Formatted, type Color, type FeatureFilter } from '@maplibre/maplibre-gl-style-spec'
 
 import type { WorkerLayerTypeDescriptor } from '../../plugins/styleLayerTypes.js'
-import { HEATMAP_LAYER_TYPE, summarizeHeatmapLayer } from '../heatmap/heatmapWorker.js'
+import { HEATMAP_LAYER_TYPE, summarizeHeatmapLayer } from '../heatmap/heatmapLayerType.js'
 import { createCustomLayerBuilder, loadLayerTypes, type CustomLayerBuilder, type LoadedLayerType } from './customLayers.js'
 import {
   clipQueryToTile,

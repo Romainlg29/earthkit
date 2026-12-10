@@ -13,6 +13,7 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/heatmap/HeatmapLayers.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/heatmap/heatmapWorker.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/heatmap/heatmapLayerType.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/heatmap/heatmapKernel.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/MapStyleOverlay.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/StyleLayer.ts'

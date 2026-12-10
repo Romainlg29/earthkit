@@ -8,7 +8,7 @@ import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 import type { StyleLayerTypeDefinition } from '../../plugins/styleLayerTypes.js'
 import type { HeatmapLayerSummary } from '../worker/types.js'
 import { HEATMAP_COLOR_RAMP_SIZE, HEATMAP_GAUSS_COEFFICIENT, HEATMAP_MAXIMUM_REACH_PIXELS } from './heatmapKernel.js'
-import { HEATMAP_LAYER_TYPE } from './heatmapWorker.js'
+import { HEATMAP_LAYER_TYPE } from './heatmapLayerType.js'
 
 /** What a heatmap draw or composite reads from its object. */
 interface HeatmapDrawValues {
