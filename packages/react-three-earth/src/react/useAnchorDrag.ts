@@ -1,7 +1,6 @@
 import { use, useLayoutEffect, useRef, useState } from 'react'
 
 import { CLICK_TOLERANCE_PIXELS } from '../core/anchorLayout.js'
-import type { GeographicTuple } from '../core/geographicTuple.js'
 import { AnchorContext } from './anchorContext.js'
 import { useControlsContainer } from './controls.js'
 import { useEarth } from './context.js'
@@ -17,18 +16,19 @@ export interface AnchorPointerEvent {
   /** The element (or three.js object) the pointer is captured on while dragging. */
   currentTarget?: unknown
   target?: unknown
+  nativeEvent?: { stopImmediatePropagation(): void }
 }
 
 export interface UseAnchorDragOptions {
-  /** The user started dragging: the anchor's place. */
-  onDragStart?: (position: GeographicTuple) => void
+  /** The user started dragging: the anchor's longitude and latitude. Its height is yours to keep (an `<AnchorHtml>` without one follows the terrain). */
+  onDragStart?: (position: [longitudeDegrees: number, latitudeDegrees: number]) => void
   /** The anchor moved under the pointer: fires on every pointer move while dragging. */
-  onDrag?: (position: GeographicTuple) => void
+  onDrag?: (position: [longitudeDegrees: number, latitudeDegrees: number]) => void
   /**
    * The user let go: the anchor's new place. Store it in your state and pass it as `position`: the anchor stays where
    * it was dropped, but jumps back to its `position` the next time that changes.
    */
-  onDragEnd?: (position: GeographicTuple) => void
+  onDragEnd?: (position: [longitudeDegrees: number, latitudeDegrees: number]) => void
   /** Turns dragging off without unmounting the handlers. Default: false. */
   disabled?: boolean
 }
@@ -39,6 +39,8 @@ export interface AnchorDragHandlers {
   onPointerMove: (event: AnchorPointerEvent) => void
   onPointerUp: (event: AnchorPointerEvent) => void
   onPointerCancel: (event: AnchorPointerEvent) => void
+  /** Drops the click that follows a drag. */
+  onClickCapture: (event: { stopPropagation(): void; preventDefault?(): void }) => void
 }
 
 export interface UseAnchorDragResult {
@@ -78,18 +80,26 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
   const container = useControlsContainer(null)
   const [dragging, setDragging] = useState(false)
   const grab = useRef<Grab | null>(null)
-  const position = useRef<GeographicTuple>([0, 0, 0])
+  const suppressClick = useRef(false)
+  const position = useRef<[number, number]>([0, 0])
 
   useLayoutEffect(() => {
     const element = placement.element
     if (element === null || disabled) return
     element.setAttribute('data-draggable', '')
-    return () => element.removeAttribute('data-draggable')
+    // Without it a touch drag scrolls the page and the browser cancels the pointer.
+    element.style.touchAction = 'none'
+    return () => {
+      element.removeAttribute('data-draggable')
+      element.style.touchAction = ''
+    }
   }, [placement, disabled])
 
   // Plain closures over this render's props: the handlers run in events, after the render that made them.
   const onPointerDown = (event: AnchorPointerEvent) => {
     if (disabled || event.button !== 0 || container === null) return
+    position.current = placement.position()
+    suppressClick.current = false
     const rectangle = container.getBoundingClientRect()
     const screen = placement.screenPosition
     grab.current = {
@@ -105,13 +115,15 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
     }
     // The press must not also pan the map; no text selection or native drag.
     event.stopPropagation()
+    // R3F events carry the native one: the map's controllers listen to it, so it stops here too.
+    event.nativeEvent?.stopImmediatePropagation()
     event.preventDefault?.()
     ;(event.currentTarget as Element | undefined)?.setPointerCapture?.(event.pointerId)
   }
 
   const onPointerMove = (event: AnchorPointerEvent) => {
     const current = grab.current
-    if (current === null || current.pointerId !== event.pointerId) return
+    if (disabled || current === null || current.pointerId !== event.pointerId) return
     if (!current.dragging) {
       if (Math.hypot(event.clientX - current.clientX, event.clientY - current.clientY) <= CLICK_TOLERANCE_PIXELS) return
       current.dragging = true
@@ -123,7 +135,7 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
       yPixels: event.clientY - current.containerTop - current.grabYPixels,
     })
     if (ground === null) return // over the sky: stay at the last place on the ground
-    position.current = [ground.longitudeDegrees, ground.latitudeDegrees, ground.heightMeters]
+    position.current = [ground.longitudeDegrees, ground.latitudeDegrees]
     placement.moveTo(ground.longitudeDegrees, ground.latitudeDegrees, ground.heightMeters)
     onDrag?.(position.current)
   }
@@ -135,9 +147,18 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
     ;(event.currentTarget as Element | undefined)?.releasePointerCapture?.(event.pointerId)
     if (!current.dragging) return
     setDragging(false)
+    // The browser clicks the element after a drag: that click is not the user's.
+    suppressClick.current = true
     onDragEnd?.(position.current)
   }
 
-  const handlers: AnchorDragHandlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp }
+  const onClickCapture = (event: { stopPropagation(): void; preventDefault?(): void }) => {
+    if (!suppressClick.current) return
+    suppressClick.current = false
+    event.stopPropagation()
+    event.preventDefault?.()
+  }
+
+  const handlers: AnchorDragHandlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onClickCapture }
   return { dragging, handlers }
 }

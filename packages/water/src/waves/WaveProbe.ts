@@ -28,7 +28,7 @@ export interface WaveProbeSample {
   waveHeightMeters: number
   /** False where the terrain draws land at the point (or off screen, where no tile is drawn): no waves then, and the height is the nearest water's level. */
   onWater: boolean
-  /** The surface's normal in the point's own east-north-up frame (x east, y north, z up), as a `GeographicAnchor`'s. */
+  /** The surface's normal in the point's own east-north-up frame (x east, y north, z up), as a `Anchor`'s. */
   normal: Vector3
   /** Whether the sample comes from the waves: false until the first reading after `setPoints` with a new number of points lands. */
   ready: boolean

@@ -8,7 +8,9 @@ export interface AnchorPlacement {
   readonly element: HTMLElement | null
   /** Where the anchor sits on the screen, for grabbing it off-centre; null when unknown. */
   readonly screenPosition: ScreenPosition | null
-  /** Moves the anchor to a ground point, keeping its height setting; `groundHeightMeters` is the terrain's height there. */
+  /** The anchor's longitude and latitude now. */
+  position(): [longitudeDegrees: number, latitudeDegrees: number]
+  /** Moves the anchor to a ground point, keeping its height; `groundHeightMeters` is the terrain's height there. */
   moveTo(longitudeDegrees: number, latitudeDegrees: number, groundHeightMeters: number): void
 }
 

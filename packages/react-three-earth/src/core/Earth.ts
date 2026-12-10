@@ -445,9 +445,14 @@ export class Earth extends Group<EarthEventMap> {
    */
   createAnchor(position: GeographicTuple, options?: AnchorOptions): Anchor {
     const anchor = new Anchor(position, options)
+    this.trackAnchor(anchor)
+    return anchor
+  }
+
+  /** Places an `Anchor` made with `new Anchor` for the morph every frame, until it is disposed. `createAnchor` does it for you. */
+  trackAnchor(anchor: Anchor): void {
     anchor.update(this.view)
     this.anchors.add(anchor)
-    return anchor
   }
 
   /**

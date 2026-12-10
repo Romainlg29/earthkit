@@ -35,8 +35,8 @@ export const touchDecision = (touchCount: number): CooperativeDecision => {
   return touchCount >= 2 ? 'map' : 'page'
 }
 
-/** Overlays that take the wheel themselves: an anchored element's or a control's scrolling. */
-const WHEEL_OVERLAYS = '[data-earthkit-anchor], [data-earthkit-controls]'
+/** Overlays that take the wheel themselves: a control's scrolling. */
+const WHEEL_OVERLAYS = '[data-earthkit-controls]'
 /** Overlays that take touches themselves: a draggable anchored element (`data-draggable`), a control. */
 const TOUCH_OVERLAYS = '[data-earthkit-anchor][data-draggable], [data-earthkit-controls]'
 
@@ -172,7 +172,7 @@ export class CooperativeGestures {
   }
 
   protected onWheel = (event: WheelEvent): void => {
-    // An anchored element or control scrolls itself
+    // A control scrolls itself
     if (wheelDecision(event) === 'map' || isInsideOverlay(event.target, WHEEL_OVERLAYS)) return
     // Not prevented: the page scrolls. Stopped: the pointer controls do not zoom.
     event.stopImmediatePropagation()

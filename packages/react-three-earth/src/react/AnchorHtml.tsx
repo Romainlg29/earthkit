@@ -95,6 +95,7 @@ const AnchorHtmlContent = ({
     () => ({
       element: placed.element,
       screenPosition: placed.screenPosition,
+      position: () => [placed.getPosition()[0], placed.getPosition()[1]],
       moveTo: (longitude, latitude, groundHeightMeters) => void placed.setPosition([longitude, latitude, placed.getHeight()], groundHeightMeters),
     }),
     [placed],

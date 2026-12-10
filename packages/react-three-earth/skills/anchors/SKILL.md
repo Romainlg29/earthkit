@@ -123,7 +123,7 @@ export function Label() {
 import { AnchorHtml, useAnchorDrag } from '@earthkit/globe/react'
 import { useState } from 'react'
 
-const Pin = ({ onDragEnd }: { onDragEnd: (position: [number, number, number?]) => void }) => {
+const Pin = ({ onDragEnd }: { onDragEnd: (position: [number, number]) => void }) => {
   const { dragging, handlers } = useAnchorDrag({ onDragEnd })
   return <button type="button" aria-label="Meeting point" {...handlers} style={{ cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' }} />
 }
@@ -141,7 +141,7 @@ export function MeetingPoint() {
 
 Call `useAnchorDrag` inside the `<AnchorHtml>` or `<Anchor>` to drag and spread `handlers` on the element or mesh the
 user grabs. The anchor follows the pointer on the ground (terrain included); `onDragStart`, `onDrag` (every pointer move)
-and `onDragEnd` give the place as a tuple. A drag does not move the camera. An element that did not call the hook pans
+and `onDragEnd` give `[longitudeDegrees, latitudeDegrees]`: keep your own height (leave it out and an `<AnchorHtml>` follows the terrain). The click that follows a drag is dropped, and `touch-action: none` is set while the hook is on. A drag does not move the camera. An element that did not call the hook pans
 the map when dragged, and a press that moves less than a few pixels stays a click. An `<AnchorHtml>` is marked
 `data-draggable` while the hook is on, so touch drags move it under cooperative gestures.
 

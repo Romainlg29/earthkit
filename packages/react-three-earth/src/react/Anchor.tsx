@@ -1,7 +1,7 @@
 import { createPortal } from '@react-three/fiber'
 import { useImperativeHandle, useLayoutEffect, useMemo, type ReactNode, type Ref } from 'react'
 
-import type { Anchor as AnchorImpl } from '../core/Anchor.js'
+import { Anchor as AnchorImpl } from '../core/Anchor.js'
 import type { GeographicTuple } from '../core/geographicTuple.js'
 import { AnchorContext, type AnchorPlacement } from './anchorContext.js'
 import { useEarth } from './context.js'
@@ -31,10 +31,11 @@ export interface AnchorProps {
 export const Anchor = ({ position, headingDegrees = 0, children, ref }: AnchorProps) => {
   const earth = useEarth()
   const [longitudeDegrees, latitudeDegrees, heightMeters = 0] = position
-  const anchor = useInstance(() => earth.createAnchor([longitudeDegrees, latitudeDegrees, heightMeters], { headingDegrees }), [earth])
+  const anchor = useInstance(() => new AnchorImpl([longitudeDegrees, latitudeDegrees, heightMeters], { headingDegrees }), [])
   useImperativeHandle(ref, () => anchor, [anchor])
 
   useLayoutEffect(() => {
+    earth.trackAnchor(anchor)
     earth.add(anchor)
     return () => void earth.remove(anchor)
   }, [earth, anchor])
@@ -47,7 +48,11 @@ export const Anchor = ({ position, headingDegrees = 0, children, ref }: AnchorPr
   const placement = useMemo<AnchorPlacement>(
     () => ({
       element: null,
-      screenPosition: null,
+      // Where the anchor is now, so a grab off its origin does not jump.
+      get screenPosition() {
+        return earth.camera.project(anchor.geographicPosition)
+      },
+      position: () => [anchor.geographicPosition.longitudeDegrees, anchor.geographicPosition.latitudeDegrees],
       moveTo: (longitude, latitude) => {
         anchor.setPosition([longitude, latitude, anchor.geographicPosition.heightMeters])
         anchor.update(earth.view)

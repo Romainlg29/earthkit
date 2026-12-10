@@ -6,7 +6,7 @@ declare global {
   interface Window {
     /** The placed elements, for the browser checks. */
     anchors?: Record<string, AnchorHtmlImpl | null>
-    dragEnds?: [number, number, number?][]
+    dragEnds?: [number, number][]
     selectedPlace?: string | null
   }
 }
@@ -19,7 +19,7 @@ const Pin = ({ label, color, onClick }: { label: string; color: string; onClick?
 }
 
 /** A pin the user drags; the place is kept in the app's state. */
-const DraggablePin = ({ onDragEnd }: { onDragEnd: (position: [number, number, number?]) => void }) => {
+const DraggablePin = ({ onDragEnd }: { onDragEnd: (position: [number, number]) => void }) => {
   const { dragging, handlers } = useAnchorDrag({ onDragEnd })
   return <button type="button" className="demo-pin" aria-label="Draggable pin" {...handlers} style={{ ...PIN_STYLE, background: '#e8590c', cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' }} />
 }
@@ -63,7 +63,7 @@ export const AnchorsDemo = ({ fixtures }: { fixtures: boolean }) => {
         <DraggablePin
           onDragEnd={position => {
             // Without the height, the element keeps following the terrain.
-            setDragged([position[0], position[1]])
+            setDragged(position)
             ;(window.dragEnds ??= []).push(position)
           }}
         />
