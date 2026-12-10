@@ -263,8 +263,8 @@ export const waterSettingsForWeather = (state: WeatherState, { cloudShadows = tr
 
 /**
  * The atmosphere's parameters for a weather: its kind of haze at its visibility (`AtmosphereParameters.fromAerosol`).
- * A new haze applies live to an existing atmosphere (`atmosphere.setParameters`, `Weather.driveHaze`, or new `parameters`
- * on `<Atmosphere>`): its lookup textures load aside while the old sky stays, then swap in; no shader compiles.
+ * A new haze applies live to an existing atmosphere (`atmosphere.setParameters`, `Weather.driveHaze`, or `<WeatherHaze>`
+ * in React): its lookup textures load aside while the old sky stays, then swap in; no shader compiles.
  *
  * @param overrides Other fields, as for `fromAerosol`.
  */
@@ -309,7 +309,7 @@ export const lensDropletsSettingsForWeather = (state: WeatherState): WeatherLens
   return { amount, ceilingMeters: state.cloudAltitudeMeters }
 }
 
-/** The atmosphere's height fog for a weather (`Atmosphere.heightFog.set`, or `<Atmosphere heightFog>`): off at an infinite visibility. */
+/** The atmosphere's height fog for a weather (`Atmosphere.heightFog.set`, or `<AtmosphereHeightFog>`): off at an infinite visibility. */
 export const heightFogForWeather = (state: WeatherState): Required<HeightFogOptions> => {
   return { visibilityMeters: state.fogVisibilityMeters, altitudeMeters: state.fogAltitudeMeters, scaleHeightMeters: state.fogScaleHeightMeters }
 }
@@ -326,7 +326,7 @@ export interface WeatherHeightFogTarget {
 }
 
 /**
- * Changes exactly when the weather's haze does. The haze applies live (`Weather.driveHaze`, `<Atmosphere parameters>`):
+ * Changes exactly when the weather's haze does. The haze applies live (`Weather.driveHaze`, `<WeatherHaze>`):
  * no `key` is needed for it.
  */
 export const atmosphereKeyForWeather = (state: WeatherState): string => {

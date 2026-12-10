@@ -13,6 +13,8 @@ metadata:
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Atmosphere.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Atmosphere.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/AtmosphereParts.tsx'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/context.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/AtmosphereTextureFile.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/StandInSky.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/EarthRenderPipeline.ts'
@@ -50,7 +52,7 @@ atmospheric scattering (2017). It provides three things:
   (`earth.skyLayers`: `@earthkit/clouds`), the mirrored sky shows it too, as `sky * a + rgb`: one read of the sky
   layer map (`atmosphere.context.skyLayerMap`, drawn each frame) per glossy pixel, skipped for rays into the ground,
 - a post-processing node that draws the sky and sun and hazes distant geometry (aerial perspective). With
-  `aerialPerspectiveVolume` (`<Atmosphere aerialPerspectiveVolume />`, read at mount; off by default), geometry within
+  `<AtmosphereAerialPerspectiveVolume />` (a child of `<Atmosphere>`; off by default), geometry within
   256 km reads its haze from a 32 × 32 × 32 volume refilled once per frame (Hillaire 2020) instead of the full model per
   pixel, within about 1/255 of the exact result: try it where the atmosphere pass is the bottleneck,
 - a solar ephemeris: the sun's direction is computed from `<EarthProvider date>`. The disk is drawn with limb darkening (darker
@@ -60,10 +62,43 @@ atmospheric scattering (2017). It provides three things:
 
 Lookup textures are generated on the GPU at startup, within a GPU-time budget per frame
 (`generationBudgetMillisecondsPerFrame`, default 4 ms), and cached in IndexedDB so later page loads with
-the same parameters skip generation (`cache={false}` turns it off). Until they are ready, the stand-in sky
-draws an approximate sky (`standInSky={false}`: neutral sunlight and no sky). No network request is made.
+the same parameters skip generation (`initialCache={false}` turns it off). Until they are ready, `<AtmosphereStandInSky />`
+draws an approximate sky (without it: neutral sunlight and no sky). No network request is made.
 
 ## Core Patterns
+
+### Switch features with child parts, read them from anywhere
+
+`<Atmosphere>` takes only values (`exposure`, `moonlightIntensity`, `sunOcclusion`) and the `initial…` inputs the textures are made from.
+Every optional feature is a child that is on while it is mounted, and off again when it unmounts: `<AtmosphereStars>`,
+`<AtmosphereHeightFog>`, `<AtmosphereLightShafts>`, `<AtmosphereAerialPerspectiveVolume>` and `<AtmosphereStandInSky>`.
+`useAtmosphere(selector)` reads their state (and `instance`, `setHaze`) from any component under `<EarthProvider>`, so a panel outside the canvas
+flips app state that mounts the part, and shows what is really on. The flags are read-only.
+
+```tsx
+import { Atmosphere, AtmosphereLightShafts, AtmosphereStandInSky, RenderPipeline, useAtmosphere } from '@earthkit/globe/react'
+
+// Inside the canvas: app state decides which parts are mounted.
+export function Sky({ lightShafts }: { lightShafts: boolean }) {
+  return (
+    <RenderPipeline>
+      <Atmosphere>
+        <AtmosphereStandInSky />
+        {lightShafts ? <AtmosphereLightShafts /> : null}
+      </Atmosphere>
+    </RenderPipeline>
+  )
+}
+
+// Outside it (under <EarthProvider>): flips that state, and reads when the new shader is on screen.
+export function SkyPanel({ lightShafts, onLightShaftsChange }: { lightShafts: boolean; onLightShaftsChange: (on: boolean) => void }) {
+  const ready = useAtmosphere(atmosphere => atmosphere.lightShaftsReady) // false while the shader compiles in the background
+  return <input type="checkbox" checked={lightShafts} aria-busy={lightShafts && !ready} onChange={event => onLightShaftsChange(event.target.checked)} />
+}
+```
+
+Mounting `<AtmosphereLightShafts>` or `<AtmosphereAerialPerspectiveVolume>` changes the render pipeline's composite shader: it compiles in the background and the screen
+keeps the previous one until it is ready (`lightShaftsReady`, `aerialPerspectiveVolumeReady`). The other parts are uniforms. A haze that changes at run time goes through `setHaze`.
 
 ### Set the time of day
 
@@ -104,31 +139,31 @@ reflectance, so the full Moon has no dark limb) at its physical brightness: fain
 drawn as a dark-adapted eye sees them (far brighter than their physical light, which would not show at a daylight
 exposure) and fade out as the sky behind them brightens. They are procedural by default; pass a star map to draw a
 real sky instead: an equirectangular texture in right ascension and declination, loaded by the app, in the NASA SVS
-star map orientation (right ascension 0 at the centre, increasing to the left, north at the top).
+star map orientation (right ascension 0 at the centre, increasing to the left, north at the top). The stars and the airglow are
+drawn while `<AtmosphereStars />` is mounted; without it the night sky shows only the Moon.
 
 ```tsx
-import { Atmosphere } from '@earthkit/globe/react'
+import { Atmosphere, AtmosphereStars } from '@earthkit/globe/react'
 import type { Texture } from 'three'
 
 export function StarrySky({ starMap }: { starMap: Texture | undefined }) {
-  // The map is read once, at mount: mount the atmosphere after the texture has loaded, or remount it with a key.
+  // The map is read once, at mount (`initialStarMap`): mount the atmosphere after the texture has loaded, or remount it with a key.
   // starIntensity: 1 by default, 0 hides the stars; changeable at any time.
-  return <Atmosphere key={starMap?.uuid ?? 'procedural'} stars={{ starIntensity: 1.5, starMap }} />
+  return (
+    <Atmosphere key={starMap?.uuid ?? 'procedural'} initialStarMap={starMap}>
+      <AtmosphereStars starIntensity={1.5} />
+    </Atmosphere>
+  )
 }
 ```
 
-Behind the stars, the airglow (the upper air's own faint light, at the brightness a dark site measures, about 22.3
-magnitudes per square arcsecond at the zenith) keeps a moonless sky from being a void: a dim greenish floor that
-brightens about three times towards the horizon (Krisciunas & Schaefer's extinction model) and, from orbit,
-a thin band along the night side's limb; it fades out by day and in twilight. It is drawn
-with the stars' gain, so it stays faint next to them. `stars={{ airglowIntensity }}` scales it (1 by default, 0 off),
-`atmosphere.airglowIntensity` at run time.
+Behind the stars, the airglow (the upper air's own faint light, 22.3 magnitudes per square arcsecond at the zenith) keeps a moonless sky from being
+a void: a dim greenish floor, brighter towards the horizon, a thin band along the night limb from orbit; it fades out by day and in twilight.
+`<AtmosphereStars airglowIntensity>` scales it (1 by default, 0 off), `atmosphere.airglowIntensity` at run time.
 
-At night the Moon also lights the scene: the sky turns a deep moonlit blue, the haze glows faintly and the ground is
-lit from the Moon's direction (with its glint on water), all scaled by its phase. Moonlight is drawn far brighter than
-its physical light (about 2.5 millionths of sunlight at full moon) once the sun is 12° below the horizon at the camera,
-as a dark-adapted eye sees it: the full moon lights the ground at about 1% of daylight. By day it is left out, and so
-are its lookups. `moonlightIntensity` scales it (0 turns it off); it can change at any time.
+At night the Moon also lights the scene: a moonlit sky, faint glowing haze and ground lit from the Moon's direction (with its glint on water), scaled by
+its phase and drawn as a dark-adapted eye sees it once the sun is 12° below the horizon (the full moon lights the ground at about 1% of daylight).
+By day it is left out, with its lookups. `moonlightIntensity` scales it (0 turns it off), at any time.
 
 ```tsx
 import { Atmosphere } from '@earthkit/globe/react'
@@ -175,58 +210,44 @@ export function HazyAtmosphere() {
       }),
     [],
   )
-  return <Atmosphere parameters={parameters} />
+  // Read once, at mount (`initial…`): the textures are generated from it.
+  return <Atmosphere initialParameters={parameters} />
 }
 ```
 
-For realistic haze without picking coefficients, start from a measured aerosol type:
-`AtmosphereParameters.fromAerosol('urban')` (also `'continentalClean'`, `'continentalAverage'`, `'maritimeClean'`,
-`'desert'`) sets the haze's absorption, phase asymmetry, colour and scale height, at the type's typical visibility; pass
-a visibility in metres to change the amount (`fromAerosol('maritimeClean', 20_000)`) and overrides third. Urban haze
-absorbs (greyer, darker horizon), maritime haze is bright and nearly white, desert dust yellowish.
-`AtmosphereParameters.fromVisibility(visibilityMeters)` sets only the amount, with continental optics. The types'
-values are in `AEROSOL_TYPES`; their asymmetry is a measured mean scattering cosine, which
-`getCornetteShanksAsymmetry` converts to the model's `miePhaseAsymmetry` (the Cornette-Shanks parameter; 0.71 measured is
-about 0.65).
+For realistic haze without picking coefficients, start from a measured aerosol type: `AtmosphereParameters.fromAerosol('urban')` (also
+`'continentalClean'`, `'continentalAverage'`, `'maritimeClean'`, `'desert'`) sets the haze's absorption, asymmetry, colour and scale height at the
+type's typical visibility; pass a visibility in metres to change the amount (`fromAerosol('maritimeClean', 20_000)`) and overrides third.
+Urban haze is greyer, maritime nearly white, desert yellowish. `fromVisibility(visibilityMeters)` sets only the amount. The types' values are in
+`AEROSOL_TYPES` (their asymmetry converts with `getCornetteShanksAsymmetry`).
 
 Fields are SI and documented in `AtmosphereParameters` (`rayleighScatteringPerMeter`,
 `ozoneAbsorptionPerMeter`, `groundAlbedo`, `bottomRadiusMeters`, `scatteringOrders`,
 `textureSizesTexels`...). The constructor takes no arguments: use `AtmosphereParameters.create({...})`.
-A new haze (`fromVisibility`, `fromAerosol`) applies live: new `parameters` on `<Atmosphere>`, or `atmosphere.setParameters(p)`,
-load the textures aside while the old sky stays, then swap them in one frame; no shader compiles. Other fields are compiled in: remount with a React `key` for them.
+A new haze (`fromVisibility`, `fromAerosol`) applies live: `useAtmosphere(state => state.setHaze)(parameters)`, or `atmosphere.setParameters(p)`,
+load the textures aside while the old sky stays, then swap them in one frame; no shader compiles (`@earthkit/weather` calls `setHaze`; it works
+from any component under `<EarthProvider>`, also before `<Atmosphere>` mounts). Other fields are compiled in: remount `<Atmosphere>` with a React `key` and a new `initialParameters`.
 
-The lookup textures precompute the light scattered more than once with Hillaire's (2020) multiple-scattering table by
-default (`multipleScattering: 'approximated'`), as Unreal's sky does: a first generation takes 2 to 3 s on a desktop GPU.
-`AtmosphereParameters.create({ multipleScattering: 'iterated' })` precomputes Bruneton's orders one by one instead, the
-reference sky, at three to six times the first generation's time (8 to 9 s on the same GPU; the IndexedDB cache makes
-later loads fast either way). The approximated sky's luminance is +0.5% at noon and +0.7% at sunset on average (1.6% and
-3.2% at the 95th percentile); in deep twilight (sun 5° below the horizon), the dim sky comes out about a fifth brighter. The skylight on the ground is a little
-bluer (blue +5 to 7% by day), which tints distant haze by a few levels.
-Use `'iterated'` when that twilight matters more than the first start.
-
-With `'iterated'`, sampling fewer directions for the third and higher scattering orders speeds it up:
-`higherOrderScatteringDensityAngularSamples: 6` is about 13% faster with the sky's light 0.4% off on average; 4 is about
-18% faster and 1.1% off. Left unset it samples as many directions as `scatteringDensityAngularSamples`.
-
-```ts
-import { Atmosphere } from '@earthkit/globe'
-import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
-
-const atmosphere = new Atmosphere({ parameters: AtmosphereParameters.create({ multipleScattering: 'iterated' }) })
-```
+The lookup textures use Hillaire's (2020) multiple-scattering table by default (`multipleScattering: 'approximated'`, a first generation of 2 to 3 s
+on a desktop GPU). `AtmosphereParameters.create({ multipleScattering: 'iterated' })` is Bruneton's reference sky at three to six times the
+time, worth it when deep twilight matters. Numbers and the `higherOrderScatteringDensityAngularSamples` speed-up: [multiple-scattering](references/multiple-scattering.md).
 
 ### Fog in valleys and over the sea
 
 ```tsx
-import { Atmosphere } from '@earthkit/globe/react'
+import { Atmosphere, AtmosphereHeightFog } from '@earthkit/globe/react'
 
 export function ValleyFog() {
   // Visibility 300 m at the valley floor (400 m), thinning by a factor e every 80 m above it.
-  return <Atmosphere heightFog={{ visibilityMeters: 300, altitudeMeters: 400, scaleHeightMeters: 80 }} />
+  return (
+    <Atmosphere>
+      <AtmosphereHeightFog visibilityMeters={300} altitudeMeters={400} scaleHeightMeters={80} />
+    </Atmosphere>
+  )
 }
 ```
 
-`heightFog` is exponential height fog lit by the atmosphere: white by day, orange at sunset, dark blue under the Moon,
+`<AtmosphereHeightFog>` is exponential height fog (on while mounted, a uniform: its props change live) lit by the atmosphere: white by day, orange at sunset, dark blue under the Moon,
 glowing towards the sun. It is denser below `altitudeMeters` (up to 20 times, `FOG_MAXIMUM_DEPTH_SCALE_HEIGHTS`), so it
 fills deeper valleys and leaves the ridges clear. `altitudeMeters` is above the ellipsoid, not sea level: for fog on the
 sea, add the local geoid offset (up to about ±100 m) that your terrain's heights leave out.
@@ -299,18 +320,18 @@ export async function saveAtmosphereTextures(atmosphere: Atmosphere) {
 export const atmosphere = new Atmosphere({ precomputedTextures: '/atmosphere.bin.gz' })
 ```
 
-In React, `<Atmosphere precomputedTextures="/atmosphere.bin.gz" />`; `useAtmosphere().exportTextures()` exports. A file
+In React, `<Atmosphere initialPrecomputedTextures="/atmosphere.bin.gz" />`; `useAtmosphereInstance().exportTextures()` exports (inside `<Atmosphere>`). A file
 serves only the parameters it was made with and this version of the library: for others (or a failed download) the
 textures generate as before, with a warning, so re-export after changing `parameters` or upgrading. `loadedFromPrecomputed`
 tells which happened. The textures are cached in IndexedDB as usual, so later visits skip the download too.
 
 With the default parameters there is nothing to export: `@earthkit/baked-atmosphere` ships the file
-(`<Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />`, see its use-baked-atmosphere skill). Load the textures again with other options by `atmosphere.reload({ precomputedTextures, cache })` (`useAtmosphere().reload`), not a remount with a `key`:
+(`<Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl} />`, see its use-baked-atmosphere skill). Load the textures again with other options by `atmosphere.reload({ precomputedTextures, cache })` (`useAtmosphere(state => state.instance)?.reload`), not a remount with a `key`:
 a remount compiles every lit shader again and stalls the frame; `reload` loads them aside and swaps them in (`keepSky: false` refills in place), no lit shader compiles.
 
 ### Show a sky from the first frame (stand-in sky)
 
-On by default. Until the lookup textures are ready, the stand-in sky draws an approximate sky and haze, computed on the CPU in a few milliseconds (single scattering from the same
+On while `<AtmosphereStandInSky />` is mounted (and by default in vanilla). Until the lookup textures are ready, the stand-in sky draws an approximate sky and haze, computed on the CPU in a few milliseconds (single scattering from the same
 parameters, refilled as the camera climbs or the sun moves), then fades it and the terrain's lighting into the real ones
 over `STAND_IN_SKY_FADE_MILLISECONDS` once the textures are ready. It pairs with precomputed textures and the cache:
 when they make the textures ready within a quarter of a second of the first frame, the real sky replaces the stand-in
@@ -319,12 +340,12 @@ at once, without a fade.
 ```ts
 import { Atmosphere } from '@earthkit/globe'
 
-// Turned off: the scene shows unhazed over the canvas's clear colour until the textures are ready.
+// Turned off (in React: no `<AtmosphereStandInSky />`): the scene shows unhazed over the canvas's clear colour until the textures are ready.
 export const atmosphere = new Atmosphere({ standInSky: false })
 ```
 
-In React, `<Atmosphere standInSky={false} />`. Built at construction (a branch in the sky's and the lit materials' shaders);
-once built, `atmosphere.standInSky` (or the prop) turns it off and on without a compile. It is a little darker than the real sky by day and much darker at twilight, since it leaves out the light
+In React, `<Atmosphere><AtmosphereStandInSky /></Atmosphere>`: `<Atmosphere>` always builds it (a branch in the sky's and the lit materials' shaders)
+and the part turns it on, so mounting or unmounting it compiles nothing (`atmosphere.standInSky` does the same in vanilla, once built). It is a little darker than the real sky by day and much darker at twilight, since it leaves out the light
 scattered more than once; the ground where tiles have not loaded shows in a flat grey-brown. `Atmosphere.update` returns
 true while it fades, so a host with its own frame loop renders until it ends (`Earth` does this itself). Once the
 textures are ready it costs only a slightly larger shader (a skipped branch) and one `mix` per lit fragment.
@@ -384,7 +405,7 @@ export function createPipeline(renderer: WebGPURenderer, scene: Scene, camera: C
 ```
 
 To compose the atmosphere into a pipeline of your own (for example @aeronautic/core's `volume_pass`), leave out
-`<RenderPipeline>` (an `<Atmosphere>` outside one is not composited), set R3F's pipeline output yourself and build from `useAtmosphere()` with `createAerialPerspective` or
+`<RenderPipeline>` (an `<Atmosphere>` outside one is not composited), set R3F's pipeline output yourself and build from `useAtmosphereInstance()` (inside `<Atmosphere>`) with `createAerialPerspective` or
 `createBackdropNode`; `new EarthRenderPipeline(earth, { atmosphere }).buildOutput({ color, depth, camera, scene })`
 gives the staged output with plugin passes included.
 
@@ -396,34 +417,13 @@ every registered shadow's `transmittance` into the atmosphere's sun shadow map e
 `atmosphere.context.sunShadowMap`), and the light multiplies the sun by the map on every material it shades. `@earthkit/clouds`
 casts its cloud shadows this way (its `clouds` skill).
 
-With `<Atmosphere lightShafts>` (`new Atmosphere({ lightShafts: true })`, read once) the map also shades the haze: twelve
+With `<AtmosphereLightShafts />` inside `<Atmosphere>` (`atmosphere.lightShafts = true` in vanilla) the map also shades the haze: twelve
 jittered points along each pixel's ray, within 40 km, so broken clouds at a low sun draw shafts converging on the sun and
 an overcast darkens the haze. Only the sun's single scattering is shaded, air beyond 40 km counts as sunlit (the shafts
 fade out over about 20 km up), and edges against the sky and the fog are not shaded. Off by default: for desktop GPUs.
 
-```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
-import { Vector3 } from 'three'
-import { float, smoothstep, uniform } from 'three/tsl'
-import type { Node } from 'three/webgpu'
-
-// A smoke plume's shadow: 30 % of the sun within 20 km of a point (ECEF, kilometres), all of it beyond 40 km.
-const centreKilometers = uniform(new Vector3(4000, 0, 4900))
-export const smokeShadow: EarthPlugin = {
-  name: 'smoke-shadow',
-  apiVersion: PLUGIN_API_VERSION,
-  install(context) {
-    context.registerSunShadow({
-      name: 'smoke-shadow',
-      transmittance: ({ positionKilometers }) => smoothstep(20, 40, positionKilometers.distance(centreKilometers)).max(float(0.3)) as unknown as Node<'float'>,
-    })
-  },
-}
-```
-
-`transmittance` gets a point's ECEF position in kilometres (under every caster: the map evaluates one ray towards the
-sun per texel), the light's direction and the map's texel size (`pixelSizeKilometers`, to skip finer detail). Animate it
-through uniforms. Registering or removing a shadow recompiles only the map's own pass, in the background (the last shadows stay shown meanwhile). With `topAltitudeMeters` (the casters' top, a number or a function) points above are sunlit. The sky's diffuse light is not dimmed. Read the map in your own material with `atmosphere.context.sunShadowMap.transmittance(positionKilometers, altitudeKilometers)`.
+A plugin's `transmittance` gets a point's ECEF position in kilometres and animates through uniforms; a worked smoke-plume plugin, the map's texel size and
+`topAltitudeMeters`: [sun-shadow-plugin](references/sun-shadow-plugin.md).
 
 ## Common Mistakes
 

@@ -1,5 +1,6 @@
 import type { AtmosphereParameters, AtmosphereParametersOverrides, HeightFogOptions } from '@earthkit/globe/atmosphere'
-import { useMemo } from 'react'
+import { useAtmosphere } from '@earthkit/globe/react'
+import { useLayoutEffect, useMemo } from 'react'
 
 import {
   atmosphereKeyForWeather,
@@ -39,7 +40,7 @@ export interface WeatherProps {
   clouds: WeatherCloudSettings
   /** Props for `<Water>`: wind and cloud cover. */
   water: WeatherWaterSettings
-  /** The `parameters` for `<Atmosphere>`: the same object until the haze changes, which then applies live. */
+  /** The haze's `AtmosphereParameters`: the same object until the haze changes. `<WeatherHaze>` applies it live; `<Atmosphere initialParameters>` takes the first. */
   atmosphereParameters: AtmosphereParameters
   /**
    * The `sunOcclusion` for `<Atmosphere>` (the cloud cover: storms and overcasts darken the sky and the haze), or undefined
@@ -48,10 +49,10 @@ export interface WeatherProps {
   sunOcclusion: number | undefined
   /**
    * The `key` for `<Atmosphere>`: changes only with `atmosphereOverrides`, which may change what the atmosphere compiles
-   * in. The haze needs none: new `parameters` apply it live.
+   * in (give it `initialParameters={weather.atmosphereParameters}` too). The haze needs none: `<WeatherHaze>` applies it live.
    */
   atmosphereKey: string
-  /** The `heightFog` for `<Atmosphere>`: the ground fog, live (off at an infinite visibility). */
+  /** Props for `<AtmosphereHeightFog>`: the ground fog, live (off at an infinite visibility). */
   heightFog: Required<HeightFogOptions>
   /** Props for `<Precipitation>` (`@earthkit/weather/effects/react`): what falls and how hard (0 when dry), wind and ceiling. */
   precipitation: WeatherPrecipitationSettings
@@ -72,7 +73,10 @@ export interface WeatherProps {
  * ```tsx
  * const weather = useWeather({ preset: 'storm' })
  * <Earth>
- *   <Atmosphere parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+ *   <Atmosphere>
+ *     <AtmosphereHeightFog {...weather.heightFog} />
+ *   </Atmosphere>
+ *   <WeatherHaze weather={weather} />
  *   <Clouds {...weather.clouds} />
  *   <Water preset="open-ocean" {...weather.water} />
  *   <Precipitation {...weather.precipitation} />
@@ -98,4 +102,24 @@ export const useWeather = (settings: WeatherSettings = {}, { cloudShadows = true
   const lightning = useMemo(() => lightningSettingsForWeather(state), [state])
   const lensDroplets = useMemo(() => lensDropletsSettingsForWeather(state), [state])
   return { state, clouds, water, sunOcclusion, atmosphereParameters, atmosphereKey, heightFog, precipitation, lightning, lensDroplets }
+}
+
+export interface WeatherHazeProps {
+  /** What `useWeather` returned: its `atmosphereParameters` are the haze. */
+  weather: Pick<WeatherProps, 'atmosphereParameters'>
+}
+
+/**
+ * Gives the atmosphere the weather's haze, live: `useAtmosphere(state => state.setHaze)` loads the lookup textures for it aside while
+ * the sky on screen stays, then swaps them in, and no shader compiles, so change it on a slider's release, not on every
+ * step. Put it anywhere under `<EarthProvider>`, inside or outside the canvas; a haze set before `<Atmosphere>` mounts is the
+ * one it starts with.
+ * @example
+ * const weather = useWeather({ preset: 'hazy' })
+ * <WeatherHaze weather={weather} />
+ */
+export const WeatherHaze = ({ weather }: WeatherHazeProps) => {
+  const setHaze = useAtmosphere(atmosphere => atmosphere.setHaze)
+  useLayoutEffect(() => setHaze(weather.atmosphereParameters), [setHaze, weather.atmosphereParameters])
+  return null
 }

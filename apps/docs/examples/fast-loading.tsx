@@ -1,5 +1,5 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarthLoaded, RenderPipeline } from '@earthkit/globe/react'
+import { Atmosphere, AtmosphereStandInSky, AtmosphereStars, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphereInstance, useEarthLoaded, RenderPipeline } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
@@ -13,9 +13,9 @@ const LoadingStatus = () => {
   return <span>{loaded ? 'Loaded' : 'Loading the view…'}</span>
 }
 
-/** Saves the sky's lookup textures as atmosphere.bin.gz, to serve with the app as `precomputedTextures`. */
+/** Saves the sky's lookup textures as atmosphere.bin.gz, to serve with the app as `initialPrecomputedTextures`. */
 const ExportButton = () => {
-  const atmosphere = useAtmosphere()
+  const atmosphere = useAtmosphereInstance()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const save = async () => {
@@ -64,8 +64,11 @@ export default function FastLoading() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere cache={false}>
-              {/* Inside <Atmosphere>, for useAtmosphere() */}
+            <Atmosphere initialCache={false}>
+              <AtmosphereStars />
+              {/* The approximate sky from the first frame, while the lookup textures generate */}
+              <AtmosphereStandInSky />
+              {/* Inside <Atmosphere>, for useAtmosphereInstance() */}
               <Controls className="example-panel">
                 <LoadingStatus />
                 <ExportButton />

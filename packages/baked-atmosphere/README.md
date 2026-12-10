@@ -23,7 +23,7 @@ import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
   <Canvas>
     <Earth>
       <RenderPipeline>
-        <Atmosphere precomputedTextures={bakedAtmosphereTexturesUrl} />
+        <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl} />
       </RenderPipeline>
     </Earth>
   </Canvas>

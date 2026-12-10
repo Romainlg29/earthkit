@@ -28,7 +28,7 @@ pnpm add -E @earthkit/weather@alpha @earthkit/clouds@alpha @earthkit/water@alpha
 
 ```tsx no-check
 import { Precipitation } from '@earthkit/weather/effects/react'
-import { useWeather } from '@earthkit/weather/react'
+import { useWeather, WeatherHaze } from '@earthkit/weather/react'
 
 function Scene() {
   const weather = useWeather({ preset: 'storm' })
@@ -36,8 +36,11 @@ function Scene() {
     <EarthProvider>
       <Canvas>
         <Earth>
+          <WeatherHaze weather={weather} />
           <RenderPipeline>
-            <Atmosphere key={weather.atmosphereKey} parameters={weather.atmosphereParameters} heightFog={weather.heightFog} />
+            <Atmosphere>
+              <AtmosphereHeightFog {...weather.heightFog} />
+            </Atmosphere>
             <Precipitation {...weather.precipitation} />
           </RenderPipeline>
           <Clouds {...weather.clouds} />
@@ -49,8 +52,7 @@ function Scene() {
 }
 ```
 
-Cloud cover, wind, fog and rain or snow change live (`@earthkit/postprocessing` is needed only for the rain and snow). The haze is compiled into the atmosphere: a new visibility or aerosol remounts
-`<Atmosphere>` through its key and generates its lookup textures again.
+Cloud cover, wind, fog and rain or snow change live (`@earthkit/postprocessing` is needed only for the rain and snow). A new visibility or aerosol applies live through `<WeatherHaze>`: the atmosphere loads its lookup textures aside, swaps them in and compiles no shader.
 
 Vanilla three.js: `const weather = new Weather({ preset: 'overcast' })`, `new Atmosphere({ parameters:
 weather.createAtmosphereParameters() })`, then `weather.driveClouds(clouds)`, `weather.driveWater(water)`,

@@ -5,6 +5,10 @@ import { setCameraView, type CameraView, type Earth as EarthImpl, type MapStyleS
 import { type StyleSpecification } from '@earthkit/globe/vector'
 import {
   Atmosphere,
+  AtmosphereAerialPerspectiveVolume,
+  AtmosphereHeightFog,
+  AtmosphereStandInSky,
+  AtmosphereStars,
   Earth, EarthProvider,
   EarthControls,
   EarthControlsCooperativeGestures,
@@ -140,7 +144,7 @@ const heightFog = params.has('fog') ? { visibilityMeters: fogVisibilityMeters, a
 // `?overcast=<0 to 1>` sets how much of the sky clouds cover (`sunOcclusion`), without drawing clouds.
 const sunOcclusion = params.has('overcast') ? Number(params.get('overcast')) : undefined
 // `?airglow=<brightness>` sets the airglow's brightness (1 by default, 0 off).
-const stars = params.has('airglow') ? { airglowIntensity: Number(params.get('airglow')) } : undefined
+const airglowIntensity = params.has('airglow') ? Number(params.get('airglow')) : undefined
 // `?aerosol=<type>` sets a measured kind of haze (urban, maritimeClean, desert...), `&visibility=<meters>` its amount.
 // `?iterated` precomputes the multiple scattering order by order (`multipleScattering: 'iterated'`) instead of with
 // Hillaire's table (the default).
@@ -379,7 +383,12 @@ export const MapDemo = () => {
             ) : null}
             <RenderPipeline antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering}>
             {withAtmosphere ? (
-              <Atmosphere cache={atmosphereCache} precomputedTextures={precomputedAtmosphere} standInSky={standInSky} generationBudgetMillisecondsPerFrame={atmosphereBudget} moonlightIntensity={moonlightIntensity} aerialPerspectiveVolume={aerialPerspectiveVolume} exposure={atmosphereExposure} parameters={atmosphereParameters} heightFog={heightFog} sunOcclusion={sunOcclusion} stars={stars} />
+              <Atmosphere initialCache={atmosphereCache} initialPrecomputedTextures={precomputedAtmosphere} generationBudgetMillisecondsPerFrame={atmosphereBudget} moonlightIntensity={moonlightIntensity} exposure={atmosphereExposure} initialParameters={atmosphereParameters} sunOcclusion={sunOcclusion}>
+                <AtmosphereStars airglowIntensity={airglowIntensity} />
+                {standInSky ? <AtmosphereStandInSky /> : null}
+                {aerialPerspectiveVolume ? <AtmosphereAerialPerspectiveVolume /> : null}
+                {heightFog ? <AtmosphereHeightFog {...heightFog} /> : null}
+              </Atmosphere>
             ) : (
               <PlainLights />
             )}

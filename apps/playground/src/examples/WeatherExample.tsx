@@ -4,7 +4,7 @@ import { Clouds } from '@earthkit/clouds/react'
 import { Water } from '@earthkit/water/react'
 import { WEATHER_PRESETS, type WeatherPreset, type WeatherSettings } from '@earthkit/weather'
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
-import { useWeather } from '@earthkit/weather/react'
+import { useWeather, WeatherHaze } from '@earthkit/weather/react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { elevationAttribution, elevationTilesUrl, rasterBasemapStyle, useFixtures } from './data'
@@ -111,7 +111,6 @@ export const WeatherExample = () => {
           <RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={15} flattenBelowSeaLevel attribution={elevationAttribution} />
         )
       }
-      atmosphereParameters={weather.atmosphereParameters}
       atmosphereSunOcclusion={weather.sunOcclusion}
       atmosphereHeightFog={weather.heightFog}
       panel={
@@ -138,6 +137,7 @@ export const WeatherExample = () => {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
+      <WeatherHaze weather={weather} />
       {cloudLayer ? <Clouds {...weather.clouds} /> : null}
       <Water preset="open-ocean" {...weather.water} />
       <Precipitation {...weather.precipitation} />

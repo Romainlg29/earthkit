@@ -8,6 +8,9 @@ import { rasterBasemapStyle } from './data'
 import { ExampleShell } from './ExampleShell'
 import type { Place } from './places'
 
+/** Read when the atmosphere mounts; the switches below load the sky again in place (`atmosphere.reload`). */
+const INITIAL_LOADING = { initialCache: false }
+
 const VIEW: Place = { name: 'Lake Geneva', view: { longitudeDegrees: 6.6, latitudeDegrees: 46.25, heightMeters: 0, distanceMeters: 90_000, headingDegrees: 120, pitchDegrees: -12 } }
 
 /** The atmosphere's state, read from the vanilla object a few times a second. */
@@ -124,7 +127,8 @@ export const LoadingExample = () => {
       }
       camera={VIEW.view}
       onEarth={setEarth}
-      atmosphereLoading={{ standInSky, cache: cacheOn, precomputedTextures }}
+      standInSky={standInSky}
+      atmosphereLoading={INITIAL_LOADING}
       panel={
         <>
           <SwitchControl label="Stand-in sky" checked={standInSky} onCheckedChange={setStandInSky} description="An approximate sky from the first frame, faded into the real one." />

@@ -1,8 +1,12 @@
 import { Canvas, useThree } from '@react-three/fiber'
-import { setCameraView, type AtmosphereOptions, type CameraController, type CameraView, type Earth as EarthImpl } from '@earthkit/globe'
+import { setCameraView, type CameraController, type CameraView, type Earth as EarthImpl } from '@earthkit/globe'
 import { type AtmosphereParameters, type HeightFogOptions } from '@earthkit/globe/atmosphere'
 import {
   Atmosphere,
+  AtmosphereHeightFog,
+  AtmosphereLightShafts,
+  AtmosphereStandInSky,
+  AtmosphereStars,
   Earth, EarthProvider,
   EarthControls,
   QuantizedMeshSource,
@@ -86,14 +90,16 @@ export interface ExampleShellProps {
   atmosphere?: boolean
   /** `<Atmosphere exposure>`: lower for a dim, overcast day. Default: the atmosphere's. */
   atmosphereExposure?: number
-  /** `<Atmosphere parameters>`: a new haze applies live (`Atmosphere.setParameters`). Default: the atmosphere's. */
+  /** `<Atmosphere initialParameters>`, read at mount. A new haze applies live through `useAtmosphere(state => state.setHaze)`. Default: the atmosphere's. */
   atmosphereParameters?: AtmosphereParameters
   /** `<Atmosphere sunOcclusion>`: the overcast's share of the sky, for a scene with no cloud layer. */
   atmosphereSunOcclusion?: number
-  /** `<Atmosphere heightFog>`: a ground fog, live. */
+  /** `<AtmosphereHeightFog>`: a ground fog, live. */
   atmosphereHeightFog?: HeightFogOptions
-  /** `<Atmosphere standInSky>` (live), `cache` and `precomputedTextures` (read when it mounts: `atmosphere.reload` applies new ones). */
-  atmosphereLoading?: Pick<AtmosphereOptions, 'standInSky' | 'cache' | 'precomputedTextures'>
+  /** `<AtmosphereStandInSky>`: the approximate sky while the textures load, on while true (live). Default: true. */
+  standInSky?: boolean
+  /** `<Atmosphere initialCache initialPrecomputedTextures>`, read when it mounts: `atmosphere.reload` applies new ones. */
+  atmosphereLoading?: { initialCache?: boolean; initialPrecomputedTextures?: string | URL | ArrayBuffer }
   /** Props for `<EarthControls>`. */
   controls?: ComponentProps<typeof EarthControls>
   /** Makes the controller `<EarthControls globe>` uses instead of the map's own, on mount. Change `controlsKey` with it. */
@@ -121,7 +127,7 @@ export interface ExampleShellProps {
  * the sidebar listing every example with this one's description and controls, and the time-of-day bar. The sidebar
  * collapses to its title on narrow screens so the map stays usable on a phone.
  */
-export const ExampleShell = ({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, terrainKey, panel, controls, onEarth, provider: PluginProvider = Fragment, overlay, createGlobeController, controlsKey, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereSunOcclusion, atmosphereHeightFog, atmosphereLoading, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) => {
+export const ExampleShell = ({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, terrainKey, panel, controls, onEarth, provider: PluginProvider = Fragment, overlay, createGlobeController, controlsKey, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereSunOcclusion, atmosphereHeightFog, standInSky = true, atmosphereLoading, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) => {
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).longitudeDegrees)
@@ -157,7 +163,16 @@ export const ExampleShell = ({ title, description, camera, children, terrain, ex
               <Terrain key={terrainKey} exaggeration={exaggeration} material={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>
               <RenderPipeline>
                 {children}
-                {atmosphere ? <Atmosphere exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} heightFog={atmosphereHeightFog} lightShafts={lightShafts} {...atmosphereLoading} /> : <PlainLights />}
+                {atmosphere ? (
+                  <Atmosphere exposure={atmosphereExposure} initialParameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} {...atmosphereLoading}>
+                    <AtmosphereStars />
+                    {standInSky ? <AtmosphereStandInSky /> : null}
+                    {atmosphereHeightFog ? <AtmosphereHeightFog {...atmosphereHeightFog} /> : null}
+                    {lightShafts ? <AtmosphereLightShafts /> : null}
+                  </Atmosphere>
+                ) : (
+                  <PlainLights />
+                )}
               </RenderPipeline>
               <ShellControls key={controlsKey} create={createGlobeController} {...controls} />
               <MapControls viewSwitch={viewSwitch} />
