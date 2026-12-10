@@ -1,7 +1,8 @@
 import { AnchorHtml, Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { formatArea, formatLength, Measure, type ElevationProfile, type Measurement, type UnitSystem } from '@earthkit/measure'
-import { useElevationProfile, useMeasureState } from '@earthkit/measure/react'
-import { useMemo, useState } from 'react'
+import type { Measure } from '@earthkit/measure'
+import { formatArea, formatLength, type ElevationProfile, type Measurement, type UnitSystem } from '@earthkit/measure'
+import { MeasureProvider, useElevationProfile, useMeasure } from '@earthkit/measure/react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { rasterBasemapStyle } from './data'
 import { ActionButton, ActionButtons, ControlStatus, SegmentedControl, SwitchControl } from './controls'
@@ -21,8 +22,8 @@ const describe = (measurement: Measurement, unitSystem: UnitSystem): string => {
 }
 
 /** A label on the map at each measurement, the one being drawn included. The measure draws no text. */
-export const MeasurementLabels = ({ measure, unitSystem }: { measure: Measure; unitSystem: UnitSystem }) => {
-  const { measurements, live } = useMeasureState(measure)
+export const MeasurementLabels = ({ unitSystem }: { unitSystem: UnitSystem }) => {
+  const [measurements, live] = useMeasure(state => [state.measurements, state.live] as const)
   const shown = live === null ? measurements : [...measurements, live]
   return (
     <>
@@ -73,28 +74,29 @@ const ProfileChart = ({ profile, unitSystem }: { profile: ElevationProfile; unit
 }
 
 /** The toolbar, the readout and the profile: plain elements on the measure's state. The plugin ships none of this. */
-export const MeasurePanel = ({ measure, unitSystem, setUnitSystem }: { measure: Measure; unitSystem: UnitSystem; setUnitSystem: (system: UnitSystem) => void }) => {
-  const state = useMeasureState(measure)
+export const MeasurePanel = ({ unitSystem, setUnitSystem }: { unitSystem: UnitSystem; setUnitSystem: (system: UnitSystem) => void }) => {
+  const state = useMeasure(state => state)
+  const { setMode, finish, undo, deleteSelected, clear } = state
   // The profile follows the selected line, else the last one drawn (not the one being drawn: it would sample the
   // terrain on every pointer move).
   const selected = state.measurements.find(measurement => state.selectedIds.includes(measurement.id))
   const profileTarget = selected?.kind === 'distance' ? selected : state.measurements.findLast(measurement => measurement.kind === 'distance')
-  const profile = useElevationProfile(measure, profileTarget?.id ?? null, { sampleCount: 128 })
+  const profile = useElevationProfile(profileTarget?.id ?? null, { sampleCount: 128 })
   return (
     <>
-      <SegmentedControl label="Tool" value={state.mode as (typeof TOOLS)[number]['mode']} options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))} onValueChange={mode => measure.setMode(mode)} />
+      <SegmentedControl label="Tool" value={state.mode as (typeof TOOLS)[number]['mode']} options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))} onValueChange={setMode} />
       <SwitchControl label="Imperial" checked={unitSystem === 'imperial'} onCheckedChange={imperial => setUnitSystem(imperial ? 'imperial' : 'metric')} />
       <ActionButtons>
-        <ActionButton disabled={!state.canFinish} onClick={() => measure.finish()}>
+        <ActionButton disabled={!state.canFinish} onClick={() => finish()}>
           Finish
         </ActionButton>
-        <ActionButton disabled={!state.canUndo} onClick={() => measure.undo()}>
+        <ActionButton disabled={!state.canUndo} onClick={() => undo()}>
           Undo
         </ActionButton>
-        <ActionButton disabled={state.selectedIds.length === 0} onClick={() => measure.deleteSelected()}>
+        <ActionButton disabled={state.selectedIds.length === 0} onClick={() => deleteSelected()}>
           Delete
         </ActionButton>
-        <ActionButton disabled={state.measurements.length === 0} onClick={() => measure.clear()}>
+        <ActionButton disabled={state.measurements.length === 0} onClick={() => clear()}>
           Clear
         </ActionButton>
       </ActionButtons>
@@ -112,32 +114,37 @@ export const MeasurePanel = ({ measure, unitSystem, setUnitSystem }: { measure: 
   )
 }
 
+const MeasuringProvider = ({ children }: { children?: ReactNode }) => <MeasureProvider keyboard>{children}</MeasureProvider>
+
+/** `window.measure` lets the browser checks drive the plugin. */
+const ExposeMeasure = () => {
+  const measure = useMeasure()
+  useEffect(() => {
+    ;(window as unknown as { measure: Measure }).measure = measure
+  }, [measure])
+  return null
+}
+
 /**
  * `?example=measure`: distances, areas and elevation profiles with `@earthkit/measure`, a headless plugin on
  * `@earthkit/draw`. Lengths and areas are geodesic on the WGS84 ellipsoid; the profile samples the loaded terrain.
  */
 export const MeasureExample = () => {
   const [unitSystem, setUnitSystem] = useState<UnitSystem>('metric')
-  const measure = useMemo(() => {
-    const created = new Measure({ keyboard: true })
-    // `window.measure` lets the browser checks drive it.
-    ;(window as unknown as { measure: Measure }).measure = created
-    return created
-  }, [])
-  const plugins = useMemo(() => [measure], [measure])
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])
   return (
     <ExampleShell
       title="Measure distances, areas and elevation"
       description="Pick Distance or Area and tap the map to place vertices; the figure follows the pointer and finishes on a tap on the last vertex. Lengths and areas are geodesic on the WGS84 ellipsoid, on the globe and the flat map. A line shows the terrain's profile along it. Select a measurement to drag its vertices."
       camera={{ center: [6.6, 46.45, 0], distanceMeters: 70_000, headingDegrees: 0, pitchDegrees: -60 }}
-      plugins={plugins}
-      panel={<MeasurePanel measure={measure} unitSystem={unitSystem} setUnitSystem={setUnitSystem} />}
+      provider={MeasuringProvider}
+      panel={<MeasurePanel unitSystem={unitSystem} setUnitSystem={setUnitSystem} />}
     >
+      <ExposeMeasure />
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <MeasurementLabels measure={measure} unitSystem={unitSystem} />
+      <MeasurementLabels unitSystem={unitSystem} />
     </ExampleShell>
   )
 }

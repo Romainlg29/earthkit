@@ -46,28 +46,31 @@ Nothing is rendered outside the map: the app builds the buttons from the state.
 ## Setup
 
 ```tsx
-import { Draw } from '@earthkit/draw'
-import { useDrawState } from '@earthkit/draw/react'
+import { DrawProvider, useDraw } from '@earthkit/draw/react'
 
-function EditToolbar({ draw }: { draw: Draw }) {
-  const { editingVertices, elementMode, canExtrude, canUndo } = useDrawState(draw)
+function EditToolbar() {
+  const { editingVertices, elementMode, canExtrude, canUndo, setElementMode, selectAllElements, extrude, undo } = useDraw(state => state)
   if (!editingVertices) return <span>Tap a shape twice, or double tap a solid's face, to edit it.</span>
   return (
     <div role="group" aria-label="Edit mode">
       {(['vertex', 'edge', 'face'] as const).map(mode => (
-        <button key={mode} aria-pressed={elementMode === mode} onClick={() => draw.setElementMode(mode)}>
+        <button key={mode} aria-pressed={elementMode === mode} onClick={() => setElementMode(mode)}>
           {mode}
         </button>
       ))}
-      <button onClick={() => draw.selectAllElements()}>Select all</button>
-      <button disabled={!canExtrude} onClick={() => draw.extrude()}>Extrude</button>
-      <button disabled={!canUndo} onClick={() => draw.undo()}>Undo</button>
+      <button onClick={() => selectAllElements()}>Select all</button>
+      <button disabled={!canExtrude} onClick={() => extrude()}>Extrude</button>
+      <button disabled={!canUndo} onClick={() => undo()}>Undo</button>
     </div>
   )
 }
 
-// Keys are opt-in: Tab, 1, 2, 3, A, G and E only with `keyboard: true`, while the map has focus.
-export const draw = new Draw({ mode: 'select', keyboard: true })
+// Keys are opt-in: Tab, 1, 2, 3, A, G and E only with `keyboard`, while the map has focus.
+export const EditableMap = () => (
+  <DrawProvider mode="select" keyboard>
+    <EditToolbar />
+  </DrawProvider>
+)
 ```
 
 State: `editingVertices` (in edit mode), `elementMode` (`'vertex'` by default), `canExtrude` (one face is picked),

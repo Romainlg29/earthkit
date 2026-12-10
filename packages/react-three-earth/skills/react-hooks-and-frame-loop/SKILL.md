@@ -27,7 +27,7 @@ requires:
 
 # React hooks and the frame loop
 
-Read `getting-started` first. `useEarth`, `useEarthView`, `useEarthCamera`, `useEarthEvent`, `useEarthLoaded` and `usePlugin` work anywhere under
+Read `getting-started` first. `useEarth`, `useEarthView`, `useEarthCamera`, `useEarthEvent`, `useEarthLoaded` work anywhere under
 `<EarthProvider>`, inside or outside `<Canvas>`. `useEarthFrame` and R3F's own hooks need the canvas (inside `<Earth>`).
 
 ## Core Patterns
