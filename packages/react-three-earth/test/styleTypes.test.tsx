@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import type { StyleFilter, StyleLayerLayout, StyleLayerOptions, StyleLayerPaint, StylePropertyValue, StyleSpecification } from '../src/index.js'
-import { StyleLayer as StyleLayerImpl } from '../src/index.js'
+import type { StyleFilter, StyleLayerLayout, StyleLayerOptions, StyleLayerPaint, StylePropertyValue, StyleSpecification } from '../src/vector/index.js'
+import { StyleLayer as StyleLayerImpl } from '../src/vector/index.js'
 import { StyleLayer, type StyleLayerProps } from '../src/react/index.js'
 
 // The types are checked by `pnpm typecheck` (the @ts-expect-error lines must fail to compile); vitest runs the file for the runtime asserts.

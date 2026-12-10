@@ -17,7 +17,7 @@ import {
 import { NodeMaterial } from 'three/webgpu'
 
 /** A ring of constant size on the screen, drawn over everything, at its mesh's position. */
-export function createPivotMaterial(): Material {
+function createPivotMaterial(): Material {
   const size = uniform(15).mul(screenDPR)
   const thickness = uniform(2).mul(screenDPR)
   const opacity = uniform(0.5)

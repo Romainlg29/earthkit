@@ -1,11 +1,10 @@
-import { fileURLToPath } from 'node:url'
-
 import { defineConfig } from 'vitest/config'
 
-const library = (path: string) => fileURLToPath(new URL(`../react-three-earth/src/${path}`, import.meta.url))
+import { earthkitAliases } from '../vitest.aliases.ts'
 
-// --expose-gc: `expectNoAllocations` collects before it measures.
+// --expose-gc: `expectNoAllocations` collects before it measures. `execArgv` reaches the test workers only with the
+// default `forks` pool, so do not switch `pool` to `threads` or `vmThreads`.
 export default defineConfig({
-  resolve: { alias: [{ find: /^@earthkit\/globe$/, replacement: library('index.ts') }] },
+  resolve: { alias: earthkitAliases() },
   test: { environment: 'node', execArgv: ['--expose-gc'] },
 })

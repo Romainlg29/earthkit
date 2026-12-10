@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber/extension'
-import { use, useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { use, useCallback, useEffect, useEffectEvent, useLayoutEffect, useSyncExternalStore } from 'react'
 
 import type { Earth } from '../core/Earth.js'
 import type { EarthCamera } from '../core/EarthCamera.js'
@@ -7,13 +7,13 @@ import type { EarthEventMap, EarthEventType } from '../core/events.js'
 import type { LayerEventOptions, LayerEventType, LayerPointerEvent } from '../core/LayerEvents.js'
 import type { EarthPlugin } from '../plugins/plugin.js'
 import { useEarth } from './context.js'
+import { useStableCallback } from './useStableCallback.js'
 
 /** Runs every frame with the vanilla `Earth`. Never causes a React render. */
 export function useEarthFrame(callback: (earth: Earth, deltaSeconds: number) => void): void {
   const earth = useEarth()
-  const latest = useRef(callback)
-  latest.current = callback
-  useFrame((_, deltaSeconds) => latest.current(earth, deltaSeconds), { phase: 'update', after: 'earth:update' })
+  const onFrame = useStableCallback((deltaSeconds: number) => callback(earth, deltaSeconds))
+  useFrame((_, deltaSeconds) => onFrame(deltaSeconds), { phase: 'update', after: 'earth:update' })
 }
 
 /** Options of `useEarthLoaded`. */
@@ -27,10 +27,10 @@ export interface UseEarthLoadedOptions {
 }
 
 /**
- * Whether the first view of the nearest `<Earth>` has finished loading (the `load` event): terrain and imagery, the
+ * Whether the first view of the nearest `<EarthProvider>` has finished loading (the `load` event): terrain and imagery, the
  * atmosphere, the plugins' own loading and the shaders compiling in the background. Renders once more when it has.
  * With `{ suspend: true }` the component suspends until then instead (in a `<Suspense>` inside `<Earth>`), and the hook
- * returns true. Outside the canvas, report it to the app's own state from a component inside `<Earth>`.
+ * returns true. It works outside the canvas too, anywhere under `<EarthProvider>`.
  */
 export function useEarthLoaded(options: UseEarthLoadedOptions = {}): boolean {
   const earth = useEarth()
@@ -47,7 +47,7 @@ export function useEarthLoaded(options: UseEarthLoadedOptions = {}): boolean {
 }
 
 /**
- * The vanilla `EarthCamera` of the nearest `<Earth>`: `getView()`, `jumpTo()`, `easeTo()`, `flyTo()`,
+ * The vanilla `EarthCamera` of the nearest `<EarthProvider>`: `getView()`, `jumpTo()`, `easeTo()`, `flyTo()`,
  * `fitBounds()`, `getBounds()`, `project()`, `unproject()`. Reading it never causes a React render; call its
  * methods in handlers or `useEarthFrame`.
  */
@@ -70,14 +70,11 @@ export function useEarthEvent<T extends LayerEventType>(type: T, handler: (event
 export function useEarthEvent<T extends EarthEventType>(type: T, handler: (event: EarthEventMap[T] & { type: T; target: Earth }) => void): void
 export function useEarthEvent(type: string, handler: (event: never) => void, options?: LayerEventOptions): void {
   const earth = useEarth()
-  const latest = useRef(handler)
-  useLayoutEffect(() => {
-    latest.current = handler
-  })
+  const onEvent = useEffectEvent(handler)
   const layersKey = options === undefined ? null : JSON.stringify(options.layers)
   const tolerancePixels = options?.tolerancePixels ?? 0
   useEffect(() => {
-    const listener = (event: unknown) => latest.current(event as never)
+    const listener = (event: unknown) => onEvent(event as never)
     if (layersKey !== null) {
       const layers = JSON.parse(layersKey) as string[]
       return earth.layerEvents.addEventListener(type as LayerEventType, listener, { layers, tolerancePixels })
@@ -113,9 +110,9 @@ export function useHoverFeatureState(layers: readonly string[], options: Omit<La
 }
 
 /**
- * Installs a plugin on the nearest `<Earth>` while the component is mounted, and removes it on unmount. Pass
+ * Installs a plugin on the nearest `<EarthProvider>`'s Earth while the component is mounted, and removes it on unmount. Pass
  * the same plugin object across renders (create it outside render or with `useState`), or it is reinstalled.
- * For plugins the whole map uses, prefer `<Earth plugins>`.
+ * For plugins the whole map uses, prefer `<EarthProvider plugins>`.
  * @example
  * const [plugin] = useState(() => measurementTools())
  * usePlugin(plugin)

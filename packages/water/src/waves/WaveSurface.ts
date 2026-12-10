@@ -1,7 +1,7 @@
 import { DataArrayTexture, type DataTexture, HalfFloatType, LinearFilter, Matrix4, RepeatWrapping, RGBAFormat, Vector2, Vector3, Vector4, type Camera, type Object3D } from 'three'
 import { cameraWorldMatrix, dFdx, dFdy, float, Fn, fwidth, If, int, max, min, mix, positionView, smoothstep, sqrt, struct, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import type { Node, TextureNode, UniformNode, WebGPURenderer } from 'three/webgpu'
-import { earthCenteredToGeodetic, geodeticToEarthCentered, meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters, type GeodeticRadians } from '@earthkit/globe'
+import { earthCenteredToGeodetic, geodeticToEarthCentered, meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters, type GeodeticRadians } from '@earthkit/globe/geodesy'
 
 import { cascadeDepthWeightNode } from './depth.js'
 import { choppinessForWind, inverseStandardNormal, WAVE_BREAKING_SHARE, WAVE_CHOPPINESS, WAVE_FOAM_WIND_DRIFT_SHARE } from './foam.js'

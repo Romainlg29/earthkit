@@ -1,4 +1,6 @@
-import { prefersWebGLBackend, type CameraView, type ExpressionSpecification, type StyleLayerPaint, type StyleSpecification, type VectorSourceSpecification } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { type CameraView } from '@earthkit/globe'
+import { type ExpressionSpecification, type StyleLayerPaint, type StyleSpecification, type VectorSourceSpecification } from '@earthkit/globe/vector'
 
 /**
  * Where the examples read their data. The live pages stream free public services (no key): Re:Earth terrain,
@@ -6,7 +8,7 @@ import { prefersWebGLBackend, type CameraView, type ExpressionSpecification, typ
  * `?fixtures` swaps every URL for the playground's synthetic tiles, for the browser checks (the sandbox reaches
  * no tile host). Override the live hosts in apps/playground/.env.
  */
-export const params = new URLSearchParams(location.search)
+const params = new URLSearchParams(location.search)
 export const useFixtures = params.has('fixtures')
 const base = import.meta.env.BASE_URL
 

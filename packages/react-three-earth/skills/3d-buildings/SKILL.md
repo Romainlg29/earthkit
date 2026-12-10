@@ -35,8 +35,8 @@ Nothing to set up: a style with `fill-extrusion` layers shows buildings once the
 layer's `minzoom`, usually 14 or 15).
 
 ```tsx
-import type { StyleSpecification } from '@earthkit/globe'
-import { Earth, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import type { StyleSpecification } from '@earthkit/globe/vector'
+import { Earth, EarthProvider, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 
 const style: StyleSpecification = {
   version: 8,
@@ -61,14 +61,18 @@ const style: StyleSpecification = {
 
 export function City() {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url="https://terrain.example.com/" />
-      </Terrain>
-      <Imagery>
-        <MapStyleSource style={style} />
-      </Imagery>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url="https://terrain.example.com/" />
+          </Terrain>
+          <Imagery>
+            <MapStyleSource style={style} />
+          </Imagery>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```

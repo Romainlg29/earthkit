@@ -43,18 +43,22 @@ readable at any pitch, as in MapLibre. Line-placed labels (road names, `symbol-p
 Nothing to set up: labels face the viewer by default.
 
 ```tsx
-import { Earth, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthProvider, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 
 export function LabelledMap() {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
-      </Terrain>
-      <Imagery>
-        <MapStyleSource url="https://demotiles.maplibre.org/style.json" />
-      </Imagery>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
+          </Terrain>
+          <Imagery>
+            <MapStyleSource url="https://demotiles.maplibre.org/style.json" />
+          </Imagery>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -168,7 +172,7 @@ layer opts in through its `metadata`, so the style stays valid for MapLibre, whi
 ```
 
 ```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { Color } from 'three'
 import { max, min, mix, smoothstep, uniform, vec4 } from 'three/tsl'
 

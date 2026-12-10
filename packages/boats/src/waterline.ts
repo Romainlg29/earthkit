@@ -1,6 +1,6 @@
 import { BufferGeometry, Matrix4, Mesh, type Object3D } from 'three'
 
-import type { HullShape } from './hull.js'
+import type { HullShape } from './hull/hullModel.js'
 
 /**
  * A hull's waterline seen from above: its half-width at evenly spaced stations from the stern's end to the stem, in the

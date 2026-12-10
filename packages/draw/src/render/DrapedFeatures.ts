@@ -1,7 +1,8 @@
-import type { DrapedLayerDrawInputs, GeographicBounds } from '@earthkit/globe'
+import type { DrapedLayerDrawInputs } from '@earthkit/globe/plugin'
+import type { GeographicBounds } from '@earthkit/globe'
 import { Scene, type BufferGeometry } from 'three'
 
-import { geometryBounds, geometryLines, geometryPolygons, toMercator, triangulatePolygon, type MercatorCoordinate } from '../geometry.js'
+import { geometryBounds, geometryLines, geometryPolygons, toMercator, triangulatePolygon, type MercatorCoordinate } from '../geometry/positions.js'
 import { linearColor } from '../style.js'
 import type { DrawFeature, DrawStyle } from '../types.js'
 import { ShapeBatch } from './ShapeBatch.js'

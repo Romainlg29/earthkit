@@ -1,9 +1,11 @@
-import { PLUGIN_API_VERSION, type Earth, type EarthPlugin, type GeographicAnchor, type PluginContext } from '@earthkit/globe'
-import { WAVE_INTERACTION_MAXIMUM_STEP_SECONDS, type Water, type WaveBuoyancy, type WavePressure } from '@earthkit/water'
+import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
+import { type Earth, type GeographicAnchor } from '@earthkit/globe'
+import { WAVE_INTERACTION_MAXIMUM_STEP_SECONDS } from '@earthkit/water/physics'
+import { type Water, type WaveBuoyancy, type WavePressure } from '@earthkit/water'
 import { Group, Mesh, type Object3D } from 'three'
 
 import { BoatSpray, type BoatSprayInput } from './BoatSpray.js'
-import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds, bowFoamPatch, froudeNumber, hullPressurePatch, offsetGeographic, sternFoamPatch, type HullPatch, type HullShape } from './hull.js'
+import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds, bowFoamPatch, froudeNumber, hullPressurePatch, offsetGeographic, sternFoamPatch, type HullPatch, type HullShape } from './hull/hullModel.js'
 import { measureWaterline, waterlineFromShape, type HullWaterline } from './waterline.js'
 
 export interface BoatOptions extends HullShape {

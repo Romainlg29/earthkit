@@ -1,8 +1,9 @@
 import earcut from 'earcut'
 import type { Position } from 'geojson'
-import { EARTH_MEAN_RADIUS_METERS, greatCircleDistanceMeters, type GeographicBounds } from '@earthkit/globe'
+import { EARTH_MEAN_RADIUS_METERS, greatCircleDistanceMeters } from '@earthkit/globe/geodesy'
+import { type GeographicBounds } from '@earthkit/globe'
 
-import type { DrawFeature, DrawGeometry, LongitudeLatitude } from './types.js'
+import type { DrawGeometry, LongitudeLatitude } from '../types.js'
 
 /** Mean Earth radius, for distances along the ground, in metres: the globe's `EARTH_MEAN_RADIUS_METERS`. */
 export const EARTH_RADIUS_METERS = EARTH_MEAN_RADIUS_METERS
@@ -243,9 +244,4 @@ export function closeRing(positions: readonly LongitudeLatitude[]): LongitudeLat
   const first = positions[0]!
   const last = positions.at(-1)!
   return first[0] === last[0] && first[1] === last[1] ? [...positions] : [...positions, [first[0], first[1]]]
-}
-
-/** A copy of a feature's geometry, deep enough to change its coordinates. */
-export function cloneFeature<F extends DrawFeature>(feature: F): F {
-  return structuredClone(feature)
 }

@@ -114,10 +114,10 @@ export interface StyleLayerTypeDefinition {
 const MAPLIBRE_LAYER_TYPES = new Set(['background', 'fill', 'line', 'symbol', 'circle', 'fill-extrusion', 'raster', 'hillshade', 'heatmap', 'color-relief'])
 
 /** At most this many paint properties per material-tier type: each is a vertex buffer (WebGPU allows 8). */
-export const MAXIMUM_MATERIAL_PAINT_PROPERTIES = 6
+const MAXIMUM_MATERIAL_PAINT_PROPERTIES = 6
 
 /** Checks a definition, throwing an error that states the fix. */
-export function validateStyleLayerType(definition: StyleLayerTypeDefinition): void {
+function validateStyleLayerType(definition: StyleLayerTypeDefinition): void {
   const { type } = definition
   if (typeof type !== 'string' || type.length === 0) throw new Error('registerStyleLayerType: give the layer type a non-empty `type`.')
   if (MAPLIBRE_LAYER_TYPES.has(type)) throw new Error(`registerStyleLayerType: "${type}" is a MapLibre layer type; pick another name, such as "my-${type}".`)

@@ -1,4 +1,4 @@
-import type { AtmosphereParameters, AtmosphereParametersOverrides, HeightFogOptions } from '@earthkit/globe'
+import type { AtmosphereParameters, AtmosphereParametersOverrides, HeightFogOptions } from '@earthkit/globe/atmosphere'
 import { useMemo } from 'react'
 
 import {

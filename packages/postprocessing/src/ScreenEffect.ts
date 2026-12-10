@@ -1,4 +1,4 @@
-import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type RenderPassInputs, type RenderPassStage } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type RenderPassInputs, type RenderPassStage } from '@earthkit/globe/plugin'
 import { Fn, If, uniform, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 

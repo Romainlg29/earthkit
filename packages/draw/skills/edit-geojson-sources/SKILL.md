@@ -41,7 +41,8 @@ into Draw's own store, as mapbox-gl-draw does: the app then holds the data twice
 
 ```ts
 import { Draw } from '@earthkit/draw'
-import { GeoJsonSource, MapStyleSource } from '@earthkit/globe'
+import { GeoJsonSource } from '@earthkit/globe/vector'
+import { MapStyleSource } from '@earthkit/globe'
 import type { FeatureCollection } from 'geojson'
 
 declare const style: MapStyleSource
@@ -63,7 +64,7 @@ In React, take the core source from `<GeoJsonSource>`'s `ref`:
 
 ```tsx
 import { Draw } from '@earthkit/draw'
-import type { GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe'
+import type { GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe/vector'
 import { GeoJsonSource, StyleLayer, useInstance } from '@earthkit/globe/react'
 import type { FeatureCollection } from 'geojson'
 import { useEffect, useState } from 'react'
@@ -75,7 +76,7 @@ export function EditableParcels({ data, editing }: { data: FeatureCollection; ed
     draw.setSource(editing ? source : null)
     draw.setMode(editing ? 'select' : 'static')
   }, [draw, editing, source])
-  // Install `draw` with <Earth plugins={[draw]}> (a stable array) or usePlugin(draw).
+  // Install `draw` with <EarthProvider plugins={[draw]}> (a stable array) or usePlugin(draw).
   return (
     <GeoJsonSource ref={setSource} id="parcels" data={data}>
       <StyleLayer id="parcels-fill" type="fill" paint={{ 'fill-color': '#0ca678', 'fill-opacity': 0.3 }} />
@@ -102,7 +103,7 @@ starts. A feature drawn new in a `promoteId` source gets that property set to it
 Any editor can do what Draw does: draw some features itself and hide them from the source meanwhile.
 
 ```ts
-import type { GeoJsonSource } from '@earthkit/globe'
+import type { GeoJsonSource } from '@earthkit/globe/vector'
 
 declare const source: GeoJsonSource
 source.setHiddenFeatureIds(['parcel-12']) // still in source.data, gone from the tiles

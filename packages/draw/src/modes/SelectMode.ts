@@ -1,7 +1,7 @@
 import type { MultiPolygon, Position } from 'geojson'
 
 import { featureMidpoints, featureVertices, groundBox, groundBoxWithinReach, hitFeature, insertVertex, type FeatureMidpoint, type FeatureVertex, type HitTestInput, moveVertex, moveVertices, offsetVertices, removeVertex, translateFeature, type VertexPath } from '../editing.js'
-import { distanceToSegment, hasAltitude, lowestAltitude, storedLines, storedPositions, unwrapLongitudeNear } from '../geometry.js'
+import { distanceToSegment, hasAltitude, lowestAltitude, storedLines, storedPositions, unwrapLongitudeNear } from '../geometry/positions.js'
 import { LocalFrame, type LocalPoint } from '../localFrame.js'
 import { indexMesh, isClosedMesh, isMeshGeometry, meshFromIndexed, meshSharpEdges, prismMesh, type IndexedMesh } from '../mesh.js'
 import { extrudeMeshEdges, extrudeMeshFaces, meshElementFrame, PARALLEL_NORMALS_SHARE, meshFaceArea, meshFaceNormal, meshFaceTriangles, meshFaceVertices, moveMeshVertices, pushMeshFace } from '../meshEditing.js'

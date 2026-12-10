@@ -1,16 +1,3 @@
-export {
-  bubbleCloudAlbedo,
-  computeWaterOptics,
-  inherentOpticalProperties,
-  surfaceMeanSquareSlope,
-  surfaceRoughness,
-  WATER_BUBBLE_CLOUD_ALBEDO,
-  WATER_BUBBLE_CLOUD_DEPTH_METERS,
-  WATER_CREST_THICKNESS_METERS,
-  whitecapCoverage,
-  type WaterOptics,
-  type WaterOpticsOptions,
-} from './optics.js'
 export { WATER_PRESETS, type WaterPreset, type WaterPresetValues } from './presets.js'
 export { computeGroupMilliseconds, tracksGpuTimestamps, WATER_GPU_TIME_RESOLVE_FRAMES, type WaterGpuTimes } from './gpuTimes.js'
 export {
@@ -29,126 +16,8 @@ export {
   type WaterState,
   type WaterSwell,
 } from './Water.js'
-export {
-  angularFrequency,
-  directionalSpreading,
-  donelanBannerSpreading,
-  jonswapSpectrum,
-  peakPeriodSeconds,
-  seawaterDensity,
-  seawaterSurfaceTension,
-  significantWaveHeight,
-  SWELL_SPREADING_EXPONENT,
-  swellFrequencySpectrum,
-  swellWavenumberSpectrum,
-  wavenumberSpectrum,
-  windWavenumberSpectrum,
-  type SeaStateOptions,
-  type SwellOptions,
-} from './waves/spectrum.js'
 export { WAVE_BATHYMETRY_ERROR_TARGET_PIXELS, WAVE_BATHYMETRY_MEMORY_BUDGET_BYTES, WaveBathymetry, type WaterBathymetry } from './waves/WaveBathymetry.js'
 export { WAVE_CASCADE_LENGTHS_METERS, WAVE_GRID_SIZE, WAVE_REPEAT_PERIOD_SECONDS, WaveField, type WaveCascade, type WaveFieldOptions } from './waves/WaveField.js'
-export {
-  choppinessForWind,
-  foamDiffusionWeight,
-  foamGatherWeights,
-  foamResampledDiffusionWeight,
-  foamTraceFraction,
-  foamStepSeconds,
-  inverseStandardNormal,
-  WAVE_BREAKING_SHARE,
-  WAVE_BUBBLE_LIFETIME_SECONDS,
-  WAVE_BUBBLE_SPREAD_SHARE,
-  WAVE_CHOPPINESS,
-  WAVE_FOAM_LIFETIME_SECONDS,
-  WAVE_FOAM_SPREAD_SHARE,
-  WAVE_FOAM_WIND_DRIFT_SHARE,
-  type FoamArithmetic,
-} from './waves/foam.js'
-export { bitReversed, createFourierStages, foamKept, FOURIER_STAGE_STEPS, fourierStageIndices, WaveComputeField, type FourierStage, type IndexArithmetic } from './waves/WaveComputeField.js'
-export {
-  CAUSTIC_FADE_END_METERS,
-  CAUSTIC_FADE_START_METERS,
-  CAUSTIC_MAXIMUM_GAIN,
-  CAUSTIC_SPREAD_RADIANS,
-  causticFocusingPerMeter,
-  causticIntensity,
-  causticSourceOffset,
-  REFRACTION_MAXIMUM_OFFSET_METERS,
-  REFRACTION_MAXIMUM_TANGENT,
-  refractedSeafloorOffset,
-  refractedSunDirection,
-  refractIntoWater,
-  SUN_ANGULAR_DIAMETER_IN_WATER_RADIANS,
-  type PlaneVector,
-} from './waves/caustics.js'
-export {
-  breakingFactor,
-  cascadeDepthWeight,
-  depthFrequency,
-  depthShapedHeightRatio,
-  kitaigorodskiiDepthFunction,
-  swellDepthFactor,
-  WAVE_BREAKING_DEPTH_RATIO,
-  WAVE_UNKNOWN_DEPTH_METERS,
-  windSeaDepthFactor,
-  type CascadeDepthSpectrum,
-} from './waves/depth.js'
-export { createFoamTexture, FOAM_TEXTURE_CELLS, FOAM_TEXTURE_SIZE } from './waves/foamTexture.js'
-export {
-  deepWavenumber,
-  shallowWavenumber,
-  shoalingCoefficient,
-  SURF_BEACH_SLOPE,
-  SURF_HEIGHT_SHARE,
-  SURF_MAXIMUM_PERIOD_SECONDS,
-  SURF_MINIMUM_PERIOD_SECONDS,
-  surfPhase,
-} from './waves/surf.js'
-export {
-  dispersionWavenumber,
-  dispersionWavenumberOf,
-  numberSurfRefractionArithmetic,
-  solveSurfRefraction,
-  SURF_REFRACTION_COARSENING,
-  SURF_REFRACTION_ITERATIONS_PER_FRAME,
-  SURF_REFRACTION_UNREACHED,
-  surfRefractionDirection,
-  SURF_REFRACTION_DEEP_SHARE,
-  SURF_REFRACTION_EDGE_TOLERANCE,
-  surfRefractionEdgeGhosts,
-  surfRefractionEdgeWave,
-  surfRefractionOpenEdges,
-  surfRefractionIterations,
-  surfRefractionShallowness,
-  surfRefractionUpdate,
-  upwindTransport,
-  type SurfRefractionArithmetic,
-  type SurfRefractionGrid,
-  type SurfRefractionNeighbours,
-  type SurfRefractionSample,
-  type SurfRefractionSolution,
-} from './waves/surfRefraction.js'
-export { SURF_REFRACTION_EDGE_SAMPLES, SURF_REFRACTION_TRANSITION_SECONDS, WaveSurfRefraction, type SurfRefractionGround, type SurfRefractionSample as SurfRefractionFieldSample } from './waves/WaveSurfRefraction.js'
-export { tileVariationWeights, WAVE_TILE_VARIATION_OFFSET, WAVE_TILE_VARIATION_SCALE } from './waves/tileVariation.js'
-export { cpuGridSizeFor, earthCenteredFromGeographic, WAVE_COMPUTE_GRID_SIZE, WAVE_MINIMUM_CPU_GRID_SIZE, WAVE_DETAIL_SCALES, WAVE_FILTERED_FADE_LEVELS, WAVE_FOAM_STREAK_STRETCH_PER_METER_PER_SECOND, type WaveSurfaceOptions, WAVE_MAXIMUM_CAMERA_HEIGHT_METERS, WaveSurface, type WaveSurfaceNodes } from './waves/WaveSurface.js'
-export {
-  createRings,
-  lookAhead,
-  WATER_INDEX_OF_REFRACTION,
-  WAVE_MESH_LEVELS,
-  WAVE_MESH_LOOK_AHEAD_HEIGHTS,
-  WAVE_MESH_LOOK_AHEAD_SHARE,
-  WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS,
-  WAVE_MESH_MINIMUM_CELL_METERS,
-  WAVE_MESH_INTERACTION_BUBBLE_SHARE,
-  WAVE_MESH_RESOLUTION,
-  WaveMesh,
-  type WaveMeshOptions,
-  type WaveMeshGround,
-  type WaveMeshShading,
-  type WaveMeshView,
-} from './waves/WaveMesh.js'
 export {
   hullCorners,
   WAVE_BUOYANCY_RESPONSE_SECONDS,
@@ -159,31 +28,6 @@ export {
 } from './waves/WaveBuoyancy.js'
 export { WAVE_PROBE_CAPACITY, WAVE_PROBE_ITERATIONS, WAVE_PROBE_KEPT_READING_METERS, WaveProbe, type WaveProbeOptions, type WaveProbePoint, type WaveProbeSample } from './waves/WaveProbe.js'
 export { WaveProbePool, WaveProbeSlots, type WaveProbePoolMember } from './waves/WaveProbePool.js'
-export { fourierPass, createFourierTwiddles, type FourierLine, type FourierPassOptions } from './waves/fourierPass.js'
-export {
-  createInteractionGrid,
-  interactionStepCoefficients,
-  interactionWavenumber,
-  numberInteractionArithmetic,
-  pressureWeight,
-  shortWaveKept,
-  spongeKept,
-  stepInteractionGrid,
-  WAVE_INTERACTION_BREAKING_SLOPES,
-  WAVE_INTERACTION_FOAM_LIFETIME_SECONDS,
-  WAVE_INTERACTION_GRAVITY,
-  WAVE_INTERACTION_LENGTH_METERS,
-  WAVE_INTERACTION_MAXIMUM_STEP_SECONDS,
-  WAVE_INTERACTION_RAMP_SECONDS,
-  WAVE_INTERACTION_SHORT_WAVE_DAMPING_PER_SECOND,
-  WAVE_INTERACTION_SLEEP_SECONDS,
-  WAVE_INTERACTION_SPONGE_RATE_PER_SECOND,
-  WAVE_INTERACTION_SPONGE_SHARE,
-  WAVE_INTERACTION_WATER_DENSITY,
-  type InteractionArithmetic,
-  type InteractionGrid,
-  type InteractionPressure,
-} from './waves/interaction.js'
 export {
   WAVE_INTERACTION_GRID_SIZE,
   WAVE_INTERACTION_PRESSURE_CAPACITY,

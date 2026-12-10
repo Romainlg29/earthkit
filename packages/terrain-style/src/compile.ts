@@ -1,4 +1,4 @@
-import { terrainAspectDegrees, terrainElevationMeters, terrainSlopeDegrees, terrainSlopePercent, terrainWaterMask } from '@earthkit/globe'
+import { terrainAspectDegrees, terrainElevationMeters, terrainSlopeDegrees, terrainSlopePercent, terrainWaterMask } from '@earthkit/globe/nodes'
 import { abs, clamp, cos, float, max, min, mix, pow, select, sin, sqrt, sRGBTransferEOTF, vec3 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 

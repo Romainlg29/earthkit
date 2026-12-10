@@ -2,7 +2,7 @@ import type { Feature, FeatureCollection } from 'geojson'
 import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
 
 /** A z8 tile column edge (227 / 256 of the way round), so an edge of every finer tile and region too: the quake cloud straddles it. */
-export const HEATMAP_TILE_EDGE_LONGITUDE = (227 / 256) * 360 - 180
+const HEATMAP_TILE_EDGE_LONGITUDE = (227 / 256) * 360 - 180
 
 /** A deterministic pseudo-random sequence (no Math.random: the browser check compares screenshots). */
 function sequence(seed: number): () => number {

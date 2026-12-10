@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useSyncExternalStore } from 'react'
 
 import type { Draw, DrawEventMap, DrawState } from '../Draw.js'
 
 /**
  * The state of a `Draw` (mode, features, whether the feature in progress can finish), re-rendering on each change.
- * Works anywhere, inside or outside `<Earth>`: install the draw with `<Earth plugins={[draw]}>` or `usePlugin(draw)`.
+ * Works anywhere, inside or outside `<Earth>`: install the draw with `<EarthProvider plugins={[draw]}>` or `usePlugin(draw)`.
  *
  * ```tsx
  * const draw = useInstance(() => new Draw(), [])
@@ -35,10 +35,9 @@ export function useDrawState<T>(draw: Draw, selector?: (state: DrawState) => T):
 
 /** Listens to a `Draw` event (`create`, `update`, `delete`, `modechange`, `change`) while mounted. The latest handler is called. */
 export function useDrawEvent<T extends keyof DrawEventMap>(draw: Draw, type: T, handler: (event: DrawEventMap[T] & { type: T; target: Draw }) => void): void {
-  const latest = useRef(handler)
-  latest.current = handler
+  const onEvent = useEffectEvent(handler)
   useEffect(() => {
-    const listener = (event: DrawEventMap[T] & { type: T; target: Draw }) => latest.current(event)
+    const listener = (event: DrawEventMap[T] & { type: T; target: Draw }) => onEvent(event)
     draw.addEventListener(type, listener as never)
     return () => draw.removeEventListener(type, listener as never)
   }, [draw, type])

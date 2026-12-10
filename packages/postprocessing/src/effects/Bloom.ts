@@ -1,4 +1,4 @@
-import type { RenderPassInputs } from '@earthkit/globe'
+import type { RenderPassInputs } from '@earthkit/globe/plugin'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { rtt, toneMappingExposure, uniform, vec4 } from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'

@@ -1,4 +1,5 @@
-import { compileInBackground, enableBackgroundCompilation, type Terrain } from '@earthkit/globe'
+import { compileInBackground, enableBackgroundCompilation } from '@earthkit/globe/rendering'
+import { type Terrain } from '@earthkit/globe'
 import { BufferAttribute, BufferGeometry, DoubleSide, Frustum, Matrix4, Mesh, Vector2, Vector3, type Camera, type GeometryGroup, type Object3D } from 'three'
 import { abs, ceil, clamp, cos, exp, exp2, float, floor, fract, frontFacing, log2, max, min, mix, positionGeometry, select, sin, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshPhysicalNodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu'
@@ -888,7 +889,7 @@ function directionTowards(fromDegrees: number): number {
 }
 
 /** Blocks a side of each ring's grid: `update` draws only those that can be in the camera's view. */
-export const WAVE_MESH_BLOCKS_PER_SIDE = 4
+const WAVE_MESH_BLOCKS_PER_SIDE = 4
 /**
  * How far the waves and the surf can move a vertex, in significant wave heights (and surf heights): the highest crests
  * reach about 1.25 of it, sideways by the choppiness as much, the surf's about one, and a swell shoaling over the

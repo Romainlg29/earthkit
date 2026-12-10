@@ -50,7 +50,7 @@ GeoJSON in degrees, clipped to the tile it was read from. Rendered features also
 ## Setup
 
 ```tsx
-import { Earth, EarthControls, Imagery, MapStyleSource, QuantizedMeshSource, Terrain, useEarthEvent, useLayerCursor } from '@earthkit/globe/react'
+import { Earth, EarthProvider, EarthControls, Imagery, MapStyleSource, QuantizedMeshSource, Terrain, useEarthEvent, useLayerCursor } from '@earthkit/globe/react'
 
 function RoadPicker({ onPick }: { onPick: (name: string) => void }) {
   useLayerCursor(['road'])
@@ -60,16 +60,20 @@ function RoadPicker({ onPick }: { onPick: (name: string) => void }) {
 
 export function PickableMap({ onPick }: { onPick: (name: string) => void }) {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
-      </Terrain>
-      <Imagery>
-        <MapStyleSource url="https://example.com/style.json" />
-      </Imagery>
-      <EarthControls />
-      <RoadPicker onPick={onPick} />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
+          </Terrain>
+          <Imagery>
+            <MapStyleSource url="https://example.com/style.json" />
+          </Imagery>
+          <EarthControls />
+          <RoadPicker onPick={onPick} />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -147,7 +151,7 @@ left out.
 ### Filtering the app's own GeoJSON the same way
 
 ```ts
-import { createFeatureFilter } from '@earthkit/globe'
+import { createFeatureFilter } from '@earthkit/globe/vector'
 import type { FeatureCollection } from 'geojson'
 
 export function forests(collection: FeatureCollection) {

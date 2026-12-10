@@ -62,7 +62,7 @@ with every context bridged (`useEarth`, the hooks and `<Marker>` work there).
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { Controls, Earth, EarthControls, useNavigationControl } from '@earthkit/globe/react'
+import { Controls, Earth, EarthProvider, EarthControls, useNavigationControl } from '@earthkit/globe/react'
 
 function Zoom() {
   const navigation = useNavigationControl()
@@ -76,15 +76,17 @@ function Zoom() {
 
 export function App() {
   return (
-    <Canvas>
-      <Earth>
-        <EarthControls />
-        {/* No CSS ships: place the element yourself */}
-        <Controls style={{ position: 'absolute', top: 10, right: 10 }}>
-          <Zoom />
-        </Controls>
-      </Earth>
-    </Canvas>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <EarthControls />
+          {/* No CSS ships: place the element yourself */}
+          <Controls style={{ position: 'absolute', top: 10, right: 10 }}>
+            <Zoom />
+          </Controls>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -100,7 +102,7 @@ import { useState } from 'react'
 import type { ViewMode } from '@earthkit/globe'
 import {
   Controls,
-  Earth,
+  Earth, EarthProvider,
   Marker,
   useFullscreenControl,
   useGeolocateControl,
@@ -157,18 +159,22 @@ function Scale() {
 export function MapWithControls() {
   const [view, setView] = useState<ViewMode>('3d')
   return (
-    <Earth view={view}>
-      <Controls className="corner top-right">
-        <Compass />
-        {/* Keep <Earth view> and the button in agreement */}
-        <ViewSwitch onViewChange={setView} />
-        <Geolocate />
-        <Fullscreen />
-      </Controls>
-      <Controls className="corner bottom-left">
-        <Scale />
-      </Controls>
-    </Earth>
+    <EarthProvider view={view}>
+      <Canvas>
+        <Earth>
+          <Controls className="corner top-right">
+            <Compass />
+            {/* Keep <EarthProvider view> and the button in agreement */}
+            <ViewSwitch onViewChange={setView} />
+            <Geolocate />
+            <Fullscreen />
+          </Controls>
+          <Controls className="corner bottom-left">
+            <Scale />
+          </Controls>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -416,7 +422,7 @@ the shorter way when the surface is the globe.
   give it a `className` or `style`.
 - Writing your own `aria-label` and forgetting it changes with the state (the geolocate button explains why it is
   disabled): spread the `…ButtonProps` instead.
-- Holding `<Earth view>` in state and not passing `onViewChange` to `useViewControl`: the button changes the earth but
+- Holding `<EarthProvider view>` in state and not passing `onViewChange` to `useViewControl`: the button changes the earth but
   your state stays behind.
 - Expecting geolocation on plain HTTP: browsers refuse it; use HTTPS or `localhost`.
 - Giving the canvas's parent a `role` or `aria-label` of your own and expecting it to stay: `<EarthControls>` sets

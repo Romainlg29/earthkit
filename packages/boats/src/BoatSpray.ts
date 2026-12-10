@@ -1,10 +1,11 @@
-import { compileInBackground, type Earth, type GeographicAnchor } from '@earthkit/globe'
-import { earthCenteredFromGeographic } from '@earthkit/water'
+import { compileInBackground } from '@earthkit/globe/rendering'
+import { type Earth, type GeographicAnchor } from '@earthkit/globe'
+import { earthCenteredFromGeographic } from '@earthkit/water/nodes'
 import { DynamicDrawUsage, InstancedBufferAttribute, Mesh, PlaneGeometry, Vector3 } from 'three'
 import { clamp, dot, float, instancedDynamicBufferAttribute, max, modelViewMatrix, mx_noise_float, positionGeometry, positionViewDirection, pow, smoothstep, sqrt, uniform, vec3, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
-import { geographicOffsetMeters, type HullShape } from './hull.js'
+import { geographicOffsetMeters, type HullShape } from './hull/hullModel.js'
 import { BOAT_SPRAY_CAPACITY, BOAT_SPRAY_LAUNCH_ELEVATION_DEGREES, bowSheetSpeed, bowSprayRate, seededRandom, slamSprayRate, SprayParticles, type SprayLaunch } from './spray.js'
 import { waterlineFromShape, waterlineHalfWidthAt, type HullWaterline } from './waterline.js'
 

@@ -79,8 +79,7 @@ export {
   type SunAndSkyIlluminanceNodes,
   type SunAndSkyIlluminanceOptions,
 } from './AtmosphereContext.js'
-export { AtmosphereLight, AtmosphereLightNode } from './AtmosphereLight.js'
-export { AerialPerspectiveNode } from './AerialPerspectiveNode.js'
+export { AtmosphereLight } from './AtmosphereLight.js'
 export { getRefractionRadians, removeRefraction } from './refraction.js'
 export { getAirglowPathKilometers, getMoonlightShare, MOONLIGHT_MINIMUM_SHARE, NightSky, type NightSkyOptions } from './NightSky.js'
 export {

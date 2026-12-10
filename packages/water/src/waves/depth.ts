@@ -102,7 +102,7 @@ export function breakingFactor(depthMeters: number, significantWaveHeightMeters:
 }
 
 /** `kitaigorodskiiDepthFunction` on the GPU, from `ω_h`. */
-export function kitaigorodskiiDepthFunctionNode(depthFrequency: Node<'float'>): Node<'float'> {
+function kitaigorodskiiDepthFunctionNode(depthFrequency: Node<'float'>): Node<'float'> {
   const frequency = depthFrequency.clamp(0, 2)
   const rest = float(2).sub(frequency)
   return select(frequency.lessThanEqual(1), frequency.mul(frequency).mul(0.5), float(1).sub(rest.mul(rest).mul(0.5))) as unknown as Node<'float'>

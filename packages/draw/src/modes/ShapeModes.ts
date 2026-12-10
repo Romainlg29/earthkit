@@ -1,4 +1,4 @@
-import { distanceMeters, unwrapLongitudeNear } from '../geometry.js'
+import { distanceMeters, unwrapLongitudeNear } from '../geometry/positions.js'
 import type { OverlayContent } from '../render/LiveOverlay.js'
 import { createCircle, createRectangle, createSphere, type ShapeFeature, type ShapeOptions } from '../shapes.js'
 import type { DrawFeature, DrawPointerEvent, GroundHeight, LongitudeLatitude } from '../types.js'

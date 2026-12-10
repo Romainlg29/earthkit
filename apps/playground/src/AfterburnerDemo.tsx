@@ -6,8 +6,9 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { useFrame } from '@react-three/fiber/extension'
 import { useRenderPipeline } from '@react-three/tsl'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { AtmosphereParameters, setCameraView, toCartesian, type Earth as EarthImpl } from '@earthkit/globe'
-import { Atmosphere, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarth } from '@earthkit/globe/react'
+import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
+import { setCameraView, toCartesian, type Earth as EarthImpl } from '@earthkit/globe'
+import { Atmosphere, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarth } from '@earthkit/globe/react'
 import { FloatType, RenderTarget, Vector3 } from 'three'
 import { Fn, screenCoordinate, select, uniform, vec4 } from 'three/tsl'
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu'
@@ -144,24 +145,26 @@ export interface AfterburnerCanvasProps {
 /** The scene: terrain, imagery, the hazy atmosphere and the plume in @aeronautic's volume pass. */
 export function AfterburnerCanvas({ throttle = 1.1, plume = withPlume }: AfterburnerCanvasProps) {
   return (
-    <Canvas renderer={{ antialias: true, reversedDepthBuffer: true }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
-      <Earth date={new Date('2026-11-22T03:00:00Z')}>
-        <InitialView />
-        <Terrain>
-          <QuantizedMeshSource url={terrainUrl} />
-        </Terrain>
-        <Imagery>
-          <RasterTileSource url={imageryUrl} levels={useFixtures ? 18 : 19} />
-        </Imagery>
-        <Atmosphere parameters={ATMOSPHERE_PARAMETERS} renderPipeline={false}>
-          <IlluminanceProbe />
-          <VolumePipeline>
-            <AtmosphericAfterburner throttle={throttle} plume={plume} />
-          </VolumePipeline>
-        </Atmosphere>
-        <EarthControls />
-      </Earth>
-    </Canvas>
+    <EarthProvider date={new Date('2026-11-22T03:00:00Z')}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+        <Earth>
+          <InitialView />
+          <Terrain>
+            <QuantizedMeshSource url={terrainUrl} />
+          </Terrain>
+          <Imagery>
+            <RasterTileSource url={imageryUrl} levels={useFixtures ? 18 : 19} />
+          </Imagery>
+          <Atmosphere parameters={ATMOSPHERE_PARAMETERS} renderPipeline={false}>
+            <IlluminanceProbe />
+            <VolumePipeline>
+              <AtmosphericAfterburner throttle={throttle} plume={plume} />
+            </VolumePipeline>
+          </Atmosphere>
+          <EarthControls />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 

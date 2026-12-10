@@ -5,7 +5,7 @@ import type { Node, NodeMaterial } from 'three/webgpu'
 import type { TerrainShadingDefinition, TerrainShadingInputs } from '../plugins/terrainShadings.js'
 
 /**
- * A terrain tile material's slots are built in layers: the material's own nodes (its factory, `createMaterial`), the
+ * A terrain tile material's slots are built in layers: the material's own nodes (its factory, `material`), the
  * library's (the flat map's normal), the imagery blend over the colour, then the plugins' terrain shadings. This module
  * owns the slots' node properties on terrain materials and rebuilds them when a layer changes, as
  * `wrapFadeNodeMaterial` owns `outputNode`.

@@ -7,7 +7,7 @@ import { addListener, notifyListeners } from './listeners.js'
  */
 export interface TerrainShadingInputs {
   /**
-   * The ground's colour with alpha: the terrain material's own colour (`createMaterial`, a terrain style), with the
+   * The ground's colour with alpha: the terrain material's own colour (`material`, a terrain style), with the
    * imagery layers and draped layers blended over it.
    */
   color: Node<'vec4'>
@@ -32,7 +32,7 @@ export type TerrainShadingOutputs = Partial<TerrainShadingInputs>
 /**
  * A plugin's change to how the terrain is shaded, above the imagery: a sea's gloss and colour, wet ground, snow. Every
  * terrain tile's material runs the registered shadings in turn, each reading what the last one left. The terrain's
- * own material (`createMaterial`, `TerrainStyle`) is the start, so the two compose. Read per-fragment terrain values
+ * own material (`material`, `TerrainStyle`) is the start, so the two compose. Read per-fragment terrain values
  * with `terrainElevationMeters`, `terrainWaterMask` and the other terrain nodes.
  *
  * `shade` runs once per shader, not per frame. Animate through your own `uniform`, updated in `context.onUpdate`.
@@ -48,7 +48,7 @@ export interface TerrainShadingDefinition {
 }
 
 /** Checks a definition, throwing an error that states the fix. */
-export function validateTerrainShading(definition: TerrainShadingDefinition): void {
+function validateTerrainShading(definition: TerrainShadingDefinition): void {
   const { name } = definition
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerTerrainShading: give the shading a non-empty `name`.')
   if (typeof definition.shade !== 'function') {

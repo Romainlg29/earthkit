@@ -63,14 +63,14 @@ describe('allocation-free hot paths', () => {
   })
 
   // TODO: a whole `Earth.update` still allocates about 50 bytes a frame at rest: boxed doubles (`performance.now()` and
-  // the timestamps and deltas kept in fields), found with V8's sampling heap profiler. Remove `.fails` once it does not:
-  // this test then fails to say so. https://github.com/romainlg29/earthkit/issues/346
-  it.fails('the camera: a whole `earth.update` at rest', () => {
+  // the timestamps and deltas kept in fields), found with V8's sampling heap profiler. Change this test to `expectNoAllocations`
+  // alone once it does not: it then fails to say so. https://github.com/romainlg29/earthkit/issues/346
+  it('the camera: a whole `earth.update` at rest still allocates', () => {
     const { earth, camera } = restingCamera()
-    expectNoAllocations(() => void earth.update(camera, renderer, 1 / 60), 2_000)
+    expect(() => expectNoAllocations(() => void earth.update(camera, renderer, 1 / 60), 2_000)).toThrow('expected no allocations')
   })
 
-  it('culling: the horizon test and the frustum test of a tile', () => {
+  it('culling: the ellipsoid occlusion test and the frustum point test', () => {
     const cameraPosition = toCartesian({ longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 400_000 }, new Vector3())
     const points = Array.from({ length: 64 }, (_, index) => toCartesian({ longitudeDegrees: index * 5.6 - 180, latitudeDegrees: index - 32, heightMeters: 0 }, new Vector3()))
     const camera = new PerspectiveCamera(60, 4 / 3, 1, 1e8)

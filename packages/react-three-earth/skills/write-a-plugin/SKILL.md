@@ -2,7 +2,7 @@
 name: write-a-plugin
 description: >
   Use when extending @earthkit/globe from a package or an app without forking it: writing an EarthPlugin,
-  installing plugins with earth.addPlugin or <Earth plugins>, custom MapLibre style layer types drawn by a plugin
+  installing plugins with earth.addPlugin or <EarthProvider plugins>, custom MapLibre style layer types drawn by a plugin
   (registerStyleLayerType: a shader over built-in fills, lines or circles, or a worker module with its own
   tessellation, glows, offscreen layers), screen effects composited with the atmosphere (registerRenderPass:
   bloom, vignette, grading, EarthRenderPipeline stages), layers drawn by plugin code draped above the imagery
@@ -11,7 +11,7 @@ description: >
   sort against terrain and take the atmosphere's haze, per-frame plugin code, label looks (registerSymbolEffect:
   see map-labels), or reading plugin state from earth.inspect().
 metadata:
-  purpose: 'Documents the plugin API (EarthPlugin, PluginContext, addPlugin / removePlugin, <Earth plugins>, usePlugin), custom style layer types (registerStyleLayerType, worker modules), render passes (registerRenderPass, EarthRenderPipeline, compileInBackground), draped layers (registerDrapedLayer), terrain shadings (registerTerrainShading), sun shadows (registerSunShadow), sky layers for reflections (registerSkyLayer, earth.skyLayers), pointer interactions (addPointerInteraction, holdDoubleClickZoom), GeographicAnchor, the scene helpers (createLocalCameraPositionNode, depthFromViewZ, createFlatMapEmissionNode) and the screen helpers (createScreenCameraNodes, viewZFromDepth: see atmosphere-and-sun), with the sdf-shapes, sdf-glow, striped-fill, vignette and selection-glow example plugins.'
+  purpose: 'Documents the plugin API (EarthPlugin, PluginContext, addPlugin / removePlugin, <EarthProvider plugins>, usePlugin), custom style layer types (registerStyleLayerType, worker modules), render passes (registerRenderPass, EarthRenderPipeline, compileInBackground), draped layers (registerDrapedLayer), terrain shadings (registerTerrainShading), sun shadows (registerSunShadow), sky layers for reflections (registerSkyLayer, earth.skyLayers), pointer interactions (addPointerInteraction, holdDoubleClickZoom), GeographicAnchor, the scene helpers (createLocalCameraPositionNode, depthFromViewZ, createFlatMapEmissionNode) and the screen helpers (createScreenCameraNodes, viewZFromDepth: see atmosphere-and-sun), with the sdf-shapes, sdf-glow, striped-fill, vignette and selection-glow example plugins.'
   type: framework
   framework: 'react'
   library: '@earthkit/globe'
@@ -56,7 +56,7 @@ is undone when it is removed, so `earth.removePlugin(plugin)` leaves the earth a
 
 | You want | Use |
 | --- | --- |
-| Install for the whole map | `<Earth plugins={plugins}>` / `earth.addPlugin(plugin)` |
+| Install for the whole map | `<EarthProvider plugins={plugins}>` / `earth.addPlugin(plugin)` |
 | Install from one component | `usePlugin(plugin)` |
 | Code every frame | `context.onUpdate(frame => …)` |
 | A new MapLibre layer `type` (look over built-in geometry) | `context.registerStyleLayerType({ type, geometry: 'line', paint, createMaterial })` |
@@ -75,15 +75,15 @@ is undone when it is removed, so `earth.removePlugin(plugin)` leaves the earth a
 ## Setup
 
 ```tsx
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
-import { Earth } from '@earthkit/globe/react'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
+import { Canvas } from '@react-three/fiber'
+import { Earth, EarthProvider } from '@earthkit/globe/react'
 
 const helloPlugin: EarthPlugin = {
   name: 'hello',
   apiVersion: PLUGIN_API_VERSION,
   install(context) {
     context.onUpdate(({ morph }) => {
-      // Runs at the end of every earth.update, after the camera, the morph, the tiles and the sun.
       if (morph === 1) console.log('on the flat map')
     })
   },
@@ -91,13 +91,14 @@ const helloPlugin: EarthPlugin = {
 
 const plugins = [helloPlugin] // module scope: the array is compared by identity
 
-export function Map() {
-  return <Earth plugins={plugins}>{/* <Terrain>, <Imagery>, <Atmosphere>… */}</Earth>
-}
+export const Map = () => (
+  <EarthProvider plugins={plugins}>
+    <Canvas><Earth>{/* <Terrain>, <Imagery>, <Atmosphere>… */}</Earth></Canvas>
+  </EarthProvider>
+)
 ```
 
-Vanilla: `earth.addPlugin(helloPlugin)`, `earth.removePlugin(helloPlugin)` (or its name). `earth.dispose()`
-removes every plugin, last installed first.
+Vanilla: `earth.addPlugin(helloPlugin)`, `earth.removePlugin(helloPlugin)` (or its name); `earth.dispose()` removes all, last first.
 
 ## Core Patterns
 
@@ -105,7 +106,7 @@ removes every plugin, last installed first.
 
 ```ts
 import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 
 export function spinningBox(): EarthPlugin {
   let inspectedTurns = 0
@@ -183,7 +184,7 @@ hazes it like everything else. Three rules keep it exact and cheap at planet sca
    share one material per distance function with per-object uniforms (`uniform(…).onObjectUpdate`).
 
 ```ts
-import { createLocalCameraPositionNode, depthFromViewZ } from '@earthkit/globe'
+import { createLocalCameraPositionNode, depthFromViewZ } from '@earthkit/globe/nodes'
 import { BackSide } from 'three'
 import { Break, Discard, float, Fn, If, Loop, modelViewMatrix, positionLocal, positionView, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
@@ -241,7 +242,7 @@ property becomes a vertex attribute (at most 6); `geometryInput` feeds the tesse
 `line-offset`, `line-cap`, `line-join`, `circle-radius`, in pixels).
 
 ```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { fract, mix, step, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
@@ -330,7 +331,7 @@ output in three stages:
 | `display` | tone-mapped, in the output colour space | vignette, grading; the built-in FXAA runs last here |
 
 ```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { screenUV, smoothstep, uniform, vec4 } from 'three/tsl'
 
@@ -381,7 +382,8 @@ earlier ones), through the imagery compositor's queue and per-frame budget. It i
 `handle.invalidate(bounds)`.
 
 ```ts
-import { PLUGIN_API_VERSION, type DrapedLayerHandle, type EarthPlugin, type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type DrapedLayerHandle, type EarthPlugin } from '@earthkit/globe/plugin'
+import { type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
 import { Mesh, NoBlending, PlaneGeometry, Scene } from 'three'
 import { smoothstep, uv, vec3, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
@@ -444,10 +446,9 @@ The playground's `src/effects/` has both: run `?fixtures&effects` and call `wind
 
 ### Plugins that offer objects to React
 
-React runs children's effects before their parent's, so a child component mounts before `<Earth plugins>`
-has installed the plugin, and `useEarth().plugins.get(name)` finds nothing yet. Pass the plugin instance to
-the components that use it (a prop or a context), and let its own methods (`plugin.add(shape)`) queue work until
-`install` runs, as `sdfShapes()` and the playground's `<SdfShape plugin={…}>` do.
+React runs children's effects before their parent's, so a child mounts before `<EarthProvider plugins>` has installed the
+plugin, and `useEarth().plugins.get(name)` finds nothing yet. Pass the plugin instance to the components that use it,
+and let its methods (`plugin.add(shape)`) queue work until `install` runs, as `sdfShapes()` and `<SdfShape plugin={…}>` do.
 
 Create anchors and other per-earth objects in an effect or in the plugin, never in `useState` or `useMemo`:
 under StrictMode the earth is disposed and reused once at mount, which stops every anchor made before it.
@@ -456,7 +457,7 @@ under StrictMode the earth is disposed and reused once at mount, which stops eve
 
 ### HIGH: A new plugins array every render
 
-`<Earth plugins={[myPlugin()]}>` creates a new plugin each render: it is removed and installed again, and
+`<EarthProvider plugins={[myPlugin()]}>` creates a new plugin each render: it is removed and installed again, and
 whatever it built is lost. Create plugins at module scope or with `useState(() => myPlugin())`.
 
 ### HIGH: World positions in a raymarching shader
@@ -495,5 +496,4 @@ Pixel: move per-feature work to a worker or the GPU, and watch `updateMillisecon
   `earth.inspect().renderPasses`, and removing its plugin restores the plain image.
 - A draped layer draws above the imagery only inside its bounds (`regionsDrawn` well below `regions`), and an
   `invalidate` redraws only the regions around the change.
-- A depth-writing shape is hidden where it is underground and hazed when far away; the WebGL2 fallback
-  (`forceWebGL`) draws the same image.
+- A depth-writing shape is hidden where it is underground and hazed when far away; the WebGL2 fallback (`forceWebGL`) draws the same image.

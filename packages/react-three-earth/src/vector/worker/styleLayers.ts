@@ -12,7 +12,7 @@ import {
 } from '@maplibre/maplibre-gl-style-spec'
 
 /** MapLibre style layer types the renderer draws natively. `heatmap` is drawn as a built-in custom layer type (`src/vector/heatmap/`). */
-export const SUPPORTED_LAYER_TYPES = ['background', 'fill', 'line', 'symbol', 'circle', 'fill-extrusion', 'raster', 'hillshade', 'color-relief'] as const
+const SUPPORTED_LAYER_TYPES = ['background', 'fill', 'line', 'symbol', 'circle', 'fill-extrusion', 'raster', 'hillshade', 'color-relief'] as const
 
 /** Layer types drawn from raster tiles, each with a draw group of its own (`assignLayerOrder`). */
 const RASTER_LAYER_TYPES = new Set(['raster', 'hillshade', 'color-relief'])

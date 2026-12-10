@@ -49,18 +49,18 @@ straight into each terrain tile's texture on the GPU. Labels, place and road nam
 ## Setup
 
 ```tsx
-import { Earth, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Earth, EarthProvider, Imagery, MapStyleSource, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
 
 export function VectorMap() {
   return (
-    <Earth>
-      <Terrain>
-        <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" />
-      </Terrain>
-      <Imagery>
-        <MapStyleSource url="https://demotiles.maplibre.org/style.json" />
-      </Imagery>
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <Terrain><QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" /></Terrain>
+          <Imagery><MapStyleSource url="https://demotiles.maplibre.org/style.json" /></Imagery>
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -73,7 +73,7 @@ Vanilla: `earth.addImagery(new Imagery({ sources: [new MapStyleSource({ url })] 
 ### Pass a style object, headers or a font
 
 ```tsx
-import type { StyleSpecification } from '@earthkit/globe'
+import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo } from 'react'
 
@@ -225,7 +225,8 @@ Change a few features by id without sending everything (moving vehicles), and as
 the vanilla class:
 
 ```ts
-import { GeoJsonSource, MapStyleSource } from '@earthkit/globe'
+import { MapStyleSource } from '@earthkit/globe'
+import { GeoJsonSource } from '@earthkit/globe/vector'
 
 const style = new MapStyleSource({ url: 'https://example.com/style.json' })
 const buses = new GeoJsonSource({ id: 'buses', data: { type: 'FeatureCollection', features: [] }, cluster: true })
@@ -306,20 +307,20 @@ changed name are processed again. `undefined` returns it to the style root `stat
 
 ```tsx
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { useCallback } from 'react'
-
 export function SignedTiles({ token }: { token: string }) {
-  const transformRequest = useCallback((url: string, kind: string) => (kind === 'Tile' ? { headers: { Authorization: `Bearer ${token}` } } : undefined), [token])
   return (
     <Imagery>
-      <MapStyleSource url="https://example.com/style.json" transformRequest={transformRequest} />
+      <MapStyleSource
+        url="https://example.com/style.json"
+        transformRequest={(url, kind) => (kind === 'Tile' ? { headers: { Authorization: `Bearer ${token}` } } : undefined)}
+      />
     </Imagery>
   )
 }
 ```
 
 - `kind` is `'Style'`, `'Source'` (TileJSON), `'Tile'`, `'Glyphs'`, `'SpriteJSON'` or `'SpriteImage'`. Return
-  `{ url?, headers? }` or nothing. A new function does not reload the source.
+  `{ url?, headers? }` or nothing. The latest function is called: an inline arrow reloads nothing (so does `createWorker`, `onStyleImageMissing`).
 - With `transformRequest`, the worker asks the main thread about each request (a short round trip per tile);
   for fixed headers, `requestHeaders` costs nothing.
 - `protocols={{ offline: loader }}` or `source.addProtocol('offline', loader)` serves `offline://…` URLs:
@@ -439,9 +440,9 @@ A source whose TileJSON or PMTiles header failed to load is skipped (a warning a
 not retried on later style changes. Retry it by replacing it: `removeSource` (after its layers) then
 `addSource`, or `setStyle` with the corrected source.
 
-### HIGH: A new `requestHeaders`, `protocols` or `createWorker` every render
+### HIGH: A new `requestHeaders` or `protocols` object every render
 
-Each new object reloads the source, worker included. Memoise them. A new `style` object is fine but costs a
+Each new object reloads the source, worker included. Memoise them. Functions (`createWorker`, `transformRequest`, `onStyleImageMissing`) are read when used and never reload it. A new `style` object is fine but costs a
 diff each render: memoise it too.
 
 ### HIGH: Feature-state on tiles without ids
@@ -494,6 +495,5 @@ turn with the map, so `*-translate-anchor: 'viewport'` is drawn as `'map'` (warn
 - After `invalidate` or a style change, `imageryRecompositionsPending` is above 0, then returns to 0 with the
   new content shown.
 - `source.getStyle()` shows the change; `source.getFeatureState(feature)` returns what was set.
-- The console shows no `MapStyleSource:` error; a warning lists skipped layers, if any. A sprite that cannot
-  load warns once, naming its URL.
+- The console shows no `MapStyleSource:` error; a warning lists skipped layers, if any. A sprite that cannot load warns once, naming its URL.
 - `source.hasImage('name')` is true for sprite images once the style has loaded.

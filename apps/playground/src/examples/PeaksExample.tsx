@@ -1,4 +1,5 @@
-import type { Earth as EarthImpl, ExpressionSpecification, GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe'
+import type { Earth as EarthImpl } from '@earthkit/globe'
+import type { ExpressionSpecification, GeoJsonSource as GeoJsonSourceImpl } from '@earthkit/globe/vector'
 import { GeoJsonSource, Imagery, MapStyleSource, Popup, StyleLayer, useEarthEvent, useHoverFeatureState, useLayerCursor } from '@earthkit/globe/react'
 import { useMemo, useRef, useState, type RefObject } from 'react'
 

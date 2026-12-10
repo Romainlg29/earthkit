@@ -52,8 +52,8 @@ export interface MapStyleBackend {
   dispose(): void
 }
 
-export type AtlasUpdateListener = (update: AtlasUpdate) => void
-export type ImageAtlasUpdateListener = (update: ImageAtlasUpdate) => void
+type AtlasUpdateListener = (update: AtlasUpdate) => void
+type ImageAtlasUpdateListener = (update: ImageAtlasUpdate) => void
 
 /** What a backend reports to, and asks of, the overlay. */
 export interface MapStyleBackendHost {

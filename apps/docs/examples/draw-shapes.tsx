@@ -1,7 +1,7 @@
 import { Draw } from '@earthkit/draw'
 import { useDrawState } from '@earthkit/draw/react'
-import { prefersWebGLBackend } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useMemo } from 'react'
 
@@ -42,23 +42,28 @@ export default function DrawShapes() {
   const draw = useInstance(() => new Draw({ keyboard: true }), [])
   const plugins = useMemo(() => [draw], [draw])
   return (
-    <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
-      <Earth plugins={plugins} initialView={{ longitudeDegrees: 6.15, latitudeDegrees: 46.2, zoom: 12.5, headingDegrees: 0, pitchDegrees: -50 }}>
-        <Terrain>
-          <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
-        </Terrain>
-        <Imagery>
-          <RasterTileSource
-            url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
-            levels={15}
-            attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
-          />
-        </Imagery>
-        <Atmosphere />
-        <EarthControls />
-        <Toolbar draw={draw} />
-        <AttributionControl className="example-credits" />
-      </Earth>
-    </Canvas>
+    <EarthProvider
+      plugins={plugins}
+      initialView={{ longitudeDegrees: 6.15, latitudeDegrees: 46.2, zoom: 12.5, headingDegrees: 0, pitchDegrees: -50 }}
+    >
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
+          </Terrain>
+          <Imagery>
+            <RasterTileSource
+              url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
+              levels={15}
+              attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
+            />
+          </Imagery>
+          <Atmosphere />
+          <EarthControls />
+          <Toolbar draw={draw} />
+          <AttributionControl className="example-credits" />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }

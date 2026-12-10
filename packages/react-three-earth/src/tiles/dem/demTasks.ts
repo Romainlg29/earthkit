@@ -24,7 +24,7 @@ export interface DemTaskResult {
 export type DemTaskResponse = { id: number; result: DemTaskResult } | { id: number; error: string }
 
 /** Decoded RGBA pixels, straight alpha, rows from the top. */
-export interface DemPixels {
+interface DemPixels {
   width: number
   height: number
   data: Uint8Array | Uint8ClampedArray
@@ -34,7 +34,7 @@ export interface DemPixels {
 export type DemImageDecoder = (bytes: ArrayBuffer) => Promise<DemPixels>
 
 /** Decodes with the browser's image decoder, keeping the bytes exact (no premultiplication, no colour conversion). */
-export const decodeDemImageInBrowser: DemImageDecoder = async bytes => {
+const decodeDemImageInBrowser: DemImageDecoder = async bytes => {
   const bitmap = await createImageBitmap(new Blob([bytes]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
   try {
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)

@@ -1,8 +1,10 @@
 import { Canvas, useThree } from '@react-three/fiber'
-import { setCameraView, type AtmosphereOptions, type AtmosphereParameters, type CameraController, type CameraView, type Earth as EarthImpl, type EarthPlugin, type HeightFogOptions } from '@earthkit/globe'
+import { setCameraView, type AtmosphereOptions, type CameraController, type CameraView, type Earth as EarthImpl } from '@earthkit/globe'
+import { type AtmosphereParameters, type HeightFogOptions } from '@earthkit/globe/atmosphere'
+import { type EarthPlugin } from '@earthkit/globe/plugin'
 import {
   Atmosphere,
-  Earth,
+  Earth, EarthProvider,
   EarthControls,
   QuantizedMeshSource,
   Terrain,
@@ -72,11 +74,13 @@ export interface ExampleShellProps {
   terrain?: ReactNode
   /** `<Terrain exaggeration>`. */
   exaggeration?: number
-  /** `<Terrain createMaterial>`: a stable function, defined outside render. */
-  createTerrainMaterial?: ComponentProps<typeof Terrain>['createMaterial']
+  /** `<Terrain material>`. */
+  createTerrainMaterial?: ComponentProps<typeof Terrain>['material']
+  /** `<Terrain key>`: a new one remounts the terrain, so tiles on screen take a new `createTerrainMaterial`. */
+  terrainKey?: string
   /** Buttons and inputs under the description. */
   panel?: ReactNode
-  /** `<Earth plugins>`: create them once, outside render. */
+  /** `<EarthProvider plugins>`: create them once, outside render. */
   plugins?: readonly EarthPlugin[]
   /** The physically based sky and sun; false lights the map evenly instead. Default: true unless `?atmosphere=0`. */
   atmosphere?: boolean
@@ -117,7 +121,7 @@ export interface ExampleShellProps {
  * the sidebar listing every example with this one's description and controls, and the time-of-day bar. The sidebar
  * collapses to its title on narrow screens so the map stays usable on a phone.
  */
-export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, panel, controls, onEarth, plugins, overlay, createGlobeController, controlsKey, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereSunOcclusion, atmosphereHeightFog, atmosphereLoading, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) {
+export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, terrainKey, panel, controls, onEarth, plugins, overlay, createGlobeController, controlsKey, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereSunOcclusion, atmosphereHeightFog, atmosphereLoading, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) {
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).longitudeDegrees)
@@ -145,16 +149,18 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
   }, [earth])
   return (
     <div className={className}>
-      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: gpuTimings }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
-        <Earth plugins={plugins} date={dateOverride ?? sunDate}>
-          <InitialView view={camera} onEarth={handleEarth} />
-          <Terrain exaggeration={exaggeration} createMaterial={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>
-          {children}
-          {atmosphere ? <Atmosphere exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} heightFog={atmosphereHeightFog} lightShafts={lightShafts} {...atmosphereLoading} /> : <PlainLights />}
-          <ShellControls key={controlsKey} create={createGlobeController} {...controls} />
-          <MapControls viewSwitch={viewSwitch} />
-        </Earth>
-      </Canvas>
+      <EarthProvider plugins={plugins} date={dateOverride ?? sunDate}>
+        <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: gpuTimings }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+          <Earth>
+            <InitialView view={camera} onEarth={handleEarth} />
+            <Terrain key={terrainKey} exaggeration={exaggeration} material={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution} />}</Terrain>
+            {children}
+            {atmosphere ? <Atmosphere exposure={atmosphereExposure} parameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} heightFog={atmosphereHeightFog} lightShafts={lightShafts} {...atmosphereLoading} /> : <PlainLights />}
+            <ShellControls key={controlsKey} create={createGlobeController} {...controls} />
+            <MapControls viewSwitch={viewSwitch} />
+          </Earth>
+        </Canvas>
+      </EarthProvider>
       {overlay}
       {showCard && !detailsHidden ? <ExampleSidebar title={title} description={description} panel={panel} footer={timeBarInMap ? null : timeOfDay('row')} /> : null}
       {showCard && !detailsHidden && timeBarInMap ? timeOfDay('bar') : null}

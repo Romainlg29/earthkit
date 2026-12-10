@@ -22,11 +22,15 @@ pnpm add -E @earthkit/postprocessing@alpha @earthkit/globe@alpha three@0.187.0
 ```tsx no-check
 import { Bloom, Vignette } from '@earthkit/postprocessing/react'
 
-<Earth>
-  <Atmosphere />
-  <Bloom strength={0.4} />
-  <Vignette strength={0.4} />
-</Earth>
+<EarthProvider>
+  <Canvas>
+    <Earth>
+      <Atmosphere />
+      <Bloom strength={0.4} />
+      <Vignette strength={0.4} />
+    </Earth>
+  </Canvas>
+</EarthProvider>
 ```
 
 ## Agent skill

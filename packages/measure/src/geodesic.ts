@@ -1,6 +1,7 @@
 import * as geographiclibNamespace from 'geographiclib-geodesic'
 
-import { unwrapLongitudeNear, wrapLongitude, type LongitudeLatitude } from '@earthkit/draw'
+import { unwrapLongitudeNear, wrapLongitude } from '@earthkit/draw/geometry'
+import { type LongitudeLatitude } from '@earthkit/draw'
 
 // The package is CommonJS: Node's ESM loader gives only `default`, bundlers give the names too.
 const geographiclib: typeof geographiclibNamespace = (geographiclibNamespace as { default?: typeof geographiclibNamespace }).default ?? geographiclibNamespace

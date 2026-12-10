@@ -1,4 +1,6 @@
-import { compileInBackground, enableBackgroundCompilation, onBackgroundCompilationSettled, terrainElevationMeters, terrainWaterLevelMeters, terrainWaterMask, type Terrain } from '@earthkit/globe'
+import { compileInBackground, enableBackgroundCompilation, onBackgroundCompilationSettled } from '@earthkit/globe/rendering'
+import { terrainElevationMeters, terrainWaterLevelMeters, terrainWaterMask } from '@earthkit/globe/nodes'
+import { type Terrain } from '@earthkit/globe'
 import { Color, FloatType, HalfFloatType, LinearFilter, Matrix4, OrthographicCamera, RenderTarget, RepeatWrapping, RGBAFormat, Vector2, type Object3D } from 'three'
 import { abs, clamp, float, Fn, fract, If, instancedArray, instanceIndex, int, ivec2, max, min, select, smoothstep, storageTexture, texture, uint, uniform, vec2, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, NoBlending, StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
@@ -8,13 +10,13 @@ import type { WaveBathymetry } from './WaveBathymetry.js'
 import type { WaveSurface } from './WaveSurface.js'
 
 /** Texels of the cache across one cell of the mesh's outer ring. */
-export const WAVE_DEPTH_CACHE_TEXELS_PER_CELL = 8
+const WAVE_DEPTH_CACHE_TEXELS_PER_CELL = 8
 /**
  * The least time between two refreshes for tiles alone (a tile shown or hidden), seconds; a move of the mesh refreshes at
  * once. Tiles change nearly every frame while the camera moves, and a refresh draws every tile again (a few milliseconds
  * of the CPU's frame): once a second keeps that off most frames, and finer tiles change the coast little.
  */
-export const WAVE_DEPTH_CACHE_REFRESH_SECONDS = 1
+const WAVE_DEPTH_CACHE_REFRESH_SECONDS = 1
 /** Height of the cache's camera over the wave plane, metres: above any coast. It sees down as far below. */
 const CAMERA_HEIGHT_METERS = 10_000
 /** The depth written where nothing is known, metres: deep enough that no wave is calmed. */

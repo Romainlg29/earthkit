@@ -256,7 +256,7 @@ function flatHeightScale(view: ViewMorph, cameraPosition: Vector3): number {
 }
 
 /** The camera's height above the ellipsoid (the map's plane on the flat map), in scene metres. */
-export function cameraHeightAboveSurface(view: ViewMorph, flat: boolean, cameraPosition: Vector3): number {
+function cameraHeightAboveSurface(view: ViewMorph, flat: boolean, cameraPosition: Vector3): number {
   if (flat) return surfacePoint.copy(cameraPosition).applyMatrix4(view.earthToFlat).z * view.scale
   WGS84_ELLIPSOID.getPositionToCartographic(cameraPosition, cartographic)
   return cartographic.height

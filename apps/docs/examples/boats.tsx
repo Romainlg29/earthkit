@@ -1,7 +1,7 @@
-import { compileInBackground, prefersWebGLBackend } from '@earthkit/globe'
+import { compileInBackground, prefersWebGLBackend } from '@earthkit/globe/rendering'
 import type { Water as WaterImpl } from '@earthkit/water'
 import { Boat } from '@earthkit/boats/react'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { Water } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
@@ -57,69 +57,71 @@ export default function Boats() {
   const [speed, setSpeed] = useState(9)
   const froude = speed / Math.sqrt(9.81 * 11)
   return (
-    <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
-      <Earth initialView={{ longitudeDegrees: LONGITUDE, latitudeDegrees: LATITUDE, heightMeters: 0, distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 }}>
-        <Terrain>
-          {/* Heights at or below sea level are the water mask the sea shades; Terrarium needs them flattened */}
-          <RasterDemSource
-            url="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
-            encoding="terrarium"
-            maximumZoom={15}
-            flattenBelowSeaLevel
-            // Terrarium holds the seafloor only to zoom 10 near coasts: closer tiles keep it, for the depth below
-            seafloorMaximumZoom={10}
-            attribution='Elevation: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain Tiles</a>'
-          />
-        </Terrain>
-        <Imagery>
-          <RasterTileSource
-            url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
-            levels={15}
-            attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
-          />
-        </Imagery>
-        <Atmosphere />
-        {/* The seafloor shows through the Solent's shallows, from the elevation's depth */}
-        <Water ref={setWater} preset="calm" depthFromElevation />
-        {/* The motorboat is 11 m long and light: past Froude 0.5 it starts to plane and its wake narrows */}
-        <Boat
-          water={water}
-          lengthMeters={11}
-          beamMeters={3.6}
-          draftMeters={0.5}
-          blockCoefficient={0.4}
-          // Heading east, turning to starboard: north of the centre
-          {...offset(0, MOTORBOAT_RADIUS_METERS)}
-          headingDegrees={90}
-          speedMetersPerSecond={speed}
-          rateOfTurnDegreesPerSecond={rateOfTurn(speed, MOTORBOAT_RADIUS_METERS)}
-        >
-          <Hull lengthMeters={11} beamMeters={3.6} depthMeters={1.2} paint={motorboatPaint} />
-        </Boat>
-        {/* The trawler is slow and deep: the classic 19.5° Kelvin wedge, no breaking bow */}
-        <Boat
-          water={water}
-          lengthMeters={22}
-          beamMeters={6.5}
-          draftMeters={2.2}
-          // Heading east, turning to port: south of the centre
-          {...offset(0, -TRAWLER_RADIUS_METERS)}
-          headingDegrees={90}
-          speedMetersPerSecond={TRAWLER_SPEED}
-          rateOfTurnDegreesPerSecond={-rateOfTurn(TRAWLER_SPEED, TRAWLER_RADIUS_METERS)}
-        >
-          <Hull lengthMeters={22} beamMeters={6.5} depthMeters={2.4} paint={trawlerPaint} />
-        </Boat>
-        <EarthControls />
-        <Controls className="example-panel">
-          <label>
-            Motorboat {speed.toFixed(1)} m/s
-            <input type="range" min={0} max={16} step={0.5} value={speed} onChange={event => setSpeed(Number(event.target.value))} />
-          </label>
-          <span>Froude {froude.toFixed(2)}: {froude < 0.5 ? 'a displacement wake' : 'planing, its wake narrows'}</span>
-        </Controls>
-        <AttributionControl className="example-credits" />
-      </Earth>
-    </Canvas>
+    <EarthProvider initialView={{ longitudeDegrees: LONGITUDE, latitudeDegrees: LATITUDE, heightMeters: 0, distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 }}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+        <Earth>
+          <Terrain>
+            {/* Heights at or below sea level are the water mask the sea shades; Terrarium needs them flattened */}
+            <RasterDemSource
+              url="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+              encoding="terrarium"
+              maximumZoom={15}
+              flattenBelowSeaLevel
+              // Terrarium holds the seafloor only to zoom 10 near coasts: closer tiles keep it, for the depth below
+              seafloorMaximumZoom={10}
+              attribution='Elevation: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen Terrain Tiles</a>'
+            />
+          </Terrain>
+          <Imagery>
+            <RasterTileSource
+              url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
+              levels={15}
+              attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
+            />
+          </Imagery>
+          <Atmosphere />
+          {/* The seafloor shows through the Solent's shallows, from the elevation's depth */}
+          <Water ref={setWater} preset="calm" depthFromElevation />
+          {/* The motorboat is 11 m long and light: past Froude 0.5 it starts to plane and its wake narrows */}
+          <Boat
+            water={water}
+            lengthMeters={11}
+            beamMeters={3.6}
+            draftMeters={0.5}
+            blockCoefficient={0.4}
+            // Heading east, turning to starboard: north of the centre
+            {...offset(0, MOTORBOAT_RADIUS_METERS)}
+            headingDegrees={90}
+            speedMetersPerSecond={speed}
+            rateOfTurnDegreesPerSecond={rateOfTurn(speed, MOTORBOAT_RADIUS_METERS)}
+          >
+            <Hull lengthMeters={11} beamMeters={3.6} depthMeters={1.2} paint={motorboatPaint} />
+          </Boat>
+          {/* The trawler is slow and deep: the classic 19.5° Kelvin wedge, no breaking bow */}
+          <Boat
+            water={water}
+            lengthMeters={22}
+            beamMeters={6.5}
+            draftMeters={2.2}
+            // Heading east, turning to port: south of the centre
+            {...offset(0, -TRAWLER_RADIUS_METERS)}
+            headingDegrees={90}
+            speedMetersPerSecond={TRAWLER_SPEED}
+            rateOfTurnDegreesPerSecond={-rateOfTurn(TRAWLER_SPEED, TRAWLER_RADIUS_METERS)}
+          >
+            <Hull lengthMeters={22} beamMeters={6.5} depthMeters={2.4} paint={trawlerPaint} />
+          </Boat>
+          <EarthControls />
+          <Controls className="example-panel">
+            <label>
+              Motorboat {speed.toFixed(1)} m/s
+              <input type="range" min={0} max={16} step={0.5} value={speed} onChange={event => setSpeed(Number(event.target.value))} />
+            </label>
+            <span>Froude {froude.toFixed(2)}: {froude < 0.5 ? 'a displacement wake' : 'planing, its wake narrows'}</span>
+          </Controls>
+          <AttributionControl className="example-credits" />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }

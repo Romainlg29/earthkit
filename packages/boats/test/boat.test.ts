@@ -1,11 +1,12 @@
-import type { Earth, PluginContext } from '@earthkit/globe'
+import type { Earth } from '@earthkit/globe'
+import type { PluginContext } from '@earthkit/globe/plugin'
 import type { Water, WaveBuoyancyHull, WavePressureOptions, WavePressurePose } from '@earthkit/water'
-import { WAVE_INTERACTION_GRAVITY, WAVE_INTERACTION_WATER_DENSITY } from '@earthkit/water'
+import { WAVE_INTERACTION_GRAVITY, WAVE_INTERACTION_WATER_DENSITY } from '@earthkit/water/physics'
 import { BoxGeometry, Group, Mesh, Object3D, PointLight } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Boat } from '../src/Boat.js'
-import { bowFoamPatch, hullPressurePatch, offsetGeographic, patchWeightAt, sternFoamPatch, type HullShape } from '../src/hull.js'
+import { bowFoamPatch, hullPressurePatch, offsetGeographic, patchWeightAt, sternFoamPatch, type HullShape } from '../src/hull/hullModel.js'
 
 const shape: Required<HullShape> = { lengthMeters: 12, beamMeters: 4, draftMeters: 0.6, blockCoefficient: 0.5 }
 const METERS_PER_DEGREE_LATITUDE = 110_574

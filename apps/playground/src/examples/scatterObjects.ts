@@ -2,7 +2,7 @@ import type { BufferGeometry } from 'three'
 import { BufferAttribute, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import { hashIntegers } from '@earthkit/scatter'
+import { hashIntegers } from '@earthkit/scatter/placement'
 
 /**
  * The example's own objects for `@earthkit/scatter` (which ships none): low-poly and flat-shaded, a few dozen triangles

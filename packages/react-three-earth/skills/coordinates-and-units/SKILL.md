@@ -38,7 +38,7 @@ Both helpers are in the root entry (vanilla), and work the same from React.
 
 ```tsx
 import { toCartesian } from '@earthkit/globe'
-import { Earth } from '@earthkit/globe/react'
+import { Earth, EarthProvider } from '@earthkit/globe/react'
 import { useMemo } from 'react'
 
 const summit = { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 3776 }
@@ -55,9 +55,13 @@ function SummitMarker() {
 
 export function Scene() {
   return (
-    <Earth>
-      <SummitMarker />
-    </Earth>
+    <EarthProvider>
+      <Canvas>
+        <Earth>
+          <SummitMarker />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }
 ```
@@ -117,7 +121,7 @@ numbers: `greatCircleDistanceMeters` (haversine on the mean radius, `EARTH_MEAN_
 ellipsoid's radii of curvature for metres-to-degrees offsets.
 
 ```ts
-import { geodeticToEarthCentered, greatCircleDistanceMeters, meridianRadiusOfCurvatureMeters } from '@earthkit/globe'
+import { geodeticToEarthCentered, greatCircleDistanceMeters, meridianRadiusOfCurvatureMeters } from '@earthkit/globe/geodesy'
 
 const metres = greatCircleDistanceMeters(2.3522, 48.8566, -0.1276, 51.5072) // Paris to London, about 344 km
 const position = new Float64Array(3)

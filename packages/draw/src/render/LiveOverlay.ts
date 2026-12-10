@@ -1,7 +1,8 @@
-import { isOccludedByEllipsoid, type Earth } from '@earthkit/globe'
+import { isOccludedByEllipsoid } from '@earthkit/globe/geodesy'
+import { type Earth } from '@earthkit/globe'
 import { Group, Vector3, type Camera } from 'three'
 
-import { distanceMeters, geometryLines, geometryPolygons, unwrapLongitudeNear, triangulatePolygon, fromMercator } from '../geometry.js'
+import { distanceMeters, geometryLines, geometryPolygons, unwrapLongitudeNear, triangulatePolygon, fromMercator } from '../geometry/positions.js'
 import { linearColor } from '../style.js'
 import type { DrawFeature, DrawStyle, LongitudeLatitude } from '../types.js'
 import { ShapeBatch } from './ShapeBatch.js'
@@ -376,7 +377,7 @@ export class LiveOverlay {
 const DEGREES = Math.PI / 180
 
 /** The latitude a fraction of the way between two, straight in Web Mercator. */
-export function mercatorLatitudeLerp(from: number, to: number, t: number): number {
+function mercatorLatitudeLerp(from: number, to: number, t: number): number {
   const y = (latitude: number) => Math.log(Math.tan(Math.PI / 4 + (Math.max(-85.06, Math.min(85.06, latitude)) * DEGREES) / 2))
   const value = y(from) + (y(to) - y(from)) * t
   return (2 * Math.atan(Math.exp(value)) - Math.PI / 2) / DEGREES

@@ -6,7 +6,12 @@ instead.
 
 ## Layout
 
-- `packages/react-three-earth`: the library.
+- `packages/react-three-earth`: the library. Names are exported by subpath (`@earthkit/globe`, `/react`, `/nodes`, `/rendering`,
+  `/plugin`, `/atmosphere`, `/tiles`, `/vector`, `/geodesy`): the entry files are `src/index.ts`, `src/react/index.tsx`, `src/nodes.ts`,
+  `src/rendering.ts`, `src/plugin.ts`, `src/atmosphere/index.ts`, `src/tiles/index.ts`, `src/vector/index.ts` and `src/geodesy.ts`. A new
+  export goes in the entry that fits what it is for. Plugin packages split the same way (`@earthkit/water/physics` and `/nodes`,
+  `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement`); an entry is `src/<subpath>.ts` or
+  `src/<subpath>/index.ts`, which is where `validate:skills` looks for it.
   - `src/core`: vanilla three.js classes (`Earth`, `Terrain`, `Imagery`, `Atmosphere`, `EarthViewControls` and its camera controllers,
     sources, camera helpers). Exported from `src/index.ts`.
   - `src/react`: R3F v10 components and hooks wrapping the core classes. Exported from `src/react/index.tsx`.
@@ -69,8 +74,9 @@ instead.
 - Full names, no abbreviations. SI units spelled out in public names: `heightMeters`, `memoryBudgetBytes`,
   `imageryCompositionBudgetMilliseconds`.
 - `protected`, not `#private`, so classes stay extensible.
-- Vanilla is first-class: every React component wraps a core class of the same name, and the React layer
-  only wires it to R3F (scheduler, render pipeline, context).
+- Vanilla is first-class: a React provider wraps the class it is named after (`<EarthProvider>` owns the `Earth`), and each part
+  sets a property of its parent's class (`<Terrain>` the earth's terrain); the React layer only wires them to R3F (scheduler,
+  render pipeline, context). A component inside `<Canvas>` that needs the instance reads it from the provider.
 - Composable JSX: layers hold source components (`<Terrain><QuantizedMeshSource /></Terrain>`).
 - Errors and warnings state the fix (`<RasterTileSource> must sit inside <Imagery>`).
 - The library makes no network request of its own; every URL comes from the app.
@@ -88,12 +94,13 @@ Never publish from a local machine.
 
 ## Checks
 
-Run before pushing. CI runs the first five on every pull request; the browser checks are local only, so
+Run before pushing. CI runs all of these on every pull request except the browser checks, which are local only, so
 run them yourself when you change rendering.
 
 ```sh
 pnpm typecheck
 pnpm lint        # oxlint, type-aware, zero warnings; `pnpm lint --fix` applies the safe fixes
+pnpm duplication && pnpm dead-code   # jscpd and knip: fail on a finding the baselines (.jscpd-baseline.json, .knip-baseline.json) do not hold
 pnpm test        # about 10 s; `pnpm test:changed` runs only the unit tests the branch's changes reach
 pnpm -r --if-present validate:skills
 pnpm build

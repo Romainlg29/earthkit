@@ -188,7 +188,7 @@ export function polygonIntersectsBufferedPoint(query: QueryGeometry, point: Poin
 }
 
 /** Two polygons (or a point and a polygon) overlap. */
-export function polygonsIntersect(a: QueryGeometry, b: readonly Point[]): boolean {
+function polygonsIntersect(a: QueryGeometry, b: readonly Point[]): boolean {
   if (a.some(point => b.length >= 3 && pointInRing(point, b))) return true
   if (a.length >= 3 && b.some(point => pointInRing(point, a))) return true
   return lineIntersectsQuery(b, a, 0, true)
@@ -217,13 +217,13 @@ function lineIntersectsQuery(line: readonly Point[], query: QueryGeometry, radiu
 }
 
 /** Even-odd test over every ring of a polygon, so a point in a hole is outside. */
-export function pointInRings(point: Point, rings: readonly Point[][]): boolean {
+function pointInRings(point: Point, rings: readonly Point[][]): boolean {
   let inside = false
   for (const ring of rings) if (pointInRing(point, ring)) inside = !inside
   return inside
 }
 
-export function pointInRing(point: Point, ring: readonly Point[]): boolean {
+function pointInRing(point: Point, ring: readonly Point[]): boolean {
   let inside = false
   for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
     const a = ring[index]!
@@ -237,7 +237,7 @@ function distanceSquared(a: Point, b: Point): number {
   return (a.x - b.x) ** 2 + (a.y - b.y) ** 2
 }
 
-export function pointToSegmentDistanceSquared(point: Point, a: Point, b: Point): number {
+function pointToSegmentDistanceSquared(point: Point, a: Point, b: Point): number {
   const dx = b.x - a.x
   const dy = b.y - a.y
   const lengthSquared = dx * dx + dy * dy

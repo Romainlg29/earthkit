@@ -1,4 +1,5 @@
-import { createFeatureFilter, type FeatureFilterTest, type MapStyleSource } from '@earthkit/globe'
+import { createFeatureFilter, type FeatureFilterTest } from '@earthkit/globe/vector'
+import { type MapStyleSource } from '@earthkit/globe'
 
 import type { ScatterDensitySample } from './Scatter.js'
 import { zoomForRegion } from './ScatterDensityMap.js'

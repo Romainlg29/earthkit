@@ -1,5 +1,5 @@
-import { prefersWebGLBackend } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarthLoaded } from '@earthkit/globe/react'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarthLoaded } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
@@ -50,28 +50,30 @@ function ExportButton() {
  */
 export default function FastLoading() {
   return (
-    <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
-      <Earth initialView={{ longitudeDegrees: 6.6, latitudeDegrees: 46.25, zoom: 9, headingDegrees: 120, pitchDegrees: -12 }}>
-        <Terrain>
-          <QuantizedMeshSource url={TERRAIN_URL} attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
-        </Terrain>
-        <Imagery>
-          <RasterTileSource
-            url={IMAGERY_URL}
-            levels={15}
-            attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
-          />
-        </Imagery>
-        <Atmosphere cache={false}>
-          {/* Inside <Atmosphere>, for useAtmosphere() */}
-          <Controls className="example-panel">
-            <LoadingStatus />
-            <ExportButton />
-          </Controls>
-        </Atmosphere>
-        <EarthControls />
-        <AttributionControl className="example-credits" />
-      </Earth>
-    </Canvas>
+    <EarthProvider initialView={{ longitudeDegrees: 6.6, latitudeDegrees: 46.25, zoom: 9, headingDegrees: 120, pitchDegrees: -12 }}>
+      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+        <Earth>
+          <Terrain>
+            <QuantizedMeshSource url={TERRAIN_URL} attribution="Terrain: Re:Earth Terrain, Mapterhorn" />
+          </Terrain>
+          <Imagery>
+            <RasterTileSource
+              url={IMAGERY_URL}
+              levels={15}
+              attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
+            />
+          </Imagery>
+          <Atmosphere cache={false}>
+            {/* Inside <Atmosphere>, for useAtmosphere() */}
+            <Controls className="example-panel">
+              <LoadingStatus />
+              <ExportButton />
+            </Controls>
+          </Atmosphere>
+          <EarthControls />
+          <AttributionControl className="example-credits" />
+        </Earth>
+      </Canvas>
+    </EarthProvider>
   )
 }

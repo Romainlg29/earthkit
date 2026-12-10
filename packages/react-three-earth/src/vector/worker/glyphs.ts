@@ -12,7 +12,7 @@ export const GLYPH_BUFFER = 3
 export const GLYPH_EDGE = 0.75
 
 /** A glyph's metrics in pixels of a 24 px font, as glyph PBFs store them. */
-export interface GlyphMetrics {
+interface GlyphMetrics {
   width: number
   height: number
   left: number

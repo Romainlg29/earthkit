@@ -1,4 +1,5 @@
-import type { Earth as EarthImpl, StyleSpecification, LayerSpecification, RasterDEMSourceSpecification } from '@earthkit/globe'
+import type { Earth as EarthImpl } from '@earthkit/globe'
+import type { StyleSpecification, LayerSpecification, RasterDEMSourceSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource, RasterDemSource } from '@earthkit/globe/react'
 import { TERRAIN_STYLE_PRESETS, type TerrainStylePreset } from '@earthkit/terrain-style'
 import { useTerrainStyle } from '@earthkit/terrain-style/react'
@@ -89,6 +90,7 @@ export function TerrainExample() {
       onEarth={setEarth}
       exaggeration={exaggeration}
       createTerrainMaterial={createTerrainMaterial}
+      terrainKey={preset}
       terrain={<RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={useFixtures ? 12 : 15} attribution={elevationAttribution} />}
       panel={
         <>

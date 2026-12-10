@@ -86,7 +86,7 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
  * lookup costs two 3D texture samples per pixel, so matte ground (the default terrain, roughness 1) skips it, and a
  * constant roughness above it (`isMatte`) leaves it out of the shader.
  */
-export const SKY_REFLECTION_MAXIMUM_ROUGHNESS = 0.6
+const SKY_REFLECTION_MAXIMUM_ROUGHNESS = 0.6
 
 /**
  * Whether a material's roughness is a constant node (`roughnessNode = float(1)`) at or above
@@ -130,7 +130,7 @@ function skyReflectionNode(
  * Below this sine of the elevation over the point's horizon a mirror ray skips the sky layers: it meets the ground first
  * from up to about 8 km above it (the horizon's dip there, √(2h / R)), and the layers would give nothing.
  */
-export const SKY_LAYER_LOWEST_ELEVATION_SINE = -0.05
+const SKY_LAYER_LOWEST_ELEVATION_SINE = -0.05
 
 /**
  * The sky seen from a point along a direction through the sky layers (`earth.skyLayers`: clouds) in front of it:

@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   check:
-    name: Typecheck, lint, unit tests, skills, build
+    name: Typecheck, lint, unit tests, duplication, dead code, skills, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -32,6 +32,9 @@ jobs:
       # oxlint, type-aware, zero warnings (.oxlintrc.json)
       - run: pnpm lint
       - run: pnpm test
+      # jscpd (clones of 8 lines or 70 tokens) and knip (unused files, exports, dependencies), against baselines that only shrink
+      - run: pnpm duplication
+      - run: pnpm dead-code
       # Frontmatter, size limits, links, and every TypeScript example in the skills typechecked against the source
       - run: pnpm -r --if-present validate:skills
       - run: pnpm build

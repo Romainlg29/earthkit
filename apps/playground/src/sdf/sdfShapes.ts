@@ -4,7 +4,10 @@
 // the hit's true depth, so terrain hides it, it hides terrain and the atmosphere hazes it. It is lit by the
 // scene's lights (the atmosphere's sun and sky), emits its colour on the flat map, and sits in a geographic
 // anchor that follows the globe-to-map morph. See docs/design or the write-a-plugin skill.
-import { compileInBackground, createFlatMapEmissionNode, createLocalCameraPositionNode, depthFromViewZ, PLUGIN_API_VERSION, type EarthPlugin, type GeographicAnchor, type GeographicPosition, type PluginContext } from '@earthkit/globe'
+import { compileInBackground } from '@earthkit/globe/rendering'
+import { createFlatMapEmissionNode, createLocalCameraPositionNode, depthFromViewZ } from '@earthkit/globe/nodes'
+import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
+import { type GeographicAnchor, type GeographicPosition } from '@earthkit/globe'
 import { BackSide, BoxGeometry, Color, MathUtils, Mesh, Vector2, Vector3, type PerspectiveCamera } from 'three'
 import { Break, Discard, float, Fn, If, Loop, max, min, modelViewMatrix, normalize, positionLocal, positionView, transformNormalToView, uniform, vec3, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
@@ -52,7 +55,7 @@ export class SdfShape extends Mesh<BoxGeometry, MeshStandardNodeMaterial> {
  * Builds the material for one distance function. Size, colour and step count are per-object uniforms, so
  * every shape using the same function shares one pipeline.
  */
-export function createSdfMaterial(distanceFunction: DistanceFunction, { view }: { view: Parameters<typeof createFlatMapEmissionNode>[1] }): MeshStandardNodeMaterial {
+function createSdfMaterial(distanceFunction: DistanceFunction, { view }: { view: Parameters<typeof createFlatMapEmissionNode>[1] }): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial({ side: BackSide, roughness: 0.6, metalness: 0 })
   const halfSize = uniform(new Vector3()).onObjectUpdate(({ object }) => (object as SdfShape).halfSize)
   const maximumSteps = uniform(64).onObjectUpdate(({ object }) => (object as SdfShape).maximumMarchSteps)

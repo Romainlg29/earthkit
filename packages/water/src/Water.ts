@@ -1,14 +1,7 @@
-import {
-  PLUGIN_API_VERSION,
-  terrainElevationMeters,
-  terrainFlatMorph,
-  terrainWaterMask,
-  type Earth,
-  type EarthPlugin,
-  type PluginContext,
-  type TerrainShadingDefinition,
-  type SunShadowMap,
-} from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type TerrainShadingDefinition } from '@earthkit/globe/plugin'
+import { terrainElevationMeters, terrainFlatMorph, terrainWaterMask } from '@earthkit/globe/nodes'
+import { type Earth } from '@earthkit/globe'
+import { type SunShadowMap } from '@earthkit/globe/atmosphere'
 import { Color, Vector3, type ColorRepresentation, type Object3D } from 'three'
 import { abs, cameraViewMatrix, ceil, dFdx, dFdy, dot, exp, exp2, float, floor, Fn, fwidth, hash, If, length, log2, max, min, mix, normalize, pow, saturate, select, smoothstep, sqrt, step, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import type { Node, WebGPURenderer } from 'three/webgpu'
@@ -321,7 +314,7 @@ const SEAFLOOR_VISIBLE_SHARE = 0.002
 const DIRECT_SUN_SHARE_WITHOUT_SKY = 0.8
 
 /**
- * A physically based sea for the terrain, as a plugin: install it with `<Earth plugins={[water]}>`,
+ * A physically based sea for the terrain, as a plugin: install it with `<EarthProvider plugins={[water]}>`,
  * `earth.addPlugin(water)` or `<Water>` from `@earthkit/water/react`. It shades wherever `terrainWaterMask` says the
  * terrain is water, over the imagery and any terrain style:
  *

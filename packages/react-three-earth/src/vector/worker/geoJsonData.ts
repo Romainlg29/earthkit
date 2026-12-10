@@ -3,7 +3,7 @@
  * three.js, no DOM.
  */
 
-import type { Feature, FeatureCollection, GeoJSON, Geometry, GeoJsonProperties } from 'geojson'
+import type { Feature, GeoJSON, Geometry, GeoJsonProperties } from 'geojson'
 
 import { boundsToMercatorRectangles, type MercatorRectangle } from './rectangles.js'
 
@@ -179,9 +179,4 @@ export function boundsRectangles([west, south, east, north]: GeoJsonBounds): Mer
   // A box wider than the world spans every longitude; otherwise the span runs east from `west`.
   if (east - west >= 360) return boundsToMercatorRectangles({ westDegrees: -180, southDegrees: clampedSouth, eastDegrees: 180, northDegrees: clampedNorth })
   return boundsToMercatorRectangles({ westDegrees: west, southDegrees: clampedSouth, eastDegrees: west + (east - west), northDegrees: clampedNorth })
-}
-
-/** GeoJSON as a feature collection (a copy of the list, not of the features). */
-export function toFeatureCollection(data: GeoJSON | null | undefined): FeatureCollection {
-  return { type: 'FeatureCollection', features: [...toFeatures(data)] }
 }

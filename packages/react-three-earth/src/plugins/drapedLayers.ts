@@ -159,7 +159,7 @@ export class RegisteredDrapedLayer {
 export type DrapedLayerListener = () => void
 
 /** Checks a definition, throwing an error that states the fix. */
-export function validateDrapedLayer(definition: DrapedLayerDefinition): void {
+function validateDrapedLayer(definition: DrapedLayerDefinition): void {
   const id = definition?.id
   if (typeof id !== 'string' || id.length === 0) throw new Error('registerDrapedLayer: give the layer a non-empty `id`.')
   if (typeof definition.draw !== 'function') throw new Error(`registerDrapedLayer("${id}"): \`draw\` must be a function that draws one region into its target.`)

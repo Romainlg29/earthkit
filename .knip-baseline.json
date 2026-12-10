@@ -1,0 +1,10 @@
+{
+  "dependencies: packages/measure/package.json: @types/geojson": 1,
+  "devDependencies: apps/playground/package.json: axe-core": 1,
+  "duplicates: apps/docs/components/mdx.tsx: getMDXComponents,useMDXComponents": 1,
+  "exports: apps/docs/components/mdx.tsx: useMDXComponents": 1,
+  "exports: packages/react-three-earth/src/atmosphere/precompute.ts: getMultipleScatteringTransfer": 1,
+  "exports: packages/react-three-earth/src/atmosphere/precompute.ts: getScatteringOfOrder": 1,
+  "exports: packages/react-three-earth/src/tiles/dem/demSurface.ts: mercatorRowToLatitude": 1,
+  "exports: packages/water/src/waves/WaveMesh.ts: WAVE_BREAKING_DEPTH_RATIO": 1
+}

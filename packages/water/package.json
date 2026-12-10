@@ -38,6 +38,14 @@
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
     },
+    "./physics": {
+      "types": "./dist/physics.d.ts",
+      "default": "./dist/physics.js"
+    },
+    "./nodes": {
+      "types": "./dist/nodes.d.ts",
+      "default": "./dist/nodes.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -65,7 +73,7 @@
   },
   "peerDependencies": {
     "@earthkit/globe": ">=0.1.0-alpha.0 <1.0.0",
-    "react": ">=19.0 <19.4",
+    "react": ">=19.2 <19.4",
     "three": ">=0.187.0 <0.188.0"
   },
   "peerDependenciesMeta": {

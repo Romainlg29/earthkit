@@ -2,14 +2,7 @@ import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import {
-  earthCenteredToGeodetic,
-  geodeticToEarthCentered,
-  greatCircleDistanceMeters,
-  meridianRadiusOfCurvatureMeters,
-  primeVerticalRadiusOfCurvatureMeters,
-  type GeodeticRadians,
-} from '../src/index.js'
+import { earthCenteredToGeodetic, geodeticToEarthCentered, greatCircleDistanceMeters, meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters, type GeodeticRadians } from '../src/geodesy.js'
 
 const DEGREES = Math.PI / 180
 

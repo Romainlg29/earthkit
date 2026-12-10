@@ -1,4 +1,5 @@
-import { wrapLongitude, type LongitudeLatitude } from '@earthkit/draw'
+import { wrapLongitude } from '@earthkit/draw/geometry'
+import { type LongitudeLatitude } from '@earthkit/draw'
 
 import { geodesicLine, segmentLengthsMeters } from './geodesic.js'
 

@@ -76,7 +76,7 @@ export function detailNoise(x: number, y: number, z: number): number {
 }
 
 /** Three octaves of inverted Worley noise (1 at the cells' feature points), from `cells` across by doubles. */
-export function worleyOctaves(x: number, y: number, z: number, cells: number): number {
+function worleyOctaves(x: number, y: number, z: number, cells: number): number {
   return periodicWorley(x, y, z, cells) * 0.625 + periodicWorley(x, y, z, cells * 2) * 0.25 + periodicWorley(x, y, z, cells * 4) * 0.125
 }
 

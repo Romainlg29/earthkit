@@ -11,7 +11,8 @@
 // - Units: one-point CPU lighting suits a nozzle; an effect kilometres long (a contrail) should read
 //   `atmosphere.getSunAndSkyIlluminanceNode` per sample, with the same unit conversion.
 import type { AfterburnerHooks, AfterburnerProfile } from '@aeronautic/afterburner'
-import type { Atmosphere, SunAndSkyIlluminance } from '@earthkit/globe'
+import type { Atmosphere } from '@earthkit/globe'
+import type { SunAndSkyIlluminance } from '@earthkit/globe/atmosphere'
 import { Vector3 } from 'three'
 import { dot, float, max, vec3 } from 'three/tsl'
 
@@ -19,7 +20,7 @@ import { dot, float, max, vec3 } from 'three/tsl'
  * The radiance unit of aeronautic: its blackbody is normalised to a luminance of 1 at 2000 K. A 2000 K blackbody's
  * luminance is 683 lm/W × ∫ B(λ, 2000 K) V(λ) dλ ≈ 4.65 × 10⁵ cd/m² (the old candela was 60 cd/cm² at 2042 K).
  */
-export const AERONAUTIC_RADIANCE_UNIT_CANDELAS_PER_SQUARE_METER = 4.65e5
+const AERONAUTIC_RADIANCE_UNIT_CANDELAS_PER_SQUARE_METER = 4.65e5
 
 const LUMINANCE = new Vector3(0.2126, 0.7152, 0.0722)
 

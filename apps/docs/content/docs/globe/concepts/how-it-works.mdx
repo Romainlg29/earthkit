@@ -54,13 +54,13 @@ so later visits load them instead of generating them. The light scattered more t
 table by default; `AtmosphereParameters.create({ multipleScattering: 'iterated' })` computes Bruneton's orders one by one,
 the reference sky, at three to six times the first visit's generation time.
 
-The sun's position comes from the date (`<Earth date>`) through a built-in solar ephemeris. Sunlight is attenuated
+The sun's position comes from the date (`<EarthProvider date>`) through a built-in solar ephemeris. Sunlight is attenuated
 for each fragment, and the sky's irradiance lights stock `MeshStandardNodeMaterial`, so your own meshes are lit like
 the terrain. Create the renderer with `reversedDepthBuffer: true`: without it, the haze shows bands at long range.
 
 ## The flat map and the morph
 
-`<Earth view="2d">` lays the terrain on a Web Mercator plane tangent to the ellipsoid where the camera looks, scaled so
+`<EarthProvider view="2d">` lays the terrain on a Web Mercator plane tangent to the ellipsoid where the camera looks, scaled so
 the map and the globe match there. Each terrain vertex gets its flat position when the tile loads. The material
 blends the globe and flat positions in the vertex shader, so the morph between them is a single uniform and the
 imagery stays aligned.
@@ -68,7 +68,7 @@ imagery stays aligned.
 ## Plugins and the render pipeline
 
 Everything outside the core is a plugin: `{ name, apiVersion, install(context) }`, added with `earth.addPlugin` or
-`<Earth plugins>`. The context records what a plugin registers (objects, frame callbacks, events, style layer types,
+`<EarthProvider plugins>`. The context records what a plugin registers (objects, frame callbacks, events, style layer types,
 terrain shadings, render passes, draped layers) and undoes it in reverse order when the plugin is removed.
 `earth.inspect().plugins` times each plugin's frame work.
 

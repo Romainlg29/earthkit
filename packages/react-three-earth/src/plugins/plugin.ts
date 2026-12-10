@@ -20,7 +20,7 @@ export const PLUGIN_API_VERSION = 1
 
 /**
  * A package that extends @earthkit/globe: install it with `earth.addPlugin(plugin)` or
- * `<Earth plugins={[plugin]}>`. Everything it registers through its `PluginContext` is undone when it is
+ * `<EarthProvider plugins={[plugin]}>`. Everything it registers through its `PluginContext` is undone when it is
  * removed, so `earth.removePlugin(plugin)` leaves the earth as it was.
  *
  * @example
@@ -103,7 +103,7 @@ export interface PluginContext {
   registerSymbolEffect(definition: SymbolEffectDefinition): () => void
   /**
    * Adds a terrain shading: every terrain tile's material runs it over its own colour and the imagery, to change the
-   * colour, roughness, metalness, normal or emission (a sea's gloss, snow). It composes with `createMaterial` and
+   * colour, roughness, metalness, normal or emission (a sea's gloss, snow). It composes with `material` and
    * terrain styles. Tiles already loaded rebuild their shaders, without reloading. Returns a function that removes it early.
    */
   registerTerrainShading(definition: TerrainShadingDefinition): () => void
