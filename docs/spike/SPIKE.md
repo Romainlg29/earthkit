@@ -64,8 +64,8 @@ Not done yet:
 ## Map camera, project / unproject and events (`earth.camera`)
 
 ```ts
-earth.camera.getView() // { longitudeDegrees, latitudeDegrees, heightMeters, zoom, headingDegrees, pitchDegrees, distanceMeters }
-earth.camera.jumpTo({ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 12 })
+earth.camera.getView() // { center: [longitudeDegrees, latitudeDegrees, heightMeters], zoom, headingDegrees, pitchDegrees, distanceMeters }
+earth.camera.jumpTo({ center: [2.35, 48.86], zoom: 12 })
 earth.camera.getBounds(); earth.project(position); earth.unproject({ xPixels, yPixels }); earth.queryTerrainElevation(position)
 earth.addEventListener('moveend', …) // React: useEarthCamera(), useEarthEvent('moveend', …)
 ```
@@ -119,7 +119,7 @@ during a 3D→2D morph. `getBounds` ignores terrain. `idle` does not wait for im
 ## Camera animations and pointer events (W1b)
 
 ```ts
-await earth.camera.flyTo({ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 12 }) // true, or false when stopped
+await earth.camera.flyTo({ center: [2.35, 48.86], zoom: 12 }) // true, or false when stopped
 earth.camera.fitBounds(bounds, { paddingPixels: 40 }); earth.camera.setPadding({ leftPixels: 320 })
 earth.addEventListener('click', event => event.geographic) // <Earth initialView={…}>, formatViewHash / parseViewHash
 ```

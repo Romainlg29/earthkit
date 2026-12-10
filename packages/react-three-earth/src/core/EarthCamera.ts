@@ -2,7 +2,8 @@ import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { MathUtils, Ray, Raycaster, Vector2, Vector3, type Camera, type Intersection } from 'three'
 
 import { mercatorScaleFactor, WEB_MERCATOR_HALF_EXTENT_METERS, wrapMercatorXNear } from '../view/webMercator.js'
-import { placeCameraAround, toCartesian, type GeographicBounds, type GeographicPosition } from './camera.js'
+import { placeCameraAround, toCartesian, type GeographicBounds } from './camera.js'
+import type { ElevatedTuple, GeographicTuple, GroundedTuple } from './geographicTuple.js'
 import {
   createFlightPath,
   DEFAULT_FIT_MAXIMUM_ZOOM,
@@ -24,7 +25,7 @@ import {
   type PaddingPixels,
   type ViewPadding,
 } from './cameraAnimation.js'
-import { constrainView, hasCameraLimits, validateCameraLimits, type CameraLimits } from './cameraLimits.js'
+import { constrainView, hasCameraLimits, validateCameraLimits, type CameraLimits, type LimitedView } from './cameraLimits.js'
 import {
   DEFAULT_ORBIT_DEGREES_PER_SECOND,
   readCameraTarget,
@@ -54,11 +55,11 @@ import {
 
 /** Where the camera is and looks, the way a map describes it. Returned by `EarthCamera.getView`. */
 export interface MapView {
-  /** The point at the centre of the screen. */
-  longitudeDegrees: number
-  latitudeDegrees: number
-  /** Ellipsoidal height of that point: the terrain's when it is loaded there, otherwise 0. */
-  heightMeters: number
+  /**
+   * The point at the centre of the screen, as `[longitudeDegrees, latitudeDegrees, heightMeters]`. The height is the
+   * terrain's when it is loaded there, otherwise 0.
+   */
+  center: ElevatedTuple
   /** MapLibre-equivalent zoom (512-pixel tiles) at the centre of the screen. Continuous. */
   zoom: number
   /** Compass direction the camera faces, clockwise from north. */
@@ -71,9 +72,14 @@ export interface MapView {
 
 /**
  * What `EarthCamera.jumpTo` changes. Fields left out keep their current value; `zoom` stays the same
- * when only the centre moves. Give `zoom` or `distanceMeters`; when both are given, `zoom` wins.
+ * when only the centre moves. Give `zoom` or `distanceMeters`; when both are given, `zoom` wins. A `center` without
+ * a height (or with `'terrain'`) sits on the loaded terrain (0 where none is loaded).
+ * @example earth.camera.jumpTo({ center: [6.86, 45.83], zoom: 12, pitchDegrees: -30 })
  */
-export type MapViewChange = Partial<MapView>
+export type MapViewChange = Partial<Omit<MapView, 'center'>> & { center?: GroundedTuple }
+
+/** One frame of an animation: every animated field, the centre with its height resolved. */
+type AnimationFrame = Partial<Omit<MapView, 'center'>> & { center: ElevatedTuple }
 
 /** Above Everest: terrain rays start here and go straight down. */
 const TERRAIN_RAY_START_HEIGHT_METERS = 100_000
@@ -98,7 +104,7 @@ const DEFAULT_EASE_DURATION_SECONDS = 0.5
 /** What an animation does from its start view: its length and the view at each progress (0 to 1). */
 interface AnimationPlan {
   durationSeconds: number
-  frame: (progress: number) => MapViewChange
+  frame: (progress: number) => AnimationFrame
 }
 
 interface RunningAnimation {
@@ -129,7 +135,7 @@ interface Tracking {
   /** Seconds since it locked, for the orbit's ease-in. */
   lockedSeconds: number
   /** The point the camera was last placed around; null until the target had a position. */
-  center: Required<GeographicPosition> | null
+  center: ElevatedTuple | null
   /** The view from that point, re-read from the camera every frame so the user's zoom, turn and tilt stay. */
   headingDegrees: number
   pitchDegrees: number
@@ -182,7 +188,7 @@ const settleAnimation = (animation: RunningAnimation, completed: boolean): void 
 
 /** True when a change gives a new centre. */
 const movesCenter = (change: MapViewChange): boolean => {
-  return change.longitudeDegrees !== undefined || change.latitudeDegrees !== undefined
+  return change.center !== undefined
 }
 
 /** A box as given, or the box around GeoJSON or positions. */
@@ -270,7 +276,7 @@ export class EarthCamera {
   }
 
   /** The view moved inside the limits: what an animation ends on, or what `jumpTo` would place. */
-  constrainView<View extends { longitudeDegrees: number; latitudeDegrees: number; zoom: number; pitchDegrees: number }>(view: View): View {
+  constrainView<View extends LimitedView>(view: View): View {
     return constrainView(view, this.limits)
   }
 
@@ -309,15 +315,13 @@ export class EarthCamera {
     const outside =
       Math.abs(limited.zoom - view.zoom) > LIMIT_TOLERANCE_ZOOM ||
       Math.abs(limited.pitchDegrees - view.pitchDegrees) > LIMIT_TOLERANCE_DEGREES ||
-      Math.abs(limited.longitudeDegrees - view.longitudeDegrees) > LIMIT_TOLERANCE_DEGREES ||
-      Math.abs(limited.latitudeDegrees - view.latitudeDegrees) > LIMIT_TOLERANCE_DEGREES
+      Math.abs(limited.center[0] - view.center[0]) > LIMIT_TOLERANCE_DEGREES ||
+      Math.abs(limited.center[1] - view.center[1]) > LIMIT_TOLERANCE_DEGREES
     if (outside) {
-      const centerMoved = limited.longitudeDegrees !== view.longitudeDegrees || limited.latitudeDegrees !== view.latitudeDegrees
-      const heightMeters = centerMoved ? (this.queryTerrainElevation(limited) ?? view.heightMeters) : view.heightMeters
+      const centerMoved = limited.center[0] !== view.center[0] || limited.center[1] !== view.center[1]
+      const heightMeters = centerMoved ? (this.queryTerrainElevation(limited.center) ?? view.center[2]) : view.center[2]
       this.placeView({
-        longitudeDegrees: limited.longitudeDegrees,
-        latitudeDegrees: limited.latitudeDegrees,
-        heightMeters,
+        center: [limited.center[0], limited.center[1], heightMeters],
         zoom: limited.zoom,
         headingDegrees: view.headingDegrees,
         pitchDegrees: limited.pitchDegrees,
@@ -454,9 +458,7 @@ export class EarthCamera {
     const latitudeDegrees = MathUtils.radToDeg(cartographic.lat)
     const { headingRadians, pitchRadians } = headingAndPitch(forward, cameraUp, east, north, up)
     return {
-      longitudeDegrees: MathUtils.radToDeg(cartographic.lon),
-      latitudeDegrees,
-      heightMeters: cartographic.height,
+      center: [MathUtils.radToDeg(cartographic.lon), latitudeDegrees, cartographic.height],
       zoom: groundMetersPerPixelToZoom(distanceMeters / focalLength, latitudeDegrees),
       headingDegrees: MathUtils.radToDeg(headingRadians),
       pitchDegrees: MathUtils.radToDeg(pitchRadians),
@@ -482,9 +484,7 @@ export class EarthCamera {
       up.set(0, 0, 1),
     )
     return {
-      longitudeDegrees: wrapLongitudeDegrees(MathUtils.radToDeg(longitudeRadians)),
-      latitudeDegrees: MathUtils.radToDeg(latitudeRadians),
-      heightMeters,
+      center: [wrapLongitudeDegrees(MathUtils.radToDeg(longitudeRadians)), MathUtils.radToDeg(latitudeRadians), heightMeters],
       zoom: mercatorMetersPerPixelToZoom(flatDistance / focalLength),
       headingDegrees: MathUtils.radToDeg(headingRadians),
       pitchDegrees: MathUtils.radToDeg(pitchRadians),
@@ -494,7 +494,7 @@ export class EarthCamera {
 
   /**
    * Moves the camera at once, and stops a running animation. Fields left out keep their current value.
-   * Without `heightMeters`, a new centre sits on the loaded terrain (0 where none is loaded). During a morph
+   * Without a height in `center` (or with `'terrain'`), a new centre sits on the loaded terrain (0 where none is loaded). During a morph
    * to the flat map the morph flies the camera itself: jump once `earth.view.transitioning` is false. When
    * the screen centre shows sky, `getView` stands in the horizon point (or the point under the camera), so
    * changing only zoom, heading or pitch re-aims the camera at that point.
@@ -505,7 +505,7 @@ export class EarthCamera {
     // A jump that leaves the centre alone (a zoom, a turn) keeps a follow going, around the target.
     const center = this.tracking?.locked === true && this.tracking.kind === 'follow' && !movesCenter(change) ? this.tracking.center : null
     if (center === null) this.endTracking()
-    this.placeView(center === null ? change : { ...center, ...change })
+    this.placeView(center === null ? change : { center, ...change })
     // A jump is held around its centre, not cut short along the way.
     this.limitsChecked = false
     this.applyLimits()
@@ -517,19 +517,18 @@ export class EarthCamera {
     const camera = this.requireCamera()
     const focalLength = focalLengthPixels(camera, this.requireViewport().height)
     const complete =
-      change.longitudeDegrees !== undefined &&
-      change.latitudeDegrees !== undefined &&
-      change.heightMeters !== undefined &&
+      typeof change.center?.[2] === 'number' &&
       (change.zoom !== undefined || change.distanceMeters !== undefined) &&
       change.headingDegrees !== undefined &&
       change.pitchDegrees !== undefined
     // Animation frames give every field: no need to read the current view (a terrain raycast).
     const current = complete ? null : this.getView()
     const centerMoved = movesCenter(change)
-    const longitudeDegrees = change.longitudeDegrees ?? current!.longitudeDegrees
-    const latitudeDegrees = change.latitudeDegrees ?? current!.latitudeDegrees
-    const position = { longitudeDegrees, latitudeDegrees }
-    const heightMeters = change.heightMeters ?? (centerMoved ? (this.queryTerrainElevation(position) ?? 0) : current!.heightMeters)
+    const longitudeDegrees = change.center?.[0] ?? current!.center[0]
+    const latitudeDegrees = change.center?.[1] ?? current!.center[1]
+    const requestedHeight = change.center?.[2]
+    const heightMeters =
+      typeof requestedHeight === 'number' ? requestedHeight : centerMoved ? (this.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? 0) : current!.center[2]
     const zoom = change.zoom ?? (change.distanceMeters === undefined ? current!.zoom : undefined)
     const heading = MathUtils.degToRad(change.headingDegrees ?? current!.headingDegrees)
     const pitch = MathUtils.degToRad(change.pitchDegrees ?? current!.pitchDegrees)
@@ -657,12 +656,12 @@ export class EarthCamera {
    * Circles slowly around a point (the centre of the screen when left out), or around a moving target (see
    * `follow`): the camera flies there, then turns at `degreesPerSecond`, keeping its zoom and tilt. Any user
    * input ends it, as do `stop`, `jumpTo` and any animation. Returns a function that ends this orbit.
-   * @example const stopOrbit = earth.camera.orbit({ longitudeDegrees: 6.86, latitudeDegrees: 45.83 }, { zoom: 12, pitchDegrees: -30 })
+   * @example const stopOrbit = earth.camera.orbit([6.86, 45.83], { zoom: 12, pitchDegrees: -30 })
    */
   orbit(target?: CameraTarget, options: OrbitOptions = {}): () => void {
-    let center: GeographicPosition | null = null
+    let center: ElevatedTuple | null = null
     // The centre of the screen when the orbit starts (on the first frame before the camera is known).
-    const resolved = target ?? (() => (center ??= this.ready ? this.getView() : null))
+    const resolved = target ?? (() => (center ??= this.ready ? this.getView().center : null))
     const reduceMotion = options.essential !== true && prefersReducedMotion()
     return this.track('orbit', resolved, reduceMotion ? 0 : (options.degreesPerSecond ?? DEFAULT_ORBIT_DEGREES_PER_SECOND), options)
   }
@@ -710,42 +709,43 @@ export class EarthCamera {
       return null
     }
     const { zoom, distanceMeters, headingDegrees, pitchDegrees } = options
-    const flight = this.planFlight(start, { ...position, zoom, distanceMeters, headingDegrees, pitchDegrees }, options)
+    const flight = this.planFlight(start, { center: position, zoom, distanceMeters, headingDegrees, pitchDegrees }, options)
     return {
       durationSeconds: flight.durationSeconds,
       frame: progress => {
         const frame = flight.frame(progress)
         const now = this.readTrackedPosition(tracking) ?? position
-        const center = {
-          longitudeDegrees: frame.longitudeDegrees! + wrapLongitudeDegrees(now.longitudeDegrees - position.longitudeDegrees) * progress,
-          latitudeDegrees: frame.latitudeDegrees! + (now.latitudeDegrees - position.latitudeDegrees) * progress,
-          heightMeters: frame.heightMeters! + (now.heightMeters - position.heightMeters) * progress,
-        }
+        const center: ElevatedTuple = [
+          frame.center[0] + wrapLongitudeDegrees(now[0] - position[0]) * progress,
+          frame.center[1] + (now[1] - position[1]) * progress,
+          frame.center[2] + (now[2] - position[2]) * progress,
+        ]
         tracking.center = center
-        return { ...frame, ...center }
+        return { ...frame, center }
       },
     }
   }
 
   /** The target's position now, on the terrain when it has no height; null when it has none. */
-  protected readTrackedPosition(tracking: Tracking): Required<GeographicPosition> | null {
+  protected readTrackedPosition(tracking: Tracking): ElevatedTuple | null {
     const position = readCameraTarget(tracking.target)
-    if (position === null || !Number.isFinite(position.longitudeDegrees) || !Number.isFinite(position.latitudeDegrees)) return null
-    const heightMeters = position.heightMeters ?? this.trackedTerrainHeight(tracking, position)
-    return { longitudeDegrees: position.longitudeDegrees, latitudeDegrees: position.latitudeDegrees, heightMeters }
+    if (position === null || !Number.isFinite(position[0]) || !Number.isFinite(position[1])) return null
+    const height = position[2]
+    return [position[0], position[1], typeof height === 'number' ? height : this.trackedTerrainHeight(tracking, position)]
   }
 
   /**
    * The terrain's height under a target without one. A raycast only when the target moved, or every
    * `TERRAIN_HEIGHT_REFRESH_READS` reads for a still one (finer tiles load as the camera nears it).
    */
-  protected trackedTerrainHeight(tracking: Tracking, { longitudeDegrees, latitudeDegrees }: GeographicPosition): number {
+  protected trackedTerrainHeight(tracking: Tracking, position: GroundedTuple): number {
+    const [longitudeDegrees, latitudeDegrees] = position
     const cached = tracking.terrainHeight
     if (cached.longitudeDegrees === longitudeDegrees && cached.latitudeDegrees === latitudeDegrees && cached.reads < TERRAIN_HEIGHT_REFRESH_READS) {
       cached.reads++
       return cached.heightMeters
     }
-    cached.heightMeters = this.queryTerrainElevation({ longitudeDegrees, latitudeDegrees }) ?? tracking.center?.heightMeters ?? 0
+    cached.heightMeters = this.queryTerrainElevation(position) ?? tracking.center?.[2] ?? 0
     cached.longitudeDegrees = longitudeDegrees
     cached.latitudeDegrees = latitudeDegrees
     cached.reads = 0
@@ -777,15 +777,13 @@ export class EarthCamera {
       const easeIn = MathUtils.smoothstep(tracking.lockedSeconds, 0, ORBIT_EASE_IN_SECONDS)
       tracking.headingDegrees = wrapLongitudeDegrees(tracking.headingDegrees + tracking.degreesPerSecond * easeIn * deltaSeconds)
     }
-    const zoom = this.distanceToZoom(tracking.distanceMeters, center.latitudeDegrees)
-    const limited = constrainView({ ...center, zoom, pitchDegrees: tracking.pitchDegrees }, this.limits)
-    const centerLimited = limited.longitudeDegrees !== center.longitudeDegrees || limited.latitudeDegrees !== center.latitudeDegrees
-    const placed = {
-      longitudeDegrees: limited.longitudeDegrees,
-      latitudeDegrees: limited.latitudeDegrees,
-      heightMeters: centerLimited ? (this.queryTerrainElevation(limited) ?? center.heightMeters) : center.heightMeters,
-    }
-    this.placeView({ ...placed, zoom: limited.zoom, headingDegrees: tracking.headingDegrees, pitchDegrees: limited.pitchDegrees })
+    const zoom = this.distanceToZoom(tracking.distanceMeters, center[1])
+    const limited = constrainView({ center, zoom, pitchDegrees: tracking.pitchDegrees }, this.limits)
+    const centerLimited = limited.center[0] !== center[0] || limited.center[1] !== center[1]
+    const placed: ElevatedTuple = centerLimited
+      ? [limited.center[0], limited.center[1], this.queryTerrainElevation(limited.center) ?? center[2]]
+      : center
+    this.placeView({ center: placed, zoom: limited.zoom, headingDegrees: tracking.headingDegrees, pitchDegrees: limited.pitchDegrees })
     tracking.center = placed
     return turns
   }
@@ -794,19 +792,19 @@ export class EarthCamera {
    * Reads the camera's heading, tilt and distance (along its axis) from a point, into the tracking: the view the
    * user's zoom, turn or tilt left since the last frame. No terrain raycast.
    */
-  protected readViewAround(center: Required<GeographicPosition>, tracking: Tracking): void {
+  protected readViewAround(center: ElevatedTuple, tracking: Tracking): void {
     const camera = this.requireCamera()
     camera.updateMatrixWorld()
     cameraPosition.setFromMatrixPosition(camera.matrixWorld)
     forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
     cameraUp.set(0, 1, 0).transformDirection(camera.matrixWorld)
-    const longitude = MathUtils.degToRad(center.longitudeDegrees)
-    const latitude = MathUtils.degToRad(center.latitudeDegrees)
+    const longitude = MathUtils.degToRad(center[0])
+    const latitude = MathUtils.degToRad(center[1])
     let headingRadians: number
     let pitchRadians: number
     if (this.onFlatMap) {
       const view = this.earth.view
-      const point = view.geodeticToFlat(longitude, latitude, center.heightMeters, flatPoint)
+      const point = view.geodeticToFlat(longitude, latitude, center[2], flatPoint)
       point.x = wrapMercatorXNear(point.x, view.worldCopyReferenceXMeters)
       scenePoint.copy(point).applyMatrix4(view.flatToEarth)
       ;({ headingRadians, pitchRadians } = headingAndPitch(
@@ -817,7 +815,7 @@ export class EarthCamera {
         up.set(0, 0, 1),
       ))
     } else {
-      WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, center.heightMeters, scenePoint)
+      WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, center[2], scenePoint)
       WGS84_ELLIPSOID.getEastNorthUpAxes(latitude, longitude, east, north, up)
       ;({ headingRadians, pitchRadians } = headingAndPitch(forward, cameraUp, east, north, up))
     }
@@ -866,8 +864,8 @@ export class EarthCamera {
   }
 
   /** Eases the centre to a position, keeping zoom, heading and pitch. */
-  panTo(position: GeographicPosition, options?: AnimationOptions): Promise<boolean> {
-    return this.easeTo({ longitudeDegrees: position.longitudeDegrees, latitudeDegrees: position.latitudeDegrees, heightMeters: position.heightMeters }, options)
+  panTo(position: GroundedTuple, options?: AnimationOptions): Promise<boolean> {
+    return this.easeTo({ center: position }, options)
   }
 
   /**
@@ -884,7 +882,7 @@ export class EarthCamera {
     const view = this.getView()
     const heading = MathUtils.degToRad(view.headingDegrees)
     const metersPerPixel = zoomToMercatorMetersPerPixel(view.zoom)
-    const center = toMercatorMeters(view.longitudeDegrees, view.latitudeDegrees)
+    const center = toMercatorMeters(view.center[0], view.center[1])
     const up = -offset.yPixels
     const eastward = (offset.xPixels * Math.cos(heading) + up * Math.sin(heading)) * metersPerPixel
     const northward = (-offset.xPixels * Math.sin(heading) + up * Math.cos(heading)) * metersPerPixel
@@ -939,7 +937,7 @@ export class EarthCamera {
    */
   protected refineFit(
     bounds: GeographicBounds,
-    change: { longitudeDegrees: number; latitudeDegrees: number; zoom: number; headingDegrees: number; pitchDegrees: number },
+    change: { center: GeographicTuple; zoom: number; headingDegrees: number; pitchDegrees: number },
     padding: ViewPadding,
     maximumZoom: number,
   ): MapViewChange {
@@ -964,7 +962,7 @@ export class EarthCamera {
       let current = change
       let measured = false
       for (let step = 0; step < FIT_REFINEMENT_STEPS + FIT_ZOOM_OUT_STEPS; step++) {
-        this.placeView({ ...current, heightMeters: 0 })
+        this.placeView({ ...current, center: [current.center[0], current.center[1], 0] })
         const extent = this.measureBoundsOnScreen(bounds)
         if (extent === null) {
           // Part of the box is past the horizon or behind the camera: before any good step, zoom out
@@ -984,7 +982,7 @@ export class EarthCamera {
         // The point now at the camera's centre plus the box's offset becomes the centre.
         const center = this.unprojectOnSurface(width / 2 + rightPixels + offsetX, height / 2 + downPixels + offsetY)
         if (center === null) break
-        current = { ...current, longitudeDegrees: wrapLongitudeDegrees(center.longitudeDegrees), latitudeDegrees: center.latitudeDegrees, zoom }
+        current = { ...current, center: [wrapLongitudeDegrees(center[0]), center[1]], zoom }
       }
       // oxlint-enable oxc/no-accumulating-spread
     } finally {
@@ -1007,11 +1005,11 @@ export class EarthCamera {
       const longitudeDegrees = westDegrees + (east - westDegrees) * amount
       const latitudeDegrees = southDegrees + (northDegrees - southDegrees) * amount
       for (let side = 0; side < 4; side++) {
-        const position =
-          side === 0 ? { longitudeDegrees, latitudeDegrees: southDegrees }
-          : side === 1 ? { longitudeDegrees, latitudeDegrees: northDegrees }
-          : side === 2 ? { longitudeDegrees: westDegrees, latitudeDegrees }
-          : { longitudeDegrees: east, latitudeDegrees }
+        const position: GeographicTuple =
+          side === 0 ? [longitudeDegrees, southDegrees]
+          : side === 1 ? [longitudeDegrees, northDegrees]
+          : side === 2 ? [westDegrees, latitudeDegrees]
+          : [east, latitudeDegrees]
         const point = this.toScenePosition(position, scenePoint)
         if (!this.toScreen(point, screenPoint).inFront) return null
         if (!this.onFlatMap && isOccludedByEllipsoid(cameraPosition, point)) return null
@@ -1144,7 +1142,7 @@ export class EarthCamera {
     const tracking = this.tracking
     if (tracking?.locked === true) {
       const center = this.readTrackedPosition(tracking) ?? tracking.center
-      if (center !== null) Object.assign(change, center)
+      if (center !== null) change.center = center
       tracking.center = center
     }
     this.placeView(change)
@@ -1157,20 +1155,20 @@ export class EarthCamera {
   /** The full end view of a change made from `start`. */
   protected resolveTarget(start: MapView, change: MapViewChange): Required<Omit<MapView, 'distanceMeters'>> {
     const centerMoved = movesCenter(change)
-    const longitudeDegrees = change.longitudeDegrees ?? start.longitudeDegrees
-    const latitudeDegrees = change.latitudeDegrees ?? start.latitudeDegrees
-    const heightMeters = change.heightMeters ?? (centerMoved ? (this.queryTerrainElevation({ longitudeDegrees, latitudeDegrees }) ?? 0) : start.heightMeters)
+    const longitudeDegrees = change.center?.[0] ?? start.center[0]
+    const latitudeDegrees = change.center?.[1] ?? start.center[1]
+    const requestedHeight = change.center?.[2]
+    const heightMeters =
+      typeof requestedHeight === 'number' ? requestedHeight : centerMoved ? (this.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? 0) : start.center[2]
     const zoom = change.zoom ?? (change.distanceMeters !== undefined ? this.distanceToZoom(change.distanceMeters, latitudeDegrees) : start.zoom)
     // Animations end inside the limits; `planFlight` keeps a flight's top above the minimum zoom.
     const limited = constrainView(
-      { longitudeDegrees, latitudeDegrees, zoom, pitchDegrees: change.pitchDegrees ?? start.pitchDegrees },
+      { center: [longitudeDegrees, latitudeDegrees], zoom, pitchDegrees: change.pitchDegrees ?? start.pitchDegrees },
       this.limits,
     )
-    const limitedCenterMoved = limited.longitudeDegrees !== longitudeDegrees || limited.latitudeDegrees !== latitudeDegrees
+    const limitedCenterMoved = limited.center[0] !== longitudeDegrees || limited.center[1] !== latitudeDegrees
     return {
-      longitudeDegrees: limited.longitudeDegrees,
-      latitudeDegrees: limited.latitudeDegrees,
-      heightMeters: limitedCenterMoved ? (this.queryTerrainElevation(limited) ?? heightMeters) : heightMeters,
+      center: [limited.center[0], limited.center[1], limitedCenterMoved ? (this.queryTerrainElevation(limited.center) ?? heightMeters) : heightMeters],
       zoom: limited.zoom,
       headingDegrees: change.headingDegrees ?? start.headingDegrees,
       pitchDegrees: limited.pitchDegrees,
@@ -1178,15 +1176,15 @@ export class EarthCamera {
   }
 
   /**
-   * The end centre's height, frame by frame. Without `heightMeters`, a new centre sits on the terrain, and
+   * The end centre's height, frame by frame. Without a number height in `center`, a new centre sits on the terrain, and
    * the terrain there loads finer as the camera nears it (coarse tiles can sit kilometres below the
    * ground), so it is read again each frame.
    */
-  protected followEndHeight(change: MapViewChange, end: { longitudeDegrees: number; latitudeDegrees: number; heightMeters: number }): () => number {
+  protected followEndHeight(change: MapViewChange, end: { center: ElevatedTuple }): () => number {
     const centerMoved = movesCenter(change)
-    if (change.heightMeters !== undefined || !centerMoved) return () => end.heightMeters
-    let heightMeters = end.heightMeters
-    const position = { longitudeDegrees: end.longitudeDegrees, latitudeDegrees: end.latitudeDegrees }
+    if (typeof change.center?.[2] === 'number' || !centerMoved) return () => end.center[2]
+    let heightMeters = end.center[2]
+    const position: GeographicTuple = [end.center[0], end.center[1]]
     return () => (heightMeters = this.queryTerrainElevation(position) ?? heightMeters)
   }
 
@@ -1197,9 +1195,9 @@ export class EarthCamera {
     return groundMetersPerPixelToZoom(distanceMeters / focalLength, latitudeDegrees)
   }
 
-  protected centerPath(start: MapView, end: { longitudeDegrees: number; latitudeDegrees: number }): CenterPath {
+  protected centerPath(start: MapView, end: { center: GeographicTuple }): CenterPath {
     // A straight line on the map; the shortest way on the globe.
-    return this.onFlatMap ? mercatorCenterPath(start, end) : greatCircleCenterPath(start, end)
+    return this.onFlatMap ? mercatorCenterPath(start.center, end.center) : greatCircleCenterPath(start.center, end.center)
   }
 
   protected planEase(start: MapView, change: MapViewChange, options: AnimationOptions): AnimationPlan {
@@ -1208,13 +1206,15 @@ export class EarthCamera {
     const path = this.centerPath(start, end)
     return {
       durationSeconds: options.durationSeconds ?? DEFAULT_EASE_DURATION_SECONDS,
-      frame: progress => ({
-        ...path(progress),
-        heightMeters: MathUtils.lerp(start.heightMeters, endHeight(), progress),
-        zoom: MathUtils.lerp(start.zoom, end.zoom, progress),
-        headingDegrees: progress >= 1 ? end.headingDegrees : interpolateDegrees(start.headingDegrees, end.headingDegrees, progress),
-        pitchDegrees: MathUtils.lerp(start.pitchDegrees, end.pitchDegrees, progress),
-      }),
+      frame: progress => {
+        const [longitudeDegrees, latitudeDegrees] = path(progress)
+        return {
+          center: [longitudeDegrees, latitudeDegrees, MathUtils.lerp(start.center[2], endHeight(), progress)],
+          zoom: MathUtils.lerp(start.zoom, end.zoom, progress),
+          headingDegrees: progress >= 1 ? end.headingDegrees : interpolateDegrees(start.headingDegrees, end.headingDegrees, progress),
+          pitchDegrees: MathUtils.lerp(start.pitchDegrees, end.pitchDegrees, progress),
+        }
+      },
     }
   }
 
@@ -1223,7 +1223,7 @@ export class EarthCamera {
     const { topPixels, rightPixels, bottomPixels, leftPixels } = this.padding
     const flightOptions = {
       startWidthPixels: Math.max(this.viewportWidthPixels - leftPixels - rightPixels, this.viewportHeightPixels - topPixels - bottomPixels, 1),
-      distancePixels: mercatorDistancePixels(start, end, start.zoom),
+      distancePixels: mercatorDistancePixels(start.center, end.center, start.zoom),
       zoomChange: end.zoom - start.zoom,
       curve: options.curve,
       minimumZoomChange: options.minimumZoom === undefined ? undefined : options.minimumZoom - start.zoom,
@@ -1245,9 +1245,9 @@ export class EarthCamera {
       durationSeconds,
       frame: progress => {
         const s = progress * flight.length
+        const [longitudeDegrees, latitudeDegrees] = path(progress >= 1 ? 1 : flight.centerAmount(s))
         return {
-          ...path(progress >= 1 ? 1 : flight.centerAmount(s)),
-          heightMeters: MathUtils.lerp(start.heightMeters, endHeight(), progress),
+          center: [longitudeDegrees, latitudeDegrees, MathUtils.lerp(start.center[2], endHeight(), progress)],
           zoom: progress >= 1 ? end.zoom : start.zoom + flight.zoomChange(s),
           headingDegrees: progress >= 1 ? end.headingDegrees : interpolateDegrees(start.headingDegrees, end.headingDegrees, progress),
           pitchDegrees: MathUtils.lerp(start.pitchDegrees, end.pitchDegrees, progress),
@@ -1258,8 +1258,8 @@ export class EarthCamera {
 
   /** Ground metres one CSS pixel spans at the centre of the screen. */
   getGroundResolutionMetersPerPixel(): number {
-    const { zoom, latitudeDegrees } = this.getView()
-    return zoomToGroundMetersPerPixel(zoom, latitudeDegrees)
+    const { zoom, center } = this.getView()
+    return zoomToGroundMetersPerPixel(zoom, center[1])
   }
 
   /**
@@ -1274,21 +1274,19 @@ export class EarthCamera {
     const onFlatMap = this.onFlatMap
     const centerHit = this.unprojectOnSurface(width / 2, height / 2)
     // The reference for unwrapping longitudes; only a real hit bounds the box.
-    const center = centerHit ?? this.getView()
+    const center = centerHit ?? this.getView().center
     let west = Infinity
     let east = -Infinity
     let south = Infinity
     let north = -Infinity
-    const include = (position: GeographicPosition) => {
+    const include = (position: GeographicTuple) => {
       // On the globe, unwrapped around the centre so a box across the antimeridian stays one box. Flat-map
       // longitudes are already continuous across the map.
-      const longitude = onFlatMap
-        ? position.longitudeDegrees
-        : center.longitudeDegrees + wrapLongitudeDegrees(position.longitudeDegrees - center.longitudeDegrees)
+      const longitude = onFlatMap ? position[0] : center[0] + wrapLongitudeDegrees(position[0] - center[0])
       west = Math.min(west, longitude)
       east = Math.max(east, longitude)
-      south = Math.min(south, position.latitudeDegrees)
-      north = Math.max(north, position.latitudeDegrees)
+      south = Math.min(south, position[1])
+      north = Math.max(north, position[1])
     }
 
     // Walk each edge; where it crosses the horizon, bisect to the last point on the ground.
@@ -1325,10 +1323,10 @@ export class EarthCamera {
         const point = ellipsoidHorizonPoint(cameraPosition, (index / HORIZON_SAMPLES) * 2 * Math.PI, surfacePoint)
         if (point === null || !this.toScreen(point, screenPoint).inViewport) continue
         WGS84_ELLIPSOID.getPositionToCartographic(point, cartographic)
-        include({ longitudeDegrees: MathUtils.radToDeg(cartographic.lon), latitudeDegrees: MathUtils.radToDeg(cartographic.lat) })
+        include([MathUtils.radToDeg(cartographic.lon), MathUtils.radToDeg(cartographic.lat)])
       }
       for (const latitudeDegrees of [90, -90]) {
-        if (this.project({ longitudeDegrees: 0, latitudeDegrees }).visible) {
+        if (this.project([0, latitudeDegrees]).visible) {
           if (latitudeDegrees > 0) north = 90
           else south = -90
           west = -180
@@ -1343,11 +1341,11 @@ export class EarthCamera {
   }
 
   /**
-   * Where a geographic position appears on the screen, in CSS pixels from the canvas's top-left corner.
+   * Where a geographic position (`[longitudeDegrees, latitudeDegrees, heightMeters?]`) appears on the screen, in CSS pixels from the canvas's top-left corner.
    * `visible` is false behind the camera, outside the viewport or beyond the globe's horizon (terrain does
    * not hide points). Follows the ground through the morph.
    */
-  project(position: GeographicPosition, target: ProjectedPosition = { xPixels: 0, yPixels: 0, visible: false }): ProjectedPosition {
+  project(position: GeographicTuple, target: ProjectedPosition = { xPixels: 0, yPixels: 0, visible: false }): ProjectedPosition {
     const camera = this.requireCamera()
     const point = this.toScenePosition(position, scenePoint)
     const { inFront, inViewport } = this.toScreen(point, target, camera)
@@ -1373,11 +1371,11 @@ export class EarthCamera {
   }
 
   /**
-   * The geographic position under a screen point (CSS pixels from the canvas's top-left corner), on the
+   * The geographic position `[longitudeDegrees, latitudeDegrees, heightMeters]` under a screen point (CSS pixels from the canvas's top-left corner), on the
    * loaded terrain, or on the ellipsoid (the map's plane in 2D) where none is loaded. Null when the point
    * shows sky.
    */
-  unproject(screen: ScreenPosition): (GeographicPosition & { heightMeters: number }) | null {
+  unproject(screen: ScreenPosition): ElevatedTuple | null {
     this.setScreenRay(screen.xPixels, screen.yPixels, ray)
     if (this.onFlatMap) {
       this.toFlatRay(ray, flatRay)
@@ -1387,14 +1385,14 @@ export class EarthCamera {
     const point = this.intersectTerrain(ray, surfacePoint) ?? (WGS84_ELLIPSOID.intersectRay(ray, surfacePoint) as Vector3 | null)
     if (point === null) return null
     WGS84_ELLIPSOID.getPositionToCartographic(point, cartographic)
-    return { longitudeDegrees: MathUtils.radToDeg(cartographic.lon), latitudeDegrees: MathUtils.radToDeg(cartographic.lat), heightMeters: cartographic.height }
+    return [MathUtils.radToDeg(cartographic.lon), MathUtils.radToDeg(cartographic.lat), cartographic.height]
   }
 
   /**
    * Ellipsoidal height of the loaded terrain at a position, in metres, at the level of detail loaded there.
    * Null without terrain, or where no tile is loaded yet.
    */
-  queryTerrainElevation({ longitudeDegrees, latitudeDegrees }: GeographicPosition): number | null {
+  queryTerrainElevation([longitudeDegrees, latitudeDegrees]: GroundedTuple): number | null {
     const terrain = this.earth.terrain
     if (terrain === null) return null
     const latitude = MathUtils.degToRad(latitudeDegrees)
@@ -1410,13 +1408,13 @@ export class EarthCamera {
   }
 
   /** The scene position of a geographic position: on the globe, the flat map, or in between during the morph. */
-  toScenePosition(position: GeographicPosition, target = new Vector3()): Vector3 {
+  toScenePosition(position: GeographicTuple, target = new Vector3()): Vector3 {
     toCartesian(position, target)
     const view = this.earth.view
     const morph = view.morph
     if (morph === 0) return target
-    const latitude = MathUtils.degToRad(position.latitudeDegrees)
-    const flat = view.geodeticToFlat(MathUtils.degToRad(position.longitudeDegrees), latitude, position.heightMeters ?? 0, flatScenePoint)
+    const latitude = MathUtils.degToRad(position[1])
+    const flat = view.geodeticToFlat(MathUtils.degToRad(position[0]), latitude, position[2] ?? 0, flatScenePoint)
     // The copy of the world nearest the camera on the flat map (the anchor's during the morph).
     flat.x = wrapMercatorXNear(flat.x, view.worldCopyReferenceXMeters)
     return target.lerp(flat.applyMatrix4(view.flatToEarth), morph)
@@ -1449,7 +1447,7 @@ export class EarthCamera {
    * The surface position under a screen point, ignoring terrain: the ellipsoid, or the map's plane in 2D
    * (longitudes not wrapped, so they stay continuous across world copies). Null on sky.
    */
-  protected unprojectOnSurface(xPixels: number, yPixels: number): GeographicPosition | null {
+  protected unprojectOnSurface(xPixels: number, yPixels: number): [longitudeDegrees: number, latitudeDegrees: number] | null {
     this.setScreenRay(xPixels, yPixels, ray)
     if (this.onFlatMap) {
       this.toFlatRay(ray, flatRay)
@@ -1459,11 +1457,11 @@ export class EarthCamera {
       // so a view wider than one world spans every longitude.
       point.y = Math.max(-WEB_MERCATOR_HALF_EXTENT_METERS, Math.min(WEB_MERCATOR_HALF_EXTENT_METERS, point.y))
       const { longitudeRadians, latitudeRadians } = this.earth.view.flatToGeodetic(point)
-      return { longitudeDegrees: MathUtils.radToDeg(longitudeRadians), latitudeDegrees: MathUtils.radToDeg(latitudeRadians) }
+      return [MathUtils.radToDeg(longitudeRadians), MathUtils.radToDeg(latitudeRadians)]
     }
     if (WGS84_ELLIPSOID.intersectRay(ray, surfacePoint) === null) return null
     WGS84_ELLIPSOID.getPositionToCartographic(surfacePoint, cartographic)
-    return { longitudeDegrees: MathUtils.radToDeg(cartographic.lon), latitudeDegrees: MathUtils.radToDeg(cartographic.lat) }
+    return [MathUtils.radToDeg(cartographic.lon), MathUtils.radToDeg(cartographic.lat)]
   }
 
   /** The first hit of a ray on the loaded terrain tiles (as on the globe), or null. */
@@ -1546,12 +1544,8 @@ export class EarthCamera {
     return target
   }
 
-  protected flatToPosition(flat: Vector3): GeographicPosition & { heightMeters: number } {
+  protected flatToPosition(flat: Vector3): ElevatedTuple {
     const { longitudeRadians, latitudeRadians, heightMeters } = this.earth.view.flatToGeodetic(flat)
-    return {
-      longitudeDegrees: wrapLongitudeDegrees(MathUtils.radToDeg(longitudeRadians)),
-      latitudeDegrees: MathUtils.radToDeg(latitudeRadians),
-      heightMeters,
-    }
+    return [wrapLongitudeDegrees(MathUtils.radToDeg(longitudeRadians)), MathUtils.radToDeg(latitudeRadians), heightMeters]
   }
 }

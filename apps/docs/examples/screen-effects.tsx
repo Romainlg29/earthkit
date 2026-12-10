@@ -11,7 +11,7 @@ export default function ScreenEffects() {
   const [enabled, setEnabled] = useState<Record<EffectName, boolean>>({ bloom: true, grading: true, vignette: true })
   const toggle = (name: EffectName) => setEnabled(current => ({ ...current, [name]: !current[name] }))
   return (
-    <EarthProvider initialView={{ longitudeDegrees: 7.66, latitudeDegrees: 45.98, zoom: 12, headingDegrees: 200, pitchDegrees: -20 }}>
+    <EarthProvider initialView={{ center: [7.66, 45.98], zoom: 12, headingDegrees: 200, pitchDegrees: -20 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 1.5]}>
         <Earth>
           <Terrain>

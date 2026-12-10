@@ -107,7 +107,7 @@ const createFakeEarth = () => {
     get animating() {
       return state.animating
     },
-    getView: () => ({ zoom: state.zoom, headingDegrees: state.headingDegrees, pitchDegrees: state.pitchDegrees, latitudeDegrees: 0, longitudeDegrees: 0 }),
+    getView: () => ({ zoom: state.zoom, headingDegrees: state.headingDegrees, pitchDegrees: state.pitchDegrees, center: [0, 0, 0] }),
     getGroundResolutionMetersPerPixel: () => 100,
     zoomTo,
     resetNorth: vi.fn(() => Promise.resolve(true)),
@@ -346,7 +346,7 @@ describe('GeolocateControl', () => {
     geolocate.trigger()
     expect(geolocate.getState()).toMatchObject({ status: 'waiting', busy: true, label: 'Finding your location' })
     watchers[0]!.success(position(2.35, 48.85))
-    expect(camera.flyTo).toHaveBeenCalledWith(expect.objectContaining({ longitudeDegrees: 2.35, latitudeDegrees: 48.85 }), {})
+    expect(camera.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [2.35, 48.85] }), {})
     expect(located).toHaveBeenCalledOnce()
     // 20 m of accuracy at 100 m a pixel: under a pixel
     expect(geolocate.getState()).toMatchObject({ status: 'off', userLocation: { longitudeDegrees: 2.35, latitudeDegrees: 48.85, accuracyMeters: 20 }, accuracyDiameterPixels: 0 })
@@ -375,7 +375,7 @@ describe('GeolocateControl', () => {
     watchers[0]!.success(position(1, 1))
     expect(geolocate.getState()).toMatchObject({ status: 'tracking', pressed: true })
     watchers[0]!.success(position(1.1, 1.1))
-    expect(camera.easeTo).toHaveBeenCalledWith({ longitudeDegrees: 1.1, latitudeDegrees: 1.1 }, expect.anything())
+    expect(camera.easeTo).toHaveBeenCalledWith({ center: [1.1, 1.1] }, expect.anything())
     // A press inside the controls is not the user taking the map
     const controls = new Controls({ container })
     const button = document.createElement('button')

@@ -89,7 +89,7 @@ export function Globe({ url }: { url: string }) {
 `adaptiveQuality` are read once). Everything under it, inside or outside `<Canvas>`, reads it with `useWater(selector)`:
 the resolved settings (`state.significantWaveHeightMeters`, …), which parts are on (`state.waves`, `state.waveMesh`,
 `state.seafloorFromShore`, `state.depthFromElevation`: read-only, a part is on while mounted), the `quality` drawn and
-the actions `setSettings` and `setQuality`; `useWater()` is the plugin itself. Vanilla:
+the action `setQuality`; `useWater()` is the plugin itself. Settings are props: change them from app state above `<Water>`. Vanilla:
 
 ```ts
 import type { Earth } from '@earthkit/globe'
@@ -148,7 +148,7 @@ crests.
 
 ### Waves
 
-The physical presets draw waves near the camera (`waves`, default true but for `map`): a JONSWAP spectrum from the
+The physical presets draw waves near the camera (vanilla `waves`, default true but for `map`; in React `<WaterWaves />`, off unless mounted): a JONSWAP spectrum from the
 wind's speed, `windDirectionDegrees` (where it blows from, default 270, a westerly) and `fetchKilometers` (open water it
 has blown over: short fetch, short steep waves), dispersed through the water's density and surface tension
 (`temperatureCelsius`, salinity: a small effect at the drawn scales). The energy spreads around the wind as Donelan and

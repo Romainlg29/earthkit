@@ -616,7 +616,7 @@ export class SelectMode extends DrawMode {
   /** Remembers where the pointer is, and the ground's height under it. */
   protected notePointer(event: DrawPointerEvent): void {
     this.lastPointer = { x: event.screen.xPixels, y: event.screen.yPixels }
-    if (event.geographic !== null && Number.isFinite(event.geographic.heightMeters)) this.groundFallbackMeters = event.geographic.heightMeters
+    if (event.geographic !== null && Number.isFinite(event.geographic[2])) this.groundFallbackMeters = event.geographic[2]
   }
 
   override click(event: DrawPointerEvent): void {
@@ -721,7 +721,7 @@ export class SelectMode extends DrawMode {
       drag = { kind: 'vertex', base: feature, feature: inserted ? insertVertex(feature, handle.path, handle.position) : feature, path: handle.path, inserted, heightMeters: handle.heightMeters, position: handle.position }
     } else if (this.moveFeatures && event.geographic !== null) {
       const feature = this.selectedFeatureAt(event)
-      if (feature !== null) drag = { kind: 'feature', base: feature, feature, origin: [event.geographic.longitudeDegrees, event.geographic.latitudeDegrees] }
+      if (feature !== null) drag = { kind: 'feature', base: feature, feature, origin: [event.geographic[0], event.geographic[1]] }
     }
     if (drag === null) return false
     this.beginDrag(drag, event)
@@ -1807,7 +1807,7 @@ export class SelectMode extends DrawMode {
       level = level === null || height === null ? null : level + height / indices.length
     }
     const first = elements.positions[indices[0]!]!
-    const start = level === null ? (press.geographic === null ? null : ([press.geographic.longitudeDegrees, press.geographic.latitudeDegrees] as LongitudeLatitude)) : this.positionUnderPointer(press.screen.xPixels, press.screen.yPixels, level, [first[0]!, first[1]!])
+    const start = level === null ? (press.geographic === null ? null : ([press.geographic[0], press.geographic[1]] as LongitudeLatitude)) : this.positionUnderPointer(press.screen.xPixels, press.screen.yPixels, level, [first[0]!, first[1]!])
     if (start === null) return null
     const target = (event: DrawPointerEvent): LongitudeLatitude | null => {
       if (level !== null) return this.positionUnderPointer(event.screen.xPixels, event.screen.yPixels, level, start)
@@ -2030,9 +2030,9 @@ export class SelectMode extends DrawMode {
     const cached = this.hitInputCache
     if (cached?.event === event && cached.view === view) return cached.input
     const ground = event.geographic
-    const fallbackHeight = ground?.heightMeters ?? 0
+    const fallbackHeight = ground?.[2] ?? 0
     const input: HitTestInput = {
-      ground: ground === null ? ([Number.NaN, Number.NaN] as LongitudeLatitude) : ([ground.longitudeDegrees, ground.latitudeDegrees] as LongitudeLatitude),
+      ground: ground === null ? ([Number.NaN, Number.NaN] as LongitudeLatitude) : ([ground[0], ground[1]] as LongitudeLatitude),
       screen: { x: event.screen.xPixels, y: event.screen.yPixels },
       tolerancePixels: hitTolerancePixels(event.pointerType),
       project: (position: Position, aboveMeters = 0) => {

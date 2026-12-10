@@ -514,8 +514,8 @@ const controls = async () => {
   await settle(page)
   const found = await view(page)
   result.geolocate = {
-    longitude: found.longitudeDegrees,
-    latitude: found.latitudeDegrees,
+    longitude: found.center[0],
+    latitude: found.center[1],
     pressed: await page.getAttribute('.map-control-button[aria-label="Stop following my location"]', 'aria-pressed'),
     circle: await page.evaluate(() => document.querySelector('.map-accuracy-circle') !== null),
   }
@@ -726,8 +726,8 @@ const featureQueries = async () => {
   const before = await lakeShare('before')
   // Screen positions of a point of Lake Kawaguchi (id 1) and of East Road 6, on the terrain
   const screenOf = (longitudeDegrees, latitudeDegrees) => page.evaluate(([longitudeDegrees, latitudeDegrees]) => {
-    const heightMeters = window.earth.queryTerrainElevation({ longitudeDegrees, latitudeDegrees }) ?? 0
-    return window.earth.project({ longitudeDegrees, latitudeDegrees, heightMeters })
+    const heightMeters = window.earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? 0
+    return window.earth.project([longitudeDegrees, latitudeDegrees, heightMeters])
   }, [longitudeDegrees, latitudeDegrees])
   const lake = await screenOf(138.76, 35.515)
   const road = await screenOf(138.6, 35.3575)
@@ -857,11 +857,11 @@ const cameraAndEvents = async () => {
       const back = earth.project(position)
       const elevation = earth.queryTerrainElevation(position)
       // Reverse trip: a point on the terrain, to the screen and back.
-      const onTerrain = { ...position, heightMeters: elevation }
+      const onTerrain = [position[0], position[1], elevation]
       const screen = earth.project(onTerrain)
       const again = earth.unproject(screen)
       const distance = again === null ? Infinity : camera.toScenePosition(onTerrain).distanceTo(camera.toScenePosition(again))
-      samples.push({ xPixels, yPixels, position, projectErrorPixels: Math.hypot(back.xPixels - xPixels, back.yPixels - yPixels), elevationErrorMeters: elevation === null ? Infinity : Math.abs(elevation - position.heightMeters), roundTripMeters: distance })
+      samples.push({ xPixels, yPixels, position, projectErrorPixels: Math.hypot(back.xPixels - xPixels, back.yPixels - yPixels), elevationErrorMeters: elevation === null ? Infinity : Math.abs(elevation - position[2]), roundTripMeters: distance })
     }
     return { view: camera.getView(), bounds: camera.getBounds(), samples }
   })
@@ -961,7 +961,7 @@ const anchors = async () => {
     const start = earth.camera.getView()
     // Around a point beside the peak, so the pin travels across the screen.
     for (let frame = 0; frame < 40; frame++) {
-      earth.camera.jumpTo({ longitudeDegrees: -89.98 + frame * 0.0012, latitudeDegrees: 0.02, headingDegrees: start.headingDegrees + frame * 2, pitchDegrees: -30 - frame * 0.5 })
+      earth.camera.jumpTo({ center: [-89.98 + frame * 0.0012, 0.02], headingDegrees: start.headingDegrees + frame * 2, pitchDegrees: -30 - frame * 0.5 })
       await new Promise(resolve => requestAnimationFrame(resolve))
     }
     await new Promise(resolve => requestAnimationFrame(resolve))
@@ -970,12 +970,12 @@ const anchors = async () => {
   })
 
   // From the far side of the globe the peak is behind the horizon.
-  await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: 90, latitudeDegrees: 0, zoom: 1, pitchDegrees: -90, headingDegrees: 0 }))
+  await page.evaluate(() => window.earth.camera.jumpTo({ center: [90, 0], zoom: 1, pitchDegrees: -90, headingDegrees: 0 }))
   await page.waitForFunction(() => window.anchors.peak.visibility === 'hidden', null, { timeout: 30_000 })
   const behindHorizon = await page.evaluate(() => ({ visibility: window.anchors.peak.visibility, cssVisibility: getComputedStyle(window.anchors.peak.element).visibility }))
 
   // Back over the hill: click the pin, the app's popup (one more anchor) shows beside it; a second click closes it.
-  await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: -90, latitudeDegrees: 0, zoom: 10, pitchDegrees: -60, headingDegrees: -40 }))
+  await page.evaluate(() => window.earth.camera.jumpTo({ center: [-90, 0], zoom: 10, pitchDegrees: -60, headingDegrees: -40 }))
   await page.waitForFunction(() => window.anchors.peak.visibility === 'visible', null, { timeout: 30_000 })
   await page.waitForTimeout(500)
   await page.click('button[aria-label="Fixture peak"]')
@@ -1021,7 +1021,7 @@ const anchors = async () => {
     const dragged = window.anchors.draggable
     return {
       dragEnds: window.dragEnds?.length ?? 0,
-      cameraMovedMeters: Math.hypot(after.longitudeDegrees - before.longitudeDegrees, after.latitudeDegrees - before.latitudeDegrees) * 111_000,
+      cameraMovedMeters: Math.hypot(after.center[0] - before.center[0], after.center[1] - before.center[1]) * 111_000,
       position: dragged.getPosition(),
       endPosition: window.dragEnds?.at(-1) ?? null,
     }
@@ -1058,10 +1058,10 @@ const anchors = async () => {
 const cameraAnimations = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0')
   await page.waitForFunction(() => window.earth?.inspect().loaded === true, null, { timeout: 240_000, polling: 500 })
-  const PARIS = { longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 11, headingDegrees: 20 }
+  const PARIS = { center: [2.35, 48.86], zoom: 11, headingDegrees: 20 }
   const fly = pitchDegrees => page.evaluate(async ({ target }) => {
     const earth = window.earth
-    earth.camera.jumpTo({ longitudeDegrees: 139.69, latitudeDegrees: 35.69, zoom: 10, headingDegrees: 0, pitchDegrees: -90 })
+    earth.camera.jumpTo({ center: [139.69, 35.69], zoom: 10, headingDegrees: 0, pitchDegrees: -90 })
     const events = []
     const listeners = ['movestart', 'zoomstart', 'zoomend', 'rotatestart', 'rotateend', 'moveend'].map(type => {
       const listener = () => events.push(type)
@@ -1093,7 +1093,7 @@ const cameraAnimations = async () => {
 
   // User input stops a flight where it is.
   const interrupted = await page.evaluate(() => {
-    window.flight = window.earth.camera.flyTo({ longitudeDegrees: -89.6, latitudeDegrees: 0.3, zoom: 9 }, { durationSeconds: 20, essential: true })
+    window.flight = window.earth.camera.flyTo({ center: [-89.6, 0.3], zoom: 9 }, { durationSeconds: 20, essential: true })
     return true
   })
   await page.waitForTimeout(1500)
@@ -1106,12 +1106,12 @@ const cameraAnimations = async () => {
     const earth = window.earth
     const bounds = { westDegrees: -91, southDegrees: -0.5, eastDegrees: -88.5, northDegrees: 1.2 }
     const completed = await earth.camera.fitBounds(bounds, { paddingPixels: 40, pitchDegrees: -90, durationSeconds: 1, essential: true })
-    const corners = [[-91, -0.5], [-88.5, -0.5], [-88.5, 1.2], [-91, 1.2]].map(([longitudeDegrees, latitudeDegrees]) => earth.project({ longitudeDegrees, latitudeDegrees }))
+    const corners = [[-91, -0.5], [-88.5, -0.5], [-88.5, 1.2], [-91, 1.2]].map(([longitudeDegrees, latitudeDegrees]) => earth.project([longitudeDegrees, latitudeDegrees]))
     return { completed, corners }
   })
 
   // A click at the centre after jumping over the fixture's hill reports the hill under it.
-  await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: -89.6, latitudeDegrees: 0.3, zoom: 12, headingDegrees: 0, pitchDegrees: -60 }))
+  await page.evaluate(() => window.earth.camera.jumpTo({ center: [-89.6, 0.3], zoom: 12, headingDegrees: 0, pitchDegrees: -60 }))
   const stateLog = []
   const logState = setInterval(async () => {
     stateLog.push(await page.evaluate(() => {
@@ -1128,7 +1128,7 @@ const cameraAnimations = async () => {
     clearInterval(logState)
   }
   // Again, now that the terrain under the centre is loaded at full detail.
-  await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: -89.6, latitudeDegrees: 0.3 }))
+  await page.evaluate(() => window.earth.camera.jumpTo({ center: [-89.6, 0.3] }))
   await page.waitForFunction(() => window.earth.inspect().idle === true, null, { timeout: 240_000, polling: 500 })
   await page.evaluate(() => {
     window.pointerEvents = []
@@ -1145,7 +1145,7 @@ const cameraAnimations = async () => {
   await page.mouse.up()
   const pointer = await page.evaluate(() => ({
     events: window.pointerEvents,
-    elevation: window.earth.queryTerrainElevation({ longitudeDegrees: -89.6, latitudeDegrees: 0.3 }),
+    elevation: window.earth.queryTerrainElevation([-89.6, 0.3]),
   }))
   writeFileSync(new URL('click-on-terrain.png', OUT), await page.screenshot())
 
@@ -1248,7 +1248,7 @@ const sdfShapes = async (name, query, { distanceMeters = 6000, pitchDegrees = -1
   await page.waitForTimeout(2500)
   const probe = await page.evaluate(() => {
     const earth = window.earth
-    const at = heightMeters => earth.project({ longitudeDegrees: -90, latitudeDegrees: 0, heightMeters })
+    const at = heightMeters => earth.project([-90, 0, heightMeters])
     const centre = at(4050) // on the sphere, above the ground
     const base = at(3000) // the capsule's buried end
     window.__sdfProbe = { belowY: (at(3900).yPixels + base.yPixels) / 2 + 3, points: [[centre.xPixels, centre.yPixels], [400, 20]] }
@@ -1309,7 +1309,7 @@ const styleLayerTypes = async (name, query, { late = false } = {}) => {
   }
   await settle()
   const probe = await page.evaluate(() => {
-    const project = (longitudeDegrees, latitudeDegrees) => window.earth.project({ longitudeDegrees, latitudeDegrees })
+    const project = (longitudeDegrees, latitudeDegrees) => window.earth.project([longitudeDegrees, latitudeDegrees])
     // North Road 7 (primary) and North Road 8 (minor) at 35.45°: 12 px east of each.
     const primary = project(138.77 - 0.02 * (0.1 / 0.35), 35.45)
     const minor = project(138.82 - 0.02 * (0.1 / 0.35), 35.45)
@@ -1370,11 +1370,11 @@ const renderPassesAndDrapedLayers = async (name, query) => {
     await page.waitForFunction(() => window.earth?.inspect().loaded === true && (window.earth.inspect().atmosphere?.ready ?? true) && window.earth.inspect().terrain.imageryRecompositionsPending === 0 && window.earth.inspect().terrain.imageryCompositionsPending === 0, null, { timeout: 240_000, polling: 250 })
     await page.waitForTimeout(2500)
   }
-  const first = { longitudeDegrees: -90, latitudeDegrees: 0 }
-  const second = { longitudeDegrees: -89.95, latitudeDegrees: 0.01 }
+  const first = [-90, 0]
+  const second = [-89.95, 0.01]
   const measure = async label => {
     await page.evaluate(([first, second]) => {
-      const at = position => { const projected = window.earth.project({ ...position, heightMeters: window.earth.queryTerrainElevation(position) ?? 0 }); return [projected.xPixels, projected.yPixels] }
+      const at = position => { const projected = window.earth.project([position[0], position[1], window.earth.queryTerrainElevation(position) ?? 0]); return [projected.xPixels, projected.yPixels] }
       window.__effectProbe = { points: [at(first), at(second)] }
     }, [first, second])
     const png = await page.screenshot()
@@ -1841,7 +1841,7 @@ const heatmaps = async (name, query) => {
   }, null, { timeout: 240_000, polling: 300 })
   await page.waitForTimeout(3000) // tile fades
   // The tile edge the quake heat straddles (z8 column 227) at the cloud's latitude.
-  const edge = await page.evaluate(() => window.earth.project({ longitudeDegrees: (227 / 256) * 360 - 180, latitudeDegrees: 35.3 }))
+  const edge = await page.evaluate(() => window.earth.project([(227 / 256) * 360 - 180, 35.3]))
   const png = await page.screenshot()
   writeFileSync(new URL(`heatmap-${name.replaceAll(/[^a-z0-9]+/g, '-')}.png`, OUT), png)
   const stats = await analyse(page, png, heatmapPixels(edge.xPixels, edge.yPixels))
@@ -1912,7 +1912,7 @@ const manyImageryLayers = async () => {
     const context = canvas.getContext('2d')
     context.fillStyle = '#ff0000'
     context.fillRect(0, 0, 64, 64)
-    const { longitudeDegrees, latitudeDegrees } = window.earth.camera.getView()
+    const [longitudeDegrees, latitudeDegrees] = window.earth.camera.getView().center
     const corners = [[-0.3, 0.2], [0.3, 0.2], [0.3, -0.2], [-0.3, -0.2]].map(([east, north]) => [longitudeDegrees + east, latitudeDegrees + north])
     window.earth.addImagery(new Imagery({ sources: [new ImageSource({ url: canvas.toDataURL(), coordinates: corners })] }))
     return window.earth.terrain.imagery.size
@@ -1925,7 +1925,7 @@ const manyImageryLayers = async () => {
   // Tiles that load once the layers are there (a pan and a zoom in) take the same packed layer UVs.
   await page.evaluate(() => {
     const view = window.earth.camera.getView()
-    window.earth.camera.jumpTo({ longitudeDegrees: view.longitudeDegrees + 0.15, zoom: view.zoom + 1.5 })
+    window.earth.camera.jumpTo({ center: [view.center[0] + 0.15, view.center[1]], zoom: view.zoom + 1.5 })
   })
   await idle()
   await page.waitForTimeout(2000)
@@ -2042,7 +2042,7 @@ const drawing = async (name, { touch = false, flat = false } = {}) => {
   }
   await page.waitForTimeout(800)
   const after = await page.evaluate(() => window.earth.camera.getView())
-  result.panned = Math.abs(after.longitudeDegrees - before.longitudeDegrees) > 1e-4
+  result.panned = Math.abs(after.center[0] - before.center[0]) > 1e-4
   // Back where the features were drawn, to look at them.
   await page.evaluate(view => window.earth.camera.jumpTo(view), before)
   await page.waitForTimeout(500)
@@ -2143,13 +2143,13 @@ const editing = async (name, { touch = false, flat = false } = {}) => {
   const afterMove = await ring()
   const viewAfterMove = await view()
   result.movedWhole = afterMove.every((position, index) => position[0] !== beforeMove[index][0])
-  result.cameraHeldDuringMove = Math.abs(viewAfterMove.longitudeDegrees - viewBeforeMove.longitudeDegrees) < 1e-9
+  result.cameraHeldDuringMove = Math.abs(viewAfterMove.center[0] - viewBeforeMove.center[0]) < 1e-9
   result.updates = await page.evaluate(() => window.drawUpdates)
   writeFileSync(new URL(`editing-${name.replaceAll(' ', '-')}.png`, OUT), await page.screenshot())
   // Pick the first vertex (it followed the move) and delete it.
   const first = await page.evaluate(() => {
     const [longitude, latitude] = window.draw.getFeatures().features[0].geometry.coordinates[0][0]
-    return window.earth.project({ longitudeDegrees: longitude, latitudeDegrees: latitude, heightMeters: window.earth.queryTerrainElevation({ longitudeDegrees: longitude, latitudeDegrees: latitude }) ?? 0 })
+    return window.earth.project([longitude, latitude, window.earth.queryTerrainElevation([longitude, latitude]) ?? 0])
   })
   await tap(first.xPixels, first.yPixels)
   result.deleted = await page.evaluate(() => window.draw.deleteSelected())
@@ -2159,7 +2159,7 @@ const editing = async (name, { touch = false, flat = false } = {}) => {
   // A drag off the selection pans the map: above the time-of-day bar along the bottom, below the polygon.
   const viewBeforePan = await view()
   await drag([760, 490], [680, 490])
-  result.pannedOffSelection = Math.abs((await view()).longitudeDegrees - viewBeforePan.longitudeDegrees) > 1e-4
+  result.pannedOffSelection = Math.abs((await view()).center[0] - viewBeforePan.center[0]) > 1e-4
   await idle() // a tap while the map still glides only stops it
   // Back over the polygon, clear of the sidebar, for the taps and keys below.
   await page.evaluate(view => window.earth.camera.jumpTo(view), viewBeforePan)
@@ -2181,7 +2181,7 @@ const editing = async (name, { touch = false, flat = false } = {}) => {
       const element = window.earth.pointerEventsElement
       if (!element.hasAttribute('tabindex')) element.tabIndex = -1
       element.focus()
-      const { xPixels, yPixels } = window.earth.project({ longitudeDegrees, latitudeDegrees, heightMeters: window.earth.queryTerrainElevation({ longitudeDegrees, latitudeDegrees }) ?? 0 })
+      const { xPixels, yPixels } = window.earth.project([longitudeDegrees, latitudeDegrees, window.earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? 0])
       return { x: xPixels, y: yPixels }
     })
     await page.mouse.move(middle.x - 40, middle.y)
@@ -2238,7 +2238,7 @@ const editing = async (name, { touch = false, flat = false } = {}) => {
 const solidsOverSky = async () => {
   const { page, errors } = await open('/?fixtures&example=shapes&date=2026-11-22T12:00:00Z')
   await page.waitForFunction(() => window.earth?.inspect()?.terrain?.tilesLoaded > 5 && window.earth.inspect().idle, null, { timeout: 240_000, polling: 300 })
-  await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: 6.6, latitudeDegrees: 46.414, heightMeters: 1500, distanceMeters: 9000, headingDegrees: 0, pitchDegrees: -4 }))
+  await page.evaluate(() => window.earth.camera.jumpTo({ center: [6.6, 46.414, 1500], distanceMeters: 9000, headingDegrees: 0, pitchDegrees: -4 }))
   // The sky and the ground lookups of the solids.
   await page.waitForFunction(() => window.earth.inspect().loaded === true && window.earth.inspect().idle && (window.earth.inspect().atmosphere?.ready ?? true), null, { timeout: 240_000, polling: 500 })
   await page.waitForTimeout(4000)
@@ -2256,7 +2256,7 @@ const solidsOverSky = async () => {
   const belowHorizon = await analyse(page, png, orange(330, 390))
   // From the other side, the tower's shaded face crosses the horizon: hazed at its own distance, it keeps its shade
   // across it (hazed at the ground's distance below and not at all above, it went dark against the sky).
-  await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: 6.6, latitudeDegrees: 46.414, heightMeters: 1500, distanceMeters: 9000, headingDegrees: 150, pitchDegrees: -4 }))
+  await page.evaluate(() => window.earth.camera.jumpTo({ center: [6.6, 46.414, 1500], distanceMeters: 9000, headingDegrees: 150, pitchDegrees: -4 }))
   await page.waitForFunction(() => window.earth.inspect().loaded === true && window.earth.inspect().idle, null, { timeout: 240_000, polling: 500 })
   await page.waitForTimeout(3000)
   const shadedPng = await page.screenshot()
@@ -2425,7 +2425,7 @@ const transforming = async (name, { touch = false, flat = false } = {}) => {
     const positions = window.draw.getFeature('box').geometry.coordinates.flat(2)
     const longitudeDegrees = positions.reduce((sum, position) => sum + position[0], 0) / positions.length
     const latitudeDegrees = positions.reduce((sum, position) => sum + position[1], 0) / positions.length
-    const { xPixels, yPixels } = window.earth.project({ longitudeDegrees, latitudeDegrees, heightMeters: Math.max(...positions.map(position => position[2])) })
+    const { xPixels, yPixels } = window.earth.project([longitudeDegrees, latitudeDegrees, Math.max(...positions.map(position => position[2]))])
     return { x: xPixels, y: yPixels, longitudeDegrees, latitudeDegrees }
   })
   await tap(top)
@@ -2434,7 +2434,7 @@ const transforming = async (name, { touch = false, flat = false } = {}) => {
   // The panel folded to its title, so the gizmo's handles are never under it.
   await page.evaluate(() => window.setExampleDetailsHidden(true))
   // Closer, seen from the south-west so every arc shows on the globe (the flat map is seen from above).
-  await page.evaluate(({ longitudeDegrees, latitudeDegrees }) => window.earth.camera.jumpTo({ longitudeDegrees, latitudeDegrees, distanceMeters: 14_000, headingDegrees: 35, pitchDegrees: -40 }), top)
+  await page.evaluate(({ longitudeDegrees, latitudeDegrees }) => window.earth.camera.jumpTo({ center: [longitudeDegrees, latitudeDegrees], distanceMeters: 14_000, headingDegrees: 35, pitchDegrees: -40 }), top)
   await page.waitForTimeout(500)
   await idle()
   await page.waitForTimeout(1000)
@@ -2550,7 +2550,7 @@ const meshEditing = async (name, { touch = false } = {}) => {
     const positions = window.draw.getFeature('box').geometry.coordinates.flat(2)
     const longitudeDegrees = positions.reduce((sum, position) => sum + position[0], 0) / positions.length
     const latitudeDegrees = positions.reduce((sum, position) => sum + position[1], 0) / positions.length
-    window.earth.camera.jumpTo({ longitudeDegrees, latitudeDegrees, distanceMeters: 14_000, headingDegrees: 35, pitchDegrees: -40 })
+    window.earth.camera.jumpTo({ center: [longitudeDegrees, latitudeDegrees], distanceMeters: 14_000, headingDegrees: 35, pitchDegrees: -40 })
   })
   await page.waitForTimeout(500)
   await idle()
@@ -2558,7 +2558,7 @@ const meshEditing = async (name, { touch = false } = {}) => {
   const top = await page.evaluate(() => {
     const ring = window.draw.getFeature('box').geometry.coordinates[0][0].slice(0, -1)
     const mean = index => ring.reduce((sum, position) => sum + position[index], 0) / ring.length
-    const { xPixels, yPixels } = window.earth.project({ longitudeDegrees: mean(0), latitudeDegrees: mean(1), heightMeters: mean(2) })
+    const { xPixels, yPixels } = window.earth.project([mean(0), mean(1), mean(2)])
     return { x: xPixels, y: yPixels }
   })
   if (touch) {
@@ -2701,7 +2701,7 @@ const rasterDemTerrain = async (name, query, { heights = false } = {}) => {
   if (heights) {
     const points = []
     for (let i = 0; i < 49; i++) points.push([-91.2 + (i % 7) * 0.4, -1.2 + Math.floor(i / 7) * 0.4])
-    const sampled = await page.evaluate(points => points.map(([longitudeDegrees, latitudeDegrees]) => window.earth.queryTerrainElevation({ longitudeDegrees, latitudeDegrees })), points)
+    const sampled = await page.evaluate(points => points.map(([longitudeDegrees, latitudeDegrees]) => window.earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees])), points)
     heightErrorsMeters = sampled.flatMap((height, index) => (height === null ? [] : [Math.abs(height - fixtureHeightMeters(...points[index]))]))
     heightErrorsMeters = { count: heightErrorsMeters.length, maximum: Number(Math.max(...heightErrorsMeters).toFixed(2)), heightRangeMeters: Number((Math.max(...points.map(p => fixtureHeightMeters(...p))) - Math.min(...points.map(p => fixtureHeightMeters(...p)))).toFixed(0)) }
   }
@@ -2738,7 +2738,7 @@ const waterMask = async (name, query) => {
     for (let y = 20; y < 600; y += 20) {
       for (let x = 20; x < 800; x += 20) {
         const position = window.earth.unproject({ xPixels: x, yPixels: y })
-        if (position !== null) points.push({ x, y, longitudeDegrees: position.longitudeDegrees, latitudeDegrees: position.latitudeDegrees })
+        if (position !== null) points.push({ x, y, longitudeDegrees: position[0], latitudeDegrees: position[1] })
       }
     }
     return points
@@ -2760,7 +2760,7 @@ const waterMask = async (name, query) => {
   let seaHeights = null
   if (query.includes('terrain=dem')) {
     const sea = grid.filter(point => fixtureWaterHeightMeters(point.longitudeDegrees, point.latitudeDegrees) < -1000).slice(0, 40)
-    const heights = await page.evaluate(points => points.map(point => window.earth.queryTerrainElevation(point)), sea)
+    const heights = await page.evaluate(points => points.map(point => window.earth.queryTerrainElevation([point.longitudeDegrees, point.latitudeDegrees])), sea)
     const read = heights.filter(height => height !== null)
     seaHeights = { count: read.length, maximumMeters: read.length === 0 ? null : Number(Math.max(...read.map(Math.abs)).toFixed(2)) }
   }
@@ -3502,7 +3502,7 @@ const styleRoot = async () => {
 const fixtureHeightErrors = async (page, exaggeration = 1) => {
   const points = []
   for (let i = 0; i < 49; i++) points.push([-91.2 + (i % 7) * 0.4, -1.2 + Math.floor(i / 7) * 0.4])
-  const sampled = await page.evaluate(points => points.map(([longitudeDegrees, latitudeDegrees]) => window.earth.queryTerrainElevation({ longitudeDegrees, latitudeDegrees })), points)
+  const sampled = await page.evaluate(points => points.map(([longitudeDegrees, latitudeDegrees]) => window.earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees])), points)
   const errors = sampled.flatMap((height, index) => (height === null ? [] : [Math.abs(height - exaggeration * fixtureHeightMeters(...points[index]))]))
   return { count: errors.length, maximum: Number(Math.max(...errors).toFixed(2)) }
 }
@@ -3522,7 +3522,7 @@ const terrainExaggeration = async (name, query) => {
   await page.waitForTimeout(1000)
   const exaggerated = await fixtureHeightErrors(page, 2)
   await page.evaluate(() => { window.terrainBeforeChange = window.earth.terrain })
-  await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: -90, latitudeDegrees: 0, distanceMeters: 80000, headingDegrees: 30, pitchDegrees: -25 }))
+  await page.evaluate(() => window.earth.camera.jumpTo({ center: [-90, 0], distanceMeters: 80000, headingDegrees: 30, pitchDegrees: -25 }))
   await settled()
   await page.waitForTimeout(1500)
   const pngExaggerated = await page.screenshot()
@@ -3537,7 +3537,7 @@ const terrainExaggeration = async (name, query) => {
     for (let i = 0; i < pa.length; i += 4) if (Math.abs(pa[i] - pb[i]) + Math.abs(pa[i + 1] - pb[i + 1]) + Math.abs(pa[i + 2] - pb[i + 2]) > 30) changed++
     return Number((changed / (pa.length / 4)).toFixed(3))
   }, [pngExaggerated.toString('base64'), pngPlain.toString('base64')])
-  await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: -90, latitudeDegrees: 0, distanceMeters: 400000, headingDegrees: 0, pitchDegrees: -90 }))
+  await page.evaluate(() => window.earth.camera.jumpTo({ center: [-90, 0], distanceMeters: 400000, headingDegrees: 0, pitchDegrees: -90 }))
   await settled()
   await page.waitForTimeout(1000)
   const plain = await fixtureHeightErrors(page, 1)
@@ -3578,8 +3578,8 @@ const georeferenced = async (kind, query, label = kind) => {
       const w = g * u + h * v + 1
       const x = (a * u + b * v + p0[0]) / w, y = (d * u + e * v + p0[1]) / w
       const longitude = x * 360 - 180, latitude = (Math.atan(Math.sinh((y - 0.5) * 2 * Math.PI)) * 180) / Math.PI
-      const position = { longitudeDegrees: longitude, latitudeDegrees: latitude }
-      const projected = window.earth.project({ ...position, heightMeters: window.earth.queryTerrainElevation(position) ?? 0 })
+      const position = [longitude, latitude]
+      const projected = window.earth.project([position[0], position[1], window.earth.queryTerrainElevation(position) ?? 0])
       return [projected.xPixels, projected.yPixels]
     }
     return { at: { red: at(0.25, 0.75), green: at(0.75, 0.75), blue: at(0.75, 0.25), yellow: at(0.25, 0.25), marginInside: at(0.25, 0.94), marginOutside: at(0.25, 0.985), centre: at(0.5, 0.5), outsideAbove: at(0.25, 1.05) } }
@@ -3663,8 +3663,8 @@ const accessibility = async () => {
   await page.keyboard.press('ArrowRight')
   await settle()
   const panned = await view()
-  result.panEastDegrees = panned.longitudeDegrees - start.longitudeDegrees
-  result.panLatitudeChange = panned.latitudeDegrees - start.latitudeDegrees
+  result.panEastDegrees = panned.center[0] - start.center[0]
+  result.panLatitudeChange = panned.center[1] - start.center[1]
   await page.keyboard.press('=')
   await settle()
   result.zoomInDelta = (await view()).zoom - panned.zoom
@@ -3746,7 +3746,7 @@ const gestures = async () => {
   await settle(desktop.page)
   const after = await view(desktop.page)
   result.boxZoomDelta = after.zoom - before.zoom
-  result.boxCentreOffsetDegrees = Math.hypot(after.longitudeDegrees - boxCentre.longitudeDegrees, after.latitudeDegrees - boxCentre.latitudeDegrees)
+  result.boxCentreOffsetDegrees = Math.hypot(after.center[0] - boxCentre[0], after.center[1] - boxCentre[1])
   result.boxHeadingChange = after.headingDegrees - before.headingDegrees
   result.boxRemoved = await desktop.page.evaluate(() => document.querySelector('.earthkit-box-zoom') === null)
   result.boxMapClicks = await desktop.page.evaluate(() => window.boxMapClicks)
@@ -3801,7 +3801,7 @@ const gestures = async () => {
     const afterTwo = await view(page)
     await context.close()
     return {
-      oneFingerMovedDegrees: Math.hypot(afterOne.longitudeDegrees - start.longitudeDegrees, afterOne.latitudeDegrees - start.latitudeDegrees),
+      oneFingerMovedDegrees: Math.hypot(afterOne.center[0] - start.center[0], afterOne.center[1] - start.center[1]),
       hint,
       pinchZoomDelta: afterTwo.zoom - afterOne.zoom,
     }
@@ -3996,7 +3996,7 @@ const pointerControls = async ({ flat = false } = {}) => {
   if (flat) await page.waitForFunction(() => window.earth.view.morph === 1, null, { timeout: 60_000, polling: 200 })
   const view = () => page.evaluate(() => window.earth.camera.getView())
   const under = (x, y) => page.evaluate(([x, y]) => window.earth.camera.unproject({ xPixels: x, yPixels: y }), [x, y])
-  const offsetDegrees = (a, b) => Math.hypot(a.longitudeDegrees - b.longitudeDegrees, a.latitudeDegrees - b.latitudeDegrees)
+  const offsetDegrees = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
   const frames = () => page.waitForTimeout(500)
 
   // A drag: the point grabbed stays under the pointer.
@@ -4079,7 +4079,7 @@ const pointerControls = async ({ flat = false } = {}) => {
   result.flingPastPointerDegrees = offsetDegrees(await under(380, 400), flung)
   await page.waitForTimeout(500)
   const settled = await view()
-  result.flingStillMovingDegrees = offsetDegrees(settled, afterFling)
+  result.flingStillMovingDegrees = offsetDegrees(settled.center, afterFling.center)
 
   if (flat) {
     // Out to the map's top height: a wheel step out there leaves the map where it is, not sliding it from the pointer.
@@ -4249,7 +4249,7 @@ const CHECKS = [
   })],
   ['examples/geojson', () => galleryExample('geojson', '&camera=84.5,28.3,0,400000,0,-90', async page => {
     // Manaslu stands alone at this zoom, at the centre, clear of the sidebar: a click on it opens its popup.
-    const point = await page.evaluate(() => window.earth.project({ longitudeDegrees: 84.5597, latitudeDegrees: 28.5494 }))
+    const point = await page.evaluate(() => window.earth.project([84.5597, 28.5494]))
     await page.mouse.click(point.xPixels, point.yPixels)
     await page.waitForTimeout(1000)
     return { popup: await page.evaluate(() => document.querySelector('[role=dialog]')?.textContent ?? null) }
@@ -4263,7 +4263,7 @@ const CHECKS = [
     await page.getByRole('button', { name: 'Frame the summits' }).click()
     await settled()
     const summits = [[6.8652, 45.8326], [7.6586, 45.9763], [7.2992, 45.9375], [7.6122, 46.0342], [7.2664, 45.5181]]
-    const framed = await onScreen(summits.map(([longitudeDegrees, latitudeDegrees]) => ({ longitudeDegrees, latitudeDegrees })))
+    const framed = await onScreen(summits)
 
     // Followed: after the flight the moving marker stays at the centre of the screen.
     await page.getByRole('button', { name: 'Follow the paraglider' }).click()
@@ -4288,17 +4288,17 @@ const CHECKS = [
     const after = await page.evaluate(() => window.earth.camera.getView())
     const orbit = {
       turnedDegrees: ((((after.headingDegrees - before.headingDegrees) % 360) + 540) % 360) - 180,
-      centreMovedDegrees: Math.hypot(after.longitudeDegrees - 6.8652, after.latitudeDegrees - 45.8326),
+      centreMovedDegrees: Math.hypot(after.center[0] - 6.8652, after.center[1] - 45.8326),
     }
     await page.evaluate(() => window.earth.camera.stop())
 
     // Limited: a jump out to the whole globe stops at zoom 7, inside the Alps.
     await page.getByRole('button', { name: 'Keep to the Alps' }).click()
-    await page.evaluate(() => window.earth.camera.jumpTo({ longitudeDegrees: 20, latitudeDegrees: 50, zoom: 3, pitchDegrees: -90 }))
+    await page.evaluate(() => window.earth.camera.jumpTo({ center: [20, 50], zoom: 3, pitchDegrees: -90 }))
     await page.waitForTimeout(500)
     const limited = await page.evaluate(() => window.earth.camera.getView())
     await idle()
-    return { framed, follow, orbit, limited: { zoom: limited.zoom, longitudeDegrees: limited.longitudeDegrees, latitudeDegrees: limited.latitudeDegrees } }
+    return { framed, follow, orbit, limited: { zoom: limited.zoom, longitudeDegrees: limited.center[0], latitudeDegrees: limited.center[1] } }
   })],
   ['examples/heatmap', () => galleryExample('heatmap')],
   ['examples/loading', () => loadingExample()],
@@ -4434,7 +4434,7 @@ const CHECKS = [
     await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2, { steps: 5 })
     await page.mouse.move(box.x + box.width / 2 + 200, box.y + box.height / 2, { steps: 5 })
     await page.mouse.up()
-    const dragged = { valueNow: Number(await handle.getAttribute('aria-valuenow')), camera: await page.evaluate(() => window.earth.camera.getView().longitudeDegrees), bands: await green([['x', 0.55, 0.7], ['x', 0.8, 0.95]]) }
+    const dragged = { valueNow: Number(await handle.getAttribute('aria-valuenow')), camera: await page.evaluate(() => window.earth.camera.getView().center[0]), bands: await green([['x', 0.55, 0.7], ['x', 0.8, 0.95]]) }
     // The keyboard: Home puts the line at the left edge, the imagery everywhere.
     await handle.focus()
     await page.keyboard.press('Home')

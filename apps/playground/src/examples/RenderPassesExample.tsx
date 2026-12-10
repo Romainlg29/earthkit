@@ -1,4 +1,4 @@
-import type { GeographicPosition } from '@earthkit/globe'
+import type { CameraView, ElevatedTuple } from '@earthkit/globe'
 import { Imagery, MapStyleSource, useEarthEvent } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
@@ -14,12 +14,12 @@ const vignettePlugin = vignette()
 const glowPlugin = selectionGlow({ color: '#f5f5f5', radiusMeters: 4000 })
 const provider = pluginProvider([vignettePlugin, glowPlugin])
 
-const VIEW = useFixtures
-  ? { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 0, distanceMeters: 60_000, headingDegrees: 0, pitchDegrees: -50 }
-  : { longitudeDegrees: 6.865, latitudeDegrees: 45.83, heightMeters: 2000, distanceMeters: 60_000, headingDegrees: 0, pitchDegrees: -40 }
+const VIEW: CameraView = useFixtures
+  ? { center: [-90, 0, 0], distanceMeters: 60_000, headingDegrees: 0, pitchDegrees: -50 }
+  : { center: [6.865, 45.83, 2000], distanceMeters: 60_000, headingDegrees: 0, pitchDegrees: -40 }
 
 /** A click on the map moves the glow there; a click on the sky leaves it. */
-const SelectOnClick = ({ onSelect }: { onSelect: (position: GeographicPosition) => void }) => {
+const SelectOnClick = ({ onSelect }: { onSelect: (position: ElevatedTuple) => void }) => {
   useEarthEvent('click', event => {
     const position = event.geographic
     if (position === null) return
@@ -35,7 +35,7 @@ const SelectOnClick = ({ onSelect }: { onSelect: (position: GeographicPosition) 
  */
 export const RenderPassesExample = () => {
   const [strength, setStrength] = useState(vignettePlugin.strength.value)
-  const [selected, setSelected] = useState<GeographicPosition | null>(glowPlugin.selected)
+  const [selected, setSelected] = useState<ElevatedTuple | null>(glowPlugin.selected)
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])
   return (
     <ExampleShell
@@ -69,7 +69,7 @@ export const RenderPassesExample = () => {
               Clear the glow
             </ActionButton>
           </ActionButtons>
-          <ControlStatus>{selected === null ? 'Click the map to place the glow.' : `Glow at ${selected.latitudeDegrees.toFixed(3)}°, ${selected.longitudeDegrees.toFixed(3)}°`}</ControlStatus>
+          <ControlStatus>{selected === null ? 'Click the map to place the glow.' : `Glow at ${selected[1].toFixed(3)}°, ${selected[0].toFixed(3)}°`}</ControlStatus>
         </>
       }
     >

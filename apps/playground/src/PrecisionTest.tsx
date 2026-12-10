@@ -2,7 +2,7 @@
 // At ECEF magnitudes (about 6.4e6 m), a 32-bit float only resolves about 0.5 m, so without
 // camera-relative 64-bit matrices the cubes collapse onto each other or jitter.
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { setCameraView, toCartesian } from '@earthkit/globe'
+import { setCameraView, toCartesian, type ElevatedTuple } from '@earthkit/globe'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import type { Mesh } from 'three'
 import { Color, Vector3 } from 'three'
@@ -10,7 +10,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 
 const params = new URLSearchParams(location.search)
 const highPrecision = params.get('highPrecision') !== '0'
-const point = { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 3776 }
+const point: ElevatedTuple = [138.7274, 35.3606, 3776]
 const SEPARATION_METERS = 0.01
 
 declare global {
@@ -37,7 +37,7 @@ const Scene = () => {
 
   // Cubes sit either side of the summit along the camera's right axis, so they appear side by side.
   const { a, b, right } = useMemo(() => {
-    setCameraView(camera, { ...point, distanceMeters: 0.05, headingDegrees: 0, pitchDegrees: -1 })
+    setCameraView(camera, { center: point, distanceMeters: 0.05, headingDegrees: 0, pitchDegrees: -1 })
     const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
     const summit = toCartesian(point)
     return {

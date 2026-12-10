@@ -55,7 +55,7 @@ pnpm add @earthkit/weather @earthkit/clouds @earthkit/water @earthkit/globe thre
 
 ```tsx
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWaterMask, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { Water, WaterWaves } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'
 import type { WeatherPreset } from '@earthkit/weather'
@@ -68,7 +68,9 @@ function Scene({ preset, url }: { preset: WeatherPreset; url: string }) {
       <Canvas>
         <Earth>
           <Terrain>
-            <QuantizedMeshSource url={url} />
+            <QuantizedMeshSource url={url}>
+              <QuantizedMeshWaterMask />
+            </QuantizedMeshSource>
           </Terrain>
           <RenderPipeline>
             <Atmosphere parameters={weather.atmosphereParameters} />

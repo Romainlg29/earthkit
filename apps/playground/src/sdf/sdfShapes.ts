@@ -7,7 +7,7 @@
 import { compileInBackground } from '@earthkit/globe/rendering'
 import { createFlatMapEmissionNode, createLocalCameraPositionNode, depthFromViewZ } from '@earthkit/globe/nodes'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
-import { type Anchor, type GeographicPosition } from '@earthkit/globe'
+import { type Anchor, type ElevatedTuple } from '@earthkit/globe'
 import { BackSide, BoxGeometry, Color, MathUtils, Mesh, Vector2, Vector3, type PerspectiveCamera } from 'three'
 import { Break, Discard, float, Fn, If, Loop, max, min, modelViewMatrix, normalize, positionLocal, positionView, transformNormalToView, uniform, vec3, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
@@ -15,7 +15,7 @@ import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 import type { DistanceFunction } from './distance'
 
 export interface SdfShapeOptions {
-  position: GeographicPosition & { heightMeters: number }
+  position: ElevatedTuple
   /** Turns the shape clockwise from north. Default: 0. */
   headingDegrees?: number
   /** Half extents of the box the shape is traced in, in metres. Keep it tight: cost grows with its pixels. */
@@ -161,7 +161,7 @@ export const sdfShapes = (): SdfShapesPlugin => {
   }
   const attach = (shape: SdfShape, active: PluginContext) => {
     const { position, headingDegrees } = shape.options
-    const anchor = active.earth.createAnchor([position.longitudeDegrees, position.latitudeDegrees, position.heightMeters], { headingDegrees })
+    const anchor = active.earth.createAnchor(position, { headingDegrees })
     anchor.add(shape)
     shape.material = acquireMaterial(shape, active)
     shape.visible = true

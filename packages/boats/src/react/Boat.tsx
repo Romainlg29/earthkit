@@ -1,4 +1,4 @@
-import { useInstance, useInstallPlugin } from '@earthkit/globe/react'
+import { useInstance, useInstallPlugin, useStableValue } from '@earthkit/globe/react'
 import { useWater } from '@earthkit/water/react'
 import { createPortal } from '@react-three/fiber'
 import { createContext, useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } from 'react'
@@ -20,14 +20,14 @@ export interface BoatProps extends Omit<BoatOptions, 'water' | 'wake' | 'spray'>
  * A boat on the sea of the nearest `<Water>` (from `@earthkit/water/react`), inside `<Earth>`: makes a `Boat` plugin and
  * installs it while mounted. It moves on its own at `speedMetersPerSecond` and `rateOfTurnDegreesPerSecond` and floats on the
  * waves; its children are its model, and its parts make the rest: `<BoatWake>` its wake and foam trail, `<BoatSpray>` its
- * spray. A change of `longitudeDegrees`, `latitudeDegrees` or `headingDegrees` puts it there; a change of speed, rate of turn
+ * spray. A change of `position` or `headingDegrees` puts it there; a change of speed, rate of turn
  * or hull applies as it goes, and a prop left out goes back to its default. `name` is read once.
  *
  * @example
  * <Water preset="breeze">
  *   <WaterWaves />
  *   <WaterWaveMesh />
- *   <Boat lengthMeters={12} beamMeters={4} draftMeters={0.6} longitudeDegrees={0.19} latitudeDegrees={49.7} speedMetersPerSecond={6}>
+ *   <Boat lengthMeters={12} beamMeters={4} draftMeters={0.6} position={[0.19, 49.7]} speedMetersPerSecond={6}>
  *     <BoatWake />
  *     <BoatSpray />
  *     <primitive object={model} />
@@ -36,13 +36,15 @@ export interface BoatProps extends Omit<BoatOptions, 'water' | 'wake' | 'spray'>
  */
 export const Boat = ({ ref, children, ...options }: BoatProps) => {
   const water = useWater()
-  const { longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond, lengthMeters, beamMeters, draftMeters, blockCoefficient, responseSeconds } = options
+  const { position, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond, lengthMeters, beamMeters, draftMeters, blockCoefficient, responseSeconds } = options
   // Options are read here once; the effects below follow their changes. The parts switch the wake and the spray on.
+  // By value: an inline array puts the boat back only when its numbers change.
+  const stablePosition = useStableValue(position)
   const boat = useInstance(() => new BoatImpl({ water, ...options, wake: false, spray: false }), [water])
   useInstallPlugin(boat)
   useLayoutEffect(() => {
-    boat.setPosition({ longitudeDegrees, latitudeDegrees, headingDegrees })
-  }, [boat, longitudeDegrees, latitudeDegrees, headingDegrees])
+    boat.setPosition({ position: stablePosition, headingDegrees })
+  }, [boat, stablePosition, headingDegrees])
   useLayoutEffect(() => {
     boat.setCourse({ speedMetersPerSecond: speedMetersPerSecond ?? 0, rateOfTurnDegreesPerSecond: rateOfTurnDegreesPerSecond ?? 0 })
   }, [boat, speedMetersPerSecond, rateOfTurnDegreesPerSecond])

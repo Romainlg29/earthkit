@@ -1,5 +1,5 @@
 import { FirstPersonController, FlyController, geodeticFromCartesian, groundHeightMeters, OrbitTargetController } from '@earthkit/controls'
-import { toCartesian, type CameraController, type Earth as EarthImpl } from '@earthkit/globe'
+import { toCartesian, type CameraController, type CameraView, type ElevatedTuple, type Earth as EarthImpl } from '@earthkit/globe'
 import { EarthControlsBoxZoom, EarthControlsDoubleClickZoom, Imagery, MapStyleSource, useEarth } from '@earthkit/globe/react'
 import { useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
@@ -10,8 +10,8 @@ import { ExampleShell } from './ExampleShell'
 import { FIXTURE_PEAK } from './places'
 
 /** Where the example starts, and the summit the orbit circles: Mont Blanc, or the fixture's peak. */
-const START = useFixtures ? FIXTURE_PEAK.view : { longitudeDegrees: 6.87, latitudeDegrees: 45.9, heightMeters: 1000, distanceMeters: 9000, headingDegrees: 200, pitchDegrees: -20 }
-const SUMMIT = useFixtures ? { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 3900 } : { longitudeDegrees: 6.8652, latitudeDegrees: 45.8326, heightMeters: 4806 }
+const START: CameraView = useFixtures ? FIXTURE_PEAK.view : { center: [6.87, 45.9, 1000], distanceMeters: 9000, headingDegrees: 200, pitchDegrees: -20 }
+const SUMMIT: ElevatedTuple = useFixtures ? [-90, 0, 3900] : [6.8652, 45.8326, 4806]
 
 type Mode = 'map' | 'walk' | 'fly' | 'orbit'
 

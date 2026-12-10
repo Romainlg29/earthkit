@@ -1,4 +1,5 @@
 import type { GeographicBounds } from './camera.js'
+import type { GeographicTuple } from './geographicTuple.js'
 import { wrapLongitudeDegrees } from './projection.js'
 
 /**
@@ -26,8 +27,7 @@ export interface CameraLimits {
 
 /** The parts of a view that limits change. */
 export interface LimitedView {
-  longitudeDegrees: number
-  latitudeDegrees: number
+  center: GeographicTuple
   zoom: number
   pitchDegrees: number
 }
@@ -101,7 +101,8 @@ export const clampLongitudeDegrees = (longitudeDegrees: number, westDegrees: num
 
 /** The view moved inside the limits; the same object when it already is. */
 export const constrainView = <View extends LimitedView>(view: View, limits: CameraLimits): View => {
-  let { longitudeDegrees, latitudeDegrees, zoom, pitchDegrees } = view
+  let { zoom, pitchDegrees } = view
+  let [longitudeDegrees, latitudeDegrees] = view.center
   if (limits.minimumZoom !== undefined) zoom = Math.max(zoom, limits.minimumZoom)
   if (limits.maximumZoom !== undefined) zoom = Math.min(zoom, limits.maximumZoom)
   const tilt = pitchDegrees + 90
@@ -113,12 +114,15 @@ export const constrainView = <View extends LimitedView>(view: View, limits: Came
     longitudeDegrees = clampLongitudeDegrees(longitudeDegrees, bounds.westDegrees, bounds.eastDegrees)
   }
   if (
-    longitudeDegrees === view.longitudeDegrees &&
-    latitudeDegrees === view.latitudeDegrees &&
+    longitudeDegrees === view.center[0] &&
+    latitudeDegrees === view.center[1] &&
     zoom === view.zoom &&
     pitchDegrees === view.pitchDegrees
   ) {
     return view
   }
-  return { ...view, longitudeDegrees, latitudeDegrees, zoom, pitchDegrees }
+  const centerMoved = longitudeDegrees !== view.center[0] || latitudeDegrees !== view.center[1]
+  // Keeps the height of a centre that did not move; a moved one has none (its height is the terrain's there).
+  const center = centerMoved ? [longitudeDegrees, latitudeDegrees] : view.center
+  return { ...view, center, zoom, pitchDegrees } as View
 }

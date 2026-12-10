@@ -9,7 +9,7 @@ import {
   type ScreenOffset,
 } from './anchorLayout.js'
 import type { Earth } from './Earth.js'
-import type { GroundedTuple } from './geographicTuple.js'
+import type { ElevatedTuple, GroundedTuple } from './geographicTuple.js'
 import {
   acquireScreenLayer,
   isBehindHorizon,
@@ -88,7 +88,7 @@ export class AnchorHtml implements ScreenOverlayItem {
   protected occlusionCheck = staleTerrainCheck()
   protected lastTransform = ''
   protected lastOpacity = ''
-  protected readonly resolvedPosition = { longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0 }
+  protected readonly resolvedPosition: ElevatedTuple = [0, 0, 0]
 
   constructor(options: AnchorHtmlOptions) {
     const [longitudeDegrees, latitudeDegrees, heightMeters = 'terrain'] = options.position
@@ -169,11 +169,11 @@ export class AnchorHtml implements ScreenOverlayItem {
   /**
    * The place as a camera target (`earth.camera.follow(anchor)`): the same object every call, rewritten in place.
    */
-  get geographicPosition(): { longitudeDegrees: number; latitudeDegrees: number; heightMeters: number } {
+  get geographicPosition(): ElevatedTuple {
     const position = this.resolvedPosition
-    position.longitudeDegrees = this.longitudeDegrees
-    position.latitudeDegrees = this.latitudeDegrees
-    position.heightMeters = this.resolvedHeightMeters
+    position[0] = this.longitudeDegrees
+    position[1] = this.latitudeDegrees
+    position[2] = this.resolvedHeightMeters
     return position
   }
 
@@ -257,7 +257,7 @@ export class AnchorHtml implements ScreenOverlayItem {
     }
     if (this.heightOption === 'terrain' && earth.terrain !== null && startTerrainCheck(frame, this.terrainHeightCheck, this.terrainCheckIntervalMilliseconds)) {
       // Where no tile is loaded yet, keep the last height rather than dropping to the ellipsoid.
-      const heightMeters = earth.camera.queryTerrainElevation({ longitudeDegrees: this.longitudeDegrees, latitudeDegrees: this.latitudeDegrees }) ?? this.terrainHeightMeters
+      const heightMeters = earth.camera.queryTerrainElevation([this.longitudeDegrees, this.latitudeDegrees]) ?? this.terrainHeightMeters
       if (heightMeters !== this.terrainHeightMeters) {
         this.terrainHeightMeters = heightMeters
         point = this.project(frame)

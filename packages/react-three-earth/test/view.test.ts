@@ -108,7 +108,7 @@ describe('ViewMorph frames', () => {
   it('turns top-down while the map unrolls, anchored where the camera looks, ending where it started', () => {
     const view = new ViewMorph()
     const camera = new PerspectiveCamera(60, 1, 1, 1e8)
-    setCameraView(camera, { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, distanceMeters: 60_000, headingDegrees: -40, pitchDegrees: -25 })
+    setCameraView(camera, { center: [138.7274, 35.3606], distanceMeters: 60_000, headingDegrees: -40, pitchDegrees: -25 })
     view.setMode('2d', { durationSeconds: 1 })
     expect(view.transitioning).toBe(true)
     view.update(camera, 0.3)
@@ -131,7 +131,7 @@ describe('ViewMorph frames', () => {
   it('from orbit, eases down to where the whole map fits, and plays backwards when reversed', () => {
     const view = new ViewMorph()
     const camera = new PerspectiveCamera(60, 1, 1, 1e9)
-    setCameraView(camera, { longitudeDegrees: 2.35, latitudeDegrees: 48.85, distanceMeters: 40_000_000, pitchDegrees: -90 })
+    setCameraView(camera, { center: [2.35, 48.85], distanceMeters: 40_000_000, pitchDegrees: -90 })
     view.setMode('2d', { durationSeconds: 10 })
     view.update(camera, 0)
     const distance = () => camera.position.distanceTo(view.anchorPosition)
@@ -161,7 +161,7 @@ describe('ViewMorph frames', () => {
   it('re-anchors under the screen centre on the way back, without moving the view', () => {
     const view = new ViewMorph()
     const camera = new PerspectiveCamera(60, 1, 1, 1e8)
-    setCameraView(camera, { longitudeDegrees: 2.35, latitudeDegrees: 48.85, distanceMeters: 100_000, pitchDegrees: -90 })
+    setCameraView(camera, { center: [2.35, 48.85], distanceMeters: 100_000, pitchDegrees: -90 })
     view.setMode('2d', { durationSeconds: 0 })
     view.update(camera, 0)
 
@@ -402,7 +402,7 @@ describe('flat map like MapLibre', () => {
   const flatMapCamera = (longitudeDegrees: number, latitudeDegrees: number, distanceMeters: number) => {
     const view = new ViewMorph()
     const camera = new PerspectiveCamera(60, 2, 1, 1e9)
-    setCameraView(camera, { longitudeDegrees, latitudeDegrees, distanceMeters, pitchDegrees: -90 })
+    setCameraView(camera, { center: [longitudeDegrees, latitudeDegrees], distanceMeters, pitchDegrees: -90 })
     view.setMode('2d', { durationSeconds: 0 })
     view.update(camera, 0)
     return { view, camera }
@@ -463,7 +463,7 @@ describe('flat map like MapLibre', () => {
   it('eases the pole clamp in when switching to the map near the ground', () => {
     const view = new ViewMorph()
     const camera = new PerspectiveCamera(60, 2, 1, 1e9)
-    setCameraView(camera, { longitudeDegrees: 0, latitudeDegrees: 84.9, distanceMeters: 150_000, pitchDegrees: -90 })
+    setCameraView(camera, { center: [0, 84.9], distanceMeters: 150_000, pitchDegrees: -90 })
     const before = camera.position.clone()
     view.setMode('2d', { durationSeconds: 1 })
     view.update(camera, 0)

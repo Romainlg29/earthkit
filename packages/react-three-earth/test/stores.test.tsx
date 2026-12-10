@@ -137,7 +137,7 @@ describe('useEarth and useEarthView', () => {
   it('renders only the components whose picked field changed', () => {
     const { earth, counts } = setup()
     const before = { ...counts }
-    act(() => earth.viewStore.setState({ longitudeDegrees: 5, ready: true }))
+    act(() => earth.viewStore.setState({ center: [5, 0, 0], ready: true }))
     expect(counts).toEqual(before)
     act(() => earth.viewStore.setState({ zoom: 3 }))
     expect(counts.zoom).toBe(before.zoom + 1)
@@ -163,7 +163,7 @@ describe('the view store on a placed camera', () => {
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
     earth.camera.setCamera(camera)
     earth.camera.setViewportSize(800, 600)
-    earth.camera.jumpTo({ longitudeDegrees: 10, latitudeDegrees: 45, zoom: 8, headingDegrees: 0, pitchDegrees: -90 })
+    earth.camera.jumpTo({ center: [10, 45], zoom: 8, headingDegrees: 0, pitchDegrees: -90 })
     camera.updateMatrixWorld()
     let renders = 0
     const Zoom = () => {
@@ -205,7 +205,7 @@ describe('the view store on a placed camera', () => {
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
     earth.camera.setCamera(camera)
     earth.camera.setViewportSize(800, 600)
-    earth.camera.jumpTo({ longitudeDegrees: 10, latitudeDegrees: 45, zoom: 8, headingDegrees: 0, pitchDegrees: -90 })
+    earth.camera.jumpTo({ center: [10, 45], zoom: 8, headingDegrees: 0, pitchDegrees: -90 })
     camera.updateMatrixWorld()
     earth.syncForTest(true)
     expect(earth.viewStore.getState().ready).toBe(false)

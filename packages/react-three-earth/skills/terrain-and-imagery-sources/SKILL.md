@@ -103,6 +103,7 @@ export function Ground() {
   falls back to the main thread with a warning; a new `createWorker` function reloads nothing). Tile selection, fades,
   imagery, labels, the flat map and `queryTerrainElevation` work as with quantized-mesh.
 - Web Mercator stops at about ±85.05°: caps built from the zoom 0 tile close the globe at the poles.
+- Sea from quantized mesh: add `<QuantizedMeshWaterMask />` inside `<QuantizedMeshSource>` to read the tiles' water mask (off by default in React; `source.setWaterMask(true)` in vanilla).
 - Sea: heights at or below `seaLevelMeters` (default 0; `null` for none) are water in `terrainWaterMask`
   (`customize-terrain-shading`). Terrarium holds bathymetry, so by default the seafloor's relief is drawn under the
   imagery's sea; `flattenBelowSeaLevel` draws it at sea level instead (height queries, markers and the camera meet the

@@ -9,10 +9,10 @@ const DEGREES = Math.PI / 180
 describe('geodesy', () => {
   it('measures great-circle distances on the mean sphere', () => {
     // A quarter of a meridian of the 6,371,008.8 m sphere.
-    expect(greatCircleDistanceMeters(0, 0, 0, 90)).toBeCloseTo((Math.PI / 2) * 6_371_008.8, 6)
-    expect(greatCircleDistanceMeters(10, 20, 10, 20)).toBe(0)
+    expect(greatCircleDistanceMeters([0, 0], [0, 90])).toBeCloseTo((Math.PI / 2) * 6_371_008.8, 6)
+    expect(greatCircleDistanceMeters([10, 20], [10, 20])).toBe(0)
     // Across the antimeridian the short way.
-    expect(greatCircleDistanceMeters(179.5, 0, -179.5, 0)).toBeCloseTo(DEGREES * 6_371_008.8, 6)
+    expect(greatCircleDistanceMeters([179.5, 0], [-179.5, 0])).toBeCloseTo(DEGREES * 6_371_008.8, 6)
   })
 
   it('converts geodetic positions to earth-centred metres like 3d-tiles-renderer, and back', () => {

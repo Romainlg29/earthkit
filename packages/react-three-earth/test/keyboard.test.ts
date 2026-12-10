@@ -69,7 +69,7 @@ describe('isEditableTarget', () => {
 
 /** An Earth whose camera records what it is asked to do; an ease ends when `finish` is called. */
 const createFakeEarth = () => {
-  let view: MapView = { longitudeDegrees: 10, latitudeDegrees: 20, heightMeters: 0, zoom: 5, headingDegrees: 0, pitchDegrees: -60, distanceMeters: 1e5 }
+  let view: MapView = { center: [10, 20, 0], zoom: 5, headingDegrees: 0, pitchDegrees: -60, distanceMeters: 1e5 }
   const eases: MapViewChange[] = []
   const pans: { xPixels: number; yPixels: number }[] = []
   let pending: ((completed: boolean) => void) | null = null
@@ -99,7 +99,7 @@ const createFakeEarth = () => {
     pans,
     /** Ends the running ease at its target. */
     async finish() {
-      view = { ...view, ...eases.at(-1) }
+      view = { ...view, ...eases.at(-1) } as MapView
       camera.animating = false
       pending?.(true)
       pending = null
@@ -271,7 +271,7 @@ describe('the view morph and prefers-reduced-motion', () => {
   const morphFrames = (options?: { essential?: boolean }): number => {
     const view = new ViewMorph()
     const camera = new PerspectiveCamera(60, 1, 1, 1e8)
-    setCameraView(camera, { longitudeDegrees: 138.7, latitudeDegrees: 35.4, distanceMeters: 60_000, headingDegrees: 0, pitchDegrees: -60 })
+    setCameraView(camera, { center: [138.7, 35.4], distanceMeters: 60_000, headingDegrees: 0, pitchDegrees: -60 })
     view.setMode('2d', options)
     let frames = 0
     do {

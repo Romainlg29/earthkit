@@ -26,13 +26,13 @@ declare global {
 
 const VIEWS = placesFor<Place>(
   [
-    { name: 'Black Forest', view: { longitudeDegrees: 8.1, latitudeDegrees: 47.9, heightMeters: 900, distanceMeters: 1500, headingDegrees: 30, pitchDegrees: -12 } },
-    { name: 'Alpine valley', view: { longitudeDegrees: 7.75, latitudeDegrees: 46.02, heightMeters: 1700, distanceMeters: 2500, headingDegrees: 200, pitchDegrees: -14 } },
-    { name: 'Above the woods', view: { longitudeDegrees: 8.1, latitudeDegrees: 47.9, heightMeters: 900, distanceMeters: 5000, headingDegrees: 30, pitchDegrees: -40 } },
+    { name: 'Black Forest', view: { center: [8.1, 47.9, 900], distanceMeters: 1500, headingDegrees: 30, pitchDegrees: -12 } },
+    { name: 'Alpine valley', view: { center: [7.75, 46.02, 1700], distanceMeters: 2500, headingDegrees: 200, pitchDegrees: -14 } },
+    { name: 'Above the woods', view: { center: [8.1, 47.9, 900], distanceMeters: 5000, headingDegrees: 30, pitchDegrees: -40 } },
   ],
   [
-    { name: 'Hills', view: { longitudeDegrees: 20, latitudeDegrees: 5, heightMeters: 845, distanceMeters: 1200, headingDegrees: 30, pitchDegrees: -15 } },
-    { name: 'Above the woods', view: { longitudeDegrees: 20, latitudeDegrees: 5, heightMeters: 845, distanceMeters: 4000, headingDegrees: 30, pitchDegrees: -45 } },
+    { name: 'Hills', view: { center: [20, 5, 845], distanceMeters: 1200, headingDegrees: 30, pitchDegrees: -15 } },
+    { name: 'Above the woods', view: { center: [20, 5, 845], distanceMeters: 4000, headingDegrees: 30, pitchDegrees: -45 } },
   ],
 )
 
@@ -98,7 +98,7 @@ const ROCK_RULES = {
  * the first place, white where woods stand. An app passes its land cover instead (an image over bounds, or raster tiles).
  */
 const MASK = (() => {
-  const { longitudeDegrees, latitudeDegrees } = VIEWS[0]!.view
+  const [longitudeDegrees, latitudeDegrees] = VIEWS[0]!.view.center
   const half = 0.04
   const squares = 8
   return { west: longitudeDegrees - half, south: latitudeDegrees - half, east: longitudeDegrees + half, north: latitudeDegrees + half, squares }
@@ -111,7 +111,7 @@ const MASK = (() => {
  * as tall as their `canopyHeight` (read with `properties` and `["get", "canopyHeight"]`).
  */
 const LANDUSE = (() => {
-  const { longitudeDegrees: x, latitudeDegrees: y } = VIEWS[0]!.view
+  const [x, y] = VIEWS[0]!.view.center
   const box = (west: number, south: number, east: number, north: number) => [
     [x + west, y + south],
     [x + east, y + south],
@@ -146,8 +146,7 @@ const MODEL_TERRACES = [
 ]
 
 const createModel = (earth: EarthImpl): Anchor => {
-  const { longitudeDegrees, latitudeDegrees, heightMeters } = VIEWS[0]!.view
-  const anchor = earth.createAnchor([longitudeDegrees, latitudeDegrees, heightMeters])
+  const anchor = earth.createAnchor(VIEWS[0]!.view.center)
   const terraces = MODEL_TERRACES.map(({ widthMeters, bottomMeters, topMeters }) =>
     new BoxGeometry(widthMeters, widthMeters, topMeters - bottomMeters).translate(0, 0, (topMeters + bottomMeters) / 2),
   )

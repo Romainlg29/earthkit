@@ -37,11 +37,11 @@ Both helpers are in the root entry (vanilla), and work the same from React.
 ### Place an object at a longitude, latitude and height
 
 ```tsx
-import { toCartesian } from '@earthkit/globe'
+import { toCartesian, type GeographicTuple } from '@earthkit/globe'
 import { Earth, EarthProvider } from '@earthkit/globe/react'
 import { useMemo } from 'react'
 
-const summit = { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 3776 }
+const summit: GeographicTuple = [138.7274, 35.3606, 3776]
 
 function SummitMarker() {
   const position = useMemo(() => toCartesian(summit), [])
@@ -97,9 +97,7 @@ import { PerspectiveCamera } from 'three'
 
 const camera = new PerspectiveCamera(60, 16 / 9, 1, 1e8)
 setCameraView(camera, {
-  longitudeDegrees: 2.2945,
-  latitudeDegrees: 48.8584,
-  heightMeters: 100, // height of the point looked at
+  center: [2.2945, 48.8584, 100], // longitude, latitude, and the height of the point looked at
   distanceMeters: 2000, // from the camera to that point
   headingDegrees: 0, // compass direction the camera faces, clockwise from north
   pitchDegrees: -30, // below the horizon; -90 looks straight down
@@ -110,7 +108,7 @@ In React, call it in a `useLayoutEffect` with `useThree(state => state.camera)`,
 `<Earth>`. `<EarthControls>` continues from wherever the camera is.
 
 To think in map terms instead (MapLibre zoom, the flat map as well as the globe, reading the view back,
-screen ↔ longitude / latitude), use `earth.camera.jumpTo({ longitudeDegrees, latitudeDegrees, zoom })`
+screen ↔ longitude / latitude), use `earth.camera.jumpTo({ center: [longitudeDegrees, latitudeDegrees], zoom })`
 and `earth.camera.getView()`: see `camera-and-events`.
 
 ### Distances and plain-number conversions
@@ -123,7 +121,7 @@ ellipsoid's radii of curvature for metres-to-degrees offsets.
 ```ts
 import { geodeticToEarthCentered, greatCircleDistanceMeters, meridianRadiusOfCurvatureMeters } from '@earthkit/globe/geodesy'
 
-const metres = greatCircleDistanceMeters(2.3522, 48.8566, -0.1276, 51.5072) // Paris to London, about 344 km
+const metres = greatCircleDistanceMeters([2.3522, 48.8566], [-0.1276, 51.5072]) // Paris to London, about 344 km
 const position = new Float64Array(3)
 geodeticToEarthCentered((2.3522 * Math.PI) / 180, (48.8566 * Math.PI) / 180, 35, position) // ECEF metres
 const latitudeDegreesPerMeter = 180 / Math.PI / meridianRadiusOfCurvatureMeters((48.8566 * Math.PI) / 180)
@@ -170,5 +168,5 @@ ellipsoid. For markers on the ground, raycast the terrain or add the geoid heigh
 ## Completion
 
 - The object appears where expected and stays still while zooming to a few metres away.
-- `toCartesian({ longitudeDegrees: 0, latitudeDegrees: 0 })` is `(6378137, 0, 0)`; the north pole is
+- `toCartesian([0, 0])` is `(6378137, 0, 0)`; the north pole is
   `(0, 0, 6356752.3)`.

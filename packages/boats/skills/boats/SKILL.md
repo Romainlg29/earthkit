@@ -57,7 +57,7 @@ export function Harbour({ model }: { model: THREE.Object3D }) {
           <Water preset="breeze">
             <WaterWaves />
             <WaterWaveMesh />
-            <Boat lengthMeters={12} beamMeters={4} draftMeters={0.6} longitudeDegrees={-1.29} latitudeDegrees={50.79} headingDegrees={90} speedMetersPerSecond={6} rateOfTurnDegreesPerSecond={2}>
+            <Boat lengthMeters={12} beamMeters={4} draftMeters={0.6} position={[-1.29, 50.79]} headingDegrees={90} speedMetersPerSecond={6} rateOfTurnDegreesPerSecond={2}>
               <BoatWake />
               <BoatSpray />
               <primitive object={model} />
@@ -83,7 +83,7 @@ import type { Water } from '@earthkit/water'
 import type { Object3D } from 'three'
 
 export function addBoat(earth: Earth, water: Water, model: Object3D) {
-  const boat = new Boat({ water, lengthMeters: 12, beamMeters: 4, draftMeters: 0.6, longitudeDegrees: -1.29, latitudeDegrees: 50.79, speedMetersPerSecond: 6 })
+  const boat = new Boat({ water, lengthMeters: 12, beamMeters: 4, draftMeters: 0.6, position: [-1.29, 50.79], speedMetersPerSecond: 6 })
   boat.hull.add(model) // x starboard, y forward, z up, metres, the keel at 0
   earth.addPlugin(boat)
   return () => earth.removePlugin(boat)
@@ -108,13 +108,13 @@ import type { Boat } from '@earthkit/boats'
 
 export function steer(boat: Boat) {
   boat.setCourse({ speedMetersPerSecond: 9, rateOfTurnDegreesPerSecond: -3 }) // to port
-  boat.setPosition({ longitudeDegrees: -1.3, latitudeDegrees: 50.8, headingDegrees: 45 }) // a track's fix: it moves on from there
+  boat.setPosition({ position: [-1.3, 50.8], headingDegrees: 45 }) // a track's fix: it moves on from there
   boat.setShape({ wake: false }) // floats, holds none of the sea's pressures
 }
 ```
 
-In React the props do the same: speed, rate of turn and hull apply as they go, and a changed `longitudeDegrees`,
-`latitudeDegrees` or `headingDegrees` puts it there. For a track (AIS), give the last fix's position and its speed and
+In React the props do the same: speed, rate of turn and hull apply as they go, and a changed `position`
+or `headingDegrees` puts it there. For a track (AIS), give the last fix's position and its speed and
 course: it dead-reckons between fixes. Give it each fix with `setPosition`: on slow frames (and after a hidden tab) it
 falls behind true time, as below.
 

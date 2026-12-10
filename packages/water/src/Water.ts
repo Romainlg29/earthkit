@@ -546,9 +546,16 @@ export class Water implements StatefulPlugin<WaterSnapshot> {
    * @example water.setFeature('waves', true)
    */
   setFeature(feature: WaterFeature, enabled: boolean | null): void {
+    const previous = this.featureOverrides[feature]
     if (enabled === null) delete this.featureOverrides[feature]
     else this.featureOverrides[feature] = enabled
-    this.setSettings(this.settingsValue)
+    try {
+      this.setSettings(this.settingsValue)
+    } catch (error) {
+      if (previous === undefined) delete this.featureOverrides[feature]
+      else this.featureOverrides[feature] = previous
+      throw error
+    }
   }
 
   /** Builds the state others read from the resolved settings and the quality, and tells them. */

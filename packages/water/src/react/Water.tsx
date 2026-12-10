@@ -8,14 +8,13 @@ const FEATURES_OFF: Record<WaterFeature, false> = { waves: false, waveMesh: fals
 
 /** The functions the store holds beside the state: the `Water`'s setters, bound so they can be picked and passed around. */
 const createWaterActions = (water: WaterImpl) => ({
-  setSettings: (settings: WaterSettings) => water.setSettings({ ...settings, ...FEATURES_OFF }),
   setQuality: (quality: WaterQuality) => water.setQuality(quality),
 })
 
 /**
  * What `useWater` selects from: the sea's resolved settings (`preset`, `windSpeedMetersPerSecond`, `albedo`, …), which
  * parts are on (`waves`, `waveMesh`, `seafloorFromShore`, `depthFromElevation`, read-only: mount the part to change
- * them), the `quality` it draws at, the actions `setSettings` and `setQuality`, and `instance`, the `Water` itself.
+ * them), the `quality` it draws at, the action `setQuality`, and `instance`, the `Water` itself.
  * @example const pick = (state: WaterStoreState) => state.significantWaveHeightMeters
  */
 export type WaterStoreState = PluginState<WaterImpl, ReturnType<typeof createWaterActions>>
@@ -44,7 +43,7 @@ const waterStore = createPluginStore({
  * level deep, so an inline tuple is fine. Works anywhere under `<Water>`, inside or outside the canvas.
  * @example
  * const waves = useWater(state => state.waves)
- * const [height, setSettings] = useWater(state => [state.significantWaveHeightMeters, state.setSettings])
+ * const [quality, setQuality] = useWater(state => [state.quality, state.setQuality])
  */
 export const useWater: {
   (): WaterImpl

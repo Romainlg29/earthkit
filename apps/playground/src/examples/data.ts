@@ -80,11 +80,14 @@ export const rasterBasemapStyle = (paint: StyleLayerPaint<'raster'> = {}): Style
 export const cameraFromParams = (fallback: CameraView): CameraView => {
   // Read now, not at load: switching examples in place drops `?camera` from the address.
   const given = new URLSearchParams(location.search).get('camera')?.split(',') ?? []
-  const keys = ['longitudeDegrees', 'latitudeDegrees', 'heightMeters', 'distanceMeters', 'headingDegrees', 'pitchDegrees'] as const
-  const view = { ...fallback }
-  keys.forEach((key, index) => {
-    const value = Number.parseFloat(given[index] ?? '')
-    if (Number.isFinite(value)) view[key] = value
-  })
+  const numbers = given.map(text => Number.parseFloat(text))
+  const [longitudeDegrees, latitudeDegrees, heightMeters, distanceMeters, headingDegrees, pitchDegrees] = numbers
+  const view = { ...fallback, center: [...fallback.center] as [number, number, number?] }
+  if (Number.isFinite(longitudeDegrees)) view.center[0] = longitudeDegrees!
+  if (Number.isFinite(latitudeDegrees)) view.center[1] = latitudeDegrees!
+  if (Number.isFinite(heightMeters)) view.center[2] = heightMeters
+  if (Number.isFinite(distanceMeters)) view.distanceMeters = distanceMeters!
+  if (Number.isFinite(headingDegrees)) view.headingDegrees = headingDegrees
+  if (Number.isFinite(pitchDegrees)) view.pitchDegrees = pitchDegrees
   return view
 }

@@ -22,12 +22,12 @@ interface Coast extends Place {
 /** Low over the water, looking along it: the waves draw within a few kilometres of the camera. */
 const COASTS = placesFor<Coast>(
   [
-    { name: 'Étretat', preset: 'breeze', view: { longitudeDegrees: 0.196, latitudeDegrees: 49.713, heightMeters: 0, distanceMeters: 900, headingDegrees: 200, pitchDegrees: -12 } },
-    { name: 'Big Sur', preset: 'open-ocean', view: { longitudeDegrees: -121.91, latitudeDegrees: 36.37, heightMeters: 0, distanceMeters: 1500, headingDegrees: 230, pitchDegrees: -10 } },
-    { name: 'Whitsundays', preset: 'coastal', view: { longitudeDegrees: 149.04, latitudeDegrees: -20.28, heightMeters: 0, distanceMeters: 2500, headingDegrees: 30, pitchDegrees: -25 } },
-    { name: 'North Atlantic', preset: 'storm', view: { longitudeDegrees: -14, latitudeDegrees: 53, heightMeters: 0, distanceMeters: 400, headingDegrees: 90, pitchDegrees: -12 } },
+    { name: 'Étretat', preset: 'breeze', view: { center: [0.196, 49.713, 0], distanceMeters: 900, headingDegrees: 200, pitchDegrees: -12 } },
+    { name: 'Big Sur', preset: 'open-ocean', view: { center: [-121.91, 36.37, 0], distanceMeters: 1500, headingDegrees: 230, pitchDegrees: -10 } },
+    { name: 'Whitsundays', preset: 'coastal', view: { center: [149.04, -20.28, 0], distanceMeters: 2500, headingDegrees: 30, pitchDegrees: -25 } },
+    { name: 'North Atlantic', preset: 'storm', view: { center: [-14, 53, 0], distanceMeters: 400, headingDegrees: 90, pitchDegrees: -12 } },
   ],
-  [{ name: 'Fixture sea', preset: 'open-ocean', view: { longitudeDegrees: -60, latitudeDegrees: -7.5, heightMeters: 0, distanceMeters: 300, headingDegrees: 60, pitchDegrees: -12 } }],
+  [{ name: 'Fixture sea', preset: 'open-ocean', view: { center: [-60, -7.5, 0], distanceMeters: 300, headingDegrees: 60, pitchDegrees: -12 } }],
 )
 
 const PRESETS = Object.keys(WATER_PRESETS) as WaterPreset[]
@@ -173,7 +173,7 @@ export const SeaExample = () => {
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <Boat key={coast.name} longitudeDegrees={coast.view.longitudeDegrees} latitudeDegrees={coast.view.latitudeDegrees} headingDegrees={windDirection} />
+      <Boat key={coast.name} longitudeDegrees={coast.view.center[0]} latitudeDegrees={coast.view.center[1]} headingDegrees={windDirection} />
     </ExampleShell>
     </SeaSettingsContext>
   )

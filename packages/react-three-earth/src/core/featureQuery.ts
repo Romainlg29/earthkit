@@ -1,6 +1,6 @@
 import type { RenderedSourceFeature } from '../vector/worker/types.js'
 import type { MapStyleSource } from './sources.js'
-import type { GeographicPosition } from './camera.js'
+import type { GeographicTuple } from './geographicTuple.js'
 import { latitudeDegreesToNormalizedMercatorY } from '../view/webMercatorShared.js'
 import type { ScreenPosition } from './projection.js'
 import type { MercatorPoint } from '../vector/worker/types.js'
@@ -29,7 +29,7 @@ const BOX_SAMPLES_PER_EDGE = 4
 const BOX_GRID_SIZE = 12
 
 /** A geographic position in normalised Web Mercator (y grows to the north, clamped to the projection's edge). */
-export const geographicToMercator = ({ longitudeDegrees, latitudeDegrees }: GeographicPosition): MercatorPoint => {
+export const geographicToMercator = ([longitudeDegrees, latitudeDegrees]: GeographicTuple): MercatorPoint => {
   return { x: (longitudeDegrees + 180) / 360, y: latitudeDegreesToNormalizedMercatorY(latitudeDegrees) }
 }
 
@@ -40,7 +40,7 @@ export const geographicToMercator = ({ longitudeDegrees, latitudeDegrees }: Geog
  */
 export const screenToMercatorQuery = (
   geometry: ScreenQueryGeometry,
-  unproject: (screen: ScreenPosition) => GeographicPosition | null,
+  unproject: (screen: ScreenPosition) => GeographicTuple | null,
 ): MercatorPoint[] | null => {
   if (!Array.isArray(geometry)) {
     const position = unproject(geometry as ScreenPosition)

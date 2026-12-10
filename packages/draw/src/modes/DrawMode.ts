@@ -94,8 +94,8 @@ export abstract class DrawMode {
   protected rememberGround(ground: DrawPointerEvent['geographic']): LongitudeLatitude | null
   protected rememberGround(ground: DrawPointerEvent['geographic']): LongitudeLatitude | null {
     if (ground === null) return null
-    this.context?.heights.remember(ground.longitudeDegrees, ground.latitudeDegrees, ground.heightMeters)
-    return [ground.longitudeDegrees, ground.latitudeDegrees]
+    this.context?.heights.remember(ground[0], ground[1], ground[2])
+    return [ground[0], ground[1]]
   }
 
   /** The mode became active. */

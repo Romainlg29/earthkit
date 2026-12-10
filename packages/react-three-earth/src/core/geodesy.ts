@@ -1,4 +1,5 @@
 // Small geodesy helpers on plain numbers: no three.js, so the workers and the plugin packages share them.
+import type { GeographicTuple } from './geographicTuple.js'
 
 /** The Earth's mean radius (IUGG), metres: the sphere great-circle distances are measured on. */
 export const EARTH_MEAN_RADIUS_METERS = 6_371_008.8
@@ -19,14 +20,15 @@ export interface GeodeticRadians {
 }
 
 /**
- * Great-circle distance between two positions (longitudes and latitudes in degrees), in metres, on a sphere of
+ * Great-circle distance between two `[longitudeDegrees, latitudeDegrees]` positions, in metres, on a sphere of
  * `EARTH_MEAN_RADIUS_METERS` by the haversine formula: within about 0.5 % of the WGS84 geodesic. Allocates nothing.
+ * @example greatCircleDistanceMeters([2.35, 48.86], [-0.13, 51.51])
  */
-export const greatCircleDistanceMeters = (fromLongitudeDegrees: number, fromLatitudeDegrees: number, toLongitudeDegrees: number, toLatitudeDegrees: number): number => {
-  const fromLatitude = fromLatitudeDegrees * RADIANS_PER_DEGREE
-  const toLatitude = toLatitudeDegrees * RADIANS_PER_DEGREE
+export const greatCircleDistanceMeters = (from: Readonly<GeographicTuple>, to: Readonly<GeographicTuple>): number => {
+  const fromLatitude = from[1] * RADIANS_PER_DEGREE
+  const toLatitude = to[1] * RADIANS_PER_DEGREE
   const sinLatitude = Math.sin((toLatitude - fromLatitude) / 2)
-  const sinLongitude = Math.sin(((toLongitudeDegrees - fromLongitudeDegrees) * RADIANS_PER_DEGREE) / 2)
+  const sinLongitude = Math.sin(((to[0] - from[0]) * RADIANS_PER_DEGREE) / 2)
   const haversine = sinLatitude * sinLatitude + Math.cos(fromLatitude) * Math.cos(toLatitude) * sinLongitude * sinLongitude
   return 2 * EARTH_MEAN_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(haversine)))
 }

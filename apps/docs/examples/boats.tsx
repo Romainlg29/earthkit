@@ -14,7 +14,7 @@ const METERS_PER_DEGREE_LATITUDE = 111_132
 /** A point some metres east and north of the centre. */
 const offset = (eastMeters: number, northMeters: number) => {
   const metersPerDegreeLongitude = METERS_PER_DEGREE_LATITUDE * Math.cos((LATITUDE * Math.PI) / 180)
-  return { longitudeDegrees: LONGITUDE + eastMeters / metersPerDegreeLongitude, latitudeDegrees: LATITUDE + northMeters / METERS_PER_DEGREE_LATITUDE }
+  return { position: [LONGITUDE + eastMeters / metersPerDegreeLongitude, LATITUDE + northMeters / METERS_PER_DEGREE_LATITUDE] as [number, number] }
 }
 
 /** The motorboat's circle, around the trawler's 67 m one: its rate of turn follows its speed to keep it. */
@@ -55,7 +55,7 @@ export default function Boats() {
   const [speed, setSpeed] = useState(9)
   const froude = speed / Math.sqrt(9.81 * 11)
   return (
-    <EarthProvider initialView={{ longitudeDegrees: LONGITUDE, latitudeDegrees: LATITUDE, heightMeters: 0, distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 }}>
+    <EarthProvider initialView={{ center: [LONGITUDE, LATITUDE, 0], distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
         <Earth>
           <Terrain>

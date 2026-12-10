@@ -31,7 +31,7 @@ const Report = ({ map, side }: { map: number; side: Side }) => {
 
 const ProviderMap = ({ map, longitudeDegrees }: { map: number; longitudeDegrees: number }) => {
   return (
-    <EarthProvider initialView={{ longitudeDegrees, latitudeDegrees: 0, heightMeters: 3900, distanceMeters: 40_000, headingDegrees: -40, pitchDegrees: -30 }}>
+    <EarthProvider initialView={{ center: [longitudeDegrees, 0, 3900], distanceMeters: 40_000, headingDegrees: -40, pitchDegrees: -30 }}>
       <Report map={map} side="outside" />
       <div style={{ width: '50vw', height: '100vh', float: 'left' }}>
         <Canvas renderer={{ forceWebGL: new URLSearchParams(location.search).has('webgl') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={1}>

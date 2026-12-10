@@ -1,12 +1,11 @@
 import { AnchorHtml, Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { GeoJSONProvider, Geocoder, PhotonProvider, type GeocoderProvider } from '@earthkit/geocoder'
-import { useGeocoder, useGeocoderState } from '@earthkit/geocoder/react'
+import { GeoJSONProvider, PhotonProvider, type GeocoderService } from '@earthkit/geocoder'
+import { GeocoderInput, GeocoderProvider, GeocoderResults, useGeocoder } from '@earthkit/geocoder/react'
 import type { FeatureCollection } from 'geojson'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { rasterBasemapStyle, useFixtures } from './data'
 import { ControlStatus } from './controls'
-import { pluginProvider } from '../PluginProvider'
 import { ExampleShell } from './ExampleShell'
 import { peaks } from './peaks'
 
@@ -25,7 +24,7 @@ const FIXTURE_PLACES: FeatureCollection = {
   ],
 }
 
-export const createProviders = (): GeocoderProvider[] => {
+export const createProviders = (): GeocoderService[] => {
   if (useFixtures) return [new GeoJSONProvider({ features: FIXTURE_PLACES, description: 'region' })]
   return [
     // The app's own places first, searched in memory…
@@ -35,24 +34,24 @@ export const createProviders = (): GeocoderProvider[] => {
   ]
 }
 
-/** The search box: an input and a list, from `useGeocoder`'s combobox props. The library ships none of this, nor any CSS. */
-export const SearchBox = ({ geocoder }: { geocoder: Geocoder }) => {
-  const { inputProps, listboxProps, getOptionProps, results, status, query, resultsQuery } = useGeocoder(geocoder)
+/** The search box: an input and a list from the library's combobox parts. The library ships none of the styling. */
+export const SearchBox = () => {
+  const [results, status, query, resultsQuery] = useGeocoder(state => [state.results, state.status, state.query, state.resultsQuery] as const)
   const empty = status === 'success' && results.length === 0 && resultsQuery === query
   return (
     <div className="example-search">
-      <label htmlFor={inputProps.id} className="example-search-label">
+      <label htmlFor="geocoder-search" className="example-search-label">
         Search places
       </label>
-      <input {...inputProps} placeholder={useFixtures ? 'Try “fixture”' : 'Try “Chamonix” or “Everest”'} data-testid="geocoder-input" />
-      <ul {...listboxProps} className="example-search-results" aria-label="Places">
-        {results.map((result, index) => (
-          <li key={result.id} {...getOptionProps(index)}>
+      <GeocoderInput id="geocoder-search" placeholder={useFixtures ? 'Try “fixture”' : 'Try “Chamonix” or “Everest”'} data-testid="geocoder-input" />
+      <GeocoderResults className="example-search-results" aria-label="Places">
+        {result => (
+          <>
             <strong>{result.name}</strong>
             {result.description !== '' && <span>{result.description}</span>}
-          </li>
-        ))}
-      </ul>
+          </>
+        )}
+      </GeocoderResults>
       <p className="example-status" role="status" data-testid="geocoder-status">
         {status === 'loading' ? 'Searching…' : status === 'error' ? 'The search service did not answer.' : empty ? 'No place found.' : ' '}
       </p>
@@ -61,8 +60,8 @@ export const SearchBox = ({ geocoder }: { geocoder: Geocoder }) => {
 }
 
 /** What a click on the map found: the reverse search's best place. */
-const ReverseStatus = ({ geocoder }: { geocoder: Geocoder }) => {
-  const reverse = useGeocoderState(geocoder, state => state.reverse)
+const ReverseStatus = () => {
+  const reverse = useGeocoder(state => state.reverse)
   const best = reverse.results[0]
   return (
     <div data-testid="geocoder-reverse">
@@ -79,48 +78,60 @@ const ReverseStatus = ({ geocoder }: { geocoder: Geocoder }) => {
   )
 }
 
-/**
- * `?example=geocoder`: place search with `@earthkit/geocoder`, a headless plugin. Typing searches the app's own
- * summits in memory and OpenStreetMap through Photon; the arrow keys and Enter pick a place, the camera flies there and
- * a pin drops on it. A click on the map reverse geocodes it.
- */
 /** The selected place, drawn by the app: the geocoder only holds it in its state. */
-const SelectedPlace = ({ geocoder }: { geocoder: Geocoder }) => {
-  const selected = useGeocoderState(geocoder, state => state.selected)
+const SelectedPlace = () => {
+  const selected = useGeocoder(state => state.selected)
   if (selected === null) return null
   return (
-    <AnchorHtml position={[selected.longitudeDegrees, selected.latitudeDegrees]} anchor="bottom">
+    <AnchorHtml position={selected.position} anchor="bottom">
       <div className="example-pin" role="img" aria-label={selected.name} />
     </AnchorHtml>
   )
 }
 
+/** Hands the geocoder to `window`, so the browser checks can drive it. */
+const ExposeGeocoder = () => {
+  const geocoder = useGeocoder()
+  useEffect(() => {
+    ;(window as unknown as { geocoder: unknown }).geocoder = geocoder
+  }, [geocoder])
+  return null
+}
+
+const SearchProvider = ({ children }: { children?: ReactNode }) => {
+  const [providers] = useState(createProviders)
+  return (
+    <GeocoderProvider provider={providers} reverseOnClick>
+      <ExposeGeocoder />
+      {children}
+    </GeocoderProvider>
+  )
+}
+
+/**
+ * `?example=geocoder`: place search with `@earthkit/geocoder`, a headless plugin. Typing searches the app's own
+ * summits in memory and OpenStreetMap through Photon; the arrow keys and Enter pick a place, the camera flies there and
+ * a pin drops on it. A click on the map reverse geocodes it.
+ */
 export const GeocoderExample = () => {
-  const geocoder = useMemo(() => {
-    const created = new Geocoder({ provider: createProviders(), reverseOnClick: true })
-    // `window.geocoder` lets the browser checks drive it.
-    ;(window as unknown as { geocoder: Geocoder }).geocoder = created
-    return created
-  }, [])
-  const provider = useMemo(() => pluginProvider([geocoder]), [geocoder])
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.2 }), [])
   return (
     <ExampleShell
       title="Search places"
       description="Type a place's name: results come as you type, from the app's own summits and from OpenStreetMap. Pick one with the arrow keys and Enter, or a tap, and the camera flies there. Tap the map to look up what is there."
-      camera={useFixtures ? { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 0, distanceMeters: 400_000, headingDegrees: 0, pitchDegrees: -90 } : { longitudeDegrees: 10, latitudeDegrees: 30, heightMeters: 0, distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 }}
-      provider={provider}
+      camera={useFixtures ? { center: [-90, 0, 0], distanceMeters: 400_000, headingDegrees: 0, pitchDegrees: -90 } : { center: [10, 30, 0], distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 }}
+      provider={SearchProvider}
       panel={
         <>
-          <SearchBox geocoder={geocoder} />
-          <ReverseStatus geocoder={geocoder} />
+          <SearchBox />
+          <ReverseStatus />
         </>
       }
     >
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <SelectedPlace geocoder={geocoder} />
+      <SelectedPlace />
     </ExampleShell>
   )
 }

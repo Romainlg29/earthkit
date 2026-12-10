@@ -1,9 +1,9 @@
 import { EARTH_MEAN_RADIUS_METERS, greatCircleDistanceMeters } from '@earthkit/globe/geodesy'
-import { type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
+import { type GeographicBounds, type GeographicTuple } from '@earthkit/globe'
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 
 import { matchScore, normalizeText } from '../text.js'
-import type { GeocoderProvider, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
+import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 
 /** Reads a text from a feature: a property name, or a function. */
 export type FeatureText = string | ((feature: Feature) => string | null | undefined)
@@ -42,7 +42,7 @@ const RADIANS = Math.PI / 180
  * with it, then names containing it. Reverse search finds the polygons containing a position and the points and lines
  * near it. Put it first in a `Geocoder`'s providers to show your own places above a service's.
  */
-export class GeoJSONProvider implements GeocoderProvider {
+export class GeoJSONProvider implements GeocoderService {
   readonly name: string
   readonly autocomplete = true
   /** Answers at once from data that `setFeatures` changes: never cached. */
@@ -78,18 +78,18 @@ export class GeoJSONProvider implements GeocoderProvider {
     const queryWords = normalized.split(' ')
     const matches: { entry: IndexEntry; score: number; distance: number }[] = []
     for (const entry of this.entries) {
-      if (bounds !== null && bounds !== undefined && !containsPoint(bounds, entry.result)) continue
+      if (bounds !== null && bounds !== undefined && !containsPoint(bounds, entry.result.position)) continue
       let score = Number.POSITIVE_INFINITY
       for (const text of entry.texts) score = Math.min(score, matchScore(text, normalized, queryWords))
       if (score === Number.POSITIVE_INFINITY) continue
-      const distance = proximity === null || proximity === undefined ? 0 : distanceMeters(proximity, entry.result)
+      const distance = proximity === null || proximity === undefined ? 0 : distanceMeters(proximity, entry.result.position)
       matches.push({ entry, score, distance })
     }
     matches.sort((a, b) => a.score - b.score || a.distance - b.distance || a.entry.result.name.length - b.entry.result.name.length || a.entry.order - b.entry.order)
     return Promise.resolve(matches.slice(0, limit).map(match => match.entry.result))
   }
 
-  reverse(position: GeographicPosition, { limit }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
+  reverse(position: GeographicTuple, { limit }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
     const tolerance = this.options.reverseToleranceMeters ?? 500
     const containing: { result: GeocoderResult; area: number }[] = []
     const near: { result: GeocoderResult; distance: number }[] = []
@@ -133,8 +133,7 @@ export class GeoJSONProvider implements GeocoderProvider {
         id: feature.id === undefined || feature.id === null ? `${this.name}:#${order}` : `${this.name}:${feature.id}`,
         name,
         description: readText(feature, this.options.description ?? (() => '')) ?? '',
-        longitudeDegrees,
-        latitudeDegrees,
+        position: [longitudeDegrees, latitudeDegrees],
         bounds: isPoint ? null : bounds,
         category: readText(feature, this.options.category ?? (each => each.geometry.type.toLowerCase())),
         provider: this.name,
@@ -184,7 +183,7 @@ export const geometryBounds = (geometry: Geometry): GeographicBounds | null => {
   return westDegrees === Number.POSITIVE_INFINITY ? null : { westDegrees, southDegrees, eastDegrees, northDegrees }
 }
 
-const containsPoint = (bounds: GeographicBounds, { longitudeDegrees, latitudeDegrees }: GeographicPosition): boolean => {
+const containsPoint = (bounds: GeographicBounds, [longitudeDegrees, latitudeDegrees]: GeographicTuple): boolean => {
   if (latitudeDegrees < bounds.southDegrees || latitudeDegrees > bounds.northDegrees) return false
   return bounds.westDegrees <= bounds.eastDegrees
     ? longitudeDegrees >= bounds.westDegrees && longitudeDegrees <= bounds.eastDegrees
@@ -196,7 +195,7 @@ const boundsArea = (bounds: GeographicBounds): number => {
 }
 
 /** Whether a ring holds a position, by the even-odd rule on longitude and latitude. */
-const ringContains = (ring: Position[], { longitudeDegrees: x, latitudeDegrees: y }: GeographicPosition): boolean => {
+const ringContains = (ring: Position[], [x, y]: GeographicTuple): boolean => {
   let inside = false
   if (ring.length === 0) return false
   const last = ring.at(-1)
@@ -222,18 +221,18 @@ const polygonsOf = (geometry: Geometry): Position[][][] => {
 }
 
 /** Whether polygons (outer ring, then holes) hold a position. */
-const polygonContains = (polygons: Position[][][], position: GeographicPosition): boolean => {
+const polygonContains = (polygons: Position[][][], position: GeographicTuple): boolean => {
   return polygons.some(([outer, ...holes]) => outer !== undefined && ringContains(outer, position) && !holes.some(hole => ringContains(hole, position)))
 }
 
 /** Great-circle distance in metres, by the haversine formula (the globe's `greatCircleDistanceMeters`). */
-export const distanceMeters = (a: GeographicPosition, b: GeographicPosition): number => {
-  return greatCircleDistanceMeters(a.longitudeDegrees, a.latitudeDegrees, b.longitudeDegrees, b.latitudeDegrees)
+export const distanceMeters = (a: GeographicTuple, b: GeographicTuple): number => {
+  return greatCircleDistanceMeters(a, b)
 }
 
 /** Distance from a position to a point, line or their multi forms, on a local flat projection (fine within kilometres). */
-const geometryDistanceMeters = (geometry: Geometry, position: GeographicPosition): number => {
-  const longitudeScale = RADIANS * EARTH_MEAN_RADIUS_METERS * Math.cos(position.latitudeDegrees * RADIANS)
+const geometryDistanceMeters = (geometry: Geometry, position: GeographicTuple): number => {
+  const longitudeScale = RADIANS * EARTH_MEAN_RADIUS_METERS * Math.cos(position[1] * RADIANS)
   const latitudeScale = RADIANS * EARTH_MEAN_RADIUS_METERS
   const lines: Position[][] =
     geometry.type === 'LineString' ? [geometry.coordinates] : geometry.type === 'MultiLineString' ? geometry.coordinates : geometry.type === 'GeometryCollection' ? [] : [positionsOf(geometry)]
@@ -248,8 +247,8 @@ const geometryDistanceMeters = (geometry: Geometry, position: GeographicPosition
     let by = 0
     for (let index = 0; index < line.length; index++) {
       const vertex = line[index]
-      const ax = ((((vertex?.[0] ?? 0) - position.longitudeDegrees + 540) % 360) - 180) * longitudeScale
-      const ay = ((vertex?.[1] ?? 0) - position.latitudeDegrees) * latitudeScale
+      const ax = ((((vertex?.[0] ?? 0) - position[0] + 540) % 360) - 180) * longitudeScale
+      const ay = ((vertex?.[1] ?? 0) - position[1]) * latitudeScale
       best = Math.min(best, Math.hypot(ax, ay))
       if (isLine && index > 0) {
         const dx = ax - bx

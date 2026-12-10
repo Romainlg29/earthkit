@@ -16,7 +16,7 @@ export const flyToPlace = (earth: Earth | null, place: Place): void => {
 /** The fixture terrain's highest hill (3900 m at -90°, 0°), where the synthetic buildings stand. */
 export const FIXTURE_PEAK: Place = {
   name: 'Fixture peak',
-  view: { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 3900, distanceMeters: 2500, headingDegrees: 30, pitchDegrees: -35 },
+  view: { center: [-90, 0, 3900], distanceMeters: 2500, headingDegrees: 30, pitchDegrees: -35 },
 }
 
 /** Picks the live places, or the fixture's stand-ins for the browser checks. */
