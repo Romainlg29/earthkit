@@ -468,7 +468,7 @@
           }
         ],
         "jsdoc-js/check-param-names": ["error", { "disableMissingParamChecks": true }],
-        "jsdoc-js/check-tag-names": ["error", { "definedTags": ["internal"] }],
+        "jsdoc-js/check-tag-names": ["error", { "definedTags": ["internal", "hot"] }],
         "jsdoc/check-access": "error",
         "jsdoc/empty-tags": "error",
         "jsdoc/no-bad-blocks": "error",
