@@ -119,6 +119,13 @@ const toNode = (node: TerrainExpressionNode): AnyNode => {
  * Compiles a colour expression into a TSL node for a terrain material's `colorNode`: the ground's colour per pixel,
  * in linear RGB. Colours blend in sRGB, as MapLibre does, then convert. Throws, stating the fix, on an invalid
  * expression. Compile once and share the node between every tile's material, so the shader compiles once.
+ *
+ * @example
+ * import { compileTerrainColor } from '@earthkit/terrain-style'
+ * import { MeshStandardNodeMaterial } from 'three/webgpu'
+ *
+ * const material = new MeshStandardNodeMaterial()
+ * material.colorNode = compileTerrainColor(['interpolate', ['linear'], ['slope'], 0, '#4f7f45', 45, '#8a8580'])
  */
 export const compileTerrainColor = (expression: TerrainExpression | TerrainExpressionNode): Node<'vec3'> => {
   const parsed = isParsedTerrainExpression(expression) ? expression : parseTerrainExpression(expression, 'color')
@@ -126,7 +133,17 @@ export const compileTerrainColor = (expression: TerrainExpression | TerrainExpre
   return sRGBTransferEOTF(toNode(parsed)) as unknown as Node<'vec3'>
 }
 
-/** Compiles a number expression into a TSL float node (for a material's `roughnessNode`, an opacity, a height). */
+/**
+ * Compiles a number expression into a TSL float node (for a material's `roughnessNode`, an opacity, a height).
+ *
+ * @example
+ * import { compileTerrainNumber } from '@earthkit/terrain-style'
+ * import { MeshStandardNodeMaterial } from 'three/webgpu'
+ *
+ * const material = new MeshStandardNodeMaterial()
+ * // Rougher on steep ground.
+ * material.roughnessNode = compileTerrainNumber(['interpolate', ['linear'], ['slope'], 0, 0.6, 45, 1])
+ */
 export const compileTerrainNumber = (expression: TerrainExpression | TerrainExpressionNode): Node<'float'> => {
   const parsed = isParsedTerrainExpression(expression) ? expression : parseTerrainExpression(expression, 'number')
   if (parsed.type !== 'number') throw new Error(`TerrainStyle: the number expression gives a ${parsed.type}; give numbers as outputs.`)

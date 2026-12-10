@@ -9,6 +9,9 @@ import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds } from '../hull/hullModel.j
 /** The `Boat` of the nearest `<Boat>`, for its parts (`<BoatWake>`, `<BoatSpray>`). */
 export const BoatContext = createContext<BoatImpl | null>(null)
 
+/**
+ * The props of `<Boat>`: a `BoatOptions` without its sea (taken from the `<Water>` around it) and without `wake` and `spray` (the parts `<BoatWake>` and `<BoatSpray>` switch them on).
+ */
 export interface BoatProps extends Omit<BoatOptions, 'water' | 'wake' | 'spray'> {
   /** The `Boat` plugin, for `boat.state` in a frame callback or `setCourse` outside React. */
   ref?: Ref<BoatImpl>
@@ -24,15 +27,23 @@ export interface BoatProps extends Omit<BoatOptions, 'water' | 'wake' | 'spray'>
  * or hull applies as it goes, and a prop left out goes back to its default. `name` is read once.
  *
  * @example
- * <Water preset="breeze">
- *   <WaterWaves />
- *   <WaterWaveMesh />
- *   <Boat lengthMeters={12} beamMeters={4} draftMeters={0.6} position={[0.19, 49.7]} speedMetersPerSecond={6}>
- *     <BoatWake />
- *     <BoatSpray />
- *     <primitive object={model} />
- *   </Boat>
- * </Water>
+ * import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
+ * import { Boat, BoatSpray, BoatWake } from '@earthkit/boats/react'
+ * import type { Object3D } from 'three'
+ *
+ * declare const model: Object3D
+ *
+ * const View = () => (
+ *   <Water preset="breeze">
+ *     <WaterWaves />
+ *     <WaterWaveMesh />
+ *     <Boat lengthMeters={12} beamMeters={4} draftMeters={0.6} position={[0.19, 49.7]} speedMetersPerSecond={6}>
+ *       <BoatWake />
+ *       <BoatSpray />
+ *       <primitive object={model} />
+ *     </Boat>
+ *   </Water>
+ * )
  */
 export const Boat = ({ ref, children, ...options }: BoatProps) => {
   const water = useWater()

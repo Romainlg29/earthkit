@@ -61,6 +61,11 @@ const smoothstepNumber = (edge0: number, edge1: number, x: number): number => {
  * The weights of cascade `index`'s two copies at a point given in its tiles (metres over its length):
  * (cos θ, sin θ / `WAVE_TILE_VARIATION_SCALE`), θ from 0 (the first copy alone) to π/2 (the second alone), drifting with
  * the noise, and 0 near where the copies coincide. The height variance they mix, a² + b² scale², is always 1.
+ * @example
+ * import { tileVariationWeights } from '@earthkit/water/physics'
+ *
+ * // The mix of cascade 1's two copies at tile (3.2, 0.4).
+ * const [first, second] = tileVariationWeights(1, 3.2, 0.4)
  */
 export const tileVariationWeights = (index: number, tileX: number, tileY: number): [number, number] => {
   let sum = 0
@@ -72,7 +77,12 @@ export const tileVariationWeights = (index: number, tileX: number, tileY: number
   return [Math.cos(angle), Math.sin(angle) / WAVE_TILE_VARIATION_SCALE]
 }
 
-/** `tileVariationWeights` in a shader, at `tile` (the point in the cascade's tiles). */
+/**
+ * Internal. `tileVariationWeights` in a shader, at `tile` (the point in the cascade's tiles).
+ * @example
+ * // no-check
+ * // const weights = tileVariationWeightsNode(cascadeIndex, tileNode) // a vec2 node in, a vec2 node out
+ */
 export const tileVariationWeightsNode = (index: number, tile: Node<'vec2'>): Node<'vec2'> => {
   let sum: Node = float(0)
   for (const term of noiseTerms(index)) {

@@ -38,4 +38,7 @@ export const TERRAIN_STYLE_PRESETS = {
   'slope-classes': ['step', ['slope'], '#ecebe6', 30, '#f5e33b', 35, '#f39c2c', 40, '#e0412b', 45, '#8e3a8f'],
 } as const satisfies Record<string, TerrainExpression>
 
+/**
+ * The name of a preset in `TERRAIN_STYLE_PRESETS`.
+ */
 export type TerrainStylePreset = keyof typeof TERRAIN_STYLE_PRESETS

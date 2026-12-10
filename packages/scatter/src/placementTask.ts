@@ -31,11 +31,19 @@ export const OBJECT_SETTINGS = {
   tiltDirectionDegrees: 11,
   heightOffsetMeters: 12,
 } as const satisfies Record<string, number>
+/**
+ * The names of the per-object settings: each an expression with its own random salt (`OBJECT_SETTINGS`).
+ */
 export type ObjectSettingName = keyof typeof OBJECT_SETTINGS
 /** The salt `variant`'s `['random']` and ranges read, and the random pick without one. */
 const VARIANT_RANDOM_KEY = 14
 
-/** Compiles `variant` (null: none, a random pick), throwing an error that names the fix. */
+/**
+ * Internal: compiles `variant` (null: none, a random pick), throwing an error that names the fix.
+ * @example
+ * // no-check
+ * const pick = compileVariant(['step', ['random'], 0, 0.7, 1])
+ */
 export const compileVariant = (variant: ScatterExpression | null): CompiledScatterExpression | null => {
   return variant === null ? null : compileScatterExpression(variant, 'variant', VARIANT_RANDOM_KEY)
 }
@@ -45,7 +53,12 @@ export const MAXIMUM_SCATTER_ATTRIBUTES = 4
 /** The salt of the first attribute's `['random']` and ranges; the next ones count up from it. */
 const ATTRIBUTE_RANDOM_KEY = 100
 
-/** Compiles the per-object attributes in their order, throwing an error that names the attribute and the fix. */
+/**
+ * Internal: compiles the per-object attributes in their order, throwing an error that names the attribute and the fix.
+ * @example
+ * // no-check
+ * const compiled = compileAttributes({ hue: ['random'] })
+ */
 export const compileAttributes = (attributes: Readonly<Record<string, ScatterExpression>> | undefined): CompiledScatterExpression[] => {
   const entries = Object.entries(attributes ?? {})
   if (entries.length > MAXIMUM_SCATTER_ATTRIBUTES) {
@@ -62,13 +75,23 @@ export const compileAttributes = (attributes: Readonly<Record<string, ScatterExp
 /** The salt `density`'s `['random']` and ranges read (not 4, which decides whether a cell holds an object against it). */
 const DENSITY_RANDOM_KEY = 13
 
-/** Compiles `density`, which a number or an expression gives, throwing an error that names the fix. */
+/**
+ * Internal: compiles `density`, which a number or an expression gives, throwing an error that names the fix.
+ * @example
+ * // no-check
+ * const density = compileDensity(0.75)
+ */
 export const compileDensity = (density: ScatterExpression): CompiledScatterExpression => {
   if (typeof density === 'number' && !(density >= 0 && density <= 1)) throw new Error(`Scatter: density must be between 0 and 1, or an expression, got ${density}.`)
   return compileScatterExpression(density, 'density', DENSITY_RANDOM_KEY)
 }
 
-/** Compiles the per-object settings, throwing an error that names the setting and the fix. */
+/**
+ * Internal: compiles the per-object settings, throwing an error that names the setting and the fix.
+ * @example
+ * // no-check
+ * const compiled = compileObjectSettings({ scale: [0.8, 1.2], rotationDegrees: [0, 360], alignToSurface: 0, tiltDegrees: 0, tiltDirectionDegrees: 0, heightOffsetMeters: 0 })
+ */
 export const compileObjectSettings = (settings: Pick<PlacementSettings, ObjectSettingName>): Record<ObjectSettingName, CompiledScatterExpression> => {
   return Object.fromEntries(
     Object.entries(OBJECT_SETTINGS).map(([name, salt]) => [name, compileScatterExpression(settings[name as ObjectSettingName], name, salt)]),
@@ -154,6 +177,9 @@ export interface PlacementResult {
   exaggeration: number
 }
 
+/**
+ * What the placement worker answers a `PlacementRequest` with: its `result`, or an `error` message.
+ */
 export type PlacementResponse = { id: number; result: PlacementResult } | { id: number; error: string }
 
 const GRID_SIZE = 16
@@ -162,7 +188,55 @@ const PATCH_SEED_SALT = 0x2545f491
 const WALL_SHAPE = 1e-3
 const NEAREST_TOLERANCE = 1e-4
 
-/** Places a tile's objects. Pure: the scatter worker and the main-thread path both run it. */
+/**
+ * Places a tile's objects. Pure: the scatter worker and the main-thread path both run it.
+ * @example
+ * import { runPlacement, type PlacementRequest } from '@earthkit/scatter/placement'
+ *
+ * // A flat 200 m square on the equator at the prime meridian, in ECEF metres (the mesh's frame is the world's here).
+ * const radius = 6_378_137
+ * const side = 200 / radius
+ * const corner = (longitudeRadians: number, latitudeRadians: number) => [
+ *   radius * Math.cos(latitudeRadians) * Math.cos(longitudeRadians),
+ *   radius * Math.cos(latitudeRadians) * Math.sin(longitudeRadians),
+ *   radius * Math.sin(latitudeRadians),
+ * ]
+ * const request: PlacementRequest = {
+ *   id: 1,
+ *   region: [0, 0, side, side],
+ *   matrixWorld: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+ *   positions: new Float32Array([...corner(0, 0), ...corner(side, 0), ...corner(0, side), ...corner(side, side)]),
+ *   index: new Uint16Array([0, 1, 2, 1, 3, 2]),
+ *   normals: null,
+ *   surfaces: null,
+ *   lifts: null,
+ *   densityGrid: null,
+ *   densitySize: 0,
+ *   propertyGrids: null,
+ *   topmost: false,
+ *   settings: {
+ *     spacingMeters: 7,
+ *     density: 0.75,
+ *     patchCoverage: 1,
+ *     patchSizeMeters: 700,
+ *     slopeDegrees: [0, 35],
+ *     elevationMeters: [-1000, 9000],
+ *     scale: [0.8, 1.2],
+ *     rotationDegrees: [0, 360],
+ *     alignToSurface: 0,
+ *     tiltDegrees: 0,
+ *     tiltDirectionDegrees: 0,
+ *     heightOffsetMeters: 0,
+ *     variant: null,
+ *     seed: 1,
+ *   },
+ *   exaggeration: 1,
+ *   maximumInstances: 1000,
+ *   variantCount: 1,
+ * }
+ * const result = runPlacement(request)
+ * console.log(result.ranks.length, 'objects')
+ */
 export const runPlacement = (request: PlacementRequest): PlacementResult => {
   const { region, matrixWorld: m, positions, index, normals, surfaces, lifts, densityGrid, densitySize, propertyGrids, topmost, settings, exaggeration, maximumInstances } = request
   const variantCount = Math.max(1, request.variantCount ?? 1)
@@ -381,7 +455,14 @@ const mean = (values: Float32Array): number => {
   return values.length === 0 ? 0 : sum / values.length
 }
 
-/** A grid's value at u, v (0 to 1 from the west and the south), bilinear between cell centres. */
+/**
+ * A grid's value at u, v (0 to 1 from the west and the south), bilinear between cell centres.
+ * @example
+ * import { sampleGrid } from '@earthkit/scatter/placement'
+ *
+ * // A 2 x 2 grid of weights, read in the middle.
+ * const weight = sampleGrid(new Float32Array([0, 1, 0, 1]), 2, 0.5, 0.5)
+ */
 export const sampleGrid = (grid: Float32Array, size: number, u: number, v: number): number => {
   if (size < 2) return grid[0] ?? 0
   const x = Math.min(size - 1, Math.max(0, u * size - 0.5))
@@ -510,6 +591,12 @@ interface TriangleGrid {
   cells: number[][]
 }
 
+/**
+ * Internal: a lookup of a tile's triangles by longitude and latitude (a 16 × 16 grid), or null for a mesh without triangles.
+ * @example
+ * // no-check
+ * const grid = buildGrid(positions, index, matrixWorld, west, east)
+ */
 export const buildGrid = (positions: Float32Array, index: Uint16Array | Uint32Array, m: number[], west: number, east: number): TriangleGrid | null => {
   const count = positions.length / 3
   if (count === 0 || index.length < 3) return null
@@ -564,8 +651,11 @@ export const buildGrid = (positions: Float32Array, index: Uint16Array | Uint32Ar
 }
 
 /**
- * Writes the triangle under a point and its barycentric weights; false where none holds it. With `highest`, of the
+ * Internal: writes the triangle under a point and its barycentric weights; false where none holds it. With `highest`, of the
  * triangles holding it, the one farthest out along the ground's up.
+ * @example
+ * // no-check
+ * const found = locate(grid, index, longitude, latitude, vertices, weights, null)
  */
 export const locate = (
   grid: TriangleGrid,
@@ -654,7 +744,14 @@ const WGS84_B = WGS84_A * (1 - WGS84_F)
 const WGS84_E2 = WGS84_F * (2 - WGS84_F)
 const WGS84_EP2 = WGS84_E2 / (1 - WGS84_E2)
 
-/** ECEF metres to longitude and latitude in radians (Bowring's formula, well under a millimetre near the surface). */
+/**
+ * ECEF metres to longitude and latitude in radians (Bowring's formula, well under a millimetre near the surface).
+ * @example
+ * import { toGeodetic } from '@earthkit/scatter/placement'
+ *
+ * // A point on the equator at the prime meridian: longitude and latitude 0.
+ * const [longitudeRadians, latitudeRadians] = toGeodetic(6_378_137, 0, 0, [0, 0])
+ */
 export const toGeodetic = (x: number, y: number, z: number, target: number[]): number[] => {
   const p = Math.hypot(x, y)
   const theta = Math.atan2(z * WGS84_A, p * WGS84_B)
@@ -795,12 +892,22 @@ const normalize = ([x, y, z]: readonly number[]): [number, number, number] => {
   return [x! / length, y! / length, z! / length]
 }
 
-/** The buffers a request transfers (its copies of the mesh's attributes). */
+/**
+ * Internal: the buffers a request transfers (its copies of the mesh's attributes).
+ * @example
+ * // no-check
+ * worker.postMessage(request, placementRequestTransferables(request))
+ */
 export const placementRequestTransferables = (request: PlacementRequest): Transferable[] => {
   return [request.positions.buffer, request.index.buffer, request.avoid?.buffer, request.normals?.buffer, request.surfaces?.buffer, request.lifts?.buffer, request.densityGrid?.buffer, ...Object.values(request.propertyGrids ?? {}).map(grid => grid.buffer)].filter(buffer => buffer !== undefined) as Transferable[]
 }
 
-/** The buffers a result transfers. */
+/**
+ * Internal: the buffers a result transfers.
+ * @example
+ * // no-check
+ * self.postMessage({ id, result }, placementTransferables(result))
+ */
 export const placementTransferables = (result: PlacementResult): Transferable[] => {
   return [result.matrices.buffer, result.instances.buffer, result.lifts.buffer, result.ranks.buffer, result.grounds.buffer, result.groundOffsets.buffer, result.attributes.buffer] as Transferable[]
 }

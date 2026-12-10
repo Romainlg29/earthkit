@@ -11,6 +11,13 @@ export interface FourierPlan {
   readonly twiddles: Float64Array
 }
 
+/**
+ * Internal. The bit reversal and twiddle factors for transforms of `size` (a power of two of at least 2), worked out once
+ * and shared by every transform of that size. Throws for any other size.
+ * @example
+ * // no-check
+ * // const plan = createFourierPlan(256)
+ */
 export const createFourierPlan = (size: number): FourierPlan => {
   if (!Number.isInteger(Math.log2(size)) || size < 2) throw new Error(`createFourierPlan: the size must be a power of two of at least 2, got ${size}.`)
   const bits = Math.log2(size)
@@ -67,8 +74,11 @@ const inverseTransform = (data: Float32Array | Float64Array, offset: number, str
 }
 
 /**
- * The inverse transform of a `size × size` grid, rows of `size` complex values, in place. Rows that `nonzeroRows` marks
+ * Internal. The inverse transform of a `size × size` grid, rows of `size` complex values, in place. Rows that `nonzeroRows` marks
  * 0 must hold only zeros: their transform (zeros) is skipped.
+ * @example
+ * // no-check
+ * // inverseTransform2D(complexGrid, createFourierPlan(256)) // in place, 256 × 256 interleaved complex values
  */
 export const inverseTransform2D = (data: Float32Array | Float64Array, plan: FourierPlan, nonzeroRows?: Uint8Array): void => {
   const { size } = plan
