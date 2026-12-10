@@ -145,7 +145,9 @@ const readTerrainLocation = (sourceId: string, source: Record<string, unknown>, 
   } else if (typeof url === 'string') {
     options.tileJsonUrl = resolveUrl(url, baseUrl)
   } else {
-    warnings.push(`MapStyleSource: the terrain source "${sourceId}" has neither \`tiles\` nor a TileJSON \`url\`; the terrain is ignored. Give it one, ${TERRAIN_FIX}.`)
+    warnings.push(
+      `MapStyleSource: the terrain source "${sourceId}" has neither \`tiles\` nor a TileJSON \`url\`; the terrain is ignored. Give it one, ${TERRAIN_FIX}.`,
+    )
 
     return null
   }

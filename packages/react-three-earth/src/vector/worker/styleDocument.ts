@@ -119,7 +119,9 @@ const addLayer = (document: StyleDocument, command: CommandOf<'addLayer'>): void
   }
 
   if (layer.type !== 'background' && (layer.source === undefined || document.sources[layer.source] === undefined)) {
-    throw new Error(`MapStyleSource.addLayer: layer "${layer.id}" reads source "${String(layer.source)}", which the style does not have. Add it first with addSource.`)
+    throw new Error(
+      `MapStyleSource.addLayer: layer "${layer.id}" reads source "${String(layer.source)}", which the style does not have. Add it first with addSource.`,
+    )
   }
 
   const position = beforeId === undefined ? layers.length : findLayer(document, beforeId, command.command)
@@ -147,7 +149,9 @@ const addSource = (document: StyleDocument, command: CommandOf<'addSource'>): vo
   }
 
   if (typeof source !== 'object' || source === null || typeof (source as { type?: unknown }).type !== 'string') {
-    throw new Error(`MapStyleSource.addSource: source "${sourceId}" needs a \`type\` ('vector' for vector tiles, 'geojson' for GeoJSON), as in a MapLibre style.`)
+    throw new Error(
+      `MapStyleSource.addSource: source "${sourceId}" needs a \`type\` ('vector' for vector tiles, 'geojson' for GeoJSON), as in a MapLibre style.`,
+    )
   }
 
   document.sources[sourceId] = source as StyleDocument['sources'][string]

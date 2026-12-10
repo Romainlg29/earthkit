@@ -358,7 +358,11 @@ export class ExtrusionBuilder {
     const { shading, normal } = this
 
     this.positions.push3(positions[point * 3]!, positions[point * 3 + 1]!, positions[point * 3 + 2]!)
-    this.flatPositions.push3(this.flatPositionsXY[point * 2]!, this.flatPositionsXY[point * 2 + 1]!, (top ? shading.heightMeters : shading.baseMeters) * this.heightScales[point]!)
+    this.flatPositions.push3(
+      this.flatPositionsXY[point * 2]!,
+      this.flatPositionsXY[point * 2 + 1]!,
+      (top ? shading.heightMeters : shading.baseMeters) * this.heightScales[point]!,
+    )
     this.normals.push3(normal[0]!, normal[1]!, normal[2]!)
     this.colors.push4(color[0]!, color[1]!, color[2]!, shading.alpha)
     this.heightDeltas.push1(top ? shading.topDeltaMeters : shading.baseDeltaMeters)
@@ -465,7 +469,9 @@ const clipRingToPlane = (input: readonly ExtrusionPoint[], axis: 'x' | 'y', boun
     if (currentInside !== previousInside) {
       const share = (bound - previous[axis]) / (current[axis] - previous[axis])
 
-      output.push(axis === 'x' ? { x: bound, y: previous.y + (current.y - previous.y) * share } : { x: previous.x + (current.x - previous.x) * share, y: bound })
+      output.push(
+        axis === 'x' ? { x: bound, y: previous.y + (current.y - previous.y) * share } : { x: previous.x + (current.x - previous.x) * share, y: bound },
+      )
     }
 
     if (currentInside) output.push(current)

@@ -241,7 +241,11 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
   }
 
   /** Sends a request and waits for its answer; with `sending`, it fails instead when a piece of its features could not be sent. */
-  protected call<Result>(message: Extract<WorkerRequest, { id: number }>, transfer: Transferable[] = [], sending: FeatureSending | null = null): Promise<Result> {
+  protected call<Result>(
+    message: Extract<WorkerRequest, { id: number }>,
+    transfer: Transferable[] = [],
+    sending: FeatureSending | null = null,
+  ): Promise<Result> {
     if (this.failure !== null) return Promise.reject(this.failure)
 
     return new Promise<Result>((resolve, reject) => {

@@ -1,7 +1,14 @@
 // The `heatmap` layer type, worker side: a `WorkerLayerType` (a plugin's geometry tier) turning each tile's points into
 // kernel quads, drawn into an additive offscreen target and coloured by `heatmap-color` when composited. Its properties
 // are the style specification's own, so `heatmap-density` and validation work as in MapLibre.
-import type { WorkerFeature, WorkerLayerType, WorkerLayerTypeHost, WorkerPoint, WorkerTileBuilder, WorkerTileBuilderOptions } from '../../plugins/pluginWorker.js'
+import type {
+  WorkerFeature,
+  WorkerLayerType,
+  WorkerLayerTypeHost,
+  WorkerPoint,
+  WorkerTileBuilder,
+  WorkerTileBuilderOptions,
+} from '../../plugins/pluginWorker.js'
 import { Growable } from '../worker/Growable.js'
 import { heatmapGeometry, type HeatmapQuads } from './heatmapLayerType.js'
 import { heatmapExtentRadii } from './heatmapKernel.js'

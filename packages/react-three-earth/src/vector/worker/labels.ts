@@ -2,22 +2,20 @@ import { isArabicScript, needsArabicShaping, shapeArabicCodePoints } from './ara
 import { isClusterCodePoint, needsClusters, substituteClusters } from './clusters.js'
 import { hasRightToLeft, mirrorCodePoint, resolveLevels, visualOrder } from './bidi.js'
 import { GLYPH_BUFFER, GLYPH_FONT_SIZE, type AtlasGlyph } from './glyphs.js'
+import { boundsOf, type Box, type GlyphQuad } from './labelPlacement.js'
 import type { GlyphLookup, ShapedGlyph, ShapedText, ShapingOptions, TextAnchor, TextSection } from './labelTypes.js'
+import type { Point } from './ShapeBuilder.js'
 
 export {
   CollisionGrid,
   layoutLineLabels,
-  layoutPointLabel,
   lineLabelPaths,
   radialAnchorOffset,
   TextBuilder,
   textOffsetForAnchor,
   variableAnchorShifts,
   type Box,
-  type LabelPaint,
-  type LineLabelOptions,
   type LineLabelPath,
-  type LineLabelPathOptions,
 } from './labelPlacement.js'
 export type { GlyphLookup, ShapedText, ShapingOptions, TextAnchor, TextJustify, TextSection } from './labelTypes.js'
 
@@ -421,4 +419,46 @@ const anchorAlignment = (anchor: TextAnchor): [number, number] => {
   const vertical = anchor.startsWith('top') ? 0 : anchor.startsWith('bottom') ? 1 : 0.5
 
   return [horizontal, vertical]
+}
+
+/**
+ * Places a shaped label at a point. `pixelsToUnits` converts 24 px font pixels (times the text scale) to
+ * tile units. Returns the glyph quads and collision boxes, or null for an empty label.
+ */
+export const layoutPointLabel = (
+  shaped: ShapedText,
+  anchor: Point,
+  pixelsToUnits: number,
+  offset: Point,
+  rotationRadians: number,
+  paddingUnits: number,
+): { quads: GlyphQuad[]; boxes: Box[] } => {
+  const cosine = Math.cos(rotationRadians)
+  const sine = Math.sin(rotationRadians)
+  const transform = (x: number, y: number): Point => {
+    const px = (x + offset.x) * pixelsToUnits
+    const py = (y + offset.y) * pixelsToUnits
+
+    return { x: anchor.x + px * cosine - py * sine, y: anchor.y + px * sine + py * cosine }
+  }
+  const quads = shaped.glyphs.map(({ glyph, x, y, scale, rotated }) => {
+    const width = (glyph.width + GLYPH_BUFFER * 2) * scale
+    const height = (glyph.height + GLYPH_BUFFER * 2) * scale
+    // Corners in the bitmap's order (top-left, top-right, bottom-right, bottom-left); turned clockwise when rotated.
+    const corners: GlyphQuad['corners'] =
+      rotated === true
+        ? [transform(x, y), transform(x, y + width), transform(x - height, y + width), transform(x - height, y)]
+        : [transform(x, y), transform(x + width, y), transform(x + width, y + height), transform(x, y + height)]
+
+    return { glyph, corners }
+  })
+  const corners = [
+    transform(shaped.left, shaped.top),
+    transform(shaped.right, shaped.top),
+    transform(shaped.right, shaped.bottom),
+    transform(shaped.left, shaped.bottom),
+  ]
+  const box = boundsOf(corners, paddingUnits)
+
+  return { quads, boxes: [box] }
 }

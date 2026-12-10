@@ -90,7 +90,10 @@ export const createVectorTileFetcher = async (source: VectorSourceSpecification,
 
     if (!response.ok) throw new Error(`MapStyleSource: TileJSON ${tileJsonUrl} answered ${response.status}.`)
 
-    specification = { ...((await response.json()) as VectorSourceSpecification), ...withoutUndefined({ minzoom: source.minzoom, maxzoom: source.maxzoom, scheme: source.scheme }) }
+    specification = {
+      ...((await response.json()) as VectorSourceSpecification),
+      ...withoutUndefined({ minzoom: source.minzoom, maxzoom: source.maxzoom, scheme: source.scheme }),
+    }
     baseUrl = tileJsonUrl
   }
 

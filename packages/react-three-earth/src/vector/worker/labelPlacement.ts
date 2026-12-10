@@ -22,46 +22,54 @@ export class CollisionGrid {
   }
 
   overlaps(boxes: readonly Box[]): boolean {
-    const { cells, cellSize } = this
+    for (const box of boxes) if (this.boxOverlaps(box)) return true
 
-    for (const box of boxes) {
-      const fromX = Math.floor(box.minimumX / cellSize)
-      const toX = Math.floor(box.maximumX / cellSize)
-      const fromY = Math.floor(box.minimumY / cellSize)
-      const toY = Math.floor(box.maximumY / cellSize)
+    return false
+  }
 
-      for (let x = fromX; x <= toX; x++) {
-        for (let y = fromY; y <= toY; y++) {
-          const cell = cells.get(cellKey(x, y))
+  insert(boxes: readonly Box[]): void {
+    for (const box of boxes) this.insertBox(box)
+  }
 
-          if (cell !== undefined && overlapsAny(box, cell)) return true
-        }
+  protected boxOverlaps(box: Box): boolean {
+    const { fromX, toX, fromY, toY } = setCellRange(box, this.cellSize)
+
+    for (let x = fromX; x <= toX; x++) {
+      for (let y = fromY; y <= toY; y++) {
+        const cell = this.cells.get(cellKey(x, y))
+
+        if (cell !== undefined && overlapsAny(box, cell)) return true
       }
     }
 
     return false
   }
 
-  insert(boxes: readonly Box[]): void {
-    const { cells, cellSize } = this
+  protected insertBox(box: Box): void {
+    const { fromX, toX, fromY, toY } = setCellRange(box, this.cellSize)
 
-    for (const box of boxes) {
-      const fromX = Math.floor(box.minimumX / cellSize)
-      const toX = Math.floor(box.maximumX / cellSize)
-      const fromY = Math.floor(box.minimumY / cellSize)
-      const toY = Math.floor(box.maximumY / cellSize)
+    for (let x = fromX; x <= toX; x++) {
+      for (let y = fromY; y <= toY; y++) {
+        const key = cellKey(x, y)
+        const cell = this.cells.get(key)
 
-      for (let x = fromX; x <= toX; x++) {
-        for (let y = fromY; y <= toY; y++) {
-          const key = cellKey(x, y)
-          const cell = cells.get(key)
-
-          if (cell === undefined) cells.set(key, [box])
-          else cell.push(box)
-        }
+        if (cell === undefined) this.cells.set(key, [box])
+        else cell.push(box)
       }
     }
   }
+}
+
+/** The cells a box covers, written by `setCellRange` (one at a time). */
+const cellRange = { fromX: 0, toX: 0, fromY: 0, toY: 0 }
+
+const setCellRange = (box: Box, cellSize: number): typeof cellRange => {
+  cellRange.fromX = Math.floor(box.minimumX / cellSize)
+  cellRange.toX = Math.floor(box.maximumX / cellSize)
+  cellRange.fromY = Math.floor(box.minimumY / cellSize)
+  cellRange.toY = Math.floor(box.maximumY / cellSize)
+
+  return cellRange
 }
 
 /** The grid key of a cell: columns and rows from -1024. */
@@ -88,51 +96,9 @@ export interface LabelPaint {
 }
 
 /** A glyph quad ready to emit: four corners in tile units and its atlas rectangle. */
-interface GlyphQuad {
+export interface GlyphQuad {
   corners: [Point, Point, Point, Point]
   glyph: AtlasGlyph
-}
-
-/**
- * Places a shaped label at a point. `pixelsToUnits` converts 24 px font pixels (times the text scale) to
- * tile units. Returns the glyph quads and collision boxes, or null for an empty label.
- */
-export const layoutPointLabel = (
-  shaped: ShapedText,
-  anchor: Point,
-  pixelsToUnits: number,
-  offset: Point,
-  rotationRadians: number,
-  paddingUnits: number,
-): { quads: GlyphQuad[]; boxes: Box[] } => {
-  const cosine = Math.cos(rotationRadians)
-  const sine = Math.sin(rotationRadians)
-  const transform = (x: number, y: number): Point => {
-    const px = (x + offset.x) * pixelsToUnits
-    const py = (y + offset.y) * pixelsToUnits
-
-    return { x: anchor.x + px * cosine - py * sine, y: anchor.y + px * sine + py * cosine }
-  }
-  const quads = shaped.glyphs.map(({ glyph, x, y, scale, rotated }) => {
-    const width = (glyph.width + GLYPH_BUFFER * 2) * scale
-    const height = (glyph.height + GLYPH_BUFFER * 2) * scale
-    // Corners in the bitmap's order (top-left, top-right, bottom-right, bottom-left); turned clockwise when rotated.
-    const corners: GlyphQuad['corners'] =
-      rotated === true
-        ? [transform(x, y), transform(x, y + width), transform(x - height, y + width), transform(x - height, y)]
-        : [transform(x, y), transform(x + width, y), transform(x + width, y + height), transform(x, y + height)]
-
-    return { glyph, corners }
-  })
-  const corners = [
-    transform(shaped.left, shaped.top),
-    transform(shaped.right, shaped.top),
-    transform(shaped.right, shaped.bottom),
-    transform(shaped.left, shaped.bottom),
-  ]
-  const box = boundsOf(corners, paddingUnits)
-
-  return { quads, boxes: [box] }
 }
 
 /** The glyph quads and collision boxes of one placement of a label. */
@@ -354,7 +320,7 @@ export const layoutLineLabels = (shaped: ShapedText, line: readonly Point[], opt
   return results
 }
 
-const boundsOf = (points: readonly Point[], padding: number): Box => {
+export const boundsOf = (points: readonly Point[], padding: number): Box => {
   let minimumX = Infinity
   let minimumY = Infinity
   let maximumX = -Infinity

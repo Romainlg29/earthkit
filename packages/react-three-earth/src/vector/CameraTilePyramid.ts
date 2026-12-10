@@ -277,7 +277,9 @@ const behindCameraPixels = (input: CameraTilePyramidInput): number => {
 const longestSampleEdge = (): number => {
   let longest = 0
 
-  for (let edge = 0; edge < SAMPLE_EDGES.length; edge += 2) longest = Math.max(longest, samples[SAMPLE_EDGES[edge]!]!.distanceTo(samples[SAMPLE_EDGES[edge + 1]!]!))
+  for (let edge = 0; edge < SAMPLE_EDGES.length; edge += 2) {
+    longest = Math.max(longest, samples[SAMPLE_EDGES[edge]!]!.distanceTo(samples[SAMPLE_EDGES[edge + 1]!]!))
+  }
 
   return longest
 }

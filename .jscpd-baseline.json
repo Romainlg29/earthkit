@@ -18,6 +18,5 @@
   "react-three-earth/src/vector/extrusions/Extrusions.ts | react-three-earth/src/vector/symbols/ScreenSymbols.ts": 1,
   "react-three-earth/src/vector/symbols/ScreenSymbols.ts | react-three-earth/src/vector/symbols/ScreenSymbols.ts": 1,
   "react-three-earth/src/vector/worker/glyphs.ts | react-three-earth/src/vector/worker/imageAtlas.ts": 1,
-  "react-three-earth/src/vector/worker/labels.ts | react-three-earth/src/vector/worker/labels.ts": 1,
   "react-three-earth/src/vector/worker/types.ts | scatter/src/ScatterFeatureMap.ts": 1
 }

@@ -6,7 +6,13 @@ import type { LegacyFeature } from 'geojson-vt'
 import { boundsRectangles, geoJsonBounds, type GeoJsonFeatureId } from './geoJsonData.js'
 import type { MercatorRectangle } from './rectangles.js'
 import type { Point } from './ShapeBuilder.js'
-import { tileFeatureGeometry, type TileSourceSpecification, type VectorTileFeatureLike, type VectorTileLayerLike, type VectorTileLike } from './tileProviders.js'
+import {
+  tileFeatureGeometry,
+  type TileSourceSpecification,
+  type VectorTileFeatureLike,
+  type VectorTileLayerLike,
+  type VectorTileLike,
+} from './tileProviders.js'
 import { TILE_EXTENT, TILE_SIZE_PIXELS } from './types.js'
 
 /** The name of the one layer of a GeoJSON source's tiles (MapLibre's, so `['get', …]` code ports as it is). */

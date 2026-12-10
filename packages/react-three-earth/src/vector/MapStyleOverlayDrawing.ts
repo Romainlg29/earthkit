@@ -9,132 +9,28 @@ import { BucketMeshes } from './VectorTileMeshes.js'
 import type { RasterRegionTile } from './raster/RasterLayerRenderer.js'
 import { TILE_EXTENT, TILE_SIZE_PIXELS, type BackgroundPattern } from './worker/types.js'
 import { MapStyleOverlayRegions } from './MapStyleOverlayRegions.js'
-import {
-  type RegionTile,
-  type LoadedBucket,
-  type RegionWork,
-  type Recomposition,
-  type CustomLayerType,
-  type PlacedMesh,
-  type RegionDraw,
-  parseRegionKey,
-  abortable,
-} from './mapStyleOverlaySupport.js'
+import { type RegionTile, type LoadedBucket, type CustomLayerType, type PlacedMesh, type RegionDraw } from './mapStyleOverlaySupport.js'
 
 /** Drawing a region of a `MapStyleOverlay`: its background, tiles, raster layers and offscreen custom layers. */
 export abstract class MapStyleOverlayDrawing extends MapStyleOverlayRegions {
-  abstract get recompositionsPending(): number
-
-  protected async loadRegion(key: string, signal: AbortSignal): Promise<RenderTarget> {
-    const { range, level } = parseRegionKey(key)
-    const tiles = this.getRegionTiles(range, level)
-    const work: RegionWork = { stale: false }
-
-    this.loadingRegions.set(key, work)
-    const leases = this.acquireBuckets(tiles)
-
-    try {
-      const buckets = await abortable(Promise.all(tiles.map(tile => leases.get(tile.key)!.promise)), signal)
-      const compositor = this.compositor
-
-      if (compositor === null) throw new Error('MapStyleSource: needs the GPU compositor of ImageOverlayPlugin (add it through Terrain).')
-
-      const target = compositor.createTarget(this.resolution)
-
-      target.texture.name = 'MapStyleComposite'
-      this.queuedTargets.set(key, target)
-      try {
-        await compositor.enqueueRender(
-          target,
-          (renderer, output) => this.drawRegion(renderer, compositor, output, range, level, tiles, buckets),
-          signal,
-          this.waitedRegions.has(key) ? 'waited' : 'preload',
-        )
-      } catch (error) {
-        target.dispose()
-
-        throw error
-      } finally {
-        this.queuedTargets.delete(key)
-      }
-
-      // Invalidated while loading: show what was drawn now, and redraw it next frame.
-      if (work.stale) {
-        this.staleRegions.add(key)
-        compositor.runBeforeNextRender(this.startRecompositions)
-      }
-
-      return target
-    } finally {
-      if (this.loadingRegions.get(key) === work) this.loadingRegions.delete(key)
-
-      this.waitedRegions.delete(key)
-      for (const lease of leases.values()) lease.release()
-    }
-  }
-
-  /** Redraws a loaded region into its own target, in place, with freshly processed tiles. */
-  protected async recomposeRegion(key: string, target: RenderTarget, compositor: ImageryCompositor): Promise<void> {
-    const work: Recomposition = { stale: false, target, controller: new AbortController() }
-
-    this.recompositions.set(key, work)
-    const { signal } = work.controller
-    const { range, level } = parseRegionKey(key)
-    const tiles = this.getRegionTiles(range, level)
-    const leases = this.acquireBuckets(tiles)
-
-    try {
-      const buckets = await abortable(Promise.all(tiles.map(tile => leases.get(tile.key)!.promise)), signal)
-
-      await compositor.enqueueRender(
-        target,
-        (renderer, output) => this.drawRegion(renderer, compositor, output, range, level, tiles, buckets),
-        signal,
-        'recomposition',
-      )
-    } catch (error) {
-      if (!signal.aborted) {
-        console.warn(
-          `MapStyleSource: a region could not be redrawn after invalidate() and keeps its previous content; call invalidate() again to retry. ${(error as Error).message}`,
-        )
-      }
-    } finally {
-      for (const lease of leases.values()) lease.release()
-
-      if (this.recompositions.get(key) === work) this.recompositions.delete(key)
-
-      if (work.stale && !signal.aborted && !this.disposed) {
-        this.staleRegions.add(key)
-        compositor.runBeforeNextRender(this.startRecompositions)
-      } else if (this.recompositionsPending === 0) {
-        // The last redraw settled after its frame: ask for one more, so `loading` turns false (and `idle` fires) on demand-driven hosts.
-        compositor.onQueued?.()
-      }
-    }
-  }
-
-  protected drawRegion(
+  /** Draws a region (`drawRegion`): its background, tiles and raster layers, then renders them into `output`. */
+  protected drawRegionContents(
     renderer: WebGPURenderer,
     compositor: ImageryCompositor,
     output: RenderTarget,
-    range: readonly number[],
-    level: number,
-    tiles: readonly RegionTile[],
-    buckets: readonly LoadedBucket[],
+    draw: RegionDraw,
   ): void | typeof COMPOSITION_DEFERRED {
     // A shader still compiles: every region waits, without placing anything.
     if (this.waitingForCompile) return COMPOSITION_DEFERRED
-
-    const draw: RegionDraw = { range, level, tiles, buckets, placed: [], skippedBefore: 0 }
 
     this.heatmap.setLayers(this.summary?.heatmapLayers)
     this.atlas.upload()
     this.featureColors.upload()
     this.imageAtlas.upload()
-    this.addBackground(range, level)
+    this.addBackground(draw.range, draw.level)
     const placements = new Map<LoadedBucket, number>()
 
-    for (let order = 0; order < tiles.length; order++) this.placeTileMeshes(draw, order, placements)
+    for (let order = 0; order < draw.tiles.length; order++) this.placeTileMeshes(draw, order, placements)
 
     // From here, a draw skipped while its shader compiles (elevation fields included) defers the region.
     draw.skippedBefore = backgroundDrawsSkipped()

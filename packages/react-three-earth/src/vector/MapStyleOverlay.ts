@@ -1,14 +1,27 @@
-import type { Texture } from 'three'
+import type { RenderTarget, Texture } from 'three'
+import type { WebGPURenderer } from 'three/webgpu'
 
 import type { GeographicBounds } from '../core/camera.js'
 import { setRegionVisibleBalanced } from '../tiles/regionVisibility.js'
+import type { COMPOSITION_DEFERRED, ImageryCompositor } from '../tiles/imagery/ImageryCompositor.js'
 import type { GpuComposedOverlay } from '../tiles/imagery/XYZImageryOverlay.js'
 import type { ExtrusionsHost } from './extrusions/Extrusions.js'
 import type { ScreenSymbolsHost } from './symbols/ScreenSymbols.js'
 import { boundsToMercatorRectangles, tileOverlaps } from './worker/rectangles.js'
 import { TILE_SIZE_PIXELS, type MercatorPoint, type RenderedSourceFeature, type SourceFeature } from './worker/types.js'
 import { MapStyleOverlayDrawing } from './MapStyleOverlayDrawing.js'
-import { type RenderedFeatureQueryOptions, type SourceFeatureQueryOptions, regionKey, parseRegionKey, sourceQueryTiles } from './mapStyleOverlaySupport.js'
+import {
+  abortable,
+  parseRegionKey,
+  regionKey,
+  sourceQueryTiles,
+  type LoadedBucket,
+  type Recomposition,
+  type RegionTile,
+  type RegionWork,
+  type RenderedFeatureQueryOptions,
+  type SourceFeatureQueryOptions,
+} from './mapStyleOverlaySupport.js'
 
 export {
   bucketKey,
@@ -305,5 +318,105 @@ export class MapStyleOverlay extends MapStyleOverlayDrawing implements GpuCompos
     this.textMaterial.dispose()
     this.backgroundMaterial.dispose()
     this.background.geometry.dispose()
+  }
+
+  protected async loadRegion(key: string, signal: AbortSignal): Promise<RenderTarget> {
+    const { range, level } = parseRegionKey(key)
+    const tiles = this.getRegionTiles(range, level)
+    const work: RegionWork = { stale: false }
+
+    this.loadingRegions.set(key, work)
+    const leases = this.acquireBuckets(tiles)
+
+    try {
+      const buckets = await abortable(Promise.all(tiles.map(tile => leases.get(tile.key)!.promise)), signal)
+      const compositor = this.compositor
+
+      if (compositor === null) throw new Error('MapStyleSource: needs the GPU compositor of ImageOverlayPlugin (add it through Terrain).')
+
+      const target = compositor.createTarget(this.resolution)
+
+      target.texture.name = 'MapStyleComposite'
+      this.queuedTargets.set(key, target)
+      try {
+        await compositor.enqueueRender(
+          target,
+          (renderer, output) => this.drawRegion(renderer, compositor, output, range, level, tiles, buckets),
+          signal,
+          this.waitedRegions.has(key) ? 'waited' : 'preload',
+        )
+      } catch (error) {
+        target.dispose()
+
+        throw error
+      } finally {
+        this.queuedTargets.delete(key)
+      }
+
+      // Invalidated while loading: show what was drawn now, and redraw it next frame.
+      if (work.stale) {
+        this.staleRegions.add(key)
+        compositor.runBeforeNextRender(this.startRecompositions)
+      }
+
+      return target
+    } finally {
+      if (this.loadingRegions.get(key) === work) this.loadingRegions.delete(key)
+
+      this.waitedRegions.delete(key)
+      for (const lease of leases.values()) lease.release()
+    }
+  }
+
+  /** Redraws a loaded region into its own target, in place, with freshly processed tiles. */
+  protected async recomposeRegion(key: string, target: RenderTarget, compositor: ImageryCompositor): Promise<void> {
+    const work: Recomposition = { stale: false, target, controller: new AbortController() }
+
+    this.recompositions.set(key, work)
+    const { signal } = work.controller
+    const { range, level } = parseRegionKey(key)
+    const tiles = this.getRegionTiles(range, level)
+    const leases = this.acquireBuckets(tiles)
+
+    try {
+      const buckets = await abortable(Promise.all(tiles.map(tile => leases.get(tile.key)!.promise)), signal)
+
+      await compositor.enqueueRender(
+        target,
+        (renderer, output) => this.drawRegion(renderer, compositor, output, range, level, tiles, buckets),
+        signal,
+        'recomposition',
+      )
+    } catch (error) {
+      if (!signal.aborted) {
+        console.warn(
+          `MapStyleSource: a region could not be redrawn after invalidate() and keeps its previous content; call invalidate() again to retry. ${(error as Error).message}`,
+        )
+      }
+    } finally {
+      for (const lease of leases.values()) lease.release()
+
+      if (this.recompositions.get(key) === work) this.recompositions.delete(key)
+
+      if (work.stale && !signal.aborted && !this.disposed) {
+        this.staleRegions.add(key)
+        compositor.runBeforeNextRender(this.startRecompositions)
+      } else if (this.recompositionsPending === 0) {
+        // The last redraw settled after its frame: ask for one more, so `loading` turns false (and `idle` fires) on demand-driven hosts.
+        compositor.onQueued?.()
+      }
+    }
+  }
+
+  protected drawRegion(
+    renderer: WebGPURenderer,
+    compositor: ImageryCompositor,
+    output: RenderTarget,
+    range: readonly number[],
+    level: number,
+    tiles: readonly RegionTile[],
+    buckets: readonly LoadedBucket[],
+  ): void | typeof COMPOSITION_DEFERRED {
+    return this.drawRegionContents(renderer, compositor, output, { range, level, tiles, buckets, placed: [], skippedBefore: 0 })
   }
 }

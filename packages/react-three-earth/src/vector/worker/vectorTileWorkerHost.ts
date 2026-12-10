@@ -1,7 +1,14 @@
 // The vector tile worker's message protocol: one MapLibre style loaded, its tiles tessellated and its queries answered.
 import { mapCommandGeoJsonData, mapStyleGeoJsonData, restoreTransferredFeatures } from '../featureTransfer.js'
 import { MapStyleProcessor, type MapStyleProcessorHooks } from './MapStyleProcessor.js'
-import { collectImageAtlasTransferables, collectTransferables, type ResourceAnswer, type ResourceRequest, type WorkerRequest, type WorkerResponse } from './types.js'
+import {
+  collectImageAtlasTransferables,
+  collectTransferables,
+  type ResourceAnswer,
+  type ResourceRequest,
+  type WorkerRequest,
+  type WorkerResponse,
+} from './types.js'
 
 type RequestOf<Type extends WorkerRequest['type']> = Extract<WorkerRequest, { type: Type }>
 

@@ -171,7 +171,9 @@ const updateFeature = (diffing: DiffContext, update: GeoJsonFeatureUpdate): void
   const current = diffing.byId.get(update.id)
 
   if (current === undefined) {
-    throw new Error(`updateGeoJsonSourceData: source "${diffing.sourceId}" has no feature with id ${JSON.stringify(update.id)} to update; add it with \`add\` first.`)
+    throw new Error(
+      `updateGeoJsonSourceData: source "${diffing.sourceId}" has no feature with id ${JSON.stringify(update.id)} to update; add it with \`add\` first.`,
+    )
   }
 
   let properties: GeoJsonProperties = update.removeAllProperties === true ? {} : { ...current.properties }

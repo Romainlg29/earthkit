@@ -484,4 +484,3 @@ export class GeoJsonTileSource implements VectorTileProvider {
 /** Creates the provider of a `geojson` style source. */
 export const createGeoJsonTileProvider: VectorTileProviderFactory = (source, context, sourceId) =>
   GeoJsonTileSource.create(sourceId, source as GeoJsonSourceSpecification, context)
-

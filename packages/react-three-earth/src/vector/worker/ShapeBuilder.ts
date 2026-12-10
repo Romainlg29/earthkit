@@ -492,7 +492,11 @@ export class ShapeBuilder {
       const rightEdge = this.edgeAt(center + halfWidth)
       const baseLeft = this.addVertex(base.x - normal.x * halfWidth, base.y - normal.y * halfWidth, leftEdge)
       const baseRight = this.addVertex(base.x + normal.x * halfWidth, base.y + normal.y * halfWidth, rightEdge)
-      const tipRight = this.addVertex(base.x + normal.x * halfWidth + direction.x * halfWidth, base.y + normal.y * halfWidth + direction.y * halfWidth, rightEdge)
+      const tipRight = this.addVertex(
+        base.x + normal.x * halfWidth + direction.x * halfWidth,
+        base.y + normal.y * halfWidth + direction.y * halfWidth,
+        rightEdge,
+      )
       const tipLeft = this.addVertex(base.x - normal.x * halfWidth + direction.x * halfWidth, base.y - normal.y * halfWidth + direction.y * halfWidth, leftEdge)
 
       this.indices.push3(baseLeft, baseRight, tipRight)
