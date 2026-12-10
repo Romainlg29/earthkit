@@ -1,5 +1,5 @@
 import { FiberProvider } from 'its-fine'
-import { use, useEffect, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
+import { use, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
 
 import type { MarkerHeight } from '../core/Marker.js'
 import type { ScreenAnchor, ScreenOffset } from '../core/markerLayout.js'
@@ -131,20 +131,18 @@ function PopupContent({
   useLayoutEffect(() => void popup.setLabel(label ?? 'Map popup'), [popup, label])
   useElementClassName(popup.element, className)
 
-  const handlers = useRef({ onOpen, onClose })
-  useLayoutEffect(() => {
-    handlers.current = { onOpen, onClose }
-  })
+  const openRequested = useEffectEvent(() => onOpen?.())
+  const closeRequested = useEffectEvent(() => onClose?.())
   const controlled = open !== undefined
   useLayoutEffect(() => {
     // Controlled, the app opens it: `onOpen` is the user's request (a marker click), not the opening itself.
     const opened = () => {
-      if (!controlled) handlers.current.onOpen?.()
+      if (!controlled) openRequested()
     }
     const closed = () => {
       // Closed by this component, or because its marker left the map (unmounting, moving): not the user's doing.
       if (closingItself.current || (marker?.getEarth() === null)) return
-      handlers.current.onClose?.()
+      closeRequested()
     }
     popup.addEventListener('open', opened)
     popup.addEventListener('close', closed)
@@ -160,7 +158,7 @@ function PopupContent({
     marker.togglePopupOnClick = false
     const clicked = () => {
       if (popup.isOpen()) popup.remove()
-      else handlers.current.onOpen?.()
+      else openRequested()
     }
     marker.addEventListener('click', clicked)
     return () => {

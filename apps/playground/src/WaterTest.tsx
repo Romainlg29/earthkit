@@ -37,7 +37,7 @@ const windParameter = Number.parseFloat(params.get('wind') ?? '')
 const windSpeedMetersPerSecond = Number.isFinite(windParameter) ? windParameter : undefined
 const waterQuality = (params.get('quality') ?? 'auto') as WaterQuality | 'auto'
 const bathymetry = params.has('bathymetry') ? { url: `${location.origin}${import.meta.env.BASE_URL}fixtures/dem/{z}/{x}/{y}.png?water`, encoding: 'terrarium' as const, maximumZoom: 12 } : null
-const createMaterial = () => {
+const material = () => {
   if (shade !== null) {
     const material = new MeshStandardNodeMaterial({ metalness: 0 })
     material.colorNode = shade === 'water' ? litLand : litColor
@@ -72,7 +72,7 @@ export function WaterTest() {
         <InitialView />
         {shade !== null ? <Atmosphere generationBudgetMillisecondsPerFrame={atmosphereBudget} /> : null}
         {shade === 'water' ? <Water preset={waterPreset} windSpeedMetersPerSecond={windSpeedMetersPerSecond} quality={waterQuality} bathymetry={bathymetry} seafloorFromShore={params.get('seafloorFromShore') !== '0'} ref={water => void ((window as { water?: unknown }).water = water ?? undefined)} /> : null}
-        <Terrain createMaterial={createMaterial}>
+        <Terrain material={material}>
           {fromElevation ? (
             <RasterDemSource url={`${import.meta.env.BASE_URL}fixtures/dem/{z}/{x}/{y}.png?water`} encoding="terrarium" maximumZoom={12} flattenBelowSeaLevel />
           ) : (

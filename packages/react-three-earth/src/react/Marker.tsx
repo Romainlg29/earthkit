@@ -1,5 +1,5 @@
 import { FiberProvider } from 'its-fine'
-import { use, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
+import { use, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
 
 import type { GeographicPosition } from '../core/camera.js'
 import { Marker as MarkerImpl, PIN_SVG, type MarkerHeight } from '../core/Marker.js'
@@ -138,15 +138,11 @@ function MarkerContent({
   }, [marker, color])
   useElementClassName(marker.element, className)
 
-  const handlers = useRef({ onClick, onDragStart, onDrag, onDragEnd })
+  const click = useEffectEvent(() => onClick?.())
+  const dragStart = useEffectEvent(({ position }: { position: GeographicPosition & { heightMeters: number } }) => onDragStart?.(position))
+  const drag = useEffectEvent(({ position }: { position: GeographicPosition & { heightMeters: number } }) => onDrag?.(position))
+  const dragEnd = useEffectEvent(({ position }: { position: GeographicPosition & { heightMeters: number } }) => onDragEnd?.(position))
   useLayoutEffect(() => {
-    handlers.current = { onClick, onDragStart, onDrag, onDragEnd }
-  })
-  useLayoutEffect(() => {
-    const click = () => handlers.current.onClick?.()
-    const dragStart = ({ position }: { position: GeographicPosition & { heightMeters: number } }) => handlers.current.onDragStart?.(position)
-    const drag = ({ position }: { position: GeographicPosition & { heightMeters: number } }) => handlers.current.onDrag?.(position)
-    const dragEnd = ({ position }: { position: GeographicPosition & { heightMeters: number } }) => handlers.current.onDragEnd?.(position)
     marker.addEventListener('click', click)
     marker.addEventListener('dragstart', dragStart)
     marker.addEventListener('drag', drag)

@@ -1,4 +1,4 @@
-import { use, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { use, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 
 import {
   ImageSource as ImageSourceImpl,
@@ -26,6 +26,18 @@ function useAttribution(source: AttributionTracker, attribution: string | readon
   useLayoutEffect(() => source.setAttribution(attribution), [source, key])
 }
 
+type WorkerFactory = (() => Worker) | null | undefined
+
+/**
+ * A `createWorker` that reads the latest function when a worker starts, and the way it is set (default, none or custom):
+ * a new function with the same way never rebuilds the source, so an inline arrow function is free.
+ */
+function useWorkerFactory(createWorker: WorkerFactory): { factory: WorkerFactory; way: 'default' | 'none' | 'custom' } {
+  const latest = useEffectEvent((): Worker => createWorker!())
+  if (createWorker === undefined) return { factory: undefined, way: 'default' }
+  return { factory: createWorker === null ? null : () => latest(), way: createWorker === null ? 'none' : 'custom' }
+}
+
 export type QuantizedMeshSourceProps = QuantizedMeshSourceOptions
 
 /** Quantized-mesh terrain (Re:Earth Terrain, Cesium World Terrain). Goes inside `<Terrain>`. */
@@ -44,7 +56,7 @@ export type RasterDemSourceProps = RasterDemSourceOptions
 
 /**
  * Terrain from elevation tiles (Terrarium, Mapbox Terrain-RGB), MapLibre's `raster-dem`. Goes inside `<Terrain>`.
- * Keep `createWorker` stable (memoised): changing it reloads the terrain.
+ * `createWorker` is read when a worker starts: a new function reloads nothing, switching between none, default and a function does.
  */
 export function RasterDemSource({
   url,
@@ -61,10 +73,11 @@ export function RasterDemSource({
   seafloorMaximumZoom,
   attribution,
 }: RasterDemSourceProps) {
+  const { factory, way } = useWorkerFactory(createWorker)
   const source = useInstance(
     () =>
-      new RasterDemSourceImpl({ url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, createWorker, seaLevelMeters, flattenBelowSeaLevel, seafloorMaximumZoom, attribution }),
-    [url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, createWorker, seaLevelMeters, flattenBelowSeaLevel, seafloorMaximumZoom],
+      new RasterDemSourceImpl({ url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, createWorker: factory, seaLevelMeters, flattenBelowSeaLevel, seafloorMaximumZoom, attribution }),
+    [url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, way, seaLevelMeters, flattenBelowSeaLevel, seafloorMaximumZoom],
   )
   useAttribution(source, attribution)
   useRegisterSource(use(TerrainSourceContext), source, 'RasterDemSource', 'Terrain')
@@ -94,7 +107,8 @@ export interface MapStyleSourceProps extends MapStyleSourceOptions {
 /**
  * A MapLibre style (roads, water, labels…) from vector tiles or PMTiles, drawn on the terrain. Goes inside
  * `<Imagery>`. A new `url` or `style` is applied with `setStyle` (diffed: only what changed is processed again).
- * Keep `requestHeaders`, `protocols` and `createWorker` stable (memoised): changing them reloads the source.
+ * Keep `requestHeaders` and `protocols` stable (memoised): changing them reloads the source. `createWorker`, `transformRequest`
+ * and `onStyleImageMissing` are read when used: a new function (an inline arrow) reloads nothing.
  * Holds `<StyleLayer>` children. The runtime style API is on its `ref`.
  */
 export function MapStyleSource({
@@ -118,18 +132,12 @@ export function MapStyleSource({
 }: MapStyleSourceProps) {
   const styleInput = url ?? style
   const [retries, setRetries] = useState(0)
-  // The latest transformRequest, read when a request is made: a new function does not reload the source.
-  const latestTransform = useRef(transformRequest)
-  useLayoutEffect(() => {
-    latestTransform.current = transformRequest
-  })
+  const { factory, way } = useWorkerFactory(createWorker)
+  const transform = useEffectEvent<TransformRequest>((requestUrl, kind) => transformRequest?.(requestUrl, kind))
   const hasTransform = transformRequest !== undefined
-  // The latest handler, without reloading the source when an inline arrow changes.
-  const onStyleImageMissingRef = useRef(onStyleImageMissing)
-  useLayoutEffect(() => void (onStyleImageMissingRef.current = onStyleImageMissing))
+  const styleImageMissing = useEffectEvent((imageId: string) => onStyleImageMissing?.(imageId))
   const source = useInstance(
     () => {
-      const stableTransform: TransformRequest = (requestUrl, kind) => latestTransform.current?.(requestUrl, kind)
       return new MapStyleSourceImpl({
         ...(url !== undefined ? { url } : {}),
         ...(style !== undefined ? { style } : {}),
@@ -137,19 +145,19 @@ export function MapStyleSource({
         ...(requestHeaders !== undefined ? { requestHeaders } : {}),
         ...(localFontFamily !== undefined ? { localFontFamily } : {}),
         ...(maximumZoom !== undefined ? { maximumZoom } : {}),
-        ...(createWorker !== undefined ? { createWorker } : {}),
+        ...(factory !== undefined ? { createWorker: factory } : {}),
         ...(attribution !== undefined ? { attribution } : {}),
-        ...(hasTransform ? { transformRequest: stableTransform } : {}),
+        ...(hasTransform ? { transformRequest: (requestUrl, kind) => transform(requestUrl, kind) } : {}),
         ...(protocols !== undefined ? { protocols } : {}),
         ...(spritePixelRatio !== undefined ? { spritePixelRatio } : {}),
         ...(symbols !== undefined ? { symbols } : {}),
         ...(symbolFadeDurationSeconds !== undefined ? { symbolFadeDurationSeconds } : {}),
         ...(extrusions !== undefined ? { extrusions } : {}),
-        onStyleImageMissing: imageId => onStyleImageMissingRef.current?.(imageId),
+        onStyleImageMissing: imageId => styleImageMissing(imageId),
       })
     },
     // url and style are applied below with setStyle; attribution by useAttribution
-    [baseUrl, requestHeaders, localFontFamily, maximumZoom, createWorker, hasTransform, protocols, spritePixelRatio, symbols, symbolFadeDurationSeconds, extrusions, retries],
+    [baseUrl, requestHeaders, localFontFamily, maximumZoom, way, hasTransform, protocols, spritePixelRatio, symbols, symbolFadeDurationSeconds, extrusions, retries],
   )
   const applied = useRef<{ source: MapStyleSourceImpl; style: unknown } | null>(null)
   useEffect(() => {

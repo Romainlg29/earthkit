@@ -10,12 +10,12 @@ const PRESETS: TerrainStylePreset[] = ['alpine', 'atlas', 'desert', 'monochrome'
 /** The Bernese Alps coloured from the heights alone, with no imagery: elevation, slope and aspect drive the colour. */
 export default function StylisedTerrain() {
   const [preset, setPreset] = useState<TerrainStylePreset>('alpine')
-  // The same options keep the same factory; a new preset makes a new material and reloads the terrain's tiles
-  const createMaterial = useTerrainStyle({ color: preset })
+  // Tiles take the material as they load: the `key` remounts the terrain, so a new preset restyles it
+  const material = useTerrainStyle({ color: preset })
   return (
     <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
       <Earth initialView={{ longitudeDegrees: 7.98, latitudeDegrees: 46.55, zoom: 11.5, headingDegrees: 170, pitchDegrees: -28 }}>
-        <Terrain createMaterial={createMaterial}>
+        <Terrain key={preset} material={material}>
           {/* Mapzen's Terrarium tiles on AWS Open Data: free, no key */}
           <RasterDemSource
             url="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"

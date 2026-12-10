@@ -20,10 +20,10 @@ export interface TerrainStyleOptions {
 
 /**
  * A stylised look for the terrain: colours the ground per pixel by elevation, slope and aspect, with no imagery.
- * Pass `createMaterial` to `<Terrain createMaterial>` (or `new Terrain({ createMaterial })`); imagery layers, when
+ * Pass `material` to `<Terrain material>` (or `new Terrain({ material })`); imagery layers, when
  * there are some, blend over the colour. The expression is compiled once, so every tile shares one shader.
  *
- * Changing the style means a new `TerrainStyle` and so a new `createMaterial`, which reloads the terrain's tiles.
+ * Tiles take the material of the style when they load: to restyle a terrain on screen, remount it (`<Terrain key>`).
  */
 export class TerrainStyle {
   /** The parsed, type-checked colour expression. */
@@ -41,7 +41,7 @@ export class TerrainStyle {
   }
 
   /** Builds one terrain tile's material. Bound, so it can be passed on as is. */
-  readonly createMaterial: MaterialFactory = (): Material => {
+  readonly material: MaterialFactory = (): Material => {
     const material = new MeshStandardNodeMaterial({ roughness: this.roughness, metalness: 0 })
     material.colorNode = this.colorNode
     return material

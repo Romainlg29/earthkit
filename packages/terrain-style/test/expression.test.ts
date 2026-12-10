@@ -88,8 +88,8 @@ describe('compiling to TSL', () => {
 
   it('shares one colour node between every tile material', () => {
     const style = new TerrainStyle({ color: 'alpine' })
-    const first = style.createMaterial() as unknown as { colorNode: unknown; roughness: number }
-    const second = style.createMaterial() as unknown as { colorNode: unknown }
+    const first = style.material() as unknown as { colorNode: unknown; roughness: number }
+    const second = style.material() as unknown as { colorNode: unknown }
     expect(first.colorNode).toBe(style.colorNode)
     expect(second.colorNode).toBe(first.colorNode)
     expect(first.roughness).toBe(1)

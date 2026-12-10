@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber/extension'
-import { use, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { use, useCallback, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 
 import type { Earth } from '../core/Earth.js'
 import type { EarthCamera } from '../core/EarthCamera.js'
@@ -11,9 +11,8 @@ import { useEarth } from './context.js'
 /** Runs every frame with the vanilla `Earth`. Never causes a React render. */
 export function useEarthFrame(callback: (earth: Earth, deltaSeconds: number) => void): void {
   const earth = useEarth()
-  const latest = useRef(callback)
-  latest.current = callback
-  useFrame((_, deltaSeconds) => latest.current(earth, deltaSeconds), { phase: 'update', after: 'earth:update' })
+  const onFrame = useEffectEvent(callback)
+  useFrame((_, deltaSeconds) => onFrame(earth, deltaSeconds), { phase: 'update', after: 'earth:update' })
 }
 
 /**
@@ -23,11 +22,10 @@ export function useEarthFrame(callback: (earth: Earth, deltaSeconds: number) => 
 export function useEarthState<T>(selector: (earth: Earth) => T, { hz = 10 }: { hz?: number } = {}): T {
   const earth = useEarth()
   const [value, setValue] = useState(() => selector(earth))
-  const latest = useRef(selector)
-  latest.current = selector
+  const select = useEffectEvent(selector)
   useEffect(() => {
     const id = setInterval(() => {
-      const next = latest.current(earth)
+      const next = select(earth)
       setValue(previous => (Object.is(previous, next) ? previous : next))
     }, 1000 / hz)
     return () => clearInterval(id)
@@ -89,14 +87,11 @@ export function useEarthEvent<T extends LayerEventType>(type: T, handler: (event
 export function useEarthEvent<T extends EarthEventType>(type: T, handler: (event: EarthEventMap[T] & { type: T; target: Earth }) => void): void
 export function useEarthEvent(type: string, handler: (event: never) => void, options?: LayerEventOptions): void {
   const earth = useEarth()
-  const latest = useRef(handler)
-  useLayoutEffect(() => {
-    latest.current = handler
-  })
+  const onEvent = useEffectEvent(handler)
   const layersKey = options === undefined ? null : JSON.stringify(options.layers)
   const tolerancePixels = options?.tolerancePixels ?? 0
   useEffect(() => {
-    const listener = (event: unknown) => latest.current(event as never)
+    const listener = (event: unknown) => onEvent(event as never)
     if (layersKey !== null) {
       const layers = JSON.parse(layersKey) as string[]
       return earth.layerEvents.addEventListener(type as LayerEventType, listener, { layers, tolerancePixels })

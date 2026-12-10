@@ -21,12 +21,12 @@ import { Earth, RasterDemSource, Terrain } from '@earthkit/globe/react'
 import { useTerrainStyle } from '@earthkit/terrain-style/react'
 
 function App() {
-  const createMaterial = useTerrainStyle({
+  const material = useTerrainStyle({
     color: ['case', ['>', ['slope'], 30], '#8a8580', ['>=', ['elevation'], 3000], '#ffffff', '#4f7f45'],
   })
   return (
     <Earth>
-      <Terrain createMaterial={createMaterial}>
+      <Terrain material={material}>
         <RasterDemSource url="https://example.com/terrarium/{z}/{x}/{y}.png" encoding="terrarium" />
       </Terrain>
     </Earth>
