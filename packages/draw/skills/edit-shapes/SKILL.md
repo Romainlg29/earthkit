@@ -174,7 +174,8 @@ the input (new vertices and faces come after), so an element found before an edi
 are metres east, north and up in the east-north-up frame at the moved vertices' middle (`meshElementFrame`).
 
 ```ts
-import { createRectangle, Draw, indexMesh, meshFaceNormal, meshFromIndexed, extrudeMeshFace, extrudeMeshFaces, moveMeshVertices, pushMeshFace } from '@earthkit/draw'
+import { createRectangle, indexMesh, meshFaceNormal, meshFromIndexed, extrudeMeshFace, extrudeMeshFaces, moveMeshVertices, pushMeshFace } from '@earthkit/draw/geometry'
+import { Draw } from '@earthkit/draw'
 import type { MultiPolygon } from 'geojson'
 
 declare const draw: Draw

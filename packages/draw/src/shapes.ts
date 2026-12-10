@@ -1,6 +1,6 @@
 import type { MultiPolygon, Polygon, Position } from 'geojson'
 
-import { closeRing, EARTH_RADIUS_METERS } from './geometry.js'
+import { closeRing, EARTH_RADIUS_METERS } from './geometry/positions.js'
 import { prismMesh, sphereMesh, type SphereMeshOptions } from './mesh.js'
 import type { DrawFeature, GroundHeight, LongitudeLatitude } from './types.js'
 

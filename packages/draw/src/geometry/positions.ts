@@ -1,8 +1,9 @@
 import earcut from 'earcut'
 import type { Position } from 'geojson'
-import { EARTH_MEAN_RADIUS_METERS, greatCircleDistanceMeters, type GeographicBounds } from '@earthkit/globe'
+import { EARTH_MEAN_RADIUS_METERS, greatCircleDistanceMeters } from '@earthkit/globe/geodesy'
+import { type GeographicBounds } from '@earthkit/globe'
 
-import type { DrawGeometry, LongitudeLatitude } from './types.js'
+import type { DrawGeometry, LongitudeLatitude } from '../types.js'
 
 /** Mean Earth radius, for distances along the ground, in metres: the globe's `EARTH_MEAN_RADIUS_METERS`. */
 export const EARTH_RADIUS_METERS = EARTH_MEAN_RADIUS_METERS

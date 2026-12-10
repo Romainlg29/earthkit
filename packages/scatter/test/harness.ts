@@ -1,4 +1,6 @@
-import { HEIGHT_OFFSET_ATTRIBUTE, TERRAIN_SURFACE_ATTRIBUTE, type PluginContext, type PluginFrame } from '@earthkit/globe'
+import { HEIGHT_OFFSET_ATTRIBUTE } from '@earthkit/globe/tiles'
+import { TERRAIN_SURFACE_ATTRIBUTE } from '@earthkit/globe/nodes'
+import { type PluginContext, type PluginFrame } from '@earthkit/globe/plugin'
 import { BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, PerspectiveCamera, Vector3, type InstancedMesh, type Object3D } from 'three'
 
 /** The object scattered: a box standing on y = 0. */

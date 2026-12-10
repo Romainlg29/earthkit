@@ -75,7 +75,7 @@ is undone when it is removed, so `earth.removePlugin(plugin)` leaves the earth a
 ## Setup
 
 ```tsx
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { Canvas } from '@react-three/fiber'
 import { Earth, EarthProvider } from '@earthkit/globe/react'
 
@@ -106,7 +106,7 @@ Vanilla: `earth.addPlugin(helloPlugin)`, `earth.removePlugin(helloPlugin)` (or i
 
 ```ts
 import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 
 export function spinningBox(): EarthPlugin {
   let inspectedTurns = 0
@@ -184,7 +184,7 @@ hazes it like everything else. Three rules keep it exact and cheap at planet sca
    share one material per distance function with per-object uniforms (`uniform(…).onObjectUpdate`).
 
 ```ts
-import { createLocalCameraPositionNode, depthFromViewZ } from '@earthkit/globe'
+import { createLocalCameraPositionNode, depthFromViewZ } from '@earthkit/globe/nodes'
 import { BackSide } from 'three'
 import { Break, Discard, float, Fn, If, Loop, modelViewMatrix, positionLocal, positionView, vec4 } from 'three/tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
@@ -242,7 +242,7 @@ property becomes a vertex attribute (at most 6); `geometryInput` feeds the tesse
 `line-offset`, `line-cap`, `line-join`, `circle-radius`, in pixels).
 
 ```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { fract, mix, step, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
@@ -331,7 +331,7 @@ output in three stages:
 | `display` | tone-mapped, in the output colour space | vignette, grading; the built-in FXAA runs last here |
 
 ```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { screenUV, smoothstep, uniform, vec4 } from 'three/tsl'
 
@@ -382,7 +382,8 @@ earlier ones), through the imagery compositor's queue and per-frame budget. It i
 `handle.invalidate(bounds)`.
 
 ```ts
-import { PLUGIN_API_VERSION, type DrapedLayerHandle, type EarthPlugin, type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type DrapedLayerHandle, type EarthPlugin } from '@earthkit/globe/plugin'
+import { type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
 import { Mesh, NoBlending, PlaneGeometry, Scene } from 'three'
 import { smoothstep, uv, vec3, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
@@ -495,5 +496,4 @@ Pixel: move per-feature work to a worker or the GPU, and watch `updateMillisecon
   `earth.inspect().renderPasses`, and removing its plugin restores the plain image.
 - A draped layer draws above the imagery only inside its bounds (`regionsDrawn` well below `regions`), and an
   `invalidate` redraws only the regions around the change.
-- A depth-writing shape is hidden where it is underground and hazed when far away; the WebGL2 fallback
-  (`forceWebGL`) draws the same image.
+- A depth-writing shape is hidden where it is underground and hazed when far away; the WebGL2 fallback (`forceWebGL`) draws the same image.

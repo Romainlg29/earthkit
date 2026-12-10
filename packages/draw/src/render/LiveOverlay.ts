@@ -1,7 +1,8 @@
-import { isOccludedByEllipsoid, type Earth } from '@earthkit/globe'
+import { isOccludedByEllipsoid } from '@earthkit/globe/geodesy'
+import { type Earth } from '@earthkit/globe'
 import { Group, Vector3, type Camera } from 'three'
 
-import { distanceMeters, geometryLines, geometryPolygons, unwrapLongitudeNear, triangulatePolygon, fromMercator } from '../geometry.js'
+import { distanceMeters, geometryLines, geometryPolygons, unwrapLongitudeNear, triangulatePolygon, fromMercator } from '../geometry/positions.js'
 import { linearColor } from '../style.js'
 import type { DrawFeature, DrawStyle, LongitudeLatitude } from '../types.js'
 import { ShapeBatch } from './ShapeBatch.js'

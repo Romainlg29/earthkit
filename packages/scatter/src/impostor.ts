@@ -18,7 +18,7 @@ import {
 import { abs, cross, dFdx, dFdy, float, length, log2, max, min, normalGeometry, normalize, select, texture, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node, type NodeMaterial, type WebGPURenderer } from 'three/webgpu'
 
-import { compileInBackground, enableBackgroundCompilation } from '@earthkit/globe'
+import { compileInBackground, enableBackgroundCompilation } from '@earthkit/globe/rendering'
 
 import { scatterAttributeName } from './attributeName.js'
 

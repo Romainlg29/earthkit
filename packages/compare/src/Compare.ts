@@ -1,4 +1,5 @@
-import { PLUGIN_API_VERSION, type Earth, type EarthPlugin, type Imagery, type PluginContext, type ScreenClipSide } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
+import { type Earth, type Imagery, type ScreenClipSide } from '@earthkit/globe'
 import { EventDispatcher } from 'three'
 
 /**

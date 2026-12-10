@@ -1,16 +1,8 @@
-import {
-  BackgroundCompilationGroup,
-  compileInBackground,
-  HEIGHT_OFFSET_ATTRIBUTE,
-  interleavedGradientNoise,
-  PLUGIN_API_VERSION,
-  TERRAIN_SURFACE_ATTRIBUTE,
-  type Earth,
-  type EarthPlugin,
-  type PluginContext,
-  type PluginFrame,
-  type Terrain,
-} from '@earthkit/globe'
+import { BackgroundCompilationGroup, compileInBackground } from '@earthkit/globe/rendering'
+import { HEIGHT_OFFSET_ATTRIBUTE } from '@earthkit/globe/tiles'
+import { interleavedGradientNoise, TERRAIN_SURFACE_ATTRIBUTE } from '@earthkit/globe/nodes'
+import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame } from '@earthkit/globe/plugin'
+import { type Earth, type Terrain } from '@earthkit/globe'
 import {
   BufferAttribute,
   BufferGeometry,
@@ -33,7 +25,7 @@ import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node, type NodeMa
 import { scatterAttributeName } from './attributeName.js'
 import { gridPositionNode, sampleView, ScatterImpostor, viewBasisNode, viewDirectionNode, type ScatterImpostorOptions } from './impostor.js'
 import { createGroundTintShading, createGroundTintUniforms, PATCH_SEED_SALT } from './groundTint.js'
-import { visibleCount } from './placement.js'
+import { visibleCount } from './placement/seededBlocks.js'
 import { GpuCulling, supportsGpuCulling, type CullingHandle, type CullingLayout, type CullingPool } from './gpuCulling.js'
 import type { ScatterExpression } from './expression.js'
 import {

@@ -1,18 +1,8 @@
 import { Canvas } from '@react-three/fiber'
-import {
-  AtmosphereParameters,
-  prefersWebGLBackend,
-  setCameraView,
-  type AerosolType,
-  type CameraView,
-  type Earth as EarthImpl,
-  type GeographicPosition,
-  type MapStyleSource as MapStyleSourceImpl,
-  type RenderedFeature,
-  type Marker as MarkerImpl,
-  type ViewMode,
-  type StyleSpecification,
-} from '@earthkit/globe'
+import { AtmosphereParameters, type AerosolType } from '@earthkit/globe/atmosphere'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { setCameraView, type CameraView, type Earth as EarthImpl, type GeographicPosition, type MapStyleSource as MapStyleSourceImpl, type RenderedFeature, type Marker as MarkerImpl, type ViewMode } from '@earthkit/globe'
+import { type StyleSpecification } from '@earthkit/globe/vector'
 import {
   Atmosphere,
   Earth, EarthProvider,

@@ -1,4 +1,4 @@
-import { prefersWebGLBackend } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import type { WaterPreset } from '@earthkit/water'
 import { Water } from '@earthkit/water/react'

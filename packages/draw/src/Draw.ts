@@ -1,21 +1,11 @@
 import type { Feature, FeatureCollection } from 'geojson'
-import {
-  PLUGIN_API_VERSION,
-  type DrapedLayerHandle,
-  type Earth,
-  type EarthPlugin,
-  type EarthPointerEvent,
-  type GeoJsonFeatureId,
-  type GeoJsonSource,
-  type GeographicBounds,
-  type PluginContext,
-  type PluginFrame,
-  type PointerInteractionEvent,
-} from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type DrapedLayerHandle, type EarthPlugin, type PluginContext, type PluginFrame } from '@earthkit/globe/plugin'
+import { type Earth, type EarthPointerEvent, type GeographicBounds, type PointerInteractionEvent } from '@earthkit/globe'
+import { type GeoJsonFeatureId, type GeoJsonSource } from '@earthkit/globe/vector'
 import { EventDispatcher, Matrix4 } from 'three'
 
 import { createFeatureId, FeatureStore, isDrawableFeature, type FeatureStoreChange } from './FeatureStore.js'
-import { geometryBounds, padBounds, unionBounds } from './geometry.js'
+import { geometryBounds, padBounds, unionBounds } from './geometry/positions.js'
 import type { DrawMode } from './modes/DrawMode.js'
 import { StaticMode, type DrawModeContext, type DrawModeStatus } from './modes/DrawMode.js'
 import { ELEMENT_MODES, GIZMO_SPACES, GIZMO_TOOLS, SelectMode, type ElementMode, type GizmoSpace, type GizmoTool } from './modes/SelectMode.js'

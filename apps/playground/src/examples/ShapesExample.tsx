@@ -1,22 +1,7 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
-import {
-  CircleMode,
-  createCircle,
-  createRectangle,
-  createRegularPolygon,
-  createSphere,
-  destination,
-  Draw,
-  LineStringMode,
-  PolygonMode,
-  RectangleMode,
-  SelectMode,
-  SphereMode,
-  StaticMode,
-  wallMesh,
-  type GroundHeight,
-} from '@earthkit/draw'
+import { CircleMode, Draw, LineStringMode, PolygonMode, RectangleMode, SelectMode, SphereMode, StaticMode, type GroundHeight } from '@earthkit/draw'
+import { createCircle, createRectangle, createRegularPolygon, createSphere, destination, wallMesh } from '@earthkit/draw/geometry'
 import { useDrawState } from '@earthkit/draw/react'
 import { useEffect, useMemo, useState } from 'react'
 

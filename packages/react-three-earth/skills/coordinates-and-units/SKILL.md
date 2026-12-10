@@ -121,7 +121,7 @@ numbers: `greatCircleDistanceMeters` (haversine on the mean radius, `EARTH_MEAN_
 ellipsoid's radii of curvature for metres-to-degrees offsets.
 
 ```ts
-import { geodeticToEarthCentered, greatCircleDistanceMeters, meridianRadiusOfCurvatureMeters } from '@earthkit/globe'
+import { geodeticToEarthCentered, greatCircleDistanceMeters, meridianRadiusOfCurvatureMeters } from '@earthkit/globe/geodesy'
 
 const metres = greatCircleDistanceMeters(2.3522, 48.8566, -0.1276, 51.5072) // Paris to London, about 344 km
 const position = new Float64Array(3)

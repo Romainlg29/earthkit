@@ -40,6 +40,34 @@
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
     },
+    "./nodes": {
+      "types": "./dist/nodes.d.ts",
+      "default": "./dist/nodes.js"
+    },
+    "./rendering": {
+      "types": "./dist/rendering.d.ts",
+      "default": "./dist/rendering.js"
+    },
+    "./plugin": {
+      "types": "./dist/plugin.d.ts",
+      "default": "./dist/plugin.js"
+    },
+    "./atmosphere": {
+      "types": "./dist/atmosphere.d.ts",
+      "default": "./dist/atmosphere.js"
+    },
+    "./tiles": {
+      "types": "./dist/tiles.d.ts",
+      "default": "./dist/tiles.js"
+    },
+    "./vector": {
+      "types": "./dist/vector.d.ts",
+      "default": "./dist/vector.js"
+    },
+    "./geodesy": {
+      "types": "./dist/geodesy.d.ts",
+      "default": "./dist/geodesy.js"
+    },
     "./vector-worker": {
       "types": "./dist/vector-worker.d.ts",
       "default": "./dist/vector-worker.js"

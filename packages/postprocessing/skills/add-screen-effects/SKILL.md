@@ -94,7 +94,7 @@ Within a stage, lower `order` runs first, then the order the effects were added.
 Subclass `ScreenEffect`, give it a name and a stage, and write `build`. Keep settings in uniforms.
 
 ```ts
-import type { RenderPassInputs } from '@earthkit/globe'
+import type { RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectOptions } from '@earthkit/postprocessing'
 import { Color } from 'three'
 import { uniform, vec4 } from 'three/tsl'

@@ -172,7 +172,7 @@ layer opts in through its `metadata`, so the style stays valid for MapLibre, whi
 ```
 
 ```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { Color } from 'three'
 import { max, min, mix, smoothstep, uniform, vec4 } from 'three/tsl'
 

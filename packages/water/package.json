@@ -38,6 +38,14 @@
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
     },
+    "./physics": {
+      "types": "./dist/physics.d.ts",
+      "default": "./dist/physics.js"
+    },
+    "./nodes": {
+      "types": "./dist/nodes.d.ts",
+      "default": "./dist/nodes.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {

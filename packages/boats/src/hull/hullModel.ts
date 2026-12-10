@@ -1,5 +1,5 @@
-import { meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters } from '@earthkit/globe'
-import { numberInteractionArithmetic, pressureWeight, WAVE_INTERACTION_GRAVITY, WAVE_INTERACTION_WATER_DENSITY } from '@earthkit/water'
+import { meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters } from '@earthkit/globe/geodesy'
+import { numberInteractionArithmetic, pressureWeight, WAVE_INTERACTION_GRAVITY, WAVE_INTERACTION_WATER_DENSITY } from '@earthkit/water/physics'
 
 /** A hull's size: what it presses on the water and how it floats. */
 export interface HullShape {

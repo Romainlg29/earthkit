@@ -1,4 +1,5 @@
-import { createScreenCameraNodes, getEastNorthUpAxes, getHeightAboveEllipsoidMeters, screenViewDirection, viewToWorldDirection, viewZFromDepth, type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe'
+import { createScreenCameraNodes, getEastNorthUpAxes, getHeightAboveEllipsoidMeters, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
+import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
 import { Vector3 } from 'three'
 import { dot, float, Fn, If, isBackgroundDepth, max, mix, pow, screenUV, select, smoothstep, toneMappingExposure, uniform, vec3, vec4 } from 'three/tsl'

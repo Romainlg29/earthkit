@@ -1,4 +1,6 @@
-import { prefersWebGLBackend, type CameraView, type ExpressionSpecification, type StyleLayerPaint, type StyleSpecification, type VectorSourceSpecification } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
+import { type CameraView } from '@earthkit/globe'
+import { type ExpressionSpecification, type StyleLayerPaint, type StyleSpecification, type VectorSourceSpecification } from '@earthkit/globe/vector'
 
 /**
  * Where the examples read their data. The live pages stream free public services (no key): Re:Earth terrain,

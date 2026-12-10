@@ -4,7 +4,7 @@ import { createPortal } from '@react-three/fiber'
 import { useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } from 'react'
 
 import { Boat as BoatImpl, type BoatOptions } from '../Boat.js'
-import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds } from '../hull.js'
+import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds } from '../hull/hullModel.js'
 
 export interface BoatProps extends Omit<BoatOptions, 'water'> {
   /** The sea it floats on: the `<Water>`'s ref. Nothing shows until it is set. */

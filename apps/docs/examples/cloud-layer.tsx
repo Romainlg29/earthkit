@@ -1,5 +1,5 @@
 import { Clouds } from '@earthkit/clouds/react'
-import { prefersWebGLBackend } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'

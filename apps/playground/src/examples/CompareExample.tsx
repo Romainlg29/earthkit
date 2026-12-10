@@ -1,6 +1,7 @@
 import { Compare, type CompareOrientation } from '@earthkit/compare'
 import { useCompareHandle, useCompareImagery, useCompareState } from '@earthkit/compare/react'
-import type { Earth as EarthImpl, StyleSpecification } from '@earthkit/globe'
+import type { Earth as EarthImpl } from '@earthkit/globe'
+import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource, RasterTileSource, useInstance } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 

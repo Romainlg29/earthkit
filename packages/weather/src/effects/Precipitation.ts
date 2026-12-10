@@ -1,16 +1,6 @@
-import {
-  createScreenCameraNodes,
-  getEastNorthUpAxes,
-  getHeightAboveEllipsoidMeters,
-  henyeyGreenstein,
-  screenViewDirection,
-  viewToWorldDirection,
-  viewZFromDepth,
-  type Earth,
-  type PluginContext,
-  type PluginFrame,
-  type RenderPassInputs,
-} from '@earthkit/globe'
+import { createScreenCameraNodes, getEastNorthUpAxes, getHeightAboveEllipsoidMeters, henyeyGreenstein, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
+import { type Earth } from '@earthkit/globe'
+import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
 import { Matrix3, Vector3, type Camera, type PerspectiveCamera } from 'three'
 import { clamp, cos, dot, float, floor, Fn, hash, If, isBackgroundDepth, max, min, mix, select, screenSize, screenUV, sin, smoothstep, time, uint, uniform, vec2, vec3, vec4 } from 'three/tsl'

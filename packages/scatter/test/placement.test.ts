@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { cellLevel, cellSizeRadians, chosenCell, patchWeight, regionCandidates, startLevelForRegion, visibleCount } from '../src/index.js'
+import { cellLevel, cellSizeRadians, chosenCell, patchWeight, regionCandidates, startLevelForRegion, visibleCount } from '../src/placement/index.js'
 
 const keyOf = (candidate: { column: number; row: number }) => `${candidate.column},${candidate.row}`
 

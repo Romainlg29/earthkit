@@ -8,7 +8,8 @@
 // fixture's Terrarium tiles, `?seafloorFromShore=0` no seafloor sloping from the shore). `?atmosphereBudget=<milliseconds>`
 // (or Infinity) sets the GPU time per frame spent generating the atmosphere, as in the map demo.
 import { Canvas, useThree } from '@react-three/fiber'
-import { setCameraView, terrainWaterMask, type Earth as EarthImpl, type ViewMode } from '@earthkit/globe'
+import { setCameraView, type Earth as EarthImpl, type ViewMode } from '@earthkit/globe'
+import { terrainWaterMask } from '@earthkit/globe/nodes'
 import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, RasterDemSource, Terrain, useEarth } from '@earthkit/globe/react'
 import { Water } from '@earthkit/water/react'
 import type { WaterPreset, WaterQuality } from '@earthkit/water'

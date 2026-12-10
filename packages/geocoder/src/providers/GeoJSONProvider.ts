@@ -1,4 +1,5 @@
-import { EARTH_MEAN_RADIUS_METERS, greatCircleDistanceMeters, type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
+import { EARTH_MEAN_RADIUS_METERS, greatCircleDistanceMeters } from '@earthkit/globe/geodesy'
+import { type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 
 import { matchScore, normalizeText } from '../text.js'

@@ -1,5 +1,7 @@
 import { Canvas, useThree } from '@react-three/fiber'
-import { setCameraView, type AtmosphereOptions, type AtmosphereParameters, type CameraController, type CameraView, type Earth as EarthImpl, type EarthPlugin, type HeightFogOptions } from '@earthkit/globe'
+import { setCameraView, type AtmosphereOptions, type CameraController, type CameraView, type Earth as EarthImpl } from '@earthkit/globe'
+import { type AtmosphereParameters, type HeightFogOptions } from '@earthkit/globe/atmosphere'
+import { type EarthPlugin } from '@earthkit/globe/plugin'
 import {
   Atmosphere,
   Earth, EarthProvider,

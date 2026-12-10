@@ -1,4 +1,4 @@
-import { prefersWebGLBackend } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, Marker, QuantizedMeshSource, RasterTileSource, Terrain, useInstance } from '@earthkit/globe/react'
 import { formatArea, formatLength, Measure, type Measurement } from '@earthkit/measure'
 import { useMeasureState } from '@earthkit/measure/react'

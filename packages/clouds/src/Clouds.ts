@@ -1,21 +1,7 @@
-import {
-  compileInBackground,
-  createScreenCameraNodes,
-  getHeightAboveEllipsoidMeters,
-  henyeyGreenstein,
-  interleavedGradientNoise,
-  PLUGIN_API_VERSION,
-  screenViewDirection,
-  viewToWorldDirection,
-  viewZFromDepth,
-  type Atmosphere,
-  type Earth,
-  type EarthPlugin,
-  type PluginContext,
-  type RenderPassInputs,
-  type SkyLayerInputs,
-  type SunShadowInputs,
-} from '@earthkit/globe'
+import { compileInBackground } from '@earthkit/globe/rendering'
+import { createScreenCameraNodes, getHeightAboveEllipsoidMeters, henyeyGreenstein, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
+import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type RenderPassInputs, type SkyLayerInputs, type SunShadowInputs } from '@earthkit/globe/plugin'
+import { type Atmosphere, type Earth } from '@earthkit/globe'
 import { DataTexture, HalfFloatType, LinearFilter, MathUtils, Matrix4, Vector2, Vector3, type Camera, type Material, type PerspectiveCamera } from 'three'
 import {
   abs,

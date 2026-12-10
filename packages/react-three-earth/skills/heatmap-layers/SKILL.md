@@ -88,7 +88,8 @@ export function QuakeLayers() {
 ### Vanilla
 
 ```ts
-import { GeoJsonSource, MapStyleSource } from '@earthkit/globe'
+import { GeoJsonSource } from '@earthkit/globe/vector'
+import { MapStyleSource } from '@earthkit/globe'
 
 const style = new MapStyleSource({ url: 'https://example.com/style.json' })
 style.addGeoJsonSource(new GeoJsonSource({ id: 'sightings', data: 'data/sightings.geojson' }))

@@ -199,7 +199,8 @@ clockwise). Faces share vertices by equal coordinates. No property holds a heigh
 scaling or raising a solid writes new vertex positions.
 
 ```ts
-import { createCircle, createEllipse, createRectangle, createRegularPolygon, createSphere, Draw } from '@earthkit/draw'
+import { createCircle, createEllipse, createRectangle, createRegularPolygon, createSphere } from '@earthkit/draw/geometry'
+import { Draw } from '@earthkit/draw'
 
 const draw = new Draw()
 draw.addFeatures([
@@ -218,7 +219,8 @@ bottom follows the ground under each vertex. With `heightMeters`, the top is lev
 vertex. The geometry helpers build meshes from your own outlines, and read them back:
 
 ```ts
-import { indexMesh, isClosedMesh, isMeshFeature, meshTop, prismMesh, sphereMesh, wallMesh, type DrawFeature } from '@earthkit/draw'
+import { indexMesh, isClosedMesh, isMeshFeature, meshTop, prismMesh, sphereMesh, wallMesh } from '@earthkit/draw/geometry'
+import { type DrawFeature } from '@earthkit/draw'
 
 const box = prismMesh([[[6.6, 46.45], [6.61, 46.45], [6.61, 46.46], [6.6, 46.46]]], 420, 30) // MultiPolygon, 6 faces
 const fence = wallMesh([[6.6, 46.45], [6.62, 46.45]], 400, 2) // open: a quad per segment, 2 m tall
@@ -312,7 +314,8 @@ Options turn parts off: `editVertices: false` keeps the gizmo (`select.setEditin
 button), `moveFeatures: false` leaves the body to the camera, `move`, `rotate` and `scale` remove handle groups:
 
 ```tsx
-import { Draw, featureCenter, offsetFeature, rotateFeature, rotateFeatureAroundAxis, scaleFeatureAlongAxis, SelectMode, StaticMode } from '@earthkit/draw'
+import { Draw, SelectMode, StaticMode } from '@earthkit/draw'
+import { featureCenter, offsetFeature, rotateFeature, rotateFeatureAroundAxis, scaleFeatureAlongAxis } from '@earthkit/draw/geometry'
 import { useDrawState } from '@earthkit/draw/react'
 
 const select = new SelectMode({ snapping: true, rotate: true, scale: false })
@@ -395,7 +398,7 @@ The draw plugin uses `earth.interactions` (`PointerInteractions`), which any plu
 `context.addPointerInteraction`:
 
 ```ts
-import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe'
+import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 
 export const dragLogger: EarthPlugin = {
   name: 'drag-logger',
@@ -477,23 +480,18 @@ altitudes), which `placeOnTerrain` drapes again and `extrudeFeature` turns into 
 
 ### MEDIUM: Expecting scaling to keep a mesh's height
 
-`scaleFeature` (and the gizmo's outer ring) scales anything with altitudes in 3D, around its base: a box twice as wide
-is twice as tall, a tilted polygon keeps its slope; draped positions stay draped. To change only the footprint use a cube (`scaleFeatureAlongAxis` along east or north), or set the top
-back with `moveMeshTop`.
+`scaleFeature` (and the gizmo's outer ring) scales anything with altitudes in 3D, around its base: a box twice as wide is twice as tall, a tilted polygon keeps its slope; draped positions stay draped. To change only the footprint use a cube (`scaleFeatureAlongAxis` along east or north), or set the top back with `moveMeshTop`.
 
 ### MEDIUM: Expecting the keys without opting in
 
-`keyboard` defaults to false: Escape, Enter, Delete and G / R / S do nothing until `new Draw({ keyboard: true })`, and
-then only while the map has focus. Shift snaps turns only with `new SelectMode({ snapping: true })`.
+`keyboard` defaults to false: Escape, Enter, Delete and G / R / S do nothing until `new Draw({ keyboard: true })`, and then only while the map has focus. Shift snaps turns only with `new SelectMode({ snapping: true })`.
 
 ## Completion
 
 - The toolbar switches modes, and `canFinish`/`canUndo` enable its buttons.
 - Taps place vertices on the globe and on the flat map, with a finger on a phone too; one finger still pans.
 - `getFeatures()` (or the `change` event) gives the GeoJSON to save, and `features`/`addFeatures` load it back.
-- In the select mode, a tap selects and shows the gizmo: arrows and squares move, the ring moves on the ground, arcs
-  turn and tilt, cubes and the outer ring scale; tool and axes buttons call `setGizmoTool` and `setGizmoSpace`. A drag
-  on the feature off the handles moves it, while a drag elsewhere still pans.
+- In the select mode, a tap selects and shows the gizmo: arrows and squares move, the ring moves on the ground, arcs turn and tilt, cubes and the outer ring scale; tool and axes buttons call `setGizmoTool` and `setGizmoSpace`. A drag on the feature off the handles moves it, while a drag elsewhere still pans.
 - A second tap enters edit mode (see edit-shapes): vertex handles drag, midpoints add, Delete removes the picked one.
 - Shapes made in two taps or with the builders are plain GeoJSON; those with a height are meshes (faces with
   altitudes) and stand as solids on the globe and the flat map, as do features at an altitude.

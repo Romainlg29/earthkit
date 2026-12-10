@@ -1,6 +1,6 @@
 import type { MultiPolygon, Position } from 'geojson'
 
-import { hasAltitude } from './geometry.js'
+import { hasAltitude } from './geometry/positions.js'
 import { LocalFrame, type LocalPoint } from './localFrame.js'
 import type { DrawFeature, DrawGeometry } from './types.js'
 

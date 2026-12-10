@@ -1,7 +1,7 @@
 import earcut from 'earcut'
 import type { Position } from 'geojson'
 
-import { unwrapLongitudeNear } from './geometry.js'
+import { unwrapLongitudeNear } from './geometry/positions.js'
 import { LocalFrame, type LocalPoint } from './localFrame.js'
 import { newellNormal, type IndexedMesh } from './mesh.js'
 

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { Draw } from '../src/Draw.js'
 import { FeatureStore } from '../src/FeatureStore.js'
-import { distanceMeters } from '../src/geometry.js'
+import { distanceMeters } from '../src/geometry/positions.js'
 import { LocalFrame } from '../src/localFrame.js'
 import { indexMesh, isClosedMesh, meshVolume } from '../src/mesh.js'
 import type { DrawModeContext } from '../src/modes/DrawMode.js'

@@ -38,6 +38,10 @@
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
     },
+    "./placement": {
+      "types": "./dist/placement.d.ts",
+      "default": "./dist/placement.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {

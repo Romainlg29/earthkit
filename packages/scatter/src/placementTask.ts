@@ -1,5 +1,5 @@
 import { compileScatterExpression, type CompiledScatterExpression, type ScatterExpression, type ScatterExpressionContext } from './expression.js'
-import { cellRandom, patchWeight, regionCandidates, startLevelForRegion } from './placement.js'
+import { cellRandom, patchWeight, regionCandidates, startLevelForRegion } from './placement/seededBlocks.js'
 
 /** The settings placing reads (a subset of `ScatterSettings`). */
 export interface PlacementSettings {

@@ -1,4 +1,4 @@
-import type { MaterialFactory } from '@earthkit/globe'
+import type { MaterialFactory } from '@earthkit/globe/tiles'
 import type { Material } from 'three'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 

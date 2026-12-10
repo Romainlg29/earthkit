@@ -1,10 +1,10 @@
 import type { MultiPolygon, Polygon, Position } from 'geojson'
 import { Object3D, type LineSegments, type Mesh } from 'three'
-import { TRANSLUCENT_LAYER, TRANSLUCENT_RENDER_PASS_NAME } from '@earthkit/globe'
+import { TRANSLUCENT_LAYER, TRANSLUCENT_RENDER_PASS_NAME } from '@earthkit/globe/rendering'
 import { describe, expect, it, vi } from 'vitest'
 
 import { FeatureStore } from '../src/FeatureStore.js'
-import { distanceMeters } from '../src/geometry.js'
+import { distanceMeters } from '../src/geometry/positions.js'
 import { indexMesh, isClosedMesh, isMeshFeature, meshAltitudeRange, meshEdges, meshFaces, meshFromIndexed, meshSharpEdges, meshTop, meshVolume, prismMesh, setMeshTop, sphereMesh, wallMesh } from '../src/mesh.js'
 import type { DrawModeContext } from '../src/modes/DrawMode.js'
 import { LineStringMode, PolygonMode } from '../src/modes/PathModes.js'

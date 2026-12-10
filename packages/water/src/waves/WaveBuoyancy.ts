@@ -1,4 +1,4 @@
-import { meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters } from '@earthkit/globe'
+import { meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters } from '@earthkit/globe/geodesy'
 
 import type { WaveProbe, WaveProbePoint } from './WaveProbe.js'
 

@@ -1,4 +1,6 @@
-import { Earth, EarthRenderPipeline, type PluginFrame } from '@earthkit/globe'
+import { Earth } from '@earthkit/globe'
+import { EarthRenderPipeline } from '@earthkit/globe/rendering'
+import { type PluginFrame } from '@earthkit/globe/plugin'
 import { PerspectiveCamera } from 'three'
 import { float, vec4 } from 'three/tsl'
 import type { Node, PassNode, RenderPipeline } from 'three/webgpu'

@@ -1,6 +1,6 @@
-import { geodeticToEarthCentered } from '@earthkit/globe'
+import { geodeticToEarthCentered } from '@earthkit/globe/geodesy'
 
-import { unwrapLongitudeNear } from './geometry.js'
+import { unwrapLongitudeNear } from './geometry/positions.js'
 
 const DEGREES = Math.PI / 180
 const WGS84_SEMI_MAJOR_AXIS_METERS = 6_378_137

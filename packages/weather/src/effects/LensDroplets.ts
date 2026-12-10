@@ -1,4 +1,5 @@
-import { getHeightAboveEllipsoidMeters, type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe'
+import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
+import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
 import { Vector3 } from 'three'
 import { clamp, dot, float, floor, Fn, fract, hash, If, max, mix, rtt, screenSize, screenUV, smoothstep, sqrt, time, uint, uniform, vec2, vec4 } from 'three/tsl'

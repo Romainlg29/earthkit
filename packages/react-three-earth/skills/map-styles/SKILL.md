@@ -73,7 +73,7 @@ Vanilla: `earth.addImagery(new Imagery({ sources: [new MapStyleSource({ url })] 
 ### Pass a style object, headers or a font
 
 ```tsx
-import type { StyleSpecification } from '@earthkit/globe'
+import type { StyleSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo } from 'react'
 
@@ -225,7 +225,8 @@ Change a few features by id without sending everything (moving vehicles), and as
 the vanilla class:
 
 ```ts
-import { GeoJsonSource, MapStyleSource } from '@earthkit/globe'
+import { MapStyleSource } from '@earthkit/globe'
+import { GeoJsonSource } from '@earthkit/globe/vector'
 
 const style = new MapStyleSource({ url: 'https://example.com/style.json' })
 const buses = new GeoJsonSource({ id: 'buses', data: { type: 'FeatureCollection', features: [] }, cluster: true })
@@ -494,6 +495,5 @@ turn with the map, so `*-translate-anchor: 'viewport'` is drawn as `'map'` (warn
 - After `invalidate` or a style change, `imageryRecompositionsPending` is above 0, then returns to 0 with the
   new content shown.
 - `source.getStyle()` shows the change; `source.getFeatureState(feature)` returns what was set.
-- The console shows no `MapStyleSource:` error; a warning lists skipped layers, if any. A sprite that cannot
-  load warns once, naming its URL.
+- The console shows no `MapStyleSource:` error; a warning lists skipped layers, if any. A sprite that cannot load warns once, naming its URL.
 - `source.hasImage('name')` is true for sprite images once the style has loaded.

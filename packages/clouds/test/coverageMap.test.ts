@@ -1,4 +1,4 @@
-import type { PluginContext } from '@earthkit/globe'
+import type { PluginContext } from '@earthkit/globe/plugin'
 import { Texture } from 'three'
 import { vec3 } from 'three/tsl'
 import { describe, expect, it, vi } from 'vitest'

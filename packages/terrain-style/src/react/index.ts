@@ -1,4 +1,4 @@
-import type { MaterialFactory } from '@earthkit/globe'
+import type { MaterialFactory } from '@earthkit/globe/tiles'
 import { useMemo } from 'react'
 
 import { TerrainStyle, type TerrainStyleOptions } from '../TerrainStyle.js'

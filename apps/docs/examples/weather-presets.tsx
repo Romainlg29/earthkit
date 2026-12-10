@@ -1,5 +1,5 @@
 import { Clouds } from '@earthkit/clouds/react'
-import { prefersWebGLBackend } from '@earthkit/globe'
+import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
 import { Water } from '@earthkit/water/react'
 import type { WeatherPreset } from '@earthkit/weather'
