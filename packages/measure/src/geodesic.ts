@@ -11,24 +11,58 @@ const WGS84 = geographiclib.Geodesic.WGS84
 const DISTANCE = geographiclib.Geodesic.DISTANCE
 const LONGITUDE_UNROLLED = geographiclib.Geodesic.LATITUDE | geographiclib.Geodesic.LONGITUDE | geographiclib.Geodesic.LONG_UNROLL
 
-/** The length of the shortest path between two positions on the WGS84 ellipsoid, in metres. */
+/**
+ * The length of the shortest path between two positions on the WGS84 ellipsoid, in metres.
+ *
+ * @example
+ * ```ts
+ * import { geodesicDistanceMeters } from '@earthkit/measure'
+ * const geneva = [6.14, 46.2]
+ * const paris = [2.35, 48.86]
+ * geodesicDistanceMeters(geneva, paris) // about 411 000
+ * ```
+ */
 export const geodesicDistanceMeters = (from: readonly number[], to: readonly number[]): number => {
   return WGS84.Inverse(from[1]!, from[0]!, to[1]!, to[0]!, DISTANCE).s12 ?? 0
 }
 
-/** The geodesic length of each segment of a path, in metres. */
+/**
+ * The geodesic length of each segment of a path, in metres.
+ *
+ * @example
+ * ```ts
+ * import { segmentLengthsMeters } from '@earthkit/measure'
+ * const geneva = [6.14, 46.2]
+ * const paris = [2.35, 48.86]
+ * const [first, second] = segmentLengthsMeters([geneva, paris, [2.35, 51.5]])
+ * ```
+ */
 export const segmentLengthsMeters = (positions: readonly (readonly number[])[]): number[] => {
   const lengths: number[] = []
   for (let index = 1; index < positions.length; index++) lengths.push(geodesicDistanceMeters(positions[index - 1]!, positions[index]!))
   return lengths
 }
 
-/** The geodesic length of a path through the positions, in metres. */
+/**
+ * The geodesic length of a path through the positions, in metres.
+ *
+ * @example
+ * ```ts
+ * import { pathLengthMeters } from '@earthkit/measure'
+ * const geneva = [6.14, 46.2]
+ * const paris = [2.35, 48.86]
+ * const totalMeters = pathLengthMeters([geneva, paris, [2.35, 51.5]])
+ * ```
+ */
 export const pathLengthMeters = (positions: readonly (readonly number[])[]): number => {
   return segmentLengthsMeters(positions).reduce((sum, length) => sum + length, 0)
 }
 
-/** The ring without its closing position (GeoJSON rings repeat the first position at the end). */
+/**
+ * The ring without its closing position (GeoJSON rings repeat the first position at the end).
+ *
+ * @internal
+ */
 export const withoutClosingPosition = <T extends readonly number[]>(ring: readonly T[]): T[] => {
   const first = ring[0]
   const last = ring.at(-1)
@@ -39,6 +73,12 @@ export const withoutClosingPosition = <T extends readonly number[]>(ring: readon
 /**
  * The area enclosed by a ring whose sides are geodesics on the WGS84 ellipsoid, in square metres, whatever its
  * winding. The ring may be open or closed. Fewer than three positions enclose nothing.
+ *
+ * @example
+ * ```ts
+ * import { ringAreaSquareMeters } from '@earthkit/measure'
+ * const areaSquareMeters = ringAreaSquareMeters([[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]])
+ * ```
  */
 export const ringAreaSquareMeters = (ring: readonly (readonly number[])[]): number => {
   const positions = withoutClosingPosition(ring)
@@ -49,7 +89,17 @@ export const ringAreaSquareMeters = (ring: readonly (readonly number[])[]): numb
   return Math.abs(polygon.Compute(false, true).area ?? 0)
 }
 
-/** The area of a polygon (its outer ring less its holes), sides along geodesics, in square metres. */
+/**
+ * The area of a polygon (its outer ring less its holes), sides along geodesics, in square metres.
+ *
+ * @example
+ * ```ts
+ * import { polygonAreaSquareMeters } from '@earthkit/measure'
+ * const outer = [[0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2], [0, 0]]
+ * const hole = [[0.05, 0.05], [0.1, 0.05], [0.1, 0.1], [0.05, 0.1], [0.05, 0.05]]
+ * const areaSquareMeters = polygonAreaSquareMeters([outer, hole])
+ * ```
+ */
 export const polygonAreaSquareMeters = (rings: readonly (readonly (readonly number[])[])[]): number => {
   const [outer, ...holes] = rings
   if (outer === undefined) return 0
@@ -57,7 +107,15 @@ export const polygonAreaSquareMeters = (rings: readonly (readonly (readonly numb
   return Math.max(0, area)
 }
 
-/** The geodesic length around a ring, closing side included, in metres. */
+/**
+ * The geodesic length around a ring, closing side included, in metres.
+ *
+ * @example
+ * ```ts
+ * import { ringPerimeterMeters } from '@earthkit/measure'
+ * const perimeterMeters = ringPerimeterMeters([[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]])
+ * ```
+ */
 export const ringPerimeterMeters = (ring: readonly (readonly number[])[]): number => {
   const positions = withoutClosingPosition(ring)
   if (positions.length < 2) return 0
@@ -67,12 +125,24 @@ export const ringPerimeterMeters = (ring: readonly (readonly number[])[]): numbe
 /**
  * The position `distanceMeters` along the geodesic from `from` to `to` (beyond `to` when longer). Its longitude is
  * unrolled from `from`'s: past 180° across the antimeridian, so a path stays continuous (`wrapLongitude` brings it back).
+ *
+ * @example
+ * ```ts
+ * import { geodesicPointAt } from '@earthkit/measure'
+ * const geneva = [6.14, 46.2]
+ * const paris = [2.35, 48.86]
+ * const [longitude, latitude] = geodesicPointAt(geneva, paris, 100_000)
+ * ```
  */
 export const geodesicPointAt = (from: readonly number[], to: readonly number[], distanceMeters: number): LongitudeLatitude => {
   return geodesicLine(from, to)(distanceMeters)
 }
 
-/** The geodesic from `from` to `to`, solved once: a function of the distance along it, as `geodesicPointAt`. */
+/**
+ * The geodesic from `from` to `to`, solved once: a function of the distance along it, as `geodesicPointAt`.
+ *
+ * @internal
+ */
 export const geodesicLine = (from: readonly number[], to: readonly number[]): (distanceMeters: number) => LongitudeLatitude => {
   return positionAlong(inverseLine(from, to))
 }
@@ -88,7 +158,17 @@ const positionAlong = (line: ReturnType<typeof inverseLine>): (distanceMeters: n
   }
 }
 
-/** The point halfway along the geodesic between two positions, longitude within ±180°: where a segment's label goes. */
+/**
+ * The point halfway along the geodesic between two positions, longitude within ±180°: where a segment's label goes.
+ *
+ * @example
+ * ```ts
+ * import { geodesicMidpoint } from '@earthkit/measure'
+ * const geneva = [6.14, 46.2]
+ * const paris = [2.35, 48.86]
+ * const middle = geodesicMidpoint(geneva, paris)
+ * ```
+ */
 export const geodesicMidpoint = (from: readonly number[], to: readonly number[]): LongitudeLatitude => {
   // One solve: the line holds its own length (`s13`).
   const line = inverseLine(from, to)
@@ -100,6 +180,14 @@ export const geodesicMidpoint = (from: readonly number[], to: readonly number[])
  * Positions along a path, `spacingMeters` apart along its geodesics or closer, every vertex kept: to draw a long
  * measurement as the geodesic it measures, rather than a straight line on the map. Longitudes are unrolled, each within
  * 180° of the one before, so a line across the antimeridian stays continuous (past 180°, as GeoJSON lines may).
+ *
+ * @example
+ * ```ts
+ * import { densifyPath } from '@earthkit/measure'
+ * const geneva = [6.14, 46.2]
+ * const paris = [2.35, 48.86]
+ * const smooth = densifyPath([geneva, paris], 10_000)
+ * ```
  */
 export const densifyPath = (positions: readonly (readonly number[])[], spacingMeters: number): LongitudeLatitude[] => {
   if (!(spacingMeters > 0)) throw new Error(`densifyPath: spacingMeters must be above 0, got ${spacingMeters}.`)
@@ -129,6 +217,12 @@ export const densifyPath = (positions: readonly (readonly number[])[], spacingMe
  * A point to label a ring at: its centroid when the ring holds it, else the middle of the widest span of the ring
  * across the centroid's latitude. Computed in longitude and latitude, so meant for rings of up to a few hundred
  * kilometres.
+ *
+ * @example
+ * ```ts
+ * import { ringLabelPosition } from '@earthkit/measure'
+ * const labelAt = ringLabelPosition([[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]])
+ * ```
  */
 export const ringLabelPosition = (ring: readonly (readonly number[])[]): LongitudeLatitude => {
   const positions = withoutClosingPosition(ring)

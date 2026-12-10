@@ -19,8 +19,12 @@ export type OrbitTarget = GeographicTuple | (() => GeographicTuple | null)
  * `headingRadians` and `pitchRadians`, and follows it as it moves. A drag turns around it, the wheel moves closer or
  * farther, and `autoRotateRadiansPerSecond` turns on its own. The camera stays above the terrain.
  *
+ * @example
  * ```ts
- * const orbit = new OrbitTargetController(earth, { target: () => boat.position })
+ * import { OrbitTargetController } from '@earthkit/controls'
+ * import { EarthViewControls } from '@earthkit/globe'
+ * const boat = { longitude: 6.8, latitude: 45.8 }
+ * const orbit = new OrbitTargetController(earth, { target: () => [boat.longitude, boat.latitude, 0] })
  * const controls = new EarthViewControls(earth, { globe: orbit })
  * ```
  */

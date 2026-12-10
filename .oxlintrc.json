@@ -259,7 +259,12 @@
         "packages/weather/src/**",
         "packages/terrain-style/src/**",
         "packages/postprocessing/src/**",
-        "packages/baked-atmosphere/src/**"
+        "packages/baked-atmosphere/src/**",
+        "packages/draw/src/**",
+        "packages/measure/src/**",
+        "packages/geocoder/src/**",
+        "packages/compare/src/**",
+        "packages/controls/src/**"
       ],
       "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
       "rules": {
@@ -279,6 +284,7 @@
               "ExportNamedDeclaration > ClassDeclaration",
               "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > ArrowFunctionExpression"
             ],
+            "exemptedBy": ["internal", "inheritdoc"],
             "checkConstructors": false,
             "exemptNoArguments": false
           }

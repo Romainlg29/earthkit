@@ -12,6 +12,15 @@ const SOLID_RADIUS = 1e9
  * circles. Used for draped regions (pixels of the region's texture, y up) and for the live overlay (CSS pixels of the
  * screen, y down). Each vertex carries its offset from the shape's centre line and the shape's radius, and the
  * fragment fades the last pixel, so edges are smooth without multisampling.
+ *
+ * @example
+ * ```ts
+ * import { ShapeBatch } from '@earthkit/draw'
+ * const batch = new ShapeBatch({ flipY: true })
+ * batch.circle(100, 100, 12, [1, 1, 1], 1)
+ * batch.segment(0, 0, 200, 100, 3, [1, 0.8, 0], 1)
+ * const geometry = batch.upload()
+ * ```
  */
 export class ShapeBatch {
   protected data = new Float32Array(STRIDE * 3 * 256)

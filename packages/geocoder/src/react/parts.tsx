@@ -10,7 +10,11 @@ export type GeocoderInputProps = Omit<ComponentProps<'input'>, 'value' | 'defaul
  * The search box: an `<input role="combobox">` wired to the nearest `<GeocoderProvider>`: typing searches, the arrow
  * keys, Enter and Escape work, focus opens the list and blur closes it. Unstyled; pass `className` and the rest of an
  * input's props (your own `onChange` and the other handlers run first).
- * @example <GeocoderInput placeholder="Search places" className="search" />
+ * @example
+ * ```tsx
+ * import { GeocoderInput } from '@earthkit/geocoder/react'
+ * const Search = () => <GeocoderInput placeholder="Search places" className="search" />
+ * ```
  */
 export const GeocoderInput = ({ onChange, onKeyDown, onFocus, onBlur, ...rest }: GeocoderInputProps): ReactNode => {
   const geocoder = useGeocoder()
@@ -84,9 +88,14 @@ export interface GeocoderResultsProps extends Omit<ComponentProps<'ul'>, 'childr
  * The list of results: a `<ul role="listbox">` of `<li role="option">`, hidden while closed or empty. The render prop draws
  * each result's content; clicks, hover and `aria-selected` are handled. Unstyled: style the active one with `[aria-selected="true"]`.
  * @example
- * <GeocoderResults className="results">
- *   {result => <><strong>{result.name}</strong> {result.description}</>}
- * </GeocoderResults>
+ * ```tsx
+ * import { GeocoderResults } from '@earthkit/geocoder/react'
+ * const Results = () => (
+ *   <GeocoderResults className="results">
+ *     {result => <><strong>{result.name}</strong> {result.description}</>}
+ *   </GeocoderResults>
+ * )
+ * ```
  */
 export const GeocoderResults = ({ children, ...rest }: GeocoderResultsProps): ReactNode => {
   const [results, activeIndex, open] = useGeocoder(state => [state.results, state.activeIndex, state.open] as const)

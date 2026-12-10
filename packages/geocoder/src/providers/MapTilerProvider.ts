@@ -3,6 +3,15 @@ import type { GeographicTuple } from '@earthkit/globe'
 import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 import { asNumber, asString, boundsParameter, buildUrl, featuresOf, fetchJson, languageParameter, pointOf, toBounds, type HttpProviderOptions } from './http.js'
 
+/**
+ * The options of a `MapTilerProvider`: `url` and your `key`.
+ *
+ * @example
+ * ```ts
+ * import { type MapTilerProviderOptions } from '@earthkit/geocoder'
+ * const options: MapTilerProviderOptions = { url: 'https://api.maptiler.com/geocoding', key: 'YOUR_KEY', countryCodes: ['fr', 'ch'] }
+ * ```
+ */
 export interface MapTilerProviderOptions extends HttpProviderOptions {
   /** Your MapTiler API key, sent as `key`. */
   key: string
@@ -16,6 +25,12 @@ export interface MapTilerProviderOptions extends HttpProviderOptions {
  * MapTiler Geocoding (`url: 'https://api.maptiler.com/geocoding'`). Its answers use the Carmen GeoJSON format of
  * Mapbox's v5 geocoding API too, so the same adapter reads a Mapbox v5 endpoint given its own `url` and, through
  * `parameters`, `access_token`.
+ *
+ * @example
+ * ```ts
+ * import { Geocoder, MapTilerProvider } from '@earthkit/geocoder'
+ * const geocoder = new Geocoder({ provider: new MapTilerProvider({ url: 'https://api.maptiler.com/geocoding', key: 'YOUR_KEY' }) })
+ * ```
  */
 export class MapTilerProvider implements GeocoderService {
   readonly name: string

@@ -5,9 +5,31 @@ import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 import { matchScore, normalizeText } from '../text.js'
 import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 
-/** Reads a text from a feature: a property name, or a function. */
+/**
+ * Reads a text from a feature: a property name, or a function.
+ *
+ * @example
+ * ```ts
+ * import { type FeatureText } from '@earthkit/geocoder'
+ * const byProperty: FeatureText = 'name'
+ * const byFunction: FeatureText = feature => String(feature.properties?.title ?? '')
+ * ```
+ */
 export type FeatureText = string | ((feature: Feature) => string | null | undefined)
 
+/**
+ * The options of a `GeoJSONProvider`: `features` is required.
+ *
+ * @example
+ * ```ts
+ * import { type GeoJSONProviderOptions } from '@earthkit/geocoder'
+ * import { type Feature, type Point } from 'geojson'
+ * const options: GeoJSONProviderOptions = {
+ *   features: [{ type: 'Feature', properties: { name: 'Mont Blanc' }, geometry: { type: 'Point', coordinates: [6.865, 45.833] } }],
+ *   searchProperties: ['alias'],
+ * }
+ * ```
+ */
 export interface GeoJSONProviderOptions {
   /** The features to search: a collection or an array. Replace them later with `setFeatures`. */
   features: FeatureCollection | readonly Feature[]
@@ -41,6 +63,14 @@ const RADIANS = Math.PI / 180
  * properties, case and accent-insensitive, whole names first, then names starting with the query, then words starting
  * with it, then names containing it. Reverse search finds the polygons containing a position and the points and lines
  * near it. Put it first in a `Geocoder`'s providers to show your own places above a service's.
+ *
+ * @example
+ * ```ts
+ * import { GeoJSONProvider, Geocoder, PhotonProvider } from '@earthkit/geocoder'
+ * import { type Feature, type Point } from 'geojson'
+ * const places = new GeoJSONProvider({ features: [{ type: 'Feature', properties: { name: 'Home' }, geometry: { type: 'Point', coordinates: [6.14, 46.2] } }] })
+ * const geocoder = new Geocoder({ provider: [places, new PhotonProvider({ url: 'https://photon.komoot.io' })] })
+ * ```
  */
 export class GeoJSONProvider implements GeocoderService {
   readonly name: string
@@ -167,7 +197,16 @@ const positionsOf = (geometry: Geometry): Position[] => {
   }
 }
 
-/** The box around a geometry, or null for an empty one. Does not split across the antimeridian. */
+/**
+ * The box around a geometry, or null for an empty one. Does not split across the antimeridian.
+ *
+ * @example
+ * ```ts
+ * import { geometryBounds } from '@earthkit/geocoder'
+ * import { type LineString } from 'geojson'
+ * const bounds = geometryBounds({ type: 'LineString', coordinates: [[6.1, 46.1], [6.3, 46.3]] })
+ * ```
+ */
 export const geometryBounds = (geometry: Geometry): GeographicBounds | null => {
   let westDegrees = Number.POSITIVE_INFINITY
   let southDegrees = Number.POSITIVE_INFINITY
@@ -225,7 +264,15 @@ const polygonContains = (polygons: Position[][][], position: GeographicTuple): b
   return polygons.some(([outer, ...holes]) => outer !== undefined && ringContains(outer, position) && !holes.some(hole => ringContains(hole, position)))
 }
 
-/** Great-circle distance in metres, by the haversine formula (the globe's `greatCircleDistanceMeters`). */
+/**
+ * Great-circle distance in metres, by the haversine formula (the globe's `greatCircleDistanceMeters`).
+ *
+ * @example
+ * ```ts
+ * import { distanceMeters } from '@earthkit/geocoder'
+ * const meters = distanceMeters([6.14, 46.2], [2.35, 48.86])
+ * ```
+ */
 export const distanceMeters = (a: GeographicTuple, b: GeographicTuple): number => {
   return greatCircleDistanceMeters(a, b)
 }

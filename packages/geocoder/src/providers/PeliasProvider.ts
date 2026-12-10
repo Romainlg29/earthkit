@@ -3,6 +3,15 @@ import type { GeographicTuple } from '@earthkit/globe'
 import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 import { asString, buildUrl, featuresOf, fetchJson, joinDescription, languageParameter, pointOf, toBounds, type HttpProviderOptions } from './http.js'
 
+/**
+ * The options of a `PeliasProvider`.
+ *
+ * @example
+ * ```ts
+ * import { type PeliasProviderOptions } from '@earthkit/geocoder'
+ * const options: PeliasProviderOptions = { url: 'https://api.geocode.earth/v1', apiKey: 'YOUR_KEY' }
+ * ```
+ */
 export interface PeliasProviderOptions extends HttpProviderOptions {
   /** Sent as `api_key`, for hosted Pelias services (geocode.earth, openrouteservice). */
   apiKey?: string
@@ -14,6 +23,12 @@ export interface PeliasProviderOptions extends HttpProviderOptions {
  * Pelias: geocode.earth (`url: 'https://api.geocode.earth/v1'`), openrouteservice
  * (`'https://api.openrouteservice.org/geocode'`) or your own. Search as you type uses its `/autocomplete` endpoint,
  * a submitted search its `/search`.
+ *
+ * @example
+ * ```ts
+ * import { Geocoder, PeliasProvider } from '@earthkit/geocoder'
+ * const geocoder = new Geocoder({ provider: new PeliasProvider({ url: 'https://api.geocode.earth/v1', apiKey: 'YOUR_KEY' }) })
+ * ```
  */
 export class PeliasProvider implements GeocoderService {
   readonly name: string

@@ -20,6 +20,15 @@ import type { DrawFeature, DrawGeometry, DrawPointerEvent, DrawStyle, DrawStyleI
 /** Features to load: a collection or an array, with ids that may be numbers or missing (a new one is made). */
 export type DrawFeatureInput = FeatureCollection<DrawGeometry> | ReadonlyArray<Omit<DrawFeature, 'id'> & { id?: string | number | null }>
 
+/**
+ * The options of a `Draw`, all optional.
+ *
+ * @example
+ * ```ts
+ * import { Draw } from '@earthkit/draw'
+ * const draw = new Draw({ mode: 'static', keyboard: true, style: { lineColor: '#38bdf8' } })
+ * ```
+ */
 export interface DrawOptions {
   /**
    * The plugin's name, unique on an earth; also the prefix of its draped layer id. Change it to install two `Draw`s.
@@ -103,17 +112,22 @@ const INVALIDATE_PADDING_DEGREES = 0.5
  * solid meshes (multipolygons of faces with altitudes), output as GeoJSON. It draws the features (draped on the terrain, styled by `style`) and the handles of the feature in
  * progress, and nothing else: no buttons, no CSS. Build your toolbar from `getState()`, `subscribe` and the actions.
  *
+ * Taps place vertices; one finger still pans the map between taps and two fingers still pinch, on the globe and on the
+ * flat map. Finished features are draped like an imagery layer (redrawn once when they change); what is being drawn
+ * moves in a screen-space overlay every frame.
+ *
+ * @example
  * ```ts
+ * import { Draw } from '@earthkit/draw'
  * const draw = new Draw()
+ * const polygonButton = document.createElement('button')
+ * const finishButton = document.createElement('button')
+ * const save = (features: unknown) => localStorage.setItem('features', JSON.stringify(features))
  * earth.addPlugin(draw)
  * polygonButton.onclick = () => draw.setMode('polygon')
  * draw.addEventListener('create', ({ features }) => save(features))
  * draw.subscribe(state => (finishButton.disabled = !state.canFinish))
  * ```
- *
- * Taps place vertices; one finger still pans the map between taps and two fingers still pinch, on the globe and on the
- * flat map. Finished features are draped like an imagery layer (redrawn once when they change); what is being drawn
- * moves in a screen-space overlay every frame.
  */
 export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugin<DrawState> {
   readonly name: string

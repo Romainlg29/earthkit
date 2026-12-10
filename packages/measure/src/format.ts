@@ -1,6 +1,15 @@
 /** Metric (metres, kilometres, hectares) or imperial (feet, miles, acres). */
 export type UnitSystem = 'metric' | 'imperial'
 
+/**
+ * The options of `formatLength` and `formatArea`.
+ *
+ * @example
+ * ```ts
+ * import { formatLength } from '@earthkit/measure'
+ * const label = formatLength(1234, { unitSystem: 'imperial', locale: 'en-US', significantDigits: 2 })
+ * ```
+ */
 export interface FormatOptions {
   /** Default: 'metric'. */
   unitSystem?: UnitSystem
@@ -21,6 +30,15 @@ const SQUARE_METERS_PER_SQUARE_MILE = METERS_PER_MILE * METERS_PER_MILE
 /**
  * A length for a label: `850 m`, `1.23 km`, or with `unitSystem: 'imperial'` `920 ft`, `4.56 mi`. Units are the
  * locale's (`Intl.NumberFormat`), so `fr-FR` writes `1,23 km`.
+ *
+ * @example
+ * ```ts
+ * import { formatLength } from '@earthkit/measure'
+ * formatLength(850) // '850 m'
+ * formatLength(1234) // '1.23 km'
+ * formatLength(1234, { unitSystem: 'imperial' }) // '4,049 ft'
+ * formatLength(5000, { unitSystem: 'imperial' }) // '3.11 mi'
+ * ```
  */
 export const formatLength = (lengthMeters: number, { unitSystem = 'metric', locale, significantDigits = 3 }: FormatOptions = {}): string => {
   check('formatLength', lengthMeters, significantDigits)
@@ -36,6 +54,13 @@ export const formatLength = (lengthMeters: number, { unitSystem = 'metric', loca
 /**
  * An area for a label: `950 m²`, `4.2 ha` (from a hectare), `12.3 km²` (from a square kilometre), or with
  * `unitSystem: 'imperial'` `ft²`, `ac` (from an acre) and `mi²` (from a square mile).
+ *
+ * @example
+ * ```ts
+ * import { formatArea } from '@earthkit/measure'
+ * formatArea(950) // '950 m²'
+ * formatArea(42_000) // '4.2 ha'
+ * ```
  */
 export const formatArea = (areaSquareMeters: number, { unitSystem = 'metric', locale, significantDigits = 3 }: FormatOptions = {}): string => {
   check('formatArea', areaSquareMeters, significantDigits)

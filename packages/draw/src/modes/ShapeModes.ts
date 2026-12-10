@@ -22,6 +22,19 @@ export interface ShapeModeOptions {
  * Shared by the shape modes: a first tap places an anchor point (a center or a corner), the mouse shows the shape, a
  * second tap sets its size and creates it. Escape, Backspace, `cancel()` and `undo()` drop the first point. The mode
  * stays active, ready for the next shape.
+ *
+ * @example
+ * ```ts
+ * import { TwoTapShapeMode, type LongitudeLatitude, type GroundHeight } from '@earthkit/draw'
+ * import { type ShapeFeature, distanceMeters, createRectangle } from '@earthkit/draw/geometry'
+ * class SquareMode extends TwoTapShapeMode {
+ *   readonly name = 'square'
+ *   protected build(start: LongitudeLatitude, end: LongitudeLatitude, ground: GroundHeight): ShapeFeature | null {
+ *     const sideMeters = distanceMeters(start, end)
+ *     return sideMeters === 0 ? null : createRectangle(start, sideMeters, sideMeters, { baseHeightMeters: ground })
+ *   }
+ * }
+ * ```
  */
 export abstract class TwoTapShapeMode extends DrawMode {
   protected readonly properties: Record<string, unknown>
@@ -161,7 +174,15 @@ export abstract class TwoTapShapeMode extends DrawMode {
   }
 }
 
-/** Draws circles: a tap on the center, a tap on the edge. With `heightMeters`, cylinder meshes. */
+/**
+ * Draws circles: a tap on the center, a tap on the edge. With `heightMeters`, cylinder meshes.
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, CircleMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new CircleMode({ heightMeters: 5 })] }) // cylinders
+ * ```
+ */
 export class CircleMode extends TwoTapShapeMode {
   readonly name: string = 'circle'
 
@@ -174,6 +195,12 @@ export class CircleMode extends TwoTapShapeMode {
 /**
  * Draws rectangles facing north: a tap on a corner, a tap on the opposite corner. With `heightMeters`, box meshes. Turn
  * them afterwards with the select mode's gizmo (or `rotateFeature`).
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, RectangleMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new RectangleMode({ heightMeters: 8 })] }) // boxes
+ * ```
  */
 export class RectangleMode extends TwoTapShapeMode {
   readonly name: string = 'rectangle'
@@ -192,6 +219,12 @@ export class RectangleMode extends TwoTapShapeMode {
 /**
  * Places spheres resting on the terrain under their center: a tap on the center, a tap at the radius. Each is a closed
  * sphere mesh (`createSphere`). `heightMeters` is not used.
+ *
+ * @example
+ * ```ts
+ * import { Draw, StaticMode, SphereMode } from '@earthkit/draw'
+ * const draw = new Draw({ modes: [new StaticMode(), new SphereMode()] })
+ * ```
  */
 export class SphereMode extends TwoTapShapeMode {
   readonly name: string = 'sphere'

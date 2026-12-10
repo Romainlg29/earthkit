@@ -32,16 +32,41 @@ export interface ElevationProfile {
 /** The terrain's height at a position, or null where it is not known. */
 export type HeightQuery = (longitudeDegrees: number, latitudeDegrees: number) => number | null
 
+/**
+ * The options of `elevationProfile`.
+ *
+ * @example
+ * ```ts
+ * import { type ElevationProfileOptions } from '@earthkit/measure'
+ * const options: ElevationProfileOptions = { sampleCount: 64 }
+ * ```
+ */
 export interface ElevationProfileOptions {
   /** Samples along the whole path, ends included. Default: 256. */
   sampleCount?: number
 }
 
+/**
+ * The samples along a path when `sampleCount` is not given.
+ *
+ * @example
+ * ```ts
+ * import { type ElevationProfileOptions, DEFAULT_PROFILE_SAMPLE_COUNT } from '@earthkit/measure'
+ * const options: ElevationProfileOptions = { sampleCount: DEFAULT_PROFILE_SAMPLE_COUNT / 2 }
+ * ```
+ */
 export const DEFAULT_PROFILE_SAMPLE_COUNT = 256
 
 /**
  * The heights `heightAt` gives at `sampleCount` evenly spaced points along a path's geodesics, with the lowest,
  * highest, total ascent and descent. Pure: `Measure.elevationProfile` passes the loaded terrain as `heightAt`.
+ *
+ * @example
+ * ```ts
+ * import { elevationProfile } from '@earthkit/measure'
+ * const profile = elevationProfile([[6.86, 45.83], [6.9, 45.9]], () => 1000, { sampleCount: 64 })
+ * console.log(profile.samples.length)
+ * ```
  */
 export const elevationProfile = (positions: readonly (readonly number[])[], heightAt: HeightQuery, { sampleCount = DEFAULT_PROFILE_SAMPLE_COUNT }: ElevationProfileOptions = {}): ElevationProfile => {
   if (!Number.isInteger(sampleCount) || sampleCount < 2) throw new Error(`elevationProfile: sampleCount must be a whole number of 2 or more, got ${sampleCount}.`)

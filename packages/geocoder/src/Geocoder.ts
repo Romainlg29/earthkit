@@ -10,6 +10,20 @@ export type GeocoderStatus = 'idle' | 'loading' | 'success' | 'error'
 /** How the camera moves to a selected place: `fitBounds` options for places with an extent, `flyTo` options for points. */
 export type GeocoderFlyToOptions = FitBoundsOptions & FlyToOptions
 
+/**
+ * The options of a `Geocoder`: `provider` is required.
+ *
+ * @example
+ * ```ts
+ * import { type GeocoderOptions, PhotonProvider } from '@earthkit/geocoder'
+ * const options: GeocoderOptions = {
+ *   provider: new PhotonProvider({ url: 'https://photon.komoot.io' }),
+ *   limit: 8,
+ *   language: 'fr',
+ *   flyTo: { paddingPixels: 64 },
+ * }
+ * ```
+ */
 export interface GeocoderOptions {
   /** Where places come from: one provider, or several asked together, their results listed in this order. */
   provider: GeocoderService | readonly GeocoderService[]
@@ -113,19 +127,22 @@ const toError = (error: unknown): Error => {
 /**
  * Headless place search, as an earthkit plugin: the user types, the providers answer, the arrow keys pick a result,
  * Enter flies the camera there. It draws nothing and ships no CSS: build the search box from `getState()` and
- * `subscribe` (or `useGeocoder` in React), and pass the box's keys to `handleKeyDown`.
+ * `subscribe` (or `useGeocoder` in React), and pass the box's keys to `handleKeyDown`. *
+ * Search as you type waits for a pause (`debounceMilliseconds`), drops answers to older queries, aborts their
+ * requests and caches answers. Providers whose terms forbid autocomplete (the public Nominatim server) are asked only
+ * on Enter. It works before it is installed too, without moving a camera.
  *
+ * @example
  * ```ts
+ * import { Geocoder, PhotonProvider } from '@earthkit/geocoder'
  * const geocoder = new Geocoder({ provider: new PhotonProvider({ url: 'https://photon.komoot.io' }) })
  * earth.addPlugin(geocoder)
+ * const input = document.createElement('input')
+ * const renderList = (results: readonly unknown[], activeIndex: number) => console.log(results.length, activeIndex)
  * input.oninput = () => geocoder.setQuery(input.value)
  * input.onkeydown = event => geocoder.handleKeyDown(event)
  * geocoder.subscribe(state => renderList(state.results, state.activeIndex))
  * ```
- *
- * Search as you type waits for a pause (`debounceMilliseconds`), drops answers to older queries, aborts their
- * requests and caches answers. Providers whose terms forbid autocomplete (the public Nominatim server) are asked only
- * on Enter. It works before it is installed too, without moving a camera.
  */
 export class Geocoder extends EventDispatcher<GeocoderEventMap> implements EarthPlugin {
   readonly name: string
