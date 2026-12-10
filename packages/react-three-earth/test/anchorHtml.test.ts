@@ -15,7 +15,8 @@ const HEIGHT_PIXELS = 600
 const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(WIDTH_PIXELS, HEIGHT_PIXELS) } as unknown as WebGPURenderer
 
 /** An anchored `div` at a position. */
-const anchorHtml = (position: GroundedTuple, options: Partial<AnchorHtmlOptions> = {}) => new AnchorHtml({ element: document.createElement('div'), position, ...options })
+const anchorHtml = (position: GroundedTuple, options: Partial<AnchorHtmlOptions> = {}) =>
+  new AnchorHtml({ element: document.createElement('div'), position, ...options })
 
 const createMap = () => {
   const earth = new Earth()
@@ -173,7 +174,9 @@ describe('terrain checks', () => {
     const elements = Array.from({ length: 100 }, (_, index) =>
       anchorHtml([(index % 10) * 0.5 - 2.5, Math.floor(index / 10) * 0.5 - 2.5]).addTo(earth, container),
     )
-    const checked = () => elements.filter(anchored => (anchored as unknown as { occlusionCheck: { lastCheckSceneVersion: number } }).occlusionCheck.lastCheckSceneVersion !== -1).length
+    const checked = () =>
+      elements.filter(anchored => (anchored as unknown as { occlusionCheck: { lastCheckSceneVersion: number } }).occlusionCheck.lastCheckSceneVersion !== -1)
+        .length
     // 100 elements, 2 raycasts each, 4 a frame: 50 frames while the camera keeps moving.
     frames(earth, camera, 60, frame => setCameraView(camera, { center: [frame * 1e-4, 0], distanceMeters: 2_000_000, pitchDegrees: -90 }))
     expect(checked()).toBe(100)
@@ -206,7 +209,14 @@ describe('terrain checks while loading and hidden', () => {
   it('do not ask for frames while a download is pending and nothing changed', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { earth, camera, container } = createMap()
-    ;(earth as unknown as { terrain: object }).terrain = { object: new Group(), loading: true, sampleElevation: () => null, tiles: { stats: { loaded: 3 }, visibleTiles: new Set() }, update() {}, dispose() {} }
+    ;(earth as unknown as { terrain: object }).terrain = {
+      object: new Group(),
+      loading: true,
+      sampleElevation: () => null,
+      tiles: { stats: { loaded: 3 }, visibleTiles: new Set() },
+      update() {},
+      dispose() {},
+    }
     for (let index = 0; index < 5; index++) anchorHtml([index * 0.1, 0]).addTo(earth, container)
     for (let round = 0; round < 5; round++) {
       frames(earth, camera, 16)

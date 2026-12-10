@@ -147,7 +147,8 @@ class TriangleSoup {
     const groupFirst: number[] = []
     const nextInGroup = new Int32Array(corners).fill(-1)
     const groupsByHash = new Map<number, number | number[]>()
-    const samePlace = (a: number, b: number) => quantized[a * 3] === quantized[b * 3] && quantized[a * 3 + 1] === quantized[b * 3 + 1] && quantized[a * 3 + 2] === quantized[b * 3 + 2]
+    const samePlace = (a: number, b: number) =>
+      quantized[a * 3] === quantized[b * 3] && quantized[a * 3 + 1] === quantized[b * 3 + 1] && quantized[a * 3 + 2] === quantized[b * 3 + 2]
     for (let corner = 0; corner < corners; corner++) {
       const hash = quantized[corner * 3]! * 73_856_093 + quantized[corner * 3 + 1]! * 19_349_663 + quantized[corner * 3 + 2]! * 83_492_791
       const bucket = groupsByHash.get(hash)
@@ -183,7 +184,8 @@ class TriangleSoup {
         let y = 0
         let z = 0
         for (const neighbour of members) {
-          const alignment = unit[triangle * 3]! * unit[neighbour * 3]! + unit[triangle * 3 + 1]! * unit[neighbour * 3 + 1]! + unit[triangle * 3 + 2]! * unit[neighbour * 3 + 2]!
+          const alignment =
+            unit[triangle * 3]! * unit[neighbour * 3]! + unit[triangle * 3 + 1]! * unit[neighbour * 3 + 1]! + unit[triangle * 3 + 2]! * unit[neighbour * 3 + 2]!
           if (neighbour !== triangle && alignment < cosine) continue
           x += weighted[neighbour * 3]!
           y += weighted[neighbour * 3 + 1]!
@@ -258,7 +260,14 @@ const comparePoints = (a: GeographicPoint, b: GeographicPoint): number => {
  * vertical edge is never split), from `from` towards `to`, without its ends. Interpolated from the smaller end, so the
  * faces sharing an edge, and its outline, get the very same points.
  */
-const splitEdge = (from: GeographicPoint, to: GeographicPoint, fromLocal: LocalPoint, toLocal: LocalPoint, maximumEdgeMeters: number, frame: LocalFrame): Array<{ geographic: GeographicPoint; local: LocalPoint }> => {
+const splitEdge = (
+  from: GeographicPoint,
+  to: GeographicPoint,
+  fromLocal: LocalPoint,
+  toLocal: LocalPoint,
+  maximumEdgeMeters: number,
+  frame: LocalFrame,
+): Array<{ geographic: GeographicPoint; local: LocalPoint }> => {
   const pieces = Math.ceil(Math.hypot(toLocal[0] - fromLocal[0], toLocal[1] - fromLocal[1]) / maximumEdgeMeters - 1e-9)
   if (!(pieces > 1)) return []
   const forward = comparePoints(from, to) <= 0
@@ -341,7 +350,8 @@ const addFace = (soup: TriangleSoup, face: PreparedFace, frame: LocalFrame, maxi
   }
   if (positions.length > 4) makeDelaunay(flat, indices)
   const triangles = refineTriangles(positions, points, indices, maximumEdgeMeters * REFINEMENT_SLACK, frame)
-  for (let index = 0; index < triangles.length; index += 3) soup.triangle(points[triangles[index]!]!, points[triangles[index + 1]!]!, points[triangles[index + 2]!]!)
+  for (let index = 0; index < triangles.length; index += 3)
+    soup.triangle(points[triangles[index]!]!, points[triangles[index + 1]!]!, points[triangles[index + 2]!]!)
 }
 
 /**
@@ -366,8 +376,17 @@ const addSmallFace = (soup: TriangleSoup, face: PreparedFace, maximumEdgeMeters:
   const [a, b, c, d] = ring as [LocalPoint, LocalPoint, LocalPoint, LocalPoint]
   // Convex: every corner turns the way the face's normal says.
   const normal = face.normal
-  for (const [p, q, r] of [[a, b, c], [b, c, d], [c, d, a], [d, a, b]] as const) {
-    const cross: LocalPoint = [(q[1] - p[1]) * (r[2] - q[2]) - (q[2] - p[2]) * (r[1] - q[1]), (q[2] - p[2]) * (r[0] - q[0]) - (q[0] - p[0]) * (r[2] - q[2]), (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0])]
+  for (const [p, q, r] of [
+    [a, b, c],
+    [b, c, d],
+    [c, d, a],
+    [d, a, b],
+  ] as const) {
+    const cross: LocalPoint = [
+      (q[1] - p[1]) * (r[2] - q[2]) - (q[2] - p[2]) * (r[1] - q[1]),
+      (q[2] - p[2]) * (r[0] - q[0]) - (q[0] - p[0]) * (r[2] - q[2]),
+      (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]),
+    ]
     if (cross[0] * normal[0] + cross[1] * normal[1] + cross[2] * normal[2] <= 0) return false
   }
   const ac = (a[0] - c[0]) ** 2 + (a[1] - c[1]) ** 2 + (a[2] - c[2]) ** 2
@@ -422,7 +441,11 @@ const addInnerPoints = (
     for (let row = 0; row < rows; row++) {
       const pointV = middleV + (row - (rows - 1) / 2) * spacing
       if (!insideRings(pointU, pointV, flat, ringStarts, margin)) continue
-      const [longitude, latitude] = frame.toGeographic(pointU * u[0] + pointV * v[0] + offset * n[0], pointU * u[1] + pointV * v[1] + offset * n[1], pointU * u[2] + pointV * v[2] + offset * n[2])
+      const [longitude, latitude] = frame.toGeographic(
+        pointU * u[0] + pointV * v[0] + offset * n[0],
+        pointU * u[1] + pointV * v[1] + offset * n[1],
+        pointU * u[2] + pointV * v[2] + offset * n[2],
+      )
       const geographic: GeographicPoint = [longitude, latitude, altitude(pointU, pointV)]
       add(geographic, frame.toLocal(...geographic))
     }
@@ -451,7 +474,7 @@ const insideRings = (x: number, y: number, flat: readonly number[], ringStarts: 
 }
 
 /** The altitude over a face's plane that best fits its vertices (least squares), as a function of (u, v). */
-const altitudeFit = (face: PreparedFace, { u, v }: { u: LocalPoint; v: LocalPoint }): (pointU: number, pointV: number) => number => {
+const altitudeFit = (face: PreparedFace, { u, v }: { u: LocalPoint; v: LocalPoint }): ((pointU: number, pointV: number) => number) => {
   // Sums for the normal equations of altitude = a + b·u + c·v.
   let count = 0
   let su = 0
@@ -545,15 +568,33 @@ const makeDelaunay = (flat: readonly number[], indices: number[]): void => {
     if (!(determinant > 1e-9 * Math.max(ad, bd, cd) ** 2)) continue
     // The new diagonal must cross the old one: a and b on either side of c to d.
     if (!(orientation(c, d, a) < 0 && orientation(c, d, b) > 0)) continue
-    for (const [from, to] of [[a, b], [b, c], [c, a], [b, a], [a, d], [d, b]] as const) owner.delete(key(from, to))
+    for (const [from, to] of [
+      [a, b],
+      [b, c],
+      [c, a],
+      [b, a],
+      [a, d],
+      [d, b],
+    ] as const)
+      owner.delete(key(from, to))
     indices[first * 3] = a
     indices[first * 3 + 1] = d
     indices[first * 3 + 2] = c
     indices[second * 3] = d
     indices[second * 3 + 1] = b
     indices[second * 3 + 2] = c
-    for (const [from, to] of [[a, d], [d, c], [c, a]] as const) owner.set(key(from, to), first)
-    for (const [from, to] of [[d, b], [b, c], [c, d]] as const) owner.set(key(from, to), second)
+    for (const [from, to] of [
+      [a, d],
+      [d, c],
+      [c, a],
+    ] as const)
+      owner.set(key(from, to), first)
+    for (const [from, to] of [
+      [d, b],
+      [b, c],
+      [c, d],
+    ] as const)
+      owner.set(key(from, to), second)
     stack.push(key(a, d), key(d, b), key(b, c), key(c, a))
   }
 }
@@ -586,18 +627,31 @@ const outlineEdges = (geometry: Polygon | MultiPolygon, mesh: IndexedMesh | null
  * const solid = buildSolidGeometry(box, new LocalFrame(6.14, 46.2, 0))
  * ```
  */
-export const buildSolidGeometry = (feature: DrawFeature, frame: LocalFrame, fallbackHeightMeters = 0, { coarseness = 1 }: SolidGeometryOptions = {}): SolidGeometry => {
+export const buildSolidGeometry = (
+  feature: DrawFeature,
+  frame: LocalFrame,
+  fallbackHeightMeters = 0,
+  { coarseness = 1 }: SolidGeometryOptions = {},
+): SolidGeometry => {
   const geometry = feature.geometry
   const heightOf = (position: Position) => (hasAltitude(position) ? position[2]! : fallbackHeightMeters)
   if (geometry.type === 'LineString') {
     const line = densify(geometry.coordinates, frame.longitudeDegrees, heightOf, false)
     const lineGeometry = new BufferGeometry()
-    lineGeometry.setAttribute('position', new Float32BufferAttribute(line.flatMap(([longitude, latitude, height]) => frame.toLocal(longitude, latitude, height)), 3))
+    lineGeometry.setAttribute(
+      'position',
+      new Float32BufferAttribute(
+        line.flatMap(([longitude, latitude, height]) => frame.toLocal(longitude, latitude, height)),
+        3,
+      ),
+    )
     return { faces: null, edges: null, line: lineGeometry, closed: false }
   }
   if (geometry.type === 'Point') return { faces: null, edges: null, line: null, closed: false }
   const soup = new TriangleSoup()
-  const faces = (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates).map(face => prepareFace(face, frame, heightOf)).filter(face => face !== null)
+  const faces = (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates)
+    .map(face => prepareFace(face, frame, heightOf))
+    .filter(face => face !== null)
   // Wider faces get longer triangles (about 4096 at most for the widest), all faces the same limit.
   let largestArea = 0
   for (const face of faces) largestArea = Math.max(largestArea, Math.hypot(...face.normal) / 2)
@@ -646,13 +700,24 @@ const EDGE_KEY_BASE = 2 ** 26
  * const indices = refineTriangles(positions, local, [0, 1, 2], 200, frame)
  * ```
  */
-export const refineTriangles = (positions: Array<[number, number, number]>, local: LocalPoint[], indices: readonly number[], maximumEdgeMeters: number, frame: LocalFrame): number[] => {
+export const refineTriangles = (
+  positions: Array<[number, number, number]>,
+  local: LocalPoint[],
+  indices: readonly number[],
+  maximumEdgeMeters: number,
+  frame: LocalFrame,
+): number[] => {
   const lengthSquared = (a: number, b: number) => (local[a]![0] - local[b]![0]) ** 2 + (local[a]![1] - local[b]![1]) ** 2
   const limit = maximumEdgeMeters * maximumEdgeMeters
   // Nothing to split: the common case, once edges are split and inner points added before triangulating.
   let longestSquared = 0
   for (let index = 0; index + 2 < indices.length; index += 3) {
-    longestSquared = Math.max(longestSquared, lengthSquared(indices[index]!, indices[index + 1]!), lengthSquared(indices[index + 1]!, indices[index + 2]!), lengthSquared(indices[index + 2]!, indices[index]!))
+    longestSquared = Math.max(
+      longestSquared,
+      lengthSquared(indices[index]!, indices[index + 1]!),
+      lengthSquared(indices[index + 1]!, indices[index + 2]!),
+      lengthSquared(indices[index + 2]!, indices[index]!),
+    )
   }
   if (longestSquared <= limit) return indices.slice(0, indices.length - (indices.length % 3))
   const triangles: Array<[number, number, number] | null> = []
@@ -899,7 +964,12 @@ export class SolidFeatures {
     let shared = this.materials.get(key)
     if (shared === undefined) {
       const colorNode = vec4(uniform(new Color(style.fillColor)), 1)
-      const material = new MeshStandardNodeMaterial({ side: doubleSided ? DoubleSide : FrontSide, transparent: style.solidOpacity < 1, opacity: style.solidOpacity, depthWrite: style.solidOpacity >= 1 })
+      const material = new MeshStandardNodeMaterial({
+        side: doubleSided ? DoubleSide : FrontSide,
+        transparent: style.solidOpacity < 1,
+        opacity: style.solidOpacity,
+        depthWrite: style.solidOpacity >= 1,
+      })
       material.colorNode = colorNode
       // On the flat map the sun fades out: keep the colour, like the flat terrain.
       material.emissiveNode = createFlatMapEmissionNode(colorNode, this.earth.view)

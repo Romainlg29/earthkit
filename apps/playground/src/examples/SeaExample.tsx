@@ -54,7 +54,10 @@ interface BoatProps {
 const Boat = ({ longitudeDegrees, latitudeDegrees, headingDegrees }: BoatProps) => {
   const earth = useEarth()
   const [boat, setBoat] = useState<ReturnType<typeof createBoat> | null>(null)
-  const buoyancy = useWaveBuoyancy({ position: [longitudeDegrees, latitudeDegrees], headingDegrees, lengthMeters: HULL_LENGTH_METERS, beamMeters: HULL_BEAM_METERS }, { draftMeters: 0.4 })
+  const buoyancy = useWaveBuoyancy(
+    { position: [longitudeDegrees, latitudeDegrees], headingDegrees, lengthMeters: HULL_LENGTH_METERS, beamMeters: HULL_BEAM_METERS },
+    { draftMeters: 0.4 },
+  )
 
   // Made in the effect, not in state: a disposed anchor is no longer placed, and StrictMode runs effects twice.
   useLayoutEffect(() => {
@@ -120,7 +123,10 @@ export const SeaExample = () => {
   const [seed, setSeed] = useState(1)
   const style = useMemo(() => rasterBasemapStyle(), [])
   const seaSettings = useMemo<SeaSettings>(
-    () => ({ settings: { quality: requestedQuality, preset, windSpeedMetersPerSecond: wind ?? undefined, windDirectionDegrees: windDirection, waveSeed: seed }, elevationSeafloor: seafloor && !useFixtures }),
+    () => ({
+      settings: { quality: requestedQuality, preset, windSpeedMetersPerSecond: wind ?? undefined, windDirectionDegrees: windDirection, waveSeed: seed },
+      elevationSeafloor: seafloor && !useFixtures,
+    }),
     [preset, wind, windDirection, seed, seafloor],
   )
   const windShown = wind ?? WATER_PRESETS[preset].windSpeedMetersPerSecond
@@ -133,48 +139,48 @@ export const SeaExample = () => {
 
   return (
     <SeaSettingsContext value={seaSettings}>
-    <ExampleShell
-      provider={SeaWater}
-      title="Sea"
-      description="A physically based sea: its colour from the water's optics, its gloss, waves and whitecaps from the wind. Fly low over the water to see the waves."
-      camera={COASTS[0]!.view}
-      atmosphereExposure={preset === 'storm' ? STORM_EXPOSURE : undefined}
-      onEarth={setEarth}
-      terrain={seaTerrain}
-      panel={
-        <>
-          <SelectControl
-            label="Coast"
-            value={coast.name}
-            options={COASTS.map(place => ({ value: place.name, label: place.name }))}
-            onValueChange={name => goTo(COASTS.find(candidate => candidate.name === name)!)}
-          />
-          <SelectControl
-            label="Preset"
-            value={preset}
-            options={PRESETS.map(name => ({ value: name, label: name }))}
-            onValueChange={name => {
-              setPreset(name)
-              setWind(null)
-            }}
-          />
-          <SwitchControl label="Seafloor in shallow water" checked={seafloor} onCheckedChange={setSeafloor} disabled={useFixtures} />
-          <SliderControl label="Wind" value={windShown} min={0} max={25} step={0.5} onValueChange={setWind} format={value => `${value.toFixed(0)} m/s`} />
-          <SliderControl label="From" value={windDirection} min={0} max={359} step={1} onValueChange={setWindDirection} format={value => `${value}°`} />
-          <ActionButtons>
-            <ActionButton onClick={() => setSeed(seed + 1)}>Another sea (seed {seed})</ActionButton>
-          </ActionButtons>
-          <QualityPicker />
-          {trackTimestamp ? <GpuTimes /> : null}
-          <SeaState />
-        </>
-      }
-    >
-      <Imagery>
-        <MapStyleSource style={style} />
-      </Imagery>
-      <Boat key={coast.name} longitudeDegrees={coast.view.center[0]} latitudeDegrees={coast.view.center[1]} headingDegrees={windDirection} />
-    </ExampleShell>
+      <ExampleShell
+        provider={SeaWater}
+        title="Sea"
+        description="A physically based sea: its colour from the water's optics, its gloss, waves and whitecaps from the wind. Fly low over the water to see the waves."
+        camera={COASTS[0]!.view}
+        atmosphereExposure={preset === 'storm' ? STORM_EXPOSURE : undefined}
+        onEarth={setEarth}
+        terrain={seaTerrain}
+        panel={
+          <>
+            <SelectControl
+              label="Coast"
+              value={coast.name}
+              options={COASTS.map(place => ({ value: place.name, label: place.name }))}
+              onValueChange={name => goTo(COASTS.find(candidate => candidate.name === name)!)}
+            />
+            <SelectControl
+              label="Preset"
+              value={preset}
+              options={PRESETS.map(name => ({ value: name, label: name }))}
+              onValueChange={name => {
+                setPreset(name)
+                setWind(null)
+              }}
+            />
+            <SwitchControl label="Seafloor in shallow water" checked={seafloor} onCheckedChange={setSeafloor} disabled={useFixtures} />
+            <SliderControl label="Wind" value={windShown} min={0} max={25} step={0.5} onValueChange={setWind} format={value => `${value.toFixed(0)} m/s`} />
+            <SliderControl label="From" value={windDirection} min={0} max={359} step={1} onValueChange={setWindDirection} format={value => `${value}°`} />
+            <ActionButtons>
+              <ActionButton onClick={() => setSeed(seed + 1)}>Another sea (seed {seed})</ActionButton>
+            </ActionButtons>
+            <QualityPicker />
+            {trackTimestamp ? <GpuTimes /> : null}
+            <SeaState />
+          </>
+        }
+      >
+        <Imagery>
+          <MapStyleSource style={style} />
+        </Imagery>
+        <Boat key={coast.name} longitudeDegrees={coast.view.center[0]} latitudeDegrees={coast.view.center[1]} headingDegrees={windDirection} />
+      </ExampleShell>
     </SeaSettingsContext>
   )
 }
@@ -219,7 +225,9 @@ const GpuTimes = () => {
 
 /** What the sea resolved to, from the store: it follows the settings above. */
 const SeaState = () => {
-  const [significantWaveHeightMeters, whitecapCoverage, waves] = useWater(state => [state.significantWaveHeightMeters, state.whitecapCoverage, state.waves] as const)
+  const [significantWaveHeightMeters, whitecapCoverage, waves] = useWater(
+    state => [state.significantWaveHeightMeters, state.whitecapCoverage, state.waves] as const,
+  )
   return (
     <ControlStatus>
       {waves ? `Waves of ${significantWaveHeightMeters.toFixed(1)} m (significant height)` : 'No waves'}, {(whitecapCoverage * 100).toFixed(1)} % whitecaps.

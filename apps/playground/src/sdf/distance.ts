@@ -15,10 +15,12 @@ export const sphere = (radiusMeters: number): DistanceFunction => {
 
 /** A box with rounded edges; `halfSizeMeters` includes the rounding. */
 export const roundedBox = (halfSizeMeters: Vector, roundingMeters = 0): DistanceFunction => {
-  const inner = vec3(...halfSizeMeters.map(value => value - roundingMeters) as unknown as Vector)
+  const inner = vec3(...(halfSizeMeters.map(value => value - roundingMeters) as unknown as Vector))
   return point => {
     const q = abs(point).sub(inner)
-    return length(max(q, 0)).add(min(max(q.x, max(q.y, q.z)), 0)).sub(roundingMeters)
+    return length(max(q, 0))
+      .add(min(max(q.x, max(q.y, q.z)), 0))
+      .sub(roundingMeters)
   }
 }
 
@@ -49,7 +51,9 @@ export const smoothUnion = (a: DistanceFunction, b: DistanceFunction, blendMeter
   return point => {
     const distanceA = a(point)
     const distanceB = b(point)
-    const h = float(0.5).add(float(0.5).mul(distanceB.sub(distanceA)).div(blendMeters)).clamp(0, 1)
+    const h = float(0.5)
+      .add(float(0.5).mul(distanceB.sub(distanceA)).div(blendMeters))
+      .clamp(0, 1)
     return mix(distanceB, distanceA, h).sub(float(blendMeters).mul(h).mul(float(1).sub(h)))
   }
 }

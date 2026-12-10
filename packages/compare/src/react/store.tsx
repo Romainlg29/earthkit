@@ -35,7 +35,12 @@ export type CompareStoreState = PluginState<Compare, ReturnType<typeof createCom
  */
 export type CompareProviderProps = CompareOptions & { children?: ReactNode }
 
-const compareStore = createPluginStore({ name: 'Compare', hookName: 'useCompare', create: (options: CompareOptions) => new Compare(options), actions: createCompareActions })
+const compareStore = createPluginStore({
+  name: 'Compare',
+  hookName: 'useCompare',
+  create: (options: CompareOptions) => new Compare(options),
+  actions: createCompareActions,
+})
 
 /**
  * Makes a `Compare`, installs it on the nearest `<EarthProvider>` and disposes it at unmount. Its props are the
@@ -89,7 +94,10 @@ export const useCompare: {
  * }
  * ```
  */
-export const useCompareEvent = <T extends keyof CompareEventMap>(type: T, handler: (event: CompareEventMap[T] & { type: T; target: Compare }) => void): void => {
+export const useCompareEvent = <T extends keyof CompareEventMap>(
+  type: T,
+  handler: (event: CompareEventMap[T] & { type: T; target: Compare }) => void,
+): void => {
   const compare = useCompare()
   const onEvent = useEffectEvent(handler)
   useEffect(() => {

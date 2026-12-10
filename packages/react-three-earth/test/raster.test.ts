@@ -54,7 +54,7 @@ describe('raster-dem decoding', () => {
 })
 
 describe('raster paint maths', () => {
-  it('reproduces MapLibre\'s hue rotation, contrast and saturation factors', () => {
+  it("reproduces MapLibre's hue rotation, contrast and saturation factors", () => {
     expect(spinWeights(0).map(value => +value.toFixed(6))).toEqual([1, 0, 0])
     expect(spinWeights(120).map(value => +value.toFixed(6) + 0)).toEqual([0, 0, 1])
     expect(contrastFactor(0)).toBe(1)
@@ -102,7 +102,13 @@ describe('raster layer summaries', () => {
 
   it('evaluates raster paint per zoom and leaves out zooms where the layer draws nothing', () => {
     const layers = compile([
-      { id: 'satellite', type: 'raster', source: 'satellite', minzoom: 5, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 10, 1, 12, 0], 'raster-contrast': 0.5, 'raster-resampling': 'nearest' } },
+      {
+        id: 'satellite',
+        type: 'raster',
+        source: 'satellite',
+        minzoom: 5,
+        paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 10, 1, 12, 0], 'raster-contrast': 0.5, 'raster-resampling': 'nearest' },
+      },
     ])
     const [summary] = summarizeRasterLayers(layers, sources)
     expect(summary).toMatchObject({ id: 'satellite', type: 'raster', source: 'satellite' })
@@ -115,7 +121,12 @@ describe('raster layer summaries', () => {
   it('evaluates hillshade lights: one for the single-light methods, up to four for multidirectional', () => {
     const layers = compile([
       { id: 'standard', type: 'hillshade', source: 'dem' },
-      { id: 'multi', type: 'hillshade', source: 'dem', paint: { 'hillshade-method': 'multidirectional', 'hillshade-illumination-direction': [270, 315, 0], 'hillshade-illumination-altitude': [30, 60] } },
+      {
+        id: 'multi',
+        type: 'hillshade',
+        source: 'dem',
+        paint: { 'hillshade-method': 'multidirectional', 'hillshade-illumination-direction': [270, 315, 0], 'hillshade-illumination-altitude': [30, 60] },
+      },
       { id: 'wrong source', type: 'hillshade', source: 'base' },
     ])
     const summaries = summarizeRasterLayers(layers, sources)
@@ -134,7 +145,12 @@ describe('raster layer summaries', () => {
   it('draws a colour relief only with a colour ramp', () => {
     const layers = compile([
       { id: 'no ramp', type: 'color-relief', source: 'dem' },
-      { id: 'relief', type: 'color-relief', source: 'dem', paint: { 'color-relief-opacity': 0.5, 'color-relief-color': ['interpolate', ['linear'], ['elevation'], 0, '#000000', 100, '#ffffff'] } },
+      {
+        id: 'relief',
+        type: 'color-relief',
+        source: 'dem',
+        paint: { 'color-relief-opacity': 0.5, 'color-relief-color': ['interpolate', ['linear'], ['elevation'], 0, '#000000', 100, '#ffffff'] },
+      },
     ])
     const [empty, relief] = summarizeRasterLayers(layers, sources)
     expect(empty!.paintByZoom.every(paint => paint === null)).toBe(true)
@@ -211,7 +227,15 @@ describe('raster sources in the worker', () => {
     expect(requests.filter(request => request.url.endsWith('/sat/1/1/0.png'))).toHaveLength(2)
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const failing = await MapStyleProcessor.create({ style: reliefStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, decodeRasterImage: async () => { throw new Error('not an image') } })
+    const failing = await MapStyleProcessor.create(
+      { style: reliefStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x' },
+      {
+        fetch,
+        decodeRasterImage: async () => {
+          throw new Error('not an image')
+        },
+      },
+    )
     expect(await failing.processTile(tile)).toMatchObject({ raster: null, byteLength: 0 })
     await failing.processTile({ ...tile, x: 0 })
     expect(warn).toHaveBeenCalledTimes(1)
@@ -228,7 +252,11 @@ describe('raster sources in the worker', () => {
   it('reads raster PMTiles archives', async () => {
     const archive = encodePMTiles([{ z: 2, x: 1, y: 1, data: new Uint8Array([9, 9]) }], 0, 4, '{}', 2)
     const { fetch } = createFakeFetch({ 'https://maps.test/sat.pmtiles': archive })
-    const style = { version: 8, sources: { satellite: { type: 'raster', url: 'pmtiles://https://maps.test/sat.pmtiles' } }, layers: [{ id: 'satellite', type: 'raster', source: 'satellite' }] }
+    const style = {
+      version: 8,
+      sources: { satellite: { type: 'raster', url: 'pmtiles://https://maps.test/sat.pmtiles' } },
+      layers: [{ id: 'satellite', type: 'raster', source: 'satellite' }],
+    }
     const processor = await MapStyleProcessor.create({ style, baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, ...hooks })
     expect(processor.summary.sources).toMatchObject([{ id: 'satellite', type: 'raster', maximumZoom: 4 }])
     const bucket = await processor.processTile({ sourceId: 'satellite', x: 1, y: 1, z: 2, zoom: 2 })
@@ -237,7 +265,11 @@ describe('raster sources in the worker', () => {
 
   it('skips a layer reading a source of the wrong kind without loading the source', async () => {
     const { fetch, requests } = createFakeFetch(files)
-    const style = { version: 8, sources: { dem: { type: 'raster-dem', url: '/dem.json' } }, layers: [{ id: 'land', type: 'fill', source: 'dem', 'source-layer': 'land' }] }
+    const style = {
+      version: 8,
+      sources: { dem: { type: 'raster-dem', url: '/dem.json' } },
+      layers: [{ id: 'land', type: 'fill', source: 'dem', 'source-layer': 'land' }],
+    }
     const processor = await MapStyleProcessor.create({ style, baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, ...hooks })
     expect(processor.summary.skippedLayers).toEqual(['land'])
     expect(processor.summary.sources).toEqual([])
@@ -261,7 +293,11 @@ describe('RasterTileSource with TileJSON', () => {
   it('reads the template, zoom levels and attribution of a TileJSON, turning TMS into {-y}', () => {
     const info = readTileJson({ tiles: ['t/{z}/{x}/{y}.png'], scheme: 'tms', maxzoom: 14, attribution: '© Test' }, 'https://maps.test/a/tiles.json')
     expect(info).toEqual({ url: 'https://maps.test/a/t/{z}/{x}/{-y}.png', levels: 15, attribution: '© Test' })
-    expect(readTileJson({ tiles: ['https://cdn.test/{z}/{x}/{y}.jpg'] }, 'https://maps.test/tiles.json')).toEqual({ url: 'https://cdn.test/{z}/{x}/{y}.jpg', levels: undefined, attribution: undefined })
+    expect(readTileJson({ tiles: ['https://cdn.test/{z}/{x}/{y}.jpg'] }, 'https://maps.test/tiles.json')).toEqual({
+      url: 'https://cdn.test/{z}/{x}/{y}.jpg',
+      levels: undefined,
+      attribution: undefined,
+    })
     expect(() => readTileJson({}, 'https://maps.test/tiles.json')).toThrow(/has no `tiles`/)
   })
 
@@ -275,7 +311,15 @@ describe('RasterTileSource with TileJSON', () => {
 
 describe('elevation field grid', () => {
   it('samples every source pixel centre when the region fits the resolution, rounding the range outwards', () => {
-    expect(elevationFieldGrid([0, 0, 0.25, 0.25], 256, 2, 256)).toEqual({ stride: 1, step: 1 / 1024, offset: 1 / 2048, firstColumn: -1, lastColumn: 256, firstRow: 767, lastRow: 1024 })
+    expect(elevationFieldGrid([0, 0, 0.25, 0.25], 256, 2, 256)).toEqual({
+      stride: 1,
+      step: 1 / 1024,
+      offset: 1 / 2048,
+      firstColumn: -1,
+      lastColumn: 256,
+      firstRow: 767,
+      lastRow: 1024,
+    })
   })
 
   it('skips pixels by a power of two when the region spans more pixels than the resolution', () => {

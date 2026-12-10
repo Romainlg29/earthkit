@@ -68,8 +68,13 @@ export const DEFAULT_PROFILE_SAMPLE_COUNT = 256
  * console.log(profile.samples.length)
  * ```
  */
-export const elevationProfile = (positions: readonly (readonly number[])[], heightAt: HeightQuery, { sampleCount = DEFAULT_PROFILE_SAMPLE_COUNT }: ElevationProfileOptions = {}): ElevationProfile => {
-  if (!Number.isInteger(sampleCount) || sampleCount < 2) throw new Error(`elevationProfile: sampleCount must be a whole number of 2 or more, got ${sampleCount}.`)
+export const elevationProfile = (
+  positions: readonly (readonly number[])[],
+  heightAt: HeightQuery,
+  { sampleCount = DEFAULT_PROFILE_SAMPLE_COUNT }: ElevationProfileOptions = {},
+): ElevationProfile => {
+  if (!Number.isInteger(sampleCount) || sampleCount < 2)
+    throw new Error(`elevationProfile: sampleCount must be a whole number of 2 or more, got ${sampleCount}.`)
   const lengths = segmentLengthsMeters(positions)
   const lengthMeters = lengths.reduce((sum, length) => sum + length, 0)
   const samples: ElevationSample[] = []
@@ -123,5 +128,13 @@ const summarise = (samples: ElevationSample[], lengthMeters: number): ElevationP
     }
     previous = heightMeters
   }
-  return { samples, lengthMeters, minimumHeightMeters: minimum, maximumHeightMeters: maximum, ascentMeters: ascent, descentMeters: descent, complete: complete && samples.length > 0 }
+  return {
+    samples,
+    lengthMeters,
+    minimumHeightMeters: minimum,
+    maximumHeightMeters: maximum,
+    ascentMeters: ascent,
+    descentMeters: descent,
+    complete: complete && samples.length > 0,
+  }
 }

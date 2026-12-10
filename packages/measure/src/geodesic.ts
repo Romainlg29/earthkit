@@ -143,7 +143,7 @@ export const geodesicPointAt = (from: readonly number[], to: readonly number[], 
  *
  * @internal
  */
-export const geodesicLine = (from: readonly number[], to: readonly number[]): (distanceMeters: number) => LongitudeLatitude => {
+export const geodesicLine = (from: readonly number[], to: readonly number[]): ((distanceMeters: number) => LongitudeLatitude) => {
   return positionAlong(inverseLine(from, to))
 }
 
@@ -151,7 +151,7 @@ const inverseLine = (from: readonly number[], to: readonly number[]) => {
   return WGS84.InverseLine(from[1]!, from[0]!, to[1]!, to[0]!, LONGITUDE_UNROLLED | DISTANCE | geographiclib.Geodesic.DISTANCE_IN)
 }
 
-const positionAlong = (line: ReturnType<typeof inverseLine>): (distanceMeters: number) => LongitudeLatitude => {
+const positionAlong = (line: ReturnType<typeof inverseLine>): ((distanceMeters: number) => LongitudeLatitude) => {
   return distanceMeters => {
     const point = line.Position(distanceMeters, LONGITUDE_UNROLLED)
     return [point.lon2!, point.lat2!]

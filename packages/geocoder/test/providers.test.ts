@@ -16,7 +16,9 @@ const searchOptions = { limit: 5, autocomplete: false }
 
 describe('buildUrl', () => {
   it('joins the base and the path with one slash, and skips missing parameters', () => {
-    expect(buildUrl('https://example.com/geo/', '/search', { q: 'a b', limit: 3, lang: undefined, x: null })).toBe('https://example.com/geo/search?q=a+b&limit=3')
+    expect(buildUrl('https://example.com/geo/', '/search', { q: 'a b', limit: 3, lang: undefined, x: null })).toBe(
+      'https://example.com/geo/search?q=a+b&limit=3',
+    )
     expect(buildUrl('https://example.com', '', {})).toBe('https://example.com')
   })
 })
@@ -58,7 +60,15 @@ describe('NominatimProvider', () => {
   })
 
   it('names an address by its number and road, not the number alone', async () => {
-    const house = { osm_type: 'node', osm_id: 1, lat: '48.86', lon: '2.34', name: '', display_name: '12, Rue de Rivoli, Paris, France', address: { house_number: '12', road: 'Rue de Rivoli', city: 'Paris' } }
+    const house = {
+      osm_type: 'node',
+      osm_id: 1,
+      lat: '48.86',
+      lon: '2.34',
+      name: '',
+      display_name: '12, Rue de Rivoli, Paris, France',
+      address: { house_number: '12', road: 'Rue de Rivoli', city: 'Paris' },
+    }
     const [result] = await new NominatimProvider({ url: 'https://nominatim.example', fetch: fakeFetch([house]) }).search('12 rue de rivoli', searchOptions)
     expect(result).toMatchObject({ name: '12 Rue de Rivoli', description: 'Paris, France', bounds: null })
   })
@@ -92,18 +102,41 @@ describe('PhotonProvider', () => {
       {
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [6.87, 45.92] },
-        properties: { osm_type: 'R', osm_id: 79_227, name: 'Chamonix', state: 'Auvergne-Rhône-Alpes', country: 'France', extent: [6.7, 46.0, 7.0, 45.8], osm_value: 'town' },
+        properties: {
+          osm_type: 'R',
+          osm_id: 79_227,
+          name: 'Chamonix',
+          state: 'Auvergne-Rhône-Alpes',
+          country: 'France',
+          extent: [6.7, 46.0, 7.0, 45.8],
+          osm_value: 'town',
+        },
       },
-      { type: 'Feature', geometry: { type: 'Point', coordinates: [2.3, 48.8] }, properties: { street: 'Rue de Rivoli', housenumber: '10', city: 'Paris', country: 'France' } },
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [2.3, 48.8] },
+        properties: { street: 'Rue de Rivoli', housenumber: '10', city: 'Paris', country: 'France' },
+      },
     ],
   }
 
   it('asks /api with the proximity and the box, and reads the extent as west, north, east, south', async () => {
     const fetch = fakeFetch(answer)
     const provider = new PhotonProvider({ url: 'https://photon.example/', fetch })
-    const results = await provider.search('cham', { ...searchOptions, autocomplete: true, proximity: [6, 45], bounds: { westDegrees: 5, southDegrees: 44, eastDegrees: 8, northDegrees: 47 } })
+    const results = await provider.search('cham', {
+      ...searchOptions,
+      autocomplete: true,
+      proximity: [6, 45],
+      bounds: { westDegrees: 5, southDegrees: 44, eastDegrees: 8, northDegrees: 47 },
+    })
     expect(fetch.urls[0]).toBe('https://photon.example/api?q=cham&limit=5&lon=6&lat=45&bbox=5%2C44%2C8%2C47')
-    expect(results[0]).toMatchObject({ id: 'photon:R79227', name: 'Chamonix', description: 'Auvergne-Rhône-Alpes, France', bounds: { westDegrees: 6.7, southDegrees: 45.8, eastDegrees: 7, northDegrees: 46 }, category: 'town' })
+    expect(results[0]).toMatchObject({
+      id: 'photon:R79227',
+      name: 'Chamonix',
+      description: 'Auvergne-Rhône-Alpes, France',
+      bounds: { westDegrees: 6.7, southDegrees: 45.8, eastDegrees: 7, northDegrees: 46 },
+      category: 'town',
+    })
     // An address with no name: the street and number name it.
     expect(results[1]).toMatchObject({ name: '10 Rue de Rivoli', description: 'Paris, France', bounds: null })
   })
@@ -125,7 +158,14 @@ describe('PhotonProvider', () => {
 describe('PeliasProvider', () => {
   const answer = {
     type: 'FeatureCollection',
-    features: [{ type: 'Feature', bbox: [6.7, 45.8, 7.0, 46.0], geometry: { type: 'Point', coordinates: [6.87, 45.92] }, properties: { gid: 'whosonfirst:locality:1', name: 'Chamonix', region: 'Haute-Savoie', country: 'France', layer: 'locality' } }],
+    features: [
+      {
+        type: 'Feature',
+        bbox: [6.7, 45.8, 7.0, 46.0],
+        geometry: { type: 'Point', coordinates: [6.87, 45.92] },
+        properties: { gid: 'whosonfirst:locality:1', name: 'Chamonix', region: 'Haute-Savoie', country: 'France', layer: 'locality' },
+      },
+    ],
   }
 
   it('uses /autocomplete while typing and /search on submit', async () => {
@@ -135,14 +175,30 @@ describe('PeliasProvider', () => {
     await provider.search('cham', searchOptions)
     expect(fetch.urls.map(url => new URL(url).pathname)).toEqual(['/v1/autocomplete', '/v1/search'])
     expect(new URL(fetch.urls[0]!).searchParams.get('api_key')).toBe('key')
-    expect(typed).toMatchObject({ id: 'pelias:whosonfirst:locality:1', description: 'Haute-Savoie, France', category: 'locality', bounds: { westDegrees: 6.7, southDegrees: 45.8, eastDegrees: 7, northDegrees: 46 } })
+    expect(typed).toMatchObject({
+      id: 'pelias:whosonfirst:locality:1',
+      description: 'Haute-Savoie, France',
+      category: 'locality',
+      bounds: { westDegrees: 6.7, southDegrees: 45.8, eastDegrees: 7, northDegrees: 46 },
+    })
   })
 })
 
 describe('MapTilerProvider', () => {
   const answer = {
     type: 'FeatureCollection',
-    features: [{ id: 'municipality.1', type: 'Feature', text: 'Chamonix', place_name: 'Chamonix, Haute-Savoie, France', place_type: ['municipality'], center: [6.87, 45.92], bbox: [6.7, 45.8, 7.0, 46.0], geometry: { type: 'Point', coordinates: [6.87, 45.92] } }],
+    features: [
+      {
+        id: 'municipality.1',
+        type: 'Feature',
+        text: 'Chamonix',
+        place_name: 'Chamonix, Haute-Savoie, France',
+        place_type: ['municipality'],
+        center: [6.87, 45.92],
+        bbox: [6.7, 45.8, 7.0, 46.0],
+        geometry: { type: 'Point', coordinates: [6.87, 45.92] },
+      },
+    ],
   }
 
   it('puts the query in the path and reads the Carmen format', async () => {

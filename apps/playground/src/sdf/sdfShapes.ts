@@ -9,7 +9,24 @@ import { createFlatMapEmissionNode, createLocalCameraPositionNode, depthFromView
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
 import { type Anchor, type ElevatedTuple } from '@earthkit/globe'
 import { BackSide, BoxGeometry, Color, MathUtils, Mesh, Vector2, Vector3, type PerspectiveCamera } from 'three'
-import { Break, Discard, float, Fn, If, Loop, max, min, modelViewMatrix, normalize, positionLocal, positionView, transformNormalToView, uniform, vec3, vec4 } from 'three/tsl'
+import {
+  Break,
+  Discard,
+  float,
+  Fn,
+  If,
+  Loop,
+  max,
+  min,
+  modelViewMatrix,
+  normalize,
+  positionLocal,
+  positionView,
+  transformNormalToView,
+  uniform,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
 import type { DistanceFunction } from './distance'
@@ -55,7 +72,10 @@ export class SdfShape extends Mesh<BoxGeometry, MeshStandardNodeMaterial> {
  * Builds the material for one distance function. Size, colour and step count are per-object uniforms, so
  * every shape using the same function shares one pipeline.
  */
-const createSdfMaterial = (distanceFunction: DistanceFunction, { view }: { view: Parameters<typeof createFlatMapEmissionNode>[1] }): MeshStandardNodeMaterial => {
+const createSdfMaterial = (
+  distanceFunction: DistanceFunction,
+  { view }: { view: Parameters<typeof createFlatMapEmissionNode>[1] },
+): MeshStandardNodeMaterial => {
   const material = new MeshStandardNodeMaterial({ side: BackSide, roughness: 0.6, metalness: 0 })
   const halfSize = uniform(new Vector3()).onObjectUpdate(({ object }) => (object as SdfShape).halfSize)
   const maximumSteps = uniform(64).onObjectUpdate(({ object }) => (object as SdfShape).maximumMarchSteps)
@@ -85,7 +105,9 @@ const createSdfMaterial = (distanceFunction: DistanceFunction, { view }: { view:
     const second = halfSize.sub(exitPoint).div(safeBackwards)
     const far = max(first, second)
     // The camera may be inside the box: then the march starts at the camera.
-    const entryDistance = min(min(far.x, min(far.y, far.z)), cameraToExitMeters).max(0).toVar()
+    const entryDistance = min(min(far.x, min(far.y, far.z)), cameraToExitMeters)
+      .max(0)
+      .toVar()
     const travelled = float(0).toVar()
     const hit = float(0).toVar()
     const range = cameraToExitMeters.sub(entryDistance).toVar() // camera to the march start

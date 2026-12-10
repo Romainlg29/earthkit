@@ -40,7 +40,15 @@ export interface TerrainProps extends Omit<TerrainOptions, 'sources' | 'material
  * )
  * ```
  */
-export const Terrain = ({ children, errorTargetPixels, memoryBudgetBytes, fade, material, imageryCompositionBudgetMilliseconds, exaggeration = 1 }: TerrainProps) => {
+export const Terrain = ({
+  children,
+  errorTargetPixels,
+  memoryBudgetBytes,
+  fade,
+  material,
+  imageryCompositionBudgetMilliseconds,
+  exaggeration = 1,
+}: TerrainProps) => {
   const earth = useEarth()
   const [sources, setSources] = useState<TerrainSource[]>([])
   const registry = useSourceRegistry(setSources)
@@ -50,20 +58,33 @@ export const Terrain = ({ children, errorTargetPixels, memoryBudgetBytes, fade, 
   const materialLatest = useStableCallback((): Material => material!())
   const hasMaterial = material !== undefined
 
-  const built = useSourcedLayer(registry, sources, [earth, errorTargetPixels, memoryBudgetBytes, fade, hasMaterial, imageryCompositionBudgetMilliseconds], sources => {
-    const terrain = new TerrainImpl({ sources: [...sources], errorTargetPixels, memoryBudgetBytes, fade, material: hasMaterial ? materialLatest : undefined, imageryCompositionBudgetMilliseconds, exaggeration })
-    earth.setTerrain(terrain)
-    // With frameloop="demand", tile loads and queued imagery compositions still get their frames.
-    const removeFrameRequestListener = terrain.addFrameRequestListener(() => invalidateLatest())
-    return {
-      layer: terrain,
-      release() {
-        removeFrameRequestListener()
-        earth.setTerrain(null)
-        terrain.dispose()
-      },
-    }
-  })
+  const built = useSourcedLayer(
+    registry,
+    sources,
+    [earth, errorTargetPixels, memoryBudgetBytes, fade, hasMaterial, imageryCompositionBudgetMilliseconds],
+    sources => {
+      const terrain = new TerrainImpl({
+        sources: [...sources],
+        errorTargetPixels,
+        memoryBudgetBytes,
+        fade,
+        material: hasMaterial ? materialLatest : undefined,
+        imageryCompositionBudgetMilliseconds,
+        exaggeration,
+      })
+      earth.setTerrain(terrain)
+      // With frameloop="demand", tile loads and queued imagery compositions still get their frames.
+      const removeFrameRequestListener = terrain.addFrameRequestListener(() => invalidateLatest())
+      return {
+        layer: terrain,
+        release() {
+          removeFrameRequestListener()
+          earth.setTerrain(null)
+          terrain.dispose()
+        },
+      }
+    },
+  )
 
   useLayoutEffect(() => {
     if (built.current === null) return

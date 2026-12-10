@@ -168,7 +168,10 @@ export const gzipAtmosphereTextures = async (buffer: ArrayBuffer): Promise<Array
  * if (typeof data === 'string') console.warn(`Generating the textures instead: ${data}`)
  * ```
  */
-export const readAtmosphereTextureFile = async (buffer: ArrayBuffer, parameters: AtmosphereParameters): Promise<AtmosphereTextureData | AtmosphereTextureFileProblem> => {
+export const readAtmosphereTextureFile = async (
+  buffer: ArrayBuffer,
+  parameters: AtmosphereParameters,
+): Promise<AtmosphereTextureData | AtmosphereTextureFileProblem> => {
   if (!isGzipped(buffer)) return decodeAtmosphereTextures(buffer, parameters)
   if (typeof DecompressionStream === 'undefined') return 'decompression'
   let decompressed: ArrayBuffer

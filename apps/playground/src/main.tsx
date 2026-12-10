@@ -41,9 +41,43 @@ import { ExampleNavigationContext, type ExampleNavigation } from './examples/nav
 const params = new URLSearchParams(location.search)
 const test = params.get('test')
 
-const scenes = { precision: PrecisionTest, afterburner: AfterburnerDemo, atmosphere: AtmosphereTest, water: WaterTest, interaction: InteractionTest, lifecycle: LifecycleTest, provider: ProviderTest }
+const scenes = {
+  precision: PrecisionTest,
+  afterburner: AfterburnerDemo,
+  atmosphere: AtmosphereTest,
+  water: WaterTest,
+  interaction: InteractionTest,
+  lifecycle: LifecycleTest,
+  provider: ProviderTest,
+}
 // `?example=<name>`: the gallery's focused examples (src/examples/), on live data or `?fixtures`.
-const examples = { earth: EarthExample, camera: CameraExample, city: CityExample, labels: WorldLabelsExample, geojson: PeaksExample, heatmap: HeatmapExample, terrain: TerrainExample, overlay: OverlayExample, embedded: EmbeddedExample, draw: DrawExample, shapes: ShapesExample, measure: MeasureExample, geocoder: GeocoderExample, compare: CompareExample, controllers: ControllersExample, sea: SeaExample, boats: BoatsExample, clouds: CloudsExample, scatter: ScatterExample, weather: WeatherExample, performance: PerformanceExample, loading: LoadingExample, sdf: SdfShapesExample, effects: RenderPassesExample, afterburner: AfterburnerExample }
+const examples = {
+  earth: EarthExample,
+  camera: CameraExample,
+  city: CityExample,
+  labels: WorldLabelsExample,
+  geojson: PeaksExample,
+  heatmap: HeatmapExample,
+  terrain: TerrainExample,
+  overlay: OverlayExample,
+  embedded: EmbeddedExample,
+  draw: DrawExample,
+  shapes: ShapesExample,
+  measure: MeasureExample,
+  geocoder: GeocoderExample,
+  compare: CompareExample,
+  controllers: ControllersExample,
+  sea: SeaExample,
+  boats: BoatsExample,
+  clouds: CloudsExample,
+  scatter: ScatterExample,
+  weather: WeatherExample,
+  performance: PerformanceExample,
+  loading: LoadingExample,
+  sdf: SdfShapesExample,
+  effects: RenderPassesExample,
+  afterburner: AfterburnerExample,
+}
 type ExampleName = keyof typeof examples
 const isExample = (name: string | null): name is ExampleName => name !== null && name !== 'embedded' && Object.hasOwn(examples, name)
 /** The gallery example an address opens: `?example=<name>`, or the first one for the bare address. */
@@ -68,14 +102,17 @@ const Gallery = ({ initial }: { initial: ExampleName }) => {
     addEventListener('popstate', follow)
     return () => removeEventListener('popstate', follow)
   }, [])
-  const navigation = useMemo<ExampleNavigation>(() => ({
-    current,
-    open: (example, href) => {
-      if (!isExample(example) || example === current) return
-      history.pushState(null, '', href)
-      setCurrent(example)
-    },
-  }), [current])
+  const navigation = useMemo<ExampleNavigation>(
+    () => ({
+      current,
+      open: (example, href) => {
+        if (!isExample(example) || example === current) return
+        history.pushState(null, '', href)
+        setCurrent(example)
+      },
+    }),
+    [current],
+  )
   const Example = examples[current]
   return (
     <ExampleNavigationContext.Provider value={navigation}>
@@ -87,9 +124,18 @@ const Gallery = ({ initial }: { initial: ExampleName }) => {
 // The bare address opens the gallery; `?globe` (or any other parameters) the full demo map.
 const requestedExample = params.get('example')
 const initialExample = galleryExample(location.search)
-const Scene: ComponentType = initialExample !== null
-  ? () => <Gallery initial={initialExample} />
-  : (examples[requestedExample as ExampleName] ?? scenes[test as keyof typeof scenes] ?? MapDemo)
+const Scene: ComponentType =
+  initialExample !== null
+    ? () => <Gallery initial={initialExample} />
+    : (examples[requestedExample as ExampleName] ?? scenes[test as keyof typeof scenes] ?? MapDemo)
 
 // `?strict` renders under React's StrictMode, which runs every effect twice.
-createRoot(document.querySelector('#root')!).render(params.has('strict') ? <StrictMode><Scene /></StrictMode> : <Scene />)
+createRoot(document.querySelector('#root')!).render(
+  params.has('strict') ? (
+    <StrictMode>
+      <Scene />
+    </StrictMode>
+  ) : (
+    <Scene />
+  ),
+)

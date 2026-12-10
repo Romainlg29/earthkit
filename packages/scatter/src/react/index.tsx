@@ -7,7 +7,15 @@ import { ScatterDensityMap, validateScatterDensityMapOptions, type ScatterDensit
 import { ScatterFeatureMap, validateScatterFeatureMapOptions, type ScatterFeatureMapOptions } from '../ScatterFeatureMap.js'
 
 /** The settings that `<ScatterGroundTint>`, `<ScatterContactShadow>` and `<ScatterWindSway>` own. */
-export type ScatterPartSettings = 'groundTint' | 'groundTintOpacity' | 'contactShadowOpacity' | 'contactShadowRadius' | 'contactShadowDistanceMeters' | 'windSwayDegrees' | 'windDirectionDegrees' | 'windSwayFrequencyHertz'
+export type ScatterPartSettings =
+  | 'groundTint'
+  | 'groundTintOpacity'
+  | 'contactShadowOpacity'
+  | 'contactShadowRadius'
+  | 'contactShadowDistanceMeters'
+  | 'windSwayDegrees'
+  | 'windDirectionDegrees'
+  | 'windSwayFrequencyHertz'
 
 /** The props of `<Scatter>`: the `ScatterOptions` and `ScatterSettings`, except those its parts own, and the plugin's `ref`. */
 export interface ScatterProps extends Omit<ScatterOptions, ScatterPartSettings> {
@@ -51,7 +59,20 @@ export interface ScatterProps extends Omit<ScatterOptions, ScatterPartSettings> 
  *   </Earth>
  * )
  */
-export const Scatter = ({ ref, children, name, geometry, material, maximumInstancesPerTile, createWorker, densityMap, surface, levelsOfDetail, avoid, ...settings }: ScatterProps) => {
+export const Scatter = ({
+  ref,
+  children,
+  name,
+  geometry,
+  material,
+  maximumInstancesPerTile,
+  createWorker,
+  densityMap,
+  surface,
+  levelsOfDetail,
+  avoid,
+  ...settings
+}: ScatterProps) => {
   const scatter = useInstance(
     () => new ScatterImpl({ name, geometry, material, maximumInstancesPerTile, createWorker, levelsOfDetail, ...settings }),
     // Settings, the density map and the surface apply below without a new plugin.
@@ -62,7 +83,17 @@ export const Scatter = ({ ref, children, name, geometry, material, maximumInstan
   useLayoutEffect(() => {
     // The part-owned settings belong to the children, which mounted first.
     const { settings: current } = scatter
-    scatter.setSettings({ ...settings, groundTint: current.groundTint, groundTintOpacity: current.groundTintOpacity, contactShadowOpacity: current.contactShadowOpacity, contactShadowRadius: current.contactShadowRadius, contactShadowDistanceMeters: current.contactShadowDistanceMeters, windSwayDegrees: current.windSwayDegrees, windDirectionDegrees: current.windDirectionDegrees, windSwayFrequencyHertz: current.windSwayFrequencyHertz })
+    scatter.setSettings({
+      ...settings,
+      groundTint: current.groundTint,
+      groundTintOpacity: current.groundTintOpacity,
+      contactShadowOpacity: current.contactShadowOpacity,
+      contactShadowRadius: current.contactShadowRadius,
+      contactShadowDistanceMeters: current.contactShadowDistanceMeters,
+      windSwayDegrees: current.windSwayDegrees,
+      windDirectionDegrees: current.windDirectionDegrees,
+      windSwayFrequencyHertz: current.windSwayFrequencyHertz,
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scatter, key])
   // The prop's map, set while it is passed; left alone without it, for a <ScatterDensitySource> child.
@@ -153,12 +184,24 @@ export const ScatterFeatureSource = ({ data, source, filter, weight, outsideWeig
   // Checked here, so a mistake fails the render with the fix rather than an effect.
   validateScatterFeatureMapOptions(options)
   const filterKey = JSON.stringify(filter ?? null)
-  const propertiesKey = properties === undefined ? '' : JSON.stringify(Object.entries(properties).map(([name, property]) => [name, typeof property === 'string' ? property : identity(property)]))
+  const propertiesKey =
+    properties === undefined
+      ? ''
+      : JSON.stringify(Object.entries(properties).map(([name, property]) => [name, typeof property === 'string' ? property : identity(property)]))
   const { mapStyleSource, sourceId, sourceLayer, maximumZoom } = source ?? {}
   useLayoutEffect(() => {
     const featureMap = new ScatterFeatureMap({
       ...(data !== undefined ? { data } : {}),
-      ...(mapStyleSource !== undefined ? { source: { mapStyleSource, sourceId: sourceId!, ...(sourceLayer !== undefined ? { sourceLayer } : {}), ...(maximumZoom !== undefined ? { maximumZoom } : {}) } } : {}),
+      ...(mapStyleSource !== undefined
+        ? {
+            source: {
+              mapStyleSource,
+              sourceId: sourceId!,
+              ...(sourceLayer !== undefined ? { sourceLayer } : {}),
+              ...(maximumZoom !== undefined ? { maximumZoom } : {}),
+            },
+          }
+        : {}),
       ...(filter !== undefined ? { filter } : {}),
       ...(weight !== undefined ? { weight } : {}),
       ...(outsideWeight !== undefined ? { outsideWeight } : {}),
@@ -184,4 +227,11 @@ const identity = (value: object): number => {
   return id
 }
 
-export { ScatterContactShadow, ScatterGroundTint, ScatterWindSway, type ScatterContactShadowProps, type ScatterGroundTintProps, type ScatterWindSwayProps } from './ScatterParts.js'
+export {
+  ScatterContactShadow,
+  ScatterGroundTint,
+  ScatterWindSway,
+  type ScatterContactShadowProps,
+  type ScatterGroundTintProps,
+  type ScatterWindSwayProps,
+} from './ScatterParts.js'

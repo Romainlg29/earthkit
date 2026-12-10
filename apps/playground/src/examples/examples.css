@@ -106,7 +106,9 @@
   background: oklch(0.205 0 0);
   color: var(--foreground);
   font: 13px/1.45 var(--font-sans);
-  box-shadow: 0 0 0 1px var(--input), 0 12px 28px -8px rgb(0 0 0 / 0.6);
+  box-shadow:
+    0 0 0 1px var(--input),
+    0 12px 28px -8px rgb(0 0 0 / 0.6);
 }
 
 .example-popup-close {
@@ -251,7 +253,9 @@
   background: rgb(0 0 0 / 0.25);
   color: inherit;
   font: inherit;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 
 .example-search input::placeholder {
@@ -360,7 +364,9 @@
 }
 
 .compare-handle:focus-visible .compare-grip {
-  box-shadow: 0 0 0 3px oklch(0.556 0 0 / 0.5), 0 12px 32px -8px rgb(0 0 0 / 0.55);
+  box-shadow:
+    0 0 0 3px oklch(0.556 0 0 / 0.5),
+    0 12px 32px -8px rgb(0 0 0 / 0.55);
 }
 
 /* `?example=camera`: the followed marker. */

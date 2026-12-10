@@ -299,7 +299,8 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
       let units: WorkUnit[] | null = null
       // The cache first (local, and it holds what a precomputed file gave on an earlier visit), then the file, then generation.
       let cached = cache === null || cacheKey === null ? null : await cache.read(cacheKey)
-      if (cached === null && cache !== null && scatteringType !== HalfFloatType) cached = await cache.read(createAtmosphereCacheKey(this.model.parameters, true))
+      if (cached === null && cache !== null && scatteringType !== HalfFloatType)
+        cached = await cache.read(createAtmosphereCacheKey(this.model.parameters, true))
       throwIfAborted(signal)
       if (cached !== null) {
         units = this.createUploadUnits(cached, scatteringType, createMaterial, disposables)
@@ -339,7 +340,9 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     if (cache !== null && precomputed !== null) {
       // Stored as given (half floats), so later visits skip the download; no readback needed.
       const data = precomputed
-      this.storing = cache.write(createAtmosphereCacheKey(this.model.parameters, true), data).catch((error: unknown) => console.warn('Atmosphere: could not cache the lookup textures.', error))
+      this.storing = cache
+        .write(createAtmosphereCacheKey(this.model.parameters, true), data)
+        .catch((error: unknown) => console.warn('Atmosphere: could not cache the lookup textures.', error))
     } else if (cache !== null && cacheKey !== null && !loadedFromCache) this.storing = this.store(renderer, cache, cacheKey, signal)
     return this.generationTimeMilliseconds
   }
@@ -502,11 +505,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
     const approximated = model.parameters.multipleScattering === 'approximated'
 
     pass(this.transmittanceTarget, createMaterial(Fn(() => vec4(computeTransmittanceTexel(model, fragment2D), 1))()), PASS_COST.transmittance)
-    pass(
-      transient.deltaIrradiance,
-      createMaterial(Fn(() => vec4(computeDirectIrradianceTexel(model, transmittance, fragment2D), 1))()),
-      PASS_COST.copy,
-    )
+    pass(transient.deltaIrradiance, createMaterial(Fn(() => vec4(computeDirectIrradianceTexel(model, transmittance, fragment2D), 1))()), PASS_COST.copy)
     // Ground irradiance only holds indirect light: the sun's direct light is computed at runtime.
     pass(this.irradianceTarget, createMaterial(vec4(0)), PASS_COST.copy)
 
@@ -732,7 +731,11 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
       if (data.length !== sliceLength) throw new Error(`Atmosphere: read ${data.length} values from a scattering slice, expected ${sliceLength}.`)
       scattering.set(data, slice * sliceLength)
     }
-    if (!(transmittance instanceof Float32Array) || !(irradiance instanceof Float32Array) || !(scattering instanceof (halfFloat ? Uint16Array : Float32Array))) {
+    if (
+      !(transmittance instanceof Float32Array) ||
+      !(irradiance instanceof Float32Array) ||
+      !(scattering instanceof (halfFloat ? Uint16Array : Float32Array))
+    ) {
       throw new Error('Atmosphere: lookup textures read back with unexpected types.')
     }
     return { transmittance, irradiance, scattering, scatteringHalfFloat: halfFloat }

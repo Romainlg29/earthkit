@@ -122,8 +122,16 @@ const LANDUSE = (() => {
   return {
     type: 'FeatureCollection' as const,
     features: [
-      { type: 'Feature' as const, properties: { landuse: 'forest', canopyHeight: 14 }, geometry: { type: 'Polygon' as const, coordinates: [box(-0.03, -0.01, 0, 0.02), box(-0.02, 0, -0.01, 0.01)] } },
-      { type: 'Feature' as const, properties: { landuse: 'forest', canopyHeight: 7 }, geometry: { type: 'MultiPolygon' as const, coordinates: [[box(0.005, -0.01, 0.012, 0.02)], [box(0.02, -0.01, 0.027, 0.02)]] } },
+      {
+        type: 'Feature' as const,
+        properties: { landuse: 'forest', canopyHeight: 14 },
+        geometry: { type: 'Polygon' as const, coordinates: [box(-0.03, -0.01, 0, 0.02), box(-0.02, 0, -0.01, 0.01)] },
+      },
+      {
+        type: 'Feature' as const,
+        properties: { landuse: 'forest', canopyHeight: 7 },
+        geometry: { type: 'MultiPolygon' as const, coordinates: [[box(0.005, -0.01, 0.012, 0.02)], [box(0.02, -0.01, 0.027, 0.02)]] },
+      },
       { type: 'Feature' as const, properties: { landuse: 'farmland' }, geometry: { type: 'Polygon' as const, coordinates: [box(0, -0.03, 0.03, -0.01)] } },
     ],
   }
@@ -254,7 +262,10 @@ export const ScatterExample = () => {
     // The browser checks read and drive them.
     window.scatterMask = MASK
     window.scatterLanduse = LANDUSE
-    window.scatters = Object.fromEntries(Object.entries({ conifers, broadleaves, rocks }).filter(([, scatter]) => scatter !== null)) as Record<string, ScatterImpl>
+    window.scatters = Object.fromEntries(Object.entries({ conifers, broadleaves, rocks }).filter(([, scatter]) => scatter !== null)) as Record<
+      string,
+      ScatterImpl
+    >
   }, [conifers, broadleaves, rocks])
 
   return (
@@ -280,9 +291,34 @@ export const ScatterExample = () => {
           <SwitchControl label="Woods from a map" checked={fromMap} onCheckedChange={setFromMap} />
           <SwitchControl label="Woods from map features" checked={fromFeatures} onCheckedChange={setFromFeatures} />
           <SwitchControl label="On a model" checked={onModel} onCheckedChange={setOnModel} />
-          <SliderControl label="Density" value={density} min={0} max={1} step={0.05} onValueChange={setDensity} format={value => `${Math.round(value * 100)} %`} />
-          <SliderControl label="Woodland" value={patchCoverage} min={0} max={1} step={0.05} onValueChange={setPatchCoverage} disabled={fromMap || fromFeatures} format={value => `${Math.round(value * 100)} %`} />
-          <SliderControl label="Draw distance" value={maximumDistanceMeters} min={1000} max={15_000} step={500} onValueChange={setMaximumDistanceMeters} format={value => `${(value / 1000).toFixed(1)} km`} />
+          <SliderControl
+            label="Density"
+            value={density}
+            min={0}
+            max={1}
+            step={0.05}
+            onValueChange={setDensity}
+            format={value => `${Math.round(value * 100)} %`}
+          />
+          <SliderControl
+            label="Woodland"
+            value={patchCoverage}
+            min={0}
+            max={1}
+            step={0.05}
+            onValueChange={setPatchCoverage}
+            disabled={fromMap || fromFeatures}
+            format={value => `${Math.round(value * 100)} %`}
+          />
+          <SliderControl
+            label="Draw distance"
+            value={maximumDistanceMeters}
+            min={1000}
+            max={15_000}
+            step={500}
+            onValueChange={setMaximumDistanceMeters}
+            format={value => `${(value / 1000).toFixed(1)} km`}
+          />
         </>
       }
     >
@@ -291,13 +327,38 @@ export const ScatterExample = () => {
       </Imagery>
       {showTrees ? (
         <>
-          <Scatter ref={setConifers} name="conifers" geometry={OBJECTS.conifer} material={CONIFER_MATERIAL} levelsOfDetail={CONIFER_LEVELS} density={density} patchCoverage={patchCoverage} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? { scale: CANOPY_SCALE } : { densityMap })}>
+          <Scatter
+            ref={setConifers}
+            name="conifers"
+            geometry={OBJECTS.conifer}
+            material={CONIFER_MATERIAL}
+            levelsOfDetail={CONIFER_LEVELS}
+            density={density}
+            patchCoverage={patchCoverage}
+            maximumDistanceMeters={maximumDistanceMeters}
+            surface={model}
+            {...(fromFeatures ? { scale: CANOPY_SCALE } : { densityMap })}
+          >
             <ScatterGroundTint color="#1d3b22" />
             <ScatterContactShadow opacity={0.7} />
             <ScatterWindSway degrees={2.5} />
-            {fromFeatures && featureSource !== undefined ? <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} properties={FOREST_PROPERTIES} /> : null}
+            {fromFeatures && featureSource !== undefined ? (
+              <ScatterFeatureSource source={featureSource} filter={FOREST_FILTER} properties={FOREST_PROPERTIES} />
+            ) : null}
           </Scatter>
-          <Scatter ref={setBroadleaves} name="broadleaves" geometry={OBJECTS.broadleaf} material={BROADLEAF_MATERIAL} levelsOfDetail={BROADLEAF_LEVELS} {...BROADLEAF_RULES} density={density * 0.8} patchCoverage={patchCoverage * 0.7} maximumDistanceMeters={maximumDistanceMeters} surface={model} {...(fromFeatures ? {} : { densityMap })}>
+          <Scatter
+            ref={setBroadleaves}
+            name="broadleaves"
+            geometry={OBJECTS.broadleaf}
+            material={BROADLEAF_MATERIAL}
+            levelsOfDetail={BROADLEAF_LEVELS}
+            {...BROADLEAF_RULES}
+            density={density * 0.8}
+            patchCoverage={patchCoverage * 0.7}
+            maximumDistanceMeters={maximumDistanceMeters}
+            surface={model}
+            {...(fromFeatures ? {} : { densityMap })}
+          >
             <ScatterGroundTint color="#34522a" />
             <ScatterContactShadow opacity={0.7} />
             <ScatterWindSway degrees={2.5} />
@@ -305,7 +366,16 @@ export const ScatterExample = () => {
           </Scatter>
         </>
       ) : null}
-      {showRocks ? <Scatter ref={setRocks} name="rocks" geometry={ROCKS} material={MATERIAL} {...ROCK_RULES} avoid={conifers && showTrees ? [{ scatter: conifers, distanceMeters: 0.5 }] : []} /> : null}
+      {showRocks ? (
+        <Scatter
+          ref={setRocks}
+          name="rocks"
+          geometry={ROCKS}
+          material={MATERIAL}
+          {...ROCK_RULES}
+          avoid={conifers && showTrees ? [{ scatter: conifers, distanceMeters: 0.5 }] : []}
+        />
+      ) : null}
     </ExampleShell>
   )
 }

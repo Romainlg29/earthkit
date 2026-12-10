@@ -218,7 +218,8 @@ export class RasterDemTerrainPlugin {
       info.sourceZ = substitute.z
     }
     // Keep the raster when descendants will read it: at the data's deepest zoom, or standing in for a missing tile.
-    if (info.cap === null && (info.z >= this.maximumZoom || info.sourceZ < info.z)) this.retainRaster(this.tileUrl(info.sourceX, info.sourceY, info.sourceZ), buffer)
+    if (info.cap === null && (info.z >= this.maximumZoom || info.sourceZ < info.z))
+      this.retainRaster(this.tileUrl(info.sourceX, info.sourceY, info.sourceZ), buffer)
     const task = this.taskFor(tile, info)
     const seafloorBytes = task.kind === 'tile' ? await this.seafloorFor(info, task, buffer) : undefined
     if (abortSignal.aborted) return null
@@ -230,7 +231,10 @@ export class RasterDemTerrainPlugin {
       ;({ surface, rasterWidth } = await this.builder.build(buffer, task, seafloorBytes))
     } catch (error) {
       if ((error as Error).name === 'AbortError' || abortSignal.aborted) return null
-      throw new Error(`RasterDemSource: the elevation tile ${url} could not be decoded (${(error as Error).message}); check that the URL serves PNG or WebP tiles in the source's encoding.`, { cause: error })
+      throw new Error(
+        `RasterDemSource: the elevation tile ${url} could not be decoded (${(error as Error).message}); check that the URL serves PNG or WebP tiles in the source's encoding.`,
+        { cause: error },
+      )
     }
     if (abortSignal.aborted) return null
 
@@ -238,7 +242,9 @@ export class RasterDemTerrainPlugin {
     const region = tile.boundingVolume.region
     region[4] = surface.minimumHeightMeters
     region[5] = surface.maximumHeightMeters
-    ;((tile as unknown as { engineData: unknown }).engineData as { boundingVolume: { setRegionData(ellipsoid: unknown, ...region: number[]): void } }).boundingVolume.setRegionData(this.tiles!.ellipsoid, ...region)
+    ;(
+      (tile as unknown as { engineData: unknown }).engineData as { boundingVolume: { setRegionData(ellipsoid: unknown, ...region: number[]): void } }
+    ).boundingVolume.setRegionData(this.tiles!.ellipsoid, ...region)
     if (info.cap === null) this.expandChildren(tile, info, surface)
     return createMesh(surface)
   }
@@ -252,7 +258,15 @@ export class RasterDemTerrainPlugin {
 
   protected taskFor(tile: DemTile, info: DemTileInfo): DemTask {
     const floorHeightMeters = this.options.floorHeightMeters ?? null
-    if (info.cap !== null) return { kind: 'cap', north: info.cap === 'north', rings: CAP_RINGS, segments: CAP_SEGMENTS, skirtLengthMeters: CAP_SKIRT_LENGTH_METERS, floorHeightMeters }
+    if (info.cap !== null)
+      return {
+        kind: 'cap',
+        north: info.cap === 'north',
+        rings: CAP_RINGS,
+        segments: CAP_SEGMENTS,
+        skirtLengthMeters: CAP_SKIRT_LENGTH_METERS,
+        floorHeightMeters,
+      }
     const scale = 2 ** (info.z - info.sourceZ)
     const west = (info.x - info.sourceX * scale) / scale
     const top = (info.y - info.sourceY * scale) / scale
@@ -322,7 +336,14 @@ export class RasterDemTerrainPlugin {
   }
 
   /** The raster of the nearest ancestor (above zoom `z`) the server has, kept or fetched; `fallback` when none answers. */
-  protected async fetchAncestor(url: string, x: number, y: number, z: number, options: RequestInit | undefined, fallback?: Response): Promise<Response | ArrayBuffer> {
+  protected async fetchAncestor(
+    url: string,
+    x: number,
+    y: number,
+    z: number,
+    options: RequestInit | undefined,
+    fallback?: Response,
+  ): Promise<Response | ArrayBuffer> {
     let response = fallback
     for (let level = z - 1, ancestorX = x >> 1, ancestorY = y >> 1; level >= 0; level--, ancestorX >>= 1, ancestorY >>= 1) {
       const ancestorUrl = this.tileUrl(ancestorX, ancestorY, level)
@@ -366,7 +387,9 @@ export class RasterDemTerrainPlugin {
     const margin = Math.max(100, 0.25 * (surface.maximumHeightMeters - surface.minimumHeightMeters))
     for (let dy = 0; dy < 2; dy++) {
       for (let dx = 0; dx < 2; dx++) {
-        tile.children.push(this.createTile(2 * info.x + dx, 2 * info.y + dy, info.z + 1, source, surface.minimumHeightMeters - margin, surface.maximumHeightMeters + margin))
+        tile.children.push(
+          this.createTile(2 * info.x + dx, 2 * info.y + dy, info.z + 1, source, surface.minimumHeightMeters - margin, surface.maximumHeightMeters + margin),
+        )
       }
     }
   }
@@ -388,7 +411,10 @@ export class RasterDemTerrainPlugin {
   }
 
   protected createCap(cap: 'north' | 'south'): DemTile {
-    const region = cap === 'north' ? [-Math.PI, WEB_MERCATOR_MAX_LATITUDE_RADIANS, Math.PI, Math.PI / 2] : [-Math.PI, -Math.PI / 2, Math.PI, -WEB_MERCATOR_MAX_LATITUDE_RADIANS]
+    const region =
+      cap === 'north'
+        ? [-Math.PI, WEB_MERCATOR_MAX_LATITUDE_RADIANS, Math.PI, Math.PI / 2]
+        : [-Math.PI, -Math.PI / 2, Math.PI, -WEB_MERCATOR_MAX_LATITUDE_RADIANS]
     return {
       refine: 'REPLACE',
       geometricError: 0,

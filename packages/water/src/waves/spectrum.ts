@@ -407,7 +407,10 @@ export const significantWaveHeight = (options: SeaStateOptions, maximumWavenumbe
   for (let step = 0; step < steps; step++) {
     const wavenumber = ((step + 0.5) / steps) * maximumWavenumber
     const frequency = angularFrequency(wavenumber, constants.surfaceTensionOverDensity)
-    variance += jonswapSpectrum(frequency, options.windSpeedMetersPerSecond, constants.fetchMeters) * groupVelocity(wavenumber, constants.surfaceTensionOverDensity) * (maximumWavenumber / steps)
+    variance +=
+      jonswapSpectrum(frequency, options.windSpeedMetersPerSecond, constants.fetchMeters) *
+      groupVelocity(wavenumber, constants.surfaceTensionOverDensity) *
+      (maximumWavenumber / steps)
   }
   const swellHeight = options.swell?.heightMeters ?? 0
   return 4 * Math.sqrt(variance + (swellHeight / 4) ** 2)

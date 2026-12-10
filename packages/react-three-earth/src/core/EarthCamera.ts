@@ -26,13 +26,7 @@ import {
   type ViewPadding,
 } from './cameraAnimation.js'
 import { constrainView, hasCameraLimits, validateCameraLimits, type CameraLimits, type LimitedView } from './cameraLimits.js'
-import {
-  DEFAULT_ORBIT_DEGREES_PER_SECOND,
-  readCameraTarget,
-  type CameraTarget,
-  type FollowOptions,
-  type OrbitOptions,
-} from './cameraTracking.js'
+import { DEFAULT_ORBIT_DEGREES_PER_SECOND, readCameraTarget, type CameraTarget, type FollowOptions, type OrbitOptions } from './cameraTracking.js'
 import type { Earth } from './Earth.js'
 import type { Terrain } from './Terrain.js'
 import { geographicBoundsOf, isGeographicBounds, type BoundsInput } from './geographicBounds.js'
@@ -322,7 +316,9 @@ export class EarthCamera {
     // Only a step that changed the distance to the ground is a zoom; a pan that crosses a limit because zoom follows
     // latitude and the terrain's height (dragging towards a pole at the minimum zoom) is held around the centre, so it
     // keeps moving.
-    const step = this.limitsChecked ? camera.position.distanceTo(limitStart.set(this.checkedMatrix[12]!, this.checkedMatrix[13]!, this.checkedMatrix[14]!)) : Infinity
+    const step = this.limitsChecked
+      ? camera.position.distanceTo(limitStart.set(this.checkedMatrix[12]!, this.checkedMatrix[13]!, this.checkedMatrix[14]!))
+      : Infinity
     const zoomStep = Math.abs(view.distanceMeters - this.checkedDistanceMeters) > ZOOM_STEP_DISTANCE_SHARE * view.distanceMeters
     if (this.outsideZoomLimits(view.zoom) && zoomStep && step < view.distanceMeters && this.checkedViewportUnchanged()) {
       moved = this.cutMoveAtZoomLimit(view.zoom)
@@ -423,7 +419,9 @@ export class EarthCamera {
 
   /** True once there is a perspective camera and a viewport size, so every method can run. */
   get ready(): boolean {
-    return (this.camera as { isPerspectiveCamera?: boolean } | null)?.isPerspectiveCamera === true && this.viewportWidthPixels > 0 && this.viewportHeightPixels > 0
+    return (
+      (this.camera as { isPerspectiveCamera?: boolean } | null)?.isPerspectiveCamera === true && this.viewportWidthPixels > 0 && this.viewportHeightPixels > 0
+    )
   }
 
   /** True when positions are read on the flat map rather than the globe. */
@@ -545,7 +543,11 @@ export class EarthCamera {
     const latitudeDegrees = change.center?.[1] ?? current!.center[1]
     const requestedHeight = change.center?.[2]
     const heightMeters =
-      typeof requestedHeight === 'number' ? requestedHeight : centerMoved ? (this.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? 0) : current!.center[2]
+      typeof requestedHeight === 'number'
+        ? requestedHeight
+        : centerMoved
+          ? (this.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? 0)
+          : current!.center[2]
     const zoom = change.zoom ?? (change.distanceMeters === undefined ? current!.zoom : undefined)
     const heading = MathUtils.degToRad(change.headingDegrees ?? current!.headingDegrees)
     const pitch = MathUtils.degToRad(change.pitchDegrees ?? current!.pitchDegrees)
@@ -797,9 +799,7 @@ export class EarthCamera {
     const zoom = this.distanceToZoom(tracking.distanceMeters, center[1])
     const limited = constrainView({ center, zoom, pitchDegrees: tracking.pitchDegrees }, this.limits)
     const centerLimited = limited.center[0] !== center[0] || limited.center[1] !== center[1]
-    const placed: ElevatedTuple = centerLimited
-      ? [limited.center[0], limited.center[1], this.queryTerrainElevation(limited.center) ?? center[2]]
-      : center
+    const placed: ElevatedTuple = centerLimited ? [limited.center[0], limited.center[1], this.queryTerrainElevation(limited.center) ?? center[2]] : center
     this.placeView({ center: placed, zoom: limited.zoom, headingDegrees: tracking.headingDegrees, pitchDegrees: limited.pitchDegrees })
     tracking.center = placed
     return turns
@@ -1023,10 +1023,13 @@ export class EarthCamera {
       const latitudeDegrees = southDegrees + (northDegrees - southDegrees) * amount
       for (let side = 0; side < 4; side++) {
         const position: GeographicTuple =
-          side === 0 ? [longitudeDegrees, southDegrees]
-          : side === 1 ? [longitudeDegrees, northDegrees]
-          : side === 2 ? [westDegrees, latitudeDegrees]
-          : [east, latitudeDegrees]
+          side === 0
+            ? [longitudeDegrees, southDegrees]
+            : side === 1
+              ? [longitudeDegrees, northDegrees]
+              : side === 2
+                ? [westDegrees, latitudeDegrees]
+                : [east, latitudeDegrees]
         const point = this.toScenePosition(position, scenePoint)
         if (!this.toScreen(point, screenPoint).inFront) return null
         if (!this.onFlatMap && isOccludedByEllipsoid(cameraPosition, point)) return null
@@ -1109,7 +1112,11 @@ export class EarthCamera {
   protected animate(
     options: AnimationOptions,
     plan: (start: MapView) => AnimationPlan | null,
-    { keepsFollow = false, keepsTracking = false, settled = null }: { keepsFollow?: boolean; keepsTracking?: boolean; settled?: ((completed: boolean) => void) | null } = {},
+    {
+      keepsFollow = false,
+      keepsTracking = false,
+      settled = null,
+    }: { keepsFollow?: boolean; keepsTracking?: boolean; settled?: ((completed: boolean) => void) | null } = {},
   ): Promise<boolean> {
     this.placedView = true
     this.stopAnimation()
@@ -1176,13 +1183,14 @@ export class EarthCamera {
     const latitudeDegrees = change.center?.[1] ?? start.center[1]
     const requestedHeight = change.center?.[2]
     const heightMeters =
-      typeof requestedHeight === 'number' ? requestedHeight : centerMoved ? (this.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? 0) : start.center[2]
+      typeof requestedHeight === 'number'
+        ? requestedHeight
+        : centerMoved
+          ? (this.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? 0)
+          : start.center[2]
     const zoom = change.zoom ?? (change.distanceMeters !== undefined ? this.distanceToZoom(change.distanceMeters, latitudeDegrees) : start.zoom)
     // Animations end inside the limits; `planFlight` keeps a flight's top above the minimum zoom.
-    const limited = constrainView(
-      { center: [longitudeDegrees, latitudeDegrees], zoom, pitchDegrees: change.pitchDegrees ?? start.pitchDegrees },
-      this.limits,
-    )
+    const limited = constrainView({ center: [longitudeDegrees, latitudeDegrees], zoom, pitchDegrees: change.pitchDegrees ?? start.pitchDegrees }, this.limits)
     const limitedCenterMoved = limited.center[0] !== longitudeDegrees || limited.center[1] !== latitudeDegrees
     return {
       center: [limited.center[0], limited.center[1], limitedCenterMoved ? (this.queryTerrainElevation(limited.center) ?? heightMeters) : heightMeters],
@@ -1307,7 +1315,12 @@ export class EarthCamera {
     }
 
     // Walk each edge; where it crosses the horizon, bisect to the last point on the ground.
-    const corners = [[0, 0], [width, 0], [width, height], [0, height]] as const
+    const corners = [
+      [0, 0],
+      [width, 0],
+      [width, height],
+      [0, height],
+    ] as const
     for (let side = 0; side < 4; side++) {
       const [startX, startY] = corners[side]!
       const [endX, endY] = corners[(side + 1) % 4]!
@@ -1447,7 +1460,9 @@ export class EarthCamera {
 
   protected requireViewport(): { width: number; height: number } {
     if (this.viewportWidthPixels <= 0 || this.viewportHeightPixels <= 0) {
-      throw new Error('EarthCamera: no viewport size yet. It is set by the first earth.update(camera, renderer); before that, call earth.camera.setViewportSize(width, height).')
+      throw new Error(
+        'EarthCamera: no viewport size yet. It is set by the first earth.update(camera, renderer); before that, call earth.camera.setViewportSize(width, height).',
+      )
     }
     return { width: this.viewportWidthPixels, height: this.viewportHeightPixels }
   }

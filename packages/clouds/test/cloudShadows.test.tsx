@@ -13,7 +13,13 @@ describe('<CloudShadows>', () => {
   it('is on while mounted and off after, keeping the other settings', () => {
     const clouds = new Clouds({ coverage: 0.3, windMetersPerSecond: 7, shadows: false })
     const root = createRoot(document.createElement('div'))
-    act(() => root.render(<CloudsContext value={clouds}><CloudShadows /></CloudsContext>))
+    act(() =>
+      root.render(
+        <CloudsContext value={clouds}>
+          <CloudShadows />
+        </CloudsContext>,
+      ),
+    )
     expect(clouds.state.shadows).toBe(true)
     expect(clouds.state.coverage).toBe(0.3)
     act(() => root.unmount())

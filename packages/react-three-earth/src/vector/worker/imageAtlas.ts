@@ -46,7 +46,12 @@ export class ImageAtlas {
   get(id: string): AtlasImageRectangle | null {
     const slot = this.slots.get(id)
     if (slot === undefined) return null
-    return { x: slot.x + IMAGE_ATLAS_PADDING, y: slot.y + IMAGE_ATLAS_PADDING, width: slot.width - IMAGE_ATLAS_PADDING * 2, height: slot.height - IMAGE_ATLAS_PADDING * 2 }
+    return {
+      x: slot.x + IMAGE_ATLAS_PADDING,
+      y: slot.y + IMAGE_ATLAS_PADDING,
+      width: slot.width - IMAGE_ATLAS_PADDING * 2,
+      height: slot.height - IMAGE_ATLAS_PADDING * 2,
+    }
   }
 
   /**
@@ -65,9 +70,13 @@ export class ImageAtlas {
       const allocated = this.takeFreeSlot(width, height) ?? this.allocate(width, height)
       if (allocated === null) {
         if (width > ATLAS_WIDTH || height > ATLAS_MAXIMUM_HEIGHT) {
-          console.warn(`MapStyleSource: image "${id}" (${image.width} × ${image.height}) is larger than the image atlas allows (${ATLAS_WIDTH - 2} × ${ATLAS_MAXIMUM_HEIGHT - 2}) and is skipped; use a smaller image.`)
+          console.warn(
+            `MapStyleSource: image "${id}" (${image.width} × ${image.height}) is larger than the image atlas allows (${ATLAS_WIDTH - 2} × ${ATLAS_MAXIMUM_HEIGHT - 2}) and is skipped; use a smaller image.`,
+          )
         } else if (!this.warnedFull) {
-          console.warn(`MapStyleSource: the image atlas is full (${ATLAS_WIDTH} × ${ATLAS_MAXIMUM_HEIGHT}); image "${id}" is skipped. Use fewer or smaller pattern images.`)
+          console.warn(
+            `MapStyleSource: the image atlas is full (${ATLAS_WIDTH} × ${ATLAS_MAXIMUM_HEIGHT}); image "${id}" is skipped. Use fewer or smaller pattern images.`,
+          )
           this.warnedFull = true
         }
         return null

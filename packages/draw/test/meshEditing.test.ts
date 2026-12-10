@@ -4,7 +4,18 @@ import { describe, expect, it } from 'vitest'
 import { moveVertices } from '../src/editing.js'
 import { LocalFrame } from '../src/localFrame.js'
 import { indexMesh, isClosedMesh, isMeshGeometry, meshFromIndexed, meshVolume, prismMesh, wallMesh, type IndexedMesh } from '../src/mesh.js'
-import { extrudeMeshEdges, extrudeMeshFace, extrudeMeshFaces, meshElementFrame, meshFaceArea, meshFaceNormal, meshFaceTriangles, meshFaceVertices, moveMeshVertices, pushMeshFace } from '../src/meshEditing.js'
+import {
+  extrudeMeshEdges,
+  extrudeMeshFace,
+  extrudeMeshFaces,
+  meshElementFrame,
+  meshFaceArea,
+  meshFaceNormal,
+  meshFaceTriangles,
+  meshFaceVertices,
+  moveMeshVertices,
+  pushMeshFace,
+} from '../src/meshEditing.js'
 import type { DrawFeature } from '../src/types.js'
 
 /** A box 100 m east, 50 m north and 30 m tall standing at 400 m, its south-west corner at 6.6° E, 46.45° N. */
@@ -26,7 +37,7 @@ const planar = (mesh: IndexedMesh, tolerance = 0.02): boolean => {
 }
 
 describe('mesh element editing', () => {
-  it('finds a face\'s vertices, outward normal, area and triangles', () => {
+  it("finds a face's vertices, outward normal, area and triangles", () => {
     const mesh = box()
     expect(meshFaceVertices(mesh, 0)).toHaveLength(4)
     const top = meshFaceNormal(mesh, 0)
@@ -125,7 +136,9 @@ describe('mesh element editing', () => {
 
   it('extrudes faces together as one region: walls only around their outline, the solid closed', () => {
     const mesh = box()
-    const wall = mesh.faces.findIndex((_, index) => Math.abs(meshFaceNormal(mesh, index)[2]) < 0.01 && meshFaceVertices(mesh, index).some(vertex => meshFaceVertices(mesh, 0).includes(vertex)))
+    const wall = mesh.faces.findIndex(
+      (_, index) => Math.abs(meshFaceNormal(mesh, index)[2]) < 0.01 && meshFaceVertices(mesh, index).some(vertex => meshFaceVertices(mesh, 0).includes(vertex)),
+    )
     const extruded = extrudeMeshFaces(mesh, [0, wall], 10)
     // The top and a wall share one edge: six outline edges, six new walls; their vertices copied once.
     expect(extruded.faces).toHaveLength(6 + 6)
@@ -143,7 +156,7 @@ describe('mesh element editing', () => {
     expect(() => extrudeMeshFaces(mesh, [0, bottom], 5)).toThrow(/cancel out/)
   })
 
-  it('extrudes edges into new faces: a wall\'s top edges up continue the wall', () => {
+  it("extrudes edges into new faces: a wall's top edges up continue the wall", () => {
     const frame = new LocalFrame(6.6, 46.45, 0)
     const at = (east: number) => frame.toGeographic(east, 0, 0).slice(0, 2)
     const wall = indexMesh(wallMesh([at(0), at(100), at(200)], 400, 10))
@@ -164,8 +177,32 @@ describe('mesh element editing', () => {
   })
 
   it('moves several vertices of a line or polygon by one step, keeping altitudes', () => {
-    const square: DrawFeature<Polygon> = { type: 'Feature', id: 's', properties: {}, geometry: { type: 'Polygon', coordinates: [[[0, 0, 5], [1, 0, 5], [1, 1, 5], [0, 1, 5], [0, 0, 5]]] } }
-    const moved = moveVertices(square, [{ ring: 0, index: 1 }, { ring: 0, index: 2 }], [0, 0], [0.5, 0]).geometry as Polygon
+    const square: DrawFeature<Polygon> = {
+      type: 'Feature',
+      id: 's',
+      properties: {},
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [0, 0, 5],
+            [1, 0, 5],
+            [1, 1, 5],
+            [0, 1, 5],
+            [0, 0, 5],
+          ],
+        ],
+      },
+    }
+    const moved = moveVertices(
+      square,
+      [
+        { ring: 0, index: 1 },
+        { ring: 0, index: 2 },
+      ],
+      [0, 0],
+      [0.5, 0],
+    ).geometry as Polygon
     expect(moved.coordinates[0]![1]![0]).toBeCloseTo(1.5, 6)
     expect(moved.coordinates[0]![2]![0]).toBeCloseTo(1.5, 3)
     expect(moved.coordinates[0]![2]![2]).toBe(5)

@@ -1,6 +1,15 @@
 import type { Position } from 'geojson'
 
-import { distanceMeters, distanceToSegment, everyPositionHasAltitude, hasAltitude, lowestAltitude, mapGeometryPositions, pointInPolygon, unwrapLongitudeNear } from './geometry/positions.js'
+import {
+  distanceMeters,
+  distanceToSegment,
+  everyPositionHasAltitude,
+  hasAltitude,
+  lowestAltitude,
+  mapGeometryPositions,
+  pointInPolygon,
+  unwrapLongitudeNear,
+} from './geometry/positions.js'
 import type { LocalFrame } from './localFrame.js'
 import { bearingDegrees, destination } from './shapes.js'
 import type { DrawFeature, DrawGeometry, GroundHeight, LongitudeLatitude } from './types.js'
@@ -171,7 +180,13 @@ export const moveVertices = (feature: DrawFeature, paths: readonly VertexPath[],
  * const edited = offsetVertices(plot, [{ ring: 0, index: 0 }], [5, 0, 0], new LocalFrame(6.14, 46.2, 0))
  * ```
  */
-export const offsetVertices = (feature: DrawFeature, paths: readonly VertexPath[], offset: readonly [number, number, number], frame: LocalFrame, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
+export const offsetVertices = (
+  feature: DrawFeature,
+  paths: readonly VertexPath[],
+  offset: readonly [number, number, number],
+  frame: LocalFrame,
+  groundHeightMeters: number | GroundHeight = 0,
+): DrawFeature => {
   if (!offset.every(Number.isFinite)) throw new Error(`offsetVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
   const [east, north, up] = offset
   if (paths.length === 0 || (east === 0 && north === 0 && up === 0)) return feature
@@ -179,7 +194,10 @@ export const offsetVertices = (feature: DrawFeature, paths: readonly VertexPath[
   let rings = openRings(feature).map(ring => [...ring])
   // Positions without an altitude stand at the lowest one when the feature has any (as drawn), else on the terrain.
   const lowest = lowestAltitude(feature.geometry)
-  if (up !== 0) rings = rings.map(ring => ring.map(position => (hasAltitude(position) ? position : [position[0]!, position[1]!, lowest ?? ground(position[0]!, position[1]!)])))
+  if (up !== 0)
+    rings = rings.map(ring =>
+      ring.map(position => (hasAltitude(position) ? position : [position[0]!, position[1]!, lowest ?? ground(position[0]!, position[1]!)])),
+    )
   // Positions on the terrain move at the frame's own height (its origin's).
   const frameHeight = frame.toGeographic(0, 0, 0)[2]
   let changed = false
@@ -253,7 +271,12 @@ export const removeVertex = (feature: DrawFeature, path: VertexPath): DrawFeatur
  * ```
  */
 export const translateFeature = (feature: DrawFeature, from: LongitudeLatitude, to: LongitudeLatitude): DrawFeature => {
-  return { ...feature, geometry: mapGeometryPositions(feature.geometry, position => moved(position, destination(to, distanceMeters(from, position), bearingDegrees(from, position)))) }
+  return {
+    ...feature,
+    geometry: mapGeometryPositions(feature.geometry, position =>
+      moved(position, destination(to, distanceMeters(from, position), bearingDegrees(from, position))),
+    ),
+  }
 }
 
 /** How a mode measures a tap against features: screen positions of geographic ones, and the tap. */
@@ -336,7 +359,14 @@ export const groundBox = (feature: DrawFeature): GroundBox | null => {
     return true
   }
   const geometry = feature.geometry
-  const lines = geometry.type === 'Point' ? [[geometry.coordinates]] : geometry.type === 'LineString' ? [geometry.coordinates] : geometry.type === 'Polygon' ? geometry.coordinates : geometry.coordinates.flat()
+  const lines =
+    geometry.type === 'Point'
+      ? [[geometry.coordinates]]
+      : geometry.type === 'LineString'
+        ? [geometry.coordinates]
+        : geometry.type === 'Polygon'
+          ? geometry.coordinates
+          : geometry.coordinates.flat()
   if (lines.every(line => line.every(visit))) box = [west, south, east, north]
   groundBoxes.set(feature, box)
   return box
@@ -350,7 +380,8 @@ export const groundBox = (feature: DrawFeature): GroundBox | null => {
 export const groundBoxWithinReach = (box: GroundBox, ground: LongitudeLatitude, reachLongitudeDegrees: number, reachLatitudeDegrees: number): boolean => {
   const [longitude, latitude] = ground
   if (latitude < box[1] - reachLatitudeDegrees || latitude > box[3] + reachLatitudeDegrees) return false
-  for (const shifted of [longitude, longitude + 360, longitude - 360]) if (shifted >= box[0] - reachLongitudeDegrees && shifted <= box[2] + reachLongitudeDegrees) return true
+  for (const shifted of [longitude, longitude + 360, longitude - 360])
+    if (shifted >= box[0] - reachLongitudeDegrees && shifted <= box[2] + reachLongitudeDegrees) return true
   return false
 }
 

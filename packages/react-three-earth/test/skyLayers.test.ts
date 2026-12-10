@@ -54,7 +54,12 @@ describe('SkyLayerRegistry', () => {
   it('leaves out a layer that throws, naming it', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const registry = new SkyLayerRegistry()
-    registry.register({ name: 'broken', radiance: () => { throw new Error('boom') } })
+    registry.register({
+      name: 'broken',
+      radiance: () => {
+        throw new Error('boom')
+      },
+    })
     registry.register(veil)
     expect(registry.radiance(inputs)).not.toBeNull()
     expect(error).toHaveBeenCalledWith(expect.stringContaining('registerSkyLayer("broken")'), expect.any(Error))
@@ -73,11 +78,29 @@ describe('Earth.skyLayers', () => {
       model: { bottomRadiusKilometers: 6360 },
       toAtmosphereFrameKilometers: (_: Vector3, target: Vector3) => target.set(6362, 0, 0),
     }
-    earth.setAtmosphere({ light: new DirectionalLight(), context, opacity: 1, update: () => {}, dispose: () => {}, store: createStore({}), canSetParameters: () => true } as unknown as Atmosphere)
-    const contextNode = { version: 0, set needsUpdate(value: boolean) { if (value) this.version++ } }
+    earth.setAtmosphere({
+      light: new DirectionalLight(),
+      context,
+      opacity: 1,
+      update: () => {},
+      dispose: () => {},
+      store: createStore({}),
+      canSetParameters: () => true,
+    } as unknown as Atmosphere)
+    const contextNode = {
+      version: 0,
+      set needsUpdate(value: boolean) {
+        if (value) this.version++
+      },
+    }
     // An initialised renderer, as far as background compilation goes: the earth draws the maps only on one.
     const _pipelines = { getForRender() {}, _releasePipeline() {}, _releaseProgram() {}, dispose() {} }
-    const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600), contextNode, _pipelines, backend: { destroyPipeline() {} } } as unknown as WebGPURenderer
+    const renderer = {
+      getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600),
+      contextNode,
+      _pipelines,
+      backend: { destroyPipeline() {} },
+    } as unknown as WebGPURenderer
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
     const plugin = { name: 'sky', apiVersion: PLUGIN_API_VERSION, install: (context: PluginContext) => void context.registerSkyLayer(veil) }
     earth.addPlugin(plugin)

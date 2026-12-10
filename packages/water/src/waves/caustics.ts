@@ -160,7 +160,17 @@ export const refractedSeafloorOffsetNode = (toCamera: Node<'vec3'>, normal: Node
   const ratio = 1 / WATER_INDEX_OF_REFRACTION
   const direction = toCamera.negate()
   const cosine = dot(direction, normal).negate()
-  const transmitted = sqrt(max(float(1).sub(cosine.mul(cosine).oneMinus().mul(ratio * ratio)), 0))
+  const transmitted = sqrt(
+    max(
+      float(1).sub(
+        cosine
+          .mul(cosine)
+          .oneMinus()
+          .mul(ratio * ratio),
+      ),
+      0,
+    ),
+  )
   const refracted = direction.mul(ratio).add(normal.mul(cosine.mul(ratio).sub(transmitted)))
   const down = max(refracted.z.negate(), 1e-3)
   const tangent = max(length(refracted.xy).div(down), 1e-9)

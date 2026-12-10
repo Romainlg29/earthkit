@@ -213,7 +213,7 @@ export const slamSprayRate = (shape: HullShape, descentMetersPerSecond: number):
  * const random = seededRandom(42)
  * const first = random()
  */
-export const seededRandom = (seed: number): () => number => {
+export const seededRandom = (seed: number): (() => number) => {
   let state = seed >>> 0
   return () => {
     state = (state + 0x6d2b79f5) >>> 0

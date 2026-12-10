@@ -294,7 +294,11 @@ const samplePattern = (atlas: ImageAtlasTexture, rectangle: Node<'vec4'>, coordi
  * Fills, lines and circles of a tile that has patterns: like `createShapeMaterial`, and vertices with a
  * pattern rectangle take the pattern's colour, times the vertex colour's alpha (the opacity).
  */
-export const createPatternShapeMaterial = (atlas: ImageAtlasTexture, colorTable?: FeatureColorTexture, { blurred = false }: { blurred?: boolean } = {}): MeshBasicNodeMaterial => {
+export const createPatternShapeMaterial = (
+  atlas: ImageAtlasTexture,
+  colorTable?: FeatureColorTexture,
+  { blurred = false }: { blurred?: boolean } = {},
+): MeshBasicNodeMaterial => {
   const material = createMaterial()
   const shape = shapeColor(colorTable)
   material.colorNode = Fn(() => {
@@ -345,7 +349,10 @@ export const createTextMaterial = (atlas: GlyphAtlasTexture): MeshBasicNodeMater
     const fillAlpha = fill.a.mul(smoothstep(edge.sub(width), edge.add(width), distance))
     const haloAlpha = halo.a.mul(smoothstep(haloEdge.sub(width), haloEdge.add(width), distance)).mul(fillAlpha.oneMinus())
     const alpha = fillAlpha.add(haloAlpha)
-    const rgb = fill.rgb.mul(fillAlpha).add(halo.rgb.mul(haloAlpha)).div(max(alpha, float(1e-4)))
+    const rgb = fill.rgb
+      .mul(fillAlpha)
+      .add(halo.rgb.mul(haloAlpha))
+      .div(max(alpha, float(1e-4)))
     return vec4(rgb, alpha)
   })()
   return material

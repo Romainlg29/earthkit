@@ -199,7 +199,11 @@ export interface SurfRefractionSample<T> {
  * const sample = { step: 0.5, shallowness: 0, planeStepX: 0.5, planeStepY: 0, directionX: 1, directionY: 0 }
  * const { phase, lit } = surfRefractionUpdate(neighbours, sample, numberSurfRefractionArithmetic)
  */
-export const surfRefractionUpdate = <T, B>(neighbours: SurfRefractionNeighbours<T>, sample: SurfRefractionSample<T>, arithmetic: SurfRefractionArithmetic<T, B>): { phase: T; lit: T } => {
+export const surfRefractionUpdate = <T, B>(
+  neighbours: SurfRefractionNeighbours<T>,
+  sample: SurfRefractionSample<T>,
+  arithmetic: SurfRefractionArithmetic<T, B>,
+): { phase: T; lit: T } => {
   const { add, subtract, multiply, divide, minimum, maximum, absolute, squareRoot, atLeast, select } = arithmetic
   const { step, shallowness, planeStepX, planeStepY, directionX, directionY } = sample
   const west = subtract(neighbours.west, planeStepX)
@@ -210,7 +214,10 @@ export const surfRefractionUpdate = <T, B>(neighbours: SurfRefractionNeighbours<
   const alongY = minimum(south, north)
   const difference = subtract(alongX, alongY)
   const oneSided = add(minimum(alongX, alongY), step)
-  const twoSided = multiply(add(add(alongX, alongY), squareRoot(maximum(subtract(multiply(multiply(step, step), 2), multiply(difference, difference)), 0))), 0.5)
+  const twoSided = multiply(
+    add(add(alongX, alongY), squareRoot(maximum(subtract(multiply(multiply(step, step), 2), multiply(difference, difference)), 0))),
+    0.5,
+  )
   const phase = minimum(select(atLeast(absolute(difference), step), oneSided, twoSided), SURF_REFRACTION_UNREACHED)
   // The phase's gradient by the same upwind differences (times the sample's size): the way the waves run here.
   const fromWest = atLeast(east, west)
@@ -255,7 +262,13 @@ export const upwindTransport = <T, B>(rayX: T, rayY: T, neighbours: SurfRefracti
  * const neighbours = { west: 0, east: 0.1, south: 0, north: 0 }
  * const [directionX, directionY] = surfRefractionDirection(0.05, neighbours, 0.5, 0, numberSurfRefractionArithmetic)
  */
-export const surfRefractionDirection = <T, B>(here: T, neighbours: Pick<SurfRefractionNeighbours<T>, 'west' | 'east' | 'south' | 'north'>, planeStepX: T | number, planeStepY: T | number, arithmetic: SurfRefractionArithmetic<T, B>): [T, T] => {
+export const surfRefractionDirection = <T, B>(
+  here: T,
+  neighbours: Pick<SurfRefractionNeighbours<T>, 'west' | 'east' | 'south' | 'north'>,
+  planeStepX: T | number,
+  planeStepY: T | number,
+  arithmetic: SurfRefractionArithmetic<T, B>,
+): [T, T] => {
   const { add, subtract, multiply, divide, maximum, squareRoot, atLeast, select } = arithmetic
   const reached = (value: T) => atLeast(multiply(value, -1), -SURF_REFRACTION_UNREACHED / 2)
   const axis = (before: T, after: T, planeStep: T | number) => {
@@ -329,7 +342,14 @@ export const surfRefractionOpenEdges = (directionX: number, directionY: number):
  *
  * const wave = surfRefractionEdgeWave(0.6, 0.02, 0.05, 0.5, 0.2, numberSurfRefractionArithmetic)
  */
-export const surfRefractionEdgeWave = <T, B>(step: T, alongGradient: T, inwardGradient: T, planeStepAlong: T | number, planeStepInward: T | number, arithmetic: SurfRefractionArithmetic<T, B>): { along: T; inward: T } => {
+export const surfRefractionEdgeWave = <T, B>(
+  step: T,
+  alongGradient: T,
+  inwardGradient: T,
+  planeStepAlong: T | number,
+  planeStepInward: T | number,
+  arithmetic: SurfRefractionArithmetic<T, B>,
+): { along: T; inward: T } => {
   const { add, subtract, multiply, divide, maximum, squareRoot, atLeast, select } = arithmetic
   // Even depth leans the gradient inwards: the contours then run along the edge.
   const gradientAlong = alongGradient
@@ -428,7 +448,10 @@ export const SURF_REFRACTION_DEEP_SHARE = 1e-3
  *   directionY: 0,
  * })
  */
-export const solveSurfRefraction = (grid: SurfRefractionGrid, { ordering = 'sweeps', iterations = 400, tolerance = 1e-10 }: { ordering?: 'sweeps' | 'jacobi'; iterations?: number; tolerance?: number } = {}): SurfRefractionSolution => {
+export const solveSurfRefraction = (
+  grid: SurfRefractionGrid,
+  { ordering = 'sweeps', iterations = 400, tolerance = 1e-10 }: { ordering?: 'sweeps' | 'jacobi'; iterations?: number; tolerance?: number } = {},
+): SurfRefractionSolution => {
   const { columns, rows, sampleMeters, depthMeters, deepWavenumber, directionX, directionY } = grid
   const count = columns * rows
   const arithmetic = numberSurfRefractionArithmetic
@@ -530,4 +553,3 @@ export const solveSurfRefraction = (grid: SurfRefractionGrid, { ordering = 'swee
   }
   return { phase, lit, directionX: outX, directionY: outY, iterations: run }
 }
-

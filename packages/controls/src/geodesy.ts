@@ -50,12 +50,16 @@ export const geodeticFromCartesian = (position: Vector3, target: Geodetic = { lo
   const theta = Math.atan2(z * EQUATORIAL_RADIUS_METERS, horizontal * POLAR_RADIUS_METERS)
   const sine = Math.sin(theta)
   const cosine = Math.cos(theta)
-  const latitude = Math.atan2(z + SECOND_ECCENTRICITY_SQUARED * POLAR_RADIUS_METERS * sine * sine * sine, horizontal - ECCENTRICITY_SQUARED * EQUATORIAL_RADIUS_METERS * cosine * cosine * cosine)
+  const latitude = Math.atan2(
+    z + SECOND_ECCENTRICITY_SQUARED * POLAR_RADIUS_METERS * sine * sine * sine,
+    horizontal - ECCENTRICITY_SQUARED * EQUATORIAL_RADIUS_METERS * cosine * cosine * cosine,
+  )
   const latitudeSine = Math.sin(latitude)
   target.longitudeRadians = Math.atan2(y, x)
   target.latitudeRadians = latitude
   // Stable at the poles, unlike horizontal / cos(latitude) - N.
-  target.heightMeters = horizontal * Math.cos(latitude) + z * latitudeSine - EQUATORIAL_RADIUS_METERS * Math.sqrt(1 - ECCENTRICITY_SQUARED * latitudeSine * latitudeSine)
+  target.heightMeters =
+    horizontal * Math.cos(latitude) + z * latitudeSine - EQUATORIAL_RADIUS_METERS * Math.sqrt(1 - ECCENTRICITY_SQUARED * latitudeSine * latitudeSine)
   return target
 }
 

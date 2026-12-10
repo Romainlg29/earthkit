@@ -71,36 +71,41 @@ export const ExampleSidebar = ({ title, description, panel, footer }: ExampleSid
       <span className="example-sheet-stop example-sheet-stop-half" aria-hidden="true" />
       <span className="example-sheet-stop example-sheet-stop-full" aria-hidden="true" />
       <section
-      className={cn(
-        'example-card absolute z-10 flex flex-col overflow-hidden rounded-xl border bg-[oklch(0.17_0_0)] text-[13px] leading-normal text-foreground shadow-2xl shadow-black/50 [contain:layout_paint]',
-        'top-[max(12px,env(safe-area-inset-top))] bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] w-[min(340px,calc(100vw-84px))]',
-        // On a phone, a bottom sheet: examples.css docks it to the bottom edge, the map in view above it
-      )}
-      aria-label={title}
-    >
-      <header className="flex items-center gap-2.5 px-4 pt-3.5 pb-2">
-        {/* The open example's name, for screen readers: its list item shows it */}
-        <h1 className="sr-only">{title}</h1>
-        <span className="size-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff,#8a8a8a_55%,#2a2a2a)] ring-1 ring-white/10" aria-hidden="true" />
-        <span className="truncate text-sm font-semibold tracking-tight whitespace-nowrap">
-          earthkit <span className="font-medium text-muted-foreground">Playground</span>
-        </span>
-        <Button variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground" asChild>
-          <a href="https://github.com/Romainlg29/earthkit" aria-label="Source on GitHub">
-            <GitHubMark />
-          </a>
-        </Button>
-        <Button variant="outline" size="sm" className="h-7 gap-1.5 px-2.5 text-[12.5px]" asChild>
-          <a href={DOCS_URL}>
-            <BookOpen aria-hidden="true" />
-            Docs
-          </a>
-        </Button>
-      </header>
-      <ExampleFilter value={filter} onChange={setFilter} />
-      <nav ref={nav} onScroll={event => (sidebarMemory.scrollTop = event.currentTarget.scrollTop)} aria-label="Examples" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin]">
-        <ExampleList filter={filter} detail={<ExampleDetail description={description} panel={panel} footer={footer} />} />
-      </nav>
+        className={cn(
+          'example-card absolute z-10 flex flex-col overflow-hidden rounded-xl border bg-[oklch(0.17_0_0)] text-[13px] leading-normal text-foreground shadow-2xl shadow-black/50 [contain:layout_paint]',
+          'top-[max(12px,env(safe-area-inset-top))] bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))] w-[min(340px,calc(100vw-84px))]',
+          // On a phone, a bottom sheet: examples.css docks it to the bottom edge, the map in view above it
+        )}
+        aria-label={title}
+      >
+        <header className="flex items-center gap-2.5 px-4 pt-3.5 pb-2">
+          {/* The open example's name, for screen readers: its list item shows it */}
+          <h1 className="sr-only">{title}</h1>
+          <span className="size-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff,#8a8a8a_55%,#2a2a2a)] ring-1 ring-white/10" aria-hidden="true" />
+          <span className="truncate text-sm font-semibold tracking-tight whitespace-nowrap">
+            earthkit <span className="font-medium text-muted-foreground">Playground</span>
+          </span>
+          <Button variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground" asChild>
+            <a href="https://github.com/Romainlg29/earthkit" aria-label="Source on GitHub">
+              <GitHubMark />
+            </a>
+          </Button>
+          <Button variant="outline" size="sm" className="h-7 gap-1.5 px-2.5 text-[12.5px]" asChild>
+            <a href={DOCS_URL}>
+              <BookOpen aria-hidden="true" />
+              Docs
+            </a>
+          </Button>
+        </header>
+        <ExampleFilter value={filter} onChange={setFilter} />
+        <nav
+          ref={nav}
+          onScroll={event => (sidebarMemory.scrollTop = event.currentTarget.scrollTop)}
+          aria-label="Examples"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin]"
+        >
+          <ExampleList filter={filter} detail={<ExampleDetail description={description} panel={panel} footer={footer} />} />
+        </nav>
       </section>
     </div>
   )

@@ -103,7 +103,11 @@ const toLocal = (frame: LocalFrame, position: Position): LocalPoint => {
  * const [east, north, up] = meshFaceNormal(mesh, 0)
  * ```
  */
-export const meshFaceNormal = (mesh: IndexedMesh, faceIndex: number, frame: LocalFrame = meshElementFrame(mesh, meshFaceVertices(mesh, faceIndex))): LocalPoint => {
+export const meshFaceNormal = (
+  mesh: IndexedMesh,
+  faceIndex: number,
+  frame: LocalFrame = meshElementFrame(mesh, meshFaceVertices(mesh, faceIndex)),
+): LocalPoint => {
   const ring = mesh.faces[faceIndex]?.[0] ?? []
   const normal = newellNormal(ring.map(index => toLocal(frame, mesh.vertices[index]!)))
   const length = Math.hypot(normal[0], normal[1], normal[2])
@@ -234,7 +238,12 @@ const triangulateFace = (vertices: readonly Position[], face: readonly number[][
  * const shifted = moveMeshVertices(mesh, meshFaceVertices(mesh, 0), [0, 0, 2]) // 2 m up
  * ```
  */
-export const moveMeshVertices = (mesh: IndexedMesh, vertexIndices: readonly number[], offset: readonly [number, number, number], frame?: LocalFrame): IndexedMesh => {
+export const moveMeshVertices = (
+  mesh: IndexedMesh,
+  vertexIndices: readonly number[],
+  offset: readonly [number, number, number],
+  frame?: LocalFrame,
+): IndexedMesh => {
   if (!offset.every(Number.isFinite)) throw new Error(`moveMeshVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
   for (const index of vertexIndices) {
     if (mesh.vertices[index] === undefined) throw new Error(`moveMeshVertices: the mesh has no vertex ${index}; give indices below ${mesh.vertices.length}.`)
@@ -327,7 +336,8 @@ export const pushMeshFace = (mesh: IndexedMesh, faceIndex: number, distanceMeter
     if (along < -BESIDE_FACE_METERS) nearestBehind = Math.max(nearestBehind, along)
   }
   // Only a push in is held back, never turned into a pull (a face already within the gap stays where it is).
-  const distance = distanceMeters < 0 && Number.isFinite(nearestBehind) ? Math.max(distanceMeters, Math.min(0, nearestBehind + minimumGapMeters)) : distanceMeters
+  const distance =
+    distanceMeters < 0 && Number.isFinite(nearestBehind) ? Math.max(distanceMeters, Math.min(0, nearestBehind + minimumGapMeters)) : distanceMeters
   if (distance === 0) return mesh
   return moveMeshVertices(mesh, indices, [normal[0] * distance, normal[1] * distance, normal[2] * distance], frame)
 }
@@ -352,12 +362,17 @@ export const extrudeMeshFace = (mesh: IndexedMesh, faceIndex: number, distanceMe
   const indices = meshFaceVertices(mesh, faceIndex)
   const frame = meshElementFrame(mesh, indices)
   const normal = meshFaceNormal(mesh, faceIndex, frame)
-  if (normal[0] === 0 && normal[1] === 0 && normal[2] === 0) throw new Error(`extrudeMeshFace: face ${faceIndex} has no area; pick a face with three or more distinct vertices.`)
+  if (normal[0] === 0 && normal[1] === 0 && normal[2] === 0)
+    throw new Error(`extrudeMeshFace: face ${faceIndex} has no area; pick a face with three or more distinct vertices.`)
   const vertices = mesh.vertices.slice()
   const copies = new Map<number, number>()
   for (const index of indices) {
     const local = toLocal(frame, mesh.vertices[index]!)
-    copies.set(index, vertices.push(frame.toGeographic(local[0] + normal[0] * distanceMeters, local[1] + normal[1] * distanceMeters, local[2] + normal[2] * distanceMeters)) - 1)
+    copies.set(
+      index,
+      vertices.push(frame.toGeographic(local[0] + normal[0] * distanceMeters, local[1] + normal[1] * distanceMeters, local[2] + normal[2] * distanceMeters)) -
+        1,
+    )
   }
   const face = mesh.faces[faceIndex]!
   const faces = mesh.faces.slice()
@@ -405,7 +420,8 @@ export const extrudeMeshFaces = (mesh: IndexedMesh, faceIndices: readonly number
     for (let axis = 0; axis < 3; axis++) sum[axis] = sum[axis]! + normal[axis]! * area
   }
   const length = Math.hypot(sum[0], sum[1], sum[2])
-  if (!(length > totalArea * PARALLEL_NORMALS_SHARE)) throw new Error('extrudeMeshFaces: the faces point every way (their normals cancel out); extrude fewer of them, or one at a time.')
+  if (!(length > totalArea * PARALLEL_NORMALS_SHARE))
+    throw new Error('extrudeMeshFaces: the faces point every way (their normals cancel out); extrude fewer of them, or one at a time.')
   const offset: LocalPoint = [(sum[0] / length) * distanceMeters, (sum[1] / length) * distanceMeters, (sum[2] / length) * distanceMeters]
   // The region's directed edges: an edge whose reverse is in the region too lies between two of its faces.
   const directed = new Set<string>()
@@ -458,12 +474,18 @@ export const extrudeMeshFaces = (mesh: IndexedMesh, faceIndices: readonly number
  * const result = extrudeMeshEdges(mesh, meshEdges(mesh).slice(0, 1), [0, 0, 3])
  * ```
  */
-export const extrudeMeshEdges = (mesh: IndexedMesh, edges: ReadonlyArray<readonly [number, number]>, offset: readonly [number, number, number], frame?: LocalFrame): { mesh: IndexedMesh; edges: Array<[number, number]> } => {
+export const extrudeMeshEdges = (
+  mesh: IndexedMesh,
+  edges: ReadonlyArray<readonly [number, number]>,
+  offset: readonly [number, number, number],
+  frame?: LocalFrame,
+): { mesh: IndexedMesh; edges: Array<[number, number]> } => {
   if (!offset.every(Number.isFinite) || offset.every(value => value === 0)) {
     throw new Error(`extrudeMeshEdges: the offset is ${offset.join(', ')}; give finite metres east, north and up, not all 0.`)
   }
   for (const [a, b] of edges) {
-    if (mesh.vertices[a] === undefined || mesh.vertices[b] === undefined || a === b) throw new Error(`extrudeMeshEdges: ${a} to ${b} is no edge of the mesh; give two different vertex indices below ${mesh.vertices.length}.`)
+    if (mesh.vertices[a] === undefined || mesh.vertices[b] === undefined || a === b)
+      throw new Error(`extrudeMeshEdges: ${a} to ${b} is no edge of the mesh; give two different vertex indices below ${mesh.vertices.length}.`)
   }
   const indices = [...new Set(edges.flat())]
   if (indices.length === 0) return { mesh, edges: [] }

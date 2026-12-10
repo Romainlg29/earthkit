@@ -1,5 +1,26 @@
 import { ClampToEdgeWrapping, FloatType, LinearFilter, Vector2, Vector3, Vector4 } from 'three'
-import { float, Fn, If, instancedArray, instanceIndex, int, ivec2, Loop, max, min, pow, select, smoothstep, sqrt, storageTexture, tanh, texture, uniform, vec2, vec4 } from 'three/tsl'
+import {
+  float,
+  Fn,
+  If,
+  instancedArray,
+  instanceIndex,
+  int,
+  ivec2,
+  Loop,
+  max,
+  min,
+  pow,
+  select,
+  smoothstep,
+  sqrt,
+  storageTexture,
+  tanh,
+  texture,
+  uniform,
+  vec2,
+  vec4,
+} from 'three/tsl'
 import { StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
 
 import { ComputeCompilation } from './computeCompilation.js'
@@ -149,7 +170,8 @@ export class WaveSurfRefraction {
   protected phaseOrigin = 0
 
   constructor(cache: WaveDepthCache, surface: WaveSurface, groundAt: (plane: Node<'vec2'>) => SurfRefractionGround) {
-    if (cache.texels % SURF_REFRACTION_COARSENING !== 0) throw new Error(`WaveSurfRefraction: the depth cache's texels (${cache.texels}) must be a multiple of ${SURF_REFRACTION_COARSENING}.`)
+    if (cache.texels % SURF_REFRACTION_COARSENING !== 0)
+      throw new Error(`WaveSurfRefraction: the depth cache's texels (${cache.texels}) must be a multiple of ${SURF_REFRACTION_COARSENING}.`)
     this.cache = cache
     this.surface = surface
     const samples = cache.texels / SURF_REFRACTION_COARSENING
@@ -210,7 +232,9 @@ export class WaveSurfRefraction {
       // the map's full resolution finds inside a coarse sample of land lies at the very shore.
       const shoreWavenumber = dispersionWavenumber(deep, float(0) as unknown as Node<'float'>, nodeArithmetic)
       const shallowness = surfRefractionShallowness(deep, ground.depthMeters, nodeArithmetic)
-      this.statics.element(index).assign(vec4(select(water, wavenumber, shoreWavenumber).mul(this.solveSampleMeters), shallowness, select(water, float(1), float(0)), 0))
+      this.statics
+        .element(index)
+        .assign(vec4(select(water, wavenumber, shoreWavenumber).mul(this.solveSampleMeters), shallowness, select(water, float(1), float(0)), 0))
       this.state.element(index).assign(vec2(select(water, float(0), float(SURF_REFRACTION_UNREACHED)), 0))
     })().compute(this.samples * this.samples)
   }
@@ -242,7 +266,9 @@ export class WaveSurfRefraction {
     const inwardOffset = [1, -1, samples, -samples][side]!
     const alongOffset = side < 2 ? samples : 1
     const planeStepAlong = (side < 2 ? this.solvePlaneStep.y : this.solvePlaneStep.x) as unknown as Node<'float'>
-    const planeStepInward = [this.solvePlaneStep.x, this.solvePlaneStep.x.negate(), this.solvePlaneStep.y, this.solvePlaneStep.y.negate()][side] as unknown as Node<'float'>
+    const planeStepInward = [this.solvePlaneStep.x, this.solvePlaneStep.x.negate(), this.solvePlaneStep.y, this.solvePlaneStep.y.negate()][
+      side
+    ] as unknown as Node<'float'>
     const open = [this.openEdges.x, this.openEdges.y, this.openEdges.z, this.openEdges.w][side]!
     const unreached = vec2(SURF_REFRACTION_UNREACHED, 0)
     return Fn(() => {
@@ -272,7 +298,14 @@ export class WaveSurfRefraction {
             const before = neighbourStep(along.greaterThan(0) as never, at.sub(alongOffset) as never)
             const after = neighbourStep(along.lessThan(last) as never, at.add(alongOffset) as never)
             const inner = neighbourStep(float(1).greaterThan(0) as never, at.add(inwardOffset) as never)
-            const wave = surfRefractionEdgeWave(step as unknown as Node<'float'>, after.sub(before).mul(0.5) as unknown as Node<'float'>, inner.sub(step) as unknown as Node<'float'>, planeStepAlong, planeStepInward, nodeArithmetic)
+            const wave = surfRefractionEdgeWave(
+              step as unknown as Node<'float'>,
+              after.sub(before).mul(0.5) as unknown as Node<'float'>,
+              inner.sub(step) as unknown as Node<'float'>,
+              planeStepAlong,
+              planeStepInward,
+              nodeArithmetic,
+            )
             If(step.lessThanEqual(deepStep), () => {
               line.assign(0)
               blocked.assign(0)
@@ -321,9 +354,18 @@ export class WaveSurfRefraction {
     const unreached = vec4(SURF_REFRACTION_UNREACHED, 0, 0, 0)
     const direct = Fn(() => {
       const here = this.state.element(index)
-      const reached = this.statics.element(index).z.greaterThan(0.5).and(here.x.lessThan(SURF_REFRACTION_UNREACHED / 2))
+      const reached = this.statics
+        .element(index)
+        .z.greaterThan(0.5)
+        .and(here.x.lessThan(SURF_REFRACTION_UNREACHED / 2))
       const neighbours = this.neighbours(this.state)
-      const [x, y] = surfRefractionDirection(here.x as unknown as Node<'float'>, neighbours, this.solvePlaneStep.x as unknown as Node<'float'>, this.solvePlaneStep.y as unknown as Node<'float'>, nodeArithmetic)
+      const [x, y] = surfRefractionDirection(
+        here.x as unknown as Node<'float'>,
+        neighbours,
+        this.solvePlaneStep.x as unknown as Node<'float'>,
+        this.solvePlaneStep.y as unknown as Node<'float'>,
+        nodeArithmetic,
+      )
       this.results[0]!.element(index).assign(select(reached, vec4(here.x, x, y, here.y), unreached))
     })().compute(count)
     const spread = (from: StorageBufferNode<'vec4'>, write: (value: Node<'vec4'>) => void) =>

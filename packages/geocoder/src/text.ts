@@ -8,7 +8,12 @@
  * ```
  */
 export const normalizeText = (text: string): string => {
-  return text.normalize('NFD').replaceAll(/\p{M}/gu, '').toLowerCase().replaceAll(/[\s\-‐-―_'’.,]+/g, ' ').trim()
+  return text
+    .normalize('NFD')
+    .replaceAll(/\p{M}/gu, '')
+    .toLowerCase()
+    .replaceAll(/[\s\-‐-―_'’.,]+/g, ' ')
+    .trim()
 }
 
 /** Whole text, start of the text, start of a word, inside the text, every query word starting a word. */

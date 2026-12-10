@@ -70,7 +70,11 @@ const mapSourceData = (source: unknown, map: DataMapper): unknown => {
 }
 
 /** Main thread: the commands with their large collections as stand-ins, and the features to send first. */
-export const splitLargeCollections = <T>(value: T, mapValue: (value: T, map: DataMapper) => T, nextTransfer: () => number): { value: T; transfers: FeatureTransfer[] } => {
+export const splitLargeCollections = <T>(
+  value: T,
+  mapValue: (value: T, map: DataMapper) => T,
+  nextTransfer: () => number,
+): { value: T; transfers: FeatureTransfer[] } => {
   const transfers: FeatureTransfer[] = []
   const mapped = mapValue(value, data => standIn(data, transfers, nextTransfer))
   return { value: transfers.length === 0 ? value : mapped, transfers }

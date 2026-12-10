@@ -81,7 +81,9 @@ const CameraPanel = ({ earth, paraglider }: { earth: EarthImpl | null; paraglide
   return (
     <>
       <ActionButtons label="Fly">
-        <ActionButton onClick={() => void camera.flyTo({ center: [7.6586, 45.9763], zoom: 13, pitchDegrees: -55, headingDegrees: 200 })}>Fly to the Matterhorn</ActionButton>
+        <ActionButton onClick={() => void camera.flyTo({ center: [7.6586, 45.9763], zoom: 13, pitchDegrees: -55, headingDegrees: 200 })}>
+          Fly to the Matterhorn
+        </ActionButton>
         <ActionButton onClick={() => void camera.fitBounds(summits, { paddingPixels: 60, pitchDegrees: -45 })}>Frame the summits</ActionButton>
       </ActionButtons>
       <ActionButtons label="Follow">
@@ -141,7 +143,11 @@ export const CameraExample = () => {
       <Imagery>
         <MapStyleSource style={style}>
           <GeoJsonSource id="summits" data={summits}>
-            <StyleLayer id="summit-points" type="circle" paint={{ 'circle-color': '#e0603a', 'circle-radius': 6, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 }} />
+            <StyleLayer
+              id="summit-points"
+              type="circle"
+              paint={{ 'circle-color': '#e0603a', 'circle-radius': 6, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 }}
+            />
             <StyleLayer
               id="summit-names"
               type="symbol"

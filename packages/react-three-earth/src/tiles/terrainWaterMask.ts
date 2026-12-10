@@ -58,7 +58,11 @@ const textureWater = maskTexture.sample(vec2(maskUv.x, float(1).sub(maskUv.y))).
 // Heights at or below sea level, antialiased over about a pixel. A quarter metre of slack keeps a sea encoded at exactly
 // the sea level (Terrain-RGB's oceans) all water, where the heights do not change across the pixel.
 const elevationWater = clamp(
-  seaLevelUniform.add(0.25).sub(terrainElevationMeters).div(max(fwidth(terrainElevationMeters), 1e-3)).add(0.5),
+  seaLevelUniform
+    .add(0.25)
+    .sub(terrainElevationMeters)
+    .div(max(fwidth(terrainElevationMeters), 1e-3))
+    .add(0.5),
   0,
   1,
 )
@@ -93,7 +97,11 @@ export const terrainWaterMask: Node<'float'> = select(
  * `exaggeration` for the height it is drawn at. Under a mask the level is the mesh's own height, so a quantized mesh that
  * draws its seafloor under the mask (bathymetry) gives the seafloor here, not the sea.
  */
-export const terrainWaterLevelMeters: Node<'float'> = select(modeUniform.equal(WaterMaskMode.Elevation), seaLevelUniform, terrainElevationMeters) as unknown as Node<'float'>
+export const terrainWaterLevelMeters: Node<'float'> = select(
+  modeUniform.equal(WaterMaskMode.Elevation),
+  seaLevelUniform,
+  terrainElevationMeters,
+) as unknown as Node<'float'>
 
 /**
  * Options of `TerrainWaterMaskPlugin`: where the terrain is sea.

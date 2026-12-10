@@ -86,7 +86,10 @@ export const viewToWorldDirection = (viewDirection: Node<'vec3'>, worldMatrix: N
  * created: logarithmic, or standard and reversed perspective. The counterpart of `depthFromViewZ`.
  */
 export const viewZFromDepth = Fn(
-  ([depth, near, far]: [Node<'float'>, Node<'float'>, Node<'float'>], builder: { renderer: { reversedDepthBuffer?: boolean; logarithmicDepthBuffer?: boolean } }) => {
+  (
+    [depth, near, far]: [Node<'float'>, Node<'float'>, Node<'float'>],
+    builder: { renderer: { reversedDepthBuffer?: boolean; logarithmicDepthBuffer?: boolean } },
+  ) => {
     const { reversedDepthBuffer = false, logarithmicDepthBuffer = false } = builder.renderer
     return logarithmicDepthBuffer && !reversedDepthBuffer ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
   },

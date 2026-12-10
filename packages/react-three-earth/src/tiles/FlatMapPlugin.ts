@@ -1,6 +1,33 @@
 import type { Tile } from '3d-tiles-renderer'
-import { BufferAttribute, BufferGeometry, InstancedBufferGeometry, Matrix3, Matrix4, Mesh, Vector2, type Intersection, type Material, type Object3D, type Raycaster } from 'three'
-import { attribute, diffuseColor, output, float, instanceIndex, mat3, mix, normalGeometry, positionGeometry, smoothstep, transformNormalToView, uniform, vec3, vec4 } from 'three/tsl'
+import {
+  BufferAttribute,
+  BufferGeometry,
+  InstancedBufferGeometry,
+  Matrix3,
+  Matrix4,
+  Mesh,
+  Vector2,
+  type Intersection,
+  type Material,
+  type Object3D,
+  type Raycaster,
+} from 'three'
+import {
+  attribute,
+  diffuseColor,
+  output,
+  float,
+  instanceIndex,
+  mat3,
+  mix,
+  normalGeometry,
+  positionGeometry,
+  smoothstep,
+  transformNormalToView,
+  uniform,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import type { Node, NodeMaterial } from 'three/webgpu'
 
 import type { ViewMorph } from '../view/ViewMorph.js'
@@ -75,7 +102,13 @@ const flatCenterHeightUniform = uniform(0).onObjectUpdate(({ object }) => (objec
  * result is the geometry's position exactly (mix with weight 0). Otherwise the mesh is drawn with its flat
  * frame's matrix and the globe position is brought into that frame first.
  */
-const worldCopyOffset = vec3(float(instanceIndex).add(firstWorldCopyOffsetUniform).mul(2 * WEB_MERCATOR_HALF_EXTENT_METERS), 0, 0)
+const worldCopyOffset = vec3(
+  float(instanceIndex)
+    .add(firstWorldCopyOffsetUniform)
+    .mul(2 * WEB_MERCATOR_HALF_EXTENT_METERS),
+  0,
+  0,
+)
 const flatPosition = attribute(FLAT_POSITION_ATTRIBUTE, 'vec3')
 
 /**
@@ -87,7 +120,14 @@ const UNROLL_FRONT_WIDTH = 0.35
 const UNROLL_REACH_METERS = 1.5 * WEB_MERCATOR_HALF_EXTENT_METERS
 const distanceFromAnchorMeters = flatPosition.xy.add(centerFromAnchorUniform).length()
 const distanceFromAnchor = distanceFromAnchorMeters.div(UNROLL_REACH_METERS).min(1)
-const localMorph = smoothstep(0, 1, morphUniform.mul(1 + UNROLL_FRONT_WIDTH).sub(distanceFromAnchor).div(UNROLL_FRONT_WIDTH))
+const localMorph = smoothstep(
+  0,
+  1,
+  morphUniform
+    .mul(1 + UNROLL_FRONT_WIDTH)
+    .sub(distanceFromAnchor)
+    .div(UNROLL_FRONT_WIDTH),
+)
 /** 1 on the crest of the front, 0 away from it. */
 const unrollCrest = localMorph.mul(float(1).sub(localMorph)).mul(4)
 /** The crest lifts off the map, more the farther it has travelled. */
@@ -333,7 +373,9 @@ const applyMorph = (mesh: FlatMesh, host: FlatMorphHost): void => {
   state.centerFromAnchorXMeters = centerXMeters - view.anchorMercatorXMeters
   state.centerFromAnchorYMeters = state.centerYMeters - latitudeToMercatorY(view.anchorLatitudeRadians)
   ;(mesh.geometry as InstancedBufferGeometry).instanceCount = view.worldCopyCount
-  flatMatrix.multiplyMatrices(frame.matrixWorld, view.flatToEarth).multiply(centerOffset.makeTranslation(centerXMeters, state.centerYMeters, state.centerZMeters))
+  flatMatrix
+    .multiplyMatrices(frame.matrixWorld, view.flatToEarth)
+    .multiply(centerOffset.makeTranslation(centerXMeters, state.centerYMeters, state.centerZMeters))
   state.globeToFlat.copy(flatMatrix).invert().multiply(globeMatrix)
   mesh.matrixWorld.copy(flatMatrix)
   state.flattened = true

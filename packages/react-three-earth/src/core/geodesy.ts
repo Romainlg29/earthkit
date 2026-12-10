@@ -63,7 +63,13 @@ export const greatCircleDistanceMeters = (from: Readonly<GeographicTuple>, to: R
  * geodeticToEarthCentered(0, 0, 0, many, 3)
  * ```
  */
-export const geodeticToEarthCentered = (longitudeRadians: number, latitudeRadians: number, heightMeters: number, target: Float64Array | number[], offset = 0): void => {
+export const geodeticToEarthCentered = (
+  longitudeRadians: number,
+  latitudeRadians: number,
+  heightMeters: number,
+  target: Float64Array | number[],
+  offset = 0,
+): void => {
   const sinLatitude = Math.sin(latitudeRadians)
   const cosLatitude = Math.cos(latitudeRadians)
   const primeVerticalRadius = WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
@@ -108,9 +114,7 @@ export const earthCenteredToGeodetic = (x: number, y: number, z: number, target:
   const primeVerticalRadius = a / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
   // Away from the poles divide by cos; near them by sin, which stays well conditioned.
   const height =
-    Math.abs(cosLatitude) > 1e-3
-      ? p / cosLatitude - primeVerticalRadius
-      : z / sinLatitude - primeVerticalRadius * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED)
+    Math.abs(cosLatitude) > 1e-3 ? p / cosLatitude - primeVerticalRadius : z / sinLatitude - primeVerticalRadius * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED)
   target.longitude = longitude
   target.latitude = latitude
   target.heightMeters = height

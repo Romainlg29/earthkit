@@ -13,7 +13,12 @@ const ENTRIES: Record<string, Record<string, string>> = {
     '@earthkit/globe/vector': 'vector/index.ts',
     '@earthkit/globe/geodesy': 'geodesy.ts',
   },
-  water: { '@earthkit/water': 'index.ts', '@earthkit/water/react': 'react/index.tsx', '@earthkit/water/physics': 'physics.ts', '@earthkit/water/nodes': 'nodes.ts' },
+  water: {
+    '@earthkit/water': 'index.ts',
+    '@earthkit/water/react': 'react/index.tsx',
+    '@earthkit/water/physics': 'physics.ts',
+    '@earthkit/water/nodes': 'nodes.ts',
+  },
   draw: { '@earthkit/draw': 'index.ts', '@earthkit/draw/react': 'react/index.ts', '@earthkit/draw/geometry': 'geometry/index.ts' },
   boats: { '@earthkit/boats': 'index.ts', '@earthkit/boats/react': 'react/index.tsx', '@earthkit/boats/hull': 'hull/index.ts' },
   scatter: { '@earthkit/scatter': 'index.ts', '@earthkit/scatter/react': 'react/index.tsx', '@earthkit/scatter/placement': 'placement/index.ts' },

@@ -1,4 +1,16 @@
-import { MathUtils, Raycaster, Vector2, Vector3, type Camera, type Intersection, type Material, type Mesh, type Object3D, type PerspectiveCamera, type Ray } from 'three'
+import {
+  MathUtils,
+  Raycaster,
+  Vector2,
+  Vector3,
+  type Camera,
+  type Intersection,
+  type Material,
+  type Mesh,
+  type Object3D,
+  type PerspectiveCamera,
+  type Ray,
+} from 'three'
 
 import type { CameraController } from './CameraController.js'
 import type { Earth } from './Earth.js'
@@ -306,7 +318,13 @@ export abstract class PointerCameraController implements CameraController {
     // The travel since the last frame still moves the camera, and means the press was still moving.
     const pointer = this.pointer
     const camera = this.camera as PerspectiveCamera | null
-    if (this.enabled && camera !== null && this.pointerMoved && pointer !== null && (pointer.xPixels !== this.appliedXPixels || pointer.yPixels !== this.appliedYPixels)) {
+    if (
+      this.enabled &&
+      camera !== null &&
+      this.pointerMoved &&
+      pointer !== null &&
+      (pointer.xPixels !== this.appliedXPixels || pointer.yPixels !== this.appliedYPixels)
+    ) {
       if (press.mode === 'rotate') this.rotate(camera, press)
       else this.drag(camera, press.point, this.screenRay(pointer.xPixels, pointer.yPixels), 0, 0)
       this.stillSeconds = 0
@@ -387,7 +405,10 @@ export abstract class PointerCameraController implements CameraController {
 
   protected handleTap(xPixels: number, yPixels: number, timeMilliseconds: number): void {
     const last = this.lastTap
-    const isDouble = last !== null && timeMilliseconds - last.timeMilliseconds < DOUBLE_CLICK_MILLISECONDS && Math.hypot(xPixels - last.xPixels, yPixels - last.yPixels) < DOUBLE_CLICK_PIXELS
+    const isDouble =
+      last !== null &&
+      timeMilliseconds - last.timeMilliseconds < DOUBLE_CLICK_MILLISECONDS &&
+      Math.hypot(xPixels - last.xPixels, yPixels - last.yPixels) < DOUBLE_CLICK_PIXELS
     this.lastTap = isDouble ? null : { timeMilliseconds, xPixels, yPixels }
     if (!isDouble || !this.doubleClickZoom || this.camera === null) return
     const point = this.pointUnder(xPixels, yPixels, new Vector3())
@@ -427,7 +448,8 @@ export abstract class PointerCameraController implements CameraController {
     const press = this.press
     const pointer = this.pointer
     // A move that did not travel (pressure only, or the same place again) measures nothing.
-    const travelled = press !== null && this.pointerMoved && pointer !== null && (pointer.xPixels !== this.appliedXPixels || pointer.yPixels !== this.appliedYPixels)
+    const travelled =
+      press !== null && this.pointerMoved && pointer !== null && (pointer.xPixels !== this.appliedXPixels || pointer.yPixels !== this.appliedYPixels)
     if (press !== null) this.stillSeconds += deltaSeconds
     if (travelled) {
       // The travel took the time since the last one, not one frame: events and frames come at their own rates.
@@ -479,7 +501,15 @@ export abstract class PointerCameraController implements CameraController {
     const tiltRadians = -press.pendingYPixels * radiansPerPixel
     this.updateTiltRange()
     // The tilt a limit held back is not part of the speed.
-    const appliedTiltRadians = rotateAroundPivot(camera, press.point, press.groundUp, headingRadians, tiltRadians, this.minimumTiltRadians, this.rangeMaximumTiltRadians)
+    const appliedTiltRadians = rotateAroundPivot(
+      camera,
+      press.point,
+      press.groundUp,
+      headingRadians,
+      tiltRadians,
+      this.minimumTiltRadians,
+      this.rangeMaximumTiltRadians,
+    )
     press.pendingXPixels = 0
     press.pendingYPixels = 0
     if (travelSeconds <= 0) return
@@ -500,7 +530,15 @@ export abstract class PointerCameraController implements CameraController {
       return true
     }
     this.updateTiltRange()
-    rotateAroundPivot(camera, this.spinPivot, this.spinGroundUp, this.spinHeadingRadiansPerSecond * deltaSeconds, this.spinTiltRadiansPerSecond * deltaSeconds, this.minimumTiltRadians, this.rangeMaximumTiltRadians)
+    rotateAroundPivot(
+      camera,
+      this.spinPivot,
+      this.spinGroundUp,
+      this.spinHeadingRadiansPerSecond * deltaSeconds,
+      this.spinTiltRadiansPerSecond * deltaSeconds,
+      this.minimumTiltRadians,
+      this.rangeMaximumTiltRadians,
+    )
     this.spinHeadingRadiansPerSecond *= retention
     this.spinTiltRadiansPerSecond *= retention
     if (Math.hypot(this.spinHeadingRadiansPerSecond, this.spinTiltRadiansPerSecond) < this.flingStopSpeed) this.fling = 'none'
@@ -515,7 +553,8 @@ export abstract class PointerCameraController implements CameraController {
   protected updateTiltRange(): void {
     const { minimumTiltDegrees, maximumTiltDegrees } = this.earth.camera.getLimits()
     const minimumTiltRadians = minimumTiltDegrees === undefined ? 0 : Math.max(0, MathUtils.degToRad(minimumTiltDegrees))
-    const maximumTiltRadians = maximumTiltDegrees === undefined ? this.maximumTiltRadians : Math.min(this.maximumTiltRadians, MathUtils.degToRad(maximumTiltDegrees))
+    const maximumTiltRadians =
+      maximumTiltDegrees === undefined ? this.maximumTiltRadians : Math.min(this.maximumTiltRadians, MathUtils.degToRad(maximumTiltDegrees))
     this.minimumTiltRadians = minimumTiltRadians
     this.rangeMaximumTiltRadians = Math.max(maximumTiltRadians, minimumTiltRadians)
   }

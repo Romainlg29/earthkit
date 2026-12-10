@@ -1,6 +1,16 @@
 import { Vector2, Vector3 } from 'three'
 
-import { AEROSOL_PHASE_ASYMMETRY, AEROSOL_TYPES, getAirExtinction, getCornetteShanksAsymmetry, getHazeForVisibility, getVisibilityMeters, type AerosolType, type AirExtinction, type HazeOptions } from './air.js'
+import {
+  AEROSOL_PHASE_ASYMMETRY,
+  AEROSOL_TYPES,
+  getAirExtinction,
+  getCornetteShanksAsymmetry,
+  getHazeForVisibility,
+  getVisibilityMeters,
+  type AerosolType,
+  type AirExtinction,
+  type HazeOptions,
+} from './air.js'
 
 /** Rec. 709 relative luminance of linear RGB. */
 const LUMINANCE_COEFFICIENTS = /*#__PURE__*/ new Vector3(0.2126, 0.7152, 0.0722)

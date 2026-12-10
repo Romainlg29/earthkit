@@ -10,7 +10,17 @@
 import { Canvas, useThree } from '@react-three/fiber'
 import { setCameraView, type Earth as EarthImpl, type ViewMode } from '@earthkit/globe'
 import { terrainWaterMask } from '@earthkit/globe/nodes'
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, QuantizedMeshWaterMask, RasterDemSource, RenderPipeline, Terrain, useEarth } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  Earth,
+  EarthProvider,
+  QuantizedMeshSource,
+  QuantizedMeshWaterMask,
+  RasterDemSource,
+  RenderPipeline,
+  Terrain,
+  useEarth,
+} from '@earthkit/globe/react'
 import { useWater, Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import type { WaterPreset, WaterQuality } from '@earthkit/water'
 import { useEffect, useLayoutEffect } from 'react'
@@ -37,7 +47,9 @@ const waterPreset = (params.get('preset') ?? 'breeze') as WaterPreset
 const windParameter = Number.parseFloat(params.get('wind') ?? '')
 const windSpeedMetersPerSecond = Number.isFinite(windParameter) ? windParameter : undefined
 const waterQuality = (params.get('quality') ?? 'auto') as WaterQuality | 'auto'
-const bathymetry = params.has('bathymetry') ? { url: `${location.origin}${import.meta.env.BASE_URL}fixtures/dem/{z}/{x}/{y}.png?water`, encoding: 'terrarium' as const, maximumZoom: 12 } : null
+const bathymetry = params.has('bathymetry')
+  ? { url: `${location.origin}${import.meta.env.BASE_URL}fixtures/dem/{z}/{x}/{y}.png?water`, encoding: 'terrarium' as const, maximumZoom: 12 }
+  : null
 const material = () => {
   if (shade !== null) {
     const material = new MeshStandardNodeMaterial({ metalness: 0 })
@@ -99,7 +111,12 @@ export const WaterTest = () => {
           ) : null}
           <Terrain material={material}>
             {fromElevation ? (
-              <RasterDemSource url={`${import.meta.env.BASE_URL}fixtures/dem/{z}/{x}/{y}.png?water`} encoding="terrarium" maximumZoom={12} flattenBelowSeaLevel />
+              <RasterDemSource
+                url={`${import.meta.env.BASE_URL}fixtures/dem/{z}/{x}/{y}.png?water`}
+                encoding="terrarium"
+                maximumZoom={12}
+                flattenBelowSeaLevel
+              />
             ) : (
               <QuantizedMeshSource url={`${import.meta.env.BASE_URL}fixtures/terrain-water/`}>
                 <QuantizedMeshWaterMask />

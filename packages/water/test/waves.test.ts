@@ -21,7 +21,13 @@ import { WAVE_CASCADE_LENGTHS_METERS, WAVE_REPEAT_PERIOD_SECONDS, WaveField } fr
 import { whitecapCoverage } from '../src/optics.js'
 import { eastNorthAt, WAVE_COMPUTE_GRID_SIZE, WaveSurface } from '../src/waves/WaveSurface.js'
 
-const openOcean: SeaStateOptions = { windSpeedMetersPerSecond: 10, windDirectionDegrees: 270, fetchKilometers: 300, temperatureCelsius: 15, salinityPartsPerThousand: 35 }
+const openOcean: SeaStateOptions = {
+  windSpeedMetersPerSecond: 10,
+  windDirectionDegrees: 270,
+  fetchKilometers: 300,
+  temperatureCelsius: 15,
+  salinityPartsPerThousand: 35,
+}
 
 describe('inverse FFT', () => {
   it('turns one wavenumber into a plane wave', () => {
@@ -216,7 +222,14 @@ describe('WaveField', () => {
     const small = new WaveField({ seed: 3, gridSize: 32 })
     const large = new WaveField({ seed: 3, gridSize: 256 })
     let compared = 0
-    for (const [waveX, waveY] of [[1, 0], [-3, 5], [7, -7], [-16, -2], [2, 1], [-4, 3]] as const) {
+    for (const [waveX, waveY] of [
+      [1, 0],
+      [-3, 5],
+      [7, -7],
+      [-16, -2],
+      [2, 1],
+      [-4, 3],
+    ] as const) {
       const at = (field: WaveField) => {
         const size = field.gridSize
         const index = ((waveY + size) % size) * size + ((waveX + size) % size)
@@ -397,7 +410,9 @@ const simulateGpu = (field: WaveField, timeSeconds: number): { surface: Float64A
     for (let cascade = 0; cascade < field.cascades.length; cascade++) {
       for (let across = 0; across < size; across++) {
         const at = (position: number): number => cascade * cells + (horizontal ? across * size + position : position * size + across)
-        const line = Array.from({ length: size }, (_, position) => Float64Array.from([...surface.subarray(at(position) * 4, at(position) * 4 + 4), ...fold.subarray(at(position) * 4, at(position) * 4 + 4)]))
+        const line = Array.from({ length: size }, (_, position) =>
+          Float64Array.from([...surface.subarray(at(position) * 4, at(position) * 4 + 4), ...fold.subarray(at(position) * 4, at(position) * 4 + 4)]),
+        )
         emulateGpuLine(line, size).forEach((value, position) => {
           surface.set(value.subarray(0, 4), at(position) * 4)
           fold.set(value.subarray(4, 8), at(position) * 4)
@@ -412,7 +427,13 @@ describe('WaveComputeField', () => {
   it('takes the stages two at a time, one alone first when log2 of the size is odd', () => {
     expect(createFourierStages(4)).toEqual([{ radix: 4, half: 1 }])
     expect(createFourierStages(256).map(stage => stage.radix)).toEqual([4, 4, 4, 4])
-    expect(createFourierStages(512)).toEqual([{ radix: 2, half: 1 }, { radix: 4, half: 2 }, { radix: 4, half: 8 }, { radix: 4, half: 32 }, { radix: 4, half: 128 }])
+    expect(createFourierStages(512)).toEqual([
+      { radix: 2, half: 1 },
+      { radix: 4, half: 2 },
+      { radix: 4, half: 8 },
+      { radix: 4, half: 32 },
+      { radix: 4, half: 128 },
+    ])
     expect(() => createFourierStages(48)).toThrow(/power of two/)
     for (let position = 0; position < 512; position++) expect(bitReversed(position, 512, numbers)).toBe(createFourierPlan(512).reversed[position])
   })
@@ -425,14 +446,17 @@ describe('WaveComputeField', () => {
           expect([...positions].sort((a, b) => a - b)).toEqual(Array.from({ length: size }, (_, index) => index))
         }
         for (const { twiddles } of invocations) for (const twiddle of twiddles) expect(twiddle).toBeLessThan(size / 2)
-        if (stageIndex === plan.length - 1) invocations.forEach(({ writes }, invocation) => expect(writes).toEqual([0, 1, 2, 3].map(k => invocation + k * (size / 4))))
+        if (stageIndex === plan.length - 1)
+          invocations.forEach(({ writes }, invocation) => expect(writes).toEqual([0, 1, 2, 3].map(k => invocation + k * (size / 4))))
       })
     }
   })
 
   it('inverts like the CPU transform at every size the GPU runs', () => {
     for (const size of [4, 8, 16, 32, 64, 128, 256, 512]) {
-      const input = Array.from({ length: size }, (_, index) => Float64Array.from([Math.sin(index * 1.7) + index * 0.01, Math.cos(index * 0.3 + 1), (index % 7) - 3, Math.sin(index * index)]))
+      const input = Array.from({ length: size }, (_, index) =>
+        Float64Array.from([Math.sin(index * 1.7) + index * 0.01, Math.cos(index * 0.3 + 1), (index % 7) - 3, Math.sin(index * index)]),
+      )
       const output = emulateGpuLine(input, size)
       // The CPU's transform of one row; with the other rows zero, its columns repeat it down the grid.
       for (const lane of [0, 2]) {
@@ -539,7 +563,11 @@ describe('WaveComputeField', () => {
     ] as const) {
       expect([before.wrapS, before.wrapT, before.magFilter, before.type]).toEqual([after.wrapS, after.wrapT, after.magFilter, after.type])
     }
-    expect([compute.surfaceTexture.minFilter, compute.foamTexture.minFilter, compute.foldTexture.minFilter]).toEqual([LinearMipmapLinearFilter, LinearMipmapLinearFilter, LinearFilter])
+    expect([compute.surfaceTexture.minFilter, compute.foamTexture.minFilter, compute.foldTexture.minFilter]).toEqual([
+      LinearMipmapLinearFilter,
+      LinearMipmapLinearFilter,
+      LinearFilter,
+    ])
     // The transforms, then one downsampling a level of the 256-texel chain.
     expect(compute.computeNodes).toHaveLength(2 + 8)
     // The GPU simulates finer tiles: the fades follow its texels.

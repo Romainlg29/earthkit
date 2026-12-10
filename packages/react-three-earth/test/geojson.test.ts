@@ -25,13 +25,30 @@ const collection = (...features: Feature[]): FeatureCollection => ({ type: 'Feat
 const square: Feature = {
   type: 'Feature',
   id: 'square',
-  geometry: { type: 'Polygon', coordinates: [[[-20, -20], [20, -20], [20, 20], [-20, 20], [-20, -20]]] },
+  geometry: {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [-20, -20],
+        [20, -20],
+        [20, 20],
+        [-20, 20],
+        [-20, -20],
+      ],
+    ],
+  },
   properties: { kind: 'park' },
 }
 const route: Feature = {
   type: 'Feature',
   id: 'route',
-  geometry: { type: 'LineString', coordinates: [[-100, 10], [100, 10]] },
+  geometry: {
+    type: 'LineString',
+    coordinates: [
+      [-100, 10],
+      [100, 10],
+    ],
+  },
   properties: {},
 }
 
@@ -45,7 +62,16 @@ const createProcessor = async (sources: Record<string, object>, layers: object[]
 
 /** The cluster_id of the first cluster in the source's zoom 0 tile. */
 const clusterIdAt = async (processor: MapStyleProcessor): Promise<number> => {
-  const tile = await (processor as unknown as { getRawTile(source: string, x: number, y: number, z: number): Promise<{ layers: Record<string, { length: number; feature(index: number): { properties: Record<string, unknown> } }> } | null> }).getRawTile('stations', 0, 0, 0)
+  const tile = await (
+    processor as unknown as {
+      getRawTile(
+        source: string,
+        x: number,
+        y: number,
+        z: number,
+      ): Promise<{ layers: Record<string, { length: number; feature(index: number): { properties: Record<string, unknown> } }> } | null>
+    }
+  ).getRawTile('stations', 0, 0, 0)
   const layer = tile!.layers[GEOJSON_LAYER]!
   for (let index = 0; index < layer.length; index++) {
     const properties = layer.feature(index).properties
@@ -67,7 +93,13 @@ describe('GeoJSON data helpers', () => {
     const features = [point(1, 0, 0, { name: 'a' }), point(2, 1, 1, { name: 'b', speed: 3 })]
     const applied = applyGeoJsonDiff(
       features,
-      { remove: [1], add: [point(3, 2, 2)], update: [{ id: 2, newGeometry: { type: 'Point', coordinates: [5, 5] }, removeProperties: ['speed'], addOrUpdateProperties: [{ key: 'name', value: 'c' }] }] },
+      {
+        remove: [1],
+        add: [point(3, 2, 2)],
+        update: [
+          { id: 2, newGeometry: { type: 'Point', coordinates: [5, 5] }, removeProperties: ['speed'], addOrUpdateProperties: [{ key: 'name', value: 'c' }] },
+        ],
+      },
       undefined,
       'test',
     )
@@ -110,7 +142,17 @@ describe('GeoJSON data helpers', () => {
 
   it('bounds features, and splits rectangles at the antimeridian', () => {
     expect(geoJsonBounds([square, route])).toEqual([-100, -20, 100, 20])
-    const crossing: Feature = { type: 'Feature', geometry: { type: 'LineString', coordinates: [[170, 0], [190, 0]] }, properties: {} }
+    const crossing: Feature = {
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [170, 0],
+          [190, 0],
+        ],
+      },
+      properties: {},
+    }
     const rectangles = featureRectangles([crossing])
     expect(rectangles).toHaveLength(2)
     expect(rectangles[0]!.maximumX).toBe(1)
@@ -129,13 +171,10 @@ describe('GeoJSON data helpers', () => {
 
 describe('GeoJSON sources in the worker', () => {
   it('tiles polygons and lines, read by every layer of the source whatever its source-layer', async () => {
-    const processor = await createProcessor(
-      { shapes: { type: 'geojson', data: collection(square, route) } },
-      [
-        { id: 'parks', type: 'fill', source: 'shapes', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#00ff00' } },
-        { id: 'routes', type: 'line', source: 'shapes', 'source-layer': 'ignored', paint: { 'line-color': '#ff0000', 'line-width': 4 } },
-      ],
-    )
+    const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(square, route) } }, [
+      { id: 'parks', type: 'fill', source: 'shapes', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#00ff00' } },
+      { id: 'routes', type: 'line', source: 'shapes', 'source-layer': 'ignored', paint: { 'line-color': '#ff0000', 'line-width': 4 } },
+    ])
     expect(processor.summary.sources).toEqual([{ id: 'shapes', minimumZoom: 0, maximumZoom: 18 }])
     const bucket = await processor.processTile({ sourceId: 'shapes', x: 0, y: 0, z: 0, zoom: 0 })
     expect(colors(bucket)).toEqual(new Set(['0,255,0,255', '255,0,0,255']))
@@ -153,10 +192,9 @@ describe('GeoJSON sources in the worker', () => {
   })
 
   it('applies the source filter before tiling', async () => {
-    const processor = await createProcessor(
-      { shapes: { type: 'geojson', data: collection(square, route), filter: ['==', ['get', 'kind'], 'park'] } },
-      [{ id: 'all', type: 'line', source: 'shapes', paint: { 'line-color': '#ff0000' } }],
-    )
+    const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(square, route), filter: ['==', ['get', 'kind'], 'park'] } }, [
+      { id: 'all', type: 'line', source: 'shapes', paint: { 'line-color': '#ff0000' } },
+    ])
     const bucket = await processor.processTile({ sourceId: 'shapes', x: 0, y: 0, z: 0, zoom: 0 })
     // Only the square's outline: its ring lies within 20° of the centre
     const positions = bucket.shapes!.positions
@@ -164,21 +202,39 @@ describe('GeoJSON sources in the worker', () => {
   })
 
   it('promotes a property to the feature id for feature-state, with no source layer in the key', async () => {
-    const processor = await createProcessor(
-      { places: { type: 'geojson', data: collection(point('a', 0, 0, { code: 'P1' })), promoteId: 'code' } },
-      [{ id: 'dots', type: 'circle', source: 'places', paint: { 'circle-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ff0000', '#0000ff'] } }],
-    )
+    const processor = await createProcessor({ places: { type: 'geojson', data: collection(point('a', 0, 0, { code: 'P1' })), promoteId: 'code' } }, [
+      {
+        id: 'dots',
+        type: 'circle',
+        source: 'places',
+        paint: { 'circle-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ff0000', '#0000ff'] },
+      },
+    ])
     const bucket = await processor.processTile({ sourceId: 'places', x: 0, y: 0, z: 0, zoom: 0 })
     expect(bucket.featureStateKeys).toEqual([featureKey('places', undefined, 'P1')])
   })
 
   it('clusters points, with point_count, cluster properties and cluster queries', async () => {
-    const data = collection(point(1, 10, 10, { seats: 2 }), point(2, 10.5, 10.2, { seats: 3 }), point(3, 10.2, 10.4, { seats: 5 }), point(4, -120, -40, { seats: 7 }))
+    const data = collection(
+      point(1, 10, 10, { seats: 2 }),
+      point(2, 10.5, 10.2, { seats: 3 }),
+      point(3, 10.2, 10.4, { seats: 5 }),
+      point(4, -120, -40, { seats: 7 }),
+    )
     const processor = await createProcessor(
       { stations: { type: 'geojson', data, cluster: true, clusterRadius: 50, clusterMaxZoom: 14, clusterProperties: { seats: ['+', ['get', 'seats']] } } },
       [{ id: 'clusters', type: 'circle', source: 'stations', filter: ['has', 'point_count'], paint: { 'circle-color': '#ff0000' } }],
     )
-    const tile = await (processor as unknown as { getRawTile(source: string, x: number, y: number, z: number): Promise<{ layers: Record<string, { length: number; feature(index: number): { properties: Record<string, unknown> } }> } | null> }).getRawTile('stations', 0, 0, 0)
+    const tile = await (
+      processor as unknown as {
+        getRawTile(
+          source: string,
+          x: number,
+          y: number,
+          z: number,
+        ): Promise<{ layers: Record<string, { length: number; feature(index: number): { properties: Record<string, unknown> } }> } | null>
+      }
+    ).getRawTile('stations', 0, 0, 0)
     const layer = tile!.layers[GEOJSON_LAYER]!
     const features = Array.from({ length: layer.length }, (_, index) => layer.feature(index).properties)
     const cluster = features.find(properties => properties['cluster'] === true)!
@@ -200,9 +256,27 @@ describe('GeoJSON sources in the worker', () => {
   })
 
   it('clusters each point of a MultiPoint, and widens changed areas by the cluster radius', async () => {
-    const multi: Feature = { type: 'Feature', id: 'pair', geometry: { type: 'MultiPoint', coordinates: [[10, 10], [10.1, 10.1]] }, properties: {} }
-    const processor = await createProcessor({ stations: { type: 'geojson', data: collection(multi), cluster: true, buffer: 0, clusterRadius: 200 } }, [{ id: 'dots', type: 'circle', source: 'stations' }])
-    const leaves = (await processor.querySource('stations', { kind: 'clusterLeaves', clusterId: await clusterIdAt(processor), limit: Infinity, offset: 0 })) as Feature[]
+    const multi: Feature = {
+      type: 'Feature',
+      id: 'pair',
+      geometry: {
+        type: 'MultiPoint',
+        coordinates: [
+          [10, 10],
+          [10.1, 10.1],
+        ],
+      },
+      properties: {},
+    }
+    const processor = await createProcessor({ stations: { type: 'geojson', data: collection(multi), cluster: true, buffer: 0, clusterRadius: 200 } }, [
+      { id: 'dots', type: 'circle', source: 'stations' },
+    ])
+    const leaves = (await processor.querySource('stations', {
+      kind: 'clusterLeaves',
+      clusterId: await clusterIdAt(processor),
+      limit: Infinity,
+      offset: 0,
+    })) as Feature[]
     expect(leaves).toHaveLength(2)
     const result = await processor.applyCommands([{ command: 'setGeoJSONSourceData', args: ['stations', collection()] }])
     expect(result.rebuiltAreas![0]!.marginTiles).toBe(200 / 512)
@@ -218,7 +292,12 @@ describe('GeoJSON sources in the worker', () => {
     expect(geometry.type).toBe('Polygon')
     const ring = (geometry as { coordinates: number[][][] }).coordinates[0]!
     expect(Math.max(...ring.map(([longitude]) => longitude!))).toBeCloseTo(20, 1)
-    const features = await processor.querySourceFeatures({ sourceId: 'parks', sourceLayer: null, filter: ['==', ['get', 'kind'], 'park'], tiles: [{ x: 0, y: 0, z: 0 }] })
+    const features = await processor.querySourceFeatures({
+      sourceId: 'parks',
+      sourceLayer: null,
+      filter: ['==', ['get', 'kind'], 'park'],
+      tiles: [{ x: 0, y: 0, z: 0 }],
+    })
     expect(features.map(feature => feature.id)).toEqual(['square'])
   })
 
@@ -229,7 +308,9 @@ describe('GeoJSON sources in the worker', () => {
   })
 
   it('answers where tiles changed after setData: where the old and the new data lie', async () => {
-    const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(point(1, -170, 0)) } }, [{ id: 'dots', type: 'circle', source: 'shapes' }])
+    const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(point(1, -170, 0)) } }, [
+      { id: 'dots', type: 'circle', source: 'shapes' },
+    ])
     const result = await processor.applyCommands([{ command: 'setGeoJSONSourceData', args: ['shapes', collection(point(1, 170, 0))] }])
     expect(result.rebuiltSources).toEqual([])
     expect(result.rebuiltAreas).toHaveLength(1)
@@ -247,7 +328,10 @@ describe('GeoJSON sources in the worker', () => {
   it('answers only the changed features’ areas after updateData, and the whole data when clustered', async () => {
     const data = collection(point(1, -150, 0), point(2, 150, 0))
     const plain = await createProcessor({ shapes: { type: 'geojson', data } }, [{ id: 'dots', type: 'circle', source: 'shapes' }])
-    const command: StyleCommand = { command: 'updateGeoJSONSourceData', args: ['shapes', { update: [{ id: 2, newGeometry: { type: 'Point', coordinates: [140, 10] } }] }] }
+    const command: StyleCommand = {
+      command: 'updateGeoJSONSourceData',
+      args: ['shapes', { update: [{ id: 2, newGeometry: { type: 'Point', coordinates: [140, 10] } }] }],
+    }
     const result = await plain.applyCommands([command])
     const rectangles = result.rebuiltAreas![0]!.rectangles!
     expect(rectangles.length).toBe(2) // the point before and after its move
@@ -270,37 +354,70 @@ describe('GeoJSON sources in the worker', () => {
     expect(rectangles[0]!.minimumX).toBeGreaterThan(0.8) // around the hidden point only
     expect((await processor.processTile(east)).shapes).toBeNull()
     // An update of a hidden feature changes the data, and it stays hidden until shown
-    await processor.applyCommands([{ command: 'updateGeoJSONSourceData', args: ['shapes', { update: [{ id: 2, newGeometry: { type: 'Point', coordinates: [140, 10] } }] }] }])
+    await processor.applyCommands([
+      { command: 'updateGeoJSONSourceData', args: ['shapes', { update: [{ id: 2, newGeometry: { type: 'Point', coordinates: [140, 10] } }] }] },
+    ])
     expect((await processor.processTile(east)).shapes).toBeNull()
     await processor.applyCommands([{ command: 'setGeoJSONSourceHiddenFeatures', args: ['shapes', []] }])
     expect((await processor.processTile({ sourceId: 'shapes', x: 14, y: 7, z: 4, zoom: 4 })).shapes).not.toBeNull()
     // Promoted ids hide by their property
-    const promoted = await createProcessor({ shapes: { type: 'geojson', data: collection(point('a', 0, 0, { code: 7 })), promoteId: 'code', hiddenFeatureIds: [7] } }, [{ id: 'dots', type: 'circle', source: 'shapes' }])
+    const promoted = await createProcessor(
+      { shapes: { type: 'geojson', data: collection(point('a', 0, 0, { code: 7 })), promoteId: 'code', hiddenFeatureIds: [7] } },
+      [{ id: 'dots', type: 'circle', source: 'shapes' }],
+    )
     expect((await promoted.processTile({ sourceId: 'shapes', x: 0, y: 0, z: 0, zoom: 0 })).shapes).toBeNull()
     // With generateId, tiles number features by index: the hidden one is found by its own id all the same
-    const generated = await createProcessor({ shapes: { type: 'geojson', data: collection(point('west', -150, 0), point('east', 150, 0)), generateId: true, hiddenFeatureIds: ['east'] } }, [{ id: 'dots', type: 'circle', source: 'shapes' }])
+    const generated = await createProcessor(
+      { shapes: { type: 'geojson', data: collection(point('west', -150, 0), point('east', 150, 0)), generateId: true, hiddenFeatureIds: ['east'] } },
+      [{ id: 'dots', type: 'circle', source: 'shapes' }],
+    )
     expect((await generated.processTile(east)).shapes).toBeNull()
     expect((await generated.processTile({ sourceId: 'shapes', x: 1, y: 7, z: 4, zoom: 4 })).shapes).not.toBeNull()
     await generated.applyCommands([{ command: 'updateGeoJSONSourceData', args: ['shapes', { remove: ['west'] }] }])
     expect((await generated.processTile(east)).shapes).toBeNull() // its index changed with the data
     // Clustered with generateId: unclustered points carry their index among the points
-    const clustered = await createProcessor({ shapes: { type: 'geojson', data: collection(point('west', -150, 0), point('east', 150, 0)), cluster: true, generateId: true, hiddenFeatureIds: ['east'] } }, [{ id: 'dots', type: 'circle', source: 'shapes' }])
+    const clustered = await createProcessor(
+      {
+        shapes: {
+          type: 'geojson',
+          data: collection(point('west', -150, 0), point('east', 150, 0)),
+          cluster: true,
+          generateId: true,
+          hiddenFeatureIds: ['east'],
+        },
+      },
+      [{ id: 'dots', type: 'circle', source: 'shapes' }],
+    )
     expect((await clustered.processTile(east)).shapes).toBeNull()
     expect((await clustered.processTile({ sourceId: 'shapes', x: 1, y: 7, z: 4, zoom: 4 })).shapes).not.toBeNull()
   })
 
   it('cuts only the changed features on updateData, over the base cut once, and cuts everything again past a share', async () => {
     const many = Array.from({ length: 300 }, (_, index) => point(`p${index}`, -170 + index * 0.01, -60))
-    const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(point(1, -150, 0), point(2, 150, 0), ...many), generateId: true } }, [{ id: 'dots', type: 'circle', source: 'shapes' }])
+    const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(point(1, -150, 0), point(2, 150, 0), ...many), generateId: true } }, [
+      { id: 'dots', type: 'circle', source: 'shapes' },
+    ])
     const provider = (processor as unknown as { fetchers: Map<string, { base: object; overlay: Map<unknown, unknown> }> }).fetchers.get('shapes')!
     const base = provider.base
     const east = { sourceId: 'shapes', x: 14, y: 7, z: 4, zoom: 4 }
     const west = { sourceId: 'shapes', x: 1, y: 7, z: 4, zoom: 4 }
     // Point 2 moves from 150° E to 150° W, point 1 is removed, point 3 is added at 150° E
-    await processor.applyCommands([{ command: 'updateGeoJSONSourceData', args: ['shapes', { update: [{ id: 2, newGeometry: { type: 'Point', coordinates: [-150, 1] } }], remove: [1], add: [point(3, 150, 1)] }] }])
+    await processor.applyCommands([
+      {
+        command: 'updateGeoJSONSourceData',
+        args: ['shapes', { update: [{ id: 2, newGeometry: { type: 'Point', coordinates: [-150, 1] } }], remove: [1], add: [point(3, 150, 1)] }],
+      },
+    ])
     expect(provider.base).toBe(base) // not cut again
     expect(provider.overlay.size).toBe(2)
-    const raw = (processor as unknown as { getRawTile(source: string, x: number, y: number, z: number): Promise<{ layers: Record<string, { length: number; feature(index: number): { id: unknown } }> } | null> })
+    const raw = processor as unknown as {
+      getRawTile(
+        source: string,
+        x: number,
+        y: number,
+        z: number,
+      ): Promise<{ layers: Record<string, { length: number; feature(index: number): { id: unknown } }> } | null>
+    }
     const ids = async (tile: { x: number; y: number; z: number }) => {
       const layer = (await raw.getRawTile('shapes', tile.x, tile.y, tile.z))?.layers[GEOJSON_LAYER]
       return Array.from({ length: layer?.length ?? 0 }, (_, index) => layer!.feature(index).id)
@@ -314,7 +431,9 @@ describe('GeoJSON sources in the worker', () => {
     expect(eastIds[0]).toBe(302) // new: after the base's 302 features
     expect(westIds[0]).toBe(1) // changed: its index in the base, which stays
     // Changed again, ids stay where they were
-    await processor.applyCommands([{ command: 'updateGeoJSONSourceData', args: ['shapes', { update: [{ id: 2, newGeometry: { type: 'Point', coordinates: [-150, 2] } }] }] }])
+    await processor.applyCommands([
+      { command: 'updateGeoJSONSourceData', args: ['shapes', { update: [{ id: 2, newGeometry: { type: 'Point', coordinates: [-150, 2] } }] }] },
+    ])
     expect(await ids(west)).toEqual([1])
     expect(await ids(east)).toEqual([302])
     // Hiding reaches the changed features too
@@ -330,7 +449,9 @@ describe('GeoJSON sources in the worker', () => {
   })
 
   it('keeps the previous data when a new URL fails, and reports it', async () => {
-    const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(point(1, 0, 0)) } }, [{ id: 'dots', type: 'circle', source: 'shapes' }])
+    const processor = await createProcessor({ shapes: { type: 'geojson', data: collection(point(1, 0, 0)) } }, [
+      { id: 'dots', type: 'circle', source: 'shapes' },
+    ])
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const result = await processor.applyCommands([{ command: 'setGeoJSONSourceData', args: ['shapes', 'missing.geojson'] }])
     warn.mockRestore()
@@ -339,17 +460,14 @@ describe('GeoJSON sources in the worker', () => {
   })
 
   it('colours lines along their length with line-gradient and lineMetrics, continuing across tiles', async () => {
-    const processor = await createProcessor(
-      { routes: { type: 'geojson', data: collection(route), lineMetrics: true } },
-      [
-        {
-          id: 'route',
-          type: 'line',
-          source: 'routes',
-          paint: { 'line-width': 6, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, '#ff0000', 1, '#0000ff'] },
-        },
-      ],
-    )
+    const processor = await createProcessor({ routes: { type: 'geojson', data: collection(route), lineMetrics: true } }, [
+      {
+        id: 'route',
+        type: 'line',
+        source: 'routes',
+        paint: { 'line-width': 6, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, '#ff0000', 1, '#0000ff'] },
+      },
+    ])
     const whole = await processor.processTile({ sourceId: 'routes', x: 0, y: 0, z: 0, zoom: 0 })
     const wholeColors = [...colors(whole)].map(color => color.split(',').map(Number))
     expect(wholeColors.length).toBeGreaterThan(20)
@@ -357,7 +475,8 @@ describe('GeoJSON sources in the worker', () => {
     expect(wholeColors.some(([r, , b]) => b! > 240 && r! < 15)).toBe(true)
     // At zoom 1, the west tile holds the first half and its buffer (up to 45° E: progress 0.725), the east tile the
     // rest from its buffer (from 45° W: progress 0.275): the colours continue across the tiles
-    const blues = async (x: number) => [...colors(await processor.processTile({ sourceId: 'routes', x, y: 0, z: 1, zoom: 1 }))].map(color => Number(color.split(',')[2]))
+    const blues = async (x: number) =>
+      [...colors(await processor.processTile({ sourceId: 'routes', x, y: 0, z: 1, zoom: 1 }))].map(color => Number(color.split(',')[2]))
     const west = await blues(0)
     const east = await blues(1)
     expect(Math.min(...west)).toBeLessThan(5)
@@ -369,10 +488,14 @@ describe('GeoJSON sources in the worker', () => {
   })
 
   it('draws a line-gradient layer with line-color when the source has no line metrics', async () => {
-    const processor = await createProcessor(
-      { routes: { type: 'geojson', data: collection(route) } },
-      [{ id: 'route', type: 'line', source: 'routes', paint: { 'line-color': '#00ff00', 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, '#ff0000', 1, '#0000ff'] } }],
-    )
+    const processor = await createProcessor({ routes: { type: 'geojson', data: collection(route) } }, [
+      {
+        id: 'route',
+        type: 'line',
+        source: 'routes',
+        paint: { 'line-color': '#00ff00', 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, '#ff0000', 1, '#0000ff'] },
+      },
+    ])
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const bucket = await processor.processTile({ sourceId: 'routes', x: 0, y: 0, z: 0, zoom: 0 })
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/lineMetrics: true/))
@@ -383,7 +506,11 @@ describe('GeoJSON sources in the worker', () => {
 
 describe('GeoJSON in the style document and MapStyle', () => {
   it('sets and updates data in the document, and refuses updates to URL data with the fix', () => {
-    const document = copyStyleDocument({ version: 8, sources: { points: { type: 'geojson', data: collection(point(1, 0, 0)) }, remote: { type: 'geojson', data: 'a.geojson' } }, layers: [] })
+    const document = copyStyleDocument({
+      version: 8,
+      sources: { points: { type: 'geojson', data: collection(point(1, 0, 0)) }, remote: { type: 'geojson', data: 'a.geojson' } },
+      layers: [],
+    })
     applyStyleCommand(document, { command: 'updateGeoJSONSourceData', args: ['points', { add: [point(2, 1, 1)] }] })
     expect((document.sources['points']!['data'] as FeatureCollection).features.map(feature => feature.id)).toEqual([1, 2])
     applyStyleCommand(document, { command: 'setGeoJSONSourceData', args: ['points', collection()] })
@@ -408,7 +535,10 @@ describe('GeoJSON in the style document and MapStyle', () => {
   })
 
   it('routes cluster queries to a renderer after the changes made before them, and after a pending setStyle', async () => {
-    const style = new MapStyle({ style: { version: 8, sources: { points: { type: 'geojson', data: collection() } }, layers: [] }, baseUrl: 'https://maps.test/' })
+    const style = new MapStyle({
+      style: { version: 8, sources: { points: { type: 'geojson', data: collection() } }, layers: [] },
+      baseUrl: 'https://maps.test/',
+    })
     await style.load()
     const order: string[] = []
     style.subscribe(batch => order.push(...batch.map(({ change }) => (change.type === 'command' ? change.command.command : change.type))))
@@ -423,7 +553,11 @@ describe('GeoJSON in the style document and MapStyle', () => {
 
     // A setStyle in progress holds the data change: the query waits for both
     order.length = 0
-    const restyled = style.setStyle({ version: 8, sources: { points: { type: 'geojson', data: collection() } }, layers: [{ id: 'dots', type: 'circle', source: 'points' }] })
+    const restyled = style.setStyle({
+      version: 8,
+      sources: { points: { type: 'geojson', data: collection() } },
+      layers: [{ id: 'dots', type: 'circle', source: 'points' }],
+    })
     style.setGeoJsonSourceData('points', collection(point(2, 0, 0)))
     const answer = style.querySource('points', { kind: 'clusterExpansionZoom', clusterId: 1 })
     await restyled
@@ -434,7 +568,10 @@ describe('GeoJSON in the style document and MapStyle', () => {
   })
 
   it('keys a geojson feature’s state without a source layer, whatever the app passes', async () => {
-    const style = new MapStyle({ style: { version: 8, sources: { points: { type: 'geojson', data: collection(point(1, 0, 0)) } }, layers: [] }, baseUrl: 'https://maps.test/' })
+    const style = new MapStyle({
+      style: { version: 8, sources: { points: { type: 'geojson', data: collection(point(1, 0, 0)) } }, layers: [] },
+      baseUrl: 'https://maps.test/',
+    })
     await style.load()
     style.setFeatureState({ source: 'points', sourceLayer: 'whatever', id: 1 }, { hover: true })
     expect(style.getFeatureState({ source: 'points', id: 1 })).toEqual({ hover: true })
@@ -533,7 +670,11 @@ describe('GeoJsonSource', () => {
     const source = await setUp()
     const data = collection(route)
     new GeoJsonSource({ id: 'route', data }).addTo(source)
-    await source.setStyle({ version: 8, sources: { route: { type: 'geojson', data: collection() } }, layers: [{ id: 'route-line', type: 'line', source: 'route' }] })
+    await source.setStyle({
+      version: 8,
+      sources: { route: { type: 'geojson', data: collection() } },
+      layers: [{ id: 'route-line', type: 'line', source: 'route' }],
+    })
     expect((source.getSource('route') as { data: FeatureCollection }).data.features).toHaveLength(1)
   })
 

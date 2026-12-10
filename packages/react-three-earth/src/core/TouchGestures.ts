@@ -72,8 +72,14 @@ export class TouchGestures {
   /** The two fingers of the gesture, in touch order. */
   protected gesturePointerIds: [number, number] | null = null
   protected mode: TwoFingerFrame['mode'] | null = null
-  protected readonly gestureStart: [Finger, Finger] = [{ clientX: 0, clientY: 0 }, { clientX: 0, clientY: 0 }]
-  protected readonly frameStart: [Finger, Finger] = [{ clientX: 0, clientY: 0 }, { clientX: 0, clientY: 0 }]
+  protected readonly gestureStart: [Finger, Finger] = [
+    { clientX: 0, clientY: 0 },
+    { clientX: 0, clientY: 0 },
+  ]
+  protected readonly frameStart: [Finger, Finger] = [
+    { clientX: 0, clientY: 0 },
+    { clientX: 0, clientY: 0 },
+  ]
   protected readonly synthetic = new WeakSet<Event>()
   /** Fingers the controls never saw (a third finger): their events stay hidden until they lift. */
   protected readonly hiddenPointerIds = new Set<number>()
@@ -148,7 +154,7 @@ export class TouchGestures {
       return
     }
     // The fingers the controls see: hidden ones (a third finger left from an earlier gesture) never count.
-    const visibleIds = [...this.fingers.keys()].filter((id) => !this.hiddenPointerIds.has(id))
+    const visibleIds = [...this.fingers.keys()].filter(id => !this.hiddenPointerIds.has(id))
     if (visibleIds.length !== 2) return
     const [firstId, secondId] = visibleIds as [number, number]
     this.gesturePointerIds = [firstId, secondId]

@@ -175,9 +175,5 @@ export const Atmosphere = ({
     }
   }, [pipeline, atmosphere])
 
-  return (
-    <AtmosphereContext value={atmosphere}>
-      {children}
-    </AtmosphereContext>
-  )
+  return <AtmosphereContext value={atmosphere}>{children}</AtmosphereContext>
 }

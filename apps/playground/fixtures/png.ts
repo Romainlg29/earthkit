@@ -65,7 +65,10 @@ export const encodePng = (width: number, height: number, rgb: (x: number, y: num
   const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', new Uint8Array())]
   const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0))
   let p = 0
-  for (const part of parts) { out.set(part, p); p += part.length }
+  for (const part of parts) {
+    out.set(part, p)
+    p += part.length
+  }
   return out
 }
 

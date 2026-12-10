@@ -93,7 +93,8 @@ export abstract class TwoTapShapeMode extends DrawMode {
     }
     // A second tap on the first point (a double tap) makes nothing: wait for a real size.
     const startScreen = context.project(this.start)
-    if (startScreen !== null && Math.hypot(startScreen.x - event.screen.xPixels, startScreen.y - event.screen.yPixels) <= hitTolerancePixels(event.pointerType)) return
+    if (startScreen !== null && Math.hypot(startScreen.x - event.screen.xPixels, startScreen.y - event.screen.yPixels) <= hitTolerancePixels(event.pointerType))
+      return
     const shape = this.build(this.start, position, this.ground(true))
     if (shape === null) return
     this.start = null
@@ -134,7 +135,13 @@ export abstract class TwoTapShapeMode extends DrawMode {
    * so its solid is not rebuilt; built again while terrain heights under it are still loading, so its base follows
    * the terrain as the created shape's will.
    */
-  protected lastPreview: { start: LongitudeLatitude; end: LongitudeLatitude; heightMeters: number | undefined; feature: DrawFeature | null; settled: boolean } | null = null
+  protected lastPreview: {
+    start: LongitudeLatitude
+    end: LongitudeLatitude
+    heightMeters: number | undefined
+    feature: DrawFeature | null
+    settled: boolean
+  } | null = null
 
   /** The preview spanning the first tap and the mouse, reused when nothing changed (see `lastPreview`). */
   protected currentPreview(start: LongitudeLatitude, end: LongitudeLatitude): DrawFeature | null {
@@ -156,17 +163,28 @@ export abstract class TwoTapShapeMode extends DrawMode {
     const start = this.start
     if (context === null || start === null) return
     const feature = this.hoverPosition === null ? null : this.currentPreview(start, this.hoverPosition)
-    const style = context.style({ type: 'Feature', id: IN_PROGRESS_ID, properties: this.properties, geometry: { type: 'Point', coordinates: start } }, { selected: false, drawing: true })
+    const style = context.style(
+      { type: 'Feature', id: IN_PROGRESS_ID, properties: this.properties, geometry: { type: 'Point', coordinates: start } },
+      { selected: false, drawing: true },
+    )
     if (feature !== null) {
       content.features.push({ feature, style: context.style(feature, { selected: false, drawing: true }) })
     }
-    content.handles.push({ position: start, radiusPixels: style.vertexRadiusPixels, color: style.vertexColor, outlineColor: style.vertexOutlineColor, outlineWidthPixels: style.vertexOutlineWidthPixels })
+    content.handles.push({
+      position: start,
+      radiusPixels: style.vertexRadiusPixels,
+      color: style.vertexColor,
+      outlineColor: style.vertexOutlineColor,
+      outlineWidthPixels: style.vertexOutlineWidthPixels,
+    })
   }
 
   /** The options of the shape builders: the mode's properties and, with a height, the base on the terrain. */
   protected shapeOptions(ground: GroundHeight): ShapeOptions {
     const height = this.heightMeters
-    return height !== undefined && height > 0 ? { properties: { ...this.properties }, heightMeters: height, baseHeightMeters: ground } : { properties: { ...this.properties } }
+    return height !== undefined && height > 0
+      ? { properties: { ...this.properties }, heightMeters: height, baseHeightMeters: ground }
+      : { properties: { ...this.properties } }
   }
 
   override inspect(): unknown {

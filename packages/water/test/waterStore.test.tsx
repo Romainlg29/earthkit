@@ -46,7 +46,18 @@ describe('the Water provider', () => {
       return null
     }
     const tree = (parts: boolean) =>
-      createElement(Water, { preset: 'breeze' }, createElement(Read), parts ? [createElement(WaterWaves, { key: 'waves' }), createElement(WaterWaveMesh, { key: 'mesh' }), createElement(WaterSeafloor, { key: 'floor', source: 'elevation' })] : null)
+      createElement(
+        Water,
+        { preset: 'breeze' },
+        createElement(Read),
+        parts
+          ? [
+              createElement(WaterWaves, { key: 'waves' }),
+              createElement(WaterWaveMesh, { key: 'mesh' }),
+              createElement(WaterSeafloor, { key: 'floor', source: 'elevation' }),
+            ]
+          : null,
+      )
     mount(tree(true))
     expect(states.at(-1)).toEqual({ waves: true, waveMesh: true, depthFromElevation: true })
     rerender(tree(false))
@@ -59,7 +70,8 @@ describe('the Water provider', () => {
       water = useWater()
       return null
     }
-    const tree = (windSpeedMetersPerSecond: number) => createElement(Water, { preset: 'breeze', windSpeedMetersPerSecond }, createElement(Probe), createElement(WaterWaves))
+    const tree = (windSpeedMetersPerSecond: number) =>
+      createElement(Water, { preset: 'breeze', windSpeedMetersPerSecond }, createElement(Probe), createElement(WaterWaves))
     mount(tree(5))
     rerender(tree(12))
     expect(water!.state.windSpeedMetersPerSecond).toBe(12)

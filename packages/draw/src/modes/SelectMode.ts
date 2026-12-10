@@ -1,13 +1,49 @@
 import type { MultiPolygon, Position } from 'geojson'
 
-import { featureMidpoints, featureVertices, groundBox, groundBoxWithinReach, hitFeature, insertVertex, type FeatureMidpoint, type FeatureVertex, type HitTestInput, moveVertex, moveVertices, offsetVertices, removeVertex, translateFeature, type VertexPath } from '../editing.js'
+import {
+  featureMidpoints,
+  featureVertices,
+  groundBox,
+  groundBoxWithinReach,
+  hitFeature,
+  insertVertex,
+  type FeatureMidpoint,
+  type FeatureVertex,
+  type HitTestInput,
+  moveVertex,
+  moveVertices,
+  offsetVertices,
+  removeVertex,
+  translateFeature,
+  type VertexPath,
+} from '../editing.js'
 import { distanceToSegment, hasAltitude, lowestAltitude, storedLines, storedPositions, unwrapLongitudeNear } from '../geometry/positions.js'
 import { LocalFrame, type LocalPoint } from '../localFrame.js'
 import { indexMesh, isClosedMesh, isMeshGeometry, meshFromIndexed, meshSharpEdges, prismMesh, type IndexedMesh } from '../mesh.js'
-import { extrudeMeshEdges, extrudeMeshFaces, meshElementFrame, PARALLEL_NORMALS_SHARE, meshFaceArea, meshFaceNormal, meshFaceTriangles, meshFaceVertices, moveMeshVertices, pushMeshFace } from '../meshEditing.js'
+import {
+  extrudeMeshEdges,
+  extrudeMeshFaces,
+  meshElementFrame,
+  PARALLEL_NORMALS_SHARE,
+  meshFaceArea,
+  meshFaceNormal,
+  meshFaceTriangles,
+  meshFaceVertices,
+  moveMeshVertices,
+  pushMeshFace,
+} from '../meshEditing.js'
 import type { OverlayContent } from '../render/LiveOverlay.js'
 import { isSolidFeature } from '../render/SolidFeatures.js'
-import { altitudeRangeOf, featureAxes, featureCenter, offsetFeature, rotateFeatureAroundAxis, scaleFeature, scaleFeatureAlongAxis, WORLD_AXES } from '../transform.js'
+import {
+  altitudeRangeOf,
+  featureAxes,
+  featureCenter,
+  offsetFeature,
+  rotateFeatureAroundAxis,
+  scaleFeature,
+  scaleFeatureAlongAxis,
+  WORLD_AXES,
+} from '../transform.js'
 import type { DrawFeature, DrawPointerEvent, DrawStyle, DrawStyleState, GroundHeight, LongitudeLatitude } from '../types.js'
 import { DrawMode, hitTolerancePixels, IDLE_STATUS, NO_FEATURE_IDS, type DrawModeContext, type DrawModeStatus } from './DrawMode.js'
 
@@ -104,11 +140,7 @@ export interface FeatureElements {
  * What `extrude()` does with what is picked: a line becomes a wall; a polygon's face (picked, or every edge or vertex of
  * it) a prism; a mesh's faces extrude as one region; edges (picked, or between two picked vertices) grow a face each, up.
  */
-type Extrusion =
-  | { kind: 'wall' }
-  | { kind: 'prism' }
-  | { kind: 'faces'; faces: number[] }
-  | { kind: 'edges'; edges: Array<[number, number]> }
+type Extrusion = { kind: 'wall' } | { kind: 'prism' } | { kind: 'faces'; faces: number[] } | { kind: 'edges'; edges: Array<[number, number]> }
 
 /** A transform the keyboard starts (G, R, S) or `startTransform`. */
 export type TransformKind = 'move' | 'rotate' | 'scale'
@@ -348,7 +380,6 @@ const EDGE_ON_SHARE = 0.1
 const FULL_ARC_SAMPLES = 48
 const HALF_ARC_SAMPLES = 24
 
-
 /**
  * Selects and edits finished features. A tap selects the feature under it (points and lines before the polygons under
  * them); a tap on the empty map clears the selection. A selected line, polygon or mesh shows a gizmo at its center, the
@@ -441,11 +472,17 @@ export class SelectMode extends DrawMode {
   /** The ground's height under the last pointer event: where the terrain is not known yet, gizmos stand at it. */
   protected groundFallbackMeters = 0
   /** Centers, altitudes and terrain samplers of feature versions. */
-  protected readonly featureGeometry = new WeakMap<DrawFeature, { center: LongitudeLatitude; range: { minimumMeters: number; maximumMeters: number } | null; ground: GroundHeight | null }>()
+  protected readonly featureGeometry = new WeakMap<
+    DrawFeature,
+    { center: LongitudeLatitude; range: { minimumMeters: number; maximumMeters: number } | null; ground: GroundHeight | null }
+  >()
   /** The last gizmo of each feature version, valid while the view (`viewVersion`), the space and its height stay. */
   protected readonly gizmoCache = new WeakMap<DrawFeature, { view: number; space: GizmoSpace; heightMeters: number; basis: GizmoBasis }>()
   /** The last gizmo of the picked elements of each feature version, valid while the view, the space and what is picked stay. */
-  protected readonly elementGizmoCache = new WeakMap<DrawFeature, { view: number; space: GizmoSpace; picked: readonly PickedElement[]; heightMeters: number; basis: GizmoBasis }>()
+  protected readonly elementGizmoCache = new WeakMap<
+    DrawFeature,
+    { view: number; space: GizmoSpace; picked: readonly PickedElement[]; heightMeters: number; basis: GizmoBasis }
+  >()
   /** What `extrude()` would do with each pick, on the feature version it was computed for. */
   protected readonly extrusionCache = new WeakMap<readonly PickedElement[], { feature: DrawFeature; extrusion: Extrusion | null }>()
   /** The pieces of each gizmo, for a tool. */
@@ -752,7 +789,15 @@ export class SelectMode extends DrawMode {
     else if (handle !== null) {
       const feature = context.store.get(handle.featureId)!
       const inserted = handle.kind === 'midpoint'
-      drag = { kind: 'vertex', base: feature, feature: inserted ? insertVertex(feature, handle.path, handle.position) : feature, path: handle.path, inserted, heightMeters: handle.heightMeters, position: handle.position }
+      drag = {
+        kind: 'vertex',
+        base: feature,
+        feature: inserted ? insertVertex(feature, handle.path, handle.position) : feature,
+        path: handle.path,
+        inserted,
+        heightMeters: handle.heightMeters,
+        position: handle.position,
+      }
     } else if (this.moveFeatures && event.geographic !== null) {
       const feature = this.selectedFeatureAt(event)
       if (feature !== null) drag = { kind: 'feature', base: feature, feature, origin: [event.geographic[0], event.geographic[1]] }
@@ -911,7 +956,14 @@ export class SelectMode extends DrawMode {
       this.hoveredElement = element
       context.changed()
     }
-    const cursor = gizmo !== null || arrow ? 'grab' : element !== null || this.handleAt(event) !== null ? 'pointer' : this.moveFeatures && this.selectedFeatureAt(event) !== null ? 'move' : null
+    const cursor =
+      gizmo !== null || arrow
+        ? 'grab'
+        : element !== null || this.handleAt(event) !== null
+          ? 'pointer'
+          : this.moveFeatures && this.selectedFeatureAt(event) !== null
+            ? 'move'
+            : null
     context.setCursor(cursor)
   }
 
@@ -965,7 +1017,8 @@ export class SelectMode extends DrawMode {
       return true
     }
     if (this.vertexEditing && key === 'e') return this.extrude()
-    if ((key === 'g' || key === 'r' || key === 's') && !event.ctrlKey && !event.metaKey && !event.altKey) return this.startTransform(key === 'g' ? 'move' : key === 'r' ? 'rotate' : 'scale')
+    if ((key === 'g' || key === 'r' || key === 's') && !event.ctrlKey && !event.metaKey && !event.altKey)
+      return this.startTransform(key === 'g' ? 'move' : key === 'r' ? 'rotate' : 'scale')
     return false
   }
 
@@ -1021,7 +1074,14 @@ export class SelectMode extends DrawMode {
   override status(): DrawModeStatus {
     // Features removed elsewhere leave the selection, and with the last one edit mode ends.
     this.selectedFeatureIds()
-    return { ...IDLE_STATUS, canUndo: this.undoStack.length > 0, editingVertices: this.vertexEditing, elementMode: this.element, canExtrude: this.canExtrude, pickedElementCount: this.pickedElementCount }
+    return {
+      ...IDLE_STATUS,
+      canUndo: this.undoStack.length > 0,
+      editingVertices: this.vertexEditing,
+      elementMode: this.element,
+      canExtrude: this.canExtrude,
+      pickedElementCount: this.pickedElementCount,
+    }
   }
 
   override liveFeatureIds(): readonly string[] {
@@ -1061,7 +1121,16 @@ export class SelectMode extends DrawMode {
         for (const [a, b] of edges) {
           const from = vertices[a]!
           const to = vertices[b]!
-          content.lines.push({ positions: [[from[0]!, from[1]!], [to[0]!, to[1]!]], heightsMeters: [from[2]!, to[2]!], color: style.vertexOutlineColor, widthPixels: 2, opacity: 1 })
+          content.lines.push({
+            positions: [
+              [from[0]!, from[1]!],
+              [to[0]!, to[1]!],
+            ],
+            heightsMeters: [from[2]!, to[2]!],
+            color: style.vertexOutlineColor,
+            widthPixels: 2,
+            opacity: 1,
+          })
         }
       } else if (feature.geometry.type !== 'Point') this.ringsOverlay(feature, content, style.vertexOutlineColor)
       // Moving whole: the handles wait for the release.
@@ -1075,7 +1144,8 @@ export class SelectMode extends DrawMode {
         this.gizmoOverlay(this.gizmoBasis(feature), content, active)
         continue
       }
-      if (this.editsElements(feature) && !this.showsVertexHandles(feature)) this.elementsOverlay(feature, content, style, drag?.kind === 'element' ? drag : null)
+      if (this.editsElements(feature) && !this.showsVertexHandles(feature))
+        this.elementsOverlay(feature, content, style, drag?.kind === 'element' ? drag : null)
       else if (this.showsVertexHandles(feature)) this.vertexHandlesOverlay(feature, content, style, drag)
       // The picked elements' move gizmo, over them.
       this.gizmoOverlay(this.elementGizmoBasis(feature), content, active)
@@ -1086,10 +1156,20 @@ export class SelectMode extends DrawMode {
   protected vertexHandlesOverlay(feature: DrawFeature, content: OverlayContent, style: DrawStyle, drag: SelectDrag | null): void {
     const { vertices, midpoints } = this.vertexHandlesOf(feature)
     for (const midpoint of midpoints) {
-      content.handles.push({ position: [midpoint.position[0], midpoint.position[1]], heightMeters: midpoint.heightMeters, radiusPixels: style.vertexRadiusPixels - 1, color: style.vertexColor, outlineColor: style.vertexOutlineColor, outlineWidthPixels: style.vertexOutlineWidthPixels, faded: true })
+      content.handles.push({
+        position: [midpoint.position[0], midpoint.position[1]],
+        heightMeters: midpoint.heightMeters,
+        radiusPixels: style.vertexRadiusPixels - 1,
+        color: style.vertexColor,
+        outlineColor: style.vertexOutlineColor,
+        outlineWidthPixels: style.vertexOutlineWidthPixels,
+        faded: true,
+      })
     }
     const dragged = drag?.kind === 'vertex' ? drag.path : null
-    const picked = new Set(dragged !== null || this.picked?.feature.id !== feature.id ? [] : this.picked.elements.flatMap(each => (each.kind === 'vertex' ? [each.index] : [])))
+    const picked = new Set(
+      dragged !== null || this.picked?.feature.id !== feature.id ? [] : this.picked.elements.flatMap(each => (each.kind === 'vertex' ? [each.index] : [])),
+    )
     for (let index = 0; index < vertices.length; index++) {
       const vertex = vertices[index]!
       const isPicked = dragged !== null ? dragged.ring === vertex.path.ring && dragged.index === vertex.path.index : picked.has(index)
@@ -1116,8 +1196,26 @@ export class SelectMode extends DrawMode {
       pickedElements: this.picked === null ? [] : this.picked.elements.map(element => ({ ...element })),
       gizmoTool: this.tool,
       gizmoSpace: this.space,
-      drag: this.drag === null ? null : { kind: this.drag.kind, featureId: this.drag.feature.id, dragging: this.dragging, handle: this.drag.kind === 'transform' ? this.drag.handle : null },
-      keyboardTransform: transform === null ? null : { kind: transform.kind, axis: transform.axis === null ? null : 'xyz'[transform.axis], featureId: transform.base.id, start: transform.start, pointer: transform.pointer, changed: transform.feature !== transform.base },
+      drag:
+        this.drag === null
+          ? null
+          : {
+              kind: this.drag.kind,
+              featureId: this.drag.feature.id,
+              dragging: this.dragging,
+              handle: this.drag.kind === 'transform' ? this.drag.handle : null,
+            },
+      keyboardTransform:
+        transform === null
+          ? null
+          : {
+              kind: transform.kind,
+              axis: transform.axis === null ? null : 'xyz'[transform.axis],
+              featureId: transform.base.id,
+              start: transform.start,
+              pointer: transform.pointer,
+              changed: transform.feature !== transform.base,
+            },
       undo: this.undoStack.length,
     }
   }
@@ -1140,14 +1238,27 @@ export class SelectMode extends DrawMode {
   startTransform(kind: TransformKind): boolean {
     const context = this.context
     if (context === null || this.drag !== null || (this.vertexEditing && kind !== 'move')) return false
-    const feature = this.vertexEditing ? this.elementEditedFeature() : this.selection.map(id => context.store.get(id)).find(each => each !== undefined && this.showsGizmo(each))
+    const feature = this.vertexEditing
+      ? this.elementEditedFeature()
+      : this.selection.map(id => context.store.get(id)).find(each => each !== undefined && this.showsGizmo(each))
     if (feature === undefined || feature === null) return false
     const basis = this.gizmoFor(feature)
     if (basis === null) return false
     // Without a mouse over the map yet, from a gizmo's length to the right of the center.
     const start = this.lastPointer ?? { x: basis.centerScreen.x + this.gizmoSizePixels, y: basis.centerScreen.y }
     const grabOffset = { x: basis.centerScreen.x - start.x, y: basis.centerScreen.y - start.y }
-    this.keyboardTransform = { kind, axis: null, base: feature, feature, basis, start, grabOffset, view: context.viewVersion?.(), pointer: start, shiftKey: false }
+    this.keyboardTransform = {
+      kind,
+      axis: null,
+      base: feature,
+      feature,
+      basis,
+      start,
+      grabOffset,
+      view: context.viewVersion?.(),
+      pointer: start,
+      shiftKey: false,
+    }
     context.changed()
     return true
   }
@@ -1186,14 +1297,19 @@ export class SelectMode extends DrawMode {
     if (transform.kind === 'move') {
       if (axis === null) return this.freeMove(basis, pointer.x + transform.grabOffset.x, pointer.y + transform.grabOffset.y)
       const along = this.axisScreen(basis, axis)
-      return along === null ? null : this.moveAlong(basis, axis, ((deltaX * along.x + deltaY * along.y) / (along.x * along.x + along.y * along.y)) * basis.sizeMeters)
+      return along === null
+        ? null
+        : this.moveAlong(basis, axis, ((deltaX * along.x + deltaY * along.y) / (along.x * along.x + along.y * along.y)) * basis.sizeMeters)
     }
     if (transform.kind === 'rotate') {
       const rotationAxis = axis ?? 2
       const turn = angleBetween(start.x - center.x, start.y - center.y, pointer.x - center.x, pointer.y - center.y)
       return this.turn(basis, rotationAxis, (this.screenTurnSign(basis, rotationAxis) * turn * 180) / Math.PI, transform.shiftKey)
     }
-    const factor = Math.max(MINIMUM_SCALE_FACTOR, Math.hypot(pointer.x - center.x, pointer.y - center.y) / Math.max(10, Math.hypot(start.x - center.x, start.y - center.y)))
+    const factor = Math.max(
+      MINIMUM_SCALE_FACTOR,
+      Math.hypot(pointer.x - center.x, pointer.y - center.y) / Math.max(10, Math.hypot(start.x - center.x, start.y - center.y)),
+    )
     return axis === null ? this.scaleUniformly(basis, factor) : this.scaleAlong(basis, axis, factor)
   }
 
@@ -1225,7 +1341,17 @@ export class SelectMode extends DrawMode {
     const axis = basis.axes[transform.axis]
     const from = basis.frame.toGeographic(-axis[0] * reach, -axis[1] * reach, -axis[2] * reach)
     const to = basis.frame.toGeographic(axis[0] * reach, axis[1] * reach, axis[2] * reach)
-    content.lines.push({ positions: [[from[0], from[1]], [basis.center[0], basis.center[1]], [to[0], to[1]]], heightsMeters: [from[2], basis.heightMeters, to[2]], color: AXIS_COLORS[transform.axis], widthPixels: 1.5, opacity: 0.9 })
+    content.lines.push({
+      positions: [
+        [from[0], from[1]],
+        [basis.center[0], basis.center[1]],
+        [to[0], to[1]],
+      ],
+      heightsMeters: [from[2], basis.heightMeters, to[2]],
+      color: AXIS_COLORS[transform.axis],
+      widthPixels: 1.5,
+      opacity: 0.9,
+    })
   }
 
   // ---- Internals ----
@@ -1242,7 +1368,10 @@ export class SelectMode extends DrawMode {
   protected commitEdit(original: DrawFeature, edited: DrawFeature): void {
     const context = this.context!
     // A drag that ends where it started (a handle dragged and brought back) changes nothing: no update, no undo step.
-    if (edited === original || (JSON.stringify(edited.geometry) === JSON.stringify(original.geometry) && JSON.stringify(edited.properties) === JSON.stringify(original.properties))) {
+    if (
+      edited === original ||
+      (JSON.stringify(edited.geometry) === JSON.stringify(original.geometry) && JSON.stringify(edited.properties) === JSON.stringify(original.properties))
+    ) {
       context.changed()
       return
     }
@@ -1317,11 +1446,14 @@ export class SelectMode extends DrawMode {
     const elements = this.elementsOf(feature)
     if (elements === null || picked.length === 0 || !picked.every(element => elementFits(elements, element))) return null
     // A line has no face to keep its other segments: the whole of it becomes a wall.
-    if (feature.geometry.type === 'LineString') return elements.edges.some(([a, b]) => !samePlace(elements.positions[a]!, elements.positions[b]!)) ? { kind: 'wall' } : null
+    if (feature.geometry.type === 'LineString')
+      return elements.edges.some(([a, b]) => !samePlace(elements.positions[a]!, elements.positions[b]!)) ? { kind: 'wall' } : null
     // The picked edges, as indices into `edges`: picked ones, and those between two picked vertices.
     const pickedVertices = new Set(picked.flatMap(element => (element.kind === 'vertex' ? [element.index] : [])))
     const edgeKeys = new Set(picked.flatMap(element => (element.kind === 'edge' ? [edgeKey(element.from, element.to)] : [])))
-    const edgeIndices = elements.edges.flatMap(([a, b], index) => (edgeKeys.has(edgeKey(a, b)) || (pickedVertices.has(a) && pickedVertices.has(b)) ? [index] : []))
+    const edgeIndices = elements.edges.flatMap(([a, b], index) =>
+      edgeKeys.has(edgeKey(a, b)) || (pickedVertices.has(a) && pickedVertices.has(b)) ? [index] : [],
+    )
     const pickedEdges = new Set(edgeIndices)
     // As in Blender, a face whose every edge is picked is picked too.
     const faces = new Set(picked.flatMap(element => (element.kind === 'face' ? [element.index] : [])))
@@ -1334,7 +1466,13 @@ export class SelectMode extends DrawMode {
       const region = [...faces]
       // Faces pointing every way (a whole box) have no direction to go together.
       if (region.length > 1) {
-        const frame = meshElementFrame(elements.mesh, this.pickedVertices(elements, region.map(index => ({ kind: 'face', index }))))
+        const frame = meshElementFrame(
+          elements.mesh,
+          this.pickedVertices(
+            elements,
+            region.map(index => ({ kind: 'face', index })),
+          ),
+        )
         const sum = [0, 0, 0]
         for (const faceIndex of region) {
           const normal = meshFaceNormal(elements.mesh, faceIndex, frame)
@@ -1465,7 +1603,9 @@ export class SelectMode extends DrawMode {
   extrude(distanceMeters?: number): boolean {
     const context = this.context
     if (distanceMeters !== undefined && (!Number.isFinite(distanceMeters) || distanceMeters === 0)) {
-      throw new Error(`SelectMode.extrude: distanceMeters is ${distanceMeters}; give a finite number of metres other than 0, or leave it out for half the arrow's length.`)
+      throw new Error(
+        `SelectMode.extrude: distanceMeters is ${distanceMeters}; give a finite number of metres other than 0, or leave it out for half the arrow's length.`,
+      )
     }
     if (context === null || !this.canExtrude || this.drag !== null) return false
     const { feature, elements: picked } = this.picked!
@@ -1497,7 +1637,12 @@ export class SelectMode extends DrawMode {
       made = { vertices: [...new Set(extruded.edges.flat())], edges: extruded.edges, faces: [] }
     }
     this.commit([feature], () => context.update([edited]))
-    const kept = this.element === 'vertex' ? made.vertices.map(index => ({ kind: 'vertex', index }) as const) : this.element === 'edge' ? made.edges.map(([from, to]) => ({ kind: 'edge', from: Math.min(from, to), to: Math.max(from, to) }) as const) : made.faces.map(index => ({ kind: 'face', index }) as const)
+    const kept =
+      this.element === 'vertex'
+        ? made.vertices.map(index => ({ kind: 'vertex', index }) as const)
+        : this.element === 'edge'
+          ? made.edges.map(([from, to]) => ({ kind: 'edge', from: Math.min(from, to), to: Math.max(from, to) }) as const)
+          : made.faces.map(index => ({ kind: 'face', index }) as const)
     this.picked = kept.length === 0 ? null : { feature: edited, elements: kept }
     context.changed()
     return true
@@ -1508,7 +1653,14 @@ export class SelectMode extends DrawMode {
     const elements = this.elementsOf(feature)
     if (elements === null) return { vertices: [], edges: [], faces: [] }
     const edges = [...new Set(faces.flatMap(face => elements.faceEdges[face] ?? []))].map(index => elements.edges[index]!)
-    return { vertices: this.pickedVertices(elements, faces.map(index => ({ kind: 'face', index }))), edges, faces: [...faces] }
+    return {
+      vertices: this.pickedVertices(
+        elements,
+        faces.map(index => ({ kind: 'face', index })),
+      ),
+      edges,
+      faces: [...faces],
+    }
   }
 
   /**
@@ -1548,7 +1700,14 @@ export class SelectMode extends DrawMode {
   /** A polygon as a mesh of its one face, at its altitudes or on the terrain, its vertices in `featureVertices` order. */
   protected meshOfPolygon(feature: DrawFeature, elements: FeatureElements): IndexedMesh {
     const ground = this.groundOf(feature, lowestAltitude(feature.geometry) ?? this.groundFallbackMeters)
-    return { vertices: elements.positions.map((position, index): Position => [position[0]!, position[1]!, elements.heights[index] ?? ground(position[0]!, position[1]!)]), faces: elements.faces }
+    return {
+      vertices: elements.positions.map((position, index): Position => [
+        position[0]!,
+        position[1]!,
+        elements.heights[index] ?? ground(position[0]!, position[1]!),
+      ]),
+      faces: elements.faces,
+    }
   }
 
   /** `extrude()`'s distance: a picked face's half arrow, else half the move gizmo's arrow over what is picked. */
@@ -1638,7 +1797,9 @@ export class SelectMode extends DrawMode {
       geometry = {
         type: 'MultiPolygon',
         coordinates: mesh.faces.map((face, faceIndex) =>
-          face.every(ring => ring.every(index => mesh.vertices[index] === baseVertices[index])) ? baseCoordinates[faceIndex]! : face.map(ring => closeIndexedRing(mesh.vertices, ring)),
+          face.every(ring => ring.every(index => mesh.vertices[index] === baseVertices[index]))
+            ? baseCoordinates[faceIndex]!
+            : face.map(ring => closeIndexedRing(mesh.vertices, ring)),
         ),
       }
     } else geometry = meshFromIndexed(mesh)
@@ -1653,7 +1814,10 @@ export class SelectMode extends DrawMode {
   protected prismOf(feature: DrawFeature, heightMeters: number): DrawFeature {
     if (feature.geometry.type !== 'Polygon') return feature
     const ground = this.groundOf(feature, lowestAltitude(feature.geometry) ?? this.groundFallbackMeters)
-    return { ...feature, geometry: prismMesh(feature.geometry.coordinates, position => (hasAltitude(position) ? position[2]! : ground(position[0]!, position[1]!)), heightMeters) }
+    return {
+      ...feature,
+      geometry: prismMesh(feature.geometry.coordinates, position => (hasAltitude(position) ? position[2]! : ground(position[0]!, position[1]!)), heightMeters),
+    }
   }
 
   /** Screen pixels of a feature version's elements for the current view (kept while it stays), and what can be picked. */
@@ -1673,7 +1837,10 @@ export class SelectMode extends DrawMode {
       const position = elements.positions[index]!
       if (reuse && position === origin!.elements.positions[index]) continue
       const height = elements.heights[index]!
-      const screen = height === null ? context.project([position[0]!, position[1]!], this.groundFallbackMeters) : context.projectAtHeight([position[0]!, position[1]!], height)
+      const screen =
+        height === null
+          ? context.project([position[0]!, position[1]!], this.groundFallbackMeters)
+          : context.projectAtHeight([position[0]!, position[1]!], height)
       x[index] = screen?.x ?? Number.NaN
       y[index] = screen?.y ?? Number.NaN
     }
@@ -1830,7 +1997,11 @@ export class SelectMode extends DrawMode {
    * How a drag moves an element level under the pointer, at its altitude (a mesh's vertices in every face sharing them),
    * or on the terrain for a draped line or polygon. Null when the press is not over the map.
    */
-  protected elementMoveUpdate(feature: DrawFeature, moved: readonly PickedElement[], press: DrawPointerEvent): ((event: DrawPointerEvent) => DrawFeature | null) | null {
+  protected elementMoveUpdate(
+    feature: DrawFeature,
+    moved: readonly PickedElement[],
+    press: DrawPointerEvent,
+  ): ((event: DrawPointerEvent) => DrawFeature | null) | null {
     const elements = this.elementsOf(feature)
     if (elements === null) return null
     const indices = this.pickedVertices(elements, moved)
@@ -1841,7 +2012,12 @@ export class SelectMode extends DrawMode {
       level = level === null || height === null ? null : level + height / indices.length
     }
     const first = elements.positions[indices[0]!]!
-    const start = level === null ? (press.geographic === null ? null : ([press.geographic[0], press.geographic[1]] as LongitudeLatitude)) : this.positionUnderPointer(press.screen.xPixels, press.screen.yPixels, level, [first[0]!, first[1]!])
+    const start =
+      level === null
+        ? press.geographic === null
+          ? null
+          : ([press.geographic[0], press.geographic[1]] as LongitudeLatitude)
+        : this.positionUnderPointer(press.screen.xPixels, press.screen.yPixels, level, [first[0]!, first[1]!])
     if (start === null) return null
     const target = (event: DrawPointerEvent): LongitudeLatitude | null => {
       if (level !== null) return this.positionUnderPointer(event.screen.xPixels, event.screen.yPixels, level, start)
@@ -1917,7 +2093,8 @@ export class SelectMode extends DrawMode {
     if (lengthMeters === null) return null
     const along = this.screenOffset(frame, normal[0] * lengthMeters, normal[1] * lengthMeters, normal[2] * lengthMeters, from)
     if (along === null) return null
-    if (Math.hypot(along.x, along.y) >= this.gizmoSizePixels * MINIMUM_AXIS_SHARE) return { feature, face, frame, normal, lengthMeters, from, along, knob: false }
+    if (Math.hypot(along.x, along.y) >= this.gizmoSizePixels * MINIMUM_AXIS_SHARE)
+      return { feature, face, frame, normal, lengthMeters, from, along, knob: false }
     // Along the line of sight: a face seen squarely (a top from above, a wall from in front) pulls up the screen, as the
     // gizmo's up knob, when it faces the camera; a face turned away shows none.
     const depthAtHeight = this.context!.depthAtHeight
@@ -1949,7 +2126,14 @@ export class SelectMode extends DrawMode {
     const reach = Math.max(hitTolerancePixels(event.pointerType), ARROWHEAD_PIXELS / 2)
     const distance = arrow.knob
       ? Math.hypot(x - arrow.from.x, y - (arrow.from.y + arrow.along.y * 0.85))
-      : distanceToSegment(x, y, arrow.from.x + arrow.along.x * ARROW_START, arrow.from.y + arrow.along.y * ARROW_START, arrow.from.x + arrow.along.x, arrow.from.y + arrow.along.y)
+      : distanceToSegment(
+          x,
+          y,
+          arrow.from.x + arrow.along.x * ARROW_START,
+          arrow.from.y + arrow.along.y * ARROW_START,
+          arrow.from.x + arrow.along.x,
+          arrow.from.y + arrow.along.y,
+        )
     return distance <= reach ? arrow : null
   }
 
@@ -1976,9 +2160,16 @@ export class SelectMode extends DrawMode {
     if (elements === null) return
     const { visible, visibleEdges } = this.screensOf(feature, elements)
     const { positions } = elements
-    const heightOf = (index: number) => elements.heights[index] ?? this.context!.heights.heightAt(positions[index]![0]!, positions[index]![1]!, this.groundFallbackMeters)
+    const heightOf = (index: number) =>
+      elements.heights[index] ?? this.context!.heights.heightAt(positions[index]![0]!, positions[index]![1]!, this.groundFallbackMeters)
     const line = (indices: readonly number[], color: string, widthPixels: number, opacity: number) =>
-      content.lines.push({ positions: indices.map(index => [positions[index]![0]!, positions[index]![1]!]), heightsMeters: indices.map(heightOf), color, widthPixels, opacity })
+      content.lines.push({
+        positions: indices.map(index => [positions[index]![0]!, positions[index]![1]!]),
+        heightsMeters: indices.map(heightOf),
+        color,
+        widthPixels,
+        opacity,
+      })
     if (elements.mesh !== null) elements.edges.forEach(([a, b], edgeIndex) => visibleEdges[edgeIndex] === 1 && line([a, b], style.vertexOutlineColor, 1.5, 0.9))
     // Elements of another version (the feature changed since) may name vertices or faces it no longer has: skipped.
     const fits = (element: PickedElement | null): PickedElement | null => (element !== null && elementFits(elements, element) ? element : null)
@@ -2015,20 +2206,43 @@ export class SelectMode extends DrawMode {
       if (opacity !== 1) continue
       // The picked face filled, a triangle at a time (it may be concave).
       for (const triangle of this.trianglesOf(feature, elements, element.index)) {
-        ;(content.polygons ??= []).push({ positions: triangle.map(index => [positions[index]![0]!, positions[index]![1]!]), heightsMeters: triangle.map(heightOf), color: ACTIVE_COLOR, opacity: 0.3 })
+        ;(content.polygons ??= []).push({
+          positions: triangle.map(index => [positions[index]![0]!, positions[index]![1]!]),
+          heightsMeters: triangle.map(heightOf),
+          color: ACTIVE_COLOR,
+          opacity: 0.3,
+        })
       }
     }
     const arrow = this.arrowOf(feature)
     if (arrow === null) return
-    const color = this.hoveredArrow || (drag?.element === null) ? ACTIVE_COLOR : AXIS_COLORS[2]
+    const color = this.hoveredArrow || drag?.element === null ? ACTIVE_COLOR : AXIS_COLORS[2]
     const center = arrow.frame.toGeographic(0, 0, 0)
     if (arrow.knob) {
-      content.handles.push({ position: [center[0], center[1]], heightMeters: center[2], radiusPixels: 6, color, outlineColor: color, outlineWidthPixels: 0, offsetYPixels: -this.gizmoSizePixels * 0.85, stemWidthPixels: ARROW_WIDTH_PIXELS })
+      content.handles.push({
+        position: [center[0], center[1]],
+        heightMeters: center[2],
+        radiusPixels: 6,
+        color,
+        outlineColor: color,
+        outlineWidthPixels: 0,
+        offsetYPixels: -this.gizmoSizePixels * 0.85,
+        stemWidthPixels: ARROW_WIDTH_PIXELS,
+      })
       return
     }
     const { normal, lengthMeters } = arrow
-    const points = [ARROW_START, 1].map(share => arrow.frame.toGeographic(normal[0] * lengthMeters * share, normal[1] * lengthMeters * share, normal[2] * lengthMeters * share))
-    content.lines.push({ positions: points.map(point => [point[0], point[1]]), heightsMeters: points.map(point => point[2]), color, widthPixels: ARROW_WIDTH_PIXELS, opacity: 1, arrowheadPixels: ARROWHEAD_PIXELS })
+    const points = [ARROW_START, 1].map(share =>
+      arrow.frame.toGeographic(normal[0] * lengthMeters * share, normal[1] * lengthMeters * share, normal[2] * lengthMeters * share),
+    )
+    content.lines.push({
+      positions: points.map(point => [point[0], point[1]]),
+      heightsMeters: points.map(point => point[2]),
+      color,
+      widthPixels: ARROW_WIDTH_PIXELS,
+      opacity: 1,
+      arrowheadPixels: ARROWHEAD_PIXELS,
+    })
   }
 
   /** The triangles of a face of a feature version, computed once. */
@@ -2141,24 +2355,35 @@ export class SelectMode extends DrawMode {
   }
 
   /** The vertex or midpoint handle of a selected feature under a press, nearest first. */
-  protected handleAt(event: DrawPointerEvent): { kind: 'vertex' | 'midpoint'; featureId: string; path: VertexPath; position: LongitudeLatitude; heightMeters: number | null } | null {
+  protected handleAt(
+    event: DrawPointerEvent,
+  ): { kind: 'vertex' | 'midpoint'; featureId: string; path: VertexPath; position: LongitudeLatitude; heightMeters: number | null } | null {
     const context = this.context
     if (context === null) return null
     const input = this.hitInput(event)
-    let best: { kind: 'vertex' | 'midpoint'; featureId: string; path: VertexPath; position: LongitudeLatitude; heightMeters: number | null; distance: number } | null = null
+    let best: {
+      kind: 'vertex' | 'midpoint'
+      featureId: string
+      path: VertexPath
+      position: LongitudeLatitude
+      heightMeters: number | null
+      distance: number
+    } | null = null
     const consider = (kind: 'vertex' | 'midpoint', featureId: string, path: VertexPath, longitude: number, latitude: number, heightMeters: number | null) => {
       // Where it is drawn: at its altitude, or on the terrain.
       const screen = heightMeters === null ? input.project([longitude, latitude]) : context.projectAtHeight([longitude, latitude], heightMeters)
       if (screen === null) return
       // Vertices win ties over midpoints, so a short edge's vertices stay reachable.
       const distance = Math.hypot(screen.x - input.screen.x, screen.y - input.screen.y) + (kind === 'midpoint' ? 0.5 : 0)
-      if (distance <= input.tolerancePixels && (best === null || distance < best.distance)) best = { kind, featureId, path, position: [longitude, latitude], heightMeters, distance }
+      if (distance <= input.tolerancePixels && (best === null || distance < best.distance))
+        best = { kind, featureId, path, position: [longitude, latitude], heightMeters, distance }
     }
     for (const id of this.selection) {
       const feature = context.store.get(id)
       if (feature === undefined || !this.showsVertexHandles(feature)) continue
       const { vertices, midpoints } = this.vertexHandlesOf(feature)
-      for (const { path, position } of vertices) consider('vertex', id, path, position[0]!, position[1]!, position.length > 2 && Number.isFinite(position[2]) ? position[2]! : null)
+      for (const { path, position } of vertices)
+        consider('vertex', id, path, position[0]!, position[1]!, position.length > 2 && Number.isFinite(position[2]) ? position[2]! : null)
       for (const midpoint of midpoints) consider('midpoint', id, midpoint.path, midpoint.position[0], midpoint.position[1], midpoint.heightMeters ?? null)
     }
     return best
@@ -2214,7 +2439,11 @@ export class SelectMode extends DrawMode {
   }
 
   /** The center, altitudes and terrain sampler of a feature version, computed once. */
-  protected geometryOf(feature: DrawFeature): { center: LongitudeLatitude; range: { minimumMeters: number; maximumMeters: number } | null; ground: GroundHeight | null } {
+  protected geometryOf(feature: DrawFeature): {
+    center: LongitudeLatitude
+    range: { minimumMeters: number; maximumMeters: number } | null
+    ground: GroundHeight | null
+  } {
     let geometry = this.featureGeometry.get(feature)
     if (geometry === undefined) {
       geometry = { center: featureCenter(feature), range: altitudeRangeOf(feature), ground: null }
@@ -2299,7 +2528,8 @@ export class SelectMode extends DrawMode {
     const heightMeters = onTerrain ? context.heights.heightAt(longitude, latitude, this.groundFallbackMeters) : height
     const view = context.viewVersion?.()
     const cached = this.elementGizmoCache.get(feature)
-    if (view !== undefined && cached?.view === view && cached.space === this.space && cached.picked === picked.elements && cached.heightMeters === heightMeters) return cached.basis
+    if (view !== undefined && cached?.view === view && cached.space === this.space && cached.picked === picked.elements && cached.heightMeters === heightMeters)
+      return cached.basis
     const basis = this.basisAt(feature, center, heightMeters, heightMeters, onTerrain)
     if (basis === null) return null
     const { frame } = basis
@@ -2308,7 +2538,14 @@ export class SelectMode extends DrawMode {
     basis.moveElements =
       mesh !== null
         ? offset => this.withMesh(feature, moveMeshVertices(mesh, indices, offset, frame))
-        : offset => offsetVertices(feature, indices.map(index => paths![index]!), offset, frame, basis.ground)
+        : offset =>
+            offsetVertices(
+              feature,
+              indices.map(index => paths![index]!),
+              offset,
+              frame,
+              basis.ground,
+            )
     // One picked face: its push and pull arrow stands for the axis along its normal.
     const arrow = this.arrowOf(feature)
     if (arrow !== null) basis.hiddenAxes = [0, 1, 2].filter(index => Math.abs(dot(basis.axes[index]!, arrow.normal)) > PARALLEL_AXIS_COSINE)
@@ -2447,20 +2684,47 @@ export class SelectMode extends DrawMode {
       if (basis.hiddenAxes?.includes(index) === true) {
         // Left to the push and pull arrow.
       } else if (moves && shows) {
-        parts.push({ handle: `move-${names[index]}`, kind: 'line', local: [at(index, ARROW_START), at(index, 1)], color: AXIS_COLORS[index], sizePixels: ARROW_WIDTH_PIXELS, arrowhead: true, grab: at(index, 0.6) })
+        parts.push({
+          handle: `move-${names[index]}`,
+          kind: 'line',
+          local: [at(index, ARROW_START), at(index, 1)],
+          color: AXIS_COLORS[index],
+          sizePixels: ARROW_WIDTH_PIXELS,
+          arrowhead: true,
+          grab: at(index, 0.6),
+        })
       } else if (moves && this.isVertical(axes[index]!)) {
         // Up seen from above: a knob on a stem up the screen.
         parts.push({ handle: `move-${names[index]}`, kind: 'knob', local: [[0, 0, 0]], color: AXIS_COLORS[index], sizePixels: 6, grab: [0, 0, 0] })
       }
       if (scales && shows) {
         const distance = tool === 'scale' ? 1 : CUBE_DISTANCE
-        if (tool === 'scale') parts.push({ handle: `scale-${names[index]}`, kind: 'line', local: [at(index, ARROW_START), at(index, distance)], color: AXIS_COLORS[index], sizePixels: 2, grab: at(index, 0.6) })
-        parts.push({ handle: `scale-${names[index]}`, kind: 'dot', local: [at(index, distance)], color: AXIS_COLORS[index], sizePixels: CUBE_PIXELS, grab: at(index, distance) })
+        if (tool === 'scale')
+          parts.push({
+            handle: `scale-${names[index]}`,
+            kind: 'line',
+            local: [at(index, ARROW_START), at(index, distance)],
+            color: AXIS_COLORS[index],
+            sizePixels: 2,
+            grab: at(index, 0.6),
+          })
+        parts.push({
+          handle: `scale-${names[index]}`,
+          kind: 'dot',
+          local: [at(index, distance)],
+          color: AXIS_COLORS[index],
+          sizePixels: CUBE_PIXELS,
+          grab: at(index, distance),
+        })
       }
     }
     if (moves) {
       const full = (PLANE_FAR - PLANE_NEAR) * this.gizmoSizePixels
-      for (const [first, second, normal] of [[0, 1, 2], [1, 2, 0], [0, 2, 1]] as const) {
+      for (const [first, second, normal] of [
+        [0, 1, 2],
+        [1, 2, 0],
+        [0, 2, 1],
+      ] as const) {
         const a = basis.axisScreen[first]!
         const b = basis.axisScreen[second]!
         // The square's area on the screen against its full size: edge on, it hides.
@@ -2471,7 +2735,12 @@ export class SelectMode extends DrawMode {
         parts.push({
           handle,
           kind: 'plane',
-          local: [combine(first, PLANE_NEAR, second, PLANE_NEAR), combine(first, PLANE_FAR, second, PLANE_NEAR), combine(first, PLANE_FAR, second, PLANE_FAR), combine(first, PLANE_NEAR, second, PLANE_FAR)],
+          local: [
+            combine(first, PLANE_NEAR, second, PLANE_NEAR),
+            combine(first, PLANE_FAR, second, PLANE_NEAR),
+            combine(first, PLANE_FAR, second, PLANE_FAR),
+            combine(first, PLANE_NEAR, second, PLANE_FAR),
+          ],
           color: AXIS_COLORS[normal],
           sizePixels: 0,
           grab: combine(first, middle, second, middle),
@@ -2479,8 +2748,25 @@ export class SelectMode extends DrawMode {
       }
     }
     if (moves) parts.push({ handle: 'move-free', kind: 'ring', local: [[0, 0, 0]], color: RING_COLOR, sizePixels: CENTER_RING_PIXELS, grab: [0, 0, 0] })
-    else if (scales && tool === 'scale') parts.push({ handle: 'scale-uniform', kind: 'ring', local: [[0, 0, 0]], color: RING_COLOR, sizePixels: CENTER_RING_PIXELS, grab: [0, 0, 0], fromCenter: true })
-    if (scales) parts.push({ handle: 'scale-uniform', kind: 'ring', local: [[0, 0, 0]], color: RING_COLOR, sizePixels: OUTER_RING_RADIUS * this.gizmoSizePixels, grab: [0, 0, 0] })
+    else if (scales && tool === 'scale')
+      parts.push({
+        handle: 'scale-uniform',
+        kind: 'ring',
+        local: [[0, 0, 0]],
+        color: RING_COLOR,
+        sizePixels: CENTER_RING_PIXELS,
+        grab: [0, 0, 0],
+        fromCenter: true,
+      })
+    if (scales)
+      parts.push({
+        handle: 'scale-uniform',
+        kind: 'ring',
+        local: [[0, 0, 0]],
+        color: RING_COLOR,
+        sizePixels: OUTER_RING_RADIUS * this.gizmoSizePixels,
+        grab: [0, 0, 0],
+      })
     return parts
   }
 
@@ -2493,7 +2779,8 @@ export class SelectMode extends DrawMode {
   /** Where a part is grabbed on the screen (`gizmoHandles`). */
   protected grabScreen(basis: GizmoBasis, part: GizmoPart): Screen | null {
     const center = basis.centerScreen
-    if (part.kind === 'ring') return part.fromCenter === true || part.handle === 'move-free' ? { x: center.x, y: center.y } : { x: center.x + part.sizePixels, y: center.y }
+    if (part.kind === 'ring')
+      return part.fromCenter === true || part.handle === 'move-free' ? { x: center.x, y: center.y } : { x: center.x + part.sizePixels, y: center.y }
     if (part.kind === 'knob') return { x: center.x, y: center.y - this.gizmoSizePixels * 0.85 }
     if (part.handle.startsWith('rotate-')) {
       // An arc: its point farthest from the arrows' lines on the screen, clear of them.
@@ -2558,15 +2845,46 @@ export class SelectMode extends DrawMode {
         })
       } else if (part.kind === 'plane') {
         const points = part.local.map(geographic)
-        ;(content.polygons ??= []).push({ positions: points.map(point => [point[0], point[1]]), heightsMeters: points.map(point => point[2]), color, opacity: part.handle === active ? 0.95 : 0.75 })
+        ;(content.polygons ??= []).push({
+          positions: points.map(point => [point[0], point[1]]),
+          heightsMeters: points.map(point => point[2]),
+          color,
+          opacity: part.handle === active ? 0.95 : 0.75,
+        })
       } else if (part.kind === 'dot') {
         const [longitude, latitude, height] = geographic(part.local[0]!)
-        content.handles.push({ position: [longitude, latitude], heightMeters: height, shape: 'square', radiusPixels: part.sizePixels, color, outlineColor: OUTLINE_COLOR, outlineWidthPixels: 1 })
+        content.handles.push({
+          position: [longitude, latitude],
+          heightMeters: height,
+          shape: 'square',
+          radiusPixels: part.sizePixels,
+          color,
+          outlineColor: OUTLINE_COLOR,
+          outlineWidthPixels: 1,
+        })
       } else if (part.kind === 'knob') {
-        content.handles.push({ position: centerPosition, heightMeters: basis.heightMeters, radiusPixels: part.sizePixels, color, outlineColor: color, outlineWidthPixels: 0, offsetYPixels: -this.gizmoSizePixels * 0.85, stemWidthPixels: ARROW_WIDTH_PIXELS })
+        content.handles.push({
+          position: centerPosition,
+          heightMeters: basis.heightMeters,
+          radiusPixels: part.sizePixels,
+          color,
+          outlineColor: color,
+          outlineWidthPixels: 0,
+          offsetYPixels: -this.gizmoSizePixels * 0.85,
+          stemWidthPixels: ARROW_WIDTH_PIXELS,
+        })
       } else {
         const outer = part.handle === 'scale-uniform' && part.fromCenter !== true
-        content.handles.push({ position: centerPosition, heightMeters: basis.heightMeters, shape: 'ring', radiusPixels: part.sizePixels, color, outlineColor: OUTLINE_COLOR, outlineWidthPixels: outer ? 1.5 : 2.5, faded: outer && part.handle !== active })
+        content.handles.push({
+          position: centerPosition,
+          heightMeters: basis.heightMeters,
+          shape: 'ring',
+          radiusPixels: part.sizePixels,
+          color,
+          outlineColor: OUTLINE_COLOR,
+          outlineWidthPixels: outer ? 1.5 : 2.5,
+          faded: outer && part.handle !== active,
+        })
       }
     }
   }
@@ -2629,7 +2947,10 @@ export class SelectMode extends DrawMode {
               if (segment < distance) {
                 distance = segment
                 // The nearer end of the nearest piece: where an arc is grabbed.
-                nearest = Math.hypot(pointerX - screen.x, pointerY - screen.y) < Math.hypot(pointerX - previous.x, pointerY - previous.y) ? part.local[index]! : part.local[index - 1]!
+                nearest =
+                  Math.hypot(pointerX - screen.x, pointerY - screen.y) < Math.hypot(pointerX - previous.x, pointerY - previous.y)
+                    ? part.local[index]!
+                    : part.local[index - 1]!
               }
             }
             previous = screen
@@ -2640,7 +2961,8 @@ export class SelectMode extends DrawMode {
         if (distance > tolerance) continue
         // Small pieces win ties over the lines they sit on (a cube on its shaft, a plane square across an arc).
         // Arrows win over the arcs that cross them.
-        const rank = distance - (part.kind === 'dot' || part.kind === 'knob' ? 3 : part.kind === 'plane' || part.kind === 'ring' || part.arrowhead === true ? 1 : 0)
+        const rank =
+          distance - (part.kind === 'dot' || part.kind === 'knob' ? 3 : part.kind === 'plane' || part.kind === 'ring' || part.arrowhead === true ? 1 : 0)
         if (rank < bestRank) {
           bestRank = rank
           best = { basis, part, nearest }
@@ -2716,7 +3038,8 @@ export class SelectMode extends DrawMode {
     const handle = hit.part.handle
     if (handle === 'move-free') return this.gizmoFreeMoveUpdate(hit, press)
     if (handle === 'move-x' || handle === 'move-y' || handle === 'move-z') return this.gizmoAxisMoveUpdate(hit, press, axisIndex(handle[5]!))
-    if (handle === 'move-xy' || handle === 'move-yz' || handle === 'move-xz') return this.gizmoPlaneMoveUpdate(hit, press, axisIndex(handle[5]!), axisIndex(handle[6]!))
+    if (handle === 'move-xy' || handle === 'move-yz' || handle === 'move-xz')
+      return this.gizmoPlaneMoveUpdate(hit, press, axisIndex(handle[5]!), axisIndex(handle[6]!))
     if (handle === 'rotate-x' || handle === 'rotate-y' || handle === 'rotate-z') return this.gizmoRotateUpdate(hit, press, axisIndex(handle[7]!))
     if (handle === 'scale-x' || handle === 'scale-y' || handle === 'scale-z') return this.gizmoAxisScaleUpdate(hit, press, axisIndex(handle[6]!))
     return this.gizmoUniformScaleUpdate(hit, press)
@@ -2736,7 +3059,8 @@ export class SelectMode extends DrawMode {
     const along = this.axisScreen(basis, axis)
     if (along === null) return null
     const lengthSquared = along.x * along.x + along.y * along.y
-    return event => this.moveAlong(basis, axis, (((event.screen.xPixels - pressX) * along.x + (event.screen.yPixels - pressY) * along.y) / lengthSquared) * basis.sizeMeters)
+    return event =>
+      this.moveAlong(basis, axis, (((event.screen.xPixels - pressX) * along.x + (event.screen.yPixels - pressY) * along.y) / lengthSquared) * basis.sizeMeters)
   }
 
   /** A plane's square, between axes `first` and `second`. */
@@ -2834,41 +3158,46 @@ export class SelectMode extends DrawMode {
     const pressY = press.screen.yPixels
     const center = basis.centerScreen
     if (part.fromCenter === true) {
-      return event => this.scaleUniformly(basis, Math.max(MINIMUM_SCALE_FACTOR, 1 + (event.screen.xPixels - pressX - (event.screen.yPixels - pressY)) / 2 / this.gizmoSizePixels))
+      return event =>
+        this.scaleUniformly(
+          basis,
+          Math.max(MINIMUM_SCALE_FACTOR, 1 + (event.screen.xPixels - pressX - (event.screen.yPixels - pressY)) / 2 / this.gizmoSizePixels),
+        )
     }
     const startDistance = Math.hypot(pressX - center.x, pressY - center.y)
     if (startDistance < 1) return null
-    return event => this.scaleUniformly(basis, Math.max(MINIMUM_SCALE_FACTOR, Math.hypot(event.screen.xPixels - center.x, event.screen.yPixels - center.y) / startDistance))
+    return event =>
+      this.scaleUniformly(basis, Math.max(MINIMUM_SCALE_FACTOR, Math.hypot(event.screen.xPixels - center.x, event.screen.yPixels - center.y) / startDistance))
   }
 }
 
 /** A gizmo axis's index from its letter. */
 const axisIndex = (name: string): number => {
   return name === 'x' ? 0 : name === 'y' ? 1 : 2
-};
+}
 
 /** The signed angle in radians from one screen vector to another, between -π and π (clockwise positive, y down). */
 const angleBetween = (fromX: number, fromY: number, toX: number, toY: number): number => {
   return Math.atan2(fromX * toY - fromY * toX, fromX * toX + fromY * toY)
-};
+}
 
 /** One key for an edge either way round. */
 const samePlace = (a: Position, b: Position): boolean => {
   return a[0] === b[0] && a[1] === b[1] && (a[2] ?? null) === (b[2] ?? null)
-};
+}
 
 const edgeKey = (a: number, b: number): string => {
   return a < b ? `${a}-${b}` : `${b}-${a}`
-};
+}
 
 /** Whether a press adds to what is picked (Shift), as in Blender. */
 const isAdditive = (event: DrawPointerEvent): boolean => {
   return event.originalEvent?.shiftKey
-};
+}
 
 const dot = (a: LocalPoint, b: LocalPoint): number => {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-};
+}
 
 /** Whether a screen point lies inside a convex quad, whichever its winding. */
 const insideConvex = (x: number, y: number, ring: readonly Screen[]): boolean => {
@@ -2882,12 +3211,22 @@ const insideConvex = (x: number, y: number, ring: readonly Screen[]): boolean =>
     else if (Math.sign(cross) !== sign) return false
   }
   return true
-};
+}
 
 /** The elements of an indexed mesh; its edges and whether it is closed taken from `sameFaces`, elements with the same faces. */
 const elementsOfMesh = (mesh: IndexedMesh, sameFaces: FeatureElements | null = null): FeatureElements => {
   const heights = mesh.vertices.map(position => position[2] ?? 0)
-  if (sameFaces !== null) return { positions: mesh.vertices, heights, edges: sameFaces.edges, faces: mesh.faces, closed: sameFaces.closed, mesh, paths: null, faceEdges: sameFaces.faceEdges }
+  if (sameFaces !== null)
+    return {
+      positions: mesh.vertices,
+      heights,
+      edges: sameFaces.edges,
+      faces: mesh.faces,
+      closed: sameFaces.closed,
+      mesh,
+      paths: null,
+      faceEdges: sameFaces.faceEdges,
+    }
   // Each edge once (the smaller vertex first), and the edges of each face.
   const edges: Array<[number, number]> = []
   const edgeIndices = new Map<number, number>()
@@ -2911,28 +3250,28 @@ const elementsOfMesh = (mesh: IndexedMesh, sameFaces: FeatureElements | null = n
     return list
   })
   return { positions: mesh.vertices, heights, edges, faces: mesh.faces, closed: isClosedMesh(mesh), mesh, paths: null, faceEdges }
-};
+}
 
 /** Whether an element's vertices or face exist in some elements. */
 const elementFits = (elements: FeatureElements, element: PickedElement): boolean => {
   if (element.kind === 'face') return element.index < elements.faces.length
   const count = elements.positions.length
   return element.kind === 'vertex' ? element.index < count : element.from < count && element.to < count
-};
+}
 
 /** A ring of an indexed mesh as positions, closed, each its own array. */
 const closeIndexedRing = (vertices: readonly Position[], ring: readonly number[]): Position[] => {
   const positions = ring.map(index => [...vertices[index]!])
   if (positions.length > 0) positions.push([...positions[0]!])
   return positions
-};
+}
 
 /** Whether two elements are the same (both null too). */
 const sameElement = (a: PickedElement | null, b: PickedElement | null): boolean => {
   if (a === null || b === null) return a === b
   if (a.kind === 'edge' && b.kind === 'edge') return a.from === b.from && a.to === b.to
   return a.kind === b.kind && (a as { index: number }).index === (b as { index: number }).index
-};
+}
 
 /** Whether a screen point lies inside a face drawn at screen pixels `x`, `y` (even-odd: inside its exterior, outside its holes). */
 const insideScreenFace = (face: readonly number[][], x: Float64Array, y: Float64Array, pointX: number, pointY: number): boolean => {
@@ -2948,7 +3287,7 @@ const insideScreenFace = (face: readonly number[][], x: Float64Array, y: Float64
     }
   }
   return inside
-};
+}
 
 /** Degrees of longitude and latitude a step from a tap's ground position, to measure the screen around it. */
 const REACH_STEP_DEGREES = 1e-4
@@ -2971,7 +3310,12 @@ interface GroundReach {
  * checked: each side of the box must project at least the tolerance away from the tap. Null (test every feature) on
  * the sky, where the map is seen edge-on, or near the horizon where the linear map underestimates the reach.
  */
-const groundReachDegrees = (input: { ground: LongitudeLatitude; screen: { x: number; y: number }; tolerancePixels: number; project: (position: Position) => { x: number; y: number } | null }): GroundReach | null => {
+const groundReachDegrees = (input: {
+  ground: LongitudeLatitude
+  screen: { x: number; y: number }
+  tolerancePixels: number
+  project: (position: Position) => { x: number; y: number } | null
+}): GroundReach | null => {
   const [longitude, latitude] = input.ground
   if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null
   const latitudeStep = latitude > 0 ? -REACH_STEP_DEGREES : REACH_STEP_DEGREES
@@ -2992,7 +3336,12 @@ const groundReachDegrees = (input: { ground: LongitudeLatitude; screen: { x: num
   // Over a pole, every longitude is within reach.
   const longitudeDegrees = Math.abs(latitude) + latitudeDegrees >= 90 ? 360 : (reachPixels * Math.hypot(northX, northY)) / determinant
   // Each side of the box projects at least the tolerance away, or the reach is not trusted.
-  for (const [offsetLongitude, offsetLatitude] of [[longitudeDegrees, 0], [-longitudeDegrees, 0], [0, latitudeDegrees], [0, -latitudeDegrees]] as const) {
+  for (const [offsetLongitude, offsetLatitude] of [
+    [longitudeDegrees, 0],
+    [-longitudeDegrees, 0],
+    [0, latitudeDegrees],
+    [0, -latitudeDegrees],
+  ] as const) {
     if (longitudeDegrees >= 360 && offsetLongitude !== 0) continue
     const side = input.project([longitude + offsetLongitude, Math.max(-90, Math.min(90, latitude + offsetLatitude))])
     if (side === null || Math.hypot(side.x - input.screen.x, side.y - input.screen.y) < input.tolerancePixels) return null
@@ -3010,4 +3359,4 @@ const groundReachDegrees = (input: { ground: LongitudeLatitude; screen: { x: num
   const largest = Math.sqrt((sum + spread) / 2)
   const smallest = Math.sqrt(Math.max((sum - spread) / 2, 0))
   return { longitudeDegrees, latitudeDegrees, tilted: !(smallest > 0) || largest / smallest > TILTED_ANISOTROPY }
-};
+}

@@ -36,12 +36,20 @@ const measure = async (camera, atmosphere) => {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(String(error)))
-  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
-  await page.goto(`${BASE}/?${live ? '' : 'fixtures&'}stats=0&timestamps&atmosphere=${atmosphere ? 1 : 0}&atmosphereBudget=Infinity&camera=${camera}${extraQuery ? `&${extraQuery}` : ''}`)
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    return inspection?.loaded === true && (inspection.atmosphere?.ready ?? true)
-  }, null, { timeout: 600_000, polling: 500 })
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  await page.goto(
+    `${BASE}/?${live ? '' : 'fixtures&'}stats=0&timestamps&atmosphere=${atmosphere ? 1 : 0}&atmosphereBudget=Infinity&camera=${camera}${extraQuery ? `&${extraQuery}` : ''}`,
+  )
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      return inspection?.loaded === true && (inspection.atmosphere?.ready ?? true)
+    },
+    null,
+    { timeout: 600_000, polling: 500 },
+  )
   // Draw one frame at a time and read its GPU time (three returns the last resolved frame's).
   const times = await page.evaluate(async count => {
     const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
@@ -68,7 +76,10 @@ for (const [index, view] of VIEWS.entries()) {
   const first = await measure(view.camera, index % 2 === 0)
   const second = await measure(view.camera, index % 2 !== 0)
   const [withAtmosphere, without] = index % 2 === 0 ? [first, second] : [second, first]
-  const cost = withAtmosphere.gpuMillisecondsMedian !== null && without.gpuMillisecondsMedian !== null ? withAtmosphere.gpuMillisecondsMedian - without.gpuMillisecondsMedian : null
+  const cost =
+    withAtmosphere.gpuMillisecondsMedian !== null && without.gpuMillisecondsMedian !== null
+      ? withAtmosphere.gpuMillisecondsMedian - without.gpuMillisecondsMedian
+      : null
   results.push({
     view: view.name,
     camera: view.camera,

@@ -60,7 +60,11 @@ describe('splitSymbolDrawRuns', () => {
     // Four labels, one quad (two triangles) each: labels 0 and 1 standard, 2 with an effect, 3 standard again.
     const labelIndices = new Float32Array([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3])
     const indices = new Uint16Array(24)
-    for (let quad = 0; quad < 4; quad++) indices.set([0, 1, 2, 0, 2, 3].map(corner => quad * 4 + corner), quad * 6)
+    for (let quad = 0; quad < 4; quad++)
+      indices.set(
+        [0, 1, 2, 0, 2, 3].map(corner => quad * 4 + corner),
+        quad * 6,
+      )
     const runs = splitSymbolDrawRuns(indices, labelIndices, label => (label === 2 ? 1 : 0))
     expect(runs).toEqual([
       { start: 0, count: 12, materialIndex: 0 },
@@ -76,7 +80,10 @@ describe('symbol effects on labels facing the viewer', () => {
     const indices = new Uint16Array(layerIds.length * 6)
     layerIds.forEach((_, label) => {
       labelIndices.fill(label, label * 4, label * 4 + 4)
-      indices.set([0, 1, 2, 0, 2, 3].map(corner => label * 4 + corner), label * 6)
+      indices.set(
+        [0, 1, 2, 0, 2, 3].map(corner => label * 4 + corner),
+        label * 6,
+      )
     })
     return { keys: layerIds.map(id => `${id}\u0000text`), labelIndices, indices } as unknown as SymbolMesh
   }
@@ -94,7 +101,8 @@ describe('symbol effects on labels facing the viewer', () => {
       mapStyle: { getLayerMetadata: id => (id in metadata ? { [SYMBOL_EFFECT_METADATA_KEY]: metadata[id] } : undefined) },
     }
     const symbols = new ScreenSymbols(host)
-    const apply = (mesh: Mesh, meshSymbols: SymbolMesh) => (symbols as unknown as { applySymbolEffects(mesh: Mesh, symbols: SymbolMesh): void }).applySymbolEffects(mesh, meshSymbols)
+    const apply = (mesh: Mesh, meshSymbols: SymbolMesh) =>
+      (symbols as unknown as { applySymbolEffects(mesh: Mesh, symbols: SymbolMesh): void }).applySymbolEffects(mesh, meshSymbols)
     return { symbols, apply }
   }
 

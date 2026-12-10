@@ -115,7 +115,9 @@ export class GeoJSONProvider implements GeocoderService {
       const distance = proximity === null || proximity === undefined ? 0 : distanceMeters(proximity, entry.result.position)
       matches.push({ entry, score, distance })
     }
-    matches.sort((a, b) => a.score - b.score || a.distance - b.distance || a.entry.result.name.length - b.entry.result.name.length || a.entry.order - b.entry.order)
+    matches.sort(
+      (a, b) => a.score - b.score || a.distance - b.distance || a.entry.result.name.length - b.entry.result.name.length || a.entry.order - b.entry.order,
+    )
     return Promise.resolve(matches.slice(0, limit).map(match => match.entry.result))
   }
 
@@ -282,7 +284,13 @@ const geometryDistanceMeters = (geometry: Geometry, position: GeographicTuple): 
   const longitudeScale = RADIANS * EARTH_MEAN_RADIUS_METERS * Math.cos(position[1] * RADIANS)
   const latitudeScale = RADIANS * EARTH_MEAN_RADIUS_METERS
   const lines: Position[][] =
-    geometry.type === 'LineString' ? [geometry.coordinates] : geometry.type === 'MultiLineString' ? geometry.coordinates : geometry.type === 'GeometryCollection' ? [] : [positionsOf(geometry)]
+    geometry.type === 'LineString'
+      ? [geometry.coordinates]
+      : geometry.type === 'MultiLineString'
+        ? geometry.coordinates
+        : geometry.type === 'GeometryCollection'
+          ? []
+          : [positionsOf(geometry)]
   let best = Number.POSITIVE_INFINITY
   if (geometry.type === 'GeometryCollection') {
     for (const each of geometry.geometries) best = Math.min(best, geometryDistanceMeters(each, position))

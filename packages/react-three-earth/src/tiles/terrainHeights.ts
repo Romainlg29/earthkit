@@ -49,12 +49,7 @@ const cartographic = { lat: 0, lon: 0, height: 0 }
  * is built once, then each read tests a few triangles. With an `exaggeration` other than 1, the height is the one the
  * vertex shader draws: each vertex lifted by (exaggeration − 1) times its own height, so the chord stays unscaled.
  */
-export const sampleTerrainHeight = (
-  visibleTiles: Iterable<unknown>,
-  longitudeRadians: number,
-  latitudeRadians: number,
-  exaggeration = 1,
-): number | null => {
+export const sampleTerrainHeight = (visibleTiles: Iterable<unknown>, longitudeRadians: number, latitudeRadians: number, exaggeration = 1): number | null => {
   let best: TerrainTile | null = null
   let bestArea = Infinity
   for (const candidate of visibleTiles as Iterable<TerrainTile>) {
@@ -138,7 +133,17 @@ const sampleMesh = (mesh: Mesh, west: number, east: number, longitude: number, l
     return interpolateHeight(mesh, grid, exaggeration, i0, i1, i2, w0, w1, w2)
   }
   if (nearestFirst === -1) return null
-  return interpolateHeight(mesh, grid, exaggeration, index.getX(nearestFirst), index.getX(nearestFirst + 1), index.getX(nearestFirst + 2), nearestWeight0, nearestWeight1, nearestWeight2)
+  return interpolateHeight(
+    mesh,
+    grid,
+    exaggeration,
+    index.getX(nearestFirst),
+    index.getX(nearestFirst + 1),
+    index.getX(nearestFirst + 2),
+    nearestWeight0,
+    nearestWeight1,
+    nearestWeight2,
+  )
 }
 
 const interpolateHeight = (
@@ -156,12 +161,7 @@ const interpolateHeight = (
   a.fromBufferAttribute(positions, i0)
   b.fromBufferAttribute(positions, i1)
   c.fromBufferAttribute(positions, i2)
-  vertex
-    .set(0, 0, 0)
-    .addScaledVector(a, w0)
-    .addScaledVector(b, w1)
-    .addScaledVector(c, w2)
-    .applyMatrix4(mesh.matrixWorld)
+  vertex.set(0, 0, 0).addScaledVector(a, w0).addScaledVector(b, w1).addScaledVector(c, w2).applyMatrix4(mesh.matrixWorld)
   WGS84_ELLIPSOID.getPositionToCartographic(vertex, cartographic)
   if (exaggeration === 1) return cartographic.height
   const { heights } = grid
@@ -223,5 +223,15 @@ const buildGrid = (geometry: BufferGeometry, matrixWorld: Matrix4, west: number,
     const toRow = Math.min(GRID_SIZE - 1, Math.floor((Math.max(y0, y1, y2) - minimumY) / cellHeight))
     for (let row = fromRow; row <= toRow; row++) for (let column = fromColumn; column <= toColumn; column++) lists[row * GRID_SIZE + column]!.push(first)
   }
-  return { longitudes, latitudes, heights, west: minimumX, south: minimumY, cellWidth, cellHeight, minimumDeterminant, cells: lists.map(list => Int32Array.from(list)) }
+  return {
+    longitudes,
+    latitudes,
+    heights,
+    west: minimumX,
+    south: minimumY,
+    cellWidth,
+    cellHeight,
+    minimumDeterminant,
+    cells: lists.map(list => Int32Array.from(list)),
+  }
 }

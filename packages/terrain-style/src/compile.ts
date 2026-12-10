@@ -23,9 +23,21 @@ const interpolationFactorNode = (x: AnyNode, low: number, high: number, exponent
   if (exponentialBase > 1) {
     // As `interpolationFactor`: divided through by b^difference, which would overflow a float literal.
     const inverse = exponentialBase ** -difference
-    return clamp(pow(float(exponentialBase), x.sub(high)).sub(inverse).div(1 - inverse), 0, 1) as unknown as AnyNode
+    return clamp(
+      pow(float(exponentialBase), x.sub(high))
+        .sub(inverse)
+        .div(1 - inverse),
+      0,
+      1,
+    ) as unknown as AnyNode
   }
-  return clamp(pow(float(exponentialBase), x.sub(low)).sub(1).div(exponentialBase ** difference - 1), 0, 1) as unknown as AnyNode
+  return clamp(
+    pow(float(exponentialBase), x.sub(low))
+      .sub(1)
+      .div(exponentialBase ** difference - 1),
+    0,
+    1,
+  ) as unknown as AnyNode
 }
 
 const toNode = (node: TerrainExpressionNode): AnyNode => {

@@ -17,13 +17,22 @@ afterEach(() => vi.restoreAllMocks())
 /** A compositor that records queued renders and runs them on demand, with a fake renderer. */
 const recordingCompositor = () => {
   const compositor = new ImageryCompositor()
-  const jobs: Array<{ target: RenderTarget; render: CompositionRenderer; priority: CompositionPriority; resolve: () => void; reject: (reason: unknown) => void }> = []
+  const jobs: Array<{
+    target: RenderTarget
+    render: CompositionRenderer
+    priority: CompositionPriority
+    resolve: () => void
+    reject: (reason: unknown) => void
+  }> = []
   const tasks: Array<() => void> = []
-  vi.spyOn(compositor, 'enqueueRender').mockImplementation((target, render, signal, priority = 'preload') => new Promise((resolve, reject) => {
-    const job = { target, render, priority, resolve: () => resolve(target.texture), reject }
-    signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
-    jobs.push(job)
-  }))
+  vi.spyOn(compositor, 'enqueueRender').mockImplementation(
+    (target, render, signal, priority = 'preload') =>
+      new Promise((resolve, reject) => {
+        const job = { target, render, priority, resolve: () => resolve(target.texture), reject }
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+        jobs.push(job)
+      }),
+  )
   vi.spyOn(compositor, 'runBeforeNextRender').mockImplementation(task => void tasks.push(task))
   vi.spyOn(compositor, 'prioritize')
   const renderer = { setRenderTarget: vi.fn(), clear: vi.fn() } as unknown as WebGPURenderer
@@ -76,7 +85,10 @@ describe('DrapedLayerRegistry', () => {
     registry.subscribe(listener)
     const first = registry.register({ id: 'a', draw: () => {} })
     registry.register({ id: 'b', draw: () => {} })
-    expect([...registry.values()].map(layer => [layer.id, layer.sequence])).toEqual([['a', 1], ['b', 2]])
+    expect([...registry.values()].map(layer => [layer.id, layer.sequence])).toEqual([
+      ['a', 1],
+      ['b', 2],
+    ])
     first.remove()
     first.remove()
     expect([...registry.values()].map(layer => layer.id)).toEqual(['b'])
@@ -88,7 +100,13 @@ describe('DrapedLayerRegistry', () => {
     registry.register({ id: 'everywhere', draw: () => {} })
     expect(registry.get('everywhere')!.readBounds()).toEqual({ westDegrees: -180, southDegrees: -90, eastDegrees: 180, northDegrees: 90 })
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    registry.register({ id: 'broken', bounds: () => { throw new Error('no selection') }, draw: () => {} })
+    registry.register({
+      id: 'broken',
+      bounds: () => {
+        throw new Error('no selection')
+      },
+      draw: () => {},
+    })
     expect(registry.get('broken')!.readBounds()).toBeNull()
     expect(error.mock.calls[0]![0]).toMatch(/Draped layer "broken": its bounds function threw.*Fix the function/)
   })
@@ -96,7 +114,11 @@ describe('DrapedLayerRegistry', () => {
   it('is registered through the plugin context and removed with the plugin', () => {
     const earth = new Earth()
     let handleId = ''
-    const plugin = { name: 'glow', apiVersion: PLUGIN_API_VERSION, install: (context: PluginContext) => void (handleId = context.registerDrapedLayer({ id: 'selection', draw: () => {} }).id) }
+    const plugin = {
+      name: 'glow',
+      apiVersion: PLUGIN_API_VERSION,
+      install: (context: PluginContext) => void (handleId = context.registerDrapedLayer({ id: 'selection', draw: () => {} }).id),
+    }
     earth.addPlugin(plugin)
     expect(handleId).toBe('selection')
     expect(earth.inspect().drapedLayers).toEqual([{ id: 'selection', regions: 0, regionsDrawn: 0 }])
@@ -107,7 +129,10 @@ describe('DrapedLayerRegistry', () => {
 
 describe('DrapedLayerOverlay', () => {
   it('draws regions inside its bounds through the compositor, and gives the others a 1 × 1 target with no draw', async () => {
-    const { overlay, jobs, drawAll, draws } = await overlayFor({ id: 'glow', bounds: { westDegrees: -170, southDegrees: 10, eastDegrees: -160, northDegrees: 20 } })
+    const { overlay, jobs, drawAll, draws } = await overlayFor({
+      id: 'glow',
+      bounds: { westDegrees: -170, southDegrees: 10, eastDegrees: -160, northDegrees: 20 },
+    })
     const inside = overlay.lockTexture(WEST_HALF)
     const outside = overlay.lockTexture(EAST_QUARTER)
     expect(jobs.map(job => job.priority)).toEqual(['preload'])
@@ -173,7 +198,12 @@ describe('DrapedLayerOverlay', () => {
 
   it('reports a throwing draw once, with the fix, and keeps the region transparent', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { overlay, drawAll } = await overlayFor({ id: 'glow', draw: () => { throw new Error('no scene') } })
+    const { overlay, drawAll } = await overlayFor({
+      id: 'glow',
+      draw: () => {
+        throw new Error('no scene')
+      },
+    })
     const texture = overlay.lockTexture(WEST_HALF)
     void overlay.lockTexture(EAST_QUARTER)
     await drawAll()

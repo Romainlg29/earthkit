@@ -1,5 +1,17 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  AttributionControl,
+  Controls,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  RasterDemSource,
+  RasterTileSource,
+  Terrain,
+  RenderPipeline,
+} from '@earthkit/globe/react'
 import { Bloom, ColorGrading, Vignette } from '@earthkit/postprocessing/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
@@ -12,7 +24,11 @@ export default function ScreenEffects() {
   const toggle = (name: EffectName) => setEnabled(current => ({ ...current, [name]: !current[name] }))
   return (
     <EarthProvider initialView={{ center: [7.66, 45.98], zoom: 12, headingDegrees: 200, pitchDegrees: -20 }}>
-      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 1.5]}>
+      <Canvas
+        renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }}
+        camera={{ fov: 60, near: 1, far: 1e8 }}
+        dpr={[1, 1.5]}
+      >
         <Earth>
           <Terrain>
             <RasterDemSource

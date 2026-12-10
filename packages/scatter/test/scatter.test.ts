@@ -40,7 +40,16 @@ describe('Scatter', () => {
   it('draws fewer objects from farther away, and none past the maximum distance', () => {
     const tile = createTile(300, 0)
     const harness = createHarness([tile])
-    const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 20, fullDensityDistanceMeters: 100, maximumDistanceMeters: 20_000 })
+    const scatter = new Scatter({
+      geometry,
+      createWorker: null,
+      name: 'trees',
+      patchCoverage: 1,
+      density: 1,
+      spacingMeters: 20,
+      fullDensityDistanceMeters: 100,
+      maximumDistanceMeters: 20_000,
+    })
     scatter.install(harness.context)
     const above = (meters: number) => tile.center.clone().add(up(0.1, 0.7).multiplyScalar(meters))
     harness.settle(above(50))
@@ -53,7 +62,7 @@ describe('Scatter', () => {
     expect(scatter.inspect().instancesDrawn).toBe(0)
   })
 
-  it('keeps the default slopes off steep ground, and slopes of the app\'s own on it', () => {
+  it("keeps the default slopes off steep ground, and slopes of the app's own on it", () => {
     const tile = createTile(300, 50)
     const camera = tile.center.clone().add(up(0.1, 0.7).multiplyScalar(100))
     const trees = createHarness([tile])
@@ -62,7 +71,16 @@ describe('Scatter', () => {
     trees.settle(camera)
     expect(conifers.inspect().instances).toBe(0)
     const boulders = createHarness([tile])
-    const rocks = new Scatter({ geometry, createWorker: null, name: 'rocks', spacingMeters: 12, density: 0.35, slopeDegrees: [12, 65], alignToSurface: 1, patchCoverage: 1 })
+    const rocks = new Scatter({
+      geometry,
+      createWorker: null,
+      name: 'rocks',
+      spacingMeters: 12,
+      density: 0.35,
+      slopeDegrees: [12, 65],
+      alignToSurface: 1,
+      patchCoverage: 1,
+    })
     rocks.install(boulders.context)
     boulders.settle(camera)
     expect(rocks.inspect().instances).toBeGreaterThan(1000)

@@ -62,7 +62,8 @@ const readPixels = (id: string, input: StyleImageInput): RawImage => {
   }
   const width = 'naturalWidth' in input ? input.naturalWidth : input.width
   const height = 'naturalHeight' in input ? input.naturalHeight : input.height
-  const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(width, height) : Object.assign(document.createElement('canvas'), { width, height })
+  const canvas =
+    typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(width, height) : Object.assign(document.createElement('canvas'), { width, height })
   const context = canvas.getContext('2d', { willReadFrequently: true }) as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null
   if (context === null) throw new Error(`addImage("${id}"): no 2D canvas to read the image; pass its pixels as { width, height, data }.`)
   context.drawImage(input as CanvasImageSource, 0, 0)

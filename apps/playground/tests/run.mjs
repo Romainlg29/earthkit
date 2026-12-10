@@ -20,7 +20,7 @@ const OUT = new URL('../test-results/', import.meta.url)
 const crashed = {}
 
 /** Writes the results and the checks they cover: assert-results.mjs tells the checks a run skipped from missing ones. */
-const writeResults = (results) => {
+const writeResults = results => {
   writeFileSync(new URL('selection.json', OUT), JSON.stringify({ checks: [...selected.keys()], every: selected.size === CHECKS.length, crashed }, null, 2))
   writeFileSync(new URL('results.json', OUT), JSON.stringify(results, null, 2))
 }
@@ -30,7 +30,9 @@ const results = []
 const open = async (path, viewport = { width: 800, height: 600 }, beforeNavigation = null) => {
   const page = await browser.newPage({ viewport })
   const errors = []
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('console', m => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
   page.on('pageerror', e => errors.push(String(e)))
   if (beforeNavigation !== null) await beforeNavigation(page)
   await page.goto(BASE + path)
@@ -39,20 +41,23 @@ const open = async (path, viewport = { width: 800, height: 600 }, beforeNavigati
 
 /** Pixel statistics of a PNG, computed in the browser with a 2D canvas. */
 const analyse = async (page, png, script) => {
-  return page.evaluate(async ({ data, script }) => {
-    const image = new Image()
-    image.src = `data:image/png;base64,${data}`
-    await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = image.width
-    canvas.height = image.height
-    const context = canvas.getContext('2d')
-    context.drawImage(image, 0, 0)
-    const { data: px } = context.getImageData(0, 0, image.width, image.height)
-    // The script comes from this runner's own check files, to run in the page's scope
-    // oxlint-disable-next-line typescript/no-implied-eval
-    return new Function('px', 'width', 'height', script)(px, image.width, image.height)
-  }, { data: png.toString('base64'), script })
+  return page.evaluate(
+    async ({ data, script }) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const context = canvas.getContext('2d')
+      context.drawImage(image, 0, 0)
+      const { data: px } = context.getImageData(0, 0, image.width, image.height)
+      // The script comes from this runner's own check files, to run in the page's scope
+      // oxlint-disable-next-line typescript/no-implied-eval
+      return new Function('px', 'width', 'height', script)(px, image.width, image.height)
+    },
+    { data: png.toString('base64'), script },
+  )
 }
 
 const CENTROIDS = `
@@ -67,7 +72,7 @@ const CENTROIDS = `
   return { red: c(sum.red), blue: c(sum.blue) }
 `
 
-const precision = async (highPrecision) => {
+const precision = async highPrecision => {
   const { page, errors } = await open(`/?test=precision&highPrecision=${highPrecision ? 1 : 0}`)
   await page.waitForFunction(() => (window.precision?.frames ?? 0) > 5, null, { timeout: 60_000 })
   const errorsPx = []
@@ -89,25 +94,37 @@ const precision = async (highPrecision) => {
   await page.close()
   const maxErrorPx = Math.max(...errorsPx)
   const separationPx = steps[0].expected.blue[0] - steps[0].expected.red[0]
-  results.push({ check: `precision, highPrecision ${highPrecision ? 'on' : 'off'}`, maxErrorPx: Number(maxErrorPx.toFixed(2)), separationPx: Number(separationPx.toFixed(1)), errors })
+  results.push({
+    check: `precision, highPrecision ${highPrecision ? 'on' : 'off'}`,
+    maxErrorPx: Number(maxErrorPx.toFixed(2)),
+    separationPx: Number(separationPx.toFixed(1)),
+    errors,
+  })
 }
 
 const map = async (atmosphere, view = '3d') => {
   // SwiftShader rasterises on the CPU, so paced generation would take minutes: generate in one go.
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=${atmosphere ? 1 : 0}&atmosphereBudget=Infinity&view=${view}`)
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    const atmosphereReady = inspection?.atmosphere === null || inspection?.atmosphere?.ready === true
-    const settledView = inspection?.view.morph === (inspection?.view.mode === '2d' ? 1 : 0)
-    return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && atmosphereReady && settledView
-  }, null, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      const t = inspection?.terrain
+      const atmosphereReady = inspection?.atmosphere === null || inspection?.atmosphere?.ready === true
+      const settledView = inspection?.view.morph === (inspection?.view.mode === '2d' ? 1 : 0)
+      return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && atmosphereReady && settledView
+    },
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
   await page.waitForTimeout(3000) // overlays compose and tiles fade in
   const png = await page.screenshot()
   const name = `map${view === '2d' ? '-2d' : ''}-atmosphere-${atmosphere ? 'on' : 'off'}`
   writeFileSync(new URL(`${name}.png`, OUT), png)
   const inspection = await page.evaluate(() => window.earth.inspect())
-  const stats = await analyse(page, png, `
+  const stats = await analyse(
+    page,
+    png,
+    `
     let green = 0, black = 0, sky = 0
     for (let i = 0; i < px.length; i += 4) {
       const [r, g, b] = [px[i], px[i + 1], px[i + 2]]
@@ -117,9 +134,17 @@ const map = async (atmosphere, view = '3d') => {
     }
     const n = px.length / 4
     return { greenShare: +(green / n).toFixed(3), blackShare: +(black / n).toFixed(3), blueSkyShare: +(sky / n).toFixed(3) }
-  `)
+  `,
+  )
   await page.close()
-  results.push({ check: `map with fixtures, ${view === '3d' ? '' : `${view}, `}atmosphere ${atmosphere ? 'on' : 'off'}`, ...stats, view: inspection.view, tilesLoaded: inspection.terrain.tilesLoaded, tilesVisible: inspection.terrain.tilesVisible, errors })
+  results.push({
+    check: `map with fixtures, ${view === '3d' ? '' : `${view}, `}atmosphere ${atmosphere ? 'on' : 'off'}`,
+    ...stats,
+    view: inspection.view,
+    tilesLoaded: inspection.terrain.tilesLoaded,
+    tilesVisible: inspection.terrain.tilesVisible,
+    errors,
+  })
 }
 
 /**
@@ -130,40 +155,58 @@ const standInSky = async () => {
   // A 1 ms budget keeps generation running for a while, even on a GPU: look once the stand-in has filled, terrain loaded
   // or not (the stand-in draws the missing ground too).
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=1&nocache&atmosphereBudget=1')
-  await page.waitForFunction(() => window.earth?.atmosphere?.generating === true && window.earth.atmosphere.context.standInSky.radiusKilometers.value > 0, null, { timeout: 120_000, polling: 100 })
+  await page.waitForFunction(
+    () => window.earth?.atmosphere?.generating === true && window.earth.atmosphere.context.standInSky.radiusKilometers.value > 0,
+    null,
+    { timeout: 120_000, polling: 100 },
+  )
   await page.waitForTimeout(500) // the filled texture uploads and draws
   const before = await page.evaluate(() => ({ ready: window.earth.inspect().atmosphere.ready, share: window.earth.atmosphere.context.standInSky.share.value }))
   const standInPng = await page.screenshot()
   writeFileSync(new URL('map-stand-in-sky.png', OUT), standInPng)
   // Then the real sky, once generated and faded in.
-  await page.waitForFunction(() => window.earth.inspect().atmosphere.ready === true && window.earth.atmosphere.context.standInSky.share.value === 0, null, { timeout: 600_000, polling: 500 })
+  await page.waitForFunction(() => window.earth.inspect().atmosphere.ready === true && window.earth.atmosphere.context.standInSky.share.value === 0, null, {
+    timeout: 600_000,
+    polling: 500,
+  })
   await page.waitForTimeout(1000)
   const realPng = await page.screenshot()
   writeFileSync(new URL('map-stand-in-sky-after.png', OUT), realPng)
-  const comparison = await page.evaluate(async ({ first, second }) => {
-    const decode = async data => {
-      const image = new Image()
-      image.src = `data:image/png;base64,${data}`
-      await image.decode()
-      const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
-      const context = canvas.getContext('2d')
-      context.drawImage(image, 0, 0)
-      return context.getImageData(0, 0, image.width, image.height).data
-    }
-    const [a, b] = [await decode(first), await decode(second)]
-    let black = 0, difference = 0, realSky = 0, standInSky = 0
-    const isSky = (px, i) => px[i + 2] > px[i] + 15 && px[i + 2] > px[i + 1]
-    // The sky: the top tenth of the view, above the horizon whether the terrain has loaded or not.
-    const skyEnd = Math.floor(a.length / 4 / 10) * 4
-    for (let i = 0; i < a.length; i += 4) {
-      if (i < skyEnd && isSky(a, i)) standInSky++
-      if (isSky(b, i)) realSky++
-      if (a[i] + a[i + 1] + a[i + 2] < 15) black++
-      if (i < skyEnd) difference += (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])) / 3
-    }
-    const n = a.length / 4
-    return { standInTopBlueShare: +(standInSky / (skyEnd / 4)).toFixed(3), realBlueSkyShare: +(realSky / n).toFixed(3), standInBlackShare: +(black / n).toFixed(3), skyDifferenceLevels: +(difference / (skyEnd / 4)).toFixed(1) }
-  }, { first: standInPng.toString('base64'), second: realPng.toString('base64') })
+  const comparison = await page.evaluate(
+    async ({ first, second }) => {
+      const decode = async data => {
+        const image = new Image()
+        image.src = `data:image/png;base64,${data}`
+        await image.decode()
+        const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
+        const context = canvas.getContext('2d')
+        context.drawImage(image, 0, 0)
+        return context.getImageData(0, 0, image.width, image.height).data
+      }
+      const [a, b] = [await decode(first), await decode(second)]
+      let black = 0,
+        difference = 0,
+        realSky = 0,
+        standInSky = 0
+      const isSky = (px, i) => px[i + 2] > px[i] + 15 && px[i + 2] > px[i + 1]
+      // The sky: the top tenth of the view, above the horizon whether the terrain has loaded or not.
+      const skyEnd = Math.floor(a.length / 4 / 10) * 4
+      for (let i = 0; i < a.length; i += 4) {
+        if (i < skyEnd && isSky(a, i)) standInSky++
+        if (isSky(b, i)) realSky++
+        if (a[i] + a[i + 1] + a[i + 2] < 15) black++
+        if (i < skyEnd) difference += (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])) / 3
+      }
+      const n = a.length / 4
+      return {
+        standInTopBlueShare: +(standInSky / (skyEnd / 4)).toFixed(3),
+        realBlueSkyShare: +(realSky / n).toFixed(3),
+        standInBlackShare: +(black / n).toFixed(3),
+        skyDifferenceLevels: +(difference / (skyEnd / 4)).toFixed(1),
+      }
+    },
+    { first: standInPng.toString('base64'), second: realPng.toString('base64') },
+  )
   await page.close()
   results.push({ check: 'stand-in sky', readyBefore: before.ready, shareBefore: before.share, ...comparison, errors })
 }
@@ -175,23 +218,29 @@ const standInSky = async () => {
  */
 const shadingAfterDraw = async () => {
   // Without the atmosphere, whose haze would hide the darkening.
-  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0', undefined, page => page.addInitScript(() => {
-    window.__pipelines = []
-    const prototype = globalThis.GPUDevice?.prototype
-    if (prototype === undefined) return
-    for (const name of ['createRenderPipeline', 'createRenderPipelineAsync']) {
-      const create = prototype[name]
-      prototype[name] = function (descriptor) {
-        window.__pipelines.push({ name, label: descriptor.label ?? '' })
-        return create.call(this, descriptor)
+  const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0', undefined, page =>
+    page.addInitScript(() => {
+      window.__pipelines = []
+      const prototype = globalThis.GPUDevice?.prototype
+      if (prototype === undefined) return
+      for (const name of ['createRenderPipeline', 'createRenderPipelineAsync']) {
+        const create = prototype[name]
+        prototype[name] = function (descriptor) {
+          window.__pipelines.push({ name, label: descriptor.label ?? '' })
+          return create.call(this, descriptor)
+        }
       }
-    }
-  }))
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    return t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
-  }, null, { timeout: 300_000, polling: 500 })
+    }),
+  )
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      const t = inspection?.terrain
+      return t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
+    },
+    null,
+    { timeout: 300_000, polling: 500 },
+  )
   await page.waitForTimeout(3000) // tiles fade in
   const beforePng = await page.screenshot()
   const centre = `
@@ -204,12 +253,18 @@ const shadingAfterDraw = async () => {
     window.earth.terrainShadings.register({ name: 'darken', shade: ({ color }) => ({ color: color.mul(0.25) }) })
     return window.__pipelines.length
   })
-  await page.waitForFunction(() => window.earth.terrain.shadingWarmUp === null && window.earth.terrain.retiredWarmUp === null, null, { timeout: 120_000, polling: 250 })
+  await page.waitForFunction(() => window.earth.terrain.shadingWarmUp === null && window.earth.terrain.retiredWarmUp === null, null, {
+    timeout: 120_000,
+    polling: 250,
+  })
   await page.waitForTimeout(1000)
   const afterPng = await page.screenshot()
   writeFileSync(new URL('map-shading-after-draw.png', OUT), afterPng)
   const after = await analyse(page, afterPng, centre)
-  const created = await page.evaluate(count => window.__pipelines.slice(count).filter(pipeline => pipeline.label.includes('MeshStandardNodeMaterial')), pipelinesBefore)
+  const created = await page.evaluate(
+    count => window.__pipelines.slice(count).filter(pipeline => pipeline.label.includes('MeshStandardNodeMaterial')),
+    pipelinesBefore,
+  )
   await page.close()
   results.push({
     check: 'terrain shading added after the first draw',
@@ -227,51 +282,69 @@ const shadingAfterDraw = async () => {
  */
 const precomputedAtmosphere = async () => {
   const query = '/?fixtures&stats=0&atmosphere=1&atmosphereBudget=Infinity&nocache'
-  const ready = page => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && inspection?.atmosphere?.ready === true
-  }, null, { timeout: 240_000, polling: 500 })
+  const ready = page =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        const t = inspection?.terrain
+        return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && inspection?.atmosphere?.ready === true
+      },
+      null,
+      { timeout: 240_000, polling: 500 },
+    )
   const generated = await open(query)
   await ready(generated.page)
   await generated.page.waitForTimeout(3000) // overlays compose and tiles fade in
   const generatedPng = await generated.page.screenshot()
-  const file = Buffer.from(await generated.page.evaluate(async () => {
-    const bytes = new Uint8Array(await window.earth.atmosphere.exportTextures())
-    let text = ''
-    for (let index = 0; index < bytes.length; index += 0x8000) text += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
-    return btoa(text)
-  }), 'base64')
+  const file = Buffer.from(
+    await generated.page.evaluate(async () => {
+      const bytes = new Uint8Array(await window.earth.atmosphere.exportTextures())
+      let text = ''
+      for (let index = 0; index < bytes.length; index += 0x8000) text += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+      return btoa(text)
+    }),
+    'base64',
+  )
   const generatedTiming = await generated.page.evaluate(() => ({ milliseconds: window.earth.atmosphere.generationTimeMilliseconds }))
   await generated.page.close()
 
   const loaded = await open(`${query}&precomputedAtmosphere=/precomputed-atmosphere.bin`, undefined, async page => {
-    await page.route(url => url.pathname === '/precomputed-atmosphere.bin', route => route.fulfill({ body: file, contentType: 'application/octet-stream' }))
+    await page.route(
+      url => url.pathname === '/precomputed-atmosphere.bin',
+      route => route.fulfill({ body: file, contentType: 'application/octet-stream' }),
+    )
   })
   await ready(loaded.page)
   await loaded.page.waitForTimeout(3000)
   const loadedPng = await loaded.page.screenshot()
   writeFileSync(new URL('map-precomputed-atmosphere.png', OUT), loadedPng)
-  const atmosphere = await loaded.page.evaluate(() => ({ fromPrecomputed: window.earth.atmosphere.loadedFromPrecomputed, milliseconds: window.earth.atmosphere.generationTimeMilliseconds }))
+  const atmosphere = await loaded.page.evaluate(() => ({
+    fromPrecomputed: window.earth.atmosphere.loadedFromPrecomputed,
+    milliseconds: window.earth.atmosphere.generationTimeMilliseconds,
+  }))
   // Both screenshots in one canvas: the share of pixels that differ by more than a few levels.
-  const comparison = await loaded.page.evaluate(async ({ first, second }) => {
-    const decode = async data => {
-      const image = new Image()
-      image.src = `data:image/png;base64,${data}`
-      await image.decode()
-      const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
-      const context = canvas.getContext('2d')
-      context.drawImage(image, 0, 0)
-      return context.getImageData(0, 0, image.width, image.height).data
-    }
-    const [a, b] = [await decode(first), await decode(second)]
-    let differing = 0, sky = 0
-    for (let i = 0; i < a.length; i += 4) {
-      if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 12) differing++
-      if (b[i + 2] > b[i] + 15 && b[i + 2] > b[i + 1]) sky++
-    }
-    return { differingShare: +(differing / (a.length / 4)).toFixed(4), blueSkyShare: +(sky / (a.length / 4)).toFixed(3) }
-  }, { first: generatedPng.toString('base64'), second: loadedPng.toString('base64') })
+  const comparison = await loaded.page.evaluate(
+    async ({ first, second }) => {
+      const decode = async data => {
+        const image = new Image()
+        image.src = `data:image/png;base64,${data}`
+        await image.decode()
+        const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
+        const context = canvas.getContext('2d')
+        context.drawImage(image, 0, 0)
+        return context.getImageData(0, 0, image.width, image.height).data
+      }
+      const [a, b] = [await decode(first), await decode(second)]
+      let differing = 0,
+        sky = 0
+      for (let i = 0; i < a.length; i += 4) {
+        if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 12) differing++
+        if (b[i + 2] > b[i] + 15 && b[i + 2] > b[i + 1]) sky++
+      }
+      return { differingShare: +(differing / (a.length / 4)).toFixed(4), blueSkyShare: +(sky / (a.length / 4)).toFixed(3) }
+    },
+    { first: generatedPng.toString('base64'), second: loadedPng.toString('base64') },
+  )
   await loaded.page.close()
   results.push({
     check: 'precomputed atmosphere textures',
@@ -286,16 +359,25 @@ const precomputedAtmosphere = async () => {
 
 /** Height fog (`?fog=`) pooled in the relief fixture's lowlands at noon: lit white by the sky, the hill tops above it. */
 const heightFog = async () => {
-  const { page, errors } = await open('/?fixtures&terrain=dem-hills&map=relief&stats=0&atmosphereBudget=Infinity&camera=-90,0,0,6000,30,-12&date=2024-06-21T16:00:00Z&fog=300,3300,150')
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    return t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0 && inspection?.atmosphere?.ready === true
-  }, null, { timeout: 240_000, polling: 500 })
+  const { page, errors } = await open(
+    '/?fixtures&terrain=dem-hills&map=relief&stats=0&atmosphereBudget=Infinity&camera=-90,0,0,6000,30,-12&date=2024-06-21T16:00:00Z&fog=300,3300,150',
+  )
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      const t = inspection?.terrain
+      return t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0 && inspection?.atmosphere?.ready === true
+    },
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
   await page.waitForTimeout(3000) // tiles fade in
   const png = await page.screenshot()
   writeFileSync(new URL('map-height-fog.png', OUT), png)
-  const stats = await analyse(page, png, `
+  const stats = await analyse(
+    page,
+    png,
+    `
     // The lower third is fog: bright and nearly grey. Fog turns no pixel black or invalid.
     let fog = 0, lower = 0, black = 0
     for (let i = 0; i < px.length; i += 4) {
@@ -307,7 +389,8 @@ const heightFog = async () => {
       }
     }
     return { fogShare: +(fog / lower).toFixed(3), blackShare: +(black / (px.length / 4)).toFixed(3) }
-  `)
+  `,
+  )
   await page.close()
   results.push({ check: 'map with fixtures, height fog', ...stats, errors })
 }
@@ -319,21 +402,31 @@ const heightFog = async () => {
  */
 const lightShafts = async () => {
   const shot = async (name, query) => {
-    const { page, errors } = await open(`/?fixtures&example=clouds&atmosphereBudget=Infinity&date=2026-06-21T22:20:00Z&camera=-75,-3,300,100,293,2&cloudQuality=high&details=0${query}`, { width: 480, height: 300 })
-    await page.waitForFunction(() => {
-      const inspection = window.earth?.inspect()
-      const terrain = inspection?.terrain
-      // Overcast and still: the haze is shaded wherever the camera looks, whatever the clouds' pattern. The clouds leave the
-      // atmosphere's overcast alone (`overcast: false`), which would grey the haze already and leave the shafts nothing.
-      if (window.clouds && (window.clouds.state.windMetersPerSecond || window.clouds.state.coverage < 1 || window.clouds.state.overcast)) {
-        window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 1, overcast: false })
-      }
-      return window.clouds && inspection?.atmosphere?.ready && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
-    }, null, { timeout: 480_000, polling: 500 })
+    const { page, errors } = await open(
+      `/?fixtures&example=clouds&atmosphereBudget=Infinity&date=2026-06-21T22:20:00Z&camera=-75,-3,300,100,293,2&cloudQuality=high&details=0${query}`,
+      { width: 480, height: 300 },
+    )
+    await page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        const terrain = inspection?.terrain
+        // Overcast and still: the haze is shaded wherever the camera looks, whatever the clouds' pattern. The clouds leave the
+        // atmosphere's overcast alone (`overcast: false`), which would grey the haze already and leave the shafts nothing.
+        if (window.clouds && (window.clouds.state.windMetersPerSecond || window.clouds.state.coverage < 1 || window.clouds.state.overcast)) {
+          window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 1, overcast: false })
+        }
+        return window.clouds && inspection?.atmosphere?.ready && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
+      },
+      null,
+      { timeout: 480_000, polling: 500 },
+    )
     await page.waitForTimeout(3000)
     const png = await page.screenshot({ timeout: 240_000 })
     writeFileSync(new URL(`light-shafts-${name}.png`, OUT), png)
-    const stats = await analyse(page, png, `
+    const stats = await analyse(
+      page,
+      png,
+      `
       // The haze over the ground, below the horizon.
       let sum = 0, count = 0, black = 0
       for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -342,7 +435,8 @@ const lightShafts = async () => {
         if (y > height * 0.45 && y < height * 0.8) { sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; count++ }
       }
       return { luminance: sum / count, blackShare: black / (width * height) }
-    `)
+    `,
+    )
     const sunShadows = await page.evaluate(() => window.earth.inspect().sunShadows)
     await page.close()
     return { ...stats, sunShadows, errors }
@@ -363,16 +457,25 @@ const lightShafts = async () => {
 const vectorMap = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector${query}`)
   const warnings = []
-  page.on('console', m => { if (m.type() === 'warning') warnings.push(m.text()) })
-  await page.waitForFunction(() => {
-    const t = window.earth?.inspect()?.terrain
-    return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0
-  }, null, { timeout: 240_000, polling: 500 })
+  page.on('console', m => {
+    if (m.type() === 'warning') warnings.push(m.text())
+  })
+  await page.waitForFunction(
+    () => {
+      const t = window.earth?.inspect()?.terrain
+      return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0
+    },
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
   await page.waitForTimeout(4000) // remaining compositions and fades
   const png = await page.screenshot()
   writeFileSync(new URL(`map-vector-${name}.png`, OUT), png)
   const inspection = await page.evaluate(() => window.earth.inspect())
-  const stats = await analyse(page, png, `
+  const stats = await analyse(
+    page,
+    png,
+    `
     // By hue, since the terrain is lit: water is blue, primary roads orange, land a warm grey.
     let water = 0, road = 0, land = 0, dark = 0
     for (let i = 0; i < px.length; i += 4) {
@@ -384,9 +487,17 @@ const vectorMap = async (name, query) => {
     }
     const n = px.length / 4
     return { waterShare: +(water / n).toFixed(3), primaryRoadShare: +(road / n).toFixed(4), landShare: +(land / n).toFixed(3), darkShare: +(dark / n).toFixed(4) }
-  `)
+  `,
+  )
   await page.close()
-  results.push({ check: `vector map style with fixtures, ${name}`, ...stats, tilesLoaded: inspection.terrain.tilesLoaded, imageryTilesCompositedTotal: inspection.terrain.imageryTilesCompositedTotal, errors, warnings })
+  results.push({
+    check: `vector map style with fixtures, ${name}`,
+    ...stats,
+    tilesLoaded: inspection.terrain.tilesLoaded,
+    imageryTilesCompositedTotal: inspection.terrain.imageryTilesCompositedTotal,
+    errors,
+    warnings,
+  })
 }
 
 /** The attribution control: its DOM, its links, its compact mode, and a style's own attribution. */
@@ -409,7 +520,8 @@ const attribution = async () => {
         bottomRight: box ? { right: Math.round(innerWidth - box.right), bottom: Math.round(innerHeight - box.bottom) } : null,
       }
     })
-  const waitForControl = (page, needle) => page.waitForFunction(needle => document.querySelector('.earthkit-attribution-text')?.textContent.includes(needle), needle, { timeout: 120_000 })
+  const waitForControl = (page, needle) =>
+    page.waitForFunction(needle => document.querySelector('.earthkit-attribution-text')?.textContent.includes(needle), needle, { timeout: 120_000 })
 
   // Wide window: full text, no button
   const wide = await open('/?fixtures&stats=0&atmosphere=0', { width: 1000, height: 600 })
@@ -446,7 +558,9 @@ const controls = async () => {
     const context = await browser.newContext({ viewport: size, ...contextOptions })
     const page = await context.newPage()
     const errors = []
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+    page.on('console', m => {
+      if (m.type() === 'error') errors.push(m.text())
+    })
     page.on('pageerror', e => errors.push(String(e)))
     await page.goto(`${BASE}/?fixtures&stats=0&atmosphere=0`)
     await page.waitForFunction(() => window.earth?.camera.ready === true && document.querySelector('.map-control-button'), null, { timeout: 120_000 })
@@ -455,7 +569,8 @@ const controls = async () => {
   const buttonSelector = label => `button[aria-label="${label}"]`
   const view = page => page.evaluate(() => ({ ...window.earth.camera.getView(), mode: window.earth.view.mode }))
   // Idle includes loading: terrain tiles arriving under the centre change the zoom, which is measured from the ground
-  const settle = page => page.waitForFunction(() => !window.earth.camera.animating && !window.earth.view.transitioning && window.earth.idle, null, { timeout: 120_000 })
+  const settle = page =>
+    page.waitForFunction(() => !window.earth.camera.animating && !window.earth.view.transitioning && window.earth.idle, null, { timeout: 120_000 })
 
   // Desktop, with a position to find
   const desktop = await openIn({ permissions: ['geolocation'], geolocation: { longitude: -90, latitude: 0.02, accuracy: 60 } }, { width: 1000, height: 640 })
@@ -503,7 +618,10 @@ const controls = async () => {
   result.globe = { mode: (await view(page)).mode, text: await page.textContent(buttonSelector('Switch to the flat map')) }
 
   // A press on a control is not a click on the map
-  await page.evaluate(() => { window.mapClicks = 0; window.earth.addEventListener('click', () => window.mapClicks++) })
+  await page.evaluate(() => {
+    window.mapClicks = 0
+    window.earth.addEventListener('click', () => window.mapClicks++)
+  })
   await page.click(buttonSelector('Zoom out'))
   result.mapClicksFromControls = await page.evaluate(() => window.mapClicks)
 
@@ -524,18 +642,48 @@ const controls = async () => {
 
   // Fullscreen (a user gesture is needed, a click is one)
   await page.click(buttonSelector('Enter fullscreen'))
-  await page.waitForFunction(() => document.fullscreenElement !== null || (() => { const target = document.querySelector('canvas')?.parentElement; return target?.style.position === 'fixed' })(), null, { timeout: 10_000 })
-  result.fullscreen = await page.evaluate(() => ({ native: document.fullscreenElement !== null, pseudo: (() => { const target = document.querySelector('canvas')?.parentElement; return target?.style.position === 'fixed' })(), pressed: document.querySelector('button[aria-label="Exit fullscreen"]')?.getAttribute('aria-pressed') }))
+  await page.waitForFunction(
+    () =>
+      document.fullscreenElement !== null ||
+      (() => {
+        const target = document.querySelector('canvas')?.parentElement
+        return target?.style.position === 'fixed'
+      })(),
+    null,
+    { timeout: 10_000 },
+  )
+  result.fullscreen = await page.evaluate(() => ({
+    native: document.fullscreenElement !== null,
+    pseudo: (() => {
+      const target = document.querySelector('canvas')?.parentElement
+      return target?.style.position === 'fixed'
+    })(),
+    pressed: document.querySelector('button[aria-label="Exit fullscreen"]')?.getAttribute('aria-pressed'),
+  }))
   await page.click(buttonSelector('Exit fullscreen'))
-  await page.waitForFunction(() => document.fullscreenElement === null && !(() => { const target = document.querySelector('canvas')?.parentElement; return target?.style.position === 'fixed' })(), null, { timeout: 10_000 })
+  await page.waitForFunction(
+    () =>
+      document.fullscreenElement === null &&
+      !(() => {
+        const target = document.querySelector('canvas')?.parentElement
+        return target?.style.position === 'fixed'
+      })(),
+    null,
+    { timeout: 10_000 },
+  )
   result.fullscreenExited = true
   await desktop.context.close()
 
   // A phone: touch, 390 × 700. Buttons are 44 pixels and a tap works
   const phone = await openIn({ isMobile: true, hasTouch: true, deviceScaleFactor: 3 }, { width: 390, height: 700 })
   result.phone = await phone.page.evaluate(() => {
-    const sizes = [...document.querySelectorAll('.map-corner button')].map(b => Math.round(Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height)))
-    const inside = [...document.querySelectorAll('.map-corner')].every(c => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight })
+    const sizes = [...document.querySelectorAll('.map-corner button')].map(b =>
+      Math.round(Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height)),
+    )
+    const inside = [...document.querySelectorAll('.map-corner')].every(c => {
+      const r = c.getBoundingClientRect()
+      return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
+    })
     return { sizes, inside }
   })
   await settle(phone.page)
@@ -570,10 +718,22 @@ const vectorInvalidate = async () => {
   const setWaterColor = value => fetch(`${BASE}/fixtures/vector-live/water-color?value=${encodeURIComponent(value)}`)
   await setWaterColor('')
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&map=vector&test=invalidate')
-  const settled = () => page.waitForFunction(() => {
-    const t = window.earth?.inspect()?.terrain
-    return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && t.imageryRecompositionsPending === 0
-  }, null, { timeout: 240_000, polling: 200 })
+  const settled = () =>
+    page.waitForFunction(
+      () => {
+        const t = window.earth?.inspect()?.terrain
+        return (
+          t &&
+          t.tilesLoaded > 20 &&
+          t.tilesDownloading === 0 &&
+          t.tilesParsing === 0 &&
+          t.imageryCompositionsPending === 0 &&
+          t.imageryRecompositionsPending === 0
+        )
+      },
+      null,
+      { timeout: 240_000, polling: 200 },
+    )
   await settled()
   await page.waitForTimeout(4000) // remaining compositions and fades
   const beforePng = await page.screenshot()
@@ -586,7 +746,10 @@ const vectorInvalidate = async () => {
   const { pendingAfterCall, regionsHeld } = await page.evaluate(() => {
     window.mapStyleSource.invalidate({ westDegrees: 138.4, southDegrees: 35.3, eastDegrees: 139.1, northDegrees: 35.65 })
     const overlays = [...window.mapStyleSource.overlays] // protected, read for the check only
-    return { pendingAfterCall: window.earth.inspect().terrain.imageryRecompositionsPending, regionsHeld: overlays.reduce((sum, overlay) => sum + overlay.regions.size, 0) }
+    return {
+      pendingAfterCall: window.earth.inspect().terrain.imageryRecompositionsPending,
+      regionsHeld: overlays.reduce((sum, overlay) => sum + overlay.regions.size, 0),
+    }
   })
   const during = []
   const startMilliseconds = Date.now()
@@ -624,10 +787,22 @@ const vectorInvalidate = async () => {
  */
 const vectorStyleRuntime = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&map=vector')
-  const settled = () => page.waitForFunction(() => {
-    const t = window.earth?.inspect()?.terrain
-    return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && t.imageryRecompositionsPending === 0
-  }, null, { timeout: 240_000, polling: 100 })
+  const settled = () =>
+    page.waitForFunction(
+      () => {
+        const t = window.earth?.inspect()?.terrain
+        return (
+          t &&
+          t.tilesLoaded > 20 &&
+          t.tilesDownloading === 0 &&
+          t.tilesParsing === 0 &&
+          t.imageryCompositionsPending === 0 &&
+          t.imageryRecompositionsPending === 0
+        )
+      },
+      null,
+      { timeout: 240_000, polling: 100 },
+    )
   const shot = async name => {
     await settled()
     await page.waitForTimeout(1500) // tile fades
@@ -661,7 +836,16 @@ const vectorStyleRuntime = async () => {
     const source = window.mapStyleSource
     source.setLayerVisibility('water', true)
     source.setPaintProperty('water', 'fill-color', '#5fa8e8')
-    source.addLayer({ id: 'water-hover', type: 'fill', source: 'fixture', 'source-layer': 'water', paint: { 'fill-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#e0457b', 'rgba(0, 0, 0, 0)'] } }, 'road-casing')
+    source.addLayer(
+      {
+        id: 'water-hover',
+        type: 'fill',
+        source: 'fixture',
+        'source-layer': 'water',
+        paint: { 'fill-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#e0457b', 'rgba(0, 0, 0, 0)'] },
+      },
+      'road-casing',
+    )
     return performance.now()
   })
   const restored = await shot('restored')
@@ -709,10 +893,22 @@ const vectorStyleRuntime = async () => {
  */
 const featureQueries = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&map=vector&hover')
-  const settled = () => page.waitForFunction(() => {
-    const t = window.earth?.inspect()?.terrain
-    return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && t.imageryRecompositionsPending === 0
-  }, null, { timeout: 240_000, polling: 200 })
+  const settled = () =>
+    page.waitForFunction(
+      () => {
+        const t = window.earth?.inspect()?.terrain
+        return (
+          t &&
+          t.tilesLoaded > 20 &&
+          t.tilesDownloading === 0 &&
+          t.tilesParsing === 0 &&
+          t.imageryCompositionsPending === 0 &&
+          t.imageryRecompositionsPending === 0
+        )
+      },
+      null,
+      { timeout: 240_000, polling: 200 },
+    )
   await settled()
   await page.waitForTimeout(3000) // tile fades
   const lakeShare = async name => {
@@ -724,21 +920,45 @@ const featureQueries = async () => {
   }
   const before = await lakeShare('before')
   // Screen positions of a point of Lake Kawaguchi (id 1) and of East Road 6, on the terrain
-  const screenOf = (longitudeDegrees, latitudeDegrees) => page.evaluate(([longitudeDegrees, latitudeDegrees]) => {
-    const heightMeters = window.earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? 0
-    return window.earth.project([longitudeDegrees, latitudeDegrees, heightMeters])
-  }, [longitudeDegrees, latitudeDegrees])
+  const screenOf = (longitudeDegrees, latitudeDegrees) =>
+    page.evaluate(
+      ([longitudeDegrees, latitudeDegrees]) => {
+        const heightMeters = window.earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? 0
+        return window.earth.project([longitudeDegrees, latitudeDegrees, heightMeters])
+      },
+      [longitudeDegrees, latitudeDegrees],
+    )
   const lake = await screenOf(138.76, 35.515)
   const road = await screenOf(138.6, 35.3575)
-  const lakeQuery = await page.evaluate(async screen => (await window.earth.queryRenderedFeatures(screen)).map(feature => ({ layer: feature.layer.id, id: feature.id ?? null, name: feature.properties.name ?? null, geometry: feature.geometry.type })), lake)
-  const roadQuery = await page.evaluate(async screen => (await window.earth.queryRenderedFeatures(screen, { tolerancePixels: 3 })).map(feature => ({ layer: feature.layer.id, name: feature.properties.name ?? null })), road)
+  const lakeQuery = await page.evaluate(
+    async screen =>
+      (await window.earth.queryRenderedFeatures(screen)).map(feature => ({
+        layer: feature.layer.id,
+        id: feature.id ?? null,
+        name: feature.properties.name ?? null,
+        geometry: feature.geometry.type,
+      })),
+    lake,
+  )
+  const roadQuery = await page.evaluate(
+    async screen =>
+      (await window.earth.queryRenderedFeatures(screen, { tolerancePixels: 3 })).map(feature => ({
+        layer: feature.layer.id,
+        name: feature.properties.name ?? null,
+      })),
+    road,
+  )
 
   await page.mouse.click(lake.xPixels, lake.yPixels)
   await page.waitForFunction(() => (window.layerClicks?.length ?? 0) > 0, null, { timeout: 30_000 }).catch(() => {})
-  const clicked = await page.evaluate(() => (window.layerClicks ?? []).map(features => features.map(feature => ({ layer: feature.layer.id, id: feature.id ?? null }))))
+  const clicked = await page.evaluate(() =>
+    (window.layerClicks ?? []).map(features => features.map(feature => ({ layer: feature.layer.id, id: feature.id ?? null }))),
+  )
 
   // The click left the pointer on the lake: it is hovered
-  await page.waitForFunction(() => window.mapStyleSource.getFeatureState({ source: 'fixture', sourceLayer: 'water', id: 1 }).hover === true, null, { timeout: 30_000 }).catch(() => {})
+  await page
+    .waitForFunction(() => window.mapStyleSource.getFeatureState({ source: 'fixture', sourceLayer: 'water', id: 1 }).hover === true, null, { timeout: 30_000 })
+    .catch(() => {})
   await page.waitForFunction(() => window.earth.inspect().terrain.imageryRecompositionsPending > 0, null, { timeout: 10_000, polling: 'raf' }).catch(() => {})
   const hovered = await lakeShare('hover')
   const hover = await page.evaluate(() => ({
@@ -748,7 +968,9 @@ const featureQueries = async () => {
   }))
   // Leave the lake for a spot with no lake and no road
   await page.mouse.move(5, 5)
-  await page.waitForFunction(() => window.mapStyleSource.getFeatureState({ source: 'fixture', sourceLayer: 'water', id: 1 }).hover === false, null, { timeout: 30_000 }).catch(() => {})
+  await page
+    .waitForFunction(() => window.mapStyleSource.getFeatureState({ source: 'fixture', sourceLayer: 'water', id: 1 }).hover === false, null, { timeout: 30_000 })
+    .catch(() => {})
   await page.waitForFunction(() => window.earth.inspect().terrain.imageryRecompositionsPending > 0, null, { timeout: 10_000, polling: 'raf' }).catch(() => {})
   const left = await lakeShare('left')
   const leave = await page.evaluate(() => ({
@@ -756,8 +978,12 @@ const featureQueries = async () => {
     cursor: window.earth.pointerEventsElement?.style.cursor ?? null,
     entered: (window.hoveredFeatures ?? []).map(feature => feature.id),
   }))
-  const screenLakes = await page.evaluate(async () => [...new Set((await window.earth.queryRenderedFeatures(undefined, { layers: ['water'] })).map(feature => feature.id))].sort())
-  const sourceLakes = await page.evaluate(async () => [...new Set((await window.mapStyleSource.querySourceFeatures('fixture', { sourceLayer: 'water' })).map(feature => feature.id))].sort())
+  const screenLakes = await page.evaluate(async () =>
+    [...new Set((await window.earth.queryRenderedFeatures(undefined, { layers: ['water'] })).map(feature => feature.id))].sort(),
+  )
+  const sourceLakes = await page.evaluate(async () =>
+    [...new Set((await window.mapStyleSource.querySourceFeatures('fixture', { sourceLayer: 'water' })).map(feature => feature.id))].sort(),
+  )
   // Timing of a point query on the CPU rasteriser's machine (worker round trip and hit test), for the record
   const queryMilliseconds = await page.evaluate(async screen => {
     const start = performance.now()
@@ -808,17 +1034,30 @@ const PATTERN_COLOURS = `
 const vectorPatterns = async (name, query) => {
   // Above Lake Motosu and Lake Kawaguchi, looking down.
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=patterns&camera=138.68,35.47,0,40000,0,-80${query}`)
-  const settled = () => page.waitForFunction(() => {
-    const t = window.earth?.inspect()?.terrain
-    return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && t.imageryRecompositionsPending === 0
-  }, null, { timeout: 240_000, polling: 300 })
+  const settled = () =>
+    page.waitForFunction(
+      () => {
+        const t = window.earth?.inspect()?.terrain
+        return (
+          t &&
+          t.tilesLoaded > 20 &&
+          t.tilesDownloading === 0 &&
+          t.tilesParsing === 0 &&
+          t.imageryCompositionsPending === 0 &&
+          t.imageryRecompositionsPending === 0
+        )
+      },
+      null,
+      { timeout: 240_000, polling: 300 },
+    )
   await settled()
   await page.waitForTimeout(4000) // remaining compositions and fades
   const beforePng = await page.screenshot()
   writeFileSync(new URL(`map-vector-patterns-${name}.png`, OUT), beforePng)
   const sprite = await analyse(page, beforePng, PATTERN_COLOURS)
   const missing = await page.evaluate(() => window.styleImagesMissing ?? [])
-  const hatch = rgb => `{ width: 8, height: 8, data: new Uint8Array(Array.from({ length: 64 }, (_, i) => ((i % 8) + Math.floor(i / 8)) % 4 < 2 ? [${rgb}, 255] : [20, 20, 20, 255]).flat()) }`
+  const hatch = rgb =>
+    `{ width: 8, height: 8, data: new Uint8Array(Array.from({ length: 64 }, (_, i) => ((i % 8) + Math.floor(i / 8)) % 4 < 2 ? [${rgb}, 255] : [20, 20, 20, 255]).flat()) }`
   await page.evaluate(`window.mapStyleSource.addImage('hatch', ${hatch('230, 40, 220')})`)
   await page.waitForTimeout(500)
   await settled()
@@ -837,7 +1076,16 @@ const vectorPatterns = async (name, query) => {
   const composedAfter = await page.evaluate(() => window.earth.inspect().terrain.imageryTilesCompositedTotal)
   const inspection = await page.evaluate(() => window.earth.inspect())
   await page.close()
-  results.push({ check: `vector map style with fixtures, patterns, ${name}`, sprite, missing, added, updated, regionsRedrawnByUpdate: composedAfter - composedBefore, tilesLoaded: inspection.terrain.tilesLoaded, errors })
+  results.push({
+    check: `vector map style with fixtures, patterns, ${name}`,
+    sprite,
+    missing,
+    added,
+    updated,
+    regionsRedrawnByUpdate: composedAfter - composedBefore,
+    tilesLoaded: inspection.terrain.tilesLoaded,
+    errors,
+  })
 }
 
 /** earth.camera on fixture terrain: unproject / project / queryTerrainElevation, events, and getView through the morph. */
@@ -850,9 +1098,17 @@ const cameraAndEvents = async () => {
     const earth = window.earth
     const camera = earth.camera
     const samples = []
-    for (const [xPixels, yPixels] of [[400, 300], [200, 450], [650, 500], [400, 150]]) {
+    for (const [xPixels, yPixels] of [
+      [400, 300],
+      [200, 450],
+      [650, 500],
+      [400, 150],
+    ]) {
       const position = earth.unproject({ xPixels, yPixels })
-      if (position === null) { samples.push({ xPixels, yPixels, position }); continue }
+      if (position === null) {
+        samples.push({ xPixels, yPixels, position })
+        continue
+      }
       const back = earth.project(position)
       const elevation = earth.queryTerrainElevation(position)
       // Reverse trip: a point on the terrain, to the screen and back.
@@ -860,7 +1116,14 @@ const cameraAndEvents = async () => {
       const screen = earth.project(onTerrain)
       const again = earth.unproject(screen)
       const distance = again === null ? Infinity : camera.toScenePosition(onTerrain).distanceTo(camera.toScenePosition(again))
-      samples.push({ xPixels, yPixels, position, projectErrorPixels: Math.hypot(back.xPixels - xPixels, back.yPixels - yPixels), elevationErrorMeters: elevation === null ? Infinity : Math.abs(elevation - position[2]), roundTripMeters: distance })
+      samples.push({
+        xPixels,
+        yPixels,
+        position,
+        projectErrorPixels: Math.hypot(back.xPixels - xPixels, back.yPixels - yPixels),
+        elevationErrorMeters: elevation === null ? Infinity : Math.abs(elevation - position[2]),
+        roundTripMeters: distance,
+      })
     }
     return { view: camera.getView(), bounds: camera.getBounds(), samples }
   })
@@ -869,14 +1132,17 @@ const cameraAndEvents = async () => {
   // pitched camera the screen centre would move by the relief's parallax.
   // Until the jump's own move has ended: `idle` can still be true from before it, and a move still running when the
   // morph starts would take the morph's `movestart`.
-  await page.evaluate(() => new Promise(resolve => {
-    const ended = () => {
-      window.earth.removeEventListener('moveend', ended)
-      resolve()
-    }
-    window.earth.addEventListener('moveend', ended)
-    window.earth.camera.jumpTo({ pitchDegrees: -90 })
-  }))
+  await page.evaluate(
+    () =>
+      new Promise(resolve => {
+        const ended = () => {
+          window.earth.removeEventListener('moveend', ended)
+          resolve()
+        }
+        window.earth.addEventListener('moveend', ended)
+        window.earth.camera.jumpTo({ pitchDegrees: -90 })
+      }),
+  )
   await page.waitForFunction(() => window.earth.inspect().idle === true, null, { timeout: 240_000, polling: 500 })
   const topDownView = await page.evaluate(() => window.earth.camera.getView())
   await page.evaluate(() => {
@@ -888,7 +1154,11 @@ const cameraAndEvents = async () => {
   const flat = await page.evaluate(() => {
     const earth = window.earth
     const samples = []
-    for (const [xPixels, yPixels] of [[400, 300], [100, 500], [700, 100]]) {
+    for (const [xPixels, yPixels] of [
+      [400, 300],
+      [100, 500],
+      [700, 100],
+    ]) {
       const position = earth.unproject({ xPixels, yPixels })
       const back = position === null ? null : earth.project(position)
       samples.push({ position, projectErrorPixels: back === null ? Infinity : Math.hypot(back.xPixels - xPixels, back.yPixels - yPixels) })
@@ -916,7 +1186,10 @@ const cameraAndEvents = async () => {
 /** Anchored HTML on the fixture terrain's highest hill: alignment while moving, horizon, terrain, an app popup, drag. */
 const anchors = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&anchors&camera=-90,0,3900,40000,-40,-30')
-  await page.waitForFunction(() => window.earth?.inspect().loaded === true && window.anchors?.peak?.visibility === 'visible', null, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(() => window.earth?.inspect().loaded === true && window.anchors?.peak?.visibility === 'visible', null, {
+    timeout: 240_000,
+    polling: 500,
+  })
   // Terrain heights are read a few times a second: let the finest tiles' height arrive.
   await page.waitForTimeout(1500)
   const initial = await page.evaluate(() => {
@@ -965,13 +1238,21 @@ const anchors = async () => {
     }
     await new Promise(resolve => requestAnimationFrame(resolve))
     earth.removeEventListener('update', check)
-    return { frames: errorsPixels.length, travelPixels: Math.hypot(xs.at(-1) - xs[0], ys.at(-1) - ys[0]), maximumTransformErrorPixels: Math.max(...errorsPixels), maximumElementErrorPixels: Math.max(...domErrorsPixels) }
+    return {
+      frames: errorsPixels.length,
+      travelPixels: Math.hypot(xs.at(-1) - xs[0], ys.at(-1) - ys[0]),
+      maximumTransformErrorPixels: Math.max(...errorsPixels),
+      maximumElementErrorPixels: Math.max(...domErrorsPixels),
+    }
   })
 
   // From the far side of the globe the peak is behind the horizon.
   await page.evaluate(() => window.earth.camera.jumpTo({ center: [90, 0], zoom: 1, pitchDegrees: -90, headingDegrees: 0 }))
   await page.waitForFunction(() => window.anchors.peak.visibility === 'hidden', null, { timeout: 30_000 })
-  const behindHorizon = await page.evaluate(() => ({ visibility: window.anchors.peak.visibility, cssVisibility: getComputedStyle(window.anchors.peak.element).visibility }))
+  const behindHorizon = await page.evaluate(() => ({
+    visibility: window.anchors.peak.visibility,
+    cssVisibility: getComputedStyle(window.anchors.peak.element).visibility,
+  }))
 
   // Back over the hill: click the pin, the app's popup (one more anchor) shows beside it; a second click closes it.
   await page.evaluate(() => window.earth.camera.jumpTo({ center: [-90, 0], zoom: 10, pitchDegrees: -60, headingDegrees: -40 }))
@@ -1030,9 +1311,16 @@ const anchors = async () => {
 
   // Under StrictMode (every effect twice): one root per anchor, content in place, no React errors.
   const strict = await open('/?fixtures&stats=0&atmosphere=0&anchors&strict&camera=-90,0,3900,40000,-40,-30')
-  await strict.page.waitForFunction(() => window.earth?.inspect().loaded === true && window.anchors?.peak?.visibility === 'visible', null, { timeout: 240_000, polling: 500 })
+  await strict.page.waitForFunction(() => window.earth?.inspect().loaded === true && window.anchors?.peak?.visibility === 'visible', null, {
+    timeout: 240_000,
+    polling: 500,
+  })
   await strict.page.waitForTimeout(500)
-  const strictBefore = await strict.page.evaluate(() => ({ anchorElements: document.querySelectorAll('[data-earthkit-anchor]').length, pins: document.querySelectorAll('button.demo-pin').length, buriedText: window.anchors.buried.element.textContent }))
+  const strictBefore = await strict.page.evaluate(() => ({
+    anchorElements: document.querySelectorAll('[data-earthkit-anchor]').length,
+    pins: document.querySelectorAll('button.demo-pin').length,
+    buriedText: window.anchors.buried.element.textContent,
+  }))
   await strict.page.click('button[aria-label="Fixture peak"]')
   await strict.page.waitForFunction(() => window.anchors.popup?.visibility === 'visible', null, { timeout: 10_000 })
   const strictMode = await strict.page.evaluate(() => ({ popupText: document.querySelector('.demo-popup')?.textContent ?? '' }))
@@ -1058,35 +1346,43 @@ const cameraAnimations = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0')
   await page.waitForFunction(() => window.earth?.inspect().loaded === true, null, { timeout: 240_000, polling: 500 })
   const PARIS = { center: [2.35, 48.86], zoom: 11, headingDegrees: 20 }
-  const fly = pitchDegrees => page.evaluate(async ({ target }) => {
-    const earth = window.earth
-    earth.camera.jumpTo({ center: [139.69, 35.69], zoom: 10, headingDegrees: 0, pitchDegrees: -90 })
-    const events = []
-    const listeners = ['movestart', 'zoomstart', 'zoomend', 'rotatestart', 'rotateend', 'moveend'].map(type => {
-      const listener = () => events.push(type)
-      earth.addEventListener(type, listener)
-      return [type, listener]
-    })
-    let lowestZoom = Infinity
-    const sample = () => (lowestZoom = Math.min(lowestZoom, earth.camera.getView().zoom))
-    earth.addEventListener('move', sample)
-    const startMilliseconds = performance.now()
-    const completed = await earth.camera.flyTo(target, { durationSeconds: 4, essential: true })
-    const seconds = (performance.now() - startMilliseconds) / 1000
-    const endView = earth.camera.getView()
-    // The frame after the last one, so moveend has fired. Frames can be 400 ms apart on SwiftShader: wait for it
-    // (up to 3 s) rather than a fixed delay.
-    if (!events.includes('moveend')) {
-      await new Promise(resolve => {
-        const done = () => { clearTimeout(timer); earth.removeEventListener('moveend', done); resolve() }
-        const timer = setTimeout(done, 3000)
-        earth.addEventListener('moveend', done)
-      })
-    }
-    earth.removeEventListener('move', sample)
-    for (const [type, listener] of listeners) earth.removeEventListener(type, listener)
-    return { completed, seconds, lowestZoom, view: endView, settledView: earth.camera.getView(), events }
-  }, { target: { ...PARIS, pitchDegrees } })
+  const fly = pitchDegrees =>
+    page.evaluate(
+      async ({ target }) => {
+        const earth = window.earth
+        earth.camera.jumpTo({ center: [139.69, 35.69], zoom: 10, headingDegrees: 0, pitchDegrees: -90 })
+        const events = []
+        const listeners = ['movestart', 'zoomstart', 'zoomend', 'rotatestart', 'rotateend', 'moveend'].map(type => {
+          const listener = () => events.push(type)
+          earth.addEventListener(type, listener)
+          return [type, listener]
+        })
+        let lowestZoom = Infinity
+        const sample = () => (lowestZoom = Math.min(lowestZoom, earth.camera.getView().zoom))
+        earth.addEventListener('move', sample)
+        const startMilliseconds = performance.now()
+        const completed = await earth.camera.flyTo(target, { durationSeconds: 4, essential: true })
+        const seconds = (performance.now() - startMilliseconds) / 1000
+        const endView = earth.camera.getView()
+        // The frame after the last one, so moveend has fired. Frames can be 400 ms apart on SwiftShader: wait for it
+        // (up to 3 s) rather than a fixed delay.
+        if (!events.includes('moveend')) {
+          await new Promise(resolve => {
+            const done = () => {
+              clearTimeout(timer)
+              earth.removeEventListener('moveend', done)
+              resolve()
+            }
+            const timer = setTimeout(done, 3000)
+            earth.addEventListener('moveend', done)
+          })
+        }
+        earth.removeEventListener('move', sample)
+        for (const [type, listener] of listeners) earth.removeEventListener(type, listener)
+        return { completed, seconds, lowestZoom, view: endView, settledView: earth.camera.getView(), events }
+      },
+      { target: { ...PARIS, pitchDegrees } },
+    )
   const globe = await fly(-50)
   writeFileSync(new URL('fly-to-paris-3d.png', OUT), await page.screenshot())
 
@@ -1105,7 +1401,12 @@ const cameraAnimations = async () => {
     const earth = window.earth
     const bounds = { westDegrees: -91, southDegrees: -0.5, eastDegrees: -88.5, northDegrees: 1.2 }
     const completed = await earth.camera.fitBounds(bounds, { paddingPixels: 40, pitchDegrees: -90, durationSeconds: 1, essential: true })
-    const corners = [[-91, -0.5], [-88.5, -0.5], [-88.5, 1.2], [-91, 1.2]].map(([longitudeDegrees, latitudeDegrees]) => earth.project([longitudeDegrees, latitudeDegrees]))
+    const corners = [
+      [-91, -0.5],
+      [-88.5, -0.5],
+      [-88.5, 1.2],
+      [-91, 1.2],
+    ].map(([longitudeDegrees, latitudeDegrees]) => earth.project([longitudeDegrees, latitudeDegrees]))
     return { completed, corners }
   })
 
@@ -1113,10 +1414,20 @@ const cameraAnimations = async () => {
   await page.evaluate(() => window.earth.camera.jumpTo({ center: [-89.6, 0.3], zoom: 12, headingDegrees: 0, pitchDegrees: -60 }))
   const stateLog = []
   const logState = setInterval(async () => {
-    stateLog.push(await page.evaluate(() => {
-      const i = window.earth.inspect()
-      return JSON.stringify({ idle: i.idle, animating: window.earth.camera.animating, terrain: i.terrain, zoom: i.camera?.zoom, x: window.camera.position.x })
-    }).catch(e => String(e)))
+    stateLog.push(
+      await page
+        .evaluate(() => {
+          const i = window.earth.inspect()
+          return JSON.stringify({
+            idle: i.idle,
+            animating: window.earth.camera.animating,
+            terrain: i.terrain,
+            zoom: i.camera?.zoom,
+            x: window.camera.position.x,
+          })
+        })
+        .catch(e => String(e)),
+    )
   }, 15_000)
   try {
     await page.waitForFunction(() => window.earth.inspect().idle === true, null, { timeout: 240_000, polling: 500 })
@@ -1172,19 +1483,26 @@ const cameraAnimations = async () => {
   })
 }
 
-const afterburner = async (plume) => {
+const afterburner = async plume => {
   const { page, errors } = await open(`/?test=afterburner&fixtures&plume=${plume ? 1 : 0}`)
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    return t && t.tilesLoaded > 10 && t.tilesDownloading === 0 && t.tilesParsing === 0 && inspection?.atmosphere?.skylightOnCpu === true
-  }, null, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      const t = inspection?.terrain
+      return t && t.tilesLoaded > 10 && t.tilesDownloading === 0 && t.tilesParsing === 0 && inspection?.atmosphere?.skylightOnCpu === true
+    },
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
   await page.waitForTimeout(4000) // overlays compose, tiles fade in, the burner lights
   const png = await page.screenshot()
   writeFileSync(new URL(`afterburner-${plume ? 'on' : 'off'}.png`, OUT), png)
   const illuminance = await page.evaluate(() => window.afterburnerDemo.compareIlluminance())
   const lighting = await page.evaluate(() => window.afterburnerDemo.lighting)
-  const stats = await analyse(page, png, `
+  const stats = await analyse(
+    page,
+    png,
+    `
     let sky = 0, black = 0
     for (let i = 0; i < px.length; i += 4) {
       const [r, g, b] = [px[i], px[i + 1], px[i + 2]]
@@ -1193,17 +1511,30 @@ const afterburner = async (plume) => {
     }
     const n = px.length / 4
     return { blueSkyShare: +(sky / n).toFixed(3), blackShare: +(black / n).toFixed(3), png: Array.from(px) }
-  `)
+  `,
+  )
   await page.close()
   const relative = illuminance.cpu.map((value, index) => Math.abs(value - illuminance.gpu[index]) / Math.max(Math.abs(illuminance.gpu[index]), 1e-9))
-  return { stats, result: { check: `afterburner over terrain, plume ${plume ? 'on' : 'off'}`, blueSkyShare: stats.blueSkyShare, blackShare: stats.blackShare, illuminanceCpuVsGpuMaxRelativeError: +Math.max(...relative).toFixed(4), illuminance, lighting, errors } }
+  return {
+    stats,
+    result: {
+      check: `afterburner over terrain, plume ${plume ? 'on' : 'off'}`,
+      blueSkyShare: stats.blueSkyShare,
+      blackShare: stats.blackShare,
+      illuminanceCpuVsGpuMaxRelativeError: +Math.max(...relative).toFixed(4),
+      illuminance,
+      lighting,
+      errors,
+    },
+  }
 }
 
 const afterburnerChecks = async () => {
   const off = await afterburner(false)
   const on = await afterburner(true)
   // Pixels the plume changed, and how much it brightened them
-  let brighter = 0, changed = 0
+  let brighter = 0,
+    changed = 0
   for (let i = 0; i < on.stats.png.length; i += 4) {
     const a = on.stats.png[i] + on.stats.png[i + 1] + on.stats.png[i + 2]
     const b = off.stats.png[i] + off.stats.png[i + 1] + off.stats.png[i + 2]
@@ -1215,7 +1546,6 @@ const afterburnerChecks = async () => {
   on.result.plumeBrightenedShare = +(brighter / n).toFixed(4)
   results.push(off.result, on.result)
 }
-
 
 /** Orange pixels of the `?sdf` shape, and the colour at given screen points. */
 const SDF_PIXELS = `
@@ -1238,8 +1568,13 @@ const SDF_PIXELS = `
  * stays on its spot and is not black on the flat map, and WebGL2 matches.
  */
 const sdfShapes = async (name, query, { distanceMeters = 6000, pitchDegrees = -15, view = '3d' } = {}) => {
-  const { page, errors } = await open(`/?fixtures&stats=0&sdf&atmosphereBudget=Infinity&date=2026-11-22T21:00:00Z&camera=-90,0,3900,${distanceMeters},-40,${pitchDegrees}${query}`)
-  await page.waitForFunction(() => window.earth?.inspect().loaded === true && (window.earth.inspect().atmosphere?.ready ?? true), null, { timeout: 240_000, polling: 500 })
+  const { page, errors } = await open(
+    `/?fixtures&stats=0&sdf&atmosphereBudget=Infinity&date=2026-11-22T21:00:00Z&camera=-90,0,3900,${distanceMeters},-40,${pitchDegrees}${query}`,
+  )
+  await page.waitForFunction(() => window.earth?.inspect().loaded === true && (window.earth.inspect().atmosphere?.ready ?? true), null, {
+    timeout: 240_000,
+    polling: 500,
+  })
   if (view === '2d') {
     await page.evaluate(() => window.setView('2d'))
     await page.waitForFunction(() => window.earth.inspect().view.morph === 1 && window.earth.inspect().idle, null, { timeout: 120_000, polling: 500 })
@@ -1250,7 +1585,13 @@ const sdfShapes = async (name, query, { distanceMeters = 6000, pitchDegrees = -1
     const at = heightMeters => earth.project([-90, 0, heightMeters])
     const centre = at(4050) // on the sphere, above the ground
     const base = at(3000) // the capsule's buried end
-    window.__sdfProbe = { belowY: (at(3900).yPixels + base.yPixels) / 2 + 3, points: [[centre.xPixels, centre.yPixels], [400, 20]] }
+    window.__sdfProbe = {
+      belowY: (at(3900).yPixels + base.yPixels) / 2 + 3,
+      points: [
+        [centre.xPixels, centre.yPixels],
+        [400, 20],
+      ],
+    }
     return { centre, base, plugins: earth.inspect().plugins }
   })
   const png = await page.screenshot()
@@ -1296,9 +1637,14 @@ const STYLE_LAYER_PIXELS = `
 const styleLayerTypes = async (name, query, { late = false } = {}) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector&glow${late ? '=late' : ''}&camera=138.75,35.45,0,15000,0,-90${query}`)
   const tileRequests = []
-  page.context().on('request', request => { if (request.url().includes('/fixtures/vector/')) tileRequests.push(request.url()) })
+  page.context().on('request', request => {
+    if (request.url().includes('/fixtures/vector/')) tileRequests.push(request.url())
+  })
   const settle = async () => {
-    await page.waitForFunction(() => window.earth?.inspect().loaded === true && window.earth.inspect().terrain.imageryRecompositionsPending === 0, null, { timeout: 240_000, polling: 500 })
+    await page.waitForFunction(() => window.earth?.inspect().loaded === true && window.earth.inspect().terrain.imageryRecompositionsPending === 0, null, {
+      timeout: 240_000,
+      polling: 500,
+    })
     await page.waitForTimeout(2500)
   }
   // After a plugin change: the worker answers, then every region redraws in place.
@@ -1312,7 +1658,12 @@ const styleLayerTypes = async (name, query, { late = false } = {}) => {
     // North Road 7 (primary) and North Road 8 (minor) at 35.45°: 12 px east of each.
     const primary = project(138.77 - 0.02 * (0.1 / 0.35), 35.45)
     const minor = project(138.82 - 0.02 * (0.1 / 0.35), 35.45)
-    window.__styleLayerProbe = { points: [[primary.xPixels + 12, primary.yPixels], [minor.xPixels + 12, minor.yPixels]] }
+    window.__styleLayerProbe = {
+      points: [
+        [primary.xPixels + 12, primary.yPixels],
+        [minor.xPixels + 12, minor.yPixels],
+      ],
+    }
     return { primary, minor }
   })
   const measure = async label => {
@@ -1324,10 +1675,14 @@ const styleLayerTypes = async (name, query, { late = false } = {}) => {
   if (late) {
     result.before = await measure('-before')
     const requestsBefore = tileRequests.length
-    await page.evaluate(() => { for (const plugin of window.styleLayerTypePlugins) window.earth.addPlugin(plugin) })
+    await page.evaluate(() => {
+      for (const plugin of window.styleLayerTypePlugins) window.earth.addPlugin(plugin)
+    })
     await settleRedraw()
     result.added = await measure('-added')
-    await page.evaluate(() => { for (const plugin of window.styleLayerTypePlugins) window.earth.removePlugin(plugin) })
+    await page.evaluate(() => {
+      for (const plugin of window.styleLayerTypePlugins) window.earth.removePlugin(plugin)
+    })
     await settleRedraw()
     result.removed = await measure('-removed')
     result.tileRequestsAfterLoad = tileRequests.length - requestsBefore
@@ -1366,26 +1721,46 @@ const EFFECT_PIXELS = `
 const renderPassesAndDrapedLayers = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&effects=late&atmosphereBudget=Infinity&date=2026-11-22T18:00:00Z&camera=-90,0,0,20000,0,-90${query}`)
   const settle = async () => {
-    await page.waitForFunction(() => window.earth?.inspect().loaded === true && (window.earth.inspect().atmosphere?.ready ?? true) && window.earth.inspect().terrain.imageryRecompositionsPending === 0 && window.earth.inspect().terrain.imageryCompositionsPending === 0, null, { timeout: 240_000, polling: 250 })
+    await page.waitForFunction(
+      () =>
+        window.earth?.inspect().loaded === true &&
+        (window.earth.inspect().atmosphere?.ready ?? true) &&
+        window.earth.inspect().terrain.imageryRecompositionsPending === 0 &&
+        window.earth.inspect().terrain.imageryCompositionsPending === 0,
+      null,
+      { timeout: 240_000, polling: 250 },
+    )
     await page.waitForTimeout(2500)
   }
   const first = [-90, 0]
   const second = [-89.95, 0.01]
   const measure = async label => {
-    await page.evaluate(([first, second]) => {
-      const at = position => { const projected = window.earth.project([position[0], position[1], window.earth.queryTerrainElevation(position) ?? 0]); return [projected.xPixels, projected.yPixels] }
-      window.__effectProbe = { points: [at(first), at(second)] }
-    }, [first, second])
+    await page.evaluate(
+      ([first, second]) => {
+        const at = position => {
+          const projected = window.earth.project([position[0], position[1], window.earth.queryTerrainElevation(position) ?? 0])
+          return [projected.xPixels, projected.yPixels]
+        }
+        window.__effectProbe = { points: [at(first), at(second)] }
+      },
+      [first, second],
+    )
     const png = await page.screenshot()
     writeFileSync(new URL(`effects-${name.replaceAll(' ', '-')}-${label}.png`, OUT), png)
     const stats = await analyse(page, png, EFFECT_PIXELS)
-    const inspection = await page.evaluate(() => { const i = window.earth.inspect(); return { renderPasses: i.renderPasses, drapedLayers: i.drapedLayers } })
+    const inspection = await page.evaluate(() => {
+      const i = window.earth.inspect()
+      return { renderPasses: i.renderPasses, drapedLayers: i.drapedLayers }
+    })
     return { ...stats, ...inspection }
   }
   await settle()
   const result = { check: `render passes and draped layers, ${name}`, errors }
   result.plain = await measure('plain')
-  await page.evaluate(() => { window.earth.addPlugin(window.effectPlugins.vignette); window.earth.addPlugin(window.effectPlugins.selectionGlow) })
+  await page.evaluate(() => {
+    window.earth.addPlugin(window.effectPlugins.vignette)
+    window.earth.addPlugin(window.effectPlugins.selectionGlow)
+  })
   await settle()
   result.installed = await measure('installed')
   // Selecting redraws only the regions around the place: count them as they are marked.
@@ -1398,7 +1773,10 @@ const renderPassesAndDrapedLayers = async (name, query) => {
   await page.evaluate(second => window.effectPlugins.selectionGlow.select(second), second)
   await settle()
   result.moved = await measure('moved')
-  await page.evaluate(() => { window.earth.removePlugin(window.effectPlugins.selectionGlow); window.earth.removePlugin(window.effectPlugins.vignette) })
+  await page.evaluate(() => {
+    window.earth.removePlugin(window.effectPlugins.selectionGlow)
+    window.earth.removePlugin(window.effectPlugins.vignette)
+  })
   await settle()
   result.removed = await measure('removed')
   await page.close()
@@ -1412,20 +1790,30 @@ const renderPassesAndDrapedLayers = async (name, query) => {
  */
 const screenSymbols = async (name, query, map = 'labels') => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphereBudget=Infinity&map=${map}${query}`)
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    const atmosphereReady = inspection?.atmosphere === null || inspection?.atmosphere?.ready === true
-    const settledView = inspection?.view.morph === (inspection?.view.mode === '2d' ? 1 : 0)
-    return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && atmosphereReady && settledView
-  }, null, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      const t = inspection?.terrain
+      const atmosphereReady = inspection?.atmosphere === null || inspection?.atmosphere?.ready === true
+      const settledView = inspection?.view.morph === (inspection?.view.mode === '2d' ? 1 : 0)
+      return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && atmosphereReady && settledView
+    },
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
   // Labels settle: tiles loaded, heights read, no fade running.
   let previous = ''
   for (let attempt = 0; attempt < 40; attempt++) {
     await page.waitForTimeout(1000)
     const state = await page.evaluate(() => {
       const s = window.earth.inspect().terrain.symbols ?? { labelsShown: 0, elevationsPending: 0, tilesRequested: 0, tilesDrawn: 0 }
-      return JSON.stringify([s.labelsShown, s.elevationsPending, s.tilesRequested, s.tilesDrawn, window.earth.terrain.getScreenLabels().filter(l => l.opacity < 1).length])
+      return JSON.stringify([
+        s.labelsShown,
+        s.elevationsPending,
+        s.tilesRequested,
+        s.tilesDrawn,
+        window.earth.terrain.getScreenLabels().filter(l => l.opacity < 1).length,
+      ])
     })
     if (state === previous && JSON.parse(state)[1] === 0 && JSON.parse(state)[4] === 0) break
     previous = state
@@ -1466,7 +1854,9 @@ const screenSymbols = async (name, query, map = 'labels') => {
       labelsShown: labels.length,
       towns: labels.filter(l => l.text.startsWith('Town')).length,
       // Variable anchors: a town whose box is no longer centred on its point.
-      townsBesideTheirPoint: labels.filter(l => l.text.startsWith('Town') && Math.abs((l.box[0] + l.box[2]) / 2 - l.xPixels) + Math.abs((l.box[1] + l.box[3]) / 2 - l.yPixels) > 4).length,
+      townsBesideTheirPoint: labels.filter(
+        l => l.text.startsWith('Town') && Math.abs((l.box[0] + l.box[2]) / 2 - l.xPixels) + Math.abs((l.box[1] + l.box[3]) / 2 - l.yPixels) > 4,
+      ).length,
       roadNames: roads.length,
       // Places: an icon's box and its text's (collisionBoxes of 2), the icon at the point.
       iconLabels: labels.filter(l => l.glyphAnglesRadians === null && l.collisionBoxes?.length === 2).length,
@@ -1486,7 +1876,10 @@ const screenSymbols = async (name, query, map = 'labels') => {
     return { text: label.text, names: features.map(feature => feature.properties.name) }
   })
   // Dark text with a white halo: pixels of the text colour (#4a3b22) on the lit ground.
-  const stats = await analyse(page, png, `
+  const stats = await analyse(
+    page,
+    png,
+    `
     let text = 0
     for (let i = 0; i < px.length; i += 4) {
       const [r, g, b] = [px[i], px[i + 1], px[i + 2]]
@@ -1500,7 +1893,8 @@ const screenSymbols = async (name, query, map = 'labels') => {
       if (b > 150 && r < 80 && g < 120) blue++
     }
     return { textShare: +(text / (px.length / 4)).toFixed(4), redPixels: red, bluePixels: blue }
-  `)
+  `,
+  )
   await page.close()
   results.push({ check: `screen-space labels, ${name}`, ...result, ...stats, errors })
 }
@@ -1527,12 +1921,26 @@ const NEON_PIXELS = `
 const symbolEffects = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=labels&neon=late&camera=138.74,35.36,0,40000,0,-30${query}`)
   const warnings = []
-  page.on('console', message => { if (message.type() === 'warning' && message.text().includes('symbol effect')) warnings.push(message.text()) })
+  page.on('console', message => {
+    if (message.type() === 'warning' && message.text().includes('symbol effect')) warnings.push(message.text())
+  })
   const settle = async () => {
-    await page.waitForFunction(() => {
-      const t = window.earth?.inspect().terrain
-      return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && (t.symbols?.labelsShown ?? 0) > 0 && t.symbols.elevationsPending === 0
-    }, null, { timeout: 240_000, polling: 500 })
+    await page.waitForFunction(
+      () => {
+        const t = window.earth?.inspect().terrain
+        return (
+          t &&
+          t.tilesLoaded > 20 &&
+          t.tilesDownloading === 0 &&
+          t.tilesParsing === 0 &&
+          t.imageryCompositionsPending === 0 &&
+          (t.symbols?.labelsShown ?? 0) > 0 &&
+          t.symbols.elevationsPending === 0
+        )
+      },
+      null,
+      { timeout: 240_000, polling: 500 },
+    )
     await page.waitForTimeout(1500)
   }
   const measure = async label => {
@@ -1551,7 +1959,10 @@ const symbolEffects = async (name, query) => {
     for (const overlay of window.mapStyleSource.overlays) {
       const backend = overlay.backend // protected, wrapped for the check only
       const processTile = backend.processTile.bind(backend)
-      backend.processTile = (...args) => { window.__processed++; return processTile(...args) }
+      backend.processTile = (...args) => {
+        window.__processed++
+        return processTile(...args)
+      }
     }
     window.earth.addPlugin(window.neonLabelsPlugin)
   })
@@ -1572,10 +1983,14 @@ const symbolEffects = async (name, query) => {
  */
 const scriptLabels = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphereBudget=Infinity&map=scripts${query}`)
-  await page.waitForFunction(() => {
-    const t = window.earth?.inspect()?.terrain
-    return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0
-  }, null, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const t = window.earth?.inspect()?.terrain
+      return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0
+    },
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
   let previous = ''
   for (let attempt = 0; attempt < 40; attempt++) {
     await page.waitForTimeout(1000)
@@ -1589,14 +2004,18 @@ const scriptLabels = async (name, query) => {
   const png = await page.screenshot()
   writeFileSync(new URL(`map-scripts-${name.replaceAll(/[^a-z0-9]+/gi, '-')}.png`, OUT), png)
   const labels = await page.evaluate(() =>
-    window.earth.terrain.getScreenLabels()
+    window.earth.terrain
+      .getScreenLabels()
       // Anything outside ASCII, the control characters included
       // oxlint-disable-next-line no-control-regex
       .filter(l => /[^\x00-\x7F]/.test(l.text))
       .map(l => ({ text: l.text, box: l.box.map(Math.round), heightOverWidth: +((l.box[3] - l.box[1]) / (l.box[2] - l.box[0])).toFixed(2) })),
   )
   // Text-colour pixels inside each label's box.
-  const inBoxes = await analyse(page, png, `
+  const inBoxes = await analyse(
+    page,
+    png,
+    `
     const boxes = ${JSON.stringify(labels.map(l => l.box))}
     return boxes.map(([left, top, right, bottom]) => {
       let count = 0
@@ -1609,7 +2028,8 @@ const scriptLabels = async (name, query) => {
       }
       return count
     })
-  `)
+  `,
+  )
   await page.close()
   results.push({
     check: `script labels, ${name}`,
@@ -1637,13 +2057,26 @@ const BUILDING_PIXELS = `
  */
 const buildings = async (name, query, { settle = true } = {}) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphereBudget=Infinity&map=buildings${query}`)
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    const atmosphereReady = inspection?.atmosphere === null || inspection?.atmosphere?.ready === true
-    const settledView = inspection?.view.morph === (inspection?.view.mode === '2d' ? 1 : 0)
-    return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && atmosphereReady && settledView && inspection.idle
-  }, null, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      const t = inspection?.terrain
+      const atmosphereReady = inspection?.atmosphere === null || inspection?.atmosphere?.ready === true
+      const settledView = inspection?.view.morph === (inspection?.view.mode === '2d' ? 1 : 0)
+      return (
+        t &&
+        t.tilesLoaded > 20 &&
+        t.tilesDownloading === 0 &&
+        t.tilesParsing === 0 &&
+        t.imageryCompositionsPending === 0 &&
+        atmosphereReady &&
+        settledView &&
+        inspection.idle
+      )
+    },
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
   if (settle) await page.waitForTimeout(1500)
   const png = await page.screenshot()
   writeFileSync(new URL(`map-buildings-${name.replaceAll(/[^a-z0-9]+/gi, '-')}.png`, OUT), png)
@@ -1687,13 +2120,18 @@ const GEOJSON_PIXELS = `
 /** Earth, Terrain, Imagery and a plugin mounted, unmounted and mounted again (under StrictMode with `&strict`): each vanilla instance is disposed once. */
 const lifecycle = async (name, query) => {
   const { page, errors } = await open(`/?test=lifecycle${query}`)
-  const loaded = () => page.waitForFunction(() => window.earth?.inspect().terrain?.tilesLoaded > 0 && window.lifecycle.imagery() !== null, null, { timeout: 240_000, polling: 500 })
-  const mounted = () => page.evaluate(() => ({
-    terrain: window.earth.terrain !== null,
-    imageryOnTerrain: window.lifecycle.imagery() === null ? 0 : 1,
-    plugins: window.earth.plugins.size,
-    disposals: window.lifecycle.disposals(),
-  }))
+  const loaded = () =>
+    page.waitForFunction(() => window.earth?.inspect().terrain?.tilesLoaded > 0 && window.lifecycle.imagery() !== null, null, {
+      timeout: 240_000,
+      polling: 500,
+    })
+  const mounted = () =>
+    page.evaluate(() => ({
+      terrain: window.earth.terrain !== null,
+      imageryOnTerrain: window.lifecycle.imagery() === null ? 0 : 1,
+      plugins: window.earth.plugins.size,
+      disposals: window.lifecycle.disposals(),
+    }))
   await loaded()
   const first = await mounted()
   await page.evaluate(() => window.lifecycle.setMounted(false))
@@ -1707,12 +2145,16 @@ const lifecycle = async (name, query) => {
   results.push({ check: `lifecycle, ${name}`, first, unmounted, second, errors })
 }
 
-
 /** Two maps side by side, each with a component outside its canvas and one inside it: both read one Earth per map. */
 const provider = async () => {
   const { page, errors } = await open('/?test=provider', { width: 1000, height: 500 })
-  await page.waitForFunction(() => window.providerTest.earths.every(map => map.outside && map.inside) && window.providerTest.earths.length === 2, null, { timeout: 240_000, polling: 500 })
-  await page.waitForFunction(() => window.providerTest.earths.every(map => map.inside.inspect().terrain?.tilesLoaded > 0), null, { timeout: 240_000, polling: 500 }).catch(() => {})
+  await page.waitForFunction(() => window.providerTest.earths.every(map => map.outside && map.inside) && window.providerTest.earths.length === 2, null, {
+    timeout: 240_000,
+    polling: 500,
+  })
+  await page
+    .waitForFunction(() => window.providerTest.earths.every(map => map.inside.inspect().terrain?.tilesLoaded > 0), null, { timeout: 240_000, polling: 500 })
+    .catch(() => {})
   const result = await page.evaluate(() => {
     const [first, second] = window.providerTest.earths
     return {
@@ -1738,10 +2180,15 @@ const geoJsonSources = async (name, query) => {
   // `idle`, not zero download, parse and composition counts: between two refinement steps, tiles still sit in the download
   // queue or wait for their children to be prepared with nothing downloading or parsing, and the slower WebGL2
   // path often stopped there, on coarse tiles and their coarse imagery.
-  const settled = () => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    return inspection?.terrain?.tilesLoaded > 10 && inspection.idle
-  }, null, { timeout: 240_000, polling: 200 })
+  const settled = () =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        return inspection?.terrain?.tilesLoaded > 10 && inspection.idle
+      },
+      null,
+      { timeout: 240_000, polling: 200 },
+    )
   const shot = async label => {
     await settled()
     await page.waitForTimeout(2000) // tile fades
@@ -1762,9 +2209,16 @@ const geoJsonSources = async (name, query) => {
   const before = await shot('before')
   await change(() => window.moveGeoJsonArea(0.12))
   const moved = await shot('moved')
-  const regionsRedrawnAfterUpdateData = await change(() => window.geoJsonSources.stations.updateData({ update: [{ id: 13, newGeometry: { type: 'Point', coordinates: [138.55, 35.52] } }] }))
+  const regionsRedrawnAfterUpdateData = await change(() =>
+    window.geoJsonSources.stations.updateData({ update: [{ id: 13, newGeometry: { type: 'Point', coordinates: [138.55, 35.52] } }] }),
+  )
   // A cluster id that does not exist: the worker answers with the error that states the fix
-  const clusterQuery = await page.evaluate(() => window.geoJsonSources.stations.getClusterChildren(987654).then(() => 'resolved', error => error.message))
+  const clusterQuery = await page.evaluate(() =>
+    window.geoJsonSources.stations.getClusterChildren(987654).then(
+      () => 'resolved',
+      error => error.message,
+    ),
+  )
   await page.close()
   // A fresh page close to the clusters, over 20 km from the area: moving it further west redraws the coarse regions
   // that span both, but not the detailed ones in view
@@ -1790,10 +2244,24 @@ const geoJsonSources = async (name, query) => {
     const level = key => Number(key.split('_').pop())
     const held = [...window.mapStyleSource.overlays].flatMap(overlay => [...overlay.regions.keys()])
     const deepest = Math.max(...held.map(level))
-    return { detailedRegionsHeld: held.filter(key => level(key) === deepest).length, detailedRegionsRedrawn: window.regionsRedrawn.filter(key => level(key) === deepest).length }
+    return {
+      detailedRegionsHeld: held.filter(key => level(key) === deepest).length,
+      detailedRegionsRedrawn: window.regionsRedrawn.filter(key => level(key) === deepest).length,
+    }
   })
   await page.close()
-  results.push({ check: `geojson sources, ${name}`, before, moved, close, regionsHeldClose, regionsRedrawnFarFromView, ...detail, regionsRedrawnAfterUpdateData, clusterQuery, errors: [...errors, ...closePage.errors] })
+  results.push({
+    check: `geojson sources, ${name}`,
+    before,
+    moved,
+    close,
+    regionsHeldClose,
+    regionsRedrawnFarFromView,
+    ...detail,
+    regionsRedrawnAfterUpdateData,
+    clusterQuery,
+    errors: [...errors, ...closePage.errors],
+  })
 }
 
 /**
@@ -1831,13 +2299,19 @@ const heatmapPixels = (edgeX, centerY) => `
 const heatmaps = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector&heatmap${query}`)
   const warnings = []
-  page.on('console', m => { if (m.type() === 'warning') warnings.push(m.text()) })
+  page.on('console', m => {
+    if (m.type() === 'warning') warnings.push(m.text())
+  })
   // `idle`, not zero download, parse and composition counts: those also hold between two refinement steps, and the
   // slower WebGL2 path sometimes stopped there and screenshotted the heat of coarse tiles, with a seam at their edge.
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    return inspection?.terrain?.tilesLoaded > 10 && inspection.idle
-  }, null, { timeout: 240_000, polling: 300 })
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      return inspection?.terrain?.tilesLoaded > 10 && inspection.idle
+    },
+    null,
+    { timeout: 240_000, polling: 300 },
+  )
   await page.waitForTimeout(3000) // tile fades
   // The tile edge the quake heat straddles (z8 column 227) at the cloud's latitude.
   const edge = await page.evaluate(() => window.earth.project([(227 / 256) * 360 - 180, 35.3]))
@@ -1845,7 +2319,13 @@ const heatmaps = async (name, query) => {
   writeFileSync(new URL(`heatmap-${name.replaceAll(/[^a-z0-9]+/g, '-')}.png`, OUT), png)
   const stats = await analyse(page, png, heatmapPixels(edge.xPixels, edge.yPixels))
   await page.close()
-  results.push({ check: `heatmap layers, ${name}`, edge: { x: Math.round(edge.xPixels), y: Math.round(edge.yPixels) }, ...stats, errors, warnings: warnings.filter(text => /heatmap|skipp/i.test(text)) })
+  results.push({
+    check: `heatmap layers, ${name}`,
+    edge: { x: Math.round(edge.xPixels), y: Math.round(edge.yPixels) },
+    ...stats,
+    errors,
+    warnings: warnings.filter(text => /heatmap|skipp/i.test(text)),
+  })
 }
 
 /**
@@ -1854,10 +2334,15 @@ const heatmaps = async (name, query) => {
  */
 const galleryExample = async (name, query = '', interact = null) => {
   const { page, errors } = await open(`/?fixtures&atmosphere=0&example=${name}${query}`)
-  const idle = () => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
-  }, null, { timeout: 240_000, polling: 300 })
+  const idle = () =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
+      },
+      null,
+      { timeout: 240_000, polling: 300 },
+    )
   await idle()
   await page.waitForTimeout(2000) // tile and label fades
   const facts = interact === null ? {} : await interact(page, idle)
@@ -1865,14 +2350,24 @@ const galleryExample = async (name, query = '', interact = null) => {
   writeFileSync(new URL(`example-${name}.png`, OUT), png)
   const inspection = await page.evaluate(() => {
     const { terrain } = window.earth.inspect()
-    return { buildings: terrain?.extrusions?.buildings ?? 0, labels: window.earth.terrain.getScreenLabels().filter(label => label.opacity > 0.5).map(label => label.text) }
+    return {
+      buildings: terrain?.extrusions?.buildings ?? 0,
+      labels: window.earth.terrain
+        .getScreenLabels()
+        .filter(label => label.opacity > 0.5)
+        .map(label => label.text),
+    }
   })
   // Heat: purple to orange pixels, far from the grey fixture ground (green well under red or blue).
-  const colours = await analyse(page, png, `
+  const colours = await analyse(
+    page,
+    png,
+    `
     let heat = 0
     for (let i = 0; i < px.length; i += 4) if (Math.max(px[i], px[i + 2]) - px[i + 1] > 60) heat++
     return { heatShare: heat / (width * height) }
-  `)
+  `,
+  )
   await page.close()
   results.push({ check: `gallery example, ${name}`, ...inspection, ...colours, ...facts, errors })
 }
@@ -1884,20 +2379,34 @@ const galleryExample = async (name, query = '', interact = null) => {
  */
 const manyImageryLayers = async () => {
   const { page, errors } = await open('/?fixtures&atmosphere=0&details=0&example=overlay')
-  const idle = () => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
-  }, null, { timeout: 240_000, polling: 300 })
+  const idle = () =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
+      },
+      null,
+      { timeout: 240_000, polling: 300 },
+    )
   await idle()
-  await page.waitForFunction(() => window.earth.terrain.imagery.size === 2 && [...window.earth.terrain.imagery][1].sources.length === 1, null, { timeout: 60_000 })
-  const shares = () => page.screenshot().then(png => analyse(page, png, `
+  await page.waitForFunction(() => window.earth.terrain.imagery.size === 2 && [...window.earth.terrain.imagery][1].sources.length === 1, null, {
+    timeout: 60_000,
+  })
+  const shares = () =>
+    page.screenshot().then(png =>
+      analyse(
+        page,
+        png,
+        `
     let ground = 0, red = 0
     for (let i = 0; i < px.length; i += 4) {
       if (px[i] + px[i + 1] + px[i + 2] > 12) ground++
       if (px[i] > 60 && px[i] > px[i + 1] * 3 && px[i] > px[i + 2] * 3) red++
     }
     return { ground: ground / (width * height), red: red / (width * height) }
-  `))
+  `,
+      ),
+    )
   writeFileSync(new URL('imagery-many-layers-before.png', OUT), await page.screenshot())
   const before = await shares()
   const layerCount = await page.evaluate(() => {
@@ -1905,14 +2414,20 @@ const manyImageryLayers = async () => {
     const Imagery = basemap.constructor
     const RasterTileSource = basemap.sources[0].constructor
     const ImageSource = radar.sources[0].constructor
-    for (let index = 0; index < 4; index++) window.earth.addImagery(new Imagery({ sources: [new RasterTileSource({ url: basemap.sources[0].url })], opacity: 0.2 }))
+    for (let index = 0; index < 4; index++)
+      window.earth.addImagery(new Imagery({ sources: [new RasterTileSource({ url: basemap.sources[0].url })], opacity: 0.2 }))
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 64
     const context = canvas.getContext('2d')
     context.fillStyle = '#ff0000'
     context.fillRect(0, 0, 64, 64)
     const [longitudeDegrees, latitudeDegrees] = window.earth.camera.getView().center
-    const corners = [[-0.3, 0.2], [0.3, 0.2], [0.3, -0.2], [-0.3, -0.2]].map(([east, north]) => [longitudeDegrees + east, latitudeDegrees + north])
+    const corners = [
+      [-0.3, 0.2],
+      [0.3, 0.2],
+      [0.3, -0.2],
+      [-0.3, -0.2],
+    ].map(([east, north]) => [longitudeDegrees + east, latitudeDegrees + north])
     window.earth.addImagery(new Imagery({ sources: [new ImageSource({ url: canvas.toDataURL(), coordinates: corners })] }))
     return window.earth.terrain.imagery.size
   })
@@ -1934,7 +2449,11 @@ const manyImageryLayers = async () => {
   moved.unpackedMeshes = await page.evaluate(() => {
     let unpacked = 0
     window.earth.terrain.tiles.group.traverse(object => {
-      if (object.isMesh && Object.entries(object.geometry.attributes).some(([name, attribute]) => name.startsWith('layer_uv_') && !attribute.isInterleavedBufferAttribute)) unpacked++
+      if (
+        object.isMesh &&
+        Object.entries(object.geometry.attributes).some(([name, attribute]) => name.startsWith('layer_uv_') && !attribute.isInterleavedBufferAttribute)
+      )
+        unpacked++
     })
     return unpacked
   })
@@ -1950,14 +2469,15 @@ const manyImageryLayers = async () => {
 const loadingExample = async () => {
   const { page, errors } = await open('/?fixtures&example=loading')
   const status = () => page.locator('.example-status').innerText()
-  const waitForStatus = text => page.waitForFunction(text => document.querySelector('.example-status')?.textContent.includes(text), text, { timeout: 300_000, polling: 300 })
+  const waitForStatus = text =>
+    page.waitForFunction(text => document.querySelector('.example-status')?.textContent.includes(text), text, { timeout: 300_000, polling: 300 })
   await waitForStatus('Atmosphere: ready')
   const first = await status()
   const original = await page.evaluateHandle(() => window.earth.atmosphere)
   await page.getByRole('button', { name: 'Export textures' }).click()
   // Enabled once the export has finished.
   const bakedFile = page.getByRole('switch', { name: /^Baked file/ })
-  for (const deadline = Date.now() + 120_000; !(await bakedFile.isEnabled()); ) {
+  for (const deadline = Date.now() + 120_000; !(await bakedFile.isEnabled());) {
     if (Date.now() > deadline) throw new Error('the export did not finish within 2 minutes')
     await page.waitForTimeout(300)
   }
@@ -1966,16 +2486,26 @@ const loadingExample = async () => {
   await waitForStatus('first view loaded')
   const second = await status()
   // The default sky of @earthkit/baked-atmosphere, fetched from the package's file by the same atmosphere.
-  const download = page.waitForResponse(response => /\/atmosphere\.bin\.gz(\?|$)/.test(new URL(response.url()).pathname + new URL(response.url()).search) && response.ok(), { timeout: 120_000 })
+  const download = page.waitForResponse(
+    response => /\/atmosphere\.bin\.gz(\?|$)/.test(new URL(response.url()).pathname + new URL(response.url()).search) && response.ok(),
+    { timeout: 120_000 },
+  )
   await page.getByRole('switch', { name: /^Default baked file/ }).click()
   // Its bytes as the page received them (Vite's dev server sends the .gz with Content-Encoding: gzip, so decompressed).
   const defaultFileBytes = (await (await download).body()).length
-  await page.waitForFunction(() => window.earth.atmosphere.loadedFromPrecomputed && !window.earth.atmosphere.generating, null, { timeout: 300_000, polling: 300 })
+  await page.waitForFunction(() => window.earth.atmosphere.loadedFromPrecomputed && !window.earth.atmosphere.generating, null, {
+    timeout: 300_000,
+    polling: 300,
+  })
   await waitForStatus('from the default baked file')
   const third = await status()
   // The stand-in sky off: a uniform on the same atmosphere, which loads again from the file.
   await page.getByRole('switch', { name: /^Stand-in sky/ }).click()
-  await page.waitForFunction(() => !window.earth.atmosphere.standInSky && window.earth.atmosphere.loadedFromPrecomputed && !window.earth.atmosphere.generating, null, { timeout: 300_000, polling: 300 })
+  await page.waitForFunction(
+    () => !window.earth.atmosphere.standInSky && window.earth.atmosphere.loadedFromPrecomputed && !window.earth.atmosphere.generating,
+    null,
+    { timeout: 300_000, polling: 300 },
+  )
   const sameAtmosphere = await page.evaluate(original => window.earth.atmosphere === original, original)
   const png = await page.screenshot()
   writeFileSync(new URL('example-loading.png', OUT), png)
@@ -1991,13 +2521,20 @@ const loadingExample = async () => {
 const drawing = async (name, { touch = false, flat = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
   const errors = []
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('console', m => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
   page.on('pageerror', e => errors.push(String(e)))
   await page.goto(`${BASE}/?fixtures&atmosphere=0&example=draw&camera=-90,0,0,60000,0,-60`)
-  const idle = () => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
-  }, null, { timeout: 240_000, polling: 300 })
+  const idle = () =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
+      },
+      null,
+      { timeout: 240_000, polling: 300 },
+    )
   await idle()
   if (flat) {
     await page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
@@ -2010,15 +2547,27 @@ const drawing = async (name, { touch = false, flat = false } = {}) => {
   const tap = (x, y) => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
   const result = { check: `drawing, ${name}`, errors }
   await page.evaluate(() => window.draw.setMode('polygon'))
-  for (const [x, y] of [[420, 250], [620, 260], [640, 420], [440, 430]]) {
+  for (const [x, y] of [
+    [420, 250],
+    [620, 260],
+    [640, 420],
+    [440, 430],
+  ]) {
     await tap(x, y)
     await page.waitForTimeout(150)
   }
-  result.inProgress = await page.evaluate(() => { const { drawing, vertexCount, canFinish } = window.draw.getState(); return { drawing, vertexCount, canFinish } })
+  result.inProgress = await page.evaluate(() => {
+    const { drawing, vertexCount, canFinish } = window.draw.getState()
+    return { drawing, vertexCount, canFinish }
+  })
   writeFileSync(new URL(`drawing-${name.replaceAll(' ', '-')}-progress.png`, OUT), await page.screenshot())
   await tap(420, 250) // the first vertex closes the polygon
   await page.evaluate(() => window.draw.setMode('linestring'))
-  for (const [x, y] of [[400, 150], [700, 180], [750, 300]]) {
+  for (const [x, y] of [
+    [400, 150],
+    [700, 180],
+    [750, 300],
+  ]) {
     await tap(x, y)
     await page.waitForTimeout(150)
   }
@@ -2050,9 +2599,24 @@ const drawing = async (name, { touch = false, flat = false } = {}) => {
   const png = await page.screenshot()
   writeFileSync(new URL(`drawing-${name.replaceAll(' ', '-')}.png`, OUT), png)
   result.features = await page.evaluate(() => window.draw.getFeatures().features.map(feature => feature.geometry.type))
-  result.vertices = await page.evaluate(() => window.draw.getFeatures().features.map(feature => feature.geometry.type === 'Polygon' ? feature.geometry.coordinates[0].length : feature.geometry.type === 'LineString' ? feature.geometry.coordinates.length : 1))
+  result.vertices = await page.evaluate(() =>
+    window.draw
+      .getFeatures()
+      .features.map(feature =>
+        feature.geometry.type === 'Polygon'
+          ? feature.geometry.coordinates[0].length
+          : feature.geometry.type === 'LineString'
+            ? feature.geometry.coordinates.length
+            : 1,
+      ),
+  )
   result.drapedLayers = await page.evaluate(() => window.earth.inspect().drapedLayers)
-  Object.assign(result, await analyse(page, png, `
+  Object.assign(
+    result,
+    await analyse(
+      page,
+      png,
+      `
     // Right of the card, against the map before drawing: the red line and point, and the green fill over the checker.
     const base = window.drawingBase
     let red = 0, green = 0
@@ -2064,7 +2628,9 @@ const drawing = async (name, { touch = false, flat = false } = {}) => {
       else if (dg > 10 && dr <= 5 && db > 0 && g > r) green++
     }
     return { redPixels: red, greenPixels: green }
-  `))
+  `,
+    ),
+  )
   await page.close()
   results.push(result)
 }
@@ -2078,13 +2644,20 @@ const drawing = async (name, { touch = false, flat = false } = {}) => {
 const editing = async (name, { touch = false, flat = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
   const errors = []
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('console', m => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
   page.on('pageerror', e => errors.push(String(e)))
   await page.goto(`${BASE}/?fixtures&atmosphere=0&example=draw&camera=-90,0,0,60000,0,-60`)
-  const idle = () => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
-  }, null, { timeout: 240_000, polling: 300 })
+  const idle = () =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
+      },
+      null,
+      { timeout: 240_000, polling: 300 },
+    )
   await idle()
   if (flat) {
     await page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
@@ -2100,7 +2673,11 @@ const editing = async (name, { touch = false, flat = false } = {}) => {
     const steps = 8
     if (touch) {
       await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 1 }] })
-      for (let step = 1; step <= steps; step++) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + ((x1 - x0) * step) / steps, y: y0 + ((y1 - y0) * step) / steps, id: 1 }] })
+      for (let step = 1; step <= steps; step++)
+        await client.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: x0 + ((x1 - x0) * step) / steps, y: y0 + ((y1 - y0) * step) / steps, id: 1 }],
+        })
       await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     } else {
       await page.mouse.move(x0, y0)
@@ -2113,7 +2690,13 @@ const editing = async (name, { touch = false, flat = false } = {}) => {
   const result = { check: `editing, ${name}`, errors }
   // A polygon to edit, drawn with the polygon tool.
   await page.evaluate(() => window.draw.setMode('polygon'))
-  for (const [x, y] of [[420, 250], [620, 260], [640, 420], [440, 430]]) await tap(x, y)
+  for (const [x, y] of [
+    [420, 250],
+    [620, 260],
+    [640, 420],
+    [440, 430],
+  ])
+    await tap(x, y)
   await tap(420, 250)
   await page.evaluate(() => {
     window.drawUpdates = 0
@@ -2130,7 +2713,9 @@ const editing = async (name, { touch = false, flat = false } = {}) => {
   const before = await ring()
   await drag([640, 420], [700, 490])
   const afterVertex = await ring()
-  result.vertexMoved = afterVertex.length === before.length && afterVertex.filter((position, index) => position[0] !== before[index][0] || position[1] !== before[index][1]).length === 1
+  result.vertexMoved =
+    afterVertex.length === before.length &&
+    afterVertex.filter((position, index) => position[0] !== before[index][0] || position[1] !== before[index][1]).length === 1
   await tap(520, 255) // the midpoint of the first edge
   result.verticesAfterInsert = (await ring()).length - 1
   // The inserted vertex is picked, its move gizmo over it: dropped, so the press inside reaches the polygon.
@@ -2165,7 +2750,10 @@ const editing = async (name, { touch = false, flat = false } = {}) => {
   await page.waitForTimeout(300)
   await idle()
   await tap(680, 150) // the empty map leaves edit mode first, keeping the selection
-  result.leftEditingOnEmptyTap = await page.evaluate(() => { const { editingVertices, selectedIds } = window.draw.getState(); return !editingVertices && selectedIds.length === 1 })
+  result.leftEditingOnEmptyTap = await page.evaluate(() => {
+    const { editingVertices, selectedIds } = window.draw.getState()
+    return !editingVertices && selectedIds.length === 1
+  })
   await page.waitForTimeout(400)
   await tap(680, 150) // then clears the selection
   result.selectedAfterEmptyTap = await page.evaluate(() => window.draw.getState().selectedIds.length)
@@ -2180,18 +2768,29 @@ const editing = async (name, { touch = false, flat = false } = {}) => {
       const element = window.earth.pointerEventsElement
       if (!element.hasAttribute('tabindex')) element.tabIndex = -1
       element.focus()
-      const { xPixels, yPixels } = window.earth.project([longitudeDegrees, latitudeDegrees, window.earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? 0])
+      const { xPixels, yPixels } = window.earth.project([
+        longitudeDegrees,
+        latitudeDegrees,
+        window.earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? 0,
+      ])
       return { x: xPixels, y: yPixels }
     })
     await page.mouse.move(middle.x - 40, middle.y)
     const beforeKeys = await ring()
     const updatesBeforeKeys = await page.evaluate(() => window.drawUpdates)
     // What the keys reached, for the failure message.
-    const keyState = () => page.evaluate(() => {
-      const element = window.earth.pointerEventsElement
-      const active = document.activeElement
-      return { focused: active === element || element.contains(active), documentFocused: document.hasFocus(), transform: window.draw.inspect().modeState.keyboardTransform, pointerMoves: window.keyCheckPointerMoves, lastPointerMove: window.keyCheckLastPointerMove }
-    })
+    const keyState = () =>
+      page.evaluate(() => {
+        const element = window.earth.pointerEventsElement
+        const active = document.activeElement
+        return {
+          focused: active === element || element.contains(active),
+          documentFocused: document.hasFocus(),
+          transform: window.draw.inspect().modeState.keyboardTransform,
+          pointerMoves: window.keyCheckPointerMoves,
+          lastPointerMove: window.keyCheckLastPointerMove,
+        }
+      })
     await page.evaluate(() => {
       window.keyCheckPointerMoves = 0
       window.earth.pointerEventsElement.addEventListener('pointermove', event => {
@@ -2239,7 +2838,11 @@ const solidsOverSky = async () => {
   await page.waitForFunction(() => window.earth?.inspect()?.terrain?.tilesLoaded > 5 && window.earth.inspect().idle, null, { timeout: 240_000, polling: 300 })
   await page.evaluate(() => window.earth.camera.jumpTo({ center: [6.6, 46.414, 1500], distanceMeters: 9000, headingDegrees: 0, pitchDegrees: -4 }))
   // The sky and the ground lookups of the solids.
-  await page.waitForFunction(() => window.earth.inspect().loaded === true && window.earth.inspect().idle && (window.earth.inspect().atmosphere?.ready ?? true), null, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(
+    () => window.earth.inspect().loaded === true && window.earth.inspect().idle && (window.earth.inspect().atmosphere?.ready ?? true),
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
   await page.waitForTimeout(4000)
   const png = await page.screenshot()
   writeFileSync(new URL('solids-over-sky.png', OUT), png)
@@ -2278,13 +2881,20 @@ const solidsOverSky = async () => {
 const shapes = async (name, { touch = false, flat = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
   const errors = []
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('console', m => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
   page.on('pageerror', e => errors.push(String(e)))
   await page.goto(`${BASE}/?fixtures&atmosphere=0&example=shapes`)
-  const idle = () => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
-  }, null, { timeout: 240_000, polling: 300 })
+  const idle = () =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
+      },
+      null,
+      { timeout: 240_000, polling: 300 },
+    )
   await idle()
   if (flat) {
     await page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
@@ -2305,13 +2915,18 @@ const shapes = async (name, { touch = false, flat = false } = {}) => {
   await page.waitForTimeout(150)
   await tap(760, 400)
   await page.waitForTimeout(800)
-  result.drawn = await page.evaluate(() => window.draw.getFeatures().features.slice(6).map(feature => {
-    // The height of a prism: its level top over its highest base vertex.
-    const altitudes = feature.geometry.coordinates.flat(2).map(position => position[2])
-    const top = Math.max(...altitudes)
-    const base = Math.max(...altitudes.filter(altitude => altitude < top - 1e-6))
-    return { type: feature.geometry.type, faces: feature.geometry.coordinates.length, heightMeters: Math.round(top - base) }
-  }))
+  result.drawn = await page.evaluate(() =>
+    window.draw
+      .getFeatures()
+      .features.slice(6)
+      .map(feature => {
+        // The height of a prism: its level top over its highest base vertex.
+        const altitudes = feature.geometry.coordinates.flat(2).map(position => position[2])
+        const top = Math.max(...altitudes)
+        const base = Math.max(...altitudes.filter(altitude => altitude < top - 1e-6))
+        return { type: feature.geometry.type, faces: feature.geometry.coordinates.length, heightMeters: Math.round(top - base) }
+      }),
+  )
   result.solids = await page.evaluate(() => window.draw.inspect().solids)
   await idle()
   const png = await page.screenshot()
@@ -2323,7 +2938,12 @@ const shapes = async (name, { touch = false, flat = false } = {}) => {
   result.solidsAfterClear = await page.evaluate(() => window.draw.inspect().solids)
   result.solidObjectsAfterClear = await page.evaluate(() => window.earth.getObjectByName('DrawSolids')?.children.length ?? -1)
   // Right of the card: the orange solids (shaded by the sun on the globe) and the magenta sphere, against the bare map.
-  Object.assign(result, await analyse(page, await page.screenshot(), `
+  Object.assign(
+    result,
+    await analyse(
+      page,
+      await page.screenshot(),
+      `
     const shapes = window.shapesPixels
     let orange = 0, magenta = 0, leftover = 0
     for (let y = 0; y < height; y++) for (let x = 360; x < width; x++) {
@@ -2335,7 +2955,9 @@ const shapes = async (name, { touch = false, flat = false } = {}) => {
       if (px[i] > px[i + 1] + 30 && px[i + 1] > px[i + 2] + 20) leftover++
     }
     return { orangePixels: orange, magentaPixels: magenta, orangeAfterClear: leftover }
-  `))
+  `,
+    ),
+  )
   await page.close()
   results.push(result)
 }
@@ -2350,13 +2972,20 @@ const shapes = async (name, { touch = false, flat = false } = {}) => {
 const transforming = async (name, { touch = false, flat = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
   const errors = []
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('console', m => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
   page.on('pageerror', e => errors.push(String(e)))
   await page.goto(`${BASE}/?fixtures&atmosphere=0&example=shapes`)
-  const idle = () => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
-  }, null, { timeout: 240_000, polling: 300 })
+  const idle = () =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
+      },
+      null,
+      { timeout: 240_000, polling: 300 },
+    )
   await idle()
   if (flat) {
     await page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
@@ -2384,35 +3013,38 @@ const transforming = async (name, { touch = false, flat = false } = {}) => {
     await page.waitForTimeout(500)
   }
   /** A straight drag in ten steps. */
-  const line = (from, to) => Array.from({ length: 10 }, (_, index) => ({ x: from.x + ((to.x - from.x) * (index + 1)) / 10, y: from.y + ((to.y - from.y) * (index + 1)) / 10 }))
+  const line = (from, to) =>
+    Array.from({ length: 10 }, (_, index) => ({ x: from.x + ((to.x - from.x) * (index + 1)) / 10, y: from.y + ((to.y - from.y) * (index + 1)) / 10 }))
   // The box measured from its vertices (metres east and north of where it started), and where its gizmo's handles are.
-  const measure = () => page.evaluate(() => {
-    const box = window.draw.getFeature('box')
-    const positions = box.geometry.coordinates.flat(2)
-    const altitudes = positions.map(position => position[2])
-    const start = window.boxStart ?? positions.reduce((sum, position) => [sum[0] + position[0] / positions.length, sum[1] + position[1] / positions.length], [0, 0])
-    window.boxStart = start
-    const radians = Math.PI / 180
-    const east = longitude => (longitude - start[0]) * radians * 6_371_008.8 * Math.cos(start[1] * radians)
-    const north = latitude => (latitude - start[1]) * radians * 6_371_008.8
-    const xs = positions.map(position => east(position[0]))
-    const ys = positions.map(position => north(position[1]))
-    const top = box.geometry.coordinates[0][0]
-    const topAltitudes = top.map(position => position[2])
-    const handles = {}
-    for (const { handle, x, y } of window.draw.getMode().gizmoHandles()) handles[handle] ??= { x, y }
-    return {
-      faces: box.geometry.coordinates.length,
-      center: { east: xs.reduce((a, b) => a + b) / xs.length, north: ys.reduce((a, b) => a + b) / ys.length },
-      extent: { east: Math.max(...xs) - Math.min(...xs), north: Math.max(...ys) - Math.min(...ys) },
-      base: Math.min(...altitudes),
-      height: Math.max(...altitudes) - Math.min(...altitudes),
-      // The heading of the top face's second edge, and how far from level the top face is.
-      headingDegrees: (Math.atan2(east(top[2][0]) - east(top[1][0]), north(top[2][1]) - north(top[1][1])) / radians + 360) % 360,
-      topTiltMeters: Math.max(...topAltitudes) - Math.min(...topAltitudes),
-      handles,
-    }
-  })
+  const measure = () =>
+    page.evaluate(() => {
+      const box = window.draw.getFeature('box')
+      const positions = box.geometry.coordinates.flat(2)
+      const altitudes = positions.map(position => position[2])
+      const start =
+        window.boxStart ?? positions.reduce((sum, position) => [sum[0] + position[0] / positions.length, sum[1] + position[1] / positions.length], [0, 0])
+      window.boxStart = start
+      const radians = Math.PI / 180
+      const east = longitude => (longitude - start[0]) * radians * 6_371_008.8 * Math.cos(start[1] * radians)
+      const north = latitude => (latitude - start[1]) * radians * 6_371_008.8
+      const xs = positions.map(position => east(position[0]))
+      const ys = positions.map(position => north(position[1]))
+      const top = box.geometry.coordinates[0][0]
+      const topAltitudes = top.map(position => position[2])
+      const handles = {}
+      for (const { handle, x, y } of window.draw.getMode().gizmoHandles()) handles[handle] ??= { x, y }
+      return {
+        faces: box.geometry.coordinates.length,
+        center: { east: xs.reduce((a, b) => a + b) / xs.length, north: ys.reduce((a, b) => a + b) / ys.length },
+        extent: { east: Math.max(...xs) - Math.min(...xs), north: Math.max(...ys) - Math.min(...ys) },
+        base: Math.min(...altitudes),
+        height: Math.max(...altitudes) - Math.min(...altitudes),
+        // The heading of the top face's second edge, and how far from level the top face is.
+        headingDegrees: (Math.atan2(east(top[2][0]) - east(top[1][0]), north(top[2][1]) - north(top[1][1])) / radians + 360) % 360,
+        topTiltMeters: Math.max(...topAltitudes) - Math.min(...topAltitudes),
+        handles,
+      }
+    })
   const result = { check: `transforming, ${name}`, errors }
   await page.evaluate(() => {
     window.drawUpdates = 0
@@ -2433,7 +3065,11 @@ const transforming = async (name, { touch = false, flat = false } = {}) => {
   // The panel folded to its title, so the gizmo's handles are never under it.
   await page.evaluate(() => window.setExampleDetailsHidden(true))
   // Closer, seen from the south-west so every arc shows on the globe (the flat map is seen from above).
-  await page.evaluate(({ longitudeDegrees, latitudeDegrees }) => window.earth.camera.jumpTo({ center: [longitudeDegrees, latitudeDegrees], distanceMeters: 14_000, headingDegrees: 35, pitchDegrees: -40 }), top)
+  await page.evaluate(
+    ({ longitudeDegrees, latitudeDegrees }) =>
+      window.earth.camera.jumpTo({ center: [longitudeDegrees, latitudeDegrees], distanceMeters: 14_000, headingDegrees: 35, pitchDegrees: -40 }),
+    top,
+  )
   await page.waitForTimeout(500)
   await idle()
   await page.waitForTimeout(1000)
@@ -2457,7 +3093,11 @@ const transforming = async (name, { touch = false, flat = false } = {}) => {
   // The east arrow, dragged further along itself.
   await step('east', box.handles['move-x'], line(box.handles['move-x'], along('move-x', 60)))
   // The up arrow (a knob up the screen from above), dragged further up.
-  await step('up', box.handles['move-z'], line(box.handles['move-z'], flat ? { x: box.handles['move-z'].x, y: box.handles['move-z'].y - 40 } : along('move-z', 40)))
+  await step(
+    'up',
+    box.handles['move-z'],
+    line(box.handles['move-z'], flat ? { x: box.handles['move-z'].x, y: box.handles['move-z'].y - 40 } : along('move-z', 40)),
+  )
   // The cube on the east axis, dragged half as far again from the center.
   const cube = box.handles['scale-x']
   await step('scale', cube, line(cube, { x: center().x + (cube.x - center().x) * 1.5, y: center().y + (cube.y - center().y) * 1.5 }))
@@ -2465,7 +3105,14 @@ const transforming = async (name, { touch = false, flat = false } = {}) => {
   const arc = box.handles['rotate-z']
   const radius = Math.hypot(arc.x - center().x, arc.y - center().y)
   const startAngle = Math.atan2(arc.y - center().y, arc.x - center().x)
-  await step('heading', arc, Array.from({ length: 10 }, (_, index) => ({ x: center().x + radius * Math.cos(startAngle + (index + 1) * 0.08), y: center().y + radius * Math.sin(startAngle + (index + 1) * 0.08) })))
+  await step(
+    'heading',
+    arc,
+    Array.from({ length: 10 }, (_, index) => ({
+      x: center().x + radius * Math.cos(startAngle + (index + 1) * 0.08),
+      y: center().y + radius * Math.sin(startAngle + (index + 1) * 0.08),
+    })),
+  )
   // The arc around east (on the globe), dragged along itself: across the line from the center.
   if (!flat) {
     const tilt = box.handles['rotate-x']
@@ -2489,18 +3136,28 @@ const transforming = async (name, { touch = false, flat = false } = {}) => {
 const meshEditing = async (name, { touch = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
   const errors = []
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('console', m => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
   page.on('pageerror', e => errors.push(String(e)))
   await page.goto(`${BASE}/?fixtures&atmosphere=0&example=shapes`)
-  const idle = () => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
-  }, null, { timeout: 240_000, polling: 300 })
+  const idle = () =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
+      },
+      null,
+      { timeout: 240_000, polling: 300 },
+    )
   await idle()
   await page.waitForTimeout(1500)
   const client = touch ? await page.context().newCDPSession(page) : null
   const drag = async (from, to) => {
-    const path = Array.from({ length: 10 }, (_, index) => ({ x: from.x + ((to.x - from.x) * (index + 1)) / 10, y: from.y + ((to.y - from.y) * (index + 1)) / 10 }))
+    const path = Array.from({ length: 10 }, (_, index) => ({
+      x: from.x + ((to.x - from.x) * (index + 1)) / 10,
+      y: from.y + ((to.y - from.y) * (index + 1)) / 10,
+    }))
     if (touch) {
       await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from.x, y: from.y, id: 1 }] })
       for (const point of path) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: point.x, y: point.y, id: 1 }] })
@@ -2514,29 +3171,31 @@ const meshEditing = async (name, { touch = false } = {}) => {
     await page.waitForTimeout(500)
   }
   // The box measured from its vertices, in metres from where it started, and the state of edit mode.
-  const measure = () => page.evaluate(() => {
-    const box = window.draw.getFeature('box')
-    const positions = box.geometry.coordinates.flat(2)
-    const altitudes = positions.map(position => position[2])
-    const start = window.boxStart ?? positions.reduce((sum, position) => [sum[0] + position[0] / positions.length, sum[1] + position[1] / positions.length], [0, 0])
-    window.boxStart = start
-    const radians = Math.PI / 180
-    const xs = positions.map(position => (position[0] - start[0]) * radians * 6_371_008.8 * Math.cos(start[1] * radians))
-    const ys = positions.map(position => (position[1] - start[1]) * radians * 6_371_008.8)
-    const { editingVertices, elementMode, canExtrude } = window.draw.getState()
-    return {
-      faces: box.geometry.coordinates.length,
-      extent: { east: Math.max(...xs) - Math.min(...xs), north: Math.max(...ys) - Math.min(...ys) },
-      base: Math.min(...altitudes),
-      height: Math.max(...altitudes) - Math.min(...altitudes),
-      editing: editingVertices,
-      elementMode,
-      canExtrude,
-      picked: window.draw.inspect().modeState.picked,
-      handle: window.draw.getMode().pushPullHandle?.() ?? null,
-      updates: window.drawUpdates,
-    }
-  })
+  const measure = () =>
+    page.evaluate(() => {
+      const box = window.draw.getFeature('box')
+      const positions = box.geometry.coordinates.flat(2)
+      const altitudes = positions.map(position => position[2])
+      const start =
+        window.boxStart ?? positions.reduce((sum, position) => [sum[0] + position[0] / positions.length, sum[1] + position[1] / positions.length], [0, 0])
+      window.boxStart = start
+      const radians = Math.PI / 180
+      const xs = positions.map(position => (position[0] - start[0]) * radians * 6_371_008.8 * Math.cos(start[1] * radians))
+      const ys = positions.map(position => (position[1] - start[1]) * radians * 6_371_008.8)
+      const { editingVertices, elementMode, canExtrude } = window.draw.getState()
+      return {
+        faces: box.geometry.coordinates.length,
+        extent: { east: Math.max(...xs) - Math.min(...xs), north: Math.max(...ys) - Math.min(...ys) },
+        base: Math.min(...altitudes),
+        height: Math.max(...altitudes) - Math.min(...altitudes),
+        editing: editingVertices,
+        elementMode,
+        canExtrude,
+        picked: window.draw.inspect().modeState.picked,
+        handle: window.draw.getMode().pushPullHandle?.() ?? null,
+        updates: window.drawUpdates,
+      }
+    })
   const result = { check: `mesh editing, ${name}`, errors }
   await page.evaluate(() => {
     window.drawUpdates = 0
@@ -2648,11 +3307,17 @@ const RELIEF_PIXELS = `
 const reliefMap = async (name, query, script = RELIEF_PIXELS) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0${query}`)
   const warnings = []
-  page.on('console', m => { if (m.type() === 'warning') warnings.push(m.text()) })
-  await page.waitForFunction(() => {
-    const t = window.earth?.inspect()?.terrain
-    return t && t.tilesLoaded > 10 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0
-  }, null, { timeout: 240_000, polling: 500 })
+  page.on('console', m => {
+    if (m.type() === 'warning') warnings.push(m.text())
+  })
+  await page.waitForFunction(
+    () => {
+      const t = window.earth?.inspect()?.terrain
+      return t && t.tilesLoaded > 10 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0
+    },
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
   await page.waitForTimeout(4000) // remaining compositions and fades
   const png = await page.screenshot()
   writeFileSync(new URL(`map-relief-${name.replaceAll(/[^a-z0-9]+/g, '-')}.png`, OUT), png)
@@ -2675,16 +3340,23 @@ const fixtureHeightMeters = (longitudeDegrees, latitudeDegrees) => {
  */
 const rasterDemTerrain = async (name, query, { heights = false } = {}) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0${query.includes('terrain=') ? '' : '&terrain=dem'}${query}`)
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    const settledView = inspection?.view.morph === (inspection?.view.mode === '2d' ? 1 : 0)
-    return t && t.tilesLoaded > 10 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && settledView
-  }, null, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      const t = inspection?.terrain
+      const settledView = inspection?.view.morph === (inspection?.view.mode === '2d' ? 1 : 0)
+      return t && t.tilesLoaded > 10 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && settledView
+    },
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
   await page.waitForTimeout(2000) // tiles fade in
   const png = await page.screenshot()
   writeFileSync(new URL(`dem-terrain-${name.replaceAll(/[^a-z0-9]+/g, '-')}.png`, OUT), png)
-  const stats = await analyse(page, png, `
+  const stats = await analyse(
+    page,
+    png,
+    `
     let green = 0, black = 0, centreBlack = 0, centre = 0
     for (let i = 0; i < px.length; i += 4) {
       const [r, g, b] = [px[i], px[i + 1], px[i + 2]]
@@ -2695,18 +3367,34 @@ const rasterDemTerrain = async (name, query, { heights = false } = {}) => {
     }
     const n = px.length / 4
     return { greenShare: +(green / n).toFixed(3), blackShare: +(black / n).toFixed(3), centreBlackShare: +(centreBlack / centre).toFixed(3) }
-  `)
+  `,
+  )
   let heightErrorsMeters = null
   if (heights) {
     const points = []
     for (let i = 0; i < 49; i++) points.push([-91.2 + (i % 7) * 0.4, -1.2 + Math.floor(i / 7) * 0.4])
-    const sampled = await page.evaluate(points => points.map(([longitudeDegrees, latitudeDegrees]) => window.earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees])), points)
+    const sampled = await page.evaluate(
+      points => points.map(([longitudeDegrees, latitudeDegrees]) => window.earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees])),
+      points,
+    )
     heightErrorsMeters = sampled.flatMap((height, index) => (height === null ? [] : [Math.abs(height - fixtureHeightMeters(...points[index]))]))
-    heightErrorsMeters = { count: heightErrorsMeters.length, maximum: Number(Math.max(...heightErrorsMeters).toFixed(2)), heightRangeMeters: Number((Math.max(...points.map(p => fixtureHeightMeters(...p))) - Math.min(...points.map(p => fixtureHeightMeters(...p)))).toFixed(0)) }
+    heightErrorsMeters = {
+      count: heightErrorsMeters.length,
+      maximum: Number(Math.max(...heightErrorsMeters).toFixed(2)),
+      heightRangeMeters: Number((Math.max(...points.map(p => fixtureHeightMeters(...p))) - Math.min(...points.map(p => fixtureHeightMeters(...p)))).toFixed(0)),
+    }
   }
   const { inspection, attributions } = await page.evaluate(() => ({ inspection: window.earth.inspect(), attributions: window.earth.getAttributions() }))
   await page.close()
-  results.push({ check: `raster-dem terrain, ${name}`, ...stats, heightErrorsMeters, view: inspection.view, tilesLoaded: inspection.terrain.tilesLoaded, attributions, errors })
+  results.push({
+    check: `raster-dem terrain, ${name}`,
+    ...stats,
+    heightErrorsMeters,
+    view: inspection.view,
+    tilesLoaded: inspection.terrain.tilesLoaded,
+    attributions,
+    errors,
+  })
 }
 
 /** The water fixture's heights (`fixtures/quantizedMesh.ts`): the ridges with the sea left in; below 0 m is water. */
@@ -2724,11 +3412,15 @@ const fixtureWaterHeightMeters = (longitudeDegrees, latitudeDegrees) => {
  */
 const waterMask = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&test=water&camera=-48,0,0,3000000,0,-90${query}`)
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    return t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0 && inspection.view.morph === (inspection.view.mode === '2d' ? 1 : 0)
-  }, null, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      const t = inspection?.terrain
+      return t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0 && inspection.view.morph === (inspection.view.mode === '2d' ? 1 : 0)
+    },
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
   await page.waitForTimeout(2000) // tiles fade in
   const png = await page.screenshot()
   writeFileSync(new URL(`water-mask-${name.replaceAll(/[^a-z0-9]+/g, '-')}.png`, OUT), png)
@@ -2742,13 +3434,19 @@ const waterMask = async (name, query) => {
     }
     return points
   })
-  const colours = await analyse(page, png, `
+  const colours = await analyse(
+    page,
+    png,
+    `
     return ${JSON.stringify(grid.map(({ x, y }) => [x, y]))}.map(([x, y]) => {
       const i = (y * width + x) * 4
       return px[i + 2] > px[i] + 100 ? 'water' : px[i] > px[i + 2] + 100 ? 'land' : 'other'
     })
-  `)
-  let agreeing = 0, compared = 0, water = 0
+  `,
+  )
+  let agreeing = 0,
+    compared = 0,
+    water = 0
   grid.forEach((point, index) => {
     const height = fixtureWaterHeightMeters(point.longitudeDegrees, point.latitudeDegrees)
     if (Math.abs(height) < 300) return
@@ -2765,7 +3463,15 @@ const waterMask = async (name, query) => {
   }
   const inspection = await page.evaluate(() => window.earth.inspect())
   await page.close()
-  results.push({ check: `water mask, ${name}`, compared, waterShare: compared === 0 ? 0 : Number((water / compared).toFixed(3)), agreement: compared === 0 ? 0 : Number((agreeing / compared).toFixed(3)), seaHeights, view: inspection.view, errors })
+  results.push({
+    check: `water mask, ${name}`,
+    compared,
+    waterShare: compared === 0 ? 0 : Number((water / compared).toFixed(3)),
+    agreement: compared === 0 ? 0 : Number((agreeing / compared).toFixed(3)),
+    seaHeights,
+    view: inspection.view,
+    errors,
+  })
 }
 
 /**
@@ -2776,16 +3482,25 @@ const waterMask = async (name, query) => {
  */
 const skyReflection = async (name, query) => {
   const measure = async shade => {
-    const { page, errors } = await open(`/?fixtures&test=water&shade=${shade}&atmosphereBudget=Infinity&camera=-60,-7.5,0,8000,0,-8&date=2026-06-21T13:00:00Z${query}`)
-    await page.waitForFunction(() => {
-      const inspection = window.earth?.inspect()
-      const t = inspection?.terrain
-      return inspection?.atmosphere?.ready && t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
-    }, null, { timeout: 300_000, polling: 500 })
+    const { page, errors } = await open(
+      `/?fixtures&test=water&shade=${shade}&atmosphereBudget=Infinity&camera=-60,-7.5,0,8000,0,-8&date=2026-06-21T13:00:00Z${query}`,
+    )
+    await page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        const t = inspection?.terrain
+        return inspection?.atmosphere?.ready && t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
+      },
+      null,
+      { timeout: 300_000, polling: 500 },
+    )
     await page.waitForTimeout(3000) // tiles fade in
     const png = await page.screenshot()
     writeFileSync(new URL(`sky-reflection-${name.replaceAll(/[^a-z0-9]+/g, '-')}-${shade}.png`, OUT), png)
-    const stats = await analyse(page, png, `
+    const stats = await analyse(
+      page,
+      png,
+      `
       const average = (top, bottom) => {
         const sum = [0, 0, 0]
         let count = 0
@@ -2794,7 +3509,8 @@ const skyReflection = async (name, query) => {
       }
       const [r1, g1, b1] = average(250, 270), [r2, g2, b2] = average(560, 595)
       return { horizonLuminance: Math.round(0.2126 * r1 + 0.7152 * g1 + 0.0722 * b1), belowBlueness: b2 - r2 }
-    `)
+    `,
+    )
     const sunShadows = await page.evaluate(() => window.earth.inspect().sunShadows)
     await page.close()
     return { ...stats, sunShadows, errors }
@@ -2804,16 +3520,25 @@ const skyReflection = async (name, query) => {
   // From under the ellipsoid (26 m over the fixture's basin floor, which is 692 m below it, looking 5° down), the sky meets
   // the basin along the horizon with no black line: the darkest of the 10-column blocks in the band around the horizon
   // (rows at 25 to 60 % of the height; the horizon is near 43 %).
-  const { page, errors: belowErrors } = await open(`/?fixtures&test=water&shade=glossy&atmosphereBudget=Infinity&camera=-60,-7.5,-692,300,0,-5&date=2026-06-21T13:00:00Z${query}`)
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    return inspection?.atmosphere?.ready && t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
-  }, null, { timeout: 300_000, polling: 500 })
+  const { page, errors: belowErrors } = await open(
+    `/?fixtures&test=water&shade=glossy&atmosphereBudget=Infinity&camera=-60,-7.5,-692,300,0,-5&date=2026-06-21T13:00:00Z${query}`,
+  )
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      const t = inspection?.terrain
+      return inspection?.atmosphere?.ready && t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
+    },
+    null,
+    { timeout: 300_000, polling: 500 },
+  )
   await page.waitForTimeout(3000)
   const belowPng = await page.screenshot()
   writeFileSync(new URL(`sky-reflection-${name.replaceAll(/[^a-z0-9]+/g, '-')}-below-sea-level.png`, OUT), belowPng)
-  const belowSeaLevel = await analyse(page, belowPng, `
+  const belowSeaLevel = await analyse(
+    page,
+    belowPng,
+    `
     let darkest = 255
     const blockWidth = Math.floor(width / 10)
     for (let y = Math.floor(height * 0.25); y < Math.floor(height * 0.6); y++) {
@@ -2824,7 +3549,8 @@ const skyReflection = async (name, query) => {
       }
     }
     return { darkestHorizonLuminance: Math.round(darkest) }
-  `)
+  `,
+  )
   await page.close()
   results.push({ check: `sky reflection, ${name}`, glossy, matte, belowSeaLevel, errors: [...glossy.errors, ...matte.errors, ...belowErrors] })
 }
@@ -2849,12 +3575,19 @@ const interactionExactness = async () => {
 const wake = async () => {
   // A small viewport and quality low: the software rasteriser draws the mesh at a few frames a second. The fixture's sea
   // lies at -692 m (its water mask over the ridges' basin), where the camera looks.
-  const { page, errors } = await open('/?fixtures&test=water&shade=water&preset=breeze&wind=0.5&quality=low&camera=-60,-7.5,-692,160,0,-40&date=2026-06-21T13:00:00Z', { width: 320, height: 240 })
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    return window.water && inspection?.atmosphere?.ready && t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
-  }, null, { timeout: 300_000, polling: 500 })
+  const { page, errors } = await open(
+    '/?fixtures&test=water&shade=water&preset=breeze&wind=0.5&quality=low&camera=-60,-7.5,-692,160,0,-40&date=2026-06-21T13:00:00Z',
+    { width: 320, height: 240 },
+  )
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      const t = inspection?.terrain
+      return window.water && inspection?.atmosphere?.ready && t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
+    },
+    null,
+    { timeout: 300_000, polling: 500 },
+  )
   const metersPerDegreeLongitude = 111_320 * Math.cos((7.5 * Math.PI) / 180)
   const measured = await page.evaluate(async metersPerDegreeLongitude => {
     const water = window.water
@@ -2872,10 +3605,20 @@ const wake = async () => {
     }
     const boat = at(simulated)
     const probe = water.createProbe({ capacity: 2 })
-    probe.setPoints([[boat, -7.5], [boat - 0.002, -7.5 + 0.0012]])
+    probe.setPoints([
+      [boat, -7.5],
+      [boat - 0.002, -7.5 + 0.0012],
+    ])
     for (let frame = 0; frame < 600 && !probe.samples.every(sample => sample.ready); frame++) await new Promise(resolve => requestAnimationFrame(resolve))
     const [hull, far] = probe.samples.map(sample => ({ waveHeightMeters: sample.waveHeightMeters, ready: sample.ready }))
-    return { simulatedSeconds: simulated, staticDepthMeters: pressure.staticDepthMeters, awake: water.waveInteraction.weight.value, meshVisible: water.waveMesh.mesh.visible, hull, far }
+    return {
+      simulatedSeconds: simulated,
+      staticDepthMeters: pressure.staticDepthMeters,
+      awake: water.waveInteraction.weight.value,
+      meshVisible: water.waveMesh.mesh.visible,
+      hull,
+      far,
+    }
   }, metersPerDegreeLongitude)
   const png = await page.screenshot()
   writeFileSync(new URL('water-wake.png', OUT), png)
@@ -2889,18 +3632,26 @@ const wake = async () => {
  */
 const boatsWake = async () => {
   const { page, errors } = await open('/?fixtures&example=boats&details=0&quality=low&date=2026-06-21T13:00:00Z', { width: 320, height: 240 })
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    const boats = window.boats
-    return boats?.motorboat?.state.floating && boats.trawler?.state.floating && t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
-  }, null, { timeout: 300_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      const t = inspection?.terrain
+      const boats = window.boats
+      return boats?.motorboat?.state.floating && boats.trawler?.state.floating && t && t.tilesLoaded > 4 && t.tilesDownloading === 0 && t.tilesParsing === 0
+    },
+    null,
+    { timeout: 300_000, polling: 500 },
+  )
   const measured = await page.evaluate(async () => {
     const { motorboat, trawler } = window.boats
     const water = window.boatsWater
     const start = { ...motorboat.state }
     const metersPerDegree = 111_132
-    const moved = () => Math.hypot((motorboat.state.latitudeDegrees - start.latitudeDegrees) * metersPerDegree, (motorboat.state.longitudeDegrees - start.longitudeDegrees) * metersPerDegree * Math.cos((start.latitudeDegrees * Math.PI) / 180))
+    const moved = () =>
+      Math.hypot(
+        (motorboat.state.latitudeDegrees - start.latitudeDegrees) * metersPerDegree,
+        (motorboat.state.longitudeDegrees - start.longitudeDegrees) * metersPerDegree * Math.cos((start.latitudeDegrees * Math.PI) / 180),
+      )
     // At 9 m/s, 40 m is over 4 s of the boat's own time.
     for (let frame = 0; frame < 3000 && moved() < 40; frame++) await new Promise(resolve => requestAnimationFrame(resolve))
     // Under each boat and 40 m to either side of it, ahead of its wake's arms: the water's level drifts over the fixture
@@ -2908,18 +3659,36 @@ const boatsWake = async () => {
     const probe = water.createProbe({ capacity: 6 })
     const around = ({ longitudeDegrees, latitudeDegrees, headingDegrees }) => {
       const heading = (headingDegrees * Math.PI) / 180
-      const abeam = side => [longitudeDegrees + (side * 40 * Math.cos(heading)) / (metersPerDegree * Math.cos((latitudeDegrees * Math.PI) / 180)), latitudeDegrees - (side * 40 * Math.sin(heading)) / metersPerDegree]
+      const abeam = side => [
+        longitudeDegrees + (side * 40 * Math.cos(heading)) / (metersPerDegree * Math.cos((latitudeDegrees * Math.PI) / 180)),
+        latitudeDegrees - (side * 40 * Math.sin(heading)) / metersPerDegree,
+      ]
       return [[longitudeDegrees, latitudeDegrees], abeam(1), abeam(-1)]
     }
     probe.setPoints([...around(motorboat.state), ...around(trawler.state)])
     for (let frame = 0; frame < 600 && !probe.samples.every(sample => sample.ready); frame++) await new Promise(resolve => requestAnimationFrame(resolve))
     const heights = probe.samples.map(sample => (sample.ready ? sample.heightMeters : null))
-    const level = (index) => ({ under: heights[index], sides: (heights[index + 1] + heights[index + 2]) / 2 })
+    const level = index => ({ under: heights[index], sides: (heights[index + 1] + heights[index + 2]) / 2 })
     const sea = { motorboat: level(0), trawler: level(3) }
     probe.dispose()
-    const pick = ({ heightMeters, pitchRadians, rollRadians, headingDegrees, froudeNumber, floating }) => ({ heightMeters, pitchRadians, rollRadians, headingDegrees, froudeNumber, floating })
+    const pick = ({ heightMeters, pitchRadians, rollRadians, headingDegrees, froudeNumber, floating }) => ({
+      heightMeters,
+      pitchRadians,
+      rollRadians,
+      headingDegrees,
+      froudeNumber,
+      floating,
+    })
     const spray = boat => ({ clumps: boat.spray?.particles.count ?? 0, drawn: boat.spray?.mesh.count ?? 0, visible: boat.spray?.mesh.visible ?? false })
-    return { movedMeters: moved(), startHeadingDegrees: start.headingDegrees, motorboat: pick(motorboat.state), trawler: pick(trawler.state), awake: water.waveInteraction.weight.value, sea, spray: { motorboat: spray(motorboat), trawler: spray(trawler) } }
+    return {
+      movedMeters: moved(),
+      startHeadingDegrees: start.headingDegrees,
+      motorboat: pick(motorboat.state),
+      trawler: pick(trawler.state),
+      awake: water.waveInteraction.weight.value,
+      sea,
+      spray: { motorboat: spray(motorboat), trawler: spray(trawler) },
+    }
   })
   const png = await page.screenshot()
   writeFileSync(new URL('boats-wake.png', OUT), png)
@@ -2934,24 +3703,42 @@ const boatsWake = async () => {
  */
 const scatterLayer = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&example=scatter&date=2026-06-21T10:00:00Z${query}`)
-  const settled = () => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const terrain = inspection?.terrain
-    const scatters = Object.values(window.scatters ?? {})
-    const ready = scatters.length === 3 && (inspection?.atmosphere?.ready ?? true) && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0 && scatters.every(scatter => scatter.inspect().tilesPending === 0)
-    // Settled for five polls in a row with the same tiles and objects drawn: terrain loads in bursts on a CPU rasteriser.
-    const key = ready ? JSON.stringify([terrain.tilesLoaded, ...scatters.map(scatter => scatter.inspect().instancesDrawn)]) : null
-    window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
-    return window.scatterSettled.polls >= 5
-  }, null, { timeout: 480_000, polling: 500 })
+  const settled = () =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        const terrain = inspection?.terrain
+        const scatters = Object.values(window.scatters ?? {})
+        const ready =
+          scatters.length === 3 &&
+          (inspection?.atmosphere?.ready ?? true) &&
+          terrain?.tilesLoaded > 4 &&
+          terrain.tilesDownloading === 0 &&
+          terrain.tilesParsing === 0 &&
+          scatters.every(scatter => scatter.inspect().tilesPending === 0)
+        // Settled for five polls in a row with the same tiles and objects drawn: terrain loads in bursts on a CPU rasteriser.
+        const key = ready ? JSON.stringify([terrain.tilesLoaded, ...scatters.map(scatter => scatter.inspect().instancesDrawn)]) : null
+        window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
+        return window.scatterSettled.polls >= 5
+      },
+      null,
+      { timeout: 480_000, polling: 500 },
+    )
   const inspect = () => page.evaluate(() => Object.fromEntries(Object.entries(window.scatters).map(([key, scatter]) => [key, scatter.inspect()])))
-  const setInstalled = installed => page.evaluate(installed => Object.values(window.scatters).forEach(scatter => (installed ? window.earth.addPlugin(scatter) : window.earth.removePlugin(scatter))), installed)
+  const setInstalled = installed =>
+    page.evaluate(
+      installed => Object.values(window.scatters).forEach(scatter => (installed ? window.earth.addPlugin(scatter) : window.earth.removePlugin(scatter))),
+      installed,
+    )
   // The share of ground pixels (the lower half) whose luminance moved over 12 levels from the base screenshot.
   const changedShare = async (label, base = false) => {
     await page.waitForTimeout(1500)
     const png = await page.screenshot()
     writeFileSync(new URL(`scatter-${name}-${label}.png`, OUT), png)
-    return analyse(page, png, `
+    return analyse(
+      page,
+      png,
+      `
       const luminance = (p, i) => 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]
       if (${base}) { window.scatterBase = px; return 0 }
       let changed = 0, count = 0
@@ -2961,7 +3748,8 @@ const scatterLayer = async (name, query) => {
         if (Math.abs(luminance(px, i) - luminance(window.scatterBase, i)) > 12) changed++
       }
       return +(changed / count).toFixed(3)
-    `)
+    `,
+    )
   }
   await settled()
   await page.evaluate(() => window.setExampleDetailsHidden(true))
@@ -2971,21 +3759,30 @@ const scatterLayer = async (name, query) => {
   await changedShare('none', true)
   await setInstalled(true)
   // Placed again from scratch: wait for the same objects drawn (or give up after a while and record what was).
-  await page.waitForFunction(count => window.scatters.conifers.inspect().instancesDrawn === count, near.conifers.instancesDrawn, { timeout: 240_000, polling: 500 }).catch(() => {})
+  await page
+    .waitForFunction(count => window.scatters.conifers.inspect().instancesDrawn === count, near.conifers.instancesDrawn, { timeout: 240_000, polling: 500 })
+    .catch(() => {})
   await settled()
   const drawn = await changedShare('near')
   const remounted = await inspect()
 
   // From 8 km away, looking down at the same point: fewer objects drawn.
   await page.evaluate(() => window.earth.camera.jumpTo({ distanceMeters: 8000, pitchDegrees: -45 }))
-  await page.waitForFunction(count => window.scatters.conifers.inspect().instancesDrawn !== count, remounted.conifers.instancesDrawn, { timeout: 60_000, polling: 500 }).catch(() => {})
+  await page
+    .waitForFunction(count => window.scatters.conifers.inspect().instancesDrawn !== count, remounted.conifers.instancesDrawn, { timeout: 60_000, polling: 500 })
+    .catch(() => {})
   await settled()
   await page.waitForTimeout(500)
   const far = await inspect()
 
   await page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
   // Once on the map and a frame drawn there (a slow CPU frame can take seconds); recorded as it is after a minute.
-  await page.waitForFunction(() => window.earth.inspect().view?.morph === 1 && window.scatters.conifers.inspect().instancesDrawn === 0, null, { timeout: 60_000, polling: 500 }).catch(() => {})
+  await page
+    .waitForFunction(() => window.earth.inspect().view?.morph === 1 && window.scatters.conifers.inspect().instancesDrawn === 0, null, {
+      timeout: 60_000,
+      polling: 500,
+    })
+    .catch(() => {})
   const flat = await inspect()
   results.push({ check: `scatter, ${name}`, near, settings, drawn, remounted, far, flat, errors })
   await page.close()
@@ -2998,17 +3795,31 @@ const scatterLayer = async (name, query) => {
  */
 const scatterDensity = async () => {
   const { page, errors } = await open('/?fixtures&example=scatter&density&webgl&atmosphere=0&date=2026-06-21T10:00:00Z')
-  await page.waitForFunction(() => {
-    const terrain = window.earth?.inspect().terrain
-    const scatters = Object.values(window.scatters ?? {})
-    const ready = scatters.length === 3 && scatters[0].densityMap !== null && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0 && scatters.every(scatter => scatter.inspect().tilesPending === 0)
-    const key = ready ? JSON.stringify([terrain.tilesLoaded, ...scatters.map(scatter => scatter.inspect().instances)]) : null
-    window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
-    return window.scatterSettled.polls >= 5
-  }, null, { timeout: 480_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const terrain = window.earth?.inspect().terrain
+      const scatters = Object.values(window.scatters ?? {})
+      const ready =
+        scatters.length === 3 &&
+        scatters[0].densityMap !== null &&
+        terrain?.tilesLoaded > 4 &&
+        terrain.tilesDownloading === 0 &&
+        terrain.tilesParsing === 0 &&
+        scatters.every(scatter => scatter.inspect().tilesPending === 0)
+      const key = ready ? JSON.stringify([terrain.tilesLoaded, ...scatters.map(scatter => scatter.inspect().instances)]) : null
+      window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
+      return window.scatterSettled.polls >= 5
+    },
+    null,
+    { timeout: 480_000, polling: 500 },
+  )
   const located = await page.evaluate(() => {
     const { west, south, east, north, squares } = window.scatterMask
-    const a = 6_378_137, f = 1 / 298.257223563, b = a * (1 - f), e2 = f * (2 - f), ep2 = e2 / (1 - e2)
+    const a = 6_378_137,
+      f = 1 / 298.257223563,
+      b = a * (1 - f),
+      e2 = f * (2 - f),
+      ep2 = e2 / (1 - e2)
     const counts = { woods: 0, open: 0, outside: 0 }
     const matrix = new window.earth.matrixWorld.constructor()
     window.earth.updateWorldMatrix(true, false)
@@ -3021,13 +3832,20 @@ const scatterDensity = async () => {
         object.updateWorldMatrix(true, false)
         const array = matrices
         for (let index = 0; index < array.length / 16; index++) {
-          matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toEarth)
+          matrix
+            .fromArray(array, index * 16)
+            .premultiply(object.matrixWorld)
+            .premultiply(toEarth)
           const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
           // ECEF (the earth's frame) to geodetic degrees, by Bowring's formula.
-          const p = Math.hypot(x, y), theta = Math.atan2(z * a, p * b)
+          const p = Math.hypot(x, y),
+            theta = Math.atan2(z * a, p * b)
           const longitude = (Math.atan2(y, x) * 180) / Math.PI
           const latitude = (Math.atan2(z + ep2 * b * Math.sin(theta) ** 3, p - e2 * a * Math.cos(theta) ** 3) * 180) / Math.PI
-          if (longitude < west || longitude >= east || latitude < south || latitude >= north) { counts.outside++; continue }
+          if (longitude < west || longitude >= east || latitude < south || latitude >= north) {
+            counts.outside++
+            continue
+          }
           const column = Math.floor(((longitude - west) / (east - west)) * squares)
           const row = Math.floor(((latitude - south) / (north - south)) * squares)
           if ((column + row) % 2 === 0) counts.woods++
@@ -3050,28 +3868,47 @@ const scatterDensity = async () => {
  */
 const scatterFeatures = async () => {
   const { page, errors } = await open('/?fixtures&example=scatter&features&webgl&atmosphere=0&date=2026-06-21T10:00:00Z')
-  await page.waitForFunction(() => {
-    const terrain = window.earth?.inspect().terrain
-    const scatters = Object.values(window.scatters ?? {})
-    const ready = scatters.length === 3 && scatters[0].densityMap !== null && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0 && scatters.every(scatter => scatter.inspect().tilesPending === 0) && scatters[0].inspect().instances > 0
-    const key = ready ? JSON.stringify([terrain.tilesLoaded, ...scatters.map(scatter => scatter.inspect().instances)]) : null
-    window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
-    return window.scatterSettled.polls >= 5
-  }, null, { timeout: 480_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const terrain = window.earth?.inspect().terrain
+      const scatters = Object.values(window.scatters ?? {})
+      const ready =
+        scatters.length === 3 &&
+        scatters[0].densityMap !== null &&
+        terrain?.tilesLoaded > 4 &&
+        terrain.tilesDownloading === 0 &&
+        terrain.tilesParsing === 0 &&
+        scatters.every(scatter => scatter.inspect().tilesPending === 0) &&
+        scatters[0].inspect().instances > 0
+      const key = ready ? JSON.stringify([terrain.tilesLoaded, ...scatters.map(scatter => scatter.inspect().instances)]) : null
+      window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
+      return window.scatterSettled.polls >= 5
+    },
+    null,
+    { timeout: 480_000, polling: 500 },
+  )
   const located = await page.evaluate(() => {
-    const a = 6_378_137, f = 1 / 298.257223563, b = a * (1 - f), e2 = f * (2 - f), ep2 = e2 / (1 - e2)
+    const a = 6_378_137,
+      f = 1 / 298.257223563,
+      b = a * (1 - f),
+      e2 = f * (2 - f),
+      ep2 = e2 / (1 - e2)
     // Even-odd over a polygon's rings.
     const inside = (rings, longitude, latitude) => {
       let odd = false
       for (const ring of rings) {
         for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-          const [xi, yi] = ring[i], [xj, yj] = ring[j]
+          const [xi, yi] = ring[i],
+            [xj, yj] = ring[j]
           if (yi > latitude !== yj > latitude && longitude < ((xj - xi) * (latitude - yi)) / (yj - yi) + xi) odd = !odd
         }
       }
       return odd
     }
-    const polygons = landuse => window.scatterLanduse.features.filter(feature => feature.properties.landuse === landuse).flatMap(feature => (feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates))
+    const polygons = landuse =>
+      window.scatterLanduse.features
+        .filter(feature => feature.properties.landuse === landuse)
+        .flatMap(feature => (feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates))
     const forests = polygons('forest')
     const farmland = polygons('farmland')
     const clearing = [[forests[0][1]]]
@@ -3087,9 +3924,13 @@ const scatterFeatures = async () => {
         object.updateWorldMatrix(true, false)
         const array = matrices
         for (let index = 0; index < array.length / 16; index++) {
-          matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toEarth)
+          matrix
+            .fromArray(array, index * 16)
+            .premultiply(object.matrixWorld)
+            .premultiply(toEarth)
           const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
-          const p = Math.hypot(x, y), theta = Math.atan2(z * a, p * b)
+          const p = Math.hypot(x, y),
+            theta = Math.atan2(z * a, p * b)
           const longitude = (Math.atan2(y, x) * 180) / Math.PI
           const latitude = (Math.atan2(z + ep2 * b * Math.sin(theta) ** 3, p - e2 * a * Math.cos(theta) ** 3) * 180) / Math.PI
           if (forests.some(rings => inside(rings, longitude, latitude))) counts.forest++
@@ -3113,13 +3954,22 @@ const scatterFeatures = async () => {
  */
 const scatterSurface = async () => {
   const { page, errors } = await open('/?fixtures&example=scatter&surface&webgl&atmosphere=0&date=2026-06-21T10:00:00Z')
-  await page.waitForFunction(() => {
-    const scatters = Object.values(window.scatters ?? {})
-    const ready = scatters.length === 3 && window.scatterModel != null && scatters[0].surface === window.scatterModel && scatters.every(scatter => scatter.inspect().tilesPending === 0) && scatters[0].inspect().instances > 0
-    const key = ready ? JSON.stringify(scatters.map(scatter => scatter.inspect().instances)) : null
-    window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
-    return window.scatterSettled.polls >= 5
-  }, null, { timeout: 480_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const scatters = Object.values(window.scatters ?? {})
+      const ready =
+        scatters.length === 3 &&
+        window.scatterModel != null &&
+        scatters[0].surface === window.scatterModel &&
+        scatters.every(scatter => scatter.inspect().tilesPending === 0) &&
+        scatters[0].inspect().instances > 0
+      const key = ready ? JSON.stringify(scatters.map(scatter => scatter.inspect().instances)) : null
+      window.scatterSettled = key !== null && key === window.scatterSettled?.key ? { key, polls: window.scatterSettled.polls + 1 } : { key, polls: 0 }
+      return window.scatterSettled.polls >= 5
+    },
+    null,
+    { timeout: 480_000, polling: 500 },
+  )
   const located = await page.evaluate(() => {
     const model = window.scatterModel
     model.updateWorldMatrix(true, false)
@@ -3136,7 +3986,10 @@ const scatterSurface = async () => {
         counts.drawn += levels.some(({ mesh }) => mesh.visible && !mesh.name.endsWith('contact shadow')) ? object.count : 0
         const array = matrices
         for (let index = 0; index < array.length / 16; index++) {
-          matrix.fromArray(array, index * 16).premultiply(object.matrixWorld).premultiply(toModel)
+          matrix
+            .fromArray(array, index * 16)
+            .premultiply(object.matrixWorld)
+            .premultiply(toModel)
           const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]]
           // On a terrace's top (within 0.5 m), and within its half width: a top at 30 m under the 60 m one is hidden.
           const top = Object.entries(tops).find(([height]) => Math.abs(z - Number(height)) < 0.5)
@@ -3162,14 +4015,23 @@ const scatterSurface = async () => {
 const cloudLayer = async (name, query) => {
   // No wind, so nothing moves between the screenshots that are compared. Not waiting for idle: tiles near the horizon
   // under the clouds can keep streaming for minutes on a CPU rasteriser.
-  const ready = page => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const terrain = inspection?.terrain
-    if (window.clouds?.state.windMetersPerSecond) window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0 })
-    return window.clouds && (inspection?.atmosphere?.ready ?? true) && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
-  }, null, { timeout: 480_000, polling: 500 })
-  const setCoverage = (page, coverage) => page.evaluate(coverage => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage }), coverage)
-  const setInstalled = (page, installed) => page.evaluate(installed => (installed ? window.earth.addPlugin(window.clouds) : window.earth.removePlugin(window.clouds)), installed)
+  const ready = page =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        const terrain = inspection?.terrain
+        if (window.clouds?.state.windMetersPerSecond) window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0 })
+        return (
+          window.clouds && (inspection?.atmosphere?.ready ?? true) && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
+        )
+      },
+      null,
+      { timeout: 480_000, polling: 500 },
+    )
+  const setCoverage = (page, coverage) =>
+    page.evaluate(coverage => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage }), coverage)
+  const setInstalled = (page, installed) =>
+    page.evaluate(installed => (installed ? window.earth.addPlugin(window.clouds) : window.earth.removePlugin(window.clouds)), installed)
   // The share of pixels in a box whose luminance moved over 20 levels from the base screenshot (`base: true` keeps
   // this one as the base): what the clouds changed, whatever the ground and haze look like.
   const changedShare = async (page, label, { base = false, top = 0, bottom = 600, left = 0, right = 800 } = {}) => {
@@ -3180,7 +4042,10 @@ const cloudLayer = async (name, query) => {
     await page.waitForTimeout(1500)
     const png = await page.screenshot()
     writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)
-    return analyse(page, png, `
+    return analyse(
+      page,
+      png,
+      `
       const luminance = (p, i) => 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]
       if (${base}) { window.cloudsBase = px; return 0 }
       let changed = 0, count = 0
@@ -3190,7 +4055,8 @@ const cloudLayer = async (name, query) => {
         if (Math.abs(luminance(px, i) - luminance(window.cloudsBase, i)) > 20) changed++
       }
       return +(changed / count).toFixed(3)
-    `)
+    `,
+    )
   }
   const orbit = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&cloudQuality=high${query}`)
   await ready(orbit.page)
@@ -3263,7 +4129,11 @@ const cloudLayer = async (name, query) => {
   const above = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,40000,250,-8&cloudQuality=high${query}`)
   await ready(above.page)
   await above.page.evaluate(() => window.setExampleDetailsHidden(true))
-  const setThickness = thicknessMeters => above.page.evaluate(thicknessMeters => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 0.5, cloudType: 'cumulus', thicknessMeters }), thicknessMeters)
+  const setThickness = thicknessMeters =>
+    above.page.evaluate(
+      thicknessMeters => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 0.5, cloudType: 'cumulus', thicknessMeters }),
+      thicknessMeters,
+    )
   await setThickness(0)
   await changedShare(above.page, 'above-sheet', { base: true })
   await setThickness(1500)
@@ -3278,16 +4148,24 @@ const cloudLayer = async (name, query) => {
     const ground = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,1500,0,-60&cloudQuality=high${query}`)
     await ready(ground.page)
     await ground.page.evaluate(() => window.setExampleDetailsHidden(true))
-    const setShadows = (shadows, coverage) => ground.page.evaluate(([shadows, coverage]) => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, shadows, coverage }), [shadows, coverage])
+    const setShadows = (shadows, coverage) =>
+      ground.page.evaluate(
+        ([shadows, coverage]) => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, shadows, coverage }),
+        [shadows, coverage],
+      )
     const meanLuminance = async label => {
       await ground.page.waitForTimeout(1500)
       const png = await ground.page.screenshot()
       writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)
-      return analyse(ground.page, png, `
+      return analyse(
+        ground.page,
+        png,
+        `
         let sum = 0, count = 0
         for (let y = 200; y < 600; y += 2) for (let x = 0; x < 800; x += 2) { const i = (y * width + x) * 4; sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; count++ }
         return +(sum / count).toFixed(1)
-      `)
+      `,
+      )
     }
     // Each against the same clouds without shadows: the overcast's grey sky (the atmosphere's `sunOcclusion`, which the
     // clouds set from their cover) lights the ground either way.
@@ -3315,17 +4193,36 @@ const cloudLayer = async (name, query) => {
  */
 const precipitation = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&example=weather&details=0&weather=overcast&cloudLayer=0&date=2026-06-21T13:00:00Z${query}`)
-  await page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const terrain = inspection?.terrain
-    return window.setWeatherSettings && (inspection?.atmosphere?.ready ?? true) && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
-  }, null, { timeout: 480_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const inspection = window.earth?.inspect()
+      const terrain = inspection?.terrain
+      return (
+        window.setWeatherSettings &&
+        (inspection?.atmosphere?.ready ?? true) &&
+        terrain?.tilesLoaded > 4 &&
+        terrain.tilesDownloading === 0 &&
+        terrain.tilesParsing === 0
+      )
+    },
+    null,
+    { timeout: 480_000, polling: 500 },
+  )
   // The passes that draw: a screen effect standing by stays registered, drawing nothing.
-  const passes = () => page.evaluate(() => {
-    const { renderPasses, plugins } = window.earth.inspect()
-    return renderPasses.filter(pass => pass.name !== 'fxaa' && plugins[pass.name]?.details?.drawing !== false).map(pass => `${pass.name}:${pass.stage}:${pass.order}:${pass.timing}`)
-  })
-  const registered = () => page.evaluate(() => [...window.earth.renderPasses.values()].map(pass => pass.name).sort().join())
+  const passes = () =>
+    page.evaluate(() => {
+      const { renderPasses, plugins } = window.earth.inspect()
+      return renderPasses
+        .filter(pass => pass.name !== 'fxaa' && plugins[pass.name]?.details?.drawing !== false)
+        .map(pass => `${pass.name}:${pass.stage}:${pass.order}:${pass.timing}`)
+    })
+  const registered = () =>
+    page.evaluate(() =>
+      [...window.earth.renderPasses.values()]
+        .map(pass => pass.name)
+        .sort()
+        .join(),
+    )
   const changedShare = async (label, { base = false } = {}) => {
     // A new effect rebuilds the frame's composite, which compiles in the background (the previous output stays on
     // screen meanwhile): wait until it shows.
@@ -3334,7 +4231,10 @@ const precipitation = async (name, query) => {
     await page.waitForTimeout(2000)
     const png = await page.screenshot()
     writeFileSync(new URL(`precipitation-${name}-${label}.png`, OUT), png)
-    return analyse(page, png, `
+    return analyse(
+      page,
+      png,
+      `
       const luminance = (p, i) => 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]
       if (${base}) { window.precipitationBase = px; return 0 }
       let changed = 0, count = 0
@@ -3345,7 +4245,8 @@ const precipitation = async (name, query) => {
         if (Math.abs(luminance(px, i) - luminance(window.precipitationBase, i)) > 2) changed++
       }
       return +(changed / count).toFixed(4)
-    `)
+    `,
+    )
   }
   // The clouds' base (the rain's ceiling) well above the camera, so that it plays no part.
   const setWeather = settings => page.evaluate(settings => window.setWeatherSettings(settings), settings)
@@ -3357,7 +4258,9 @@ const precipitation = async (name, query) => {
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000, precipitation: 'rain', precipitationMillimetersPerHour: 10 })
   result.rain = await changedShare('rain')
   result.rainPasses = await passes()
-  await page.evaluate(() => { window.precipitationPass = window.earth.renderPasses.get('precipitation') })
+  await page.evaluate(() => {
+    window.precipitationPass = window.earth.renderPasses.get('precipitation')
+  })
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000, precipitation: 'snow', precipitationMillimetersPerHour: 3 })
   result.snow = await changedShare('snow')
   result.snowKeptPass = await page.evaluate(() => window.earth.renderPasses.get('precipitation') === window.precipitationPass)
@@ -3367,7 +4270,10 @@ const precipitation = async (name, query) => {
   await page.waitForTimeout(4000)
   result.stormPasses = await passes()
   result.stormRegistered = await registered()
-  result.stormPlugins = await page.evaluate(() => { const { lightning, 'lens-droplets': lens } = window.earth.inspect().plugins; return { flashes: lightning?.details.flashes, wetness: lens?.details.wetness } })
+  result.stormPlugins = await page.evaluate(() => {
+    const { lightning, 'lens-droplets': lens } = window.earth.inspect().plugins
+    return { flashes: lightning?.details.flashes, wetness: lens?.details.wetness }
+  })
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000 })
   result.dryAgain = await changedShare('dry-after')
   result.dryAgainPasses = await passes()
@@ -3384,17 +4290,31 @@ const precipitation = async (name, query) => {
  */
 const hazeLive = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=1&nocache&atmosphereBudget=Infinity')
-  const settled = () => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const terrain = inspection?.terrain
-    return inspection?.atmosphere?.ready && !window.earth.atmosphere.generating && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
-  }, null, { timeout: 480_000, polling: 500 })
+  const settled = () =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        const terrain = inspection?.terrain
+        return (
+          inspection?.atmosphere?.ready &&
+          !window.earth.atmosphere.generating &&
+          terrain?.tilesLoaded > 4 &&
+          terrain.tilesDownloading === 0 &&
+          terrain.tilesParsing === 0
+        )
+      },
+      null,
+      { timeout: 480_000, polling: 500 },
+    )
   // The picture's mean saturation (0 grey to 1 pure colour) and luminance.
   const picture = async label => {
     await page.waitForTimeout(2000)
     const png = await page.screenshot()
     writeFileSync(new URL(`haze-live-${label}.png`, OUT), png)
-    return analyse(page, png, `
+    return analyse(
+      page,
+      png,
+      `
       let saturation = 0, luminance = 0, count = 0
       for (let y = 0; y < height; y += 2) for (let x = 0; x < width; x += 2) {
         const i = (y * width + x) * 4
@@ -3404,7 +4324,8 @@ const hazeLive = async () => {
         count++
       }
       return { saturation: +(saturation / count).toFixed(3), luminance: +(luminance / count).toFixed(1) }
-    `)
+    `,
+    )
   }
   await settled()
   const clear = await picture('clear')
@@ -3416,7 +4337,10 @@ const hazeLive = async () => {
   })
   // Loading aside: the sky on screen stays ready (no stand-in, no unhazed frame) with the old haze until the swap.
   const reloading = await page.evaluate(() => window.earth.atmosphere.generating)
-  const keptSky = await page.evaluate(clearExtinction => window.earth.inspect().atmosphere.ready && window.earth.atmosphere.context.model.mieExtinctionPerKilometer.value.y === clearExtinction, clearExtinction)
+  const keptSky = await page.evaluate(
+    clearExtinction => window.earth.inspect().atmosphere.ready && window.earth.atmosphere.context.model.mieExtinctionPerKilometer.value.y === clearExtinction,
+    clearExtinction,
+  )
   await settled()
   const hazy = await picture('hazy')
   const sameAtmosphere = await page.evaluate(original => window.earth.atmosphere === original, original)
@@ -3432,19 +4356,28 @@ const hazeLive = async () => {
  * rasteriser.
  */
 const cloudVolume = async () => {
-  const ready = page => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const terrain = inspection?.terrain
-    if (window.clouds?.state.windMetersPerSecond) window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0 })
-    // Not waiting for tiles to finish parsing: at seconds a frame, the tiles in view take many minutes to parse.
-    return window.clouds?.inspect().volume === 'on' && inspection?.atmosphere?.ready && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0
-  }, null, { timeout: 480_000, polling: 500 })
-  const setInstalled = (page, installed) => page.evaluate(installed => (installed ? window.earth.addPlugin(window.clouds) : window.earth.removePlugin(window.clouds)), installed)
+  const ready = page =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        const terrain = inspection?.terrain
+        if (window.clouds?.state.windMetersPerSecond) window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0 })
+        // Not waiting for tiles to finish parsing: at seconds a frame, the tiles in view take many minutes to parse.
+        return window.clouds?.inspect().volume === 'on' && inspection?.atmosphere?.ready && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0
+      },
+      null,
+      { timeout: 480_000, polling: 500 },
+    )
+  const setInstalled = (page, installed) =>
+    page.evaluate(installed => (installed ? window.earth.addPlugin(window.clouds) : window.earth.removePlugin(window.clouds)), installed)
   const changedShare = async (page, label, { base = false, top = 0, bottom = 600 } = {}) => {
     await page.waitForTimeout(1500)
     const png = await page.screenshot({ timeout: 300_000 })
     writeFileSync(new URL(`clouds-ultra-${label}.png`, OUT), png)
-    return analyse(page, png, `
+    return analyse(
+      page,
+      png,
+      `
       const luminance = (p, i) => 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]
       if (${base}) { window.cloudsBase = px; return 0 }
       let changed = 0, count = 0
@@ -3456,7 +4389,8 @@ const cloudVolume = async () => {
         if (difference > 20) changed++
       }
       return +(changed / count).toFixed(3)
-    `)
+    `,
+    )
   }
   const measure = async (camera, label, bands) => {
     const { page, errors } = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=${camera}&cloudQuality=ultra`)
@@ -3475,7 +4409,13 @@ const cloudVolume = async () => {
   const inside = await measure('-75,-3,3700,10,250,0', 'inside', { all: {} })
   // From a plane about 5.6 km up, 1 km over the layer's top, towards the horizon (about y = 235).
   const above = await measure('-75,-3,0,40000,250,-8', 'above', { sky: { top: 0, bottom: 200 }, below: { top: 260, bottom: 600 } })
-  results.push({ check: 'clouds, ultra', inside: inside.shares.all, sky: above.shares.sky, below: above.shares.below, errors: [...inside.errors, ...above.errors] })
+  results.push({
+    check: 'clouds, ultra',
+    inside: inside.shares.all,
+    sky: above.shares.sky,
+    below: above.shares.below,
+    errors: [...inside.errors, ...above.errors],
+  })
 }
 
 /**
@@ -3484,18 +4424,26 @@ const cloudVolume = async () => {
  */
 const styleRoot = async () => {
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&terrain=style')
-  await page.waitForFunction(() => {
-    const t = window.earth?.inspect().terrain
-    return t && t.tilesLoaded > 10 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0
-  }, null, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const t = window.earth?.inspect().terrain
+      return t && t.tilesLoaded > 10 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0
+    },
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
   await page.waitForTimeout(2000) // tiles fade in
   const png = await page.screenshot()
   writeFileSync(new URL('style-root.png', OUT), png)
-  const stats = await analyse(page, png, `
+  const stats = await analyse(
+    page,
+    png,
+    `
     let green = 0
     for (let i = 0; i < px.length; i += 4) if (px[i + 1] > px[i] + 20 && px[i + 1] > px[i + 2] + 20) green++
     return { greenShare: +(green / (px.length / 4)).toFixed(3) }
-  `)
+  `,
+  )
   const heights = await fixtureHeightErrors(page, 1.5)
   const { inspection, attributions } = await page.evaluate(() => ({ inspection: window.earth.inspect(), attributions: window.earth.getAttributions() }))
   await page.close()
@@ -3506,7 +4454,10 @@ const styleRoot = async () => {
 const fixtureHeightErrors = async (page, exaggeration = 1) => {
   const points = []
   for (let i = 0; i < 49; i++) points.push([-91.2 + (i % 7) * 0.4, -1.2 + Math.floor(i / 7) * 0.4])
-  const sampled = await page.evaluate(points => points.map(([longitudeDegrees, latitudeDegrees]) => window.earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees])), points)
+  const sampled = await page.evaluate(
+    points => points.map(([longitudeDegrees, latitudeDegrees]) => window.earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees])),
+    points,
+  )
   const errors = sampled.flatMap((height, index) => (height === null ? [] : [Math.abs(height - exaggeration * fixtureHeightMeters(...points[index]))]))
   return { count: errors.length, maximum: Number(Math.max(...errors).toFixed(2)) }
 }
@@ -3517,15 +4468,29 @@ const fixtureHeightErrors = async (page, exaggeration = 1) => {
  */
 const terrainExaggeration = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&camera=-90,0,0,400000,0,-90${query}`)
-  const settled = () => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    return t && t.tilesLoaded > 10 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && inspection.view.morph === (inspection.view.mode === '2d' ? 1 : 0)
-  }, null, { timeout: 240_000, polling: 500 })
+  const settled = () =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        const t = inspection?.terrain
+        return (
+          t &&
+          t.tilesLoaded > 10 &&
+          t.tilesDownloading === 0 &&
+          t.tilesParsing === 0 &&
+          t.imageryCompositionsPending === 0 &&
+          inspection.view.morph === (inspection.view.mode === '2d' ? 1 : 0)
+        )
+      },
+      null,
+      { timeout: 240_000, polling: 500 },
+    )
   await settled()
   await page.waitForTimeout(1000)
   const exaggerated = await fixtureHeightErrors(page, 2)
-  await page.evaluate(() => { window.terrainBeforeChange = window.earth.terrain })
+  await page.evaluate(() => {
+    window.terrainBeforeChange = window.earth.terrain
+  })
   await page.evaluate(() => window.earth.camera.jumpTo({ center: [-90, 0], distanceMeters: 80000, headingDegrees: 30, pitchDegrees: -25 }))
   await settled()
   await page.waitForTimeout(1500)
@@ -3534,13 +4499,26 @@ const terrainExaggeration = async (name, query) => {
   await page.evaluate(() => window.setExaggeration(1))
   await page.waitForTimeout(1500)
   const pngPlain = await page.screenshot()
-  const changedShare = await page.evaluate(async ([a, b]) => {
-    const load = async data => { const image = new Image(); image.src = `data:image/png;base64,${data}`; await image.decode(); const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height; const context = canvas.getContext('2d'); context.drawImage(image, 0, 0); return context.getImageData(0, 0, image.width, image.height).data }
-    const [pa, pb] = [await load(a), await load(b)]
-    let changed = 0
-    for (let i = 0; i < pa.length; i += 4) if (Math.abs(pa[i] - pb[i]) + Math.abs(pa[i + 1] - pb[i + 1]) + Math.abs(pa[i + 2] - pb[i + 2]) > 30) changed++
-    return Number((changed / (pa.length / 4)).toFixed(3))
-  }, [pngExaggerated.toString('base64'), pngPlain.toString('base64')])
+  const changedShare = await page.evaluate(
+    async ([a, b]) => {
+      const load = async data => {
+        const image = new Image()
+        image.src = `data:image/png;base64,${data}`
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = image.width
+        canvas.height = image.height
+        const context = canvas.getContext('2d')
+        context.drawImage(image, 0, 0)
+        return context.getImageData(0, 0, image.width, image.height).data
+      }
+      const [pa, pb] = [await load(a), await load(b)]
+      let changed = 0
+      for (let i = 0; i < pa.length; i += 4) if (Math.abs(pa[i] - pb[i]) + Math.abs(pa[i + 1] - pb[i + 1]) + Math.abs(pa[i + 2] - pb[i + 2]) > 30) changed++
+      return Number((changed / (pa.length / 4)).toFixed(3))
+    },
+    [pngExaggerated.toString('base64'), pngPlain.toString('base64')],
+  )
   await page.evaluate(() => window.earth.camera.jumpTo({ center: [-90, 0], distanceMeters: 400000, headingDegrees: 0, pitchDegrees: -90 }))
   await settled()
   await page.waitForTimeout(1000)
@@ -3559,38 +4537,73 @@ const georeferenced = async (kind, query, label = kind) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&georef=${kind}&camera=-90,0,0,8000,0,-90${query}`)
   // Tile counts can read settled for a moment between two levels of the terrain: wait for `idle`, which also covers
   // queued tiles and redraws. A playing video redraws without end and never goes idle: it waits for the tiles only.
-  await page.waitForFunction(kind => {
-    const inspection = window.earth?.inspect()
-    const t = inspection?.terrain
-    if (!t || t.tilesLoaded <= 4) return false
-    return kind === 'video' ? t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && window.earth.terrain.tiles.stats.queued === 0 && !window.earth.terrain.tiles.isLoading : inspection.idle
-  }, kind, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(
+    kind => {
+      const inspection = window.earth?.inspect()
+      const t = inspection?.terrain
+      if (!t || t.tilesLoaded <= 4) return false
+      return kind === 'video'
+        ? t.tilesDownloading === 0 &&
+            t.tilesParsing === 0 &&
+            t.imageryCompositionsPending === 0 &&
+            window.earth.terrain.tiles.stats.queued === 0 &&
+            !window.earth.terrain.tiles.isLoading
+        : inspection.idle
+    },
+    kind,
+    { timeout: 240_000, polling: 500 },
+  )
   // `idle` does not cover the picture's own download: give it time to arrive and redraw.
   await page.waitForTimeout(3000)
   // Where picture coordinates (u right, v up) land on the screen.
-  const locate = () => page.evaluate(() => {
-    const mercator = ([longitude, latitude]) => [(longitude + 180) / 360, 0.5 + Math.log(Math.tan(Math.PI / 4 + (latitude * Math.PI) / 360)) / (2 * Math.PI)]
-    const [tl, tr, br, bl] = window.georefCorners.map(mercator)
-    // Heckbert's unit square to quad: bottom-left, bottom-right, top-right, top-left.
-    const [p0, p1, p2, p3] = [bl, br, tr, tl]
-    const dx1 = p1[0] - p2[0], dx2 = p3[0] - p2[0], dx3 = p0[0] - p1[0] + p2[0] - p3[0]
-    const dy1 = p1[1] - p2[1], dy2 = p3[1] - p2[1], dy3 = p0[1] - p1[1] + p2[1] - p3[1]
-    const den = dx1 * dy2 - dy1 * dx2
-    const g = (dx3 * dy2 - dy3 * dx2) / den, h = (dx1 * dy3 - dy1 * dx3) / den
-    const a = p1[0] - p0[0] + g * p1[0], b = p3[0] - p0[0] + h * p3[0], d = p1[1] - p0[1] + g * p1[1], e = p3[1] - p0[1] + h * p3[1]
-    const at = (u, v) => {
-      const w = g * u + h * v + 1
-      const x = (a * u + b * v + p0[0]) / w, y = (d * u + e * v + p0[1]) / w
-      const longitude = x * 360 - 180, latitude = (Math.atan(Math.sinh((y - 0.5) * 2 * Math.PI)) * 180) / Math.PI
-      const position = [longitude, latitude]
-      const projected = window.earth.project([position[0], position[1], window.earth.queryTerrainElevation(position) ?? 0])
-      return [projected.xPixels, projected.yPixels]
-    }
-    return { at: { red: at(0.25, 0.75), green: at(0.75, 0.75), blue: at(0.75, 0.25), yellow: at(0.25, 0.25), marginInside: at(0.25, 0.94), marginOutside: at(0.25, 0.985), centre: at(0.5, 0.5), outsideAbove: at(0.25, 1.05) } }
-  })
-  const sample = async (points) => {
+  const locate = () =>
+    page.evaluate(() => {
+      const mercator = ([longitude, latitude]) => [(longitude + 180) / 360, 0.5 + Math.log(Math.tan(Math.PI / 4 + (latitude * Math.PI) / 360)) / (2 * Math.PI)]
+      const [tl, tr, br, bl] = window.georefCorners.map(mercator)
+      // Heckbert's unit square to quad: bottom-left, bottom-right, top-right, top-left.
+      const [p0, p1, p2, p3] = [bl, br, tr, tl]
+      const dx1 = p1[0] - p2[0],
+        dx2 = p3[0] - p2[0],
+        dx3 = p0[0] - p1[0] + p2[0] - p3[0]
+      const dy1 = p1[1] - p2[1],
+        dy2 = p3[1] - p2[1],
+        dy3 = p0[1] - p1[1] + p2[1] - p3[1]
+      const den = dx1 * dy2 - dy1 * dx2
+      const g = (dx3 * dy2 - dy3 * dx2) / den,
+        h = (dx1 * dy3 - dy1 * dx3) / den
+      const a = p1[0] - p0[0] + g * p1[0],
+        b = p3[0] - p0[0] + h * p3[0],
+        d = p1[1] - p0[1] + g * p1[1],
+        e = p3[1] - p0[1] + h * p3[1]
+      const at = (u, v) => {
+        const w = g * u + h * v + 1
+        const x = (a * u + b * v + p0[0]) / w,
+          y = (d * u + e * v + p0[1]) / w
+        const longitude = x * 360 - 180,
+          latitude = (Math.atan(Math.sinh((y - 0.5) * 2 * Math.PI)) * 180) / Math.PI
+        const position = [longitude, latitude]
+        const projected = window.earth.project([position[0], position[1], window.earth.queryTerrainElevation(position) ?? 0])
+        return [projected.xPixels, projected.yPixels]
+      }
+      return {
+        at: {
+          red: at(0.25, 0.75),
+          green: at(0.75, 0.75),
+          blue: at(0.75, 0.25),
+          yellow: at(0.25, 0.25),
+          marginInside: at(0.25, 0.94),
+          marginOutside: at(0.25, 0.985),
+          centre: at(0.5, 0.5),
+          outsideAbove: at(0.25, 1.05),
+        },
+      }
+    })
+  const sample = async points => {
     const png = await page.screenshot()
-    return analyse(page, png, `
+    return analyse(
+      page,
+      png,
+      `
       const points = ${JSON.stringify(points)}
       const out = {}
       for (const [name, [x, y]] of Object.entries(points)) {
@@ -3602,14 +4615,26 @@ const georeferenced = async (kind, query, label = kind) => {
         out[name] = [r / n, g / n, b / n]
       }
       return out
-    `)
+    `,
+    )
   }
   const { at } = await locate()
   const result = { check: `georeferenced ${label}`, errors }
   const first = await sample(at)
   result.first = first
   if (kind === 'image') {
-    const dominant = ([r, g, b]) => r > 1.7 * Math.max(g, b) ? 'red' : g > 1.5 * Math.max(r, b) ? 'green' : b > 1.7 * Math.max(r, g) ? 'blue' : r > 1.7 * b && g > 1.7 * b ? 'yellow' : r > 120 && g > 120 && b > 120 ? 'white' : 'other'
+    const dominant = ([r, g, b]) =>
+      r > 1.7 * Math.max(g, b)
+        ? 'red'
+        : g > 1.5 * Math.max(r, b)
+          ? 'green'
+          : b > 1.7 * Math.max(r, g)
+            ? 'blue'
+            : r > 1.7 * b && g > 1.7 * b
+              ? 'yellow'
+              : r > 120 && g > 120 && b > 120
+                ? 'white'
+                : 'other'
     result.colours = Object.fromEntries(Object.entries(first).map(([name, rgb]) => [name, dominant(rgb)]))
     writeFileSync(new URL('georef-image.png', OUT), await page.screenshot())
   } else {
@@ -3647,7 +4672,10 @@ const accessibility = async () => {
     })
   }
   const { page, errors } = await open('/?fixtures&stats=0&atmosphere=0&anchors&camera=-90,0,3900,40000,0,-60', { width: 1000, height: 640 })
-  await page.waitForFunction(() => window.earth?.inspect().loaded === true && window.anchors?.peak?.visibility === 'visible', null, { timeout: 240_000, polling: 500 })
+  await page.waitForFunction(() => window.earth?.inspect().loaded === true && window.anchors?.peak?.visibility === 'visible', null, {
+    timeout: 240_000,
+    polling: 500,
+  })
   const settle = () => page.waitForFunction(() => !window.earth.camera.animating && !window.earth.view.transitioning, null, { timeout: 60_000 })
   const view = () => page.evaluate(() => window.earth.camera.getView())
   const result = { check: 'keyboard and accessibility' }
@@ -3658,7 +4686,8 @@ const accessibility = async () => {
   })
   // Tab from the page's start reaches the map (the "Examples" link comes first)
   await page.evaluate(() => document.activeElement?.blur())
-  for (let press = 0; press < 3 && !(await page.evaluate(() => document.activeElement?.getAttribute('role') === 'region')); press++) await page.keyboard.press('Tab')
+  for (let press = 0; press < 3 && !(await page.evaluate(() => document.activeElement?.getAttribute('role') === 'region')); press++)
+    await page.keyboard.press('Tab')
   result.focusedByTab = await page.evaluate(() => document.activeElement?.getAttribute('role') === 'region')
   await page.focus('[role="region"][aria-label="Map"]')
 
@@ -3706,7 +4735,9 @@ const accessibility = async () => {
   // Reduced motion: the view button switches at once
   const reduced = await open('/?fixtures&stats=0&atmosphere=0', { width: 1000, height: 640 })
   await reduced.page.emulateMedia({ reducedMotion: 'reduce' })
-  await reduced.page.waitForFunction(() => window.earth?.camera.ready === true && document.querySelector('button[aria-label="Switch to the flat map"]'), null, { timeout: 120_000 })
+  await reduced.page.waitForFunction(() => window.earth?.camera.ready === true && document.querySelector('button[aria-label="Switch to the flat map"]'), null, {
+    timeout: 120_000,
+  })
   await reduced.page.evaluate(() => {
     window.morphFrames = []
     window.earth.addEventListener('update', () => window.morphFrames.push(window.earth.view.morph))
@@ -3736,7 +4767,10 @@ const gestures = async () => {
   await settle(desktop.page)
   const before = await view(desktop.page)
   const boxCentre = await desktop.page.evaluate(() => window.earth.camera.unproject({ xPixels: 400, yPixels: 260 }))
-  await desktop.page.evaluate(() => { window.boxMapClicks = 0; window.earth.addEventListener('click', () => window.boxMapClicks++) })
+  await desktop.page.evaluate(() => {
+    window.boxMapClicks = 0
+    window.earth.addEventListener('click', () => window.boxMapClicks++)
+  })
   await desktop.page.keyboard.down('Shift')
   await desktop.page.mouse.move(300, 200)
   await desktop.page.mouse.down()
@@ -3797,8 +4831,15 @@ const gestures = async () => {
     const afterOne = await view(page)
     const hint = await page.evaluate(() => document.querySelector('.earthkit-cooperative-hint')?.textContent ?? null)
     // Two fingers spread apart: zoom in
-    await touch('touchStart', [[165, 350], [225, 350]])
-    for (let step = 1; step <= 10; step++) await touch('touchMove', [[165 - step * 8, 350], [225 + step * 8, 350]])
+    await touch('touchStart', [
+      [165, 350],
+      [225, 350],
+    ])
+    for (let step = 1; step <= 10; step++)
+      await touch('touchMove', [
+        [165 - step * 8, 350],
+        [225 + step * 8, 350],
+      ])
     await touch('touchEnd', [])
     await settleFrames()
     await settle(page)
@@ -3823,11 +4864,15 @@ const gestures = async () => {
 const screenClip = async (name, query, side) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0${query}`)
   const settled = async () => {
-    await page.waitForFunction(() => {
-      const inspection = window.earth?.inspect()
-      const t = inspection?.terrain
-      return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && inspection.idle
-    }, null, { timeout: 240_000, polling: 500 })
+    await page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        const t = inspection?.terrain
+        return t && t.tilesLoaded > 20 && t.tilesDownloading === 0 && t.tilesParsing === 0 && t.imageryCompositionsPending === 0 && inspection.idle
+      },
+      null,
+      { timeout: 240_000, polling: 500 },
+    )
     await page.waitForTimeout(2500) // tile and label fades
   }
   await settled()
@@ -3840,53 +4885,62 @@ const screenClip = async (name, query, side) => {
   await settled()
   const after = await page.screenshot()
   writeFileSync(new URL(`screen-clip-${name.replaceAll(/[^a-z0-9]+/gi, '-')}.png`, OUT), after)
-  const halves = await page.evaluate(async ({ before, after, side }) => {
-    const pixels = async data => {
-      const image = new Image()
-      image.src = `data:image/png;base64,${data}`
-      await image.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = image.width
-      canvas.height = image.height
-      const context = canvas.getContext('2d')
-      context.drawImage(image, 0, 0)
-      return context.getImageData(0, 0, image.width, image.height)
-    }
-    const a = await pixels(before)
-    const b = await pixels(after)
-    const { width, height } = a
-    // Share of pixels that changed visibly, in the kept half and in the clipped half, a few pixels away from the line.
-    const counts = { kept: [0, 0], clipped: [0, 0] }
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const along = side === 'left' || side === 'right' ? x / width : y / height
-        if (Math.abs(along - 0.5) < 0.02) continue
-        const firstHalf = along < 0.5
-        const kept = (side === 'left' || side === 'top') === firstHalf
-        const i = (y * width + x) * 4
-        const changed = Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 30
-        const count = kept ? counts.kept : counts.clipped
-        count[0] += changed ? 1 : 0
-        count[1]++
+  const halves = await page.evaluate(
+    async ({ before, after, side }) => {
+      const pixels = async data => {
+        const image = new Image()
+        image.src = `data:image/png;base64,${data}`
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = image.width
+        canvas.height = image.height
+        const context = canvas.getContext('2d')
+        context.drawImage(image, 0, 0)
+        return context.getImageData(0, 0, image.width, image.height)
       }
-    }
-    // What is left in the clipped half must be bare terrain: no label or building standing out of its mean colour.
-    const mean = [0, 0, 0]
-    const clippedPixels = []
-    // Below the black space over the horizon, clear of the map controls (top right) and the attribution (bottom right).
-    for (let y = 80; y < height - 24; y++) {
-      for (let x = 0; x < width - 60; x++) {
-        const along = side === 'left' || side === 'right' ? x / width : y / height
-        if (Math.abs(along - 0.5) < 0.02 || ((side === 'left' || side === 'top') === along < 0.5)) continue
-        const i = (y * width + x) * 4
-        clippedPixels.push(i)
-        for (let channel = 0; channel < 3; channel++) mean[channel] += b.data[i + channel]
+      const a = await pixels(before)
+      const b = await pixels(after)
+      const { width, height } = a
+      // Share of pixels that changed visibly, in the kept half and in the clipped half, a few pixels away from the line.
+      const counts = { kept: [0, 0], clipped: [0, 0] }
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const along = side === 'left' || side === 'right' ? x / width : y / height
+          if (Math.abs(along - 0.5) < 0.02) continue
+          const firstHalf = along < 0.5
+          const kept = (side === 'left' || side === 'top') === firstHalf
+          const i = (y * width + x) * 4
+          const changed = Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 30
+          const count = kept ? counts.kept : counts.clipped
+          count[0] += changed ? 1 : 0
+          count[1]++
+        }
       }
-    }
-    for (let channel = 0; channel < 3; channel++) mean[channel] /= clippedPixels.length
-    const standingOut = clippedPixels.filter(i => Math.abs(b.data[i] - mean[0]) + Math.abs(b.data[i + 1] - mean[1]) + Math.abs(b.data[i + 2] - mean[2]) > 60).length
-    return { keptChangedShare: +(counts.kept[0] / counts.kept[1]).toFixed(4), clippedChangedShare: +(counts.clipped[0] / counts.clipped[1]).toFixed(4), clippedStandingOutShare: +(standingOut / clippedPixels.length).toFixed(4) }
-  }, { before: before.toString('base64'), after: after.toString('base64'), side })
+      // What is left in the clipped half must be bare terrain: no label or building standing out of its mean colour.
+      const mean = [0, 0, 0]
+      const clippedPixels = []
+      // Below the black space over the horizon, clear of the map controls (top right) and the attribution (bottom right).
+      for (let y = 80; y < height - 24; y++) {
+        for (let x = 0; x < width - 60; x++) {
+          const along = side === 'left' || side === 'right' ? x / width : y / height
+          if (Math.abs(along - 0.5) < 0.02 || (side === 'left' || side === 'top') === along < 0.5) continue
+          const i = (y * width + x) * 4
+          clippedPixels.push(i)
+          for (let channel = 0; channel < 3; channel++) mean[channel] += b.data[i + channel]
+        }
+      }
+      for (let channel = 0; channel < 3; channel++) mean[channel] /= clippedPixels.length
+      const standingOut = clippedPixels.filter(
+        i => Math.abs(b.data[i] - mean[0]) + Math.abs(b.data[i + 1] - mean[1]) + Math.abs(b.data[i + 2] - mean[2]) > 60,
+      ).length
+      return {
+        keptChangedShare: +(counts.kept[0] / counts.kept[1]).toFixed(4),
+        clippedChangedShare: +(counts.clipped[0] / counts.clipped[1]).toFixed(4),
+        clippedStandingOutShare: +(standingOut / clippedPixels.length).toFixed(4),
+      }
+    },
+    { before: before.toString('base64'), after: after.toString('base64'), side },
+  )
   await page.close()
   results.push({ check: `screen clip, ${name}`, ...halves, errors })
 }
@@ -3905,13 +4959,20 @@ const BUILDINGS_PITCHED = '&camera=-90,0,3900,700,20,-25'
 const measuring = async (name, { touch = false, flat = false } = {}) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, hasTouch: touch })
   const errors = []
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('console', m => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
   page.on('pageerror', e => errors.push(String(e)))
   await page.goto(`${BASE}/?fixtures&atmosphere=0&example=measure&camera=-90,0,0,60000,0,-60`)
-  const idle = () => page.waitForFunction(() => {
-    const inspection = window.earth?.inspect()
-    return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
-  }, null, { timeout: 240_000, polling: 300 })
+  const idle = () =>
+    page.waitForFunction(
+      () => {
+        const inspection = window.earth?.inspect()
+        return inspection?.terrain?.tilesLoaded > 5 && inspection.idle && !window.earth.camera.animating
+      },
+      null,
+      { timeout: 240_000, polling: 300 },
+    )
   await idle()
   if (flat) {
     await page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
@@ -3937,42 +4998,61 @@ const measuring = async (name, { touch = false, flat = false } = {}) => {
   await tap(700, 320)
   await tap(700, 320) // the last vertex finishes the line
   await page.evaluate(() => window.measure.setMode('area'))
-  for (const [x, y] of [[440, 380], [600, 370], [620, 500], [450, 510]]) await tap(x, y)
+  for (const [x, y] of [
+    [440, 380],
+    [600, 370],
+    [620, 500],
+    [450, 510],
+  ])
+    await tap(x, y)
   result.liveArea = await page.evaluate(() => window.measure.getState().live?.areaSquareMeters ?? 0)
   await tap(440, 380) // the first vertex closes the ring
   await page.evaluate(() => window.measure.setMode('static'))
   await page.waitForTimeout(500)
   await idle()
   await page.waitForTimeout(800)
-  Object.assign(result, await page.evaluate(() => {
-    const { measurements, live } = window.measure.getState()
-    // A spherical cross-check of the geodesic figures (they differ by well under 1 %).
-    const radians = Math.PI / 180
-    const sphere = (a, b) => {
-      const s = Math.sin(((b[1] - a[1]) * radians) / 2) ** 2 + Math.cos(a[1] * radians) * Math.cos(b[1] * radians) * Math.sin(((b[0] - a[0]) * radians) / 2) ** 2
-      return 2 * 6_371_008.8 * Math.asin(Math.sqrt(s))
-    }
-    const distance = measurements.find(each => each.kind === 'distance')
-    const area = measurements.find(each => each.kind === 'area')
-    const sphericalLength = distance === undefined ? 0 : distance.positions.slice(1).reduce((sum, position, index) => sum + sphere(distance.positions[index], position), 0)
-    const profile = distance === undefined ? null : window.measure.elevationProfile(distance.id, { sampleCount: 64 })
-    const heights = profile?.samples.filter(sample => sample.heightMeters !== null).map(sample => sample.heightMeters) ?? []
-    return {
-      kinds: measurements.map(each => each.kind),
-      vertices: measurements.map(each => each.positions.length),
-      liveAfter: live,
-      lengthMeters: distance?.lengthMeters ?? 0,
-      lengthAgainstSphere: distance === undefined ? 0 : distance.lengthMeters / sphericalLength,
-      areaSquareMeters: area?.areaSquareMeters ?? 0,
-      perimeterMeters: area?.perimeterMeters ?? 0,
-      profile: profile === null ? null : { samples: profile.samples.length, known: heights.length, finite: heights.every(Number.isFinite), lengthMeters: profile.lengthMeters },
-      labels: [...document.querySelectorAll('.measure-label')].map(element => element.textContent),
-      chart: document.querySelector('[data-testid="measure-profile"] polyline') !== null,
-    }
-  }))
+  Object.assign(
+    result,
+    await page.evaluate(() => {
+      const { measurements, live } = window.measure.getState()
+      // A spherical cross-check of the geodesic figures (they differ by well under 1 %).
+      const radians = Math.PI / 180
+      const sphere = (a, b) => {
+        const s =
+          Math.sin(((b[1] - a[1]) * radians) / 2) ** 2 + Math.cos(a[1] * radians) * Math.cos(b[1] * radians) * Math.sin(((b[0] - a[0]) * radians) / 2) ** 2
+        return 2 * 6_371_008.8 * Math.asin(Math.sqrt(s))
+      }
+      const distance = measurements.find(each => each.kind === 'distance')
+      const area = measurements.find(each => each.kind === 'area')
+      const sphericalLength =
+        distance === undefined ? 0 : distance.positions.slice(1).reduce((sum, position, index) => sum + sphere(distance.positions[index], position), 0)
+      const profile = distance === undefined ? null : window.measure.elevationProfile(distance.id, { sampleCount: 64 })
+      const heights = profile?.samples.filter(sample => sample.heightMeters !== null).map(sample => sample.heightMeters) ?? []
+      return {
+        kinds: measurements.map(each => each.kind),
+        vertices: measurements.map(each => each.positions.length),
+        liveAfter: live,
+        lengthMeters: distance?.lengthMeters ?? 0,
+        lengthAgainstSphere: distance === undefined ? 0 : distance.lengthMeters / sphericalLength,
+        areaSquareMeters: area?.areaSquareMeters ?? 0,
+        perimeterMeters: area?.perimeterMeters ?? 0,
+        profile:
+          profile === null
+            ? null
+            : { samples: profile.samples.length, known: heights.length, finite: heights.every(Number.isFinite), lengthMeters: profile.lengthMeters },
+        labels: [...document.querySelectorAll('.measure-label')].map(element => element.textContent),
+        chart: document.querySelector('[data-testid="measure-profile"] polyline') !== null,
+      }
+    }),
+  )
   const png = await page.screenshot()
   writeFileSync(new URL(`measuring-${name.replaceAll(' ', '-').replace(',', '')}.png`, OUT), png)
-  Object.assign(result, await analyse(page, png, `
+  Object.assign(
+    result,
+    await analyse(
+      page,
+      png,
+      `
     // Right of the card: the yellow lines and fills, dimmed on the lit globe (red at least green, blue far under both;
     // the fixture ground is green or grey).
     let yellow = 0
@@ -3981,7 +5061,9 @@ const measuring = async (name, { touch = false, flat = false } = {}) => {
       if (px[i] > 100 && px[i + 1] > 70 && px[i] >= px[i + 1] && px[i + 2] < px[i + 1] * 0.5) yellow++
     }
     return { yellowPixels: yellow }
-  `))
+  `,
+    ),
+  )
   await page.close()
   results.push(result)
 }
@@ -4061,22 +5143,25 @@ const pointerControls = async ({ flat = false } = {}) => {
   const flung = await under(500, 400)
   await page.mouse.move(500, 400)
   await page.mouse.down()
-  await page.evaluate(() => new Promise(resolve => {
-    const pointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true, clientY: 400 }
-    let step = 0
-    const tick = () => {
-      step++
-      const clientX = 500 - step * 15
-      window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, buttons: 1, clientX }))
-      if (step < 8) {
+  await page.evaluate(
+    () =>
+      new Promise(resolve => {
+        const pointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true, clientY: 400 }
+        let step = 0
+        const tick = () => {
+          step++
+          const clientX = 500 - step * 15
+          window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, buttons: 1, clientX }))
+          if (step < 8) {
+            requestAnimationFrame(tick)
+            return
+          }
+          window.dispatchEvent(new PointerEvent('pointerup', { ...pointer, button: 0, buttons: 0, clientX }))
+          resolve()
+        }
         requestAnimationFrame(tick)
-        return
-      }
-      window.dispatchEvent(new PointerEvent('pointerup', { ...pointer, button: 0, buttons: 0, clientX }))
-      resolve()
-    }
-    requestAnimationFrame(tick)
-  }))
+      }),
+  )
   await page.mouse.up()
   await page.waitForTimeout(2000)
   const afterFling = await view()
@@ -4185,7 +5270,10 @@ const CHECKS = [
   ['roads/pitched', () => screenSymbols('road names, pitched', '&atmosphere=0&camera=138.74,35.36,0,12000,0,-30', 'vector')],
   ['roads/top-down', () => screenSymbols('road names, top-down', '&atmosphere=0&camera=138.74,35.36,0,12000,0,-90', 'vector')],
   ['dem/heights', () => rasterDemTerrain('heights', '&camera=-90,0,0,400000,0,-90', { heights: true })],
-  ['dem/heights-quantized-mesh', () => rasterDemTerrain('heights, quantized-mesh for comparison', '&terrain=quantized-mesh&camera=-90,0,0,400000,0,-90', { heights: true })],
+  [
+    'dem/heights-quantized-mesh',
+    () => rasterDemTerrain('heights, quantized-mesh for comparison', '&terrain=quantized-mesh&camera=-90,0,0,400000,0,-90', { heights: true }),
+  ],
   ['dem/pitched', () => rasterDemTerrain('pitched', '&camera=-90,0,0,80000,30,-25')],
   ['dem/pitched-webgl2', () => rasterDemTerrain('pitched webgl2', '&camera=-90,0,0,80000,30,-25&webgl')],
   ['dem/north-pole', () => rasterDemTerrain('north pole', '&camera=0,90,0,6000000,0,-90')],
@@ -4235,89 +5323,128 @@ const CHECKS = [
   ['measure/measuring-globe-mouse', () => measuring('globe, mouse')],
   ['measure/measuring-flat-touch', () => measuring('flat map, touch', { touch: true, flat: true })],
   ['examples/earth', () => galleryExample('earth')],
-  ['examples/performance', () => galleryExample('performance', '', async page => {
-    await page.waitForFunction(() => window.performanceSample?.framesPerSecond > 0 && window.performanceSample.drawCalls > 0, null, { timeout: 60_000, polling: 250 })
-    const sample = await page.evaluate(() => window.performanceSample)
-    const panel = await page.locator('.example-detail').innerText()
-    return { sample, panel }
-  })],
+  [
+    'examples/performance',
+    () =>
+      galleryExample('performance', '', async page => {
+        await page.waitForFunction(() => window.performanceSample?.framesPerSecond > 0 && window.performanceSample.drawCalls > 0, null, {
+          timeout: 60_000,
+          polling: 250,
+        })
+        const sample = await page.evaluate(() => window.performanceSample)
+        const panel = await page.locator('.example-detail').innerText()
+        return { sample, panel }
+      }),
+  ],
   ['examples/city', () => galleryExample('city')],
-  ['examples/labels', () => galleryExample('labels', '', async (page, idle) => {
-    await page.getByRole('button', { name: 'Vertical Japanese and Chinese' }).click()
-    await page.waitForTimeout(500)
-    await idle()
-    await page.waitForTimeout(1500)
-    // A vertical label is taller than wide.
-    const tokyo = await page.evaluate(() => window.earth.terrain.getScreenLabels().find(label => label.text === '東京都庁'))
-    return { verticalLabel: tokyo === undefined ? null : { width: tokyo.box[2] - tokyo.box[0], height: tokyo.box[3] - tokyo.box[1] } }
-  })],
-  ['examples/geojson', () => galleryExample('geojson', '&camera=84.5,28.3,0,400000,0,-90', async page => {
-    // Manaslu stands alone at this zoom, at the centre, clear of the sidebar: a click on it opens its popup.
-    const point = await page.evaluate(() => window.earth.project([84.5597, 28.5494]))
-    await page.mouse.click(point.xPixels, point.yPixels)
-    await page.waitForTimeout(1000)
-    return { popup: await page.evaluate(() => document.querySelector('[role=dialog]')?.textContent ?? null) }
-  })],
-  ['examples/camera', () => galleryExample('camera', '', async (page, idle) => {
-    const settled = () => page.waitForFunction(() => !window.earth.camera.animating, null, { timeout: 120_000, polling: 200 })
-    const onScreen = (positions) => page.evaluate(list => list.every(position => {
-      const { xPixels, yPixels, visible } = window.earth.project(position)
-      return visible && xPixels >= 0 && yPixels >= 0 && xPixels <= innerWidth && yPixels <= innerHeight
-    }), positions)
-    await page.getByRole('button', { name: 'Frame the summits' }).click()
-    await settled()
-    const summits = [[6.8652, 45.8326], [7.6586, 45.9763], [7.2992, 45.9375], [7.6122, 46.0342], [7.2664, 45.5181]]
-    const framed = await onScreen(summits)
+  [
+    'examples/labels',
+    () =>
+      galleryExample('labels', '', async (page, idle) => {
+        await page.getByRole('button', { name: 'Vertical Japanese and Chinese' }).click()
+        await page.waitForTimeout(500)
+        await idle()
+        await page.waitForTimeout(1500)
+        // A vertical label is taller than wide.
+        const tokyo = await page.evaluate(() => window.earth.terrain.getScreenLabels().find(label => label.text === '東京都庁'))
+        return { verticalLabel: tokyo === undefined ? null : { width: tokyo.box[2] - tokyo.box[0], height: tokyo.box[3] - tokyo.box[1] } }
+      }),
+  ],
+  [
+    'examples/geojson',
+    () =>
+      galleryExample('geojson', '&camera=84.5,28.3,0,400000,0,-90', async page => {
+        // Manaslu stands alone at this zoom, at the centre, clear of the sidebar: a click on it opens its popup.
+        const point = await page.evaluate(() => window.earth.project([84.5597, 28.5494]))
+        await page.mouse.click(point.xPixels, point.yPixels)
+        await page.waitForTimeout(1000)
+        return { popup: await page.evaluate(() => document.querySelector('[role=dialog]')?.textContent ?? null) }
+      }),
+  ],
+  [
+    'examples/camera',
+    () =>
+      galleryExample('camera', '', async (page, idle) => {
+        const settled = () => page.waitForFunction(() => !window.earth.camera.animating, null, { timeout: 120_000, polling: 200 })
+        const onScreen = positions =>
+          page.evaluate(
+            list =>
+              list.every(position => {
+                const { xPixels, yPixels, visible } = window.earth.project(position)
+                return visible && xPixels >= 0 && yPixels >= 0 && xPixels <= innerWidth && yPixels <= innerHeight
+              }),
+            positions,
+          )
+        await page.getByRole('button', { name: 'Frame the summits' }).click()
+        await settled()
+        const summits = [
+          [6.8652, 45.8326],
+          [7.6586, 45.9763],
+          [7.2992, 45.9375],
+          [7.6122, 46.0342],
+          [7.2664, 45.5181],
+        ]
+        const framed = await onScreen(summits)
 
-    // Followed: after the flight the moving marker stays at the centre of the screen.
-    await page.getByRole('button', { name: 'Follow the paraglider' }).click()
-    await settled()
-    await page.waitForTimeout(1500)
-    const follow = await page.evaluate(() => {
-      const marker = document.querySelector('[aria-label="Paraglider"]').getBoundingClientRect()
-      return { mode: window.earth.camera.trackingMode, offsetPixels: Math.hypot(marker.x + marker.width / 2 - innerWidth / 2, marker.y + marker.height / 2 - innerHeight / 2) }
-    })
-    // A drag ends it (right of the card).
-    await page.mouse.move(560, 420)
-    await page.mouse.down()
-    await page.mouse.move(620, 440, { steps: 5 })
-    await page.mouse.up()
-    follow.afterDrag = await page.evaluate(() => window.earth.camera.trackingMode)
+        // Followed: after the flight the moving marker stays at the centre of the screen.
+        await page.getByRole('button', { name: 'Follow the paraglider' }).click()
+        await settled()
+        await page.waitForTimeout(1500)
+        const follow = await page.evaluate(() => {
+          const marker = document.querySelector('[aria-label="Paraglider"]').getBoundingClientRect()
+          return {
+            mode: window.earth.camera.trackingMode,
+            offsetPixels: Math.hypot(marker.x + marker.width / 2 - innerWidth / 2, marker.y + marker.height / 2 - innerHeight / 2),
+          }
+        })
+        // A drag ends it (right of the card).
+        await page.mouse.move(560, 420)
+        await page.mouse.down()
+        await page.mouse.move(620, 440, { steps: 5 })
+        await page.mouse.up()
+        follow.afterDrag = await page.evaluate(() => window.earth.camera.trackingMode)
 
-    // Orbiting: the heading turns while the centre stays on Mont Blanc.
-    await page.getByRole('button', { name: 'Orbit Mont Blanc' }).click()
-    await settled()
-    const before = await page.evaluate(() => window.earth.camera.getView())
-    await page.waitForTimeout(2500)
-    const after = await page.evaluate(() => window.earth.camera.getView())
-    const orbit = {
-      turnedDegrees: ((((after.headingDegrees - before.headingDegrees) % 360) + 540) % 360) - 180,
-      centreMovedDegrees: Math.hypot(after.center[0] - 6.8652, after.center[1] - 45.8326),
-    }
-    await page.evaluate(() => window.earth.camera.stop())
+        // Orbiting: the heading turns while the centre stays on Mont Blanc.
+        await page.getByRole('button', { name: 'Orbit Mont Blanc' }).click()
+        await settled()
+        const before = await page.evaluate(() => window.earth.camera.getView())
+        await page.waitForTimeout(2500)
+        const after = await page.evaluate(() => window.earth.camera.getView())
+        const orbit = {
+          turnedDegrees: ((((after.headingDegrees - before.headingDegrees) % 360) + 540) % 360) - 180,
+          centreMovedDegrees: Math.hypot(after.center[0] - 6.8652, after.center[1] - 45.8326),
+        }
+        await page.evaluate(() => window.earth.camera.stop())
 
-    // Limited: a jump out to the whole globe stops at zoom 7, inside the Alps.
-    await page.getByRole('button', { name: 'Keep to the Alps' }).click()
-    await page.evaluate(() => window.earth.camera.jumpTo({ center: [20, 50], zoom: 3, pitchDegrees: -90 }))
-    await page.waitForTimeout(500)
-    const limited = await page.evaluate(() => window.earth.camera.getView())
-    await idle()
-    return { framed, follow, orbit, limited: { zoom: limited.zoom, longitudeDegrees: limited.center[0], latitudeDegrees: limited.center[1] } }
-  })],
+        // Limited: a jump out to the whole globe stops at zoom 7, inside the Alps.
+        await page.getByRole('button', { name: 'Keep to the Alps' }).click()
+        await page.evaluate(() => window.earth.camera.jumpTo({ center: [20, 50], zoom: 3, pitchDegrees: -90 }))
+        await page.waitForTimeout(500)
+        const limited = await page.evaluate(() => window.earth.camera.getView())
+        await idle()
+        return { framed, follow, orbit, limited: { zoom: limited.zoom, longitudeDegrees: limited.center[0], latitudeDegrees: limited.center[1] } }
+      }),
+  ],
   ['examples/heatmap', () => galleryExample('heatmap')],
   ['examples/loading', () => loadingExample()],
-  ['examples/terrain', () => galleryExample('terrain', '&camera=-77.15,0.02,0,30000,20,-30', async (page, idle) => {
-    await page.getByRole('slider', { name: 'Exaggeration' }).fill('3')
-    await page.getByRole('button', { name: 'Map and hillshade' }).click()
-    await page.waitForTimeout(500)
-    await idle()
-    const exaggeration = await page.evaluate(() => window.earth.terrain.exaggeration)
-    // No layers: the terrain material colours the ground by elevation, slope and aspect.
-    await page.getByRole('button', { name: 'Stylised, no layers' }).click()
-    await page.waitForTimeout(500)
-    await idle()
-    await page.waitForTimeout(1500)
-    const stylized = await analyse(page, await page.screenshot(), `
+  [
+    'examples/terrain',
+    () =>
+      galleryExample('terrain', '&camera=-77.15,0.02,0,30000,20,-30', async (page, idle) => {
+        await page.getByRole('slider', { name: 'Exaggeration' }).fill('3')
+        await page.getByRole('button', { name: 'Map and hillshade' }).click()
+        await page.waitForTimeout(500)
+        await idle()
+        const exaggeration = await page.evaluate(() => window.earth.terrain.exaggeration)
+        // No layers: the terrain material colours the ground by elevation, slope and aspect.
+        await page.getByRole('button', { name: 'Stylised, no layers' }).click()
+        await page.waitForTimeout(500)
+        await idle()
+        await page.waitForTimeout(1500)
+        const stylized = await analyse(
+          page,
+          await page.screenshot(),
+          `
       // Low ground between the fixture hills: green below 1200 m, earthy hilltops above.
       let green = 0, earth = 0, ground = 0
       for (let i = 0; i < px.length; i += 4) {
@@ -4328,14 +5455,18 @@ const CHECKS = [
         else if (r > g && g > b && r - b > 30) earth++
       }
       return { green: green / ground, earth: earth / ground }
-    `)
-    // Another preset is another material factory: the tiles reload with it.
-    await page.getByRole('button', { name: 'monochrome' }).click()
-    await page.waitForTimeout(500)
-    await idle()
-    await page.waitForTimeout(1500)
-    const card = await page.evaluate(() => document.querySelector('.example-card').getBoundingClientRect().toJSON())
-    const monochrome = await analyse(page, await page.screenshot(), `
+    `,
+        )
+        // Another preset is another material factory: the tiles reload with it.
+        await page.getByRole('button', { name: 'monochrome' }).click()
+        await page.waitForTimeout(500)
+        await idle()
+        await page.waitForTimeout(1500)
+        const card = await page.evaluate(() => document.querySelector('.example-card').getBoundingClientRect().toJSON())
+        const monochrome = await analyse(
+          page,
+          await page.screenshot(),
+          `
       let grey = 0, ground = 0
       for (let i = 0; i < px.length; i += 4) {
         const [r, g, b] = [px[i], px[i + 1], px[i + 2]]
@@ -4345,16 +5476,24 @@ const CHECKS = [
         if (Math.max(r, g, b) - Math.min(r, g, b) < 12) grey++
       }
       return { grey: grey / ground }
-    `)
-    return { exaggeration, stylized, monochrome }
-  })],
+    `,
+        )
+        return { exaggeration, stylized, monochrome }
+      }),
+  ],
   ['imagery/many-layers', () => manyImageryLayers()],
-  ['examples/overlay', () => galleryExample('overlay', '', async (page, idle) => {
-    const radarShare = async () => {
-      await idle()
-      await page.waitForTimeout(1000)
-      const card = await page.evaluate(() => document.querySelector('.example-card').getBoundingClientRect().toJSON())
-      return analyse(page, await page.screenshot(), `
+  [
+    'examples/overlay',
+    () =>
+      galleryExample('overlay', '', async (page, idle) => {
+        const radarShare = async () => {
+          await idle()
+          await page.waitForTimeout(1000)
+          const card = await page.evaluate(() => document.querySelector('.example-card').getBoundingClientRect().toJSON())
+          return analyse(
+            page,
+            await page.screenshot(),
+            `
         // Radar colours over the green fixture imagery, below the card: more red or blue than green. The centre
         // of the rain moves between frames.
         let radar = 0, sumX = 0
@@ -4366,55 +5505,74 @@ const CHECKS = [
           }
         }
         return { share: radar / (width * height), centreX: radar === 0 ? null : sumX / radar }
-      `)
-    }
-    const shown = await radarShare()
-    await page.getByRole('button', { name: 'Play' }).click()
-    await page.waitForTimeout(2000)
-    await page.getByRole('button', { name: 'Pause' }).click()
-    const played = await radarShare()
-    await page.getByRole('slider', { name: 'Opacity' }).fill('0')
-    const hidden = await radarShare()
-    return { radar: { shown, played, hidden } }
-  })],
-  ['examples/geocoder', () => galleryExample('geocoder', '', async (page, idle) => {
-    // Typed letter by letter, faster than the pause: one search as you type, for the whole word.
-    await page.evaluate(() => {
-      window.geocoderSearches = []
-      window.geocoder.addEventListener('results', event => window.geocoderSearches.push(event.query))
-    })
-    const input = page.getByTestId('geocoder-input')
-    await input.click()
-    await input.pressSequentially('fixture', { delay: 40 })
-    await page.waitForFunction(() => window.geocoder.getState().status === 'success' && window.geocoder.getState().results.length > 0, null, { timeout: 30_000, polling: 100 })
-    const options = await page.locator('[role="option"]').allTextContents()
-    const expanded = await input.getAttribute('aria-expanded')
-    await input.press('ArrowDown')
-    const activeDescendant = await input.getAttribute('aria-activedescendant')
-    const activeOptionId = await page.locator('[role="option"][aria-selected="true"]').getAttribute('id')
-    await input.press('Enter')
-    await page.waitForTimeout(300)
-    await idle()
-    await page.waitForTimeout(1000) // the marker's terrain height and fade
-    const view = await page.evaluate(() => window.earth.camera.getView())
-    const marker = await page.evaluate(() => {
-      const element = document.querySelector('[data-earthkit-anchor] .example-pin')
-      return element === null ? null : { visibility: element.closest('[data-earthkit-anchor]').dataset.visibility, label: element.getAttribute('aria-label') }
-    })
-    const listHidden = await page.locator('[role="listbox"]').evaluate(element => element.hidden)
-    // A click near the peak, off the pin: what is there.
-    await page.mouse.click(600, 400)
-    await page.waitForFunction(() => window.geocoder.getState().reverse.status === 'success', null, { timeout: 30_000, polling: 100 })
-    const reverse = await page.getByTestId('geocoder-reverse').textContent()
-    const searches = await page.evaluate(() => window.geocoderSearches)
-    return { geocoder: { searches, options, expanded, activeDescendant, activeOptionId, query: await input.inputValue(), view, marker, listHidden, reverse } }
-  })],
-  ['examples/compare', () => galleryExample('compare', '', async (page, idle) => {
-    // The street map (beige) before the line, the fixture imagery (green checker) after it: green per band of the screen.
-    const green = async bands => {
-      await idle()
-      await page.waitForTimeout(1000)
-      return analyse(page, await page.screenshot(), `
+      `,
+          )
+        }
+        const shown = await radarShare()
+        await page.getByRole('button', { name: 'Play' }).click()
+        await page.waitForTimeout(2000)
+        await page.getByRole('button', { name: 'Pause' }).click()
+        const played = await radarShare()
+        await page.getByRole('slider', { name: 'Opacity' }).fill('0')
+        const hidden = await radarShare()
+        return { radar: { shown, played, hidden } }
+      }),
+  ],
+  [
+    'examples/geocoder',
+    () =>
+      galleryExample('geocoder', '', async (page, idle) => {
+        // Typed letter by letter, faster than the pause: one search as you type, for the whole word.
+        await page.evaluate(() => {
+          window.geocoderSearches = []
+          window.geocoder.addEventListener('results', event => window.geocoderSearches.push(event.query))
+        })
+        const input = page.getByTestId('geocoder-input')
+        await input.click()
+        await input.pressSequentially('fixture', { delay: 40 })
+        await page.waitForFunction(() => window.geocoder.getState().status === 'success' && window.geocoder.getState().results.length > 0, null, {
+          timeout: 30_000,
+          polling: 100,
+        })
+        const options = await page.locator('[role="option"]').allTextContents()
+        const expanded = await input.getAttribute('aria-expanded')
+        await input.press('ArrowDown')
+        const activeDescendant = await input.getAttribute('aria-activedescendant')
+        const activeOptionId = await page.locator('[role="option"][aria-selected="true"]').getAttribute('id')
+        await input.press('Enter')
+        await page.waitForTimeout(300)
+        await idle()
+        await page.waitForTimeout(1000) // the marker's terrain height and fade
+        const view = await page.evaluate(() => window.earth.camera.getView())
+        const marker = await page.evaluate(() => {
+          const element = document.querySelector('[data-earthkit-anchor] .example-pin')
+          return element === null
+            ? null
+            : { visibility: element.closest('[data-earthkit-anchor]').dataset.visibility, label: element.getAttribute('aria-label') }
+        })
+        const listHidden = await page.locator('[role="listbox"]').evaluate(element => element.hidden)
+        // A click near the peak, off the pin: what is there.
+        await page.mouse.click(600, 400)
+        await page.waitForFunction(() => window.geocoder.getState().reverse.status === 'success', null, { timeout: 30_000, polling: 100 })
+        const reverse = await page.getByTestId('geocoder-reverse').textContent()
+        const searches = await page.evaluate(() => window.geocoderSearches)
+        return {
+          geocoder: { searches, options, expanded, activeDescendant, activeOptionId, query: await input.inputValue(), view, marker, listHidden, reverse },
+        }
+      }),
+  ],
+  [
+    'examples/compare',
+    () =>
+      galleryExample('compare', '', async (page, idle) => {
+        // The street map (beige) before the line, the fixture imagery (green checker) after it: green per band of the screen.
+        const green = async bands => {
+          await idle()
+          await page.waitForTimeout(1000)
+          return analyse(
+            page,
+            await page.screenshot(),
+            `
         const bands = ${JSON.stringify(bands)}
         return bands.map(([axis, from, to]) => {
           let greenPixels = 0, count = 0
@@ -4427,78 +5585,123 @@ const CHECKS = [
           }
           return +(greenPixels / count).toFixed(3)
         })
-      `)
-    }
-    const handle = page.getByRole('slider', { name: 'Before and after' })
-    const initial = await green([['x', 0.05, 0.45], ['x', 0.55, 0.95]])
-    // Drag the grip from the middle to three quarters: the band between turns to the street map.
-    const box = await handle.boundingBox()
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2, { steps: 5 })
-    await page.mouse.move(box.x + box.width / 2 + 200, box.y + box.height / 2, { steps: 5 })
-    await page.mouse.up()
-    const dragged = { valueNow: Number(await handle.getAttribute('aria-valuenow')), camera: await page.evaluate(() => window.earth.camera.getView().center[0]), bands: await green([['x', 0.55, 0.7], ['x', 0.8, 0.95]]) }
-    // The keyboard: Home puts the line at the left edge, the imagery everywhere.
-    await handle.focus()
-    await page.keyboard.press('Home')
-    const keyboard = { valueNow: Number(await handle.getAttribute('aria-valuenow')), bands: await green([['x', 0.05, 0.95]]) }
-    await page.keyboard.press('End')
-    await page.keyboard.press('PageDown')
-    await page.keyboard.press('PageDown')
-    await page.keyboard.press('PageDown')
-    await page.keyboard.press('PageDown')
-    await page.keyboard.press('PageDown')
-    // Top and bottom: the street map above the line, the imagery below.
-    await page.getByRole('button', { name: 'Top and bottom' }).click()
-    const horizontal = { orientation: await handle.getAttribute('aria-orientation'), bands: await green([['y', 0.15, 0.45], ['y', 0.55, 0.95]]) }
-    return { compare: { initial, dragged, keyboard, horizontal } }
-  })],
-  ['examples/controllers', () => galleryExample('controllers', '', async page => {
-    // Each controller of @earthkit/controls takes over the camera when its button is pressed.
-    const probe = () => page.evaluate(() => ({ height: window.controllersExample.heightAboveGroundMeters(), summit: window.controllersExample.distanceToSummitMeters(), position: window.controllersExample.position() }))
-    const distance = (from, to) => Math.hypot(...to.position.map((value, index) => value - from.position[index]))
-    /** Waits for `condition` in the page; true when it timed out, so a failure says which step it was. */
-    const waitFor = (condition, argument) => page.waitForFunction(condition, argument, { timeout: 60_000, polling: 300 }).then(() => false, () => true)
-    const press = name => page.getByRole('button', { name, exact: true }).click()
-    const viewport = page.viewportSize()
-    // Walk: the eyes come down to 1.7 m above the ground.
-    await press('Walk')
-    const walkTimedOut = await waitFor(() => Math.abs(window.controllersExample.heightAboveGroundMeters() - 1.7) < 0.3)
-    const walk = await probe()
-    // Fly: lifted to its 2 m floor, it holds still without keys, then W held flies where the camera looks.
-    await press('Fly')
-    await page.mouse.click(viewport.width * 0.7, viewport.height / 2)
-    const floorTimedOut = await waitFor(() => window.controllersExample.heightAboveGroundMeters() >= 1.99)
-    const flyStart = await probe()
-    await page.waitForTimeout(1000)
-    const stillWithoutKeys = distance(flyStart, await probe())
-    await page.keyboard.down('KeyW')
-    const flyTimedOut = await waitFor(start => {
-      const position = window.controllersExample.position()
-      return Math.hypot(position[0] - start[0], position[1] - start[1], position[2] - start[2]) > 5
-    }, flyStart.position)
-    await page.keyboard.up('KeyW')
-    const flyEnd = await probe()
-    // Orbit: the camera takes over at 3 km from the fixture's peak.
-    await press('Orbit')
-    const orbitTimedOut = await waitFor(() => Math.abs(window.controllersExample.distanceToSummitMeters() - 3000) < 150)
-    const orbit = await probe()
-    // Back to the map's own controls, the keyboard on again: + zooms in.
-    await press('Map')
-    await page.waitForTimeout(500)
-    const zoomBefore = await page.evaluate(() => window.earth.camera.getView().zoom)
-    await page.focus('[role="region"][aria-label="Map"]')
-    await page.keyboard.press('Equal')
-    const zoomTimedOut = await waitFor(before => window.earth.camera.getView().zoom > before + 0.3, zoomBefore)
-    return {
-      controllers: { walkHeight: walk.height, stillWithoutKeys, flown: distance(flyStart, flyEnd), flyHeight: flyEnd.height, orbitDistance: orbit.summit, mapZoomed: !zoomTimedOut },
-      timedOut: { walk: walkTimedOut, floor: floorTimedOut, fly: flyTimedOut, orbit: orbitTimedOut, zoom: zoomTimedOut },
-    }
-  })],
+      `,
+          )
+        }
+        const handle = page.getByRole('slider', { name: 'Before and after' })
+        const initial = await green([
+          ['x', 0.05, 0.45],
+          ['x', 0.55, 0.95],
+        ])
+        // Drag the grip from the middle to three quarters: the band between turns to the street map.
+        const box = await handle.boundingBox()
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2, { steps: 5 })
+        await page.mouse.move(box.x + box.width / 2 + 200, box.y + box.height / 2, { steps: 5 })
+        await page.mouse.up()
+        const dragged = {
+          valueNow: Number(await handle.getAttribute('aria-valuenow')),
+          camera: await page.evaluate(() => window.earth.camera.getView().center[0]),
+          bands: await green([
+            ['x', 0.55, 0.7],
+            ['x', 0.8, 0.95],
+          ]),
+        }
+        // The keyboard: Home puts the line at the left edge, the imagery everywhere.
+        await handle.focus()
+        await page.keyboard.press('Home')
+        const keyboard = { valueNow: Number(await handle.getAttribute('aria-valuenow')), bands: await green([['x', 0.05, 0.95]]) }
+        await page.keyboard.press('End')
+        await page.keyboard.press('PageDown')
+        await page.keyboard.press('PageDown')
+        await page.keyboard.press('PageDown')
+        await page.keyboard.press('PageDown')
+        await page.keyboard.press('PageDown')
+        // Top and bottom: the street map above the line, the imagery below.
+        await page.getByRole('button', { name: 'Top and bottom' }).click()
+        const horizontal = {
+          orientation: await handle.getAttribute('aria-orientation'),
+          bands: await green([
+            ['y', 0.15, 0.45],
+            ['y', 0.55, 0.95],
+          ]),
+        }
+        return { compare: { initial, dragged, keyboard, horizontal } }
+      }),
+  ],
+  [
+    'examples/controllers',
+    () =>
+      galleryExample('controllers', '', async page => {
+        // Each controller of @earthkit/controls takes over the camera when its button is pressed.
+        const probe = () =>
+          page.evaluate(() => ({
+            height: window.controllersExample.heightAboveGroundMeters(),
+            summit: window.controllersExample.distanceToSummitMeters(),
+            position: window.controllersExample.position(),
+          }))
+        const distance = (from, to) => Math.hypot(...to.position.map((value, index) => value - from.position[index]))
+        /** Waits for `condition` in the page; true when it timed out, so a failure says which step it was. */
+        const waitFor = (condition, argument) =>
+          page.waitForFunction(condition, argument, { timeout: 60_000, polling: 300 }).then(
+            () => false,
+            () => true,
+          )
+        const press = name => page.getByRole('button', { name, exact: true }).click()
+        const viewport = page.viewportSize()
+        // Walk: the eyes come down to 1.7 m above the ground.
+        await press('Walk')
+        const walkTimedOut = await waitFor(() => Math.abs(window.controllersExample.heightAboveGroundMeters() - 1.7) < 0.3)
+        const walk = await probe()
+        // Fly: lifted to its 2 m floor, it holds still without keys, then W held flies where the camera looks.
+        await press('Fly')
+        await page.mouse.click(viewport.width * 0.7, viewport.height / 2)
+        const floorTimedOut = await waitFor(() => window.controllersExample.heightAboveGroundMeters() >= 1.99)
+        const flyStart = await probe()
+        await page.waitForTimeout(1000)
+        const stillWithoutKeys = distance(flyStart, await probe())
+        await page.keyboard.down('KeyW')
+        const flyTimedOut = await waitFor(start => {
+          const position = window.controllersExample.position()
+          return Math.hypot(position[0] - start[0], position[1] - start[1], position[2] - start[2]) > 5
+        }, flyStart.position)
+        await page.keyboard.up('KeyW')
+        const flyEnd = await probe()
+        // Orbit: the camera takes over at 3 km from the fixture's peak.
+        await press('Orbit')
+        const orbitTimedOut = await waitFor(() => Math.abs(window.controllersExample.distanceToSummitMeters() - 3000) < 150)
+        const orbit = await probe()
+        // Back to the map's own controls, the keyboard on again: + zooms in.
+        await press('Map')
+        await page.waitForTimeout(500)
+        const zoomBefore = await page.evaluate(() => window.earth.camera.getView().zoom)
+        await page.focus('[role="region"][aria-label="Map"]')
+        await page.keyboard.press('Equal')
+        const zoomTimedOut = await waitFor(before => window.earth.camera.getView().zoom > before + 0.3, zoomBefore)
+        return {
+          controllers: {
+            walkHeight: walk.height,
+            stillWithoutKeys,
+            flown: distance(flyStart, flyEnd),
+            flyHeight: flyEnd.height,
+            orbitDistance: orbit.summit,
+            mapZoomed: !zoomTimedOut,
+          },
+          timedOut: { walk: walkTimedOut, floor: floorTimedOut, fly: flyTimedOut, orbit: orbitTimedOut, zoom: zoomTimedOut },
+        }
+      }),
+  ],
   // The plugin examples (src/sdf/, src/effects/, the afterburner) in the gallery's frame, with its sidebar.
-  ['examples/sdf', () => galleryExample('sdf', '', async (page, idle) => {
-    const share = async () => analyse(page, await page.screenshot(), `
+  [
+    'examples/sdf',
+    () =>
+      galleryExample('sdf', '', async (page, idle) => {
+        const share = async () =>
+          analyse(
+            page,
+            await page.screenshot(),
+            `
       let orange = 0, blue = 0
       for (let i = 0; i < px.length; i += 4) {
         const [r, g, b] = [px[i], px[i + 1], px[i + 2]]
@@ -4506,18 +5709,27 @@ const CHECKS = [
         if (b > 90 && b > r * 1.8 && b > g * 1.1) blue++
       }
       return { orange: orange / (width * height), blue: blue / (width * height) }
-    `)
-    const before = await share()
-    await page.getByRole('button', { name: 'Blue' }).click()
-    await page.waitForTimeout(500)
-    await idle()
-    await page.waitForTimeout(500)
-    const after = await share()
-    return { sdf: { before, after, sidebar: await page.getByRole('heading', { name: 'SDF shapes' }).count() } }
-  })],
-  ['examples/effects', () => galleryExample('effects', '', async (page, idle) => {
-    // The darkening near a corner against the centre, with the vignette on and off.
-    const corners = async () => analyse(page, await page.screenshot(), `
+    `,
+          )
+        const before = await share()
+        await page.getByRole('button', { name: 'Blue' }).click()
+        await page.waitForTimeout(500)
+        await idle()
+        await page.waitForTimeout(500)
+        const after = await share()
+        return { sdf: { before, after, sidebar: await page.getByRole('heading', { name: 'SDF shapes' }).count() } }
+      }),
+  ],
+  [
+    'examples/effects',
+    () =>
+      galleryExample('effects', '', async (page, idle) => {
+        // The darkening near a corner against the centre, with the vignette on and off.
+        const corners = async () =>
+          analyse(
+            page,
+            await page.screenshot(),
+            `
       const luminance = (x, y) => { const i = (y * width + x) * 4; return px[i] + px[i + 1] + px[i + 2] }
       let corner = 0, centre = 0
       for (let dy = 0; dy < 20; dy++) for (let dx = 0; dx < 20; dx++) {
@@ -4526,60 +5738,81 @@ const CHECKS = [
         centre += luminance((width >> 1) + dx, (height >> 1) + dy)
       }
       return { ratio: corner / Math.max(centre, 1) }
-    `)
-    const on = await corners()
-    await page.getByRole('slider', { name: 'Vignette' }).fill('0')
-    await page.waitForTimeout(500)
-    const off = await corners()
-    // A click on the map, right of the sidebar, places the glow there.
-    const box = page.viewportSize()
-    const [x, y] = [Math.round(box.width * 0.7), Math.round(box.height * 0.5)]
-    // The mean brightness (0 to 765) around the click point, before and after: the glow is white over the fixture ground.
-    const glow = async () => analyse(page, await page.screenshot(), `
+    `,
+          )
+        const on = await corners()
+        await page.getByRole('slider', { name: 'Vignette' }).fill('0')
+        await page.waitForTimeout(500)
+        const off = await corners()
+        // A click on the map, right of the sidebar, places the glow there.
+        const box = page.viewportSize()
+        const [x, y] = [Math.round(box.width * 0.7), Math.round(box.height * 0.5)]
+        // The mean brightness (0 to 765) around the click point, before and after: the glow is white over the fixture ground.
+        const glow = async () =>
+          analyse(
+            page,
+            await page.screenshot(),
+            `
       let sum = 0
       for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) {
         const i = ((${y} + dy) * width + ${x} + dx) * 4
         sum += px[i] + px[i + 1] + px[i + 2]
       }
       return sum / 441
-    `)
-    const glowBefore = await glow()
-    await page.mouse.click(x, y)
-    await page.waitForTimeout(500)
-    await idle()
-    await page.waitForTimeout(500)
-    const glowAfter = await glow()
-    const status = await page.locator('.example-status').first().textContent()
-    return { effects: { on, off, status, glowBefore, glowAfter } }
-  })],
-  ['examples/afterburner', async () => {
-    const { page, errors } = await open('/?fixtures&example=afterburner')
-    await page.waitForFunction(() => {
-      const t = window.earth?.inspect()?.terrain
-      return t && t.tilesLoaded > 10 && t.tilesDownloading === 0 && t.tilesParsing === 0 && (window.afterburnerDemo?.frames ?? 0) > 30
-    }, null, { timeout: 240_000, polling: 500 })
-    await page.waitForTimeout(3000)
-    writeFileSync(new URL('example-afterburner.png', OUT), await page.screenshot())
-    const sidebar = await page.getByRole('heading', { name: 'Afterburner' }).count()
-    const listed = await page.getByRole('link', { name: 'SDF shapes' }).count()
-    const lighting = await page.evaluate(() => window.afterburnerDemo.lighting)
-    await page.close()
-    results.push({ check: 'gallery example, afterburner', sidebar, listed, lighting, errors })
-  }],
-  ['examples/embedded', () => galleryExample('embedded', '', async page => {
-    // A plain wheel over the map scrolls the page and leaves the camera where it was.
-    const before = await page.evaluate(() => ({ scroll: scrollY, distance: window.earth.camera.getView().distanceMeters }))
-    const box = await page.locator('.example-embedded canvas').boundingBox()
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    await page.mouse.wheel(0, 400)
-    await page.waitForTimeout(1500)
-    const after = await page.evaluate(() => ({ scroll: scrollY, distance: window.earth.camera.getView().distanceMeters }))
-    return { wheel: { before, after } }
-  })],
+    `,
+          )
+        const glowBefore = await glow()
+        await page.mouse.click(x, y)
+        await page.waitForTimeout(500)
+        await idle()
+        await page.waitForTimeout(500)
+        const glowAfter = await glow()
+        const status = await page.locator('.example-status').first().textContent()
+        return { effects: { on, off, status, glowBefore, glowAfter } }
+      }),
+  ],
+  [
+    'examples/afterburner',
+    async () => {
+      const { page, errors } = await open('/?fixtures&example=afterburner')
+      await page.waitForFunction(
+        () => {
+          const t = window.earth?.inspect()?.terrain
+          return t && t.tilesLoaded > 10 && t.tilesDownloading === 0 && t.tilesParsing === 0 && (window.afterburnerDemo?.frames ?? 0) > 30
+        },
+        null,
+        { timeout: 240_000, polling: 500 },
+      )
+      await page.waitForTimeout(3000)
+      writeFileSync(new URL('example-afterburner.png', OUT), await page.screenshot())
+      const sidebar = await page.getByRole('heading', { name: 'Afterburner' }).count()
+      const listed = await page.getByRole('link', { name: 'SDF shapes' }).count()
+      const lighting = await page.evaluate(() => window.afterburnerDemo.lighting)
+      await page.close()
+      results.push({ check: 'gallery example, afterburner', sidebar, listed, lighting, errors })
+    },
+  ],
+  [
+    'examples/embedded',
+    () =>
+      galleryExample('embedded', '', async page => {
+        // A plain wheel over the map scrolls the page and leaves the camera where it was.
+        const before = await page.evaluate(() => ({ scroll: scrollY, distance: window.earth.camera.getView().distanceMeters }))
+        const box = await page.locator('.example-embedded canvas').boundingBox()
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.wheel(0, 400)
+        await page.waitForTimeout(1500)
+        const after = await page.evaluate(() => ({ scroll: scrollY, distance: window.earth.camera.getView().distanceMeters }))
+        return { wheel: { before, after } }
+      }),
+  ],
 ]
 
 const arguments_ = process.argv.slice(2)
-const selected = selectChecks(arguments_, CHECKS.map(([id]) => id))
+const selected = selectChecks(
+  arguments_,
+  CHECKS.map(([id]) => id),
+)
 if (arguments_.includes('--list')) {
   for (const [id, reason] of selected) console.log(`${id.padEnd(36)} ${reason}`)
   console.log(`${selected.size} of ${CHECKS.length} checks would run`)
@@ -4590,7 +5823,11 @@ mkdirSync(OUT, { recursive: true })
 rmSync(new URL('results.json', OUT), { force: true })
 rmSync(new URL('selection.json', OUT), { force: true })
 rmSync(PENDING, { force: true })
-console.error(selected.size === CHECKS.length ? 'Browser checks: every check' : `Browser checks: ${selected.size} of ${CHECKS.length}${selected.size === 0 ? ', no change reaches them since they last passed' : ''}`)
+console.error(
+  selected.size === CHECKS.length
+    ? 'Browser checks: every check'
+    : `Browser checks: ${selected.size} of ${CHECKS.length}${selected.size === 0 ? ', no change reaches them since they last passed' : ''}`,
+)
 for (const [id, reason] of selected) if (selected.size < CHECKS.length) console.error(`  ${id}: ${reason}`)
 if (selected.size === 0) {
   writeResults([])
@@ -4602,12 +5839,21 @@ if (selected.size === 0) {
 // `BROWSER_CHECKS_GPU=1` runs on the machine's own GPU instead (much faster; proves the same correctness).
 const useGpu = process.env.BROWSER_CHECKS_GPU === '1'
 /** Launches the instrumented Chromium; run again after a check crashes the browser, so the next checks still run. */
-const launchBrowser = async () => recorder.instrument(await chromium.launch({
-  headless: false,
-  args: useGpu
-    ? ['--enable-unsafe-webgpu', '--force_high_performance_gpu', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling']
-    : ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader'],
-}))
+const launchBrowser = async () =>
+  recorder.instrument(
+    await chromium.launch({
+      headless: false,
+      args: useGpu
+        ? [
+            '--enable-unsafe-webgpu',
+            '--force_high_performance_gpu',
+            '--disable-backgrounding-occluded-windows',
+            '--disable-renderer-backgrounding',
+            '--disable-background-timer-throttling',
+          ]
+        : ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader'],
+    }),
+  )
 let browser = await launchBrowser()
 
 const pending = emptyRecord()
@@ -4635,7 +5881,12 @@ try {
       }
       continue
     }
-    pending.checks[id] = checkRecord(results.slice(first).map(result => result.check), await recorder.endCheck(), environment, pending.fingerprints)
+    pending.checks[id] = checkRecord(
+      results.slice(first).map(result => result.check),
+      await recorder.endCheck(),
+      environment,
+      pending.fingerprints,
+    )
   }
 } finally {
   await browser.close()

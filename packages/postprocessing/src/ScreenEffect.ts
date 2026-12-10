@@ -161,7 +161,12 @@ export abstract class ScreenEffect implements EarthPlugin {
     this.drawing.value = drawing ? 1 : 0
     const wanted = drawing || (this.context !== null && this.standby && this._active)
     if (wanted && this.removePass === null) {
-      this.removePass = this.context!.earth.renderPasses.register({ name: this.name, stage: this.stage, order: this.order, build: inputs => (this.standby ? this.buildWithStandby(inputs) : this.build(inputs)) })
+      this.removePass = this.context!.earth.renderPasses.register({
+        name: this.name,
+        stage: this.stage,
+        order: this.order,
+        build: inputs => (this.standby ? this.buildWithStandby(inputs) : this.build(inputs)),
+      })
     } else if (!wanted && this.removePass !== null) {
       this.removePass()
       this.removePass = null

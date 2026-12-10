@@ -5,7 +5,10 @@ import { cloudNoiseSlices, detailNoise, periodicPerlin, periodicWorley, shapeNoi
 
 describe('volumetric noise', () => {
   it('repeats seamlessly across the unit cube', () => {
-    for (const [x, y, z] of [[0.13, 0.57, 0.91], [0.5, 0.02, 0.33]] as const) {
+    for (const [x, y, z] of [
+      [0.13, 0.57, 0.91],
+      [0.5, 0.02, 0.33],
+    ] as const) {
       expect(periodicPerlin(x + 1, y, z - 1, 8)).toBeCloseTo(periodicPerlin(x, y, z, 8), 9)
       expect(periodicWorley(x, y + 1, z, 4)).toBeCloseTo(periodicWorley(x, y, z, 4), 9)
       expect(shapeNoise(x, y, z + 1)).toBeCloseTo(shapeNoise(x, y, z), 9)

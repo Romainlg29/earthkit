@@ -61,7 +61,10 @@ const toSpecification = (property: StyleLayerPropertyDefinition, kind: 'paint' |
 let builtInLayerTypes: ReadonlyMap<string, LoadedLayerType> | null = null
 const getBuiltInLayerTypes = (): ReadonlyMap<string, LoadedLayerType> => {
   builtInLayerTypes ??= new Map([
-    [HEATMAP_DESCRIPTOR.type, { descriptor: HEATMAP_DESCRIPTOR, ...HEATMAP_SPECIFICATIONS, module: createHeatmapWorkerLayerType(createHost(HEATMAP_DESCRIPTOR)) }],
+    [
+      HEATMAP_DESCRIPTOR.type,
+      { descriptor: HEATMAP_DESCRIPTOR, ...HEATMAP_SPECIFICATIONS, module: createHeatmapWorkerLayerType(createHost(HEATMAP_DESCRIPTOR)) },
+    ],
   ])
   return builtInLayerTypes
 }
@@ -74,32 +77,41 @@ const failedRevisions = new Map<string, number>()
  * its module. A module that fails to load skips its type, with a warning naming the URL. The built-in types
  * (`getBuiltInLayerTypes`) come first, always.
  */
-export const loadLayerTypes = async (descriptors: readonly WorkerLayerTypeDescriptor[], previous: ReadonlyMap<string, LoadedLayerType>): Promise<Map<string, LoadedLayerType>> => {
+export const loadLayerTypes = async (
+  descriptors: readonly WorkerLayerTypeDescriptor[],
+  previous: ReadonlyMap<string, LoadedLayerType>,
+): Promise<Map<string, LoadedLayerType>> => {
   const builtIns = getBuiltInLayerTypes()
   const loaded = await Promise.all(
-    descriptors.filter(descriptor => !builtIns.has(descriptor.type)).map(async (descriptor): Promise<LoadedLayerType | null> => {
-      const kept = previous.get(descriptor.type)
-      if (kept !== undefined && kept.descriptor.revision === descriptor.revision) return kept
-      // A module that failed is retried only when its type is registered again (a new revision).
-      if (failedRevisions.get(descriptor.type) === descriptor.revision) return null
-      let module: WorkerLayerType | null = null
-      if (descriptor.module !== null) {
-        const { href, exportName } = descriptor.module
-        try {
-          const exports = await importWithTimeout(href)
-          const factory = exports[exportName]
-          if (typeof factory !== 'function') throw new Error(`it has no export "${exportName}" that is a function; export the WorkerLayerTypeFactory under that name.`)
-          module = (factory as WorkerLayerTypeFactory)(createHost(descriptor))
-          if (typeof module?.createTileBuilder !== 'function') throw new Error(`"${exportName}" must return an object with createTileBuilder(options).`)
-        } catch (error) {
-          console.warn(`MapStyleSource: the worker module of layer type "${descriptor.type}" (${href}) did not load, its layers are skipped: ${(error as Error).message}`)
-          failedRevisions.set(descriptor.type, descriptor.revision)
-          return null
+    descriptors
+      .filter(descriptor => !builtIns.has(descriptor.type))
+      .map(async (descriptor): Promise<LoadedLayerType | null> => {
+        const kept = previous.get(descriptor.type)
+        if (kept !== undefined && kept.descriptor.revision === descriptor.revision) return kept
+        // A module that failed is retried only when its type is registered again (a new revision).
+        if (failedRevisions.get(descriptor.type) === descriptor.revision) return null
+        let module: WorkerLayerType | null = null
+        if (descriptor.module !== null) {
+          const { href, exportName } = descriptor.module
+          try {
+            const exports = await importWithTimeout(href)
+            const factory = exports[exportName]
+            if (typeof factory !== 'function')
+              throw new Error(`it has no export "${exportName}" that is a function; export the WorkerLayerTypeFactory under that name.`)
+            module = (factory as WorkerLayerTypeFactory)(createHost(descriptor))
+            if (typeof module?.createTileBuilder !== 'function') throw new Error(`"${exportName}" must return an object with createTileBuilder(options).`)
+          } catch (error) {
+            console.warn(
+              `MapStyleSource: the worker module of layer type "${descriptor.type}" (${href}) did not load, its layers are skipped: ${(error as Error).message}`,
+            )
+            failedRevisions.set(descriptor.type, descriptor.revision)
+            return null
+          }
         }
-      }
-      const specifications = (kind: 'paint' | 'layout') => Object.fromEntries(Object.entries(descriptor[kind]).map(([name, property]) => [name, toSpecification(property, kind)]))
-      return { descriptor, paint: specifications('paint'), layout: specifications('layout'), module }
-    }),
+        const specifications = (kind: 'paint' | 'layout') =>
+          Object.fromEntries(Object.entries(descriptor[kind]).map(([name, property]) => [name, toSpecification(property, kind)]))
+        return { descriptor, paint: specifications('paint'), layout: specifications('layout'), module }
+      }),
   )
   return new Map([...builtIns, ...loaded.flatMap(type => (type === null ? [] : [[type.descriptor.type, type] as const]))])
 }
@@ -110,7 +122,15 @@ const WORKER_MODULE_TIMEOUT_MILLISECONDS = 10_000
 const importWithTimeout = async (href: string): Promise<Record<string, unknown>> => {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`it took over ${WORKER_MODULE_TIMEOUT_MILLISECONDS / 1000} s; check the URL and that the server answers. Registering the type again retries.`)), WORKER_MODULE_TIMEOUT_MILLISECONDS)
+    timer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `it took over ${WORKER_MODULE_TIMEOUT_MILLISECONDS / 1000} s; check the URL and that the server answers. Registering the type again retries.`,
+          ),
+        ),
+      WORKER_MODULE_TIMEOUT_MILLISECONDS,
+    )
   })
   try {
     return (await Promise.race([import(/* @vite-ignore */ /* webpackIgnore: true */ href), timeout])) as Record<string, unknown>
@@ -157,7 +177,10 @@ export const createCustomLayerBuilder = (layer: CompiledStyleLayer, type: Loaded
 class PaintColumns {
   protected readonly columns: Array<{ name: string; property: StyleLayerPropertyDefinition; values: number[] }>
 
-  constructor(protected readonly layer: CompiledStyleLayer, type: LoadedLayerType) {
+  constructor(
+    protected readonly layer: CompiledStyleLayer,
+    type: LoadedLayerType,
+  ) {
     this.columns = Object.entries(type.descriptor.paint).map(([name, property]) => ({ name, property, values: [] }))
   }
 
@@ -170,7 +193,14 @@ class PaintColumns {
         continue
       }
       const value = this.layer.evaluate<unknown>('paint', name, zoom, feature, state)
-      const number = property.type === 'enum' ? Math.max(property.values?.indexOf(String(value)) ?? 0, 0) : property.type === 'boolean' ? (value === true ? 1 : 0) : Number(value)
+      const number =
+        property.type === 'enum'
+          ? Math.max(property.values?.indexOf(String(value)) ?? 0, 0)
+          : property.type === 'boolean'
+            ? value === true
+              ? 1
+              : 0
+            : Number(value)
       for (let vertex = 0; vertex < count; vertex++) values.push(number)
     }
   }
@@ -197,7 +227,8 @@ class MaterialTierBuilder implements CustomLayerBuilder {
   ) {
     this.paint = new PaintColumns(layer, type)
     for (const kind of ['paint', 'layout'] as const) {
-      for (const [name, property] of Object.entries(type.descriptor[kind])) if (property.geometryInput !== undefined) this.inputs.set(property.geometryInput, `${kind}\u0000${name}`)
+      for (const [name, property] of Object.entries(type.descriptor[kind]))
+        if (property.geometryInput !== undefined) this.inputs.set(property.geometryInput, `${kind}\u0000${name}`)
     }
     this.shapes.setColor([255, 255, 255, 255])
   }
@@ -261,7 +292,8 @@ const ATTRIBUTE_ARRAYS = [Float32Array, Uint8Array, Uint16Array, Int16Array, Uin
 /** Why an attribute has no WebGPU vertex format, or null when it has one. */
 const attributeProblem = (attribute: { array: unknown; itemSize: number; normalized?: boolean }): string | null => {
   const { array, itemSize, normalized = false } = attribute
-  if (!ATTRIBUTE_ARRAYS.some(constructor => array instanceof constructor)) return 'needs a typed array (Float32Array, Uint8Array, Uint16Array, Int16Array, Uint32Array or Int32Array)'
+  if (!ATTRIBUTE_ARRAYS.some(constructor => array instanceof constructor))
+    return 'needs a typed array (Float32Array, Uint8Array, Uint16Array, Int16Array, Uint32Array or Int32Array)'
   if (![1, 2, 3, 4].includes(itemSize)) return `needs an itemSize of 1 to 4, not ${itemSize}`
   const bytes = (array as Float32Array).BYTES_PER_ELEMENT
   if (bytes < 4 && itemSize === 3) return 'of 8 or 16 bits needs an itemSize of 1, 2 or 4 (WebGPU has no 3-component format for them); pad it to 4'
@@ -285,8 +317,10 @@ class GeometryTierBuilder implements CustomLayerBuilder {
     this.view = {
       id: layer.id,
       type: layer.type,
-      evaluate: (kind, name, zoom, feature) => layer.evaluate(kind, name, zoom, feature as StyleFeature | undefined, feature?.state as FeatureState | undefined),
-      evaluateColor: (name, zoom, feature, opacity = 1) => layer.evaluateColor(name, zoom, feature as StyleFeature | undefined, opacity, feature?.state as FeatureState | undefined),
+      evaluate: (kind, name, zoom, feature) =>
+        layer.evaluate(kind, name, zoom, feature as StyleFeature | undefined, feature?.state as FeatureState | undefined),
+      evaluateColor: (name, zoom, feature, opacity = 1) =>
+        layer.evaluateColor(name, zoom, feature as StyleFeature | undefined, opacity, feature?.state as FeatureState | undefined),
       has: (kind, name) => layer.has(kind, name),
     }
     try {
@@ -298,12 +332,21 @@ class GeometryTierBuilder implements CustomLayerBuilder {
 
   protected fail(what: string, error?: unknown): void {
     this.failed = true
-    warnOnce(`${this.type.descriptor.type}\u0000${what}`, `MapStyleSource: layer type "${this.type.descriptor.type}" (layer "${this.layer.id}"): ${what}; fix its worker module. The layer is skipped in this tile.`, error)
+    warnOnce(
+      `${this.type.descriptor.type}\u0000${what}`,
+      `MapStyleSource: layer type "${this.type.descriptor.type}" (layer "${this.layer.id}"): ${what}; fix its worker module. The layer is skipped in this tile.`,
+      error,
+    )
   }
 
   addFeature(feature: StyleFeature, state: FeatureState, geometry: Point[][]): void {
     if (this.failed || this.builder === null) return
-    const workerFeature: WorkerFeature = { type: feature.type as 1 | 2 | 3, properties: feature.properties as Record<string, unknown>, state, ...(feature.id !== undefined ? { id: feature.id as string | number } : {}) }
+    const workerFeature: WorkerFeature = {
+      type: feature.type as 1 | 2 | 3,
+      properties: feature.properties as Record<string, unknown>,
+      state,
+      ...(feature.id !== undefined ? { id: feature.id as string | number } : {}),
+    }
     try {
       this.builder.addFeature(workerFeature, geometry)
     } catch (error) {

@@ -43,7 +43,13 @@ describe('camera limits, pure', () => {
   })
 
   it('constrains zoom, tilt and centre, and returns the same object when inside', () => {
-    const limits = { minimumZoom: 3, maximumZoom: 12, minimumTiltDegrees: 10, maximumTiltDegrees: 60, maximumBounds: { westDegrees: -5, southDegrees: 40, eastDegrees: 10, northDegrees: 52 } }
+    const limits = {
+      minimumZoom: 3,
+      maximumZoom: 12,
+      minimumTiltDegrees: 10,
+      maximumTiltDegrees: 60,
+      maximumBounds: { westDegrees: -5, southDegrees: 40, eastDegrees: 10, northDegrees: 52 },
+    }
     const inside = { center: [2, 48] as [number, number], zoom: 8, pitchDegrees: -60 }
     expect(constrainView(inside, limits)).toBe(inside)
     expect(constrainView({ center: [20, 30], zoom: 15, pitchDegrees: -10 }, limits)).toEqual({
@@ -82,7 +88,9 @@ describe('camera limits on EarthCamera', () => {
   })
 
   it('moves a camera the app placed back inside on the next update, and then leaves it alone', () => {
-    const { earth, camera } = createEarth({ cameraLimits: { maximumBounds: { westDegrees: -5, southDegrees: 41, eastDegrees: 10, northDegrees: 51 }, maximumZoom: 12 } })
+    const { earth, camera } = createEarth({
+      cameraLimits: { maximumBounds: { westDegrees: -5, southDegrees: 41, eastDegrees: 10, northDegrees: 51 }, maximumZoom: 12 },
+    })
     setCameraView(camera, { center: [20, 60], distanceMeters: 500, pitchDegrees: -90 })
     earth.update(camera, renderer, 1 / 60)
     const view = earth.camera.getView()
@@ -155,13 +163,13 @@ describe('camera limits on EarthCamera', () => {
     expect(view.zoom).toBeGreaterThanOrEqual(6 - 1e-6)
   })
 
-  it('leaves a fresh camera alone until something places it, so a style\'s start view still applies', () => {
+  it("leaves a fresh camera alone until something places it, so a style's start view still applies", () => {
     const { earth, camera } = createEarth({ cameraLimits: { minimumZoom: 4 } })
     earth.update(camera, renderer, 1 / 60)
     expect(camera.position.length()).toBeLessThan(1000)
   })
 
-  it('narrows the globe controls\' tilt to the tilt limits, and restores their own without limits', () => {
+  it("narrows the globe controls' tilt to the tilt limits, and restores their own without limits", () => {
     const { earth, camera } = createEarth()
     const controls = new EarthViewControls(earth)
     controls.setCamera(camera)
@@ -183,7 +191,9 @@ describe('camera limits on EarthCamera', () => {
 
 describe('camera limits on the flat map', () => {
   it('holds jumpTo inside the limits in 2D', () => {
-    const { earth, camera } = createEarth({ cameraLimits: { maximumZoom: 9, maximumBounds: { westDegrees: -10, southDegrees: 35, eastDegrees: 30, northDegrees: 60 } } })
+    const { earth, camera } = createEarth({
+      cameraLimits: { maximumZoom: 9, maximumBounds: { westDegrees: -10, southDegrees: 35, eastDegrees: 30, northDegrees: 60 } },
+    })
     earth.camera.jumpTo({ center: [0, 45], zoom: 6, pitchDegrees: -90 })
     earth.setView('2d', { durationSeconds: 0 })
     earth.view.update(camera, 0)

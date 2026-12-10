@@ -14,7 +14,9 @@ const base = import.meta.env.BASE_URL
 
 export const terrainUrl = useFixtures ? `${base}fixtures/terrain/` : (import.meta.env.VITE_TERRAIN_URL ?? 'https://terrain.reearth.land/cesium-mesh/ellipsoid/')
 export const terrainAttribution = useFixtures ? 'Synthetic test terrain' : 'Terrain: Re:Earth Terrain, Mapterhorn'
-export const rasterTilesUrl = useFixtures ? `${base}fixtures/imagery/{z}/{x}/{y}.png` : (import.meta.env.VITE_IMAGERY_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
+export const rasterTilesUrl = useFixtures
+  ? `${base}fixtures/imagery/{z}/{x}/{y}.png`
+  : (import.meta.env.VITE_IMAGERY_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
 export const rasterAttribution = useFixtures ? 'Fixture imagery' : '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 export const elevationTilesUrl = useFixtures
   ? `${base}fixtures/dem/{z}/{x}/{y}.png`

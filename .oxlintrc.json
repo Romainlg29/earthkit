@@ -1,17 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "eslint",
-    "typescript",
-    "unicorn",
-    "oxc",
-    "import",
-    "react",
-    "jsdoc",
-    "jsx-a11y",
-    "promise",
-    "vitest"
-  ],
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "react", "jsdoc", "jsx-a11y", "promise", "vitest"],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -226,7 +215,11 @@
           {
             "publicOnly": true,
             "require": { "FunctionDeclaration": true, "ClassDeclaration": true, "ArrowFunctionExpression": true, "FunctionExpression": true },
-            "contexts": ["ExportNamedDeclaration > VariableDeclaration", "ExportNamedDeclaration > TSInterfaceDeclaration", "ExportNamedDeclaration > TSTypeAliasDeclaration"]
+            "contexts": [
+              "ExportNamedDeclaration > VariableDeclaration",
+              "ExportNamedDeclaration > TSInterfaceDeclaration",
+              "ExportNamedDeclaration > TSTypeAliasDeclaration"
+            ]
           }
         ],
         "jsdoc-js/require-example": [
@@ -243,12 +236,8 @@
       }
     },
     {
-      "files": [
-        "packages/*/src/react/**/*.tsx"
-      ],
-      "plugins": [
-        "react-perf"
-      ],
+      "files": ["packages/*/src/react/**/*.tsx"],
+      "plugins": ["react-perf"],
       "rules": {
         "react-perf/jsx-no-new-object-as-prop": "error",
         "react-perf/jsx-no-new-array-as-prop": "error",
@@ -257,9 +246,7 @@
       }
     },
     {
-      "files": [
-        "**/*.tsx"
-      ],
+      "files": ["**/*.tsx"],
       "rules": {
         "max-lines": [
           "error",
@@ -285,20 +272,14 @@
       }
     },
     {
-      "files": [
-        "packages/!(react-three-earth)/**/*.{ts,tsx}",
-        "apps/**/*.{ts,tsx}"
-      ],
+      "files": ["packages/!(react-three-earth)/**/*.{ts,tsx}", "apps/**/*.{ts,tsx}"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
             "patterns": [
               {
-                "group": [
-                  "**/react-three-earth/src/**",
-                  "**/react-three-earth/src"
-                ],
+                "group": ["**/react-three-earth/src/**", "**/react-three-earth/src"],
                 "message": "Import @earthkit/globe through its public subpaths, never its src/ files."
               }
             ]

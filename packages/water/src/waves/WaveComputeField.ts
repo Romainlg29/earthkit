@@ -126,7 +126,10 @@ export class WaveComputeField {
     this.foldTexture = createStorageTexture(size, layers, false)
     this.foamTexture = createStorageTexture(size, layers, true)
     this.cascadeSpreads = instancedArray(layers, 'float')
-    this.cascadeTexelsPerMeter = instancedArray(Float32Array.from(field.cascades, cascade => size / cascade.lengthMeters), 'float')
+    this.cascadeTexelsPerMeter = instancedArray(
+      Float32Array.from(field.cascades, cascade => size / cascade.lengthMeters),
+      'float',
+    )
     this.cascadeDiffusionWeights = instancedArray(layers, 'vec4')
     this.foam = instancedArray(count * 2, 'vec2')
     this.cellCount = count
@@ -167,7 +170,12 @@ export class WaveComputeField {
           xx.mul(heightReal).sub(yy.mul(heightImaginary)),
           xx.mul(heightImaginary).add(yy.mul(heightReal)),
         ).toVar() as unknown as Node<'vec4'>,
-        vec4(xy.mul(heightReal).sub(heightImaginary), xy.mul(heightImaginary).add(heightReal), displacementReal, displacementImaginary).toVar() as unknown as Node<'vec4'>,
+        vec4(
+          xy.mul(heightReal).sub(heightImaginary),
+          xy.mul(heightImaginary).add(heightReal),
+          displacementReal,
+          displacementImaginary,
+        ).toVar() as unknown as Node<'vec4'>,
       ]
     }
 
@@ -175,7 +183,9 @@ export class WaveComputeField {
     // to where the water came from, then 4 × 4 texels around it, bilinear blurred by the diffusion (`foamGatherWeights`),
     // wrapping as the tile does. Both read the same texels, each with its own blur.
     const gatherFoam = (cascade: Node<'int'>, column: Node<'int'>, row: Node<'int'>): Node<'vec2'> => {
-      const traced = vec2(float(column), float(row)).sub(this.foamBackTraceMeters.mul(this.cascadeTexelsPerMeter.element(cascade))).toVar()
+      const traced = vec2(float(column), float(row))
+        .sub(this.foamBackTraceMeters.mul(this.cascadeTexelsPerMeter.element(cascade)))
+        .toVar()
       const cell = floor(traced).toVar()
       const fraction = traced.sub(cell).toVar()
       const firstColumn = int(cell.x).sub(1).toVar()
@@ -188,11 +198,23 @@ export class WaveComputeField {
       const bubbleColumns = weights(fraction.x as unknown as Node<'float'>, diffusion.z as unknown as Node<'float'>)
       const bubbleRows = weights(fraction.y as unknown as Node<'float'>, diffusion.w as unknown as Node<'float'>)
       // The size is a power of two: the mask wraps negative indices too.
-      const columns = [0, 1, 2, 3].map(step => firstColumn.add(step).bitAnd(size - 1).toVar())
+      const columns = [0, 1, 2, 3].map(step =>
+        firstColumn
+          .add(step)
+          .bitAnd(size - 1)
+          .toVar(),
+      )
       let foam: Node = float(0)
       let bubbles: Node = float(0)
       for (let rowStep = 0; rowStep < 4; rowStep++) {
-        const rowStart = start.add(firstRow.add(rowStep).bitAnd(size - 1).mul(size)).toVar()
+        const rowStart = start
+          .add(
+            firstRow
+              .add(rowStep)
+              .bitAnd(size - 1)
+              .mul(size),
+          )
+          .toVar()
         let foamRow: Node = float(0)
         let bubbleRow: Node = float(0)
         for (let columnStep = 0; columnStep < 4; columnStep++) {
@@ -225,7 +247,9 @@ export class WaveComputeField {
       const foam = max(carried.x.mul(this.foamKept), breaking)
       const bubbles = max(carried.y.mul(this.bubblesKept), breaking)
       this.foam.element(int(count).sub(this.foamReadOffset).add(index)).assign(vec2(foam, bubbles))
-      storageTexture(this.foamTexture, texel, vec4(foam, folded.x, bubbles, value.x.mul(value.x).add(value.y.mul(value.y)))).depth(cascade).toStack()
+      storageTexture(this.foamTexture, texel, vec4(foam, folded.x, bubbles, value.x.mul(value.x).add(value.y.mul(value.y))))
+        .depth(cascade)
+        .toStack()
     }
 
     // One dispatch per direction (`fourierPass`): the row pass advances the spectrum as it reads it, the column pass
@@ -260,7 +284,9 @@ export class WaveComputeField {
     const downsample = (level: number): ComputeNode => {
       const side = waveMipLevelSize(size, level)
       const source = (texture: StorageArrayTexture) => {
-        const node = storageTexture(texture).setMipLevel(level - 1).toReadOnly()
+        const node = storageTexture(texture)
+          .setMipLevel(level - 1)
+          .toReadOnly()
         // Its own binding: merged by the texture with the write below, it would bind that level, write-only.
         ;(node as unknown as { mergeable: boolean }).mergeable = false
         return node
@@ -275,7 +301,12 @@ export class WaveComputeField {
         const row = within.div(side).toVar()
         const mean = (above: typeof surfaceAbove): Node<'vec4'> => {
           let sum: Node = vec4(0)
-          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+          for (const [dx, dy] of [
+            [0, 0],
+            [1, 0],
+            [0, 1],
+            [1, 1],
+          ] as const) {
             sum = (sum as Node<'vec4'>).add(above.load(ivec2(column.mul(2).add(dx), row.mul(2).add(dy))).depth(cascade))
           }
           return (sum as Node<'vec4'>).mul(0.25) as unknown as Node<'vec4'>
@@ -288,7 +319,17 @@ export class WaveComputeField {
     const mipKernels = Array.from({ length: waveMipLevelCount(size) - 1 }, (_, index) => downsample(index + 1))
 
     this.kernels = [transform(true), transform(false), ...mipKernels]
-    this.buffers = [this.spectrum, this.waves, surface, fold, twiddleTable, this.cascadeSpreads, this.cascadeTexelsPerMeter, this.cascadeDiffusionWeights, this.foam]
+    this.buffers = [
+      this.spectrum,
+      this.waves,
+      surface,
+      fold,
+      twiddleTable,
+      this.cascadeSpreads,
+      this.cascadeTexelsPerMeter,
+      this.cascadeDiffusionWeights,
+      this.foam,
+    ]
   }
 
   /** Advances the waves to `timeSeconds` on the GPU, uploading the spectrum first if the sea state changed. */

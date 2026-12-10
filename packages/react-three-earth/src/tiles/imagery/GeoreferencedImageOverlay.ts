@@ -25,7 +25,9 @@ export function validateCorners(corners: unknown, componentName: string): assert
   const valid =
     Array.isArray(corners) &&
     corners.length === 4 &&
-    corners.every(corner => Array.isArray(corner) && corner.length >= 2 && Number.isFinite(corner[0]) && Number.isFinite(corner[1]) && Math.abs(corner[1]) <= 90)
+    corners.every(
+      corner => Array.isArray(corner) && corner.length >= 2 && Number.isFinite(corner[0]) && Number.isFinite(corner[1]) && Math.abs(corner[1]) <= 90,
+    )
   if (valid) {
     // Convex, as a picture's corners are: a concave or bow-tie quad would smear the picture over its whole box.
     const unwrapped = unwrapCorners(corners as unknown as GeoreferencedCorners).longitudes
@@ -64,7 +66,12 @@ export const unwrapCorners = (corners: GeoreferencedCorners): { longitudes: numb
   const latitudes = corners.map(([, latitude]) => latitude)
   return {
     longitudes,
-    bounds: { westDegrees: wrapLongitudeDegrees(west), southDegrees: Math.min(...latitudes), eastDegrees: east - west >= 360 ? wrapLongitudeDegrees(west) + 360 : wrapLongitudeDegrees(east), northDegrees: Math.max(...latitudes) },
+    bounds: {
+      westDegrees: wrapLongitudeDegrees(west),
+      southDegrees: Math.min(...latitudes),
+      eastDegrees: east - west >= 360 ? wrapLongitudeDegrees(west) + 360 : wrapLongitudeDegrees(east),
+      northDegrees: Math.max(...latitudes),
+    },
   }
 }
 

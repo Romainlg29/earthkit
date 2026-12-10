@@ -41,7 +41,12 @@ const toDegrees = (x: number, y: number): { longitudeDegrees: number; latitudeDe
 const boundsAround = (minimumX: number, minimumY: number, maximumX: number, maximumY: number): GeographicBounds => {
   const southWest = toDegrees(minimumX, minimumY)
   const northEast = toDegrees(maximumX, maximumY)
-  return { westDegrees: southWest.longitudeDegrees, southDegrees: southWest.latitudeDegrees, eastDegrees: northEast.longitudeDegrees, northDegrees: northEast.latitudeDegrees }
+  return {
+    westDegrees: southWest.longitudeDegrees,
+    southDegrees: southWest.latitudeDegrees,
+    eastDegrees: northEast.longitudeDegrees,
+    northDegrees: northEast.latitudeDegrees,
+  }
 }
 
 interface Draw {
@@ -72,7 +77,17 @@ class TestOverlay extends MapStyleOverlay {
 
   constructor() {
     super({ style: { version: 8, sources: {}, layers: [] }, baseUrl: 'https://maps.test/', createWorker: null })
-    this.summary = { sources: [{ id: 'base', minimumZoom: 0, maximumZoom: 14 }], backgroundByZoom: [], skippedLayers: [], attributions: [], backgroundPatternByZoom: [], missingBackgroundImages: [], spriteImageIds: [], customLayerTypes: [], missingLayerTypes: [] }
+    this.summary = {
+      sources: [{ id: 'base', minimumZoom: 0, maximumZoom: 14 }],
+      backgroundByZoom: [],
+      skippedLayers: [],
+      attributions: [],
+      backgroundPatternByZoom: [],
+      missingBackgroundImages: [],
+      spriteImageIds: [],
+      customLayerTypes: [],
+      missingLayerTypes: [],
+    }
     this.compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const backend: MapStyleBackend = {
       init: async () => this.summary!,
@@ -81,7 +96,18 @@ class TestOverlay extends MapStyleOverlay {
         this.processed.push(key)
         const version = this.serverVersions.get(key) ?? 1 // read when the request is made, as a fetch would
         if (this.holdTiles) await new Promise<void>(resolve => this.heldTiles.push(resolve))
-        return { shapes: null, text: null, layers: [], atlas: null, images: this.tileImages.get(key) ?? [], missingImages: [], featureStateKeys: [], rebuildFeatureKeys: [], featureStateVersion: 0, byteLength: version } satisfies TileBucket
+        return {
+          shapes: null,
+          text: null,
+          layers: [],
+          atlas: null,
+          images: this.tileImages.get(key) ?? [],
+          missingImages: [],
+          featureStateKeys: [],
+          rebuildFeatureKeys: [],
+          featureStateVersion: 0,
+          byteLength: version,
+        } satisfies TileBucket
       },
       invalidate: rectangles => void this.invalidations.push(rectangles),
       reload: async () => this.summary!,
@@ -158,7 +184,12 @@ describe('boundsToMercatorRectangles', () => {
   it('keeps a point on the tiles it lies on, and leaves out tiles that only share an edge with the bounds', () => {
     const point = boundsToMercatorRectangles({ westDegrees: 0, southDegrees: 0, eastDegrees: 0, northDegrees: 0 })
     // The point (0, 0) is the corner of the four zoom 1 tiles.
-    expect([tileOverlaps(0, 0, 1, point), tileOverlaps(1, 0, 1, point), tileOverlaps(0, 1, 1, point), tileOverlaps(1, 1, 1, point)]).toEqual([true, true, true, true])
+    expect([tileOverlaps(0, 0, 1, point), tileOverlaps(1, 0, 1, point), tileOverlaps(0, 1, 1, point), tileOverlaps(1, 1, 1, point)]).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ])
     const eastHalf = boundsToMercatorRectangles({ westDegrees: 0, southDegrees: -80, eastDegrees: 180, northDegrees: 80 })
     expect(tileOverlaps(0, 0, 1, eastHalf)).toBe(false)
     expect(tileOverlaps(1, 0, 1, eastHalf)).toBe(true)
@@ -227,10 +258,15 @@ describe('ImageryCompositor queues', () => {
     const compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
     const order: string[] = []
     let ready = false
-    const deferred = compositor.enqueueRender(new RenderTarget(1, 1), () => {
-      if (!ready) return COMPOSITION_DEFERRED
-      order.push('deferred')
-    }, undefined, 'waited')
+    const deferred = compositor.enqueueRender(
+      new RenderTarget(1, 1),
+      () => {
+        if (!ready) return COMPOSITION_DEFERRED
+        order.push('deferred')
+      },
+      undefined,
+      'waited',
+    )
     const settled = vi.fn()
     void deferred.then(settled)
     const later = compositor.enqueueRender(new RenderTarget(1, 1), () => void order.push('later'), undefined, 'waited')
@@ -241,10 +277,15 @@ describe('ImageryCompositor queues', () => {
     expect(settled).not.toHaveBeenCalled()
 
     const aborted = new AbortController()
-    const cancelled = compositor.enqueueRender(new RenderTarget(1, 1), () => {
-      aborted.abort() // aborted while it defers: not queued again
-      return COMPOSITION_DEFERRED
-    }, aborted.signal, 'waited')
+    const cancelled = compositor.enqueueRender(
+      new RenderTarget(1, 1),
+      () => {
+        aborted.abort() // aborted while it defers: not queued again
+        return COMPOSITION_DEFERRED
+      },
+      aborted.signal,
+      'waited',
+    )
     void cancelled.catch(() => {})
     ready = true
     expect(compositor.render(fakeRenderer())).toBe(1)
@@ -258,10 +299,12 @@ describe('ImageryCompositor queues', () => {
 describe('MapStyleOverlay.invalidate', () => {
   it('redraws in place only the regions whose tiles (labels of neighbours included) overlap the bounds', async () => {
     const overlay = new TestOverlay()
-    const textures = await Promise.all([A, B, C, D].map(range => {
-      const locked = overlay.lockTexture(range)
-      return overlay.settle().then(() => locked)
-    }))
+    const textures = await Promise.all(
+      [A, B, C, D].map(range => {
+        const locked = overlay.lockTexture(range)
+        return overlay.settle().then(() => locked)
+      }),
+    )
     expect(overlay.draws).toHaveLength(4)
     overlay.draws.length = 0
     overlay.processed.length = 0
@@ -368,12 +411,34 @@ describe('MapStyleSource.invalidate', () => {
 
 describe('MapStyleProcessor.invalidate', () => {
   it('fetches tiles in the bounds again and keeps the others', async () => {
-    const tile = encodeVectorTile([{ name: 'water', features: [{ type: 'Polygon', geometry: [[[0, 0], [4096, 0], [4096, 4096], [0, 0]]], properties: {} }] }])
+    const tile = encodeVectorTile([
+      {
+        name: 'water',
+        features: [
+          {
+            type: 'Polygon',
+            geometry: [
+              [
+                [0, 0],
+                [4096, 0],
+                [4096, 4096],
+                [0, 0],
+              ],
+            ],
+            properties: {},
+          },
+        ],
+      },
+    ])
     const { fetch } = createFakeFetch({ 'https://maps.test/0/0/0.pbf': tile, 'https://maps.test/1/1/0.pbf': tile, 'https://maps.test/1/0/0.pbf': tile })
     const fetchSpy = vi.fn(fetch)
     const processor = await MapStyleProcessor.create(
       {
-        style: { version: 8, sources: { base: { type: 'vector', tiles: ['https://maps.test/{z}/{x}/{y}.pbf'] } }, layers: [{ id: 'water', type: 'fill', source: 'base', 'source-layer': 'water' }] },
+        style: {
+          version: 8,
+          sources: { base: { type: 'vector', tiles: ['https://maps.test/{z}/{x}/{y}.pbf'] } },
+          layers: [{ id: 'water', type: 'fill', source: 'base', 'source-layer': 'water' }],
+        },
         baseUrl: 'https://maps.test/',
         requestHeaders: {},
         localFontFamily: 'sans-serif',
@@ -385,7 +450,11 @@ describe('MapStyleProcessor.invalidate', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2)
     processor.invalidate(boundsToMercatorRectangles({ westDegrees: 10, southDegrees: 10, eastDegrees: 20, northDegrees: 20 }))
     await Promise.all([process(0, 1), process(1, 1)])
-    expect(fetchSpy.mock.calls.map(([url]) => String(url))).toEqual(['https://maps.test/1/0/0.pbf', 'https://maps.test/1/1/0.pbf', 'https://maps.test/1/1/0.pbf'])
+    expect(fetchSpy.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://maps.test/1/0/0.pbf',
+      'https://maps.test/1/1/0.pbf',
+      'https://maps.test/1/1/0.pbf',
+    ])
     // Refetched tiles skip the browser cache's freshness, so a cached copy from before the change is not reused.
     expect(fetchSpy.mock.calls.map(([, init]) => (init as RequestInit).cache)).toEqual([undefined, undefined, 'no-cache'])
     processor.invalidate(null)
@@ -481,7 +550,12 @@ describe('MapStyleOverlay.setImage', () => {
 
   it('reports each missing image once until it is added', async () => {
     const missing: string[] = []
-    const overlay = new MapStyleOverlay({ style: { version: 8, sources: {}, layers: [] }, baseUrl: 'https://maps.test/', createWorker: null, onStyleImageMissing: id => missing.push(id) })
+    const overlay = new MapStyleOverlay({
+      style: { version: 8, sources: {}, layers: [] },
+      baseUrl: 'https://maps.test/',
+      createWorker: null,
+      onStyleImageMissing: id => missing.push(id),
+    })
     const report = (ids: string[]) => (overlay as unknown as { reportMissingImages(ids: string[]): void }).reportMissingImages(ids)
     report(['a', 'b'])
     report(['a'])

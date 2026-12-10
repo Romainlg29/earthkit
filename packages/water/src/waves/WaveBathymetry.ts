@@ -36,11 +36,20 @@ export class WaveBathymetry {
   constructor(options: WaterBathymetry) {
     this.options = options
     const source = new RasterDemSource({ ...options, flattenBelowSeaLevel: false })
-    this.terrain = new Terrain({ sources: [source], fade: false, memoryBudgetBytes: WAVE_BATHYMETRY_MEMORY_BUDGET_BYTES, errorTargetPixels: WAVE_BATHYMETRY_ERROR_TARGET_PIXELS, exaggeration: 0 })
-    // Off the frame's layer: the earth's camera never draws these tiles (nor rays pick them); `renderTiles` still does.
-    ;(this.terrain.tiles as unknown as { addEventListener(type: 'load-model', listener: (event: { scene: Object3D }) => void): void }).addEventListener('load-model', ({ scene }) => {
-      scene.traverse(object => object.layers.disable(0))
+    this.terrain = new Terrain({
+      sources: [source],
+      fade: false,
+      memoryBudgetBytes: WAVE_BATHYMETRY_MEMORY_BUDGET_BYTES,
+      errorTargetPixels: WAVE_BATHYMETRY_ERROR_TARGET_PIXELS,
+      exaggeration: 0,
     })
+    // Off the frame's layer: the earth's camera never draws these tiles (nor rays pick them); `renderTiles` still does.
+    ;(this.terrain.tiles as unknown as { addEventListener(type: 'load-model', listener: (event: { scene: Object3D }) => void): void }).addEventListener(
+      'load-model',
+      ({ scene }) => {
+        scene.traverse(object => object.layers.disable(0))
+      },
+    )
   }
 
   /** The heights' sea level, metres: depths are measured down from it. */

@@ -58,10 +58,7 @@ export const geographicToMercator = ([longitudeDegrees, latitudeDegrees]: Geogra
  * console.log(query)
  * ```
  */
-export const screenToMercatorQuery = (
-  geometry: ScreenQueryGeometry,
-  unproject: (screen: ScreenPosition) => GeographicTuple | null,
-): MercatorPoint[] | null => {
+export const screenToMercatorQuery = (geometry: ScreenQueryGeometry, unproject: (screen: ScreenPosition) => GeographicTuple | null): MercatorPoint[] | null => {
   if (!Array.isArray(geometry)) {
     const position = unproject(geometry as ScreenPosition)
     return position === null ? null : [geographicToMercator(position)]

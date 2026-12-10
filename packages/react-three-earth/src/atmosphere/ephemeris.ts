@@ -238,11 +238,7 @@ export const getMoonPositionECI = (date: Date, target = new Vector3()): Vector3 
   const eclipticY = Math.cos(latitude) * Math.sin(longitude)
   const eclipticZ = Math.sin(latitude)
   return target
-    .set(
-      eclipticX,
-      Math.cos(obliquity) * eclipticY - Math.sin(obliquity) * eclipticZ,
-      Math.sin(obliquity) * eclipticY + Math.cos(obliquity) * eclipticZ,
-    )
+    .set(eclipticX, Math.cos(obliquity) * eclipticY - Math.sin(obliquity) * eclipticZ, Math.sin(obliquity) * eclipticY + Math.cos(obliquity) * eclipticZ)
     .multiplyScalar(distanceKilometers)
 }
 

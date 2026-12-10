@@ -102,7 +102,9 @@ export const applyStyleCommand = (document: StyleDocument, command: StyleCommand
         throw new Error(`MapStyleSource.addLayer: a layer "${layer.id}" already exists. Pick another id, or removeLayer it first.`)
       }
       if (layer.type !== 'background' && (layer.source === undefined || document.sources[layer.source] === undefined)) {
-        throw new Error(`MapStyleSource.addLayer: layer "${layer.id}" reads source "${String(layer.source)}", which the style does not have. Add it first with addSource.`)
+        throw new Error(
+          `MapStyleSource.addLayer: layer "${layer.id}" reads source "${String(layer.source)}", which the style does not have. Add it first with addSource.`,
+        )
       }
       const position = beforeId === undefined ? layers.length : findLayer(document, beforeId, command.command)
       layers.splice(position, 0, { ...layer })
@@ -126,16 +128,20 @@ export const applyStyleCommand = (document: StyleDocument, command: StyleCommand
         throw new Error(`MapStyleSource.addSource: a source "${sourceId}" already exists. Pick another id, or removeSource it first.`)
       }
       if (typeof source !== 'object' || source === null || typeof (source as { type?: unknown }).type !== 'string') {
-        throw new Error(`MapStyleSource.addSource: source "${sourceId}" needs a \`type\` ('vector' for vector tiles, 'geojson' for GeoJSON), as in a MapLibre style.`)
+        throw new Error(
+          `MapStyleSource.addSource: source "${sourceId}" needs a \`type\` ('vector' for vector tiles, 'geojson' for GeoJSON), as in a MapLibre style.`,
+        )
       }
       document.sources[sourceId] = source as StyleDocument['sources'][string]
       return
     }
     case 'removeSource': {
       const [sourceId] = command.args
-      if (document.sources[sourceId] === undefined) throw new Error(`MapStyleSource.removeSource: there is no source "${sourceId}"; check the id against getStyle().sources.`)
+      if (document.sources[sourceId] === undefined)
+        throw new Error(`MapStyleSource.removeSource: there is no source "${sourceId}"; check the id against getStyle().sources.`)
       const users = layers.filter(layer => layer.source === sourceId).map(layer => layer.id)
-      if (users.length > 0) throw new Error(`MapStyleSource.removeSource: layers ${users.map(id => `"${id}"`).join(', ')} still read source "${sourceId}"; removeLayer them first.`)
+      if (users.length > 0)
+        throw new Error(`MapStyleSource.removeSource: layers ${users.map(id => `"${id}"`).join(', ')} still read source "${sourceId}"; removeLayer them first.`)
       delete document.sources[sourceId]
       return
     }
@@ -149,7 +155,9 @@ export const applyStyleCommand = (document: StyleDocument, command: StyleCommand
       const [sourceId, diff] = command.args
       const source = findGeoJsonSource(document, sourceId, 'updateGeoJsonSourceData')
       if (typeof source.data === 'string') {
-        throw new Error(`MapStyleSource.updateGeoJsonSourceData: source "${sourceId}" loads its data from a URL, which only the worker holds. Fetch the GeoJSON in the app and pass it with setGeoJsonSourceData, then update it by id.`)
+        throw new Error(
+          `MapStyleSource.updateGeoJsonSourceData: source "${sourceId}" loads its data from a URL, which only the worker holds. Fetch the GeoJSON in the app and pass it with setGeoJsonSourceData, then update it by id.`,
+        )
       }
       const promoteId = typeof source.promoteId === 'string' ? source.promoteId : undefined
       const { features } = applyGeoJsonDiff(toFeatures(source.data as GeoJSON | undefined), diff, promoteId, sourceId)

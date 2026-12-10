@@ -50,23 +50,39 @@ const MERCATOR_LATITUDE_LIMIT_DEGREES = 85.0511287798
  */
 export const validateCloudCoverageMapOptions = (options: CloudCoverageMapOptions): void => {
   const { url, tiles, channel = 'luminance', clearValue = 0, overcastValue = 1, widthPixels = 2048 } = options
-  if ((url === undefined) === (tiles === undefined)) throw new Error('CloudCoverageMap: pass either `url` (one global image) or `tiles` (a URL template and a zoom), not both or neither.')
-  if (url !== undefined && (typeof url !== 'string' || url.length === 0)) throw new Error('CloudCoverageMap: `url` must be a non-empty URL of a global plate carrée image.')
+  if ((url === undefined) === (tiles === undefined))
+    throw new Error('CloudCoverageMap: pass either `url` (one global image) or `tiles` (a URL template and a zoom), not both or neither.')
+  if (url !== undefined && (typeof url !== 'string' || url.length === 0))
+    throw new Error('CloudCoverageMap: `url` must be a non-empty URL of a global plate carrée image.')
   if (tiles !== undefined) {
-    if (typeof tiles.url !== 'string' || !tiles.url.includes('{z}') || !tiles.url.includes('{x}') || !(tiles.url.includes('{y}') || tiles.url.includes('{-y}'))) {
+    if (
+      typeof tiles.url !== 'string' ||
+      !tiles.url.includes('{z}') ||
+      !tiles.url.includes('{x}') ||
+      !(tiles.url.includes('{y}') || tiles.url.includes('{-y}'))
+    ) {
       throw new Error('CloudCoverageMap: `tiles.url` must be a template with {z}, {x} and {y} (or {-y}), such as "https://example.com/clouds/{z}/{x}/{y}.png".')
     }
     const projection = tiles.projection ?? 'EPSG:3857'
-    if (projection !== 'EPSG:3857' && projection !== 'EPSG:4326') throw new Error(`CloudCoverageMap: \`tiles.projection\` must be 'EPSG:3857' or 'EPSG:4326', got ${String(projection)}.`)
+    if (projection !== 'EPSG:3857' && projection !== 'EPSG:4326')
+      throw new Error(`CloudCoverageMap: \`tiles.projection\` must be 'EPSG:3857' or 'EPSG:4326', got ${String(projection)}.`)
     if (!Number.isInteger(tiles.zoom) || tiles.zoom < 0 || tileCount(tiles.zoom, projection) > CLOUD_COVERAGE_MAXIMUM_TILES) {
-      throw new Error(`CloudCoverageMap: \`tiles.zoom\` must be an integer from 0 with at most ${CLOUD_COVERAGE_MAXIMUM_TILES} tiles (zoom 4 or less in EPSG:3857, 3 or less in EPSG:4326), got ${String(tiles.zoom)}.`)
+      throw new Error(
+        `CloudCoverageMap: \`tiles.zoom\` must be an integer from 0 with at most ${CLOUD_COVERAGE_MAXIMUM_TILES} tiles (zoom 4 or less in EPSG:3857, 3 or less in EPSG:4326), got ${String(tiles.zoom)}.`,
+      )
     }
   }
-  if (!['luminance', 'red', 'green', 'blue', 'alpha'].includes(channel)) throw new Error(`CloudCoverageMap: \`channel\` must be 'luminance', 'red', 'green', 'blue' or 'alpha', got ${String(channel)}.`)
+  if (!['luminance', 'red', 'green', 'blue', 'alpha'].includes(channel))
+    throw new Error(`CloudCoverageMap: \`channel\` must be 'luminance', 'red', 'green', 'blue' or 'alpha', got ${String(channel)}.`)
   if (!(clearValue >= 0 && clearValue <= 1 && overcastValue >= 0 && overcastValue <= 1) || clearValue === overcastValue) {
-    throw new Error(`CloudCoverageMap: \`clearValue\` and \`overcastValue\` must be different values from 0 to 1, got ${String(clearValue)} and ${String(overcastValue)}.`)
+    throw new Error(
+      `CloudCoverageMap: \`clearValue\` and \`overcastValue\` must be different values from 0 to 1, got ${String(clearValue)} and ${String(overcastValue)}.`,
+    )
   }
-  if (!Number.isInteger(widthPixels) || widthPixels % 2 !== 0 || widthPixels < 64 || widthPixels > 8192) throw new Error(`CloudCoverageMap: \`widthPixels\` must be an even integer from 64 to 8192 (4096 is the safe limit on older phones), got ${String(widthPixels)}.`)
+  if (!Number.isInteger(widthPixels) || widthPixels % 2 !== 0 || widthPixels < 64 || widthPixels > 8192)
+    throw new Error(
+      `CloudCoverageMap: \`widthPixels\` must be an even integer from 64 to 8192 (4096 is the safe limit on older phones), got ${String(widthPixels)}.`,
+    )
 }
 
 /**
@@ -90,7 +106,11 @@ export const tileCount = (zoom: number, projection: 'EPSG:3857' | 'EPSG:4326'): 
  * const url = tileUrl('https://example.com/clouds/{z}/{x}/{y}.png', 2, 1, 0, 4)
  */
 export const tileUrl = (template: string, zoom: number, x: number, y: number, rows: number): string => {
-  return template.replaceAll('{z}', String(zoom)).replaceAll('{x}', String(x)).replaceAll('{-y}', String(rows - 1 - y)).replaceAll('{y}', String(y))
+  return template
+    .replaceAll('{z}', String(zoom))
+    .replaceAll('{x}', String(x))
+    .replaceAll('{-y}', String(rows - 1 - y))
+    .replaceAll('{y}', String(y))
 }
 
 /**
@@ -176,7 +196,7 @@ export class CloudCoverageMap {
     if (samples === null) return null
     const width = this.coverageSampleWidth
     const height = this.coverageSampleHeight
-    const column = ((((longitudeDegrees + 180) / 360) % 1) + 1) % 1 * width - 0.5
+    const column = (((((longitudeDegrees + 180) / 360) % 1) + 1) % 1) * width - 0.5
     const row = Math.min(Math.max(((90 - latitudeDegrees) / 180) * height - 0.5, 0), height - 1)
     const left = Math.floor(column)
     const top = Math.floor(row)
@@ -232,7 +252,8 @@ export class CloudCoverageMap {
     const rows = 2 ** tiles.zoom
     const requests: Promise<{ x: number; y: number; image: ImageBitmap }>[] = []
     for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < columns; x++) requests.push(fetchImage(tileUrl(tiles.url, tiles.zoom, x, y, rows), this.abort.signal).then(image => ({ x, y, image })))
+      for (let x = 0; x < columns; x++)
+        requests.push(fetchImage(tileUrl(tiles.url, tiles.zoom, x, y, rows), this.abort.signal).then(image => ({ x, y, image })))
     }
     const settled = await Promise.allSettled(requests)
     const loaded = settled.flatMap(result => (result.status === 'fulfilled' ? [result.value] : []))
@@ -298,11 +319,13 @@ export class CloudCoverageMap {
     // The opaque grey of each coverage byte, for one 32-bit write (RGBA bytes in memory: little-endian on every platform
     // the library runs on, and checked below).
     const grey = new Uint32Array(256)
-    for (let level = 0; level < 256; level++) grey[level] = LITTLE_ENDIAN ? (0xff000000 | (level << 16) | (level << 8) | level) >>> 0 : ((level << 24) | (level << 16) | (level << 8) | 0xff) >>> 0
+    for (let level = 0; level < 256; level++)
+      grey[level] = LITTLE_ENDIAN ? (0xff000000 | (level << 16) | (level << 8) | level) >>> 0 : ((level << 24) | (level << 16) | (level << 8) | 0xff) >>> 0
     // Coverage by value, one entry per step of the weighted channels times the opacity (255 × 255 of them): within half
     // a byte of the formula for any curve, however narrow the range between `clearValue` and `overcastValue`.
     const table = new Uint8Array(COVERAGE_TABLE_SIZE + 1)
-    for (let index = 0; index <= COVERAGE_TABLE_SIZE; index++) table[index] = Math.round(coverageFromValue(index / COVERAGE_TABLE_SIZE, clearValue, overcastValue) * 255)
+    for (let index = 0; index <= COVERAGE_TABLE_SIZE; index++)
+      table[index] = Math.round(coverageFromValue(index / COVERAGE_TABLE_SIZE, clearValue, overcastValue) * 255)
     const words = new Uint32Array(pixels.buffer, pixels.byteOffset, pixels.byteLength >> 2)
     const height = words.length / width
     // Colour channels are read as composited over black: white cloud on a transparent overlay counts by its opacity.
@@ -322,7 +345,6 @@ export class CloudCoverageMap {
       }
     }
   }
-
 }
 
 /** Steps of the coverage curve's table in `toCoverage`: a value is a channel (or the weighted channels) times the opacity. */

@@ -1,19 +1,7 @@
 // Pivot material adapted from takram three-geospatial (MIT, (c) 2024 Shota Matsuda), storybook-webgpu at b012ad06,
 // itself ported from 3DTilesRendererJS's PivotPointMesh (Apache-2.0).
 import { Mesh, PlaneGeometry, type Material } from 'three'
-import {
-  cameraProjectionMatrix,
-  Fn,
-  fwidth,
-  modelViewMatrix,
-  positionGeometry,
-  screenDPR,
-  screenSize,
-  smoothstep,
-  uniform,
-  uv,
-  vec4,
-} from 'three/tsl'
+import { cameraProjectionMatrix, Fn, fwidth, modelViewMatrix, positionGeometry, screenDPR, screenSize, smoothstep, uniform, uv, vec4 } from 'three/tsl'
 import { NodeMaterial } from 'three/webgpu'
 
 /** A ring of constant size on the screen, drawn over everything, at its mesh's position. */

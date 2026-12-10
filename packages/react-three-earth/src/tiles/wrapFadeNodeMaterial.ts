@@ -25,7 +25,7 @@ const bayerDither2x2 = Fn(([v]) => {
 }).setLayout({
   name: 'bayerDither2x2',
   type: 'float',
-  inputs: [{ name: 'v', type: 'vec2' }]
+  inputs: [{ name: 'v', type: 'vec2' }],
 })
 
 const bayerDither4x4 = Fn(([v]) => {
@@ -35,7 +35,7 @@ const bayerDither4x4 = Fn(([v]) => {
 }).setLayout({
   name: 'bayerDither4x4',
   type: 'float',
-  inputs: [{ name: 'v', type: 'vec2' }]
+  inputs: [{ name: 'v', type: 'vec2' }],
 })
 
 const fadeIn = uniform(0).onObjectUpdate((frame, self) => {
@@ -71,23 +71,22 @@ const getFadeOutputNode = (base: Node | null): Node => {
   return node
 }
 
-const createFadeOutputNode = (base: Node | null) => Fn(() => {
-  const bayerValue = bayerDither4x4(screenCoordinate.xy.mod(4).floor())
-  const bayerBins = 16
-  const dither = bayerValue.add(0.5).div(bayerBins)
+const createFadeOutputNode = (base: Node | null) =>
+  Fn(() => {
+    const bayerValue = bayerDither4x4(screenCoordinate.xy.mod(4).floor())
+    const bayerBins = 16
+    const dither = bayerValue.add(0.5).div(bayerBins)
 
-  If(dither.greaterThanEqual(fadeIn), () => {
-    Discard()
-  })
-  If(dither.lessThan(fadeOut), () => {
-    Discard()
-  })
-  return base ?? output
-})()
+    If(dither.greaterThanEqual(fadeIn), () => {
+      Discard()
+    })
+    If(dither.lessThan(fadeOut), () => {
+      Discard()
+    })
+    return base ?? output
+  })()
 
-export const wrapFadeNodeMaterial = (
-  material: NodeMaterial & FadeParamsHost
-): FadeParams => {
+export const wrapFadeNodeMaterial = (material: NodeMaterial & FadeParamsHost): FadeParams => {
   if (material[FADE_PARAMS] != null) {
     return material[FADE_PARAMS]
   }
@@ -95,7 +94,7 @@ export const wrapFadeNodeMaterial = (
   const params: FadeParams = {
     fadeIn: { value: 0 },
     fadeOut: { value: 0 },
-    fadeTexture: { value: null }
+    fadeTexture: { value: null },
   }
   material[FADE_PARAMS] = params
 

@@ -244,7 +244,9 @@ export class PluginInstallation implements PluginContext {
 
   protected requireActive(method: string): void {
     if (this.disposed) {
-      throw new Error(`Plugin "${this.plugin.name}" called context.${method} after it was removed. Keep registrations inside install(), or check that the plugin is still installed.`)
+      throw new Error(
+        `Plugin "${this.plugin.name}" called context.${method} after it was removed. Keep registrations inside install(), or check that the plugin is still installed.`,
+      )
     }
   }
 

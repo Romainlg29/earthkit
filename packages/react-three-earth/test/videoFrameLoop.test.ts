@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { VideoSource } from '../src/core/sources.js'
 
-const corners = [[0, 1], [1, 1], [1, 0], [0, 0]] as never
+const corners = [
+  [0, 1],
+  [1, 1],
+  [1, 0],
+  [0, 0],
+] as never
 
 /** Exposes the frame loop with a fake `<video>` in place of the DOM one. */
 class FrameLoopProbe extends VideoSource {
@@ -49,7 +54,10 @@ describe('VideoSource frame loop', () => {
   })
 
   it('cancels only the animation frame where there are no video frame callbacks', () => {
-    vi.stubGlobal('requestAnimationFrame', vi.fn(() => 9))
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      vi.fn(() => 9),
+    )
     const cancelAnimationFrame = vi.fn()
     vi.stubGlobal('cancelAnimationFrame', cancelAnimationFrame)
     const video = fakeVideo(false)
@@ -61,10 +69,13 @@ describe('VideoSource frame loop', () => {
 
   it('cancels the animation frame of a retry, not a video frame callback', () => {
     let nextAnimationFrame: (() => void) | null = null
-    vi.stubGlobal('requestAnimationFrame', vi.fn((callback: () => void) => {
-      nextAnimationFrame = callback
-      return 3
-    }))
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      vi.fn((callback: () => void) => {
+        nextAnimationFrame = callback
+        return 3
+      }),
+    )
     const cancelAnimationFrame = vi.fn()
     vi.stubGlobal('cancelAnimationFrame', cancelAnimationFrame)
     const video = fakeVideo(true)

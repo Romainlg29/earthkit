@@ -211,7 +211,8 @@ export class SymbolPlacement {
       fade.xPixels = candidate.xPixels
       fade.yPixels = candidate.yPixels
       candidate.fade = fade
-      const placed = candidate.anchorShifts === null ? this.fits(candidate, widthPixels, heightPixels) : this.placeAnchors(candidate, fade, widthPixels, heightPixels)
+      const placed =
+        candidate.anchorShifts === null ? this.fits(candidate, widthPixels, heightPixels) : this.placeAnchors(candidate, fade, widthPixels, heightPixels)
       if (placed && !candidate.ignorePlacement) this.insertBoxes(candidate)
       candidate.placed = placed
       fade.target = placed ? 1 : 0
@@ -256,7 +257,8 @@ export class SymbolPlacement {
   }
 
   protected fits(candidate: PlacementCandidate, widthPixels: number, heightPixels: number): boolean {
-    const onScreen = candidate.maximumXPixels > 0 && candidate.minimumXPixels < widthPixels && candidate.maximumYPixels > 0 && candidate.minimumYPixels < heightPixels
+    const onScreen =
+      candidate.maximumXPixels > 0 && candidate.minimumXPixels < widthPixels && candidate.maximumYPixels > 0 && candidate.minimumYPixels < heightPixels
     return onScreen && !candidate.hidden && (candidate.allowOverlap || !this.hitsPlaced(candidate))
   }
 
@@ -280,7 +282,8 @@ export class SymbolPlacement {
   protected hitsPlaced(candidate: PlacementCandidate): boolean {
     const boxes = candidate.boxes
     if (boxes === null) return this.grid.hits(candidate.minimumXPixels, candidate.minimumYPixels, candidate.maximumXPixels, candidate.maximumYPixels)
-    for (let index = 0; index < boxes.length; index += 4) if (this.grid.hits(boxes[index]!, boxes[index + 1]!, boxes[index + 2]!, boxes[index + 3]!)) return true
+    for (let index = 0; index < boxes.length; index += 4)
+      if (this.grid.hits(boxes[index]!, boxes[index + 1]!, boxes[index + 2]!, boxes[index + 3]!)) return true
     return false
   }
 
@@ -318,7 +321,15 @@ export class SymbolPlacement {
   }
 
   protected createFade(candidate: PlacementCandidate): SymbolFade {
-    const fade: SymbolFade = { key: candidate.key, xPixels: candidate.xPixels, yPixels: candidate.yPixels, opacity: 0, target: 0, claimedBy: -1, anchorIndex: candidate.anchorIndex }
+    const fade: SymbolFade = {
+      key: candidate.key,
+      xPixels: candidate.xPixels,
+      yPixels: candidate.yPixels,
+      opacity: 0,
+      target: 0,
+      claimedBy: -1,
+      anchorIndex: candidate.anchorIndex,
+    }
     let list = this.fades.get(candidate.key)
     if (list === undefined) this.fades.set(candidate.key, (list = []))
     list.push(fade)
@@ -379,7 +390,16 @@ const distanceBetween = (a: { xPixels: number; yPixels: number }, b: { xPixels: 
 
 /** Placement order: see `place`. A hidden label (fading out) goes after the rest, so the same label from another tile that fits takes its fade. */
 const compareCandidates = (a: PlacementCandidate, b: PlacementCandidate): number => {
-  return b.layerIndex - a.layerIndex || a.sortKey - b.sortKey || Number(a.hidden) - Number(b.hidden) || visibleRank(b.match) - visibleRank(a.match) || a.order - b.order || a.xPixels - b.xPixels || a.yPixels - b.yPixels || compareKeys(a.key, b.key)
+  return (
+    b.layerIndex - a.layerIndex ||
+    a.sortKey - b.sortKey ||
+    Number(a.hidden) - Number(b.hidden) ||
+    visibleRank(b.match) - visibleRank(a.match) ||
+    a.order - b.order ||
+    a.xPixels - b.xPixels ||
+    a.yPixels - b.yPixels ||
+    compareKeys(a.key, b.key)
+  )
 }
 
 /** Last tie-break: `order` repeats for a tile with 1,024 labels or more, and a heapsort, unlike `Array.sort`, does not keep ties in input order. */

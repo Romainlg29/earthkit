@@ -13,7 +13,16 @@ const card = new BoxGeometry(2, 8, 0.01).translate(0, 4, 0)
 const place = (options: Partial<ScatterOptions>, heightMeters: number) => {
   const tile = createTile(300, 0)
   const harness = createHarness([tile])
-  const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 40, maximumDistanceMeters: 20_000, ...options })
+  const scatter = new Scatter({
+    geometry,
+    createWorker: null,
+    name: 'trees',
+    patchCoverage: 1,
+    density: 1,
+    spacingMeters: 40,
+    maximumDistanceMeters: 20_000,
+    ...options,
+  })
   scatter.install(harness.context)
   const at = (height: number) => tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(height))
   harness.settle(at(heightMeters))
@@ -22,7 +31,10 @@ const place = (options: Partial<ScatterOptions>, heightMeters: number) => {
 
 describe('Scatter levels of detail', () => {
   it('draws a mesh per level, sharing the per-object attributes, only for the levels the tile reaches', () => {
-    const levels = [{ distanceMeters: 300, geometry: low }, { distanceMeters: 5000, geometry: card }]
+    const levels = [
+      { distanceMeters: 300, geometry: low },
+      { distanceMeters: 5000, geometry: card },
+    ]
     const { scatter, harness, at, meshes } = place({ levelsOfDetail: levels }, 50)
     expect(meshes()).toHaveLength(3)
     const [near, middle, far] = meshes()
@@ -60,14 +72,27 @@ describe('Scatter levels of detail', () => {
   it('takes an array per geometry, null for one without', () => {
     const box = new BoxGeometry(1, 2, 1).translate(0, 1, 0)
     const { harness, meshes } = place({ geometry: [geometry, box], levelsOfDetail: [[{ distanceMeters: 300, geometry: low }], null] }, 50)
-    expect(meshes().map(mesh => mesh.geometry.getAttribute('position'))).toEqual([geometry.getAttribute('position'), low.getAttribute('position'), box.getAttribute('position')])
+    expect(meshes().map(mesh => mesh.geometry.getAttribute('position'))).toEqual([
+      geometry.getAttribute('position'),
+      low.getAttribute('position'),
+      box.getAttribute('position'),
+    ])
     harness.dispose()
   })
 
   it('states the fix for wrong levels', () => {
     expect(() => new Scatter({ geometry, levelsOfDetail: [{ distanceMeters: 0, geometry: low }] })).toThrow('above 0 and increasing')
-    expect(() => new Scatter({ geometry, levelsOfDetail: [{ distanceMeters: 200, geometry: low }, { distanceMeters: 100, geometry: card }] })).toThrow('increasing')
-    expect(() => new Scatter({ geometry, levelsOfDetail: [[{ distanceMeters: 100, geometry: low }]], })).not.toThrow()
+    expect(
+      () =>
+        new Scatter({
+          geometry,
+          levelsOfDetail: [
+            { distanceMeters: 200, geometry: low },
+            { distanceMeters: 100, geometry: card },
+          ],
+        }),
+    ).toThrow('increasing')
+    expect(() => new Scatter({ geometry, levelsOfDetail: [[{ distanceMeters: 100, geometry: low }]] })).not.toThrow()
     expect(() => new Scatter({ geometry: [geometry, low], levelsOfDetail: [[{ distanceMeters: 100, geometry: low }]] })).toThrow('one entry per geometry')
     expect(() => new Scatter({ geometry: [geometry, low], levelsOfDetail: [{ distanceMeters: 100, geometry: low }] })).toThrow('not a flat array')
     expect(() => new Scatter({ geometry, levelOfDetailCrossfade: 2 })).toThrow('levelOfDetailCrossfade must be between 0 and 1')

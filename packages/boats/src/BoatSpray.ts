@@ -2,11 +2,36 @@ import { compileInBackground } from '@earthkit/globe/rendering'
 import { type Earth, type Anchor } from '@earthkit/globe'
 import { earthCenteredFromGeographic } from '@earthkit/water/nodes'
 import { DynamicDrawUsage, InstancedBufferAttribute, Mesh, PlaneGeometry, Vector3 } from 'three'
-import { clamp, dot, float, instancedDynamicBufferAttribute, max, modelViewMatrix, mx_noise_float, positionGeometry, positionViewDirection, pow, smoothstep, sqrt, uniform, vec3, vec4 } from 'three/tsl'
+import {
+  clamp,
+  dot,
+  float,
+  instancedDynamicBufferAttribute,
+  max,
+  modelViewMatrix,
+  mx_noise_float,
+  positionGeometry,
+  positionViewDirection,
+  pow,
+  smoothstep,
+  sqrt,
+  uniform,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
 import { geographicOffsetMeters, type HullShape } from './hull/hullModel.js'
-import { BOAT_SPRAY_CAPACITY, BOAT_SPRAY_LAUNCH_ELEVATION_DEGREES, bowSheetSpeed, bowSprayRate, seededRandom, slamSprayRate, SprayParticles, type SprayLaunch } from './spray.js'
+import {
+  BOAT_SPRAY_CAPACITY,
+  BOAT_SPRAY_LAUNCH_ELEVATION_DEGREES,
+  bowSheetSpeed,
+  bowSprayRate,
+  seededRandom,
+  slamSprayRate,
+  SprayParticles,
+  type SprayLaunch,
+} from './spray.js'
 import { waterlineFromShape, waterlineHalfWidthAt, type HullWaterline } from './waterline.js'
 
 /** How far a boat may go from where its spray's frame was laid before it is laid again under it, metres. */
@@ -127,7 +152,10 @@ export class BoatSpray {
     this.centres.setUsage(DynamicDrawUsage)
     this.looks = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
     this.looks.setUsage(DynamicDrawUsage)
-    this.mesh = new Mesh(new PlaneGeometry(1, 1), createImpostorMaterial(this.centres, this.looks, this.sunInFrame as unknown as Node<'vec3'>, this.sunIlluminance as unknown as Node<'vec3'>))
+    this.mesh = new Mesh(
+      new PlaneGeometry(1, 1),
+      createImpostorMaterial(this.centres, this.looks, this.sunInFrame as unknown as Node<'vec3'>, this.sunIlluminance as unknown as Node<'vec3'>),
+    )
     this.mesh.name = 'BoatSpray'
     this.mesh.material.name = 'BoatSpray'
     // Its shader compiles in the background, from the frame the boat is added (drawn with no clump, so it is ready by
@@ -174,7 +202,12 @@ export class BoatSpray {
     const waterline = input.heightMeters + shape.draftMeters
     this.layFrame(anchor, input, waterline)
     const reference = this.reference!
-    const { eastMeters, northMeters } = geographicOffsetMeters(reference.longitudeDegrees, reference.latitudeDegrees, input.longitudeDegrees, input.latitudeDegrees)
+    const { eastMeters, northMeters } = geographicOffsetMeters(
+      reference.longitudeDegrees,
+      reference.latitudeDegrees,
+      input.longitudeDegrees,
+      input.latitudeDegrees,
+    )
     const waterUp = waterline - reference.heightMeters
     if (input.floating && step > 0) this.emit(step, Math.max(frameSeconds, step), input, eastMeters, northMeters, waterUp)
     const windFrom = (input.windDirectionDegrees * Math.PI) / 180
@@ -216,7 +249,12 @@ export class BoatSpray {
   protected layFrame(anchor: Anchor, input: BoatSprayInput, waterline: number): void {
     const reference = this.reference
     if (reference !== null) {
-      const { eastMeters, northMeters } = geographicOffsetMeters(reference.longitudeDegrees, reference.latitudeDegrees, input.longitudeDegrees, input.latitudeDegrees)
+      const { eastMeters, northMeters } = geographicOffsetMeters(
+        reference.longitudeDegrees,
+        reference.latitudeDegrees,
+        input.longitudeDegrees,
+        input.latitudeDegrees,
+      )
       const distance = Math.hypot(eastMeters, northMeters)
       if (distance < BOAT_SPRAY_FRAME_REACH_METERS) return
       // The clumps stay where they are on Earth: in the new frame, they lie back by the boat's offset. A boat put
@@ -246,7 +284,8 @@ export class BoatSpray {
     // At the waterline: a new draft moves the keel, not the bow's height on the sea.
     const bowHeight = input.heightMeters + shape.draftMeters + Math.sin(input.pitchRadians) * (shape.lengthMeters / 2)
     // At most a free fall's speed from a few metres: a jump in the sea's level is no slam.
-    const descent = this.previousBowHeight === null ? 0 : Math.min((this.previousBowHeight - bowHeight) / frameSeconds, BOAT_SPRAY_MAXIMUM_DESCENT_METERS_PER_SECOND)
+    const descent =
+      this.previousBowHeight === null ? 0 : Math.min((this.previousBowHeight - bowHeight) / frameSeconds, BOAT_SPRAY_MAXIMUM_DESCENT_METERS_PER_SECOND)
     this.previousBowHeight = bowHeight
     const sheetRate = bowSprayRate(shape, speedMetersPerSecond)
     const slamRate = speed > 1 ? slamSprayRate(shape, descent) : 0
@@ -347,7 +386,12 @@ export class BoatSpray {
  * The clumps' material: a unit square turned to the camera and sized per clump, whose pixels within the circle take the
  * normal of a sphere (from their distance to the centre) and fade at its edge, thinned into drops by noise seeded per clump.
  */
-const createImpostorMaterial = (centres: InstancedBufferAttribute, looks: InstancedBufferAttribute, sunInFrame: Node<'vec3'>, sunIlluminance: Node<'vec3'>): MeshStandardNodeMaterial => {
+const createImpostorMaterial = (
+  centres: InstancedBufferAttribute,
+  looks: InstancedBufferAttribute,
+  sunInFrame: Node<'vec3'>,
+  sunIlluminance: Node<'vec3'>,
+): MeshStandardNodeMaterial => {
   const material = new MeshStandardNodeMaterial({ color: '#f2f6f8', roughness: 0.55, transparent: true, depthWrite: false })
   const centre = instancedDynamicBufferAttribute(centres, 'vec3') as unknown as Node<'vec3'>
   const look = instancedDynamicBufferAttribute(looks, 'vec3') as unknown as Node<'vec3'>
@@ -363,7 +407,13 @@ const createImpostorMaterial = (centres: InstancedBufferAttribute, looks: Instan
   // Soft at the edge, and broken into drops: noise at a few drops across, offset per clump so no two look alike.
   // The clump's own seed, not its slot, which changes as other clumps die.
   const seed = look.z.mul(17.31)
-  const drops = clamp(mx_noise_float(vec3(disc.mul(2.6), seed)).mul(1.4).add(0.55), 0, 1)
+  const drops = clamp(
+    mx_noise_float(vec3(disc.mul(2.6), seed))
+      .mul(1.4)
+      .add(0.55),
+    0,
+    1,
+  )
   // Edges in order: WGSL leaves smoothstep undefined with them reversed.
   const edge = float(1).sub(smoothstep(0.45, 1, radiusSquared.sqrt()))
   material.opacityNode = edge.mul(drops).mul(look.y) as unknown as Node<'float'>

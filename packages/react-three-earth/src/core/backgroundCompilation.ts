@@ -195,7 +195,7 @@ export const backgroundCompilationsPending = (): number => {
  *
  * @internal
  */
-export const holdBackgroundCompilation = (): () => void => {
+export const holdBackgroundCompilation = (): (() => void) => {
   pendingCompilations++
   let held = true
   return () => {
@@ -219,7 +219,7 @@ export const holdBackgroundCompilation = (): () => void => {
  * stopListening()
  * ```
  */
-export const onBackgroundCompilationSettled = (listener: () => void): () => void => {
+export const onBackgroundCompilationSettled = (listener: () => void): (() => void) => {
   settledListeners.add(listener)
   return () => void settledListeners.delete(listener)
 }

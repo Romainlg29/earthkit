@@ -43,9 +43,18 @@ export const computeDirectIrradianceTexel = (model: AtmosphereModel, transmittan
   const averageCosine = select(
     sunZenithCosine.lessThan(-alpha),
     float(0),
-    select(sunZenithCosine.greaterThan(alpha), sunZenithCosine, sunZenithCosine.add(alpha).pow2().div(4 * alpha)),
+    select(
+      sunZenithCosine.greaterThan(alpha),
+      sunZenithCosine,
+      sunZenithCosine
+        .add(alpha)
+        .pow2()
+        .div(4 * alpha),
+    ),
   )
-  return model.solarIrradianceWattsPerSquareMeterNanometer.mul(model.getTransmittanceToTopAtmosphereBoundary(transmittance, radius, sunZenithCosine)).mul(averageCosine)
+  return model.solarIrradianceWattsPerSquareMeterNanometer
+    .mul(model.getTransmittanceToTopAtmosphereBoundary(transmittance, radius, sunZenithCosine))
+    .mul(averageCosine)
 }
 
 /**
@@ -121,7 +130,11 @@ const getScatteringCoefficient = (model: AtmosphereModel, altitude: FloatNode): 
 export const computeMultipleScatteringTableTexel = (model: AtmosphereModel, transmittance: Texture, fragmentCoordinate: Vec2Node): Vec3Node => {
   const size = MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS
   // Texel centres sit at the ends of each range (as `getMultipleScatteringTransfer` reads them).
-  const unit = fragmentCoordinate.sub(0.5).div(size - 1).clamp(0, 1).toConst()
+  const unit = fragmentCoordinate
+    .sub(0.5)
+    .div(size - 1)
+    .clamp(0, 1)
+    .toConst()
   const sunZenithCosine = unit.x.mul(2).sub(1).toConst()
   const radius = float(model.bottomRadiusKilometers)
     .add(unit.y.mul(model.topRadiusKilometers - model.bottomRadiusKilometers))
@@ -133,13 +146,22 @@ export const computeMultipleScatteringTableTexel = (model: AtmosphereModel, tran
   const transfer = vec3(0).toVar()
   Loop({ start: 0, end: side, type: 'int' }, ({ i: zenithIndex }) => {
     // Equal-area bands in the zenith cosine, equal steps in azimuth: uniform over the sphere.
-    const cosTheta = float(1).sub(float(zenithIndex).add(0.5).mul(2 / side)).toConst()
+    const cosTheta = float(1)
+      .sub(
+        float(zenithIndex)
+          .add(0.5)
+          .mul(2 / side),
+      )
+      .toConst()
     const sinTheta = sqrt(max(float(1).sub(cosTheta.pow2()), 0)).toConst()
     const hitsGround = model.rayIntersectsGround(radius, cosTheta).toConst()
     const length = model.distanceToNearestAtmosphereBoundary(radius, cosTheta, hitsGround).toConst()
     const stepLength = length.div(MULTIPLE_SCATTERING_STEPS).toConst()
     Loop({ start: 0, end: side, type: 'int' }, ({ i: azimuthIndex }) => {
-      const phi = float(azimuthIndex).add(0.5).mul((2 * Math.PI) / side).toConst()
+      const phi = float(azimuthIndex)
+        .add(0.5)
+        .mul((2 * Math.PI) / side)
+        .toConst()
       const direction = vec3(cos(phi).mul(sinTheta), sin(phi).mul(sinTheta), cosTheta)
       const viewSunCosine = direction.dot(sunDirection).toConst()
       const light = vec3(0).toVar()
@@ -190,19 +212,20 @@ export const computeMultipleScatteringTableTexel = (model: AtmosphereModel, tran
  */
 export const getMultipleScatteringTransfer = (model: AtmosphereModel, table: Texture, radius: FloatNode, sunZenithCosine: FloatNode): Vec3Node => {
   const size = MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS
-  const altitudeUnit = radius.sub(model.bottomRadiusKilometers).div(model.topRadiusKilometers - model.bottomRadiusKilometers).clamp(0, 1)
+  const altitudeUnit = radius
+    .sub(model.bottomRadiusKilometers)
+    .div(model.topRadiusKilometers - model.bottomRadiusKilometers)
+    .clamp(0, 1)
   const unit = vec2(sunZenithCosine.mul(0.5).add(0.5), altitudeUnit)
-  const uv = unit.mul(size - 1).add(0.5).div(size)
+  const uv = unit
+    .mul(size - 1)
+    .add(0.5)
+    .div(size)
   return model.sampleBilinear(table, uv, { x: size, y: size }).rgb
 }
 
 /** Scattered radiance of a given order arriving from a direction, phase functions applied. */
-export const getScatteringOfOrder = (
-  model: AtmosphereModel,
-  textures: PreviousOrderTextures,
-  coordinates: ScatteringCoordinates,
-  order: number,
-): Vec3Node => {
+export const getScatteringOfOrder = (model: AtmosphereModel, textures: PreviousOrderTextures, coordinates: ScatteringCoordinates, order: number): Vec3Node => {
   if (order === 1) {
     const rayleigh = model.getScattering(textures.singleRayleigh, coordinates).rgb
     const mie = model.getScattering(textures.singleMie, coordinates).rgb
@@ -226,11 +249,7 @@ export const computeScatteringDensity = (
   angularSamples: number,
 ): Vec3Node => {
   const viewDirection = vec3(sqrt(float(1).sub(viewZenithCosine.pow2())), 0, viewZenithCosine).toConst()
-  const sunX = select(
-    viewDirection.x.equal(0),
-    float(0),
-    viewSunCosine.sub(viewZenithCosine.mul(sunZenithCosine)).div(viewDirection.x),
-  ).toConst()
+  const sunX = select(viewDirection.x.equal(0), float(0), viewSunCosine.sub(viewZenithCosine.mul(sunZenithCosine)).div(viewDirection.x)).toConst()
   const sunY = sqrt(max(float(1).sub(sunX.pow2()).sub(sunZenithCosine.pow2()), 0))
   const sunDirection = vec3(sunX, sunY, sunZenithCosine).toConst()
 
@@ -251,7 +270,10 @@ export const computeScatteringDensity = (
     const groundReflectance = vec3(0).toVar()
     If(hitsGround, () => {
       groundReflectance.assign(
-        model.getTransmittance(transmittance, radius, cosTheta, distanceToGround, hitsGround).mul(model.groundAlbedo).mul(1 / Math.PI),
+        model
+          .getTransmittance(transmittance, radius, cosTheta, distanceToGround, hitsGround)
+          .mul(model.groundAlbedo)
+          .mul(1 / Math.PI),
       )
     })
 

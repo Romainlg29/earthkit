@@ -24,7 +24,13 @@ describe('scatter parts', () => {
       ),
     )
     expect(scatter.settings).toMatchObject({ spacingMeters: 40, groundTint: '#123456', contactShadowOpacity: 0.5, windSwayDegrees: 4 })
-    act(() => root.render(<ScatterContext value={scatter}><ScatterWindSway degrees={4} /></ScatterContext>))
+    act(() =>
+      root.render(
+        <ScatterContext value={scatter}>
+          <ScatterWindSway degrees={4} />
+        </ScatterContext>,
+      ),
+    )
     expect(scatter.settings).toMatchObject({ spacingMeters: 40, groundTint: null, contactShadowOpacity: 0, windSwayDegrees: 4 })
     act(() => root.unmount())
     expect(scatter.settings.windSwayDegrees).toBe(0)

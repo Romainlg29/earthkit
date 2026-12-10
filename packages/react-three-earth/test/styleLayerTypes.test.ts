@@ -9,7 +9,14 @@ import { collectTransferables, type CustomLayerMesh } from '../src/vector/worker
 import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 
-const square = (min: number, max: number) => [[min, min], [max, min], [max, max], [min, max], [min, min]] as Array<[number, number]>
+const square = (min: number, max: number) =>
+  [
+    [min, min],
+    [max, min],
+    [max, max],
+    [min, max],
+    [min, min],
+  ] as Array<[number, number]>
 
 const stripes: StyleLayerTypeDefinition = {
   type: 'stripes',
@@ -54,12 +61,37 @@ const style = (layers: object[]) => {
 
 const createProcessor = async (layers: object[], layerTypes: WorkerLayerTypeDescriptor[] = []) => {
   const tile = encodeVectorTile([
-    { name: 'buildings', features: [{ type: 'Polygon', id: 1, geometry: [square(0, 1024)], properties: { tone: '#0000ff' } }, { type: 'Polygon', id: 2, geometry: [square(2048, 3072)], properties: {} }] },
-    { name: 'roads', features: [{ type: 'LineString', id: 3, geometry: [[[0, 3000], [2048, 3000], [4096, 3000]]], properties: {} }] },
+    {
+      name: 'buildings',
+      features: [
+        { type: 'Polygon', id: 1, geometry: [square(0, 1024)], properties: { tone: '#0000ff' } },
+        { type: 'Polygon', id: 2, geometry: [square(2048, 3072)], properties: {} },
+      ],
+    },
+    {
+      name: 'roads',
+      features: [
+        {
+          type: 'LineString',
+          id: 3,
+          geometry: [
+            [
+              [0, 3000],
+              [2048, 3000],
+              [4096, 3000],
+            ],
+          ],
+          properties: {},
+        },
+      ],
+    },
   ])
   const { fetch } = createFakeFetch({ 'https://maps.test/0/0/0.pbf': tile })
   const fetchSpy = vi.fn(fetch)
-  const processor = await MapStyleProcessor.create({ style: style(layers), baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'sans-serif', layerTypes }, { fetch: fetchSpy as typeof globalThis.fetch })
+  const processor = await MapStyleProcessor.create(
+    { style: style(layers), baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'sans-serif', layerTypes },
+    { fetch: fetchSpy as typeof globalThis.fetch },
+  )
   const process = () => processor.processTile({ sourceId: 'base', x: 0, y: 0, z: 0, zoom: 0 })
   return { processor, process, fetchSpy }
 }
@@ -79,7 +111,12 @@ describe('StyleLayerTypeRegistry', () => {
     expect(registry.has('sdf-glow')).toBe(true)
     expect(listener).toHaveBeenCalledTimes(1)
     const [descriptor] = registry.describe('https://app.test/maps/')
-    expect(descriptor).toMatchObject({ type: 'sdf-glow', geometry: null, module: { href: 'https://app.test/maps/glow.js', exportName: 'sdfGlow' }, maximumReachPixels: 64 })
+    expect(descriptor).toMatchObject({
+      type: 'sdf-glow',
+      geometry: null,
+      module: { href: 'https://app.test/maps/glow.js', exportName: 'sdfGlow' },
+      maximumReachPixels: 64,
+    })
     // A descriptor is posted to the worker as JSON, so it must survive that round trip
     // oxlint-disable-next-line unicorn/prefer-structured-clone
     expect(JSON.parse(JSON.stringify(descriptor))).toEqual(descriptor)
@@ -94,7 +131,9 @@ describe('StyleLayerTypeRegistry', () => {
     expect(() => registry.register({ ...stripes, worker: glow.worker! })).toThrow(/exactly one of `geometry`/)
     expect(() => registry.register({ ...glow, maximumReachPixels: 600 })).toThrow(/between 0 and 512/)
     expect(() => registry.register({ ...stripes, paint: { mode: { type: 'enum', default: 'a' } } })).toThrow(/needs its `values`/)
-    expect(() => registry.register({ ...glow, paint: { width: { type: 'number', default: 1, geometryInput: 'line-width' } } })).toThrow(/only material-tier types/)
+    expect(() => registry.register({ ...glow, paint: { width: { type: 'number', default: 1, geometryInput: 'line-width' } } })).toThrow(
+      /only material-tier types/,
+    )
     expect(() => registry.register({ ...stripes, maximumReachPixels: 8 })).toThrow(/needs `offscreen: \{ blending: 'maximum' \}`/)
     registry.register(stripes)
     expect(() => registry.register({ ...stripes })).toThrow(/already registered by another plugin; remove that plugin first/)
@@ -111,7 +150,10 @@ describe('StyleLayerTypeRegistry', () => {
 
 describe('custom style layer types in the worker', () => {
   it('material tier: tessellates with the built-in fill, paint values per vertex, in its own draw group', async () => {
-    const { process } = await createProcessor([{ id: 'striped', type: 'stripes', source: 'base', 'source-layer': 'buildings', paint: { 'stripes-color': ['to-color', ['get', 'tone'], '#ff0000'] } }], describeTypes(stripes))
+    const { process } = await createProcessor(
+      [{ id: 'striped', type: 'stripes', source: 'base', 'source-layer': 'buildings', paint: { 'stripes-color': ['to-color', ['get', 'tone'], '#ff0000'] } }],
+      describeTypes(stripes),
+    )
     const bucket = await process()
     expect(bucket.layers).toHaveLength(1)
     const mesh = bucket.layers[0]!
@@ -132,7 +174,10 @@ describe('custom style layer types in the worker', () => {
   })
 
   it('geometry tier: runs the worker module, its attributes named for the shader', async () => {
-    const { process } = await createProcessor([{ id: 'glow', type: 'sdf-glow', source: 'base', 'source-layer': 'roads', paint: { 'sdf-glow-radius-pixels': 100 } }], describeTypes(glow))
+    const { process } = await createProcessor(
+      [{ id: 'glow', type: 'sdf-glow', source: 'base', 'source-layer': 'roads', paint: { 'sdf-glow-radius-pixels': 100 } }],
+      describeTypes(glow),
+    )
     const bucket = await process()
     const mesh = bucket.layers[0]!
     expect(mesh.attributes.map(entry => entry.name).sort()).toEqual(['paint0', 'paint1', 'paint2', 'position', 'segmentEnd', 'segmentStart'])
@@ -142,7 +187,10 @@ describe('custom style layer types in the worker', () => {
   })
 
   it('applies the layer filter before the worker module sees a feature', async () => {
-    const { process } = await createProcessor([{ id: 'glow', type: 'sdf-glow', source: 'base', 'source-layer': 'roads', filter: ['==', ['get', 'class'], 'primary'] }], describeTypes(glow))
+    const { process } = await createProcessor(
+      [{ id: 'glow', type: 'sdf-glow', source: 'base', 'source-layer': 'roads', filter: ['==', ['get', 'class'], 'primary'] }],
+      describeTypes(glow),
+    )
     expect((await process()).layers).toEqual([])
   })
 
@@ -204,7 +252,10 @@ describe('custom style layer types in the worker', () => {
       ],
     }
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const processor = await MapStyleProcessor.create({ style: twoSources, baseUrl: 'https://a.test/', requestHeaders: {}, localFontFamily: 'sans-serif' }, { fetch: fetch as typeof globalThis.fetch })
+    const processor = await MapStyleProcessor.create(
+      { style: twoSources, baseUrl: 'https://a.test/', requestHeaders: {}, localFontFamily: 'sans-serif' },
+      { fetch: fetch as typeof globalThis.fetch },
+    )
     const result = await processor.setLayerTypes(describeTypes(stripes))
     expect(result.rebuiltSources.sort()).toEqual(['a', 'b'])
   })
@@ -218,7 +269,11 @@ describe('custom style layer types in the worker', () => {
       export const plain = () => ({ createTileBuilder: () => ({ addFeature() {}, finish: () => ({ attributes: { position: { array: new Float32Array([0, 0, 1, 0, 1, 1]), itemSize: 2 } }, indices: [0, 1, 2] }) }) })
       export const packed = () => ({ createTileBuilder: () => ({ addFeature() {}, finish: () => ({ attributes: { position: { array: new Float32Array([0, 0, 1, 0, 1, 1]), itemSize: 2 }, tint: { array: new Uint8Array(9), itemSize: 3 } }, indices: new Uint16Array([0, 1, 2]) }) }) })`
     const moduleUrl = `data:text/javascript,${encodeURIComponent(source)}`
-    const type = (exportName: string): StyleLayerTypeDefinition => ({ type: `quad-${exportName}`, worker: { moduleUrl, exportName }, createMaterial: () => new MeshBasicNodeMaterial() })
+    const type = (exportName: string): StyleLayerTypeDefinition => ({
+      type: `quad-${exportName}`,
+      worker: { moduleUrl, exportName },
+      createMaterial: () => new MeshBasicNodeMaterial(),
+    })
     const layer = (exportName: string) => ({ id: exportName, type: `quad-${exportName}`, source: 'base', 'source-layer': 'roads' })
     const { process } = await createProcessor([layer('reused'), layer('plain'), layer('packed')], describeTypes(type('reused'), type('plain'), type('packed')))
     for (let round = 0; round < 2; round++) {

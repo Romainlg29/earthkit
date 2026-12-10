@@ -50,7 +50,8 @@ export const destination = (origin: readonly number[], distanceMeters: number, b
   const latitude1 = origin[1]! * DEGREES
   const longitude1 = origin[0]! * DEGREES
   const latitude2 = Math.asin(Math.sin(latitude1) * Math.cos(angular) + Math.cos(latitude1) * Math.sin(angular) * Math.cos(bearing))
-  const longitude2 = longitude1 + Math.atan2(Math.sin(bearing) * Math.sin(angular) * Math.cos(latitude1), Math.cos(angular) - Math.sin(latitude1) * Math.sin(latitude2))
+  const longitude2 =
+    longitude1 + Math.atan2(Math.sin(bearing) * Math.sin(angular) * Math.cos(latitude1), Math.cos(angular) - Math.sin(latitude1) * Math.sin(latitude2))
   // Unwrapped: a shape over the antimeridian keeps continuous longitudes, as drawn.
   return [longitude2 / DEGREES, latitude2 / DEGREES]
 }
@@ -70,7 +71,7 @@ export const bearingDegrees = (from: readonly number[], to: readonly number[]): 
   const deltaLongitude = (to[0]! - from[0]!) * DEGREES
   const y = Math.sin(deltaLongitude) * Math.cos(latitude2)
   const x = Math.cos(latitude1) * Math.sin(latitude2) - Math.sin(latitude1) * Math.cos(latitude2) * Math.cos(deltaLongitude)
-  return ((Math.atan2(y, x) / DEGREES) % 360 + 360) % 360
+  return (((Math.atan2(y, x) / DEGREES) % 360) + 360) % 360
 }
 
 /** The position `eastMeters` east and `northMeters` north of `center`, on the ground. */
@@ -88,7 +89,7 @@ const rotate = (x: number, y: number, rotationDegrees: number): [east: number, n
 }
 
 /** The altitude `baseHeightMeters` gives a position (0 without one). */
-const baseHeightOf = (baseHeightMeters: number | GroundHeight | undefined): (position: Position) => number => {
+const baseHeightOf = (baseHeightMeters: number | GroundHeight | undefined): ((position: Position) => number) => {
   if (baseHeightMeters === undefined) return () => 0
   if (typeof baseHeightMeters === 'number') return () => baseHeightMeters
   return position => baseHeightMeters(position[0]!, position[1]!)
@@ -119,7 +120,13 @@ const polygonFeature = (ring: LongitudeLatitude[], options: ShapeOptions): Shape
  * const ring = ellipseRing([6.14, 46.2], 200, 100, 45, 32)
  * ```
  */
-export const ellipseRing = (center: LongitudeLatitude, semiMajorAxisMeters: number, semiMinorAxisMeters: number, rotationDegrees = 0, steps = 64): LongitudeLatitude[] => {
+export const ellipseRing = (
+  center: LongitudeLatitude,
+  semiMajorAxisMeters: number,
+  semiMinorAxisMeters: number,
+  rotationDegrees = 0,
+  steps = 64,
+): LongitudeLatitude[] => {
   const ring: LongitudeLatitude[] = []
   for (let step = 0; step < steps; step++) {
     const angle = (step / steps) * 2 * Math.PI
@@ -189,7 +196,12 @@ export const createRectangle = (
   const halfWidth = widthMeters / 2
   const halfLength = lengthMeters / 2
   // Counter-clockwise from the south-west corner.
-  const corners: Array<[number, number]> = [[-halfWidth, -halfLength], [halfWidth, -halfLength], [halfWidth, halfLength], [-halfWidth, halfLength]]
+  const corners: Array<[number, number]> = [
+    [-halfWidth, -halfLength],
+    [halfWidth, -halfLength],
+    [halfWidth, halfLength],
+    [-halfWidth, halfLength],
+  ]
   const ring = corners.map(([x, y]) => offset(center, ...rotate(x, y, rotationDegrees)))
   return polygonFeature(ring, options)
 }
@@ -239,7 +251,11 @@ export interface SphereOptions extends SphereMeshOptions {
  * const ball = createSphere([6.14, 46.2], 10, { baseHeightMeters: 5 })
  * ```
  */
-export const createSphere = (center: LongitudeLatitude, radiusMeters: number, { baseHeightMeters, properties, id, ...mesh }: SphereOptions = {}): ShapeFeature<MultiPolygon> => {
+export const createSphere = (
+  center: LongitudeLatitude,
+  radiusMeters: number,
+  { baseHeightMeters, properties, id, ...mesh }: SphereOptions = {},
+): ShapeFeature<MultiPolygon> => {
   requirePositive('createSphere', 'radiusMeters', radiusMeters)
   const base = baseHeightOf(baseHeightMeters)(center)
   const feature = { type: 'Feature' as const, properties: { ...properties }, geometry: sphereMesh(center, radiusMeters, base + radiusMeters, mesh) }

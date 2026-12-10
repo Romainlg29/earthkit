@@ -1,14 +1,23 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { RasterDemSource } from '../src/core/sources.js'
-import { buildDemTileSurface, buildPolarCapSurface, buildSurface, holdsFilledSea, demTileGeometricError, sampleRaster, webMercatorTileBounds, type ElevationRaster, type TerrainSurface } from '../src/tiles/dem/demSurface.js'
+import {
+  buildDemTileSurface,
+  buildPolarCapSurface,
+  buildSurface,
+  holdsFilledSea,
+  demTileGeometricError,
+  sampleRaster,
+  webMercatorTileBounds,
+  type ElevationRaster,
+  type TerrainSurface,
+} from '../src/tiles/dem/demSurface.js'
 import type { DemImageDecoder } from '../src/tiles/dem/demTasks.js'
 import { RasterDemTerrainPlugin } from '../src/tiles/RasterDemTerrainPlugin.js'
 import { DemMeshBuilder } from '../src/tiles/dem/DemMeshBuilder.js'
 import { demUnpackFactors } from '../src/vector/raster/rasterTiles.js'
 import { earthCenteredToGeodetic, type GeodeticRadians } from '../src/core/geodesy.js'
 import { WEB_MERCATOR_MAX_LATITUDE_RADIANS } from '../src/view/webMercator.js'
-
 
 /** Geodetic coordinates of every vertex of a surface. */
 const vertices = (surface: TerrainSurface): GeodeticRadians[] => {
@@ -81,7 +90,13 @@ describe('terrain surfaces from elevation rasters', () => {
     const size = 4
     const longitudes = Array.from({ length: size }, (_, index) => index * 0.001)
     const latitudes = Array.from({ length: size }, (_, index) => index * 0.001)
-    const surface = buildSurface({ longitudes, latitudes, heights: new Array(size * size).fill(0), skirtLengthMeters: 10, skirtEdges: { west: true, south: true, east: true, north: true } })
+    const surface = buildSurface({
+      longitudes,
+      latitudes,
+      heights: new Array(size * size).fill(0),
+      skirtLengthMeters: 10,
+      skirtEdges: { west: true, south: true, east: true, north: true },
+    })
     const { positions, indices, center } = surface
     const tileCenter = [0, 0, 0]
     for (let index = 0; index < size * size; index++) for (let axis = 0; axis < 3; axis++) tileCenter[axis]! += positions[index * 3 + axis]! / (size * size)
@@ -149,7 +164,16 @@ describe('terrain surfaces from elevation rasters', () => {
     // The west quarter land at 50 m, a real hollow 5 m deep in the far east, the rest the sea filled with sea level.
     const raster = rasterOf(256, u => (u < 0.25 ? 50 : u > 0.9 ? -5 : 0))
     const seafloor = rasterOf(256, () => -20)
-    const request = { x: 3, y: 2, z: 3, subview: [0, 0, 1, 1] as const, segments: 8, skirtLengthMeters: 20, floorHeightMeters: 0, seafloorSubview: [0, 0, 1, 1] as const }
+    const request = {
+      x: 3,
+      y: 2,
+      z: 3,
+      subview: [0, 0, 1, 1] as const,
+      segments: 8,
+      skirtLengthMeters: 20,
+      floorHeightMeters: 0,
+      seafloorSubview: [0, 0, 1, 1] as const,
+    }
     const own = buildDemTileSurface(raster, request)
     const filled = buildDemTileSurface(raster, request, seafloor)
     // The ground as drawn does not change.
@@ -171,7 +195,16 @@ describe('terrain surfaces from elevation rasters', () => {
     // Land past the tile's west edge only (the raster's west fifth, the tile reading its east three quarters).
     const raster = rasterOf(256, u => (u < 0.2 ? 50 : 0))
     const seafloor = rasterOf(256, () => -20)
-    const request = { x: 3, y: 2, z: 3, subview: [0.25, 0, 1, 1] as const, segments: 8, skirtLengthMeters: 20, floorHeightMeters: 0, seafloorSubview: [0, 0, 1, 1] as const }
+    const request = {
+      x: 3,
+      y: 2,
+      z: 3,
+      subview: [0.25, 0, 1, 1] as const,
+      segments: 8,
+      skirtLengthMeters: 20,
+      floorHeightMeters: 0,
+      seafloorSubview: [0, 0, 1, 1] as const,
+    }
     const filled = buildDemTileSurface(raster, request, seafloor)
     // The west edge's vertices lie beside the land of the tile to the west: they keep the floor; the next ones fill.
     for (let row = 0; row < 9; row++) {
@@ -180,7 +213,13 @@ describe('terrain surfaces from elevation rasters', () => {
     }
     expect(holdsFilledSea(raster, [0, 0, 1, 1], 0)).toBe(true)
     expect(holdsFilledSea(raster, [0, 0, 0.1, 1], 0)).toBe(false)
-    expect(holdsFilledSea(rasterOf(16, () => -5), [0, 0, 1, 1], 0)).toBe(false)
+    expect(
+      holdsFilledSea(
+        rasterOf(16, () => -5),
+        [0, 0, 1, 1],
+        0,
+      ),
+    ).toBe(false)
   })
 
   it('gives a tile deeper than the data the heights of its ancestor at the same places', () => {
@@ -243,7 +282,9 @@ describe('RasterDemSource', () => {
   it('checks its URL and reads its encoding', () => {
     expect(() => new RasterDemSource({})).toThrow(/either `url`/)
     expect(() => new RasterDemSource({ url: 'https://example.com/dem.png' })).toThrow(/{z}, {x} and {y}/)
-    expect(new RasterDemSource({ url: 'https://example.com/{z}/{x}/{y}.png', encoding: 'terrarium' }).factors).toEqual(demUnpackFactors({ encoding: 'terrarium' }))
+    expect(new RasterDemSource({ url: 'https://example.com/{z}/{x}/{y}.png', encoding: 'terrarium' }).factors).toEqual(
+      demUnpackFactors({ encoding: 'terrarium' }),
+    )
     // MapLibre's default encoding.
     expect(new RasterDemSource({ url: 'https://example.com/{z}/{x}/{y}.png' }).factors).toEqual(demUnpackFactors({ encoding: 'mapbox' }))
   })
@@ -265,7 +306,8 @@ const terrariumDecoder = (heightMeters: number, size = 256): DemImageDecoder => 
   return async () => {
     const value = heightMeters + 32768
     const data = new Uint8Array(size * size * 4)
-    for (let index = 0; index < size * size; index++) data.set([Math.floor(value / 256), Math.floor(value) % 256, Math.floor((value % 1) * 256), 255], index * 4)
+    for (let index = 0; index < size * size; index++)
+      data.set([Math.floor(value / 256), Math.floor(value) % 256, Math.floor((value % 1) * 256), 255], index * 4)
     return { width: size, height: size, data }
   }
 }
@@ -312,7 +354,9 @@ describe('RasterDemTerrainPlugin', () => {
     expect(tiles.preprocessTileset).toHaveBeenCalledOnce()
     const [level0, northCap, southCap] = tileset.root.children
     expect(level0!.content!.uri).toBe('https://example.com/dem/0/0/0.png')
-    expect(level0!.boundingVolume.region!.slice(0, 4)).toEqual([-Math.PI, -WEB_MERCATOR_MAX_LATITUDE_RADIANS, Math.PI, WEB_MERCATOR_MAX_LATITUDE_RADIANS].map(value => expect.closeTo(value, 12)))
+    expect(level0!.boundingVolume.region!.slice(0, 4)).toEqual(
+      [-Math.PI, -WEB_MERCATOR_MAX_LATITUDE_RADIANS, Math.PI, WEB_MERCATOR_MAX_LATITUDE_RADIANS].map(value => expect.closeTo(value, 12)),
+    )
     expect(northCap!.boundingVolume.region![3]).toBe(Math.PI / 2)
     expect(southCap!.boundingVolume.region![1]).toBe(-Math.PI / 2)
     expect(northCap!.geometricError).toBe(0)
@@ -412,12 +456,26 @@ describe('RasterDemTerrainPlugin', () => {
       return new Response(new Uint8Array([1, 0, 0, 0]))
     })
     try {
-      const plugin = new RasterDemTerrainPlugin({ url: 'https://example.com/dem/{z}/{x}/{y}.png', maximumZoom: 3, factors: demUnpackFactors({ encoding: 'terrarium' }), createWorker: null, decodeImage, floorHeightMeters: 0, seafloorMaximumZoom: 1 })
+      const plugin = new RasterDemTerrainPlugin({
+        url: 'https://example.com/dem/{z}/{x}/{y}.png',
+        maximumZoom: 3,
+        factors: demUnpackFactors({ encoding: 'terrarium' }),
+        createWorker: null,
+        decodeImage,
+        floorHeightMeters: 0,
+        seafloorMaximumZoom: 1,
+      })
       plugin.init(fakeTiles() as never)
       const tileset = (await plugin.loadRootTileset()) as { root: { children: PluginTile[] } }
       const parseWith = async (tile: PluginTile, first: number) => {
         ;(tile as unknown as { engineData: object }).engineData = { boundingVolume: { setRegionData: vi.fn() } }
-        const mesh = (await plugin.parseToMesh(new Uint8Array([first, 0, 0, 0]).buffer, tile, 'png', tile.content!.uri, new AbortController().signal)) as unknown as { geometry: { getAttribute(name: string): { array: Float32Array } } }
+        const mesh = (await plugin.parseToMesh(
+          new Uint8Array([first, 0, 0, 0]).buffer,
+          tile,
+          'png',
+          tile.content!.uri,
+          new AbortController().signal,
+        )) as unknown as { geometry: { getAttribute(name: string): { array: Float32Array } } }
         return Math.min(...mesh.geometry.getAttribute('terrainElevation').array)
       }
       const level0 = tileset.root.children[0]!
@@ -453,7 +511,14 @@ describe('RasterDemTerrainPlugin', () => {
   })
 
   it('names the source when a tile cannot be decoded', async () => {
-    const plugin = new RasterDemTerrainPlugin({ url: 'https://example.com/{z}/{x}/{y}.png', factors: demUnpackFactors({}), createWorker: null, decodeImage: async () => { throw new Error('not an image') } })
+    const plugin = new RasterDemTerrainPlugin({
+      url: 'https://example.com/{z}/{x}/{y}.png',
+      factors: demUnpackFactors({}),
+      createWorker: null,
+      decodeImage: async () => {
+        throw new Error('not an image')
+      },
+    })
     plugin.init(fakeTiles() as never)
     const tileset = (await plugin.loadRootTileset()) as { root: { children: PluginTile[] } }
     await expect(parse(plugin, tileset.root.children[0]!)).rejects.toThrow(/RasterDemSource: the elevation tile .* could not be decoded \(not an image\)/)

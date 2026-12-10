@@ -204,9 +204,10 @@ export class EarthRenderPipeline {
   /** Rebuilds when the atmosphere's `aerialPerspectiveVolume` or `lightShafts` change: they are read when the passes are built. */
   protected watchAtmosphere(): void {
     this.stopWatchingAtmosphere?.()
-    this.stopWatchingAtmosphere = this._atmosphere?.store.subscribe((state, previous) => {
-      if (state.aerialPerspectiveVolume !== previous.aerialPerspectiveVolume || state.lightShafts !== previous.lightShafts) this.invalidate()
-    }) ?? null
+    this.stopWatchingAtmosphere =
+      this._atmosphere?.store.subscribe((state, previous) => {
+        if (state.aerialPerspectiveVolume !== previous.aerialPerspectiveVolume || state.lightShafts !== previous.lightShafts) this.invalidate()
+      }) ?? null
   }
 
   /** True between `attach` and `detach` (or `dispose`). */
@@ -450,7 +451,16 @@ export class EarthRenderPipeline {
     /** The step `key` built from `input` last time, if every input is the same; it is then kept for the next build. */
     const reuse = (key: object, input: Node, variant = ''): BuiltStep | null => {
       const step = previousSteps.get(key)
-      if (step === undefined || step.input !== input || step.depth !== depth || step.camera !== camera || step.scene !== scene || step.atmosphere !== atmosphere || step.variant !== variant) return null
+      if (
+        step === undefined ||
+        step.input !== input ||
+        step.depth !== depth ||
+        step.camera !== camera ||
+        step.scene !== scene ||
+        step.atmosphere !== atmosphere ||
+        step.variant !== variant
+      )
+        return null
       steps.set(key, step)
       resources.push(...step.owned)
       return step
@@ -483,7 +493,7 @@ export class EarthRenderPipeline {
             atmosphere,
             disposeOnRebuild: resource => void owned.push(resource),
           })
-          if ((output as { isNode?: boolean } | null | undefined)?.isNode !== true) throw new Error('build must return a node (the stage\'s new colour)')
+          if ((output as { isNode?: boolean } | null | undefined)?.isNode !== true) throw new Error("build must return a node (the stage's new colour)")
           current = keep(registered, current, registered === this.fxaaEntry ? output : this.presentOnly(registered, current, output), owned)
           resources.push(...owned)
           if (owned.length > 0) entry.timing = 'unavailable'
@@ -532,7 +542,6 @@ export class EarthRenderPipeline {
     const drawn = atmosphere === null ? null : { aerialPerspectiveVolume: atmosphere.aerialPerspectiveVolume, lightShafts: atmosphere.lightShafts }
     return { outputNode: current, outputColorTransform, inputs: { color, depth, camera, scene }, resources, report, composite, atmosphere, drawn }
   }
-
 
   /** The passes of the last build, in the order they ran. */
   inspect(): RenderPassInspection[] {
@@ -588,7 +597,7 @@ const createCompiler = (renderer: RenderPipeline['renderer']): { pipeline: Rende
 }
 
 /** Calls `callback` after each `renderPipeline.render()` until the returned function is called. */
-const afterRender = (renderPipeline: RenderPipeline, callback: () => void): () => void => {
+const afterRender = (renderPipeline: RenderPipeline, callback: () => void): (() => void) => {
   const render = renderPipeline.render
   renderPipeline.render = function (this: RenderPipeline) {
     render.call(this)

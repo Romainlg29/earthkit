@@ -29,7 +29,12 @@ const MAXIMUM_ATTRIBUTION_LENGTH = 2048
  * ```
  */
 export const normalizeAttributions = (input: AttributionInput | readonly AttributionInput[]): string[] => {
-  const strings = typeof input === 'string' ? [input] : input === undefined ? [] : input.flatMap(entry => (entry === undefined ? [] : typeof entry === 'string' ? [entry] : [...entry]))
+  const strings =
+    typeof input === 'string'
+      ? [input]
+      : input === undefined
+        ? []
+        : input.flatMap(entry => (entry === undefined ? [] : typeof entry === 'string' ? [entry] : [...entry]))
   const seen = new Set<string>()
   const result: string[] = []
   for (const entry of strings) {

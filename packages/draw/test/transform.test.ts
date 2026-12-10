@@ -44,14 +44,26 @@ const rectangle = (): DrawFeature => ({ ...createRectangle(CENTER, 1000, 2000, {
 const measure = (feature: DrawFeature): { widthMeters: number; lengthMeters: number; rotationDegrees: number; center: [number, number] } => {
   const geometry = feature.geometry
   const ring = geometry.type === 'MultiPolygon' ? geometry.coordinates[0]![0]! : (geometry as Polygon).coordinates[0]!
-  const rotation = ((bearingDegrees(ring[1]!, ring[2]!) % 180) + 270) % 180 - 90
-  return { widthMeters: distanceMeters(ring[0]!, ring[1]!), lengthMeters: distanceMeters(ring[1]!, ring[2]!), rotationDegrees: rotation, center: featureCenter(feature) }
+  const rotation = (((bearingDegrees(ring[1]!, ring[2]!) % 180) + 270) % 180) - 90
+  return {
+    widthMeters: distanceMeters(ring[0]!, ring[1]!),
+    lengthMeters: distanceMeters(ring[1]!, ring[2]!),
+    rotationDegrees: rotation,
+    center: featureCenter(feature),
+  }
 }
 
 /** Altitudes of every position of a feature. */
 const altitudes = (feature: DrawFeature): number[] => {
   const geometry = feature.geometry
-  const positions: Position[] = geometry.type === 'MultiPolygon' ? geometry.coordinates.flat(2) : geometry.type === 'Polygon' ? geometry.coordinates.flat() : geometry.type === 'LineString' ? geometry.coordinates : [geometry.coordinates]
+  const positions: Position[] =
+    geometry.type === 'MultiPolygon'
+      ? geometry.coordinates.flat(2)
+      : geometry.type === 'Polygon'
+        ? geometry.coordinates.flat()
+        : geometry.type === 'LineString'
+          ? geometry.coordinates
+          : [geometry.coordinates]
   return positions.map(position => position[2]!)
 }
 
@@ -106,7 +118,12 @@ describe('transforms', () => {
     expect(meshTopOf(box)!.topMeters).toBeCloseTo(Math.max(...altitudes(box).filter(altitude => altitude < 300)) + 300, 6)
     const slab = { ...createRectangle(CENTER, 100, 100, { baseHeightMeters: 2500 }), id: 's' } as DrawFeature
     expect(Math.min(...altitudes(extrudeFeature(slab, 50, () => 0)))).toBe(2500)
-    const line: DrawFeature = { type: 'Feature', id: 'l', properties: {}, geometry: { type: 'LineString', coordinates: [CENTER, destination(CENTER, 100, 90), destination(CENTER, 200, 80)] } }
+    const line: DrawFeature = {
+      type: 'Feature',
+      id: 'l',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: [CENTER, destination(CENTER, 100, 90), destination(CENTER, 200, 80)] },
+    }
     const wall = extrudeFeature(line, 4, 10)
     expect((wall.geometry as MultiPolygon).coordinates).toHaveLength(2)
     expect(Math.max(...altitudes(wall))).toBe(14)
@@ -143,14 +160,27 @@ describe('transforms', () => {
     expect(transformFrame({ type: 'Feature', id: 'p', properties: {}, geometry: { type: 'Point', coordinates: CENTER } }).corners).toEqual([])
     expect(transformFrame({ ...createCircle(CENTER, 100), id: 'c' } as DrawFeature).baseHeightMeters).toBeNull()
     // Side handles in the middle of each edge (bottom, right, top, left).
-    expect(frame.sideHandles.map(side => [side.axis, side.sideMeters, side.fixedMeters].map(value => (typeof value === 'number' ? Math.round(value) : value)))).toEqual([
+    expect(
+      frame.sideHandles.map(side => [side.axis, side.sideMeters, side.fixedMeters].map(value => (typeof value === 'number' ? Math.round(value) : value))),
+    ).toEqual([
       ['along', -1000, 1000],
       ['across', 500, -500],
       ['along', 1000, -1000],
       ['across', -500, 500],
     ])
     expect(distanceMeters(CENTER, frame.sideHandles[1]!.position)).toBeCloseTo(500, 0)
-    const line: DrawFeature = { type: 'Feature', id: 'l', properties: {}, geometry: { type: 'LineString', coordinates: [[179.9, 0], [180.1, 0]] } }
+    const line: DrawFeature = {
+      type: 'Feature',
+      id: 'l',
+      properties: {},
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [179.9, 0],
+          [180.1, 0],
+        ],
+      },
+    }
     expect(featureCenter(line)[0]).toBeCloseTo(180, 9)
   })
 
@@ -188,7 +218,11 @@ describe('stretching and lifting', () => {
     // A turned rectangle stretches along its own length.
     const turned = { ...createRectangle(CENTER, 1000, 2000, { rotationDegrees: 30 }), id: 't' } as DrawFeature
     const turnedFrame = transformFrame(turned)
-    expect(measure(stretchFeature(turned, turnedFrame, 'along', -1000, 0.5))).toMatchObject({ widthMeters: expect.closeTo(1000, 1), lengthMeters: expect.closeTo(1000, 1), rotationDegrees: expect.closeTo(30, 1) })
+    expect(measure(stretchFeature(turned, turnedFrame, 'along', -1000, 0.5))).toMatchObject({
+      widthMeters: expect.closeTo(1000, 1),
+      lengthMeters: expect.closeTo(1000, 1),
+      rotationDegrees: expect.closeTo(30, 1),
+    })
     const point: DrawFeature = { type: 'Feature', id: 'p', properties: {}, geometry: { type: 'Point', coordinates: CENTER } }
     expect(stretchFeature(point, frame, 'across', 0, 2)).toBe(point)
     expect(() => stretchFeature(box, frame, 'across', 0, -1)).toThrow(/positive number/)
@@ -200,7 +234,18 @@ describe('stretching and lifting', () => {
     for (const altitude of altitudes(lifted)) expect(altitude).toBe(250)
     expect(baseAltitudeOf(lifted)).toBe(250)
     expect(baseAltitudeOf(flat)).toBeNull()
-    const line: DrawFeature = { type: 'Feature', id: 'l', properties: {}, geometry: { type: 'LineString', coordinates: [[6.6, 46.45, 100], [6.61, 46.45, 300]] } }
+    const line: DrawFeature = {
+      type: 'Feature',
+      id: 'l',
+      properties: {},
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [6.6, 46.45, 100],
+          [6.61, 46.45, 300],
+        ],
+      },
+    }
     expect((liftFeature(line, -50).geometry as LineString).coordinates.map(position => position[2])).toEqual([50, 250])
     const box = liftFeature(rectangle(), 400)
     expectBox(box)
@@ -217,7 +262,18 @@ describe('stretching and lifting', () => {
     const lifted = liftFeature(flat, 100, relief)
     for (const position of (lifted.geometry as Polygon).coordinates[0]!) expect(position[2]).toBeCloseTo(relief(position[0]!, position[1]!) + 100, 9)
     // Any altitude puts the feature in the air (as it is drawn): its base is the lowest, the others come from the terrain.
-    const mixed: DrawFeature = { type: 'Feature', id: 'm', properties: {}, geometry: { type: 'LineString', coordinates: [[6.6, 46.45], [6.61, 46.45, 400]] } }
+    const mixed: DrawFeature = {
+      type: 'Feature',
+      id: 'm',
+      properties: {},
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [6.6, 46.45],
+          [6.61, 46.45, 400],
+        ],
+      },
+    }
     expect(baseAltitudeOf(mixed)).toBe(400)
     expect((liftFeature(mixed, 10, () => 50).geometry as LineString).coordinates.map(position => position[2])).toEqual([60, 410])
   })
@@ -232,7 +288,10 @@ const createContext = (features: DrawFeature[], { oblique = false }: { oblique?:
   store.set(features)
   const updates: DrawFeature[][] = []
   // Oblique: up also goes right on the screen, 1 px per 20 m, as seen from the south-west.
-  const toScreen = ([longitude, latitude]: [number, number], heightMeters: number) => ({ x: (longitude - CENTER[0]) * 10_000 + (oblique ? heightMeters / 20 : 0), y: (CENTER[1] - latitude) * 10_000 - heightMeters / 10 })
+  const toScreen = ([longitude, latitude]: [number, number], heightMeters: number) => ({
+    x: (longitude - CENTER[0]) * 10_000 + (oblique ? heightMeters / 20 : 0),
+    y: (CENTER[1] - latitude) * 10_000 - heightMeters / 10,
+  })
   const context: DrawModeContext = {
     earth: null as never,
     store,
@@ -270,7 +329,13 @@ const screenEvent = (x: number, y: number, options: { shiftKey?: boolean; pointe
 /** Where a gizmo handle is drawn (the first piece of that handle). */
 const handleOnScreen = (mode: SelectMode, handle: GizmoHandle): { x: number; y: number } => {
   const found = mode.gizmoHandles().find(each => each.handle === handle)
-  if (found === undefined) throw new Error(`no ${handle} handle among ${mode.gizmoHandles().map(each => each.handle).join(', ')}`)
+  if (found === undefined)
+    throw new Error(
+      `no ${handle} handle among ${mode
+        .gizmoHandles()
+        .map(each => each.handle)
+        .join(', ')}`,
+    )
   return found
 }
 
@@ -297,7 +362,8 @@ const vertexDistances = (feature: DrawFeature): number[] => {
   const frame = new LocalFrame(CENTER[0], CENTER[1], 0)
   const local = vertices.map(position => frame.toLocal(position[0]!, position[1]!, position[2]!))
   const distances: number[] = []
-  for (let a = 0; a < local.length; a++) for (let b = a + 1; b < local.length; b++) distances.push(Math.hypot(local[a]![0] - local[b]![0], local[a]![1] - local[b]![1], local[a]![2] - local[b]![2]))
+  for (let a = 0; a < local.length; a++)
+    for (let b = a + 1; b < local.length; b++) distances.push(Math.hypot(local[a]![0] - local[b]![0], local[a]![1] - local[b]![1], local[a]![2] - local[b]![2]))
   return distances
 }
 
@@ -359,11 +425,22 @@ describe('3D transforms', () => {
     expect(z).toEqual([0, 0, 1])
     const tilted = rotateFeatureAroundAxis(rectangle(), [...CENTER, 150], [1, 0, 0], 20)
     expect(featureAxes(tilted)[2][2]).toBeCloseTo(Math.cos((20 * Math.PI) / 180), 3)
-    expect(featureAxes({ ...createCircle(CENTER, 100), id: 'c' } as DrawFeature)).toEqual([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+    expect(featureAxes({ ...createCircle(CENTER, 100), id: 'c' } as DrawFeature)).toEqual([
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ])
   })
 
   it('keeps a tilted box’s axes on its own edges through any tilt, and a sphere’s z straight up', () => {
-    for (const [axis, degrees] of [[[1, 0, 0], 20], [[1, 0, 0], 50], [[1, 0, 0], 60], [[1, 0, 0], 85], [[0, 1, 0], 60], [[0, 1, 0], -70]] as Array<[[number, number, number], number]>) {
+    for (const [axis, degrees] of [
+      [[1, 0, 0], 20],
+      [[1, 0, 0], 50],
+      [[1, 0, 0], 60],
+      [[1, 0, 0], 85],
+      [[0, 1, 0], 60],
+      [[0, 1, 0], -70],
+    ] as Array<[[number, number, number], number]>) {
       const tilted = rotateFeatureAroundAxis(rectangle(), [...CENTER, 150], axis, degrees)
       const [x, y, z] = featureAxes(tilted)
       // The box's top normal and its width edge, turned with it.
@@ -374,12 +451,22 @@ describe('3D transforms', () => {
     const ball = { ...createSphere(CENTER, 100, { baseHeightMeters: 50 }), id: 'b' } as DrawFeature
     expect(featureAxes(ball)[2][2]).toBeGreaterThan(0.9999)
     // A polygon in the air: its own normal, facing up.
-    const slab = rotateFeatureAroundAxis({ ...createRectangle(CENTER, 1000, 1000, { baseHeightMeters: 400 }), id: 's' } as DrawFeature, [...CENTER, 400], [0, 1, 0], 30)
+    const slab = rotateFeatureAroundAxis(
+      { ...createRectangle(CENTER, 1000, 1000, { baseHeightMeters: 400 }), id: 's' } as DrawFeature,
+      [...CENTER, 400],
+      [0, 1, 0],
+      30,
+    )
     expect(dot(featureAxes(slab)[2], rotateVector([0, 0, 1], [0, 1, 0], 30))).toBeGreaterThan(0.999)
   })
 
   it('scales the altitudes of any feature with altitudes, so a tilted polygon keeps its slope, and keeps draped ones draped', () => {
-    const slab = rotateFeatureAroundAxis({ ...createRectangle(CENTER, 1000, 1000, { baseHeightMeters: 400 }), id: 's' } as DrawFeature, [...CENTER, 400], [0, 1, 0], 20)
+    const slab = rotateFeatureAroundAxis(
+      { ...createRectangle(CENTER, 1000, 1000, { baseHeightMeters: 400 }), id: 's' } as DrawFeature,
+      [...CENTER, 400],
+      [0, 1, 0],
+      20,
+    )
     const before = altitudes(slab)
     const scaled = scaleFeature(slab, featureCenter(slab), 2)
     const after = altitudes(scaled)
@@ -394,7 +481,21 @@ describe('the gizmo of the select mode', () => {
   it('draws arrows, plane squares, the center ring, arcs, cubes and the outer ring, the same size at any zoom', () => {
     const { setup, mode } = selectIn([rectangle()], {}, true)
     const names = mode.gizmoHandles().map(each => each.handle)
-    for (const handle of ['move-x', 'move-y', 'move-z', 'move-xy', 'move-free', 'rotate-x', 'rotate-y', 'rotate-z', 'scale-x', 'scale-y', 'scale-z', 'scale-uniform'] as const) expect(names).toContain(handle)
+    for (const handle of [
+      'move-x',
+      'move-y',
+      'move-z',
+      'move-xy',
+      'move-free',
+      'rotate-x',
+      'rotate-y',
+      'rotate-z',
+      'scale-x',
+      'scale-y',
+      'scale-z',
+      'scale-uniform',
+    ] as const)
+      expect(names).toContain(handle)
     const content: OverlayContent = { features: [], lines: [], handles: [], polygons: [] }
     mode.overlay(content)
     expect(content.lines.filter(line => line.arrowheadPixels !== undefined)).toHaveLength(3)
@@ -418,7 +519,12 @@ describe('the gizmo of the select mode', () => {
   it('moves along the east arrow only, in one update, and undoes it', () => {
     const { setup, mode } = selectIn([rectangle()])
     const arrow = handleOnScreen(mode, 'move-x')
-    expect(dragOnScreen(mode, arrow, [[10, 3], [40, 12]])).toBe(true)
+    expect(
+      dragOnScreen(mode, arrow, [
+        [10, 3],
+        [40, 12],
+      ]),
+    ).toBe(true)
     expect(setup.updates).toHaveLength(1)
     const moved = setup.store.get('box')!
     expect(featureCenter(moved)[0]).toBeGreaterThan(CENTER[0] + 0.003)
@@ -433,7 +539,10 @@ describe('the gizmo of the select mode', () => {
   it('raises a box with the up arrow, and gives a flat polygon altitudes', () => {
     const { setup, mode } = selectIn([rectangle()])
     // 1 px up the screen is 10 m up: 30 px raise it 300 m.
-    dragOnScreen(mode, handleOnScreen(mode, 'move-z'), [[0, -10], [0, -30]])
+    dragOnScreen(mode, handleOnScreen(mode, 'move-z'), [
+      [0, -10],
+      [0, -30],
+    ])
     const raised = setup.store.get('box')!
     expect(Math.min(...altitudes(raised))).toBeCloseTo(300, 3)
     expect(Math.max(...altitudes(raised))).toBeCloseTo(600, 3)
@@ -447,7 +556,10 @@ describe('the gizmo of the select mode', () => {
     for (const handle of ['move-free', 'move-xy'] as const) {
       const { setup, mode } = selectIn([rectangle()])
       const grab = handleOnScreen(mode, handle)
-      dragOnScreen(mode, grab, [[30, 0], [100, -50]])
+      dragOnScreen(mode, grab, [
+        [30, 0],
+        [100, -50],
+      ])
       const center = featureCenter(setup.store.get('box')!)
       expect(center[0]).toBeCloseTo(CENTER[0] + 0.01, 4)
       expect(center[1]).toBeCloseTo(CENTER[1] + 0.005, 4)
@@ -462,7 +574,10 @@ describe('the gizmo of the select mode', () => {
       const grab = handleOnScreen(mode, 'rotate-z')
       const radius = Math.hypot(grab.x - center.x, grab.y - center.y)
       const start = Math.atan2(grab.y - center.y, grab.x - center.x)
-      const path: Array<[number, number]> = [0.2, 0.5, 0.7].map(turn => [center.x + radius * Math.cos(start + turn) - grab.x, center.y + radius * Math.sin(start + turn) - grab.y])
+      const path: Array<[number, number]> = [0.2, 0.5, 0.7].map(turn => [
+        center.x + radius * Math.cos(start + turn) - grab.x,
+        center.y + radius * Math.sin(start + turn) - grab.y,
+      ])
       dragOnScreen(mode, grab, path, { shiftKey })
       expect(setup.updates).toHaveLength(1)
       const turned = setup.store.get('box')!
@@ -481,9 +596,16 @@ describe('the gizmo of the select mode', () => {
 
   it('tilts with the arc around east: the top face is no longer level, distances are kept', () => {
     // Seen looking north the arc around east is edge on, on the arrows: it hides.
-    expect(selectIn([rectangle()]).mode.gizmoHandles().map(each => each.handle)).not.toContain('rotate-x')
+    expect(
+      selectIn([rectangle()])
+        .mode.gizmoHandles()
+        .map(each => each.handle),
+    ).not.toContain('rotate-x')
     const { setup, mode } = selectIn([rectangle()], {}, true)
-    dragOnScreen(mode, handleOnScreen(mode, 'rotate-x'), [[3, -5], [10, -20]])
+    dragOnScreen(mode, handleOnScreen(mode, 'rotate-x'), [
+      [3, -5],
+      [10, -20],
+    ])
     expect(setup.updates).toHaveLength(1)
     const tilted = setup.store.get('box')!
     expectBox(tilted)
@@ -498,12 +620,18 @@ describe('the gizmo of the select mode', () => {
     const cube = handleOnScreen(mode, 'scale-x')
     const center = handleOnScreen(mode, 'move-free')
     // Dragged as far again from the center: twice as wide.
-    dragOnScreen(mode, cube, [[10, 0], [cube.x - center.x, 0]])
+    dragOnScreen(mode, cube, [
+      [10, 0],
+      [cube.x - center.x, 0],
+    ])
     const wider = setup.store.get('box')!
     expect(measure(wider)).toMatchObject({ widthMeters: expect.closeTo(2000, -1), lengthMeters: expect.closeTo(2000, 0) })
     expect(altitudes(wider)).toEqual(altitudes(rectangle()))
     const ring = mode.gizmoHandles().findLast(each => each.handle === 'scale-uniform')!
-    dragOnScreen(mode, ring, [[10, 0], [ring.x - center.x, 0]])
+    dragOnScreen(mode, ring, [
+      [10, 0],
+      [ring.x - center.x, 0],
+    ])
     const bigger = setup.store.get('box')!
     expect(measure(bigger).lengthMeters).toBeCloseTo(4000, -1)
     expect(Math.max(...altitudes(bigger))).toBeCloseTo(600, 0)
@@ -513,7 +641,10 @@ describe('the gizmo of the select mode', () => {
   it('records nothing for a handle dragged back where it started, and still moves the body away from the handles', () => {
     const { setup, mode } = selectIn([rectangle()])
     const arrow = handleOnScreen(mode, 'move-x')
-    dragOnScreen(mode, arrow, [[30, 0], [0, 0]])
+    dragOnScreen(mode, arrow, [
+      [30, 0],
+      [0, 0],
+    ])
     expect(setup.updates).toHaveLength(0)
     expect(mode.status().canUndo).toBe(false)
     // Inside the box, south of the gizmo and out of reach of its handles: the body.
@@ -544,7 +675,10 @@ describe('the gizmo of the select mode', () => {
     const turned = { ...createRectangle(CENTER, 1000, 2000, { rotationDegrees: 30, baseHeightMeters: 0, heightMeters: 10 }), id: 'box' } as DrawFeature
     const { setup, mode } = selectIn([turned], { gizmoSpace: 'local' })
     expect(mode.gizmoSpace).toBe('local')
-    dragOnScreen(mode, handleOnScreen(mode, 'move-x'), [[5, 5], [30, 20]])
+    dragOnScreen(mode, handleOnScreen(mode, 'move-x'), [
+      [5, 5],
+      [30, 20],
+    ])
     const moved = featureCenter(setup.store.get('box')!)
     // Along its width: 120° from north.
     expect(bearingDegrees(featureCenter(turned), moved)).toBeCloseTo(120, 0)
@@ -562,7 +696,10 @@ describe('the gizmo of the select mode', () => {
     const local = selectIn([tilted], { gizmoSpace: 'local' })
     expect(handleOnScreen(local.mode, 'move-z').y).toBeLessThan(handleOnScreen(local.mode, 'move-free').y)
     // Dragged up the screen it rises.
-    dragOnScreen(local.mode, handleOnScreen(local.mode, 'move-z'), [[0, -10], [0, -20]])
+    dragOnScreen(local.mode, handleOnScreen(local.mode, 'move-z'), [
+      [0, -10],
+      [0, -20],
+    ])
     expect(Math.min(...altitudes(local.setup.store.get('box')!))).toBeGreaterThan(Math.min(...altitudes(tilted)) + 100)
   })
 
@@ -627,7 +764,10 @@ describe('the gizmo of the select mode', () => {
     const center = handleOnScreen(mode, 'move-free')
     expect(knob.x).toBeCloseTo(center.x, 6)
     expect(center.y - knob.y).toBeCloseTo(68, 0)
-    dragOnScreen(mode, knob, [[0, -10], [0, -40]])
+    dragOnScreen(mode, knob, [
+      [0, -10],
+      [0, -40],
+    ])
     expect(Math.min(...altitudes(setup.store.get('box')!))).toBeGreaterThan(100)
   })
 })
@@ -774,7 +914,13 @@ describe('keyboard transform edge cases', () => {
 
 describe('right-click cancel in a Draw', () => {
   it('swallows the release and the menu of the press that cancelled, until the next press or a second', () => {
-    type Handlers = { swallowContextMenu: boolean; swallowContextMenuUntil: number; onSecondaryPress(event: unknown): void; onSecondaryRelease(event: unknown): void; onContextMenu(event: unknown): void }
+    type Handlers = {
+      swallowContextMenu: boolean
+      swallowContextMenuUntil: number
+      onSecondaryPress(event: unknown): void
+      onSecondaryRelease(event: unknown): void
+      onContextMenu(event: unknown): void
+    }
     const draw = new Draw({ keyboard: true }) as unknown as Handlers
     const event = (button = 2) => ({ button, stopPropagation: vi.fn(), preventDefault: vi.fn() })
     const swallow = () => {
@@ -811,7 +957,22 @@ describe('right-click cancel in a Draw', () => {
 
 describe('free-form pivots', () => {
   it('turns a polygon around its vertex average, which stays put', () => {
-    const triangle: DrawFeature = { type: 'Feature', id: 't', properties: {}, geometry: { type: 'Polygon', coordinates: [[[6.6, 46.45], [6.62, 46.45], [6.6, 46.47], [6.6, 46.45]]] } }
+    const triangle: DrawFeature = {
+      type: 'Feature',
+      id: 't',
+      properties: {},
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [6.6, 46.45],
+            [6.62, 46.45],
+            [6.6, 46.47],
+            [6.6, 46.45],
+          ],
+        ],
+      },
+    }
     const center = featureCenter(triangle)
     expect(center[0]).toBeCloseTo(6.6 + 0.02 / 3, 9)
     expect(center[1]).toBeCloseTo(46.45 + 0.02 / 3, 9)

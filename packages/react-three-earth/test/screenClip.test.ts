@@ -13,7 +13,12 @@ const keeps = (clip: ScreenClip | null, u: number, v: number): boolean => {
 
 describe('screenClipPlane', () => {
   it('keeps every pixel without a clip', () => {
-    for (const [u, v] of [[0, 0], [1, 1], [0.5, 0.2]] as const) expect(keeps(null, u, v)).toBe(true)
+    for (const [u, v] of [
+      [0, 0],
+      [1, 1],
+      [0.5, 0.2],
+    ] as const)
+      expect(keeps(null, u, v)).toBe(true)
   })
 
   it('keeps the named side of a vertical or horizontal line', () => {
@@ -45,7 +50,10 @@ describe('screenClipPlane', () => {
 describe('Imagery.screenClip', () => {
   it('reaches every overlay of the layer, a map style included, through one shared plane', () => {
     const style = new MapStyleSource({ style: { version: 8, sources: {}, layers: [] } })
-    const imagery = new Imagery({ sources: [new RasterTileSource({ url: 'https://a.test/{z}/{x}/{y}.png' }), style], screenClip: { side: 'left', positionFraction: 0.25 } })
+    const imagery = new Imagery({
+      sources: [new RasterTileSource({ url: 'https://a.test/{z}/{x}/{y}.png' }), style],
+      screenClip: { side: 'left', positionFraction: 0.25 },
+    })
     const planes = imagery.overlays.map(overlay => (overlay as { screenClipPlane?: unknown }).screenClipPlane)
     expect(planes[0]).toBe(planes[1])
     expect(planes[0]).toMatchObject({ x: -1, y: 0, z: -0.25 })
@@ -75,7 +83,11 @@ describe('Imagery.screenClip', () => {
 describe('screenClipKeeps', () => {
   it('agrees with the shader half-plane', () => {
     for (const side of ['left', 'right', 'top', 'bottom'] as const) {
-      for (const [u, v] of [[0.1, 0.9], [0.8, 0.2], [0.45, 0.55]] as const) {
+      for (const [u, v] of [
+        [0.1, 0.9],
+        [0.8, 0.2],
+        [0.45, 0.55],
+      ] as const) {
         expect(screenClipKeeps({ side, positionFraction: 0.5 }, u, v)).toBe(keeps({ side, positionFraction: 0.5 }, u, v))
       }
     }
@@ -86,8 +98,15 @@ describe('feature queries on a clipped layer', () => {
   it('skip the layer where the query box lies in its clipped part', () => {
     const earth = new Earth()
     ;(earth as unknown as { viewportSize: { set(x: number, y: number): void } }).viewportSize.set(800, 600)
-    const imagery = new Imagery({ sources: [new RasterTileSource({ url: 'https://a.test/{z}/{x}/{y}.png' })], screenClip: { side: 'left', positionFraction: 0.5 } })
-    const overlaps = (box: readonly [number, number, number, number]) => (earth as unknown as { screenBoxOverlapsClip(imagery: Imagery, box: readonly [number, number, number, number]): boolean }).screenBoxOverlapsClip(imagery, box)
+    const imagery = new Imagery({
+      sources: [new RasterTileSource({ url: 'https://a.test/{z}/{x}/{y}.png' })],
+      screenClip: { side: 'left', positionFraction: 0.5 },
+    })
+    const overlaps = (box: readonly [number, number, number, number]) =>
+      (earth as unknown as { screenBoxOverlapsClip(imagery: Imagery, box: readonly [number, number, number, number]): boolean }).screenBoxOverlapsClip(
+        imagery,
+        box,
+      )
     expect(overlaps([100, 100, 100, 100])).toBe(true)
     expect(overlaps([600, 100, 600, 100])).toBe(false)
     expect(overlaps([380, 100, 420, 140])).toBe(true) // straddles the line

@@ -224,7 +224,9 @@ export class RasterDemSource extends AttributionTracker implements TerrainSource
       throw new Error('RasterDemSource: pass either `url` (an elevation tile URL template) or `tileJsonUrl` (a TileJSON document).')
     }
     if (url !== undefined && (!url.includes('{z}') || !url.includes('{x}') || !/{-?y}/.test(url))) {
-      throw new Error(`RasterDemSource: the url needs {z}, {x} and {y} (or {-y}) placeholders, got "${url}". For a TileJSON document, pass it as \`tileJsonUrl\`.`)
+      throw new Error(
+        `RasterDemSource: the url needs {z}, {x} and {y} (or {-y}) placeholders, got "${url}". For a TileJSON document, pass it as \`tileJsonUrl\`.`,
+      )
     }
     const { seaLevelMeters = 0, flattenBelowSeaLevel = false, seafloorMaximumZoom } = options
     if (seaLevelMeters !== null && !Number.isFinite(seaLevelMeters)) {
@@ -235,7 +237,9 @@ export class RasterDemSource extends AttributionTracker implements TerrainSource
     }
     if (seafloorMaximumZoom !== undefined) {
       if (!Number.isInteger(seafloorMaximumZoom) || seafloorMaximumZoom < 0) {
-        throw new Error(`RasterDemSource: seafloorMaximumZoom must be a zoom level, a whole number from 0 (10 for Terrarium on AWS), got ${seafloorMaximumZoom}.`)
+        throw new Error(
+          `RasterDemSource: seafloorMaximumZoom must be a zoom level, a whole number from 0 (10 for Terrarium on AWS), got ${seafloorMaximumZoom}.`,
+        )
       }
       if (!flattenBelowSeaLevel) throw new Error('RasterDemSource: seafloorMaximumZoom keeps the seafloor under a flat sea; pass flattenBelowSeaLevel too.')
     }
@@ -400,7 +404,7 @@ export class ImageSource extends AttributionTracker implements ImagerySource {
 
   constructor({ url, coordinates, attribution }: ImageSourceOptions) {
     super(attribution)
-    if (typeof url !== 'string' || url.length === 0) throw new Error('ImageSource: pass the picture\'s `url`.')
+    if (typeof url !== 'string' || url.length === 0) throw new Error("ImageSource: pass the picture's `url`.")
     validateCorners(coordinates, 'ImageSource')
     this._url = url
     this._coordinates = coordinates
@@ -458,7 +462,9 @@ export class ImageSource extends AttributionTracker implements ImagerySource {
       () => {
         if (this.failedUrls.has(url)) return
         this.failedUrls.add(url)
-        console.error(`ImageSource: the picture at ${url} did not load. Check the URL, and that a picture on another origin is served with CORS headers (Access-Control-Allow-Origin).`)
+        console.error(
+          `ImageSource: the picture at ${url} did not load. Check the URL, and that a picture on another origin is served with CORS headers (Access-Control-Allow-Origin).`,
+        )
       },
     )
   }
@@ -588,7 +594,14 @@ export class VideoSource extends AttributionTracker implements ImagerySource {
       video.append(source)
     }
     // With `<source>` children the browser reports a failure on the last one, not on the video.
-    video.lastElementChild?.addEventListener('error', () => console.error(`VideoSource: none of ${this.urls.join(', ')} could be played. Check the URLs, the formats the browser supports, and CORS headers on another origin.`), { once: true })
+    video.lastElementChild?.addEventListener(
+      'error',
+      () =>
+        console.error(
+          `VideoSource: none of ${this.urls.join(', ')} could be played. Check the URLs, the formats the browser supports, and CORS headers on another origin.`,
+        ),
+      { once: true },
+    )
     this.element = video
     if (this.autoplay) {
       video.play().catch((error: unknown) => {
@@ -782,7 +795,15 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
   }
 
   createOverlay({ opacity }: { opacity: number }): MapStyleOverlay {
-    const { url: _url, style: _style, attribution: _attribution, transformRequest: _transformRequest, protocols: _protocols, onStyleImageMissing: _onStyleImageMissing, ...rest } = this.options
+    const {
+      url: _url,
+      style: _style,
+      attribution: _attribution,
+      transformRequest: _transformRequest,
+      protocols: _protocols,
+      onStyleImageMissing: _onStyleImageMissing,
+      ...rest
+    } = this.options
     const overlay = new MapStyleOverlay({
       ...rest,
       style: this.mapStyle,
@@ -833,7 +854,14 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
     const previous = this.images.get(id)
     if (previous === undefined) throw new Error(`MapStyleSource.updateImage: no image named "${id}"; call addImage("${id}", image) first.`)
     const { pixelRatio, sdf, stretchX, stretchY, content } = previous
-    this.setImage(id, toStyleImage(id, image, options ?? { pixelRatio, sdf, ...(stretchX ? { stretchX } : {}), ...(stretchY ? { stretchY } : {}), ...(content ? { content } : {}) }))
+    this.setImage(
+      id,
+      toStyleImage(
+        id,
+        image,
+        options ?? { pixelRatio, sdf, ...(stretchX ? { stretchX } : {}), ...(stretchY ? { stretchY } : {}), ...(content ? { content } : {}) },
+      ),
+    )
   }
 
   /** Removes an image added with `addImage`; a sprite image of the same id shows again. Does nothing for other ids. */
@@ -1117,10 +1145,10 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
 
 const isStyleLayer = (layer: object): layer is StyleLayer => {
   return typeof (layer as Partial<StyleLayer>).addTo === 'function' && typeof (layer as Partial<StyleLayer>).toSpecification === 'function'
-};
+}
 
 /** Image changes cut short by `dispose` are expected; anything else is worth a warning. */
 const warnUnlessAborted = (error: unknown): void => {
   if ((error as Error | undefined)?.name === 'AbortError') return
   console.warn(`MapStyleSource: an image change failed; call updateImage again to retry. ${(error as Error).message}`)
-};
+}

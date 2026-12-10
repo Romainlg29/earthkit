@@ -27,7 +27,15 @@ const fakeAtmosphere = () => {
     model: { bottomRadiusKilometers: 6360 },
     toAtmosphereFrameKilometers: (_: Vector3, target: Vector3) => target.set(6361, 0, 0),
   }
-  const atmosphere = { light: new DirectionalLight(), context, opacity: 1, update: () => {}, dispose: () => {}, store: createStore({}), canSetParameters: () => true } as unknown as Atmosphere
+  const atmosphere = {
+    light: new DirectionalLight(),
+    context,
+    opacity: 1,
+    update: () => {},
+    dispose: () => {},
+    store: createStore({}),
+    canSetParameters: () => true,
+  } as unknown as Atmosphere
   return { atmosphere, update }
 }
 
@@ -69,7 +77,12 @@ describe('SunShadowRegistry', () => {
   it('leaves out a shadow that throws, naming it', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const registry = new SunShadowRegistry()
-    registry.register({ name: 'broken', transmittance: () => { throw new Error('boom') } })
+    registry.register({
+      name: 'broken',
+      transmittance: () => {
+        throw new Error('boom')
+      },
+    })
     registry.register(half)
     expect(registry.transmittance(inputs)).not.toBeNull()
     expect(error).toHaveBeenCalledWith(expect.stringContaining('registerSunShadow("broken")'), expect.any(Error))
@@ -79,11 +92,24 @@ describe('SunShadowRegistry', () => {
 
 describe('Earth.sunShadows', () => {
   const renderer = () => {
-    const contextNode = { version: 0, set needsUpdate(value: boolean) { if (value) this.version++ } }
+    const contextNode = {
+      version: 0,
+      set needsUpdate(value: boolean) {
+        if (value) this.version++
+      },
+    }
     // An initialised renderer, as far as background compilation goes: the earth draws the map only on one.
     const _pipelines = { getForRender() {}, _releasePipeline() {}, _releaseProgram() {}, dispose() {} }
     const backend = { destroyPipeline() {} }
-    return { renderer: { getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600), contextNode, _pipelines, backend } as unknown as WebGPURenderer, contextNode }
+    return {
+      renderer: {
+        getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600),
+        contextNode,
+        _pipelines,
+        backend,
+      } as unknown as WebGPURenderer,
+      contextNode,
+    }
   }
 
   it('draws the registry into the atmosphere shadow map each update, and rebuilds no shader when a plugin registers or removes a shadow', () => {

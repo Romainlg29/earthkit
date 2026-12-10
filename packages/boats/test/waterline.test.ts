@@ -41,7 +41,7 @@ describe('measureWaterline', () => {
     expect(waterline.shoulderForwardMeters).toBeLessThanOrEqual(10.01)
   })
 
-  it('takes the meshes\' own transforms, not the root\'s, and skips hidden ones', () => {
+  it("takes the meshes' own transforms, not the root's, and skips hidden ones", () => {
     const hull = new Group()
     hull.rotation.x = 0.3
     const model = new Mesh(wedgeHull())

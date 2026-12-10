@@ -1,11 +1,6 @@
 import { MathUtils } from 'three'
 
-import {
-  latitudeToMercatorY,
-  longitudeToMercatorX,
-  mercatorXToLongitude,
-  mercatorYToLatitude,
-} from '../view/webMercator.js'
+import { latitudeToMercatorY, longitudeToMercatorX, mercatorXToLongitude, mercatorYToLatitude } from '../view/webMercator.js'
 import type { GeographicBounds } from './camera.js'
 import type { GeographicTuple } from './geographicTuple.js'
 import { wrapLongitudeDegrees } from './projection.js'
@@ -34,7 +29,12 @@ export type PaddingPixels = number | Partial<ViewPadding>
  */
 export const toViewPadding = (padding: PaddingPixels | undefined): ViewPadding => {
   if (typeof padding === 'number') return { topPixels: padding, rightPixels: padding, bottomPixels: padding, leftPixels: padding }
-  return { topPixels: padding?.topPixels ?? 0, rightPixels: padding?.rightPixels ?? 0, bottomPixels: padding?.bottomPixels ?? 0, leftPixels: padding?.leftPixels ?? 0 }
+  return {
+    topPixels: padding?.topPixels ?? 0,
+    rightPixels: padding?.rightPixels ?? 0,
+    bottomPixels: padding?.bottomPixels ?? 0,
+    leftPixels: padding?.leftPixels ?? 0,
+  }
 }
 
 /** Options every camera animation takes. */
@@ -98,7 +98,7 @@ export const DEFAULT_FIT_MAXIMUM_ZOOM = 22
  * await earth.camera.easeTo({ zoom: 8 }, { durationSeconds: 2, easing: cubicBezier(0.4, 0, 0.2, 1) })
  * ```
  */
-export const cubicBezier = (x1: number, y1: number, x2: number, y2: number): (time: number) => number => {
+export const cubicBezier = (x1: number, y1: number, x2: number, y2: number): ((time: number) => number) => {
   const cx = 3 * x1
   const bx = 3 * (x2 - x1) - cx
   const ax = 1 - cx - bx
@@ -202,10 +202,7 @@ export type CenterPath = (amount: number) => GeographicTuple
  * A straight line on the Web Mercator map, the short way round the antimeridian.
  * @internal
  */
-export const mercatorCenterPath = (
-  from: GeographicTuple,
-  to: GeographicTuple,
-): CenterPath => {
+export const mercatorCenterPath = (from: GeographicTuple, to: GeographicTuple): CenterPath => {
   const start = toMercatorMeters(from[0], from[1])
   const end = toMercatorMeters(from[0] + wrapLongitudeDegrees(to[0] - from[0]), to[1])
   return amount => {
@@ -218,10 +215,7 @@ export const mercatorCenterPath = (
  * The great circle between two positions (on a sphere, close enough for a camera path).
  * @internal
  */
-export const greatCircleCenterPath = (
-  from: GeographicTuple,
-  to: GeographicTuple,
-): CenterPath => {
+export const greatCircleCenterPath = (from: GeographicTuple, to: GeographicTuple): CenterPath => {
   const unit = ([longitudeDegrees, latitudeDegrees]: GeographicTuple) => {
     const longitude = MathUtils.degToRad(longitudeDegrees)
     const latitude = MathUtils.degToRad(latitudeDegrees)
@@ -248,11 +242,7 @@ export const greatCircleCenterPath = (
  * Distance between two centres on the Web Mercator map, in pixels at `zoom`, the short way round.
  * @internal
  */
-export const mercatorDistancePixels = (
-  from: GeographicTuple,
-  to: GeographicTuple,
-  zoom: number,
-): number => {
+export const mercatorDistancePixels = (from: GeographicTuple, to: GeographicTuple, zoom: number): number => {
   const start = toMercatorMeters(from[0], from[1])
   const end = toMercatorMeters(from[0] + wrapLongitudeDegrees(to[0] - from[0]), to[1])
   return Math.hypot(end.xMeters - start.xMeters, end.yMeters - start.yMeters) / zoomToMercatorMetersPerPixel(zoom)

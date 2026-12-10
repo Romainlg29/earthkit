@@ -9,7 +9,15 @@ import type { SymbolFrame } from '../symbols/ScreenSymbols.js'
 import { BackgroundCompilationGroup, waitingForFirstDraw } from '../../core/backgroundCompilation.js'
 import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
 import { TILE_EXTENT, type ExtrusionMesh, type MapStyleSummary, type TileBucket, type TileRequest } from '../worker/types.js'
-import { createExtrusionAttributes, createExtrusionGeometry, createExtrusionMaterials, createExtrusionMesh, type ExtrusionAttributes, type ExtrusionMaterials, type ExtrusionMeshUserData } from './extrusionMaterial.js'
+import {
+  createExtrusionAttributes,
+  createExtrusionGeometry,
+  createExtrusionMaterials,
+  createExtrusionMesh,
+  type ExtrusionAttributes,
+  type ExtrusionMaterials,
+  type ExtrusionMeshUserData,
+} from './extrusionMaterial.js'
 
 const UNCLIPPED_PLANE = screenClipPlane(null)
 
@@ -139,7 +147,14 @@ export class Extrusions implements FlatMorphHost {
 
   constructor(host: ExtrusionsHost) {
     this.host = host
-    this.materials = createExtrusionMaterials({ get value() { return host.screenClipPlane ?? UNCLIPPED_PLANE } }, this.compilationGroup)
+    this.materials = createExtrusionMaterials(
+      {
+        get value() {
+          return host.screenClipPlane ?? UNCLIPPED_PLANE
+        },
+      },
+      this.compilationGroup,
+    )
     this.object.name = 'MapStyleExtrusions'
     this.object.matrixAutoUpdate = false
   }
@@ -504,7 +519,9 @@ export class Extrusions implements FlatMorphHost {
     let drawnCount = 0
     let buildings = 0
     for (const [key, tile] of this.tiles) {
-      const drawn = this.requestedKeys.has(key) ? isReady(tile) && !kept.some(other => other.request.sourceId === tile.request.sourceId && overlaps(tile, other)) : true
+      const drawn = this.requestedKeys.has(key)
+        ? isReady(tile) && !kept.some(other => other.request.sourceId === tile.request.sourceId && overlaps(tile, other))
+        : true
       tile.drawn = drawn
       if (tile.group !== null) tile.group.visible = drawn && tile.extrusions !== null
       if (drawn) {
@@ -588,7 +605,7 @@ export const fillUnknownGridPoints = (grid: Float64Array, cells: number): Float6
     let best = known[0]!
     let bestDistance = Infinity
     for (const other of known) {
-      const distance = (other % side - (index % side)) ** 2 + (Math.floor(other / side) - Math.floor(index / side)) ** 2
+      const distance = ((other % side) - (index % side)) ** 2 + (Math.floor(other / side) - Math.floor(index / side)) ** 2
       if (distance < bestDistance) {
         bestDistance = distance
         best = other

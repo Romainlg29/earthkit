@@ -59,7 +59,10 @@ export class HeatmapLayers {
         const radiusPixels = attribute<'float'>('heatmapRadius', 'float')
         const intensity = uniform(1).onObjectUpdate(({ object }) => drawValues(object).intensity)
         const offset = tile.position.sub(center).mul(tile.pixelsPerTileUnit).div(radiusPixels)
-        const density = weight.mul(intensity).mul(HEATMAP_GAUSS_COEFFICIENT).mul(exp(dot(offset, offset).mul(-4.5)))
+        const density = weight
+          .mul(intensity)
+          .mul(HEATMAP_GAUSS_COEFFICIENT)
+          .mul(exp(dot(offset, offset).mul(-4.5)))
         const material = new MeshBasicNodeMaterial()
         material.colorNode = vec4(density, 0, 0, 1)
         return material

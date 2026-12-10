@@ -1,7 +1,18 @@
 import type { LineString, MultiPolygon, Polygon, Position } from 'geojson'
 import { describe, expect, it, vi } from 'vitest'
 
-import { featureMidpoints, featureVertices, groundBox, groundBoxWithinReach, hitFeature, insertVertex, moveVertex, offsetVertices, removeVertex, translateFeature } from '../src/editing.js'
+import {
+  featureMidpoints,
+  featureVertices,
+  groundBox,
+  groundBoxWithinReach,
+  hitFeature,
+  insertVertex,
+  moveVertex,
+  offsetVertices,
+  removeVertex,
+  translateFeature,
+} from '../src/editing.js'
 import { FeatureStore } from '../src/FeatureStore.js'
 import { distanceMeters as distanceBetween } from '../src/geometry/positions.js'
 import { LocalFrame } from '../src/localFrame.js'
@@ -16,13 +27,50 @@ import type { DrawFeature, DrawPointerEvent } from '../src/types.js'
 
 const distanceMeters = (from: Position, to: Position): number => distanceBetween([from[0]!, from[1]!], [to[0]!, to[1]!])
 
-const square = (): DrawFeature<Polygon> => ({ type: 'Feature', id: 'square', properties: { name: 'field' }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] } })
-const line = (): DrawFeature<LineString> => ({ type: 'Feature', id: 'road', properties: {}, geometry: { type: 'LineString', coordinates: [[0, 0, 100], [1, 0, 300]] } })
+const square = (): DrawFeature<Polygon> => ({
+  type: 'Feature',
+  id: 'square',
+  properties: { name: 'field' },
+  geometry: {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+        [0, 0],
+      ],
+    ],
+  },
+})
+const line = (): DrawFeature<LineString> => ({
+  type: 'Feature',
+  id: 'road',
+  properties: {},
+  geometry: {
+    type: 'LineString',
+    coordinates: [
+      [0, 0, 100],
+      [1, 0, 300],
+    ],
+  },
+})
 
 describe('editing helpers', () => {
   it('lists vertices without the closing position, and the midpoints of every edge', () => {
-    expect(featureVertices(square()).map(vertex => vertex.position)).toEqual([[0, 0], [1, 0], [1, 1], [0, 1]])
-    expect(featureMidpoints(square()).map(midpoint => midpoint.position)).toEqual([[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]])
+    expect(featureVertices(square()).map(vertex => vertex.position)).toEqual([
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ])
+    expect(featureMidpoints(square()).map(midpoint => midpoint.position)).toEqual([
+      [0.5, 0],
+      [1, 0.5],
+      [0.5, 1],
+      [0, 0.5],
+    ])
     expect(featureMidpoints(line())).toEqual([{ path: { ring: 0, index: 1 }, position: [0.5, 0], heightMeters: 200 }])
   })
 
@@ -37,10 +85,19 @@ describe('editing helpers', () => {
 
   it('inserts vertices (altitude between its neighbours) and removes them down to the minimum', () => {
     const inserted = insertVertex(line(), { ring: 0, index: 1 }, [0.5, 0.1])
-    expect((inserted.geometry as LineString).coordinates).toEqual([[0, 0, 100], [0.5, 0.1, 200], [1, 0, 300]])
+    expect((inserted.geometry as LineString).coordinates).toEqual([
+      [0, 0, 100],
+      [0.5, 0.1, 200],
+      [1, 0, 300],
+    ])
     expect(removeVertex(line(), { ring: 0, index: 0 })).toBeNull()
     const triangle = removeVertex(square(), { ring: 0, index: 2 })!
-    expect((triangle.geometry as Polygon).coordinates[0]).toEqual([[0, 0], [1, 0], [0, 1], [0, 0]])
+    expect((triangle.geometry as Polygon).coordinates[0]).toEqual([
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [0, 0],
+    ])
     expect(removeVertex(triangle, { ring: 0, index: 0 })).toBeNull()
   })
 
@@ -67,11 +124,39 @@ describe('editing helpers', () => {
     const project = (position: number[], above = 0) => ({ x: position[0]! * 100, y: position[1]! * 100 - ((position[2] ?? 0) + above) / 1000 })
     const at = (x: number, y: number) => ({ ground: [x / 100, y / 100] as [number, number], screen: { x, y }, tolerancePixels: 10, project })
     // A slab 50 km up (drawn 50 px higher than its footprint).
-    const slab: DrawFeature = { ...square(), geometry: { type: 'Polygon', coordinates: [[[0, 0, 50_000], [1, 0, 50_000], [1, 1, 50_000], [0, 1, 50_000], [0, 0, 50_000]]] } }
+    const slab: DrawFeature = {
+      ...square(),
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [0, 0, 50_000],
+            [1, 0, 50_000],
+            [1, 1, 50_000],
+            [0, 1, 50_000],
+            [0, 0, 50_000],
+          ],
+        ],
+      },
+    }
     expect(hitFeature(slab, at(50, 0))).toBe(0)
     expect(hitFeature(slab, at(50, 90))).toBeNull() // its footprint on the ground is not where it is drawn
     // A position without an altitude stands at the lowest given, where it is drawn, not on the ground.
-    const partial: DrawFeature = { ...square(), geometry: { type: 'Polygon', coordinates: [[[0, 0, 50_000], [1, 0, 50_000], [1, 1], [0, 1, 50_000], [0, 0, 50_000]]] } }
+    const partial: DrawFeature = {
+      ...square(),
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [0, 0, 50_000],
+            [1, 0, 50_000],
+            [1, 1],
+            [0, 1, 50_000],
+            [0, 0, 50_000],
+          ],
+        ],
+      },
+    }
     expect(hitFeature(partial, at(95, 45))).toBe(0)
     expect(hitFeature(partial, at(95, 95))).toBeNull()
     // A box mesh 30 km tall: its front wall spans y 100 down to 70.
@@ -105,7 +190,18 @@ describe('editing helpers', () => {
   })
 
   it('moves vertices over the antimeridian without wrapping them to the other side', () => {
-    const crossing: DrawFeature = { type: 'Feature', id: 'x', properties: {}, geometry: { type: 'LineString', coordinates: [[179, 0], [181, 0]] } }
+    const crossing: DrawFeature = {
+      type: 'Feature',
+      id: 'x',
+      properties: {},
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [179, 0],
+          [181, 0],
+        ],
+      },
+    }
     expect((moveVertex(crossing, { ring: 0, index: 1 }, [-178.5, 0.5]).geometry as LineString).coordinates[1]).toEqual([181.5, 0.5])
     expect((insertVertex(crossing, { ring: 0, index: 1 }, [-179.9, 0]).geometry as LineString).coordinates[1]).toEqual([180.1, 0])
   })
@@ -220,7 +316,19 @@ describe('select mode', () => {
   })
 
   it('selects with a tap, prefers a line over the polygon under it, and clears on the empty map', () => {
-    const { context } = createContext([square(), { ...line(), geometry: { type: 'LineString', coordinates: [[0.2, 0.5], [0.8, 0.5]] } }])
+    const { context } = createContext([
+      square(),
+      {
+        ...line(),
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [0.2, 0.5],
+            [0.8, 0.5],
+          ],
+        },
+      },
+    ])
     const mode = new SelectMode()
     mode.enter(context)
     mode.click(pointer(50, 52))
@@ -234,8 +342,33 @@ describe('select mode', () => {
   })
 
   it('projects only the draped features near a tap, so a tap on a large data set stays cheap', () => {
-    const far = Array.from({ length: 500 }, (_, index): DrawFeature<Polygon> => ({ ...square(), id: `far-${index}`, geometry: { type: 'Polygon', coordinates: [[[20, 20], [21, 20], [21, 21], [20, 21], [20, 20]]] } }))
-    const across: DrawFeature<LineString> = { ...line(), id: 'across', geometry: { type: 'LineString', coordinates: [[179.9, 0], [180.1, 0]] } }
+    const far = Array.from({ length: 500 }, (_, index): DrawFeature<Polygon> => ({
+      ...square(),
+      id: `far-${index}`,
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [20, 20],
+            [21, 20],
+            [21, 21],
+            [20, 21],
+            [20, 20],
+          ],
+        ],
+      },
+    }))
+    const across: DrawFeature<LineString> = {
+      ...line(),
+      id: 'across',
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [179.9, 0],
+          [180.1, 0],
+        ],
+      },
+    }
     const { context } = createContext([...far, square()])
     const project = vi.spyOn(context, 'project')
     const mode = new SelectMode()
@@ -251,7 +384,17 @@ describe('select mode', () => {
 
   it('tests every feature when a tap in a tilted view found none near the tapped ground', () => {
     // A view squashed 3 times north-south: tilted. A ridge trail 2° north is drawn 6 px from the tap.
-    const ridge: DrawFeature<LineString> = { ...line(), id: 'ridge', geometry: { type: 'LineString', coordinates: [[-1, 2], [1, 2]] } }
+    const ridge: DrawFeature<LineString> = {
+      ...line(),
+      id: 'ridge',
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [-1, 2],
+          [1, 2],
+        ],
+      },
+    }
     const { context } = createContext([ridge])
     context.project = ([longitude, latitude]) => ({ x: longitude * 100, y: latitude * 3 })
     const mode = new SelectMode()
@@ -263,7 +406,22 @@ describe('select mode', () => {
 
   it('selects the polygon that contains a tap over a neighbour whose edge is near', () => {
     const left = square()
-    const right: DrawFeature<Polygon> = { ...square(), id: 'right', geometry: { type: 'Polygon', coordinates: [[[1, 0], [2, 0], [2, 1], [1, 1], [1, 0]]] } }
+    const right: DrawFeature<Polygon> = {
+      ...square(),
+      id: 'right',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [1, 0],
+            [2, 0],
+            [2, 1],
+            [1, 1],
+            [1, 0],
+          ],
+        ],
+      },
+    }
     const { context } = createContext([right, left])
     const mode = new SelectMode()
     mode.enter(context)
@@ -348,7 +506,12 @@ describe('select mode', () => {
     mode.pointerDown(pointer(100, 100))
     mode.pointerUp(pointer(100, 100))
     expect(mode.keyDown({ key: 'Delete' } as KeyboardEvent)).toBe(true)
-    expect(featureVertices(store.get('square')!).map(vertex => vertex.position)).toEqual([[0, 0], [0.5, 0], [1, 0], [0, 1]])
+    expect(featureVertices(store.get('square')!).map(vertex => vertex.position)).toEqual([
+      [0, 0],
+      [0.5, 0],
+      [1, 0],
+      [0, 1],
+    ])
   })
 
   it('moves a whole feature by dragging inside it, and deletes the selection', () => {
@@ -410,7 +573,25 @@ describe('select mode', () => {
   })
 
   it('shows the gizmo first, vertex handles after a second tap, and the gizmo again after a tap on the empty map', () => {
-    const { context } = createContext([square(), { ...square(), id: 'other', geometry: { type: 'Polygon', coordinates: [[[2, 0], [3, 0], [3, 1], [2, 1], [2, 0]]] } }])
+    const { context } = createContext([
+      square(),
+      {
+        ...square(),
+        id: 'other',
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [2, 0],
+              [3, 0],
+              [3, 1],
+              [2, 1],
+              [2, 0],
+            ],
+          ],
+        },
+      },
+    ])
     const mode = new SelectMode()
     mode.enter(context)
     const handles = () => {
@@ -476,7 +657,21 @@ describe('select mode', () => {
 
   it('draws, hits and drags the vertices of a feature in the air at their altitude, keeping it', () => {
     // A slab 50 km up: drawn 50 px above its footprint.
-    const slab: DrawFeature = { ...square(), geometry: { type: 'Polygon', coordinates: [[[0, 0, 50_000], [1, 0, 50_000], [1, 1, 50_000], [0, 1, 50_000], [0, 0, 50_000]]] } }
+    const slab: DrawFeature = {
+      ...square(),
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [0, 0, 50_000],
+            [1, 0, 50_000],
+            [1, 1, 50_000],
+            [0, 1, 50_000],
+            [0, 0, 50_000],
+          ],
+        ],
+      },
+    }
     const { context, store } = createContext([slab])
     const mode = new SelectMode()
     mode.enter(context)
@@ -525,7 +720,23 @@ describe('select mode', () => {
 
 describe('select mode, edit mode', () => {
   /** A box mesh 30 km tall over 0.2° to 0.8° east and north. */
-  const box = (): DrawFeature<MultiPolygon> => ({ type: 'Feature', id: 'box', properties: {}, geometry: prismMesh([[[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]], 0, 30_000) })
+  const box = (): DrawFeature<MultiPolygon> => ({
+    type: 'Feature',
+    id: 'box',
+    properties: {},
+    geometry: prismMesh(
+      [
+        [
+          [0.2, 0.2],
+          [0.8, 0.2],
+          [0.8, 0.8],
+          [0.2, 0.8],
+        ],
+      ],
+      0,
+      30_000,
+    ),
+  })
   /** Seen from the south and above, north up the screen: x = longitude × 100, y = -latitude × 100, heights 1 px per kilometre up. */
   const northUp = (features: DrawFeature[]) => {
     const created = createContext(features)
@@ -533,7 +744,12 @@ describe('select mode, edit mode', () => {
     created.context.projectAtHeight = ([longitude, latitude], heightMeters) => ({ x: longitude * 100, y: -latitude * 100 - heightMeters / 1000 })
     return created
   }
-  const at = (x: number, y: number, pointerType = 'mouse'): DrawPointerEvent => ({ screen: { xPixels: x, yPixels: y }, geographic: [x / 100, -y / 100, 0], pointerType, originalEvent: {} as MouseEvent })
+  const at = (x: number, y: number, pointerType = 'mouse'): DrawPointerEvent => ({
+    screen: { xPixels: x, yPixels: y },
+    geographic: [x / 100, -y / 100, 0],
+    pointerType,
+    originalEvent: {} as MouseEvent,
+  })
   const drag = (mode: SelectMode, from: { x: number; y: number }, to: { x: number; y: number }) => {
     expect(mode.pointerDown(at(from.x, from.y))).toBe(true)
     mode.pointerMove(at((from.x + to.x) / 2, (from.y + to.y) / 2))
@@ -670,7 +886,14 @@ describe('select mode, edit mode', () => {
     expect(mode.inspect()).toMatchObject({ picked: null })
     const content = { features: [], lines: [] as Array<{ positions: number[][] }>, handles: [], polygons: [] }
     mode.overlay(content as never)
-    expect(content.lines.some(line => line.positions.length === 2 && Math.abs(line.positions[0]![0]! - line.positions[1]![0]!) > 0.5 && Math.abs(line.positions[0]![1]! - line.positions[1]![1]!) > 0.5)).toBe(false)
+    expect(
+      content.lines.some(
+        line =>
+          line.positions.length === 2 &&
+          Math.abs(line.positions[0]![0]! - line.positions[1]![0]!) > 0.5 &&
+          Math.abs(line.positions[0]![1]! - line.positions[1]![1]!) > 0.5,
+      ),
+    ).toBe(false)
   })
 
   it('drops a drag when the element mode changes during it, so its release picks nothing', () => {
@@ -723,7 +946,10 @@ describe('select mode, edit mode', () => {
   const slanted = (features: DrawFeature[]) => {
     const created = createContext(features)
     created.context.project = ([longitude, latitude]) => ({ x: longitude * 100, y: -latitude * 100 })
-    created.context.projectAtHeight = ([longitude, latitude], heightMeters) => ({ x: longitude * 100 + heightMeters / 2000, y: -latitude * 100 - heightMeters / 1000 })
+    created.context.projectAtHeight = ([longitude, latitude], heightMeters) => ({
+      x: longitude * 100 + heightMeters / 2000,
+      y: -latitude * 100 - heightMeters / 1000,
+    })
     return created
   }
   const shift = (x: number, y: number): DrawPointerEvent => ({ ...at(x, y), originalEvent: { shiftKey: true } as MouseEvent })
@@ -731,7 +957,20 @@ describe('select mode, edit mode', () => {
     mode.pointerDown(event)
     mode.pointerUp(event)
   }
-  const road = (): DrawFeature<LineString> => ({ type: 'Feature', id: 'road', properties: {}, geometry: { type: 'LineString', coordinates: [[0.2, 0.2], [0.5, 0.2], [0.8, 0.2], [0.8, 0.5]] } })
+  const road = (): DrawFeature<LineString> => ({
+    type: 'Feature',
+    id: 'road',
+    properties: {},
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [0.2, 0.2],
+        [0.5, 0.2],
+        [0.8, 0.2],
+        [0.8, 0.5],
+      ],
+    },
+  })
 
   it('picks several vertices with Shift, all with A, none with Alt+A, and deletes the picked ones', () => {
     const { context, store, events } = slanted([road()])
@@ -753,7 +992,10 @@ describe('select mode, edit mode', () => {
     tapAt(mode, at(20, -20))
     tapAt(mode, shift(80, -50))
     expect(mode.deleteSelection()).toBe(true)
-    expect((store.get('road')!.geometry as LineString).coordinates).toEqual([[0.5, 0.2], [0.8, 0.2]])
+    expect((store.get('road')!.geometry as LineString).coordinates).toEqual([
+      [0.5, 0.2],
+      [0.8, 0.2],
+    ])
     expect(events).toEqual(['update road'])
     mode.undo()
     expect(store.get('road')).toEqual(road())
@@ -821,7 +1063,7 @@ describe('select mode, edit mode', () => {
     expect((store.get('box')!.geometry as MultiPolygon).coordinates).toHaveLength(6)
   })
 
-  it('leaves the vertices and midpoints under a picked vertex\'s gizmo to their own presses, and keeps the pick on a tap on it', () => {
+  it("leaves the vertices and midpoints under a picked vertex's gizmo to their own presses, and keeps the pick on a tap on it", () => {
     const { context, store } = slanted([road()])
     const mode = new SelectMode()
     mode.enter(context)
@@ -878,7 +1120,24 @@ describe('select mode, edit mode', () => {
   })
 
   it('pulls a polygon whose every edge is picked into a prism, and extrudes two faces of a box as one region', () => {
-    const { context, store } = slanted([{ ...square(), geometry: { type: 'Polygon', coordinates: [[[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8], [0.2, 0.2]]] } }, box()])
+    const { context, store } = slanted([
+      {
+        ...square(),
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [0.2, 0.2],
+              [0.8, 0.2],
+              [0.8, 0.8],
+              [0.2, 0.8],
+              [0.2, 0.2],
+            ],
+          ],
+        },
+      },
+      box(),
+    ])
     const mode = new SelectMode()
     mode.enter(context)
     mode.setSelection(['square'])
@@ -908,7 +1167,20 @@ describe('select mode, edit mode', () => {
   })
 
   it('keeps a wall joined where its line comes back to a vertex, and stands vertices without an altitude on the terrain', () => {
-    const loop: DrawFeature<LineString> = { type: 'Feature', id: 'loop', properties: {}, geometry: { type: 'LineString', coordinates: [[0.2, 0.2], [0.8, 0.2, 500], [0.8, 0.8], [0.2, 0.2]] } }
+    const loop: DrawFeature<LineString> = {
+      type: 'Feature',
+      id: 'loop',
+      properties: {},
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [0.2, 0.2],
+          [0.8, 0.2, 500],
+          [0.8, 0.8],
+          [0.2, 0.2],
+        ],
+      },
+    }
     const { context, store } = slanted([loop])
     const mode = new SelectMode()
     mode.enter(context)
@@ -921,7 +1193,15 @@ describe('select mode, edit mode', () => {
     // Three corners, each once at the bottom and once on top.
     expect(mode.selectAllElements()).toBe(true)
     expect(mode.pickedElementCount).toBe(6)
-    expect([...new Set(wall.flat(2).filter(position => position[0] === 0.8 && position[1] === 0.8).map(position => position[2]))].sort((a, b) => a! - b!)).toEqual([0, 100])
+    expect(
+      [
+        ...new Set(
+          wall
+            .flat(2)
+            .filter(position => position[0] === 0.8 && position[1] === 0.8)
+            .map(position => position[2]),
+        ),
+      ].sort((a, b) => a! - b!),
+    ).toEqual([0, 100])
   })
 })
-

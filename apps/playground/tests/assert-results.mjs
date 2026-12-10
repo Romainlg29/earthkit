@@ -53,7 +53,10 @@ const expectations = {
     ['close to the real sky (its top tenth under 30 levels apart on average)', r.skyDifferenceLevels < 30],
   ],
   'terrain shading added after the first draw': r => [
-    ['the terrain\'s new shader compiled in the background: no terrain pipeline created synchronously, at least one asynchronously', r.synchronousTerrainPipelines === 0 && r.asynchronousTerrainPipelines > 0],
+    [
+      "the terrain's new shader compiled in the background: no terrain pipeline created synchronously, at least one asynchronously",
+      r.synchronousTerrainPipelines === 0 && r.asynchronousTerrainPipelines > 0,
+    ],
     ['the tiles took the shading over (the ground under half as bright)', r.after < r.before * 0.5],
   ],
   'map with fixtures, height fog': r => [
@@ -71,7 +74,10 @@ const expectations = {
   ],
   'map controls': r => [
     ['the controls are in the top-right corner', r.corner.top >= 0 && r.corner.right >= 0 && r.corner.right < 40],
-    ['navigation, view, geolocate and fullscreen buttons are there', ['Zoom in', 'Zoom out', 'Switch to the flat map', 'Show my location', 'Enter fullscreen'].every(l => r.labels.includes(l))],
+    [
+      'navigation, view, geolocate and fullscreen buttons are there',
+      ['Zoom in', 'Zoom out', 'Switch to the flat map', 'Show my location', 'Enter fullscreen'].every(l => r.labels.includes(l)),
+    ],
     ['zoom in adds one level', Math.abs(r.zoomInDelta - 1) < 0.05],
     ['two zoom outs after it go one level below the start', Math.abs(r.zoomOutDelta + 1) < 0.05],
     ['the compass needle turns against the heading', r.compassTurned.includes('rotateZ(-45')],
@@ -105,9 +111,15 @@ const expectations = {
   'globe pointer controls': r => [
     ['a drag keeps the grabbed point under the pointer', r.dragOffsetDegrees < 0.002],
     ['the wheel zooms in to the point under the pointer', r.wheelInZoomDelta > 0.3 && r.wheelInOffsetDegrees < 0.002],
-    ['the wheel zooms out keeping heading and pitch', r.wheelOutZoomDelta < -0.3 && Math.abs(r.wheelOutHeadingChange) < 0.5 && Math.abs(r.wheelOutPitchChange) < 0.5],
+    [
+      'the wheel zooms out keeping heading and pitch',
+      r.wheelOutZoomDelta < -0.3 && Math.abs(r.wheelOutHeadingChange) < 0.5 && Math.abs(r.wheelOutPitchChange) < 0.5,
+    ],
     ['a double click halves the distance to the point under it', Math.abs(r.doubleClickZoomDelta - 1) < 0.15 && r.doubleClickOffsetDegrees < 0.002],
-    ['the right button turns the heading and tilts towards the horizon about the point under it', Math.abs(r.turnHeadingChange) > 5 && r.turnPitchChange > 2 && r.turnPivotOffsetDegrees < 0.002],
+    [
+      'the right button turns the heading and tilts towards the horizon about the point under it',
+      Math.abs(r.turnHeadingChange) > 5 && r.turnPitchChange > 2 && r.turnPivotOffsetDegrees < 0.002,
+    ],
     ['the pivot marker shows while turning, and goes after', r.pivotMarkerShown && r.pivotMarkerRemoved],
     ['a drag let go while moving flings on past the pointer, then stops', r.flingPastPointerDegrees > 0.002 && r.flingStillMovingDegrees < 1e-6],
   ],
@@ -115,32 +127,63 @@ const expectations = {
   'flat map pointer controls': r => [
     ['a drag keeps the grabbed point under the pointer', r.dragOffsetDegrees < 0.002],
     ['the wheel zooms in to the point under the pointer', r.wheelInZoomDelta > 0.3 && r.wheelInOffsetDegrees < 0.002],
-    ['the wheel zooms out keeping heading and pitch', r.wheelOutZoomDelta < -0.3 && Math.abs(r.wheelOutHeadingChange) < 0.5 && Math.abs(r.wheelOutPitchChange) < 0.5],
+    [
+      'the wheel zooms out keeping heading and pitch',
+      r.wheelOutZoomDelta < -0.3 && Math.abs(r.wheelOutHeadingChange) < 0.5 && Math.abs(r.wheelOutPitchChange) < 0.5,
+    ],
     ['a double click halves the distance to the point under it', Math.abs(r.doubleClickZoomDelta - 1) < 0.15 && r.doubleClickOffsetDegrees < 0.002],
-    ['the right button turns the heading about the point under it, still looking straight down', Math.abs(r.turnHeadingChange) > 5 && Math.abs(r.turnPitchChange) < 0.5 && r.turnPivotOffsetDegrees < 0.002],
-    ['at the map\'s top height the wheel out leaves the point under the pointer', r.topWheelOutOffsetDegrees < 0.01],
+    [
+      'the right button turns the heading about the point under it, still looking straight down',
+      Math.abs(r.turnHeadingChange) > 5 && Math.abs(r.turnPitchChange) < 0.5 && r.turnPivotOffsetDegrees < 0.002,
+    ],
+    ["at the map's top height the wheel out leaves the point under the pointer", r.topWheelOutOffsetDegrees < 0.01],
     ['the pivot marker shows while turning, and goes after', r.pivotMarkerShown && r.pivotMarkerRemoved],
     ['a drag let go while moving flings on past the pointer, then stops', r.flingPastPointerDegrees > 0.002 && r.flingStillMovingDegrees < 1e-6],
   ],
   'box zoom and cooperative gestures': r => [
     ['Shift + drag draws the box and removes it on release', r.boxShown && r.boxRemoved],
-    ['the box fills the screen: +2.32 levels (1000 / 200 = 5 = 2^2.32), centred on the box, heading kept', Math.abs(r.boxZoomDelta - Math.log2(5)) < 0.1 && r.boxCentreOffsetDegrees < 0.02 && Math.abs(r.boxHeadingChange) < 0.01],
+    [
+      'the box fills the screen: +2.32 levels (1000 / 200 = 5 = 2^2.32), centred on the box, heading kept',
+      Math.abs(r.boxZoomDelta - Math.log2(5)) < 0.1 && r.boxCentreOffsetDegrees < 0.02 && Math.abs(r.boxHeadingChange) < 0.01,
+    ],
     ['the box is not a map click', r.boxMapClicks === 0],
-    ['cooperative: a plain wheel leaves the zoom, with a hint', r.plainWheelZoomDelta === 0 && r.wheelHint?.opacity === '1' && /Ctrl \+ scroll/.test(r.wheelHint.text) && r.wheelHint.role === 'status'],
+    [
+      'cooperative: a plain wheel leaves the zoom, with a hint',
+      r.plainWheelZoomDelta === 0 && r.wheelHint?.opacity === '1' && /Ctrl \+ scroll/.test(r.wheelHint.text) && r.wheelHint.role === 'status',
+    ],
     ['cooperative: Ctrl + wheel zooms', r.controlWheelZoomDelta > 0.1],
-    ['cooperative: one finger leaves the map, with a hint', r.touchCooperative.oneFingerMovedDegrees === 0 && r.touchCooperative.hint === 'Use two fingers to move the map'],
+    [
+      'cooperative: one finger leaves the map, with a hint',
+      r.touchCooperative.oneFingerMovedDegrees === 0 && r.touchCooperative.hint === 'Use two fingers to move the map',
+    ],
     ['cooperative: two fingers pinch the map', r.touchCooperative.pinchZoomDelta > 0.5],
-    ['by default one finger still pans and two fingers pinch', r.touchDefault.oneFingerMovedDegrees > 0.05 && r.touchDefault.hint === null && r.touchDefault.pinchZoomDelta > 0.5],
+    [
+      'by default one finger still pans and two fingers pinch',
+      r.touchDefault.oneFingerMovedDegrees > 0.05 && r.touchDefault.hint === null && r.touchDefault.pinchZoomDelta > 0.5,
+    ],
   ],
   'attribution control': r => [
     ['wide window shows the terrain and OpenStreetMap credits', r.wide.text === 'Synthetic test terrain | © OpenStreetMap contributors'],
-    ['the OpenStreetMap credit is a safe link', r.wide.links.length === 1 && r.wide.links[0].href === 'https://www.openstreetmap.org/copyright' && r.wide.links[0].target === '_blank' && r.wide.links[0].rel === 'noopener noreferrer'],
+    [
+      'the OpenStreetMap credit is a safe link',
+      r.wide.links.length === 1 &&
+        r.wide.links[0].href === 'https://www.openstreetmap.org/copyright' &&
+        r.wide.links[0].target === '_blank' &&
+        r.wide.links[0].rel === 'noopener noreferrer',
+    ],
     ['it sits in the bottom-right corner', r.wide.bottomRight?.right === 0 && r.wide.bottomRight?.bottom === 0],
-    ['earth.getAttributions() lists terrain first, then imagery', JSON.stringify(r.wide.earthAttributions) === JSON.stringify(['Synthetic test terrain', '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'])],
+    [
+      'earth.getAttributions() lists terrain first, then imagery',
+      JSON.stringify(r.wide.earthAttributions) ===
+        JSON.stringify(['Synthetic test terrain', '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors']),
+    ],
     ['wide window has no toggle button', r.wide.textVisible && !r.wide.buttonVisible],
     ['narrow window is compact: only the button', r.compact.buttonVisible && !r.compact.textVisible],
     ['the button expands the credits', r.expanded.buttonVisible && r.expanded.textVisible && r.expanded.text.includes('OpenStreetMap')],
-    ['a style\'s source attribution shows once it loads', r.vector.text === 'Synthetic test terrain | © Fixture map data' && r.vector.links[0]?.href === 'https://example.com/fixture-map'],
+    [
+      "a style's source attribution shows once it loads",
+      r.vector.text === 'Synthetic test terrain | © Fixture map data' && r.vector.links[0]?.href === 'https://example.com/fixture-map',
+    ],
   ],
   // Redrawn in place: the lakes change colour and never disappear while regions redraw.
   'vector map style with fixtures, invalidate': r => [
@@ -150,15 +193,23 @@ const expectations = {
     ['no frame of missing texture (lakes stay drawn)', r.minimumLakeShareDuringRedraw > r.before.blueShare * 0.6],
     // The bounds cover the lakes, not the whole view: far regions (the horizon, the globe) stay as they are.
     ['only regions reaching into the bounds marked', r.pendingAfterCall < r.regionsHeld],
-    ['each marked region redrawn once (a few new tiles may load meanwhile)', r.regionsRedrawn >= r.pendingAfterCall && r.regionsRedrawn <= r.pendingAfterCall + 10],
+    [
+      'each marked region redrawn once (a few new tiles may load meanwhile)',
+      r.regionsRedrawn >= r.pendingAfterCall && r.regionsRedrawn <= r.pendingAfterCall + 10,
+    ],
   ],
   // Raster, colour relief and hillshade layers of a style (fixture imagery and Terrarium DEM), under the vector roads.
-  ...Object.fromEntries(['2d', '2d webgl2'].map(name => [`relief style with fixtures, ${name}`, r => [
-    ['the raster layer draws the imagery (over 40 % green checker)', r.imageryShare > 0.4],
-    ['vector roads draw above it', r.primaryRoadShare > 0.003],
-    ['hillshade lights and shades the hills', r.lightShare > 0.02 && r.shadedShare > 0.005],
-    ['no warnings', r.warnings.length === 0],
-  ]])),
+  ...Object.fromEntries(
+    ['2d', '2d webgl2'].map(name => [
+      `relief style with fixtures, ${name}`,
+      r => [
+        ['the raster layer draws the imagery (over 40 % green checker)', r.imageryShare > 0.4],
+        ['vector roads draw above it', r.primaryRoadShare > 0.003],
+        ['hillshade lights and shades the hills', r.lightShare > 0.02 && r.shadedShare > 0.005],
+        ['no warnings', r.warnings.length === 0],
+      ],
+    ]),
+  ),
   // Terrain from Terrarium tiles of the quantized-mesh fixture's heights.
   'raster-dem terrain, heights': r => [
     ['every point of the grid has a height', r.heightErrorsMeters?.count === 49],
@@ -166,21 +217,52 @@ const expectations = {
     ['heights match the fixture within 3 m (measured: under 2 m; quantized-mesh: under 5 m)', r.heightErrorsMeters?.maximum < 3],
   ],
   'raster-dem terrain, heights, quantized-mesh for comparison': r => [['every point of the grid has a height', r.heightErrorsMeters?.count === 49]],
-  ...Object.fromEntries(['pitched', 'pitched webgl2'].map(name => [`raster-dem terrain, ${name}`, r => [
-    ['imagery drapes on the terrain (over 50 % checker pixels)', r.greenShare > 0.5],
-    ['the terrain credit shows', r.attributions?.[0] === 'Synthetic test elevation'],
-  ]])),
-  ...Object.fromEntries(['quantized-mesh', 'quantized-mesh webgl2', 'raster-dem', '2d'].map(name => [`water mask, ${name}`, r => [
-    ['the view holds sea and land (30 to 70 % water away from the coast)', r.waterShare > 0.3 && r.waterShare < 0.7 && r.compared > 300],
-    ['the mask matches the fixture\'s sea away from the coast (over 95 %; flipped within tiles: under 80 %)', r.agreement > 0.95],
-    ...(name === 'raster-dem' ? [['the seafloor is drawn at sea level: over sea more than 1000 m deep, heights read within 100 m of 0 (the chords of 35 km mesh cells sag up to about 60 m below the ellipsoid)', r.seaHeights?.count > 10 && r.seaHeights.maximumMeters < 100]] : []),
-    ...(name === '2d' ? [['view settled on the map', r.view?.mode === '2d' && r.view?.morph === 1]] : []),
-  ]])),
-  ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`sky reflection, ${name}`, r => [
-    ['below the horizon, the smooth sea mirrors the brighter horizon sky (10 levels over the matte sea; measured 204 against 185)', r.glossy?.horizonLuminance > r.matte?.horizonLuminance + 10],
-    ['below the camera, the smooth sea shows the blue sky overhead (blue minus red 15 over the matte sea; measured 70 against 40)', r.glossy?.belowBlueness > r.matte?.belowBlueness + 15],
-    ['from below sea level (under the ellipsoid), no black line along the horizon: every stretch of it over 60 in luminance (a black line measured 23)', r.belowSeaLevel?.darkestHorizonLuminance > 60],
-  ]])),
+  ...Object.fromEntries(
+    ['pitched', 'pitched webgl2'].map(name => [
+      `raster-dem terrain, ${name}`,
+      r => [
+        ['imagery drapes on the terrain (over 50 % checker pixels)', r.greenShare > 0.5],
+        ['the terrain credit shows', r.attributions?.[0] === 'Synthetic test elevation'],
+      ],
+    ]),
+  ),
+  ...Object.fromEntries(
+    ['quantized-mesh', 'quantized-mesh webgl2', 'raster-dem', '2d'].map(name => [
+      `water mask, ${name}`,
+      r => [
+        ['the view holds sea and land (30 to 70 % water away from the coast)', r.waterShare > 0.3 && r.waterShare < 0.7 && r.compared > 300],
+        ["the mask matches the fixture's sea away from the coast (over 95 %; flipped within tiles: under 80 %)", r.agreement > 0.95],
+        ...(name === 'raster-dem'
+          ? [
+              [
+                'the seafloor is drawn at sea level: over sea more than 1000 m deep, heights read within 100 m of 0 (the chords of 35 km mesh cells sag up to about 60 m below the ellipsoid)',
+                r.seaHeights?.count > 10 && r.seaHeights.maximumMeters < 100,
+              ],
+            ]
+          : []),
+        ...(name === '2d' ? [['view settled on the map', r.view?.mode === '2d' && r.view?.morph === 1]] : []),
+      ],
+    ]),
+  ),
+  ...Object.fromEntries(
+    ['webgpu', 'webgl2'].map(name => [
+      `sky reflection, ${name}`,
+      r => [
+        [
+          'below the horizon, the smooth sea mirrors the brighter horizon sky (10 levels over the matte sea; measured 204 against 185)',
+          r.glossy?.horizonLuminance > r.matte?.horizonLuminance + 10,
+        ],
+        [
+          'below the camera, the smooth sea shows the blue sky overhead (blue minus red 15 over the matte sea; measured 70 against 40)',
+          r.glossy?.belowBlueness > r.matte?.belowBlueness + 15,
+        ],
+        [
+          'from below sea level (under the ellipsoid), no black line along the horizon: every stretch of it over 60 in luminance (a black line measured 23)',
+          r.belowSeaLevel?.darkestHorizonLuminance > 60,
+        ],
+      ],
+    ]),
+  ),
   'water interaction, exactness': r => [
     ['the GPU ran every step of the eWave solver (no error)', r.steps > 0 && r.error === undefined],
     ['the square scrolled 16 texels west halfway, as the camera moved', r.scrolledTexels === -16],
@@ -193,22 +275,54 @@ const expectations = {
     ['the water sinks under the hull (over 10 cm below the far probe)', r.hull?.waveHeightMeters < r.far?.waveHeightMeters - 0.1],
   ],
   'boats, wake': r => [
-    ['the motorboat moves on its own along its course and turns (over 40 m, heading changed)', r.movedMeters > 40 && r.motorboat?.headingDegrees !== r.startHeadingDegrees],
-    ['both boats float, keels their draft below the water beside them (within 1 m)', Math.abs(r.motorboat?.heightMeters - (r.sea?.motorboat.sides - 0.5)) < 1 && Math.abs(r.trawler?.heightMeters - (r.sea?.trawler.sides - 2.2)) < 1],
-    ['the sea holds them level enough (pitch and roll under 0.3 rad)', [r.motorboat, r.trawler].every(boat => Math.abs(boat?.pitchRadians) < 0.3 && Math.abs(boat?.rollRadians) < 0.3)],
-    ['the motorboat (Froude 0.87) throws spray off its bows and draws it; the slow trawler (0.24, no breaking bow) far fewer', r.spray?.motorboat.clumps > 10 && r.spray.motorboat.drawn === r.spray.motorboat.clumps && r.spray.motorboat.visible && r.spray.trawler.clumps < r.spray.motorboat.clumps / 3],
-    ['their wakes run and the water sinks under the slow, deep trawler (over 0.5 m below the water beside it: the fixture\'s probes read 0.25 m steps)', r.awake === 1 && r.sea?.trawler.under < r.sea?.trawler.sides - 0.5],
+    [
+      'the motorboat moves on its own along its course and turns (over 40 m, heading changed)',
+      r.movedMeters > 40 && r.motorboat?.headingDegrees !== r.startHeadingDegrees,
+    ],
+    [
+      'both boats float, keels their draft below the water beside them (within 1 m)',
+      Math.abs(r.motorboat?.heightMeters - (r.sea?.motorboat.sides - 0.5)) < 1 && Math.abs(r.trawler?.heightMeters - (r.sea?.trawler.sides - 2.2)) < 1,
+    ],
+    [
+      'the sea holds them level enough (pitch and roll under 0.3 rad)',
+      [r.motorboat, r.trawler].every(boat => Math.abs(boat?.pitchRadians) < 0.3 && Math.abs(boat?.rollRadians) < 0.3),
+    ],
+    [
+      'the motorboat (Froude 0.87) throws spray off its bows and draws it; the slow trawler (0.24, no breaking bow) far fewer',
+      r.spray?.motorboat.clumps > 10 &&
+        r.spray.motorboat.drawn === r.spray.motorboat.clumps &&
+        r.spray.motorboat.visible &&
+        r.spray.trawler.clumps < r.spray.motorboat.clumps / 3,
+    ],
+    [
+      "their wakes run and the water sinks under the slow, deep trawler (over 0.5 m below the water beside it: the fixture's probes read 0.25 m steps)",
+      r.awake === 1 && r.sea?.trawler.under < r.sea?.trawler.sides - 0.5,
+    ],
   ],
-  ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`precipitation, ${name}`, r => [
-    ['a dry weather draws no pass', r.dryPasses?.length === 0 && r.dryAgainPasses?.length === 0],
-    ['the effects stand by: the passes registered when dry are those of the storm', typeof r.dryRegistered === 'string' && r.dryRegistered.includes('precipitation') && r.dryRegistered === r.stormRegistered],
-    ['rain adds one fused radiance pass after the clouds, and the drops on the lens last', r.rainPasses?.join() === 'precipitation:radiance:-50:fused,lens-droplets:radiance:50:unavailable'],
-    ['the rain streaks the sky (over 0.5 % of its pixels beyond the noise, under 40 %)', r.rain > r.noise + 0.005 && r.rain < 0.4],
-    ['snow streaks it too, on the same pass (uniforms only)', r.snow > r.noise + 0.005 && r.snowKeptPass === true],
-    ['drying up restores the sky (within 0.1 % of the noise)', r.dryAgain < r.noise + 0.001],
-    ['a downpour with lightning adds the flashes and the wet lens, in order after the rain', r.stormPasses?.join() === 'precipitation:radiance:-50:fused,lightning:radiance:-40:fused,lens-droplets:radiance:50:unavailable'],
-    ['the lightning flashes (several in 4 s at 60 a minute) and the lens is wet', r.stormPlugins?.flashes > 0 && r.stormPlugins?.wetness > 0.3],
-  ]])),
+  ...Object.fromEntries(
+    ['webgpu', 'webgl2'].map(name => [
+      `precipitation, ${name}`,
+      r => [
+        ['a dry weather draws no pass', r.dryPasses?.length === 0 && r.dryAgainPasses?.length === 0],
+        [
+          'the effects stand by: the passes registered when dry are those of the storm',
+          typeof r.dryRegistered === 'string' && r.dryRegistered.includes('precipitation') && r.dryRegistered === r.stormRegistered,
+        ],
+        [
+          'rain adds one fused radiance pass after the clouds, and the drops on the lens last',
+          r.rainPasses?.join() === 'precipitation:radiance:-50:fused,lens-droplets:radiance:50:unavailable',
+        ],
+        ['the rain streaks the sky (over 0.5 % of its pixels beyond the noise, under 40 %)', r.rain > r.noise + 0.005 && r.rain < 0.4],
+        ['snow streaks it too, on the same pass (uniforms only)', r.snow > r.noise + 0.005 && r.snowKeptPass === true],
+        ['drying up restores the sky (within 0.1 % of the noise)', r.dryAgain < r.noise + 0.001],
+        [
+          'a downpour with lightning adds the flashes and the wet lens, in order after the rain',
+          r.stormPasses?.join() === 'precipitation:radiance:-50:fused,lightning:radiance:-40:fused,lens-droplets:radiance:50:unavailable',
+        ],
+        ['the lightning flashes (several in 4 s at 60 a minute) and the lens is wet', r.stormPlugins?.flashes > 0 && r.stormPlugins?.wetness > 0.3],
+      ],
+    ]),
+  ),
   'clouds, ultra': r => [
     ['inside the layer, the volumetric clouds surround the camera (over 20 % of pixels changed by the plugin)', r.inside > 0.2],
     // Measured 34 % under the iterated multiple scattering and 27 % under Hillaire's table (the default): the clouds draw the
@@ -216,46 +330,92 @@ const expectations = {
     ['from above, they change over 25 % of the ground below the horizon', r.below > 0.25],
     ['and nothing in the sky above it (under 1 %: no clouds from behind the camera)', r.sky < 0.01],
   ],
-  ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`clouds, ${name}`, r => [
-    ['no clouds at coverage 0 (under 1 % of pixels changed by the plugin)', r.shares?.[0] < 0.01],
-    ['the clouds cover more of the globe as the coverage grows (0.25 < 0.5 < 0.8, by 2 points of the screen each; measured 5.6, 9.1, 11.9 lit and 10.3, 15.7, 19.3 unlit)', r.shares?.[0.25] + 0.02 < r.shares?.[0.5] && r.shares?.[0.5] + 0.02 < r.shares?.[0.8]],
-    ['half cover changes 8 to 30 % of the screen from orbit (the globe fills about 40 %)', r.shares?.[0.5] > 0.08 && r.shares?.[0.5] < 0.3],
-    ['a coverage map overcast west of -30° and clear east of it: clouds west (over 40 % of pixels changed), none east (under 2 %)', r.map?.west > 0.4 && r.map?.east < 0.02],
-    ['a coverage map overcast north of 25° N and a faint transparent haze south of it: clouds north (over 40 %), none south (under 2 %)', r.map?.north > 0.4 && r.map?.south < 0.02],
-    ['no clouds on the flat map at coverage 0.8 (view settled, under 1 % of pixels changed)', r.flatView?.mode === '2d' && r.flatView?.morph === 1 && r.flat < 0.01],
-    ['under the clouds, their bases change over 10 % of the sky band', r.sky > 0.1],
-    ['towards the horizon from above, thick clouds change over 3 % of the band below it against a flat sheet', r.thick > 0.03],
-    ...(name === 'webgpu'
-      ? [
-          // Under the overcast's diffuse light (a quarter of the light above the deck) the shade is lighter than under a blue sky.
-          ['overcast clouds shade the ground from the sun (mean luminance under 85 % of the same ground without shadows)', r.shadow?.overcast < r.shadow?.sunlit * 0.85],
-          ['clear skies cast no shadow (mean luminance within 2 levels of the ground without shadows)', Math.abs(r.shadow?.clear - r.shadow?.clearSunlit) < 2],
-        ]
-      : []),
-  ]])),
-  ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`scatter, ${name}`, r => [
-    ['procedural by default: the conifers draw with only a geometry (the default rules)', r.settings?.spacingMeters === 7 && r.settings?.seed === 1],
-    ['woods placed in the worker on the fixture hills (over 10,000 conifers)', r.near?.conifers?.instances > 10_000 && r.near?.conifers?.placement === 'worker'],
-    ['no boulders on the gentle fixture hills (their slopes are under 12°)', r.near?.rocks?.instances === 0],
-    ['the objects show on the ground (over 3 % of the lower half changes)', r.drawn > 0.03],
-    ['levels of detail: the conifers draw their far level too (more draw calls than tiles)', r.near?.conifers?.drawCalls > r.near?.conifers?.tilesDrawn],
-    ['impostors: baked, and drawn from 8 km (the conifers and broadleaves past 1.2 km and 800 m)', r.far?.conifers?.impostorsBaking === 0 && r.far?.broadleaves?.impostorsBaking === 0 && r.far?.conifers?.drawCalls > 0],
-    ['seeded: removed and installed again, the same conifers drawn', r.remounted?.conifers?.instancesDrawn === r.near?.conifers?.instancesDrawn],
-    ['thinned with distance: from 8 km, over dozens of times more ground, no more conifers drawn than up close (under 1.25×)', r.far?.conifers?.instancesDrawn > 0 && r.far?.conifers?.instancesDrawn < r.near?.conifers?.instancesDrawn * 1.25],
-    ['hidden on the flat map (nothing drawn)', r.flat?.conifers?.instancesDrawn === 0 && r.flat?.broadleaves?.instancesDrawn === 0],
-  ]])),
+  ...Object.fromEntries(
+    ['webgpu', 'webgl2'].map(name => [
+      `clouds, ${name}`,
+      r => [
+        ['no clouds at coverage 0 (under 1 % of pixels changed by the plugin)', r.shares?.[0] < 0.01],
+        [
+          'the clouds cover more of the globe as the coverage grows (0.25 < 0.5 < 0.8, by 2 points of the screen each; measured 5.6, 9.1, 11.9 lit and 10.3, 15.7, 19.3 unlit)',
+          r.shares?.[0.25] + 0.02 < r.shares?.[0.5] && r.shares?.[0.5] + 0.02 < r.shares?.[0.8],
+        ],
+        ['half cover changes 8 to 30 % of the screen from orbit (the globe fills about 40 %)', r.shares?.[0.5] > 0.08 && r.shares?.[0.5] < 0.3],
+        [
+          'a coverage map overcast west of -30° and clear east of it: clouds west (over 40 % of pixels changed), none east (under 2 %)',
+          r.map?.west > 0.4 && r.map?.east < 0.02,
+        ],
+        [
+          'a coverage map overcast north of 25° N and a faint transparent haze south of it: clouds north (over 40 %), none south (under 2 %)',
+          r.map?.north > 0.4 && r.map?.south < 0.02,
+        ],
+        [
+          'no clouds on the flat map at coverage 0.8 (view settled, under 1 % of pixels changed)',
+          r.flatView?.mode === '2d' && r.flatView?.morph === 1 && r.flat < 0.01,
+        ],
+        ['under the clouds, their bases change over 10 % of the sky band', r.sky > 0.1],
+        ['towards the horizon from above, thick clouds change over 3 % of the band below it against a flat sheet', r.thick > 0.03],
+        ...(name === 'webgpu'
+          ? [
+              // Under the overcast's diffuse light (a quarter of the light above the deck) the shade is lighter than under a blue sky.
+              [
+                'overcast clouds shade the ground from the sun (mean luminance under 85 % of the same ground without shadows)',
+                r.shadow?.overcast < r.shadow?.sunlit * 0.85,
+              ],
+              [
+                'clear skies cast no shadow (mean luminance within 2 levels of the ground without shadows)',
+                Math.abs(r.shadow?.clear - r.shadow?.clearSunlit) < 2,
+              ],
+            ]
+          : []),
+      ],
+    ]),
+  ),
+  ...Object.fromEntries(
+    ['webgpu', 'webgl2'].map(name => [
+      `scatter, ${name}`,
+      r => [
+        ['procedural by default: the conifers draw with only a geometry (the default rules)', r.settings?.spacingMeters === 7 && r.settings?.seed === 1],
+        [
+          'woods placed in the worker on the fixture hills (over 10,000 conifers)',
+          r.near?.conifers?.instances > 10_000 && r.near?.conifers?.placement === 'worker',
+        ],
+        ['no boulders on the gentle fixture hills (their slopes are under 12°)', r.near?.rocks?.instances === 0],
+        ['the objects show on the ground (over 3 % of the lower half changes)', r.drawn > 0.03],
+        ['levels of detail: the conifers draw their far level too (more draw calls than tiles)', r.near?.conifers?.drawCalls > r.near?.conifers?.tilesDrawn],
+        [
+          'impostors: baked, and drawn from 8 km (the conifers and broadleaves past 1.2 km and 800 m)',
+          r.far?.conifers?.impostorsBaking === 0 && r.far?.broadleaves?.impostorsBaking === 0 && r.far?.conifers?.drawCalls > 0,
+        ],
+        ['seeded: removed and installed again, the same conifers drawn', r.remounted?.conifers?.instancesDrawn === r.near?.conifers?.instancesDrawn],
+        [
+          'thinned with distance: from 8 km, over dozens of times more ground, no more conifers drawn than up close (under 1.25×)',
+          r.far?.conifers?.instancesDrawn > 0 && r.far?.conifers?.instancesDrawn < r.near?.conifers?.instancesDrawn * 1.25,
+        ],
+        ['hidden on the flat map (nothing drawn)', r.flat?.conifers?.instancesDrawn === 0 && r.flat?.broadleaves?.instancesDrawn === 0],
+      ],
+    ]),
+  ),
   'scatter, density map': r => [
     ['woods placed from the mask, decoded in the browser (over 2,000 conifers on it)', r.located?.woods > 2000 && r.conifers?.placement === 'worker'],
     ['they stand on its woods squares: under 10 % as many on the open ones (bilinear edges)', r.located?.open < r.located?.woods * 0.1],
     ['none outside the mask (its outsideWeight is 0; a few on its edge)', r.located?.outside < r.located?.woods * 0.02],
   ],
   'scatter, map features': r => [
-    ['woods placed inside the land use polygons tagged forest, read through the vector tile worker (over 2,000 conifers)', r.located?.forest > 2000 && r.conifers?.placement === 'worker'],
+    [
+      'woods placed inside the land use polygons tagged forest, read through the vector tile worker (over 2,000 conifers)',
+      r.located?.forest > 2000 && r.conifers?.placement === 'worker',
+    ],
     ['hardly any in the clearing, a hole of the forest (under 2 % as many; a few on its edge)', r.located?.clearing < r.located?.forest * 0.02],
-    ['hardly any on the farmland or anywhere else (under 5 % as many; a few on the edges)', r.located?.farmland + r.located?.elsewhere < r.located?.forest * 0.05],
+    [
+      'hardly any on the farmland or anywhere else (under 5 % as many; a few on the edges)',
+      r.located?.farmland + r.located?.elsewhere < r.located?.forest * 0.05,
+    ],
   ],
   'scatter, surface': r => [
-    ["woods placed on the app's model instead of the terrain, in the worker (over 500 conifers)", r.located?.onTops > 500 && r.conifers?.placement === 'worker'],
+    [
+      "woods placed on the app's model instead of the terrain, in the worker (over 500 conifers)",
+      r.located?.onTops > 500 && r.conifers?.placement === 'worker',
+    ],
     ['every one on a terrace top: none on a wall or under a higher terrace', r.located?.elsewhere === 0],
     ['drawn', r.located?.drawn > 0],
   ],
@@ -265,37 +425,58 @@ const expectations = {
     ['imagery drapes on the map (over 50 % checker pixels)', r.greenShare > 0.5],
   ],
   // `<Terrain exaggeration={2}>`, then 1, on both terrain kinds and on the flat map.
-  ...Object.fromEntries(['raster-dem', 'quantized-mesh', '2d'].map(name => [`terrain exaggeration, ${name}`, r => [
-    ['every point of the grid has a height', r.exaggerated?.count === 49 && r.plain?.count === 49],
-    ['at 2, heights read twice the fixture\'s (within 8 m)', r.exaggerated?.maximum < 8],
-    ['back at 1, heights read the fixture\'s (within 5 m)', r.plain?.maximum < 5],
-    ['the change redraws the relief (over 2 % of pixels change)', r.changedShare > 0.02],
-    ['without rebuilding the terrain', r.sameTerrain === true],
-  ]])),
+  ...Object.fromEntries(
+    ['raster-dem', 'quantized-mesh', '2d'].map(name => [
+      `terrain exaggeration, ${name}`,
+      r => [
+        ['every point of the grid has a height', r.exaggerated?.count === 49 && r.plain?.count === 49],
+        ["at 2, heights read twice the fixture's (within 8 m)", r.exaggerated?.maximum < 8],
+        ["back at 1, heights read the fixture's (within 5 m)", r.plain?.maximum < 5],
+        ['the change redraws the relief (over 2 % of pixels change)', r.changedShare > 0.02],
+        ['without rebuilding the terrain', r.sameTerrain === true],
+      ],
+    ]),
+  ),
   // `?terrain=style`: an empty <Terrain>, a style with root terrain (exaggeration 1.5), center, zoom, bearing and pitch.
   'style root properties': r => [
     ['the earth built the terrain from the style', r.fromStyle === true],
     ['every point of the grid has a height', r.heights?.count === 49],
-    ['heights read 1.5 times the fixture\'s (within 8 m)', r.heights?.maximum < 8],
-    ['the camera starts at the style\'s center', Math.abs(r.camera?.center[0] + 90) < 0.05 && Math.abs(r.camera?.center[1]) < 0.05],
-    ['at its zoom, bearing and pitch', Math.abs(r.camera?.zoom - 9) < 0.15 && Math.abs(r.camera?.headingDegrees - 30) < 0.5 && Math.abs(r.camera?.pitchDegrees + 70) < 0.5],
-    ['the style\'s raster layer drapes on it (over 50 % checker pixels)', r.greenShare > 0.5],
+    ["heights read 1.5 times the fixture's (within 8 m)", r.heights?.maximum < 8],
+    ["the camera starts at the style's center", Math.abs(r.camera?.center[0] + 90) < 0.05 && Math.abs(r.camera?.center[1]) < 0.05],
+    [
+      'at its zoom, bearing and pitch',
+      Math.abs(r.camera?.zoom - 9) < 0.15 && Math.abs(r.camera?.headingDegrees - 30) < 0.5 && Math.abs(r.camera?.pitchDegrees + 70) < 0.5,
+    ],
+    ["the style's raster layer drapes on it (over 50 % checker pixels)", r.greenShare > 0.5],
     ['the terrain credit shows', r.attributions?.includes('Synthetic test elevation')],
   ],
   'relief style with fixtures, 3d': r => [
     ['the raster layer drapes on the terrain', r.imageryShare > 0.2],
     ['no warnings', r.warnings.length === 0],
   ],
-  ...Object.fromEntries(['hillshade seams', 'hillshade seams webgl2', 'hillshade globe'].map(name => [`relief style with fixtures, ${name}`, r => [
-    ['no seam at tile or region edges', r.seams.length === 0],
-    ['hills are lit and shaded', r.litShare > 0.01 && r.shadedShare > 0.05],
-    ['no warnings', r.warnings.length === 0],
-  ]])),
-  ...Object.fromEntries(['georeferenced image', 'georeferenced image webgl2'].map(name => [name, r => [
-    ['each quadrant lands inside its corner', r.colours.red === 'red' && r.colours.green === 'green' && r.colours.blue === 'blue' && r.colours.yellow === 'yellow'],
-    ['the picture ends at its top edge (margin, then nothing)', r.colours.marginInside === 'red' && r.colours.marginOutside === 'white'],
-    ['no errors', r.errors.length === 0],
-  ]])),
+  ...Object.fromEntries(
+    ['hillshade seams', 'hillshade seams webgl2', 'hillshade globe'].map(name => [
+      `relief style with fixtures, ${name}`,
+      r => [
+        ['no seam at tile or region edges', r.seams.length === 0],
+        ['hills are lit and shaded', r.litShare > 0.01 && r.shadedShare > 0.05],
+        ['no warnings', r.warnings.length === 0],
+      ],
+    ]),
+  ),
+  ...Object.fromEntries(
+    ['georeferenced image', 'georeferenced image webgl2'].map(name => [
+      name,
+      r => [
+        [
+          'each quadrant lands inside its corner',
+          r.colours.red === 'red' && r.colours.green === 'green' && r.colours.blue === 'blue' && r.colours.yellow === 'yellow',
+        ],
+        ['the picture ends at its top edge (margin, then nothing)', r.colours.marginInside === 'red' && r.colours.marginOutside === 'white'],
+        ['no errors', r.errors.length === 0],
+      ],
+    ]),
+  ),
   'georeferenced video': r => [
     ['the video draws and changes colour over time', r.maximumHueChange > 40],
     ['no errors', r.errors.length === 0],
@@ -312,25 +493,47 @@ const expectations = {
   ],
   // queryRenderedFeatures, layer click / pointerenter / pointerleave, hover feature-state and cursor, querySourceFeatures.
   'vector map style with fixtures, feature queries and layer events': r => [
-    ['a point on Lake Kawaguchi returns it, as a polygon', r.lake.features.some(feature => feature.layer === 'water' && feature.id === 1 && feature.name === 'Lake Kawaguchi' && feature.geometry === 'Polygon')],
-    ['a point on East Road 6 returns the road above its casing', r.road.features.some(feature => feature.layer === 'road' && feature.name === 'East Road 6') && r.road.features.findIndex(feature => feature.layer === 'road' && feature.name === 'East Road 6') < r.road.features.findIndex(feature => feature.layer === 'road-casing')],
-    ['a mouse click reaches the layer listener with the lake only', r.clicked.length === 1 && JSON.stringify(r.clicked[0]) === JSON.stringify([{ layer: 'water', id: 1 }])],
+    [
+      'a point on Lake Kawaguchi returns it, as a polygon',
+      r.lake.features.some(feature => feature.layer === 'water' && feature.id === 1 && feature.name === 'Lake Kawaguchi' && feature.geometry === 'Polygon'),
+    ],
+    [
+      'a point on East Road 6 returns the road above its casing',
+      r.road.features.some(feature => feature.layer === 'road' && feature.name === 'East Road 6') &&
+        r.road.features.findIndex(feature => feature.layer === 'road' && feature.name === 'East Road 6') <
+          r.road.features.findIndex(feature => feature.layer === 'road-casing'),
+    ],
+    [
+      'a mouse click reaches the layer listener with the lake only',
+      r.clicked.length === 1 && JSON.stringify(r.clicked[0]) === JSON.stringify([{ layer: 'water', id: 1 }]),
+    ],
     ['lakes start blue', r.before.blueShare > 0.002 && r.before.pinkShare < 0.0005],
-    ['hovering sets feature-state, the pointer cursor and pointerenter', r.hover.state.hover === true && r.hover.cursor === 'pointer' && JSON.stringify(r.hover.entered) === '[1]'],
+    [
+      'hovering sets feature-state, the pointer cursor and pointerenter',
+      r.hover.state.hover === true && r.hover.cursor === 'pointer' && JSON.stringify(r.hover.entered) === '[1]',
+    ],
     ['the hovered lake turns pink, the others stay blue', r.hovered.pinkShare > 0.0005 && r.hovered.blueShare > 0.001],
     ['leaving clears the state, the cursor and fires pointerleave', r.leave.state.hover === false && r.leave.cursor === '' && r.leave.entered.length === 0],
     ['the lake is blue again', r.left.pinkShare < 0.0005 && r.left.blueShare > r.before.blueShare * 0.8],
-    ['a whole-screen query and querySourceFeatures list the three lakes', JSON.stringify(r.screenLakes) === '[1,2,3]' && JSON.stringify(r.sourceLakes) === '[1,2,3]'],
+    [
+      'a whole-screen query and querySourceFeatures list the three lakes',
+      JSON.stringify(r.screenLakes) === '[1,2,3]' && JSON.stringify(r.sourceLakes) === '[1,2,3]',
+    ],
   ],
-  ...Object.fromEntries(['webgpu', 'webgl2'].map(name => [`vector map style with fixtures, patterns, ${name}`, r => [
-    ['background-pattern covers the land (green checks)', r.sprite.meadowShare > 0.5],
-    ['fill-pattern stripes the lakes, dark and light', r.sprite.darkBlueShare > 0.004 && r.sprite.lightBlueShare > 0.003],
-    ['line-pattern dashes the primary roads', r.sprite.redShare > 0.008],
-    ['the image the sprite lacks draws nothing and is reported once', r.sprite.magentaShare === 0 && JSON.stringify(r.missing) === '["hatch"]'],
-    ['addImage draws it', r.added.magentaShare > 0.001],
-    ['updateImage replaces it', r.updated.magentaShare < r.added.magentaShare * 0.1 && r.updated.yellowShare > r.added.yellowShare + 0.001],
-    ['the other patterns stay', r.updated.darkBlueShare > r.sprite.darkBlueShare * 0.8 && r.updated.redShare > r.sprite.redShare * 0.8],
-  ]])),
+  ...Object.fromEntries(
+    ['webgpu', 'webgl2'].map(name => [
+      `vector map style with fixtures, patterns, ${name}`,
+      r => [
+        ['background-pattern covers the land (green checks)', r.sprite.meadowShare > 0.5],
+        ['fill-pattern stripes the lakes, dark and light', r.sprite.darkBlueShare > 0.004 && r.sprite.lightBlueShare > 0.003],
+        ['line-pattern dashes the primary roads', r.sprite.redShare > 0.008],
+        ['the image the sprite lacks draws nothing and is reported once', r.sprite.magentaShare === 0 && JSON.stringify(r.missing) === '["hatch"]'],
+        ['addImage draws it', r.added.magentaShare > 0.001],
+        ['updateImage replaces it', r.updated.magentaShare < r.added.magentaShare * 0.1 && r.updated.yellowShare > r.added.yellowShare + 0.001],
+        ['the other patterns stay', r.updated.darkBlueShare > r.sprite.darkBlueShare * 0.8 && r.updated.redShare > r.sprite.redShare * 0.8],
+      ],
+    ]),
+  ),
   'camera and events with fixtures': r => {
     const angle = (a, b) => Math.abs(((((a - b + 180) % 360) + 360) % 360) - 180)
     return [
@@ -338,25 +541,52 @@ const expectations = {
       ['unproject lands on the terrain queryTerrainElevation reports (within 1 m)', r.worstElevationErrorMeters < 1],
       ['a terrain point round-trips through the screen within 1 m', r.worstRoundTripMeters < 1],
       ['the flat map round-trips within 1 px', r.worstFlatProjectErrorPixels < 1],
-      ['getView keeps centre, zoom and heading through the morph', Math.abs(r.flatView.center[0] - r.topDownView.center[0]) < 1e-4 && Math.abs(r.flatView.center[1] - r.topDownView.center[1]) < 1e-4 && Math.abs(r.flatView.zoom - r.topDownView.zoom) < 0.01 && angle(r.flatView.headingDegrees, r.topDownView.headingDegrees) < 0.1],
+      [
+        'getView keeps centre, zoom and heading through the morph',
+        Math.abs(r.flatView.center[0] - r.topDownView.center[0]) < 1e-4 &&
+          Math.abs(r.flatView.center[1] - r.topDownView.center[1]) < 1e-4 &&
+          Math.abs(r.flatView.zoom - r.topDownView.zoom) < 0.01 &&
+          angle(r.flatView.headingDegrees, r.topDownView.headingDegrees) < 0.1,
+      ],
       ['the morph fires movestart, moveend, then idle', r.morphEvents.join() === 'movestart,moveend,idle'],
     ]
   },
   'anchors with fixtures': r => [
     ['the pin sits on the hill (terrain height within 50 m of 3900 m)', Math.abs(r.peakHeightMeters - 3900) < 50],
-    ['the app\'s pin is a labelled button', r.peakIsButton && r.peakLabel === 'Fixture peak'],
-    ['no style of the library\'s: no stylesheet, no class on the element', r.stylesheetsInjected === 0 && r.peakClassName === ''],
+    ["the app's pin is a labelled button", r.peakIsButton && r.peakLabel === 'Fixture peak'],
+    ["no style of the library's: no stylesheet, no class on the element", r.stylesheetsInjected === 0 && r.peakClassName === ''],
     ['React content renders in the anchor', r.buriedText === 'sea level'],
     ['an anchor under the hill fades (occluded, opacity 0.2)', r.buriedVisibility === 'occluded' && Number(r.buriedOpacity) === 0.2],
     ['checked on every frame of the camera move, the pin crossing the screen', r.frames >= 35 && r.travelPixels > 50],
     // Rounded to whole pixels: at most half a pixel on each axis. A frame of lag would be several pixels here.
     ['the anchor is placed in the frame that draws (transform within pixel rounding of project)', r.maximumTransformErrorPixels <= Math.SQRT1_2 + 1e-6],
-    ['the pin\'s tip stays within 1 px of its projected point while the camera moves', r.maximumElementErrorPixels <= 1],
+    ["the pin's tip stays within 1 px of its projected point while the camera moves", r.maximumElementErrorPixels <= 1],
     ['hidden behind the globe', r.behindHorizon.visibility === 'hidden' && r.behindHorizon.cssVisibility === 'hidden'],
-    ['the app\'s popup, one more anchor, opens on click above the pin', r.popup.text.includes('Fixture peak') && Math.abs(r.popup.gapAbovePinPixels) <= 1 && r.popup.centreOffsetPixels <= 1],
-    ['dragging moves the anchor, fires onDragEnd once, and leaves the map still', r.drag.dragEnds === 1 && r.drag.movedPixels > 60 && r.drag.cameraMovedMeters < 1],
-    ['controlled popups: a click on another pin moves the selection (one open), a second click closes it', JSON.stringify(r.selection) === JSON.stringify({ afterFirst: { selected: 'east', open: ['Place east'] }, afterSecond: { selected: 'west', open: ['Place west'] }, afterThird: { selected: null, open: [] } })],
-    ['under StrictMode: five anchors, four pins, content and popup render, no errors', r.strictMode.anchorElements === 5 && r.strictMode.pins === 4 && r.strictMode.buriedText === 'sea level' && r.strictMode.popupText.includes('Fixture peak') && r.strictMode.errors.length === 0],
+    [
+      "the app's popup, one more anchor, opens on click above the pin",
+      r.popup.text.includes('Fixture peak') && Math.abs(r.popup.gapAbovePinPixels) <= 1 && r.popup.centreOffsetPixels <= 1,
+    ],
+    [
+      'dragging moves the anchor, fires onDragEnd once, and leaves the map still',
+      r.drag.dragEnds === 1 && r.drag.movedPixels > 60 && r.drag.cameraMovedMeters < 1,
+    ],
+    [
+      'controlled popups: a click on another pin moves the selection (one open), a second click closes it',
+      JSON.stringify(r.selection) ===
+        JSON.stringify({
+          afterFirst: { selected: 'east', open: ['Place east'] },
+          afterSecond: { selected: 'west', open: ['Place west'] },
+          afterThird: { selected: null, open: [] },
+        }),
+    ],
+    [
+      'under StrictMode: five anchors, four pins, content and popup render, no errors',
+      r.strictMode.anchorElements === 5 &&
+        r.strictMode.pins === 4 &&
+        r.strictMode.buriedText === 'sea level' &&
+        r.strictMode.popupText.includes('Fixture peak') &&
+        r.strictMode.errors.length === 0,
+    ],
   ],
   'camera animations and pointer events with fixtures': r => {
     const angle = (a, b) => Math.abs(((((a - b + 180) % 360) + 360) % 360) - 180)
@@ -373,12 +603,25 @@ const expectations = {
       ['flyTo Tokyo → Paris ends at the requested view on the flat map', endsAt(r.flat, -90)],
       ['the flights zoom out on the way', r.globe.lowestZoom < 6 && r.flat.lowestZoom < 6],
       ['the flights take about their 4 s', Math.abs(r.globe.seconds - 4) < 1 && Math.abs(r.flat.seconds - 4) < 1],
-      ['zoom and rotate events fire inside movestart and moveend', ['globe', 'flat'].every(name => r[name].events.join() === 'movestart,zoomstart,rotatestart,zoomend,rotateend,moveend')],
+      [
+        'zoom and rotate events fire inside movestart and moveend',
+        ['globe', 'flat'].every(name => r[name].events.join() === 'movestart,zoomstart,rotatestart,zoomend,rotateend,moveend'),
+      ],
       ['the mouse wheel stops a running flight', r.flightCompleted === false],
-      ['fitBounds puts the box inside 40 px of padding', r.fit.completed && r.fit.corners.every(corner => corner.xPixels > 39 && corner.xPixels < 761 && corner.yPixels > 39 && corner.yPixels < 561)],
+      [
+        'fitBounds puts the box inside 40 px of padding',
+        r.fit.completed && r.fit.corners.every(corner => corner.xPixels > 39 && corner.xPixels < 761 && corner.yPixels > 39 && corner.yPixels < 561),
+      ],
       ['one click (a drag is not a click)', r.clicks.length === 1],
       ['the click reports its screen position', click?.screen.xPixels === 400 && click?.screen.yPixels === 300],
-      ['the click reports the position under it, on the terrain', click?.geographic != null && Math.abs(click.geographic[0] + 89.6) < 1e-4 && Math.abs(click.geographic[1] - 0.3) < 1e-4 && Math.abs(click.geographic[2] - r.elevationAtCenter) < 1 && r.elevationAtCenter > 1000],
+      [
+        'the click reports the position under it, on the terrain',
+        click?.geographic != null &&
+          Math.abs(click.geographic[0] + 89.6) < 1e-4 &&
+          Math.abs(click.geographic[1] - 0.3) < 1e-4 &&
+          Math.abs(click.geographic[2] - r.elevationAtCenter) < 1 &&
+          r.elevationAtCenter > 1000,
+      ],
       ['pointermove fires with the pointer', r.pointerMoves > 0],
     ]
   },
@@ -405,7 +648,12 @@ const expectations = {
   ],
   'sdf shapes plugin, webgl2': r => {
     const webgpu = results.find(other => other.check === 'sdf shapes plugin, near, atmosphere off')
-    return [['WebGL2 draws the same shape as WebGPU', webgpu !== undefined && Math.abs(r.orangeShare - webgpu.orangeShare) <= webgpu.orangeShare * 0.25 && r.orangeBelowGround < 20]]
+    return [
+      [
+        'WebGL2 draws the same shape as WebGPU',
+        webgpu !== undefined && Math.abs(r.orangeShare - webgpu.orangeShare) <= webgpu.orangeShare * 0.25 && r.orangeBelowGround < 20,
+      ],
+    ]
   },
   // Custom style layer types (src/styleLayers/): a glow around primary roads and striped lakes.
   'style layer types, webgpu': r => styleLayerExpectations(r),
@@ -428,69 +676,126 @@ const expectations = {
     const webgpu = results.find(other => other.check === 'render passes and draped layers, webgpu')
     return [
       ...effectExpectations(r, { glowIsMagenta: true }),
-      ['WebGL2 draws the same glow as WebGPU', webgpu !== undefined && Math.abs(r.selected.magentaShare - webgpu.selected.magentaShare) <= webgpu.selected.magentaShare * 0.1],
+      [
+        'WebGL2 draws the same glow as WebGPU',
+        webgpu !== undefined && Math.abs(r.selected.magentaShare - webgpu.selected.magentaShare) <= webgpu.selected.magentaShare * 0.1,
+      ],
     ]
   },
   'render passes and draped layers, atmosphere on': r => [
     ...effectExpectations(r, { glowIsMagenta: false }),
-    ['the built-in FXAA is reported, last in the display stage', r.plain.renderPasses.map(pass => pass.name).join() === 'fxaa' && r.installed.renderPasses.map(pass => pass.name).join() === 'highlight-lift,vignette,fxaa' && r.installed.renderPasses.at(-1).timing === 'unavailable'],
+    [
+      'the built-in FXAA is reported, last in the display stage',
+      r.plain.renderPasses.map(pass => pass.name).join() === 'fxaa' &&
+        r.installed.renderPasses.map(pass => pass.name).join() === 'highlight-lift,vignette,fxaa' &&
+        r.installed.renderPasses.at(-1).timing === 'unavailable',
+    ],
   ],
   // StrictMode mounts, unmounts and mounts again: the plugin is removed and installed once more, its shape kept.
   // GeoJSON sources (`?geojson`): an area, a route with a line gradient, clustered points; setData redraws near the change.
-  ...Object.fromEntries(['webgpu', 'webgl2', 'strict mode'].map(name => [`geojson sources, ${name}`, r => [
-    ['the area draws (magenta)', r.before.magentaShare > 0.002],
-    ['the route draws with its gradient, red at the start and cyan at the end', r.before.redShare > 0.001 && r.before.cyanShare > 0.003],
-    ['the clusters draw (green)', r.before.greenShare > 0.0008 && r.close.greenShare > 0.003],
-    ['a new data prop moves the area east', r.moved.magentaCentreX > r.before.magentaCentreX + 0.05 && Math.abs(r.moved.magentaShare - r.before.magentaShare) < r.before.magentaShare * 0.5],
-    ['the route and clusters stay as they were', Math.abs(r.moved.cyanShare - r.before.cyanShare) < 0.001 && Math.abs(r.moved.greenShare - r.before.greenShare) < 0.0005],
-    ['updateData redraws regions', r.regionsRedrawnAfterUpdateData > 0],
-    ['setData far from the view leaves the detailed regions in view as they are', r.detailedRegionsHeld >= 4 && r.detailedRegionsRedrawn === 0 && r.regionsRedrawnFarFromView < r.regionsHeldClose],
-    ['a cluster query reaches the worker and states the fix', /has no cluster 987654.*use a `cluster_id`/.test(r.clusterQuery)],
-  ]])),
+  ...Object.fromEntries(
+    ['webgpu', 'webgl2', 'strict mode'].map(name => [
+      `geojson sources, ${name}`,
+      r => [
+        ['the area draws (magenta)', r.before.magentaShare > 0.002],
+        ['the route draws with its gradient, red at the start and cyan at the end', r.before.redShare > 0.001 && r.before.cyanShare > 0.003],
+        ['the clusters draw (green)', r.before.greenShare > 0.0008 && r.close.greenShare > 0.003],
+        [
+          'a new data prop moves the area east',
+          r.moved.magentaCentreX > r.before.magentaCentreX + 0.05 && Math.abs(r.moved.magentaShare - r.before.magentaShare) < r.before.magentaShare * 0.5,
+        ],
+        [
+          'the route and clusters stay as they were',
+          Math.abs(r.moved.cyanShare - r.before.cyanShare) < 0.001 && Math.abs(r.moved.greenShare - r.before.greenShare) < 0.0005,
+        ],
+        ['updateData redraws regions', r.regionsRedrawnAfterUpdateData > 0],
+        [
+          'setData far from the view leaves the detailed regions in view as they are',
+          r.detailedRegionsHeld >= 4 && r.detailedRegionsRedrawn === 0 && r.regionsRedrawnFarFromView < r.regionsHeldClose,
+        ],
+        ['a cluster query reaches the worker and states the fix', /has no cluster 987654.*use a `cluster_id`/.test(r.clusterQuery)],
+      ],
+    ]),
+  ),
   // Heatmap layers (`?heatmap`): MapLibre's default ramp over points straddling a tile edge, and a magenta ramp.
-  ...Object.fromEntries(['2d', '2d webgl2', '3d'].map(name => [`heatmap layers, ${name}`, r => {
-    const webgpu = results.find(other => other.check === 'heatmap layers, 2d')
-    return [
-      ['the quake heatmap draws, with its red core', r.heatShare > 0.02 && r.redShare > (name === '3d' ? 0.0001 : 0.005)],
-      ['the sensor heatmap draws in its own magenta ramp', r.magentaShare > 0.0005],
-      ['no heatmap layer is skipped, no error', r.warnings.length === 0 && r.errors.length === 0],
-      // Measured: 22 against 25 seamless; 57 against 38 with ring tiles left out (a seam).
-      ...(name === '3d' ? [] : [['no seam at the tile edge: the colour steps across it no more than beside it', r.edgeRows > 100 && r.edgeStep < r.nearbyStep * 1.2]]),
-      ...(name === '2d webgl2' ? [['WebGL2 draws the same heat as WebGPU', webgpu !== undefined && Math.abs(r.redShare - webgpu.redShare) <= webgpu.redShare * 0.1 && Math.abs(r.magentaShare - webgpu.magentaShare) <= webgpu.magentaShare * 0.2]] : []),
-    ]
-  }])),
+  ...Object.fromEntries(
+    ['2d', '2d webgl2', '3d'].map(name => [
+      `heatmap layers, ${name}`,
+      r => {
+        const webgpu = results.find(other => other.check === 'heatmap layers, 2d')
+        return [
+          ['the quake heatmap draws, with its red core', r.heatShare > 0.02 && r.redShare > (name === '3d' ? 0.0001 : 0.005)],
+          ['the sensor heatmap draws in its own magenta ramp', r.magentaShare > 0.0005],
+          ['no heatmap layer is skipped, no error', r.warnings.length === 0 && r.errors.length === 0],
+          // Measured: 22 against 25 seamless; 57 against 38 with ring tiles left out (a seam).
+          ...(name === '3d'
+            ? []
+            : [['no seam at the tile edge: the colour steps across it no more than beside it', r.edgeRows > 100 && r.edgeStep < r.nearbyStep * 1.2]]),
+          ...(name === '2d webgl2'
+            ? [
+                [
+                  'WebGL2 draws the same heat as WebGPU',
+                  webgpu !== undefined &&
+                    Math.abs(r.redShare - webgpu.redShare) <= webgpu.redShare * 0.1 &&
+                    Math.abs(r.magentaShare - webgpu.magentaShare) <= webgpu.magentaShare * 0.2,
+                ],
+              ]
+            : []),
+        ]
+      },
+    ]),
+  ),
   // Instances live as long as their component: StrictMode's double mount disposes nothing early, a real unmount disposes each once.
-  ...Object.fromEntries(['plain', 'strict mode'].map(name => [`lifecycle, ${name}`, r => {
-    const live = entry => entry.calls === 1
-    const countOf = (disposals, kind) => disposals.filter(entry => entry.kind === kind).length
-    return [
-      ['terrain, imagery and the plugin are in place after the first mount', r.first.terrain && r.first.imageryOnTerrain === 1 && r.first.plugins === 1],
-      ['no instance is disposed more than once, then or later', [r.first.disposals, r.unmounted.disposals, r.second.disposals].every(list => list.every(live))],
-      ['unmounting disposes the one Earth that stayed live, and its terrain and imagery', countOf(r.unmounted.disposals, 'Earth') === countOf(r.first.disposals, 'Earth') + 1 && countOf(r.unmounted.disposals, 'Terrain') > countOf(r.first.disposals, 'Terrain') && countOf(r.unmounted.disposals, 'Imagery') > countOf(r.first.disposals, 'Imagery')],
-      ['the Earth of the first mount is not disposed before the unmount', countOf(r.first.disposals, 'Earth') === 0],
-      ['mounting again builds a working map', r.second.terrain && r.second.imageryOnTerrain === 1 && r.second.plugins === 1],
-      ['no error', r.errors.length === 0],
-    ]
-  }])),
+  ...Object.fromEntries(
+    ['plain', 'strict mode'].map(name => [
+      `lifecycle, ${name}`,
+      r => {
+        const live = entry => entry.calls === 1
+        const countOf = (disposals, kind) => disposals.filter(entry => entry.kind === kind).length
+        return [
+          ['terrain, imagery and the plugin are in place after the first mount', r.first.terrain && r.first.imageryOnTerrain === 1 && r.first.plugins === 1],
+          [
+            'no instance is disposed more than once, then or later',
+            [r.first.disposals, r.unmounted.disposals, r.second.disposals].every(list => list.every(live)),
+          ],
+          [
+            'unmounting disposes the one Earth that stayed live, and its terrain and imagery',
+            countOf(r.unmounted.disposals, 'Earth') === countOf(r.first.disposals, 'Earth') + 1 &&
+              countOf(r.unmounted.disposals, 'Terrain') > countOf(r.first.disposals, 'Terrain') &&
+              countOf(r.unmounted.disposals, 'Imagery') > countOf(r.first.disposals, 'Imagery'),
+          ],
+          ['the Earth of the first mount is not disposed before the unmount', countOf(r.first.disposals, 'Earth') === 0],
+          ['mounting again builds a working map', r.second.terrain && r.second.imageryOnTerrain === 1 && r.second.plugins === 1],
+          ['no error', r.errors.length === 0],
+        ]
+      },
+    ]),
+  ),
   // <EarthProvider> outside <Canvas>: the bridge carries it in, each provider is its own map, no provider throws and says how to fix it.
   provider: r => [
     ['a component outside the canvas and one inside it read the same Earth', r.sameInstanceEachSide],
     ['two maps side by side are two instances, each connected to its own scene', r.twoInstances && r.scenes.every(Boolean) && r.scenesDiffer],
     ['both maps load terrain', r.tilesLoaded.every(count => count > 0)],
-    ['<Earth> without a provider throws an error that names the fix', typeof r.missingProviderMessage === 'string' && r.missingProviderMessage.includes('<Earth> must sit inside <EarthProvider>')],
+    [
+      '<Earth> without a provider throws an error that names the fix',
+      typeof r.missingProviderMessage === 'string' && r.missingProviderMessage.includes('<Earth> must sit inside <EarthProvider>'),
+    ],
     ['no other error', r.errors.length === 0],
   ],
   'sdf shapes plugin, strict mode': r => {
     const plain = results.find(other => other.check === 'sdf shapes plugin, near, atmosphere off')
     return [
-      ['one shape, one pipeline, no error', r.plugin?.ready === true && r.plugin?.details?.shown === 1 && r.plugin?.details?.pipelines === 1 && r.errors.length === 0],
+      [
+        'one shape, one pipeline, no error',
+        r.plugin?.ready === true && r.plugin?.details?.shown === 1 && r.plugin?.details?.pipelines === 1 && r.errors.length === 0,
+      ],
       ['draws the same shape as without StrictMode', plain !== undefined && Math.abs(r.orangeShare - plain.orangeShare) <= plain.orangeShare * 0.1],
     ]
   },
 }
 
 /** The `?glow` layers as drawn: glow along primary roads only, stripes of both blues in the lakes. */
-const styleLayerExpectations = (r) => {
+const styleLayerExpectations = r => {
   const magenta = ([red, green, blue]) => red > 110 && blue > 80 && red > green + 60 && blue > green + 40
   return [
     ['the glow covers part of the map (over 3 % magenta pixels)', r.magentaShare > 0.03],
@@ -502,17 +807,40 @@ const styleLayerExpectations = (r) => {
 
 /** The `?effects` examples: a vignette darkens the corners only, the glow follows the selection, removal restores the plain map. */
 const effectExpectations = (r, { glowIsMagenta }) => {
-  const pink = ([red, green, blue]) => glowIsMagenta ? red > 110 && blue > 80 && red > green + 60 && blue > green + 40 : red > green + 30 && blue > green + 15
+  const pink = ([red, green, blue]) => (glowIsMagenta ? red > 110 && blue > 80 && red > green + 60 && blue > green + 40 : red > green + 30 && blue > green + 15)
   const pluginPasses = inspection => inspection.renderPasses.filter(pass => pass.name !== 'fxaa')
   return [
-    ['the vignette darkens the corners (by over 15 %) and leaves the middle', r.installed.corners < r.plain.corners * 0.85 && Math.abs(r.installed.reference - r.plain.reference) < r.plain.reference * 0.03],
-    ['both passes are built, fused', pluginPasses(r.installed).map(pass => `${pass.name}:${pass.stage}:${pass.active}:${pass.timing}`).join() === 'highlight-lift:radiance:true:fused,vignette:display:true:fused'],
-    ['nothing glows before a selection, and no region is drawn', r.installed.magentaShare === 0 && r.installed.drapedLayers[0]?.regionsDrawn === 0 && !pink(r.installed.samples[0])],
+    [
+      'the vignette darkens the corners (by over 15 %) and leaves the middle',
+      r.installed.corners < r.plain.corners * 0.85 && Math.abs(r.installed.reference - r.plain.reference) < r.plain.reference * 0.03,
+    ],
+    [
+      'both passes are built, fused',
+      pluginPasses(r.installed)
+        .map(pass => `${pass.name}:${pass.stage}:${pass.active}:${pass.timing}`)
+        .join() === 'highlight-lift:radiance:true:fused,vignette:display:true:fused',
+    ],
+    [
+      'nothing glows before a selection, and no region is drawn',
+      r.installed.magentaShare === 0 && r.installed.drapedLayers[0]?.regionsDrawn === 0 && !pink(r.installed.samples[0]),
+    ],
     ['selecting marks only the regions around the place', r.pendingAfterSelect > 0 && r.pendingAfterSelect < r.selected.drapedLayers[0].regions / 2],
-    ['the glow draws at the selected place, above the imagery', pink(r.selected.samples[0]) && !pink(r.selected.samples[1]) && (!glowIsMagenta || r.selected.magentaShare > 0.001)],
-    ['only regions inside the bounds get a texture', r.selected.drapedLayers[0].regionsDrawn > 0 && r.selected.drapedLayers[0].regionsDrawn < r.selected.drapedLayers[0].regions / 2],
+    [
+      'the glow draws at the selected place, above the imagery',
+      pink(r.selected.samples[0]) && !pink(r.selected.samples[1]) && (!glowIsMagenta || r.selected.magentaShare > 0.001),
+    ],
+    [
+      'only regions inside the bounds get a texture',
+      r.selected.drapedLayers[0].regionsDrawn > 0 && r.selected.drapedLayers[0].regionsDrawn < r.selected.drapedLayers[0].regions / 2,
+    ],
     ['moving the selection moves the glow and clears the old place', pink(r.moved.samples[1]) && !pink(r.moved.samples[0])],
-    ['removing the plugins restores the plain map', r.removed.magentaShare === 0 && pluginPasses(r.removed).length === 0 && r.removed.drapedLayers.length === 0 && Math.abs(r.removed.corners - r.plain.corners) < 1],
+    [
+      'removing the plugins restores the plain map',
+      r.removed.magentaShare === 0 &&
+        pluginPasses(r.removed).length === 0 &&
+        r.removed.drapedLayers.length === 0 &&
+        Math.abs(r.removed.corners - r.plain.corners) < 1,
+    ],
   ]
 }
 
@@ -521,8 +849,14 @@ for (const name of ['webgpu', 'webgl2']) {
   expectations[`symbol effects, ${name}`] = r => [
     ['before the plugin, towns draw the standard look, with no neon', r.before.towns > 10 && r.before.standardShare > 0.003 && r.before.greenShare < 0.0005],
     // Once while the plugin is missing, once again after it was removed.
-    ['a warning names the layer and the missing effect, once per absence', r.warnings.length === 2 && r.warnings.every(warning => warning.includes('"town-label"') && warning.includes('"neon"'))],
-    ['installed, towns draw neon: green text with a magenta outline, fewer pixels of the standard text colour (roads share it)', r.installed.greenShare > 0.002 && r.installed.magentaShare > 0.005 && r.installed.standardShare < r.before.standardShare * 0.9],
+    [
+      'a warning names the layer and the missing effect, once per absence',
+      r.warnings.length === 2 && r.warnings.every(warning => warning.includes('"town-label"') && warning.includes('"neon"')),
+    ],
+    [
+      'installed, towns draw neon: green text with a magenta outline, fewer pixels of the standard text colour (roads share it)',
+      r.installed.greenShare > 0.002 && r.installed.magentaShare > 0.005 && r.installed.standardShare < r.before.standardShare * 0.9,
+    ],
     ['the same towns show (placement is unchanged)', Math.abs(r.installed.towns - r.before.towns) <= 2],
     ['installing processes no tile again', r.tilesProcessedOnInstall === 0],
     ['removed, the standard look is back', r.removed.greenShare < 0.0005 && r.removed.standardShare > r.before.standardShare * 0.8],
@@ -536,7 +870,10 @@ const screenLabels = (r, textShare = 0.005) => [
   ['no two placed labels overlap (road names glyph by glyph)', r.overlaps === 0],
   ['no text repeats at one place', r.duplicates === 0],
   ['every label shown is on the screen', r.onScreen],
-  ['labels at the centre are 14 to 26 px tall (text size and padding)', r.centralBoxHeightPixels !== null && r.centralBoxHeightPixels > 14 && r.centralBoxHeightPixels < 26],
+  [
+    'labels at the centre are 14 to 26 px tall (text size and padding)',
+    r.centralBoxHeightPixels !== null && r.centralBoxHeightPixels > 14 && r.centralBoxHeightPixels < 26,
+  ],
   ['all terrain heights read', r.inspection?.elevationsPending === 0],
   ['no label hidden behind the flat fixture ground', r.inspection?.labelsOccluded === 0],
   ['some towns moved beside their point (variable anchors)', r.townsBesideTheirPoint > 0],
@@ -555,7 +892,10 @@ for (const name of ['top-down', 'webgl2']) {
   expectations[`script labels, ${name}`] = r => [
     ['every script label shows, with its text in reading order', SCRIPT_NAMES.every(text => r.labels.some(l => l.text === text))],
     ['every script label draws text pixels', r.labels.length > 0 && r.labels.every(l => l.textPixels > 30)],
-    ['the vertical Japanese labels stand taller than wide', ['東京都庁', '富士Q'].every(text => (r.labels.find(l => l.text === text)?.heightOverWidth ?? 0) > 2)],
+    [
+      'the vertical Japanese labels stand taller than wide',
+      ['東京都庁', '富士Q'].every(text => (r.labels.find(l => l.text === text)?.heightOverWidth ?? 0) > 2),
+    ],
   ]
 }
 for (const name of ['road names, pitched', 'road names, top-down']) {
@@ -575,7 +915,10 @@ expectations['screen-space labels, draped'] = r => [
 // 3D buildings on the fixture peak plateau (3900 m): 26 blocks, a courtyard across four tiles, a glass tower.
 const standing = r => [
   ['building tiles drawn, deeper than the source maximum zoom (overzoomed)', r.inspection?.tilesDrawn > 0 && Math.max(...r.tileZooms) >= 15],
-  ['every building stands on the terrain as read (3900 m plateau, within 1 m)', r.lowestElevation !== null && r.lowestElevation > r.groundAtCenter - 1 && r.highestElevation < r.groundAtCenter + 1],
+  [
+    'every building stands on the terrain as read (3900 m plateau, within 1 m)',
+    r.lowestElevation !== null && r.lowestElevation > r.groundAtCenter - 1 && r.highestElevation < r.groundAtCenter + 1,
+  ],
   ['the terrain under every building shown is read', r.inspection?.elevationsPending === 0],
 ]
 const pitchedBuildings = r => [
@@ -621,7 +964,9 @@ expectations['gallery example, loading'] = r => [
   ['the default baked file of @earthkit/baked-atmosphere downloads and loads', r.defaultFileBytes > 2e6 && /from the default baked file/.test(r.third ?? '')],
   ['the switches reload the same atmosphere in place (no remount, no lit shader compiles again)', r.sameAtmosphere === true],
 ]
-expectations['gallery example, earth'] = r => [['the road trip stops from the GeoJSON source show', ['Geneva', 'Chamonix', 'Zermatt'].every(name => r.labels.includes(name))]]
+expectations['gallery example, earth'] = r => [
+  ['the road trip stops from the GeoJSON source show', ['Geneva', 'Chamonix', 'Zermatt'].every(name => r.labels.includes(name))],
+]
 expectations['gallery example, performance'] = r => [
   ['usePerformanceSample reports frames and draw calls', r.sample.framesPerSecond > 0 && r.sample.drawCalls > 0 && r.sample.triangles > 0],
   ['the panel shows them', /fps/.test(r.panel) && /Draw calls/.test(r.panel)],
@@ -640,12 +985,18 @@ expectations['gallery example, camera'] = r => [
   ['follow keeps the moving paraglider at the centre of the screen', r.follow.mode === 'follow' && r.follow.offsetPixels < 30],
   ['a drag ends the follow', r.follow.afterDrag === null],
   ['orbit turns around Mont Blanc and keeps it at the centre', Math.abs(r.orbit.turnedDegrees) > 5 && r.orbit.centreMovedDegrees < 0.01],
-  ['the limits hold a jump out at zoom 7, over the Alps', r.limited.zoom > 6.99 && r.limited.longitudeDegrees <= 8.5 + 1e-6 && r.limited.latitudeDegrees <= 46.6 + 1e-6],
+  [
+    'the limits hold a jump out at zoom 7, over the Alps',
+    r.limited.zoom > 6.99 && r.limited.longitudeDegrees <= 8.5 + 1e-6 && r.limited.latitudeDegrees <= 46.6 + 1e-6,
+  ],
 ]
 expectations['gallery example, heatmap'] = r => [['the heat draws', r.heatShare > 0.007]]
 expectations['gallery example, terrain'] = r => [
   ['the slider exaggerates the terrain', r.exaggeration === 3],
-  ['with no layers the alpine terrain style colours the ground by elevation: green lowlands, earthy hilltops', r.stylized.green > 0.2 && r.stylized.earth > 0.02],
+  [
+    'with no layers the alpine terrain style colours the ground by elevation: green lowlands, earthy hilltops',
+    r.stylized.green > 0.2 && r.stylized.earth > 0.02,
+  ],
   ['the monochrome preset reloads the tiles grey', r.monochrome.grey > 0.8],
 ]
 expectations['imagery, many layers added at runtime'] = r => [
@@ -662,7 +1013,10 @@ expectations['gallery example, overlay'] = r => [
 // The plugin examples in the gallery's frame.
 expectations['gallery example, sdf'] = r => [
   ['the sidebar shows the example', r.sdf.sidebar > 0],
-  ['the raymarched shape stands on the peak, and the colour buttons turn it from orange to blue', r.sdf.before.blue < 0.0005 && r.sdf.after.blue > 0.002 && r.sdf.before.orange > r.sdf.after.orange * 3],
+  [
+    'the raymarched shape stands on the peak, and the colour buttons turn it from orange to blue',
+    r.sdf.before.blue < 0.0005 && r.sdf.after.blue > 0.002 && r.sdf.before.orange > r.sdf.after.orange * 3,
+  ],
 ]
 expectations['gallery example, effects'] = r => [
   ['the vignette darkens the corners', r.effects.on.ratio < r.effects.off.ratio * 0.8],
@@ -675,9 +1029,25 @@ expectations['gallery example, afterburner'] = r => [
   ['the plume is lit by the atmosphere', [r.lighting?.sunLight].flat().some(value => value > 0)],
 ]
 expectations['gallery example, geocoder'] = r => [
-  ['typing a word searches once, after the pause, and lists the fixture places', JSON.stringify(r.geocoder.searches) === '["fixture"]' && r.geocoder.options.length === 3 && r.geocoder.options[0].startsWith('Fixture Peak') && r.geocoder.expanded === 'true'],
-  ['the down arrow picks the first result, announced with aria-activedescendant', r.geocoder.activeDescendant !== null && r.geocoder.activeDescendant === r.geocoder.activeOptionId],
-  ['Enter selects it: the name fills the box, the list closes, the camera flies to the point at zoom 16', r.geocoder.query === 'Fixture Peak' && r.geocoder.listHidden && Math.abs(r.geocoder.view.center[0] + 90) < 0.01 && Math.abs(r.geocoder.view.center[1]) < 0.01 && Math.abs(r.geocoder.view.zoom - 16) < 0.5],
+  [
+    'typing a word searches once, after the pause, and lists the fixture places',
+    JSON.stringify(r.geocoder.searches) === '["fixture"]' &&
+      r.geocoder.options.length === 3 &&
+      r.geocoder.options[0].startsWith('Fixture Peak') &&
+      r.geocoder.expanded === 'true',
+  ],
+  [
+    'the down arrow picks the first result, announced with aria-activedescendant',
+    r.geocoder.activeDescendant !== null && r.geocoder.activeDescendant === r.geocoder.activeOptionId,
+  ],
+  [
+    'Enter selects it: the name fills the box, the list closes, the camera flies to the point at zoom 16',
+    r.geocoder.query === 'Fixture Peak' &&
+      r.geocoder.listHidden &&
+      Math.abs(r.geocoder.view.center[0] + 90) < 0.01 &&
+      Math.abs(r.geocoder.view.center[1]) < 0.01 &&
+      Math.abs(r.geocoder.view.zoom - 16) < 0.5,
+  ],
   ['a pin named after the place drops on it', r.geocoder.marker?.label === 'Fixture Peak' && r.geocoder.marker.visibility !== 'hidden'],
   ['a click on the map reverse geocodes it: the peak nearby', r.geocoder.reverse === 'Here: Fixture Peak, Synthetic range'],
 ]
@@ -688,7 +1058,10 @@ expectations['gallery example, compare'] = r => [
   ['the band the line crossed shows the street map, the rest the imagery', r.compare.dragged.bands[0] < 0.05 && r.compare.dragged.bands[1] > 0.3],
   ['dragging the handle does not pan the map', Math.abs(r.compare.dragged.camera + 90) < 0.001],
   ['Home puts the line at the left edge: imagery everywhere', r.compare.keyboard.valueNow === 0 && r.compare.keyboard.bands[0] > 0.3],
-  ['top and bottom: the street map above, the imagery below', r.compare.horizontal.orientation === 'vertical' && r.compare.horizontal.bands[0] < 0.05 && r.compare.horizontal.bands[1] > 0.3],
+  [
+    'top and bottom: the street map above, the imagery below',
+    r.compare.horizontal.orientation === 'vertical' && r.compare.horizontal.bands[0] < 0.05 && r.compare.horizontal.bands[1] > 0.3,
+  ],
 ]
 expectations['gallery example, controllers'] = r => [
   ['walking puts the eyes 1.7 m above the ground', Math.abs(r.controllers.walkHeight - 1.7) < 0.3],
@@ -698,13 +1071,19 @@ expectations['gallery example, controllers'] = r => [
   ['back on the map, the keyboard zooms again', r.controllers.mapZoomed],
 ]
 expectations['gallery example, embedded'] = r => [
-  ['a plain wheel over the map scrolls the page, not the map', r.wheel.after.scroll > r.wheel.before.scroll && Math.abs(r.wheel.after.distance - r.wheel.before.distance) < r.wheel.before.distance * 0.01],
+  [
+    'a plain wheel over the map scrolls the page, not the map',
+    r.wheel.after.scroll > r.wheel.before.scroll && Math.abs(r.wheel.after.distance - r.wheel.before.distance) < r.wheel.before.distance * 0.01,
+  ],
 ]
 
 for (const name of ['globe, mouse', 'globe, touch', 'flat map, touch']) {
   expectations[`drawing, ${name}`] = r => [
     ['four taps place four vertices of a polygon that can finish', r.inProgress.drawing && r.inProgress.vertexCount === 4 && r.inProgress.canFinish],
-    ['taps on the first and last vertices finish a polygon and a line, a tap places a point', JSON.stringify(r.features) === '["Polygon","LineString","Point"]' && JSON.stringify(r.vertices) === '[5,3,1]'],
+    [
+      'taps on the first and last vertices finish a polygon and a line, a tap places a point',
+      JSON.stringify(r.features) === '["Polygon","LineString","Point"]' && JSON.stringify(r.vertices) === '[5,3,1]',
+    ],
     ['a drag still pans the map', r.panned],
     ['finished features drape on the terrain (red line and point, green fill)', r.redPixels > 300 && r.greenPixels > 2000],
     ['the draped layer draws only inside its bounds', r.drapedLayers[0]?.regionsDrawn > 0 && r.drapedLayers[0].regionsDrawn < r.drapedLayers[0].regions],
@@ -715,10 +1094,16 @@ for (const name of ['globe, mouse', 'flat map, touch']) {
   expectations[`measuring, ${name}`] = r => [
     ...(name === 'globe, mouse' ? [['the length follows the pointer while drawing', r.liveFollowsPointer]] : []),
     ['four taps show the area being drawn', r.liveArea > 0],
-    ['taps on the last and first vertices finish a distance and an area', JSON.stringify(r.kinds) === '["distance","area"]' && JSON.stringify(r.vertices) === '[3,4]' && r.liveAfter === null],
+    [
+      'taps on the last and first vertices finish a distance and an area',
+      JSON.stringify(r.kinds) === '["distance","area"]' && JSON.stringify(r.vertices) === '[3,4]' && r.liveAfter === null,
+    ],
     ['the length is geodesic: within 0.5 % of the spherical one', r.lengthMeters > 1000 && Math.abs(r.lengthAgainstSphere - 1) < 0.005],
     ['the area and its perimeter are measured', r.areaSquareMeters > 1e6 && r.perimeterMeters > 1000],
-    ['the elevation profile samples the loaded terrain along the line', r.profile?.samples === 64 && r.profile.known >= 60 && r.profile.finite && Math.abs(r.profile.lengthMeters - r.lengthMeters) < 1e-6],
+    [
+      'the elevation profile samples the loaded terrain along the line',
+      r.profile?.samples === 64 && r.profile.known >= 60 && r.profile.finite && Math.abs(r.profile.lengthMeters - r.lengthMeters) < 1e-6,
+    ],
     ['each measurement has its label, and the panel draws the profile', r.labels.length === 2 && r.labels.every(text => /\d/.test(text)) && r.chart],
     ['the measurements drape on the terrain in yellow', r.yellowPixels > 1500],
   ]
@@ -735,14 +1120,25 @@ for (const name of ['globe, mouse', 'globe, touch', 'flat map, touch']) {
     ['a picked vertex is deleted, and undo brings it back', r.deleted && r.verticesAfterDelete === 4 && r.verticesAfterUndo === 5],
     ['a drag off the selection still pans', r.pannedOffSelection],
     ['a tap on the empty map leaves edit mode, keeping the selection; a second clears it', r.leftEditingOnEmptyTap && r.selectedAfterEmptyTap === 0],
-    ...(name === 'globe, mouse' ? [['G, then X, moves the selection east only under the pointer, in one update on Enter', r.keyboardMove.updates === 1 && r.keyboardMove.eastDegrees > 1e-4 && r.keyboardMove.northDegrees < r.keyboardMove.eastDegrees * 0.01]] : []),
+    ...(name === 'globe, mouse'
+      ? [
+          [
+            'G, then X, moves the selection east only under the pointer, in one update on Enter',
+            r.keyboardMove.updates === 1 && r.keyboardMove.eastDegrees > 1e-4 && r.keyboardMove.northDegrees < r.keyboardMove.eastDegrees * 0.01,
+          ],
+        ]
+      : []),
   ]
 }
 
 for (const name of ['globe, mouse', 'flat map, touch']) {
   expectations[`shapes, ${name}`] = r => [
     ['the six starting shapes stand as solids', r.startingSolids === 6],
-    ['two taps draw a cylinder and two more a box, meshes of faces as tall as the height picked', JSON.stringify(r.drawn) === '[{"type":"MultiPolygon","faces":66,"heightMeters":600},{"type":"MultiPolygon","faces":6,"heightMeters":600}]' && r.solids === 8],
+    [
+      'two taps draw a cylinder and two more a box, meshes of faces as tall as the height picked',
+      JSON.stringify(r.drawn) === '[{"type":"MultiPolygon","faces":66,"heightMeters":600},{"type":"MultiPolygon","faces":6,"heightMeters":600}]' &&
+        r.solids === 8,
+    ],
     ['the solids draw over the map (orange prisms, magenta sphere)', r.orangePixels > 8000 && r.magentaPixels > 300],
     ['clearing removes every solid from the scene', r.solidsAfterClear === 0 && r.solidObjectsAfterClear === 0 && r.orangeAfterClear < 50],
   ]
@@ -751,22 +1147,63 @@ for (const name of ['globe, mouse', 'flat map, touch']) {
 expectations['solids over the sky'] = r => [
   ['a see-through solid keeps its colour above the horizon: the sky goes behind it, not over it', r.aboveHorizon > 0.9 && r.belowHorizon > 0.9],
   // Before the translucent pass: 64 levels (dark above, pale below); after: 16, the sky and the ground behind differing.
-  ['its shaded face keeps its shade across the horizon: hazed at its own distance, not the ground\'s', r.shadeStep < 30],
+  ["its shaded face keeps its shade across the horizon: hazed at its own distance, not the ground's", r.shadeStep < 30],
 ]
 
-for (const [name, globe] of [['globe, mouse', true], ['flat map, touch', false]]) {
+for (const [name, globe] of [
+  ['globe, mouse', true],
+  ['flat map, touch', false],
+]) {
   expectations[`transforming, ${name}`] = r => {
     const near = (a, b, tolerance) => Math.abs(a - b) <= tolerance
     const turned = (a, b) => Math.abs(((a - b + 540) % 360) - 180)
     return [
       ['a tap where the box stands in 3D selects it, with its gizmo', r.selected && r.gizmoShown],
-      ['the gizmo shows its arrows, planes, rings, arcs and cubes', ['move-x', 'move-y', 'move-z', 'move-xy', 'move-free', 'rotate-z', 'scale-x', 'scale-y', 'scale-uniform', ...(globe ? ['rotate-x', 'rotate-y', 'scale-z'] : [])].every(handle => r.handleNames.includes(handle))],
+      [
+        'the gizmo shows its arrows, planes, rings, arcs and cubes',
+        [
+          'move-x',
+          'move-y',
+          'move-z',
+          'move-xy',
+          'move-free',
+          'rotate-z',
+          'scale-x',
+          'scale-y',
+          'scale-uniform',
+          ...(globe ? ['rotate-x', 'rotate-y', 'scale-z'] : []),
+        ].every(handle => r.handleNames.includes(handle)),
+      ],
       // The east arrow may point west: an axis pointing away from the camera is drawn towards it.
-      ['the east arrow moves it along east-west only', r.east.updates === 1 && Math.abs(r.east.after.center.east - r.east.before.center.east) > 50 && Math.abs(r.east.after.center.north - r.east.before.center.north) < Math.abs(r.east.after.center.east - r.east.before.center.east) * 0.02 && near(r.east.after.base, r.east.before.base, 1e-3)],
-      ['the up arrow raises it, keeping its footprint and height', r.up.updates === 1 && r.up.after.base > r.up.before.base + 50 && near(r.up.after.height, r.up.before.height, 0.01) && near(r.up.after.center.east, r.up.before.center.east, 0.5) && near(r.up.after.center.north, r.up.before.center.north, 0.5)],
-      ['the cube on the east axis widens it east-west only', r.scale.updates === 1 && r.scale.after.extent.east > r.scale.before.extent.east * 1.15 && near(r.scale.after.extent.north, r.scale.before.extent.north, r.scale.before.extent.north * 0.01) && r.scale.after.faces === 6],
-      ['the arc around up turns its heading, its top level', r.heading.updates === 1 && turned(r.heading.after.headingDegrees, r.heading.before.headingDegrees) > 15 && r.heading.after.topTiltMeters < 1],
-      ...(globe ? [['the arc around east tilts it: its top face no longer level', r.tilt.updates === 1 && r.tilt.after.topTiltMeters > 10 && r.tilt.after.faces === 6]] : []),
+      [
+        'the east arrow moves it along east-west only',
+        r.east.updates === 1 &&
+          Math.abs(r.east.after.center.east - r.east.before.center.east) > 50 &&
+          Math.abs(r.east.after.center.north - r.east.before.center.north) < Math.abs(r.east.after.center.east - r.east.before.center.east) * 0.02 &&
+          near(r.east.after.base, r.east.before.base, 1e-3),
+      ],
+      [
+        'the up arrow raises it, keeping its footprint and height',
+        r.up.updates === 1 &&
+          r.up.after.base > r.up.before.base + 50 &&
+          near(r.up.after.height, r.up.before.height, 0.01) &&
+          near(r.up.after.center.east, r.up.before.center.east, 0.5) &&
+          near(r.up.after.center.north, r.up.before.center.north, 0.5),
+      ],
+      [
+        'the cube on the east axis widens it east-west only',
+        r.scale.updates === 1 &&
+          r.scale.after.extent.east > r.scale.before.extent.east * 1.15 &&
+          near(r.scale.after.extent.north, r.scale.before.extent.north, r.scale.before.extent.north * 0.01) &&
+          r.scale.after.faces === 6,
+      ],
+      [
+        'the arc around up turns its heading, its top level',
+        r.heading.updates === 1 && turned(r.heading.after.headingDegrees, r.heading.before.headingDegrees) > 15 && r.heading.after.topTiltMeters < 1,
+      ],
+      ...(globe
+        ? [['the arc around east tilts it: its top face no longer level', r.tilt.updates === 1 && r.tilt.after.topTiltMeters > 10 && r.tilt.after.faces === 6]]
+        : []),
       ['each drag fires one update', r.updates === (globe ? 5 : 4)],
       ['the previews leave once released: one solid per stored feature', r.solids.stored === 6 && r.solids.inScene === 6],
     ]
@@ -778,9 +1215,28 @@ for (const name of ['globe, mouse', 'globe, touch']) {
     const near = (a, b, tolerance) => Math.abs(a - b) <= tolerance
     const { before, after } = r.pull
     return [
-      ['a double tap on the box\'s top enters edit mode with that face picked, its arrow shown', r.entered.editing && r.entered.elementMode === 'face' && r.entered.picked?.kind === 'face' && r.entered.picked.index === 0 && r.entered.canExtrude && r.entered.handle !== null],
-      ['the arrow pulls the top up: the box grows along its normal, footprint and base kept, in one update', r.pull.updates === 1 && after.height > before.height + 50 && near(after.base, before.base, 1e-3) && near(after.extent.east, before.extent.east, before.extent.east * 0.01) && near(after.extent.north, before.extent.north, before.extent.north * 0.01) && after.faces === 6],
-      ['extrude adds four walls and a new top above, in one update, the top still picked', r.extrude.updates === 1 && r.extrude.after.faces === 10 && r.extrude.after.height > r.extrude.before.height + 10 && r.extrude.after.picked?.index === 0],
+      [
+        "a double tap on the box's top enters edit mode with that face picked, its arrow shown",
+        r.entered.editing &&
+          r.entered.elementMode === 'face' &&
+          r.entered.picked?.kind === 'face' &&
+          r.entered.picked.index === 0 &&
+          r.entered.canExtrude &&
+          r.entered.handle !== null,
+      ],
+      [
+        'the arrow pulls the top up: the box grows along its normal, footprint and base kept, in one update',
+        r.pull.updates === 1 &&
+          after.height > before.height + 50 &&
+          near(after.base, before.base, 1e-3) &&
+          near(after.extent.east, before.extent.east, before.extent.east * 0.01) &&
+          near(after.extent.north, before.extent.north, before.extent.north * 0.01) &&
+          after.faces === 6,
+      ],
+      [
+        'extrude adds four walls and a new top above, in one update, the top still picked',
+        r.extrude.updates === 1 && r.extrude.after.faces === 10 && r.extrude.after.height > r.extrude.before.height + 10 && r.extrude.after.picked?.index === 0,
+      ],
       ['one solid per stored feature', r.solids.stored === 6 && r.solids.inScene === 6],
     ]
   }
@@ -820,7 +1276,10 @@ for (const [id, message] of crashed) {
   failures++
 }
 
-if (skipped > 0) console.log(`\n${skipped} result(s) outside the ${selection.checks?.length ?? 0} check(s) that ran skipped: no line they ran has changed since they last passed.`)
+if (skipped > 0)
+  console.log(
+    `\n${skipped} result(s) outside the ${selection.checks?.length ?? 0} check(s) that ran skipped: no line they ran has changed since they last passed.`,
+  )
 
 // Keep the coverage of the checks that passed, with the lines of this script their assertions ran. Mark those that
 // failed, so that they run again whatever the baseline says.

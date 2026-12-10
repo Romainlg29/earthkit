@@ -18,7 +18,11 @@ interface Registrations {
 const install = (
   clouds: Clouds,
   atmosphere: FakeAtmosphere,
-  { earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }, camera = groundCamera(), registrations = { passes: new Map(), skyLayers: [] } as Registrations } = {},
+  {
+    earth = { requestFrame: () => {}, atmosphere, date: new Date(0) },
+    camera = groundCamera(),
+    registrations = { passes: new Map(), skyLayers: [] } as Registrations,
+  } = {},
 ): { update: () => void; dispose: () => void } => {
   let update = (): void => {}
   let dispose = (): void => {}

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { wrapLongitudeDegrees as exportedWrap } from '../src/core/projection.js'
-import { WEB_MERCATOR_MAX_LATITUDE_DEGREES, latitudeDegreesToNormalizedMercatorY, mercatorRowToLatitude, wrapLongitudeDegrees } from '../src/view/webMercatorShared.js'
+import {
+  WEB_MERCATOR_MAX_LATITUDE_DEGREES,
+  latitudeDegreesToNormalizedMercatorY,
+  mercatorRowToLatitude,
+  wrapLongitudeDegrees,
+} from '../src/view/webMercatorShared.js'
 
 describe('wrapLongitudeDegrees', () => {
   it('is still exported from projection', () => {

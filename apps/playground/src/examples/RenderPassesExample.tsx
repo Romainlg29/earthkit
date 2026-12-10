@@ -69,7 +69,9 @@ export const RenderPassesExample = () => {
               Clear the glow
             </ActionButton>
           </ActionButtons>
-          <ControlStatus>{selected === null ? 'Click the map to place the glow.' : `Glow at ${selected[1].toFixed(3)}°, ${selected[0].toFixed(3)}°`}</ControlStatus>
+          <ControlStatus>
+            {selected === null ? 'Click the map to place the glow.' : `Glow at ${selected[1].toFixed(3)}°, ${selected[0].toFixed(3)}°`}
+          </ControlStatus>
         </>
       }
     >

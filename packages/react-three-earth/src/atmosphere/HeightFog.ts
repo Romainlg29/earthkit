@@ -149,7 +149,10 @@ export class HeightFog {
     }
     // Where the ray meets the sphere at an altitude: the discriminant, and the near and far distances.
     const meetAltitude = (altitude: Node<'float'>) => {
-      const discriminant = radiusTimesCosine.mul(radiusTimesCosine).sub(cameraAltitude.sub(altitude).mul(radius.add(altitude).add(bottomRadius))).toConst()
+      const discriminant = radiusTimesCosine
+        .mul(radiusTimesCosine)
+        .sub(cameraAltitude.sub(altitude).mul(radius.add(altitude).add(bottomRadius)))
+        .toConst()
       const root = discriminant.max(0).sqrt()
       return { discriminant, near: radiusTimesCosine.negate().sub(root).toConst(), far: radiusTimesCosine.negate().add(root).toConst() }
     }

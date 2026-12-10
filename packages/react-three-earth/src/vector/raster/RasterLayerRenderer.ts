@@ -59,7 +59,14 @@ import { MeshBasicNodeMaterial, type Node, type WebGPURenderer } from 'three/web
 
 import { compileInBackground } from '../../core/backgroundCompilation.js'
 import type { RasterLayerSummary, RasterLayerType, RasterTileData, TileRequest } from '../worker/types.js'
-import { HILLSHADE_METHODS, MAXIMUM_COLOR_RELIEF_STOPS, MAXIMUM_HILLSHADE_LIGHTS, type ColorReliefPaint, type HillshadePaint, type RasterPaint } from './rasterLayers.js'
+import {
+  HILLSHADE_METHODS,
+  MAXIMUM_COLOR_RELIEF_STOPS,
+  MAXIMUM_HILLSHADE_LIGHTS,
+  type ColorReliefPaint,
+  type HillshadePaint,
+  type RasterPaint,
+} from './rasterLayers.js'
 
 /** Earth's equatorial circumference in meters (WGS84), for Web Mercator distances. */
 const EQUATORIAL_CIRCUMFERENCE_METERS = 2 * Math.PI * 6378137
@@ -129,7 +136,10 @@ const emptyTexture = new Texture()
 /** A colour in premultiplied sRGB (MapLibre's shader space) to the region pass's linear, straight alpha. */
 const toLinearStraight = (premultipliedColor: Node<'vec4'>, alpha: Node<'float'>): Node<'vec4'> => {
   const straight = premultipliedColor.rgb.div(max(premultipliedColor.a, float(1e-6)))
-  return vec4(sRGBTransferEOTF(clamp(straight, 0, 1) as unknown as Node<'vec3'>) as unknown as Node<'vec3'>, premultipliedColor.a.mul(alpha)) as unknown as Node<'vec4'>
+  return vec4(
+    sRGBTransferEOTF(clamp(straight, 0, 1) as unknown as Node<'vec3'>) as unknown as Node<'vec3'>,
+    premultipliedColor.a.mul(alpha),
+  ) as unknown as Node<'vec4'>
 }
 
 /** Texture coordinates of the nearest texel's centre, for `*-resampling: nearest`. */
@@ -183,7 +193,9 @@ const sampleElevationField = (object: (object: Object3D | null | undefined) => R
   // Not mergeable: `color-relief` samples it beside its ramp, and both start on the same placeholder texture, which
   // three would merge into one when it builds the shader (see `wrapOverlaysNodeMaterial`).
   field.mergeable = false
-  const mapping = uniform(new Vector4()).onObjectUpdate(({ object: mesh }, self) => self.value.copy(object(mesh).elevation?.mapping ?? self.value.set(0, 0, 0, 0)))
+  const mapping = uniform(new Vector4()).onObjectUpdate(({ object: mesh }, self) =>
+    self.value.copy(object(mesh).elevation?.mapping ?? self.value.set(0, 0, 0, 0)),
+  )
   const size = uniform(1).onObjectUpdate(({ object: mesh }) => object(mesh).elevation?.size ?? 1)
   // The region quad's uv is the region coordinate (y up, north).
   const region = uv()
@@ -229,10 +241,25 @@ const createHillshadeMaterial = (): MeshBasicNodeMaterial => {
       const base = float(1.875).sub(exaggeration.mul(1.75))
       const maximum = 0.5 * PI
       const slope = atan(length(deriv).mul(1.25))
-      const scaledSlope = select(exaggeration.notEqual(0.5), pow(base, slope).sub(1).div(pow(base, float(maximum)).sub(1)).mul(maximum), slope)
+      const scaledSlope = select(
+        exaggeration.notEqual(0.5),
+        pow(base, slope)
+          .sub(1)
+          .div(pow(base, float(maximum)).sub(1))
+          .mul(maximum),
+        slope,
+      )
       const intensity = clamp(exaggeration.mul(2), 0, 1)
       const accentColor = float(1).sub(cos(scaledSlope)).mul(accent).mul(intensity)
-      const shade = abs(positiveModulo(aspectOf(deriv as unknown as Node<'vec2'>).add(azimuth).div(PI).add(0.5), 2).sub(1))
+      const shade = abs(
+        positiveModulo(
+          aspectOf(deriv as unknown as Node<'vec2'>)
+            .add(azimuth)
+            .div(PI)
+            .add(0.5),
+          2,
+        ).sub(1),
+      )
       const shadeColor = mix(first.shadow, first.highlight, shade).mul(sin(scaledSlope)).mul(intensity)
       return accentColor.mul(float(1).sub(shadeColor.a)).add(shadeColor)
     })()
@@ -241,7 +268,14 @@ const createHillshadeMaterial = (): MeshBasicNodeMaterial => {
     const scaled = deriv.mul(exaggeration).mul(2)
     const normalLength = sqrt(float(1).add(dot(scaled, scaled)))
     const incidence = (cosineAzimuth: Node<'float'>, sineAzimuth: Node<'float'>, altitude: Node<'float'>) =>
-      sin(altitude).sub(scaled.y.mul(cosineAzimuth).mul(cos(altitude)).sub(scaled.x.mul(sineAzimuth).mul(cos(altitude)))).div(normalLength)
+      sin(altitude)
+        .sub(
+          scaled.y
+            .mul(cosineAzimuth)
+            .mul(cos(altitude))
+            .sub(scaled.x.mul(sineAzimuth).mul(cos(altitude))),
+        )
+        .div(normalLength)
     const basicLight = (light: (typeof lights)[number], cosineAzimuth: Node<'float'>, sineAzimuth: Node<'float'>) => {
       const shade = clamp(incidence(cosineAzimuth, sineAzimuth, light.altitude as unknown as Node<'float'>), 0, 1)
       return select(shade.greaterThan(0.5), light.highlight.mul(shade.mul(2).sub(1)), light.shadow.mul(float(1).sub(shade.mul(2))))
@@ -251,19 +285,49 @@ const createHillshadeMaterial = (): MeshBasicNodeMaterial => {
 
     let multidirectional: Node<'vec4'> = vec4(0) as unknown as Node<'vec4'>
     lights.forEach((light, index) => {
-      const contribution = basicLight(light, cos(light.direction).negate() as unknown as Node<'float'>, sin(light.direction).negate() as unknown as Node<'float'>)
+      const contribution = basicLight(
+        light,
+        cos(light.direction).negate() as unknown as Node<'float'>,
+        sin(light.direction).negate() as unknown as Node<'float'>,
+      )
       multidirectional = multidirectional.add(select(lightCount.greaterThan(index), contribution.div(lightCount), vec4(0))) as unknown as Node<'vec4'>
     })
 
     const combined = (() => {
-      const angle = clamp(acos(clamp(incidence(cos(firstAzimuth) as unknown as Node<'float'>, sin(firstAzimuth) as unknown as Node<'float'>, first.altitude as unknown as Node<'float'>), -1, 1)), 0, PI / 2)
+      const angle = clamp(
+        acos(
+          clamp(
+            incidence(cos(firstAzimuth) as unknown as Node<'float'>, sin(firstAzimuth) as unknown as Node<'float'>, first.altitude as unknown as Node<'float'>),
+            -1,
+            1,
+          ),
+        ),
+        0,
+        PI / 2,
+      )
       const steepness = atan(length(scaled)).mul(4 / PI / PI)
-      return first.shadow.mul(angle.mul(steepness)).add(first.highlight.mul(float(PI / 2).sub(angle).mul(steepness)))
+      return first.shadow.mul(angle.mul(steepness)).add(
+        first.highlight.mul(
+          float(PI / 2)
+            .sub(angle)
+            .mul(steepness),
+        ),
+      )
     })()
 
     const igor = (() => {
       const slopeStrength = atan(length(scaled)).mul(2 / PI)
-      const aspectStrength = float(1).sub(abs(positiveModulo(aspectOf(scaled as unknown as Node<'vec2'>).add(firstAzimuth).div(PI).add(0.5), 2).sub(1)))
+      const aspectStrength = float(1).sub(
+        abs(
+          positiveModulo(
+            aspectOf(scaled as unknown as Node<'vec2'>)
+              .add(firstAzimuth)
+              .div(PI)
+              .add(0.5),
+            2,
+          ).sub(1),
+        ),
+      )
       return first.shadow.mul(slopeStrength.mul(aspectStrength)).add(first.highlight.mul(slopeStrength.mul(float(1).sub(aspectStrength))))
     })()
 
@@ -271,7 +335,11 @@ const createHillshadeMaterial = (): MeshBasicNodeMaterial => {
     const color = select(
       method.equal(index('basic')),
       basic,
-      select(method.equal(index('combined')), combined, select(method.equal(index('igor')), igor, select(method.equal(index('multidirectional')), multidirectional, standard))),
+      select(
+        method.equal(index('combined')),
+        combined,
+        select(method.equal(index('igor')), igor, select(method.equal(index('multidirectional')), multidirectional, standard)),
+      ),
     ) as unknown as Node<'vec4'>
     return toLinearStraight(color, field.w as unknown as Node<'float'>)
   })()
@@ -358,8 +426,16 @@ const createSlopeMaterial = () => {
     const row = texel.y.sub(0.5)
     const fromTop = top.add(row.mul(step))
     const groundStep = meters.div(cosh(float(Math.PI).mul(float(1).sub(fromTop.mul(2)))))
-    const east = c.add(f.mul(2)).add(i).sub(a.add(d.mul(2)).add(g)).div(groundStep.mul(8))
-    const south = g.add(h.mul(2)).add(i).sub(a.add(b.mul(2)).add(c)).div(groundStep.mul(8))
+    const east = c
+      .add(f.mul(2))
+      .add(i)
+      .sub(a.add(d.mul(2)).add(g))
+      .div(groundStep.mul(8))
+    const south = g
+      .add(h.mul(2))
+      .add(i)
+      .sub(a.add(b.mul(2)).add(c))
+      .div(groundStep.mul(8))
     const covered = select(center.lessThan(NO_DATA_THRESHOLD), float(0), float(1))
     return vec4(east.mul(covered), south.mul(covered), center.mul(covered), covered)
   })()
@@ -439,7 +515,11 @@ export class RasterLayerRenderer {
         for (const tile of tiles) {
           if (tile.textOnly || tile.raster.kind !== 'image') continue
           const mesh = this.placeTile(this.nextMesh(material), tile, region.range)
-          mesh.userData.raster = { texture: this.textureFor(tile.raster), textureSize: new Vector2(tile.raster.width, tile.raster.height), paint } satisfies RasterMeshValues
+          mesh.userData.raster = {
+            texture: this.textureFor(tile.raster),
+            textureSize: new Vector2(tile.raster.width, tile.raster.height),
+            paint,
+          } satisfies RasterMeshValues
           placed.push({ mesh, renderOrder: layer.group * 10_000 + tile.order })
         }
         continue
@@ -571,7 +651,12 @@ export class RasterLayerRenderer {
     const width = maximumX - minimumX
     const height = maximumY - minimumY
     const size = region.resolution + 4
-    const { step, offset, firstColumn, lastColumn, firstRow, lastRow } = elevationFieldGrid(region.range, region.resolution, first.request.z, first.raster.width)
+    const { step, offset, firstColumn, lastColumn, firstRow, lastRow } = elevationFieldGrid(
+      region.range,
+      region.resolution,
+      first.request.z,
+      first.raster.width,
+    )
     if (lastColumn - firstColumn + 3 > size || lastRow - firstRow + 3 > size) return null
 
     // 1. Elevations on the grid, with a one-texel border, from the DEM tiles (ring included).
@@ -593,7 +678,10 @@ export class RasterLayerRenderer {
     for (const tile of elevationTiles) {
       if (tile.raster.kind !== 'dem') continue
       const mesh = this.placeTile(this.nextMesh(this.elevationCopyMaterial), tile, region.range)
-      mesh.userData.raster = { texture: this.textureFor(tile.raster), textureSize: new Vector2(tile.raster.width, tile.raster.height) } satisfies RasterMeshValues
+      mesh.userData.raster = {
+        texture: this.textureFor(tile.raster),
+        textureSize: new Vector2(tile.raster.width, tile.raster.height),
+      } satisfies RasterMeshValues
       mesh.renderOrder = 0
       this.elevationScene.add(mesh)
     }
@@ -633,7 +721,15 @@ export class RasterLayerRenderer {
   protected getElevationTarget(size: number): RenderTarget {
     if (this.elevationTarget?.width === size) return this.elevationTarget
     this.elevationTarget?.dispose()
-    this.elevationTarget = new RenderTarget(size, size, { type: FloatType, format: RedFormat, colorSpace: LinearSRGBColorSpace, depthBuffer: false, generateMipmaps: false, minFilter: NearestFilter, magFilter: NearestFilter })
+    this.elevationTarget = new RenderTarget(size, size, {
+      type: FloatType,
+      format: RedFormat,
+      colorSpace: LinearSRGBColorSpace,
+      depthBuffer: false,
+      generateMipmaps: false,
+      minFilter: NearestFilter,
+      magFilter: NearestFilter,
+    })
     this.elevationTarget.texture.name = 'MapStyleElevationGrid'
     return this.elevationTarget
   }
@@ -643,7 +739,14 @@ export class RasterLayerRenderer {
     const existing = this.fieldTargets[index]
     if (existing?.width === size) return existing
     existing?.dispose()
-    const target = new RenderTarget(size, size, { type: HalfFloatType, colorSpace: LinearSRGBColorSpace, depthBuffer: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter })
+    const target = new RenderTarget(size, size, {
+      type: HalfFloatType,
+      colorSpace: LinearSRGBColorSpace,
+      depthBuffer: false,
+      generateMipmaps: false,
+      minFilter: LinearFilter,
+      magFilter: LinearFilter,
+    })
     target.texture.name = 'MapStyleElevationField'
     this.fieldTargets[index] = target
     return target

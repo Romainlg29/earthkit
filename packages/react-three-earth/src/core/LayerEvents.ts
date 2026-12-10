@@ -87,7 +87,10 @@ export class LayerEvents {
    * earth.layerEvents.addEventListener('click', event => console.log(event.features[0]?.properties), { layers: ['roads'] })
    */
   addEventListener<T extends LayerEventType>(type: T, listener: LayerEventListener<T>, { layers, tolerancePixels = 0 }: LayerEventOptions): () => void {
-    if (layers.length === 0) throw new Error(`LayerEvents.addEventListener("${type}"): pass at least one style layer id in \`layers\`; for events anywhere on the map, use earth.addEventListener.`)
+    if (layers.length === 0)
+      throw new Error(
+        `LayerEvents.addEventListener("${type}"): pass at least one style layer id in \`layers\`; for events anywhere on the map, use earth.addEventListener.`,
+      )
     const registration: Registration = { type, layers: new Set(layers), listener: listener as LayerEventListener<never>, tolerancePixels, inside: false }
     this.registrations.add(registration)
     this.updateEarthListeners()
@@ -125,7 +128,8 @@ export class LayerEvents {
    */
   addHoverState(layers: readonly string[], { stateKey = 'hover', ...options }: Omit<LayerEventOptions, 'layers'> & { stateKey?: string } = {}): () => void {
     let hovered: RenderedFeature | null = null
-    const setState = (feature: RenderedFeature, value: boolean) => feature.mapStyleSource.setFeatureState({ source: feature.source, sourceLayer: feature.sourceLayer, id: feature.id! }, { [stateKey]: value })
+    const setState = (feature: RenderedFeature, value: boolean) =>
+      feature.mapStyleSource.setFeatureState({ source: feature.source, sourceLayer: feature.sourceLayer, id: feature.id! }, { [stateKey]: value })
     const clear = () => {
       if (hovered !== null) setState(hovered, false)
       hovered = null
@@ -136,7 +140,11 @@ export class LayerEvents {
         const top = event.features.find(feature => feature.id !== undefined)
         if (top === undefined) {
           const layer = event.features[0]?.layer.id
-          if (layer !== undefined) this.warnOnce(`hover:${layer}`, `LayerEvents.addHoverState: features of layer "${layer}" have no id, so they cannot hold feature-state; set the source's \`promoteId\` to a property holding a unique id.`)
+          if (layer !== undefined)
+            this.warnOnce(
+              `hover:${layer}`,
+              `LayerEvents.addHoverState: features of layer "${layer}" have no id, so they cannot hold feature-state; set the source's \`promoteId\` to a property holding a unique id.`,
+            )
           return
         }
         if (hovered !== null && isSameFeature(hovered, top)) return
@@ -279,7 +287,11 @@ export class LayerEvents {
       [...groups].map(async ([tolerancePixels, group]) => {
         const layers = [...new Set(group.flatMap(registration => [...registration.layers]))]
         const features = await this.earth.queryRenderedFeatures(event.screen, { layers, tolerancePixels })
-        for (const registration of group) answers.set(registration, features.filter(feature => registration.layers.has(feature.layer.id)))
+        for (const registration of group)
+          answers.set(
+            registration,
+            features.filter(feature => registration.layers.has(feature.layer.id)),
+          )
       }),
     )
     return answers

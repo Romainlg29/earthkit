@@ -1,7 +1,20 @@
 import { PhotonProvider } from '@earthkit/geocoder'
 import { GeocoderInput, GeocoderProvider, GeocoderResults, useGeocoder } from '@earthkit/geocoder/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { AnchorHtml, Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
+import {
+  AnchorHtml,
+  Atmosphere,
+  AttributionControl,
+  Controls,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  QuantizedMeshSource,
+  RasterTileSource,
+  Terrain,
+  RenderPipeline,
+} from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
@@ -29,7 +42,18 @@ const SelectedPlace = () => {
   if (selected === null) return null
   return (
     <AnchorHtml position={selected.position} anchor="bottom">
-      <div role="img" aria-label={selected.name} style={{ width: 18, height: 18, border: '2px solid #fff', borderRadius: '50% 50% 50% 0', background: '#171717', transform: 'translateY(-9px) rotate(-45deg)' }} />
+      <div
+        role="img"
+        aria-label={selected.name}
+        style={{
+          width: 18,
+          height: 18,
+          border: '2px solid #fff',
+          borderRadius: '50% 50% 50% 0',
+          background: '#171717',
+          transform: 'translateY(-9px) rotate(-45deg)',
+        }}
+      />
     </AnchorHtml>
   )
 }

@@ -123,7 +123,13 @@ export const sternFoamPatch = (shape: HullShape, speedMetersPerSecond: number): 
   const speed = Math.abs(speedMetersPerSecond)
   const patchLength = beamMeters
   const foam = BOAT_STERN_FOAM * smoothstep(BOAT_STERN_FOAM_SPEEDS[0], BOAT_STERN_FOAM_SPEEDS[1], speed)
-  return { forwardMeters: -(lengthMeters + patchLength) / 2, lengthMeters: patchLength, widthMeters: beamMeters * 0.8, pressurePascals: 0, foamPerSecond: (foam * speed) / patchLength }
+  return {
+    forwardMeters: -(lengthMeters + patchLength) / 2,
+    lengthMeters: patchLength,
+    widthMeters: beamMeters * 0.8,
+    pressurePascals: 0,
+    foamPerSecond: (foam * speed) / patchLength,
+  }
 }
 
 /**
@@ -141,7 +147,13 @@ export const bowFoamPatch = (shape: HullShape, speedMetersPerSecond: number, ste
   const speed = Math.abs(speedMetersPerSecond)
   const breaking = smoothstep(BOAT_BOW_BREAKING_FROUDE_NUMBERS[0], BOAT_BOW_BREAKING_FROUDE_NUMBERS[1], froudeNumber(speed, lengthMeters))
   const patchLength = lengthMeters * 0.3
-  return { forwardMeters: stemForwardMeters - lengthMeters * 0.2, lengthMeters: patchLength, widthMeters: beamMeters * 1.4, pressurePascals: 0, foamPerSecond: (BOAT_BOW_FOAM * breaking * speed) / patchLength }
+  return {
+    forwardMeters: stemForwardMeters - lengthMeters * 0.2,
+    lengthMeters: patchLength,
+    widthMeters: beamMeters * 1.4,
+    pressurePascals: 0,
+    foamPerSecond: (BOAT_BOW_FOAM * breaking * speed) / patchLength,
+  }
 }
 
 /**
@@ -178,7 +190,13 @@ const curvatureRadii = (latitudeDegrees: number): { meridianRadius: number; para
  * // 100 m ahead of a boat heading east.
  * const ahead = offsetGeographic(0.19, 49.7, 90, 100)
  */
-export const offsetGeographic = (longitudeDegrees: number, latitudeDegrees: number, headingDegrees: number, forwardMeters: number, starboardMeters = 0): { longitudeDegrees: number; latitudeDegrees: number } => {
+export const offsetGeographic = (
+  longitudeDegrees: number,
+  latitudeDegrees: number,
+  headingDegrees: number,
+  forwardMeters: number,
+  starboardMeters = 0,
+): { longitudeDegrees: number; latitudeDegrees: number } => {
   const heading = (headingDegrees * Math.PI) / 180
   const { meridianRadius, parallelRadius } = curvatureRadii(latitudeDegrees)
   const east = forwardMeters * Math.sin(heading) + starboardMeters * Math.cos(heading)
@@ -197,7 +215,12 @@ export const offsetGeographic = (longitudeDegrees: number, latitudeDegrees: numb
  *
  * const { eastMeters, northMeters } = geographicOffsetMeters(0.19, 49.7, 0.2, 49.71)
  */
-export const geographicOffsetMeters = (fromLongitudeDegrees: number, fromLatitudeDegrees: number, longitudeDegrees: number, latitudeDegrees: number): { eastMeters: number; northMeters: number } => {
+export const geographicOffsetMeters = (
+  fromLongitudeDegrees: number,
+  fromLatitudeDegrees: number,
+  longitudeDegrees: number,
+  latitudeDegrees: number,
+): { eastMeters: number; northMeters: number } => {
   const { meridianRadius, parallelRadius } = curvatureRadii(fromLatitudeDegrees)
   // The shorter way round the antimeridian.
   const longitudeDifference = ((((longitudeDegrees - fromLongitudeDegrees) % 360) + 540) % 360) - 180

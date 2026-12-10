@@ -18,7 +18,14 @@ const triangleArea = (positions: Float32Array, indices: Uint32Array, start = 0, 
   let area = 0
   for (let index = start; index < start + count; index += 3) {
     const [a, b, c] = [indices[index]!, indices[index + 1]!, indices[index + 2]!]
-    const [ax, ay, bx, by, cx, cy] = [positions[a * 2]!, positions[a * 2 + 1]!, positions[b * 2]!, positions[b * 2 + 1]!, positions[c * 2]!, positions[c * 2 + 1]!]
+    const [ax, ay, bx, by, cx, cy] = [
+      positions[a * 2]!,
+      positions[a * 2 + 1]!,
+      positions[b * 2]!,
+      positions[b * 2 + 1]!,
+      positions[c * 2]!,
+      positions[c * 2 + 1]!,
+    ]
     area += Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2
   }
   return area
@@ -35,7 +42,14 @@ const drawLocalGlyph = (_fontStack: string, codePoint: number): Glyph => ({
   advance: 12,
 })
 
-const square = (min: number, max: number) => [[min, min], [max, min], [max, max], [min, max], [min, min]] as Array<[number, number]>
+const square = (min: number, max: number) =>
+  [
+    [min, min],
+    [max, min],
+    [max, max],
+    [min, max],
+    [min, min],
+  ] as Array<[number, number]>
 
 const testStyle = (source: object) => {
   return {
@@ -44,7 +58,14 @@ const testStyle = (source: object) => {
     layers: [
       { id: 'background', type: 'background', paint: { 'background-color': ['interpolate', ['linear'], ['zoom'], 0, '#000000', 10, '#ffffff'] } },
       { id: 'water', type: 'fill', source: 'base', 'source-layer': 'water', paint: { 'fill-color': '#0000ff', 'fill-opacity': 0.5 } },
-      { id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', filter: ['==', ['get', 'class'], 'primary'], paint: { 'line-color': '#ff0000', 'line-width': 4 } },
+      {
+        id: 'roads',
+        type: 'line',
+        source: 'base',
+        'source-layer': 'roads',
+        filter: ['==', ['get', 'class'], 'primary'],
+        paint: { 'line-color': '#ff0000', 'line-width': 4 },
+      },
       { id: 'heat', type: 'heatmap', source: 'unused' },
       { id: 'places', type: 'symbol', source: 'base', 'source-layer': 'places', layout: { 'text-field': '{name}', 'text-size': 24 } },
     ],
@@ -57,8 +78,26 @@ const testTile = () => {
     {
       name: 'roads',
       features: [
-        { type: 'LineString', geometry: [[[0, 3000], [4096, 3000]]], properties: { class: 'primary' } },
-        { type: 'LineString', geometry: [[[0, 3500], [4096, 3500]]], properties: { class: 'minor' } },
+        {
+          type: 'LineString',
+          geometry: [
+            [
+              [0, 3000],
+              [4096, 3000],
+            ],
+          ],
+          properties: { class: 'primary' },
+        },
+        {
+          type: 'LineString',
+          geometry: [
+            [
+              [0, 3500],
+              [4096, 3500],
+            ],
+          ],
+          properties: { class: 'minor' },
+        },
       ],
     },
     { name: 'places', features: [{ type: 'Point', geometry: [[[1000, 1000]]], properties: { name: 'Fuji' } }] },
@@ -102,7 +141,12 @@ describe('ShapeBuilder', () => {
     const builder = new ShapeBuilder()
     builder.setGroup(0)
     builder.setColor([1, 2, 3, 4])
-    const hole = [{ x: 25, y: 25 }, { x: 25, y: 75 }, { x: 75, y: 75 }, { x: 75, y: 25 }]
+    const hole = [
+      { x: 25, y: 25 },
+      { x: 25, y: 75 },
+      { x: 75, y: 75 },
+      { x: 75, y: 25 },
+    ]
     builder.addPolygons([[square(0, 100).map(([x, y]) => ({ x, y })), hole]])
     const mesh = builder.build()!
     expect(triangleArea(mesh.positions, mesh.indices)).toBeCloseTo(100 * 100 - 50 * 50)
@@ -112,13 +156,26 @@ describe('ShapeBuilder', () => {
   it('strokes a straight line to its width, mitred corners without overlap', () => {
     const builder = new ShapeBuilder()
     builder.setGroup(0)
-    builder.addLine([{ x: 0, y: 0 }, { x: 100, y: 0 }], { width: 10 })
+    builder.addLine(
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      { width: 10 },
+    )
     let mesh = builder.build()!
     expect(triangleArea(mesh.positions, mesh.indices)).toBeCloseTo(1000)
 
     const corner = new ShapeBuilder()
     corner.setGroup(0)
-    corner.addLine([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }], { width: 10, join: 'miter' })
+    corner.addLine(
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 100 },
+      ],
+      { width: 10, join: 'miter' },
+    )
     mesh = corner.build()!
     // Two 100 × 10 bands meeting at a right angle, mitred: 2 × 1000 exactly.
     expect(triangleArea(mesh.positions, mesh.indices)).toBeCloseTo(2000)
@@ -127,18 +184,39 @@ describe('ShapeBuilder', () => {
   it('adds round caps and splits dashes', () => {
     const builder = new ShapeBuilder()
     builder.setGroup(0)
-    builder.addLine([{ x: 0, y: 0 }, { x: 100, y: 0 }], { width: 10, cap: 'round' })
+    builder.addLine(
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      { width: 10, cap: 'round' },
+    )
     const mesh = builder.build()!
     expect(triangleArea(mesh.positions, mesh.indices)).toBeGreaterThan(1000 + 0.9 * Math.PI * 25)
-    const dashes = splitIntoDashes([{ x: 0, y: 0 }, { x: 100, y: 0 }], [10, 10])
+    const dashes = splitIntoDashes(
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      [10, 10],
+    )
     expect(dashes).toHaveLength(5)
-    expect(dashes[1]).toEqual([{ x: 20, y: 0 }, { x: 30, y: 0 }])
+    expect(dashes[1]).toEqual([
+      { x: 20, y: 0 },
+      { x: 30, y: 0 },
+    ])
   })
 
   it('extends square caps past the line ends', () => {
     const builder = new ShapeBuilder()
     builder.setGroup(0)
-    builder.addLine([{ x: 0, y: 0 }, { x: 10, y: 0 }], { width: 2, cap: 'square' })
+    builder.addLine(
+      [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ],
+      { width: 2, cap: 'square' },
+    )
     const { positions, indices } = builder.build()!
     expect(triangleArea(positions, indices)).toBeCloseTo(20 + 2 * 2)
     const xs = [...positions].filter((_, index) => index % 2 === 0)
@@ -149,19 +227,29 @@ describe('ShapeBuilder', () => {
   it('draws zero-length dashes with round caps as dots', () => {
     const builder = new ShapeBuilder()
     builder.setGroup(0)
-    builder.addLine([{ x: 0, y: 0 }, { x: 100, y: 0 }], { width: 4, cap: 'round', dashes: [0, 20] })
+    builder.addLine(
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      { width: 4, cap: 'round', dashes: [0, 20] },
+    )
     const mesh = builder.build()!
     expect(triangleArea(mesh.positions, mesh.indices)).toBeGreaterThan(5 * 0.9 * Math.PI * 4)
   })
 
   it('fills round joins on the outer side only, around the line vertex, also with a gap', () => {
-    const turn = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }]
+    const turn = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+    ]
     const solid = new ShapeBuilder()
     solid.setGroup(0)
     solid.addLine(turn, { width: 10, join: 'round' })
     let mesh = solid.build()!
     // Two full 100 × 10 bands plus a quarter disc of radius 5 (polygonal, so slightly less).
-    expect(triangleArea(mesh.positions, mesh.indices)).toBeGreaterThan(2000 + 0.95 * (Math.PI * 25) / 4)
+    expect(triangleArea(mesh.positions, mesh.indices)).toBeGreaterThan(2000 + (0.95 * (Math.PI * 25)) / 4)
     expect(triangleArea(mesh.positions, mesh.indices)).toBeLessThan(2000 + (Math.PI * 25) / 4 + 0.01)
 
     const casing = new ShapeBuilder()
@@ -170,7 +258,7 @@ describe('ShapeBuilder', () => {
     mesh = casing.build()!
     // The outer band (radii 5 to 7) gets a quarter annulus; the inner band none.
     const bands = 2 * 2 * 100 * 2
-    expect(triangleArea(mesh.positions, mesh.indices)).toBeGreaterThan(bands + 0.95 * (Math.PI * (49 - 25)) / 4)
+    expect(triangleArea(mesh.positions, mesh.indices)).toBeGreaterThan(bands + (0.95 * (Math.PI * (49 - 25))) / 4)
     expect(triangleArea(mesh.positions, mesh.indices)).toBeLessThan(bands + (Math.PI * (49 - 25)) / 4 + 0.01)
   })
 
@@ -181,13 +269,21 @@ describe('ShapeBuilder', () => {
     builder.setGroup(2)
     builder.addCircle({ x: 0, y: 0 }, 1)
     const { groups, indices } = builder.build()!
-    expect(groups).toEqual([{ group: 0, start: 0, count: indices.length / 2 }, { group: 2, start: indices.length / 2, count: indices.length / 2 }])
+    expect(groups).toEqual([
+      { group: 0, start: 0, count: indices.length / 2 },
+      { group: 2, start: indices.length / 2, count: indices.length / 2 },
+    ])
   })
 })
 
 describe('glyphs', () => {
   it('decodes a glyph range PBF', () => {
-    const glyphs = parseGlyphRange(encodeGlyphRange('Noto Sans Regular', '0-255', [{ id: 65, width: 12, height: 15, left: 1, top: -9, advance: 14 }, { id: 32, width: 0, height: 0, left: 0, top: 0, advance: 6 }]))
+    const glyphs = parseGlyphRange(
+      encodeGlyphRange('Noto Sans Regular', '0-255', [
+        { id: 65, width: 12, height: 15, left: 1, top: -9, advance: 14 },
+        { id: 32, width: 0, height: 0, left: 0, top: 0, advance: 6 },
+      ]),
+    )
     expect(glyphs).toHaveLength(2)
     expect(glyphs[0]).toMatchObject({ id: 65, width: 12, height: 15, left: 1, top: -9, advance: 14 })
     expect(glyphs[0]!.bitmap).toHaveLength(18 * 21)
@@ -210,9 +306,17 @@ describe('glyphs', () => {
 
   it('takes glyphs from the server, falls back to local ones, and requests each range once', async () => {
     const { fetch, requests } = createFakeFetch({
-      'https://glyphs.test/Noto%20Sans%20Regular/0-255.pbf': encodeGlyphRange('Noto Sans Regular', '0-255', [{ id: 65, width: 12, height: 15, left: 1, top: -9, advance: 14 }]),
+      'https://glyphs.test/Noto%20Sans%20Regular/0-255.pbf': encodeGlyphRange('Noto Sans Regular', '0-255', [
+        { id: 65, width: 12, height: 15, left: 1, top: -9, advance: 14 },
+      ]),
     })
-    const provider = new GlyphProvider({ glyphsUrl: 'https://glyphs.test/{fontstack}/{range}.pbf', requestHeaders: {}, localFontFamily: 'sans-serif', fetch, drawLocalGlyph })
+    const provider = new GlyphProvider({
+      glyphsUrl: 'https://glyphs.test/{fontstack}/{range}.pbf',
+      requestHeaders: {},
+      localFontFamily: 'sans-serif',
+      fetch,
+      drawLocalGlyph,
+    })
     await Promise.all([provider.load('Noto Sans Regular', [65, 66]), provider.load('Noto Sans Regular', [65])])
     expect(provider.get('Noto Sans Regular', 65)).toMatchObject({ advance: 14 })
     expect(provider.get('Noto Sans Regular', 66)).toMatchObject({ advance: 12 }) // local
@@ -249,13 +353,37 @@ describe('labels', () => {
 
   it('places line labels along a line, upright, and not past its ends', () => {
     const shaped = shapeText([{ text: 'ROAD', fontStack: 'f', scale: 1 }], options, lookup)!
-    const lineOptions = { pixelsToUnits: 8, spacingUnits: 2000, maximumAngleRadians: Math.PI / 4, keepUpright: true, paddingUnits: 0, center: false, extent: 4096 }
-    const westward = layoutLineLabels(shaped, [{ x: 4000, y: 100 }, { x: 100, y: 100 }], lineOptions)
+    const lineOptions = {
+      pixelsToUnits: 8,
+      spacingUnits: 2000,
+      maximumAngleRadians: Math.PI / 4,
+      keepUpright: true,
+      paddingUnits: 0,
+      center: false,
+      extent: 4096,
+    }
+    const westward = layoutLineLabels(
+      shaped,
+      [
+        { x: 4000, y: 100 },
+        { x: 100, y: 100 },
+      ],
+      lineOptions,
+    )
     expect(westward.length).toBeGreaterThan(0)
     const quads = westward[0]!.quads
     // Upright: reading order goes west to east even though the line runs east to west.
     expect(quads[0]!.corners[0].x).toBeLessThan(quads.at(-1)!.corners[0].x)
-    expect(layoutLineLabels(shaped, [{ x: 0, y: 0 }, { x: 100, y: 0 }], lineOptions)).toEqual([])
+    expect(
+      layoutLineLabels(
+        shaped,
+        [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+        ],
+        lineOptions,
+      ),
+    ).toEqual([])
   })
 
   it('detects overlapping label boxes', () => {
@@ -272,7 +400,12 @@ describe('MapStyleProcessor', () => {
   it('tessellates a tile in style order, filters features and lays out labels', async () => {
     const { fetch, requests } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': testTile() })
     const processor = await MapStyleProcessor.create(
-      { style: testStyle({ type: 'vector', tiles: ['../tiles/{z}/{x}/{y}.pbf'], maxzoom: 14 }), baseUrl, requestHeaders: { authorization: 'token' }, localFontFamily: 'sans-serif' },
+      {
+        style: testStyle({ type: 'vector', tiles: ['../tiles/{z}/{x}/{y}.pbf'], maxzoom: 14 }),
+        baseUrl,
+        requestHeaders: { authorization: 'token' },
+        localFontFamily: 'sans-serif',
+      },
       { fetch, drawLocalGlyph },
     )
     expect(processor.summary.sources).toEqual([{ id: 'base', minimumZoom: 0, maximumZoom: 14 }])
@@ -305,7 +438,10 @@ describe('MapStyleProcessor', () => {
     const { fetch, requests } = createFakeFetch({
       'https://maps.test/tiles.json': { tiles: ['https://maps.test/t/{z}/{x}/{y}.pbf'], minzoom: 2, maxzoom: 12, scheme: 'tms' },
     })
-    const processor = await MapStyleProcessor.create({ style: testStyle({ type: 'vector', url: '/tiles.json' }), baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, drawLocalGlyph })
+    const processor = await MapStyleProcessor.create(
+      { style: testStyle({ type: 'vector', url: '/tiles.json' }), baseUrl, requestHeaders: {}, localFontFamily: 'x' },
+      { fetch, drawLocalGlyph },
+    )
     expect(processor.summary.sources[0]).toMatchObject({ minimumZoom: 2, maximumZoom: 12 })
     const bucket = await processor.processTile({ sourceId: 'base', x: 1, y: 0, z: 2, zoom: 2 })
     expect(bucket).toMatchObject({ shapes: null, text: null })
@@ -326,7 +462,7 @@ describe('MapStyleProcessor', () => {
     expect(await processor.processTile({ sourceId: 'base', x: 0, y: 0, z: 3, zoom: 3 })).toMatchObject({ shapes: null })
   })
 
-  it('reads attribution from the style, TileJSON and PMTiles metadata, in the style\'s source order', async () => {
+  it("reads attribution from the style, TileJSON and PMTiles metadata, in the style's source order", async () => {
     const archive = encodePMTiles([{ z: 3, x: 4, y: 5, data: testTile() }], 0, 6, JSON.stringify({ attribution: '© Archive' }))
     const { fetch, requests } = createFakeFetch({
       'https://maps.test/tiles.json': { tiles: ['https://maps.test/t/{z}/{x}/{y}.pbf'], attribution: '© TileJSON' },
@@ -339,7 +475,13 @@ describe('MapStyleProcessor', () => {
       third: { type: 'vector', tiles: ['https://maps.test/x/{z}/{x}/{y}.pbf'], attribution: '© Inline' },
       overridden: { type: 'vector', url: '/tiles.json', attribution: '© Style wins' },
     }
-    style.layers = ['first', 'second', 'third', 'overridden'].map(source => ({ id: `fill-${source}`, type: 'fill', source, 'source-layer': 'water', paint: {} }))
+    style.layers = ['first', 'second', 'third', 'overridden'].map(source => ({
+      id: `fill-${source}`,
+      type: 'fill',
+      source,
+      'source-layer': 'water',
+      paint: {},
+    }))
     const processor = await MapStyleProcessor.create({ style, baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, drawLocalGlyph })
     expect(processor.summary.attributions).toEqual(['© Archive', '© TileJSON', '© Inline', '© Style wins'])
     // the metadata block lies inside the first 16 KiB, so it is served from the header read: no extra request
@@ -454,8 +596,21 @@ describe('RefCountedCache', () => {
 describe('MapStyleOverlay', () => {
   const overlayWithSource = (maximumZoom: number) => {
     const overlay = new MapStyleOverlay({ style: { version: 8, sources: {}, layers: [] }, baseUrl: 'https://maps.test/', createWorker: null })
-    overlay.summary = { sources: [{ id: 'base', minimumZoom: 0, maximumZoom }], backgroundByZoom: [], skippedLayers: [], attributions: [], backgroundPatternByZoom: [], missingBackgroundImages: [], spriteImageIds: [], customLayerTypes: [], missingLayerTypes: [] }
-    return overlay as unknown as { calculateLevel(range: number[]): number; getRegionTiles(range: number[], level: number): Array<{ key: string; textOnly: boolean; column: number }> }
+    overlay.summary = {
+      sources: [{ id: 'base', minimumZoom: 0, maximumZoom }],
+      backgroundByZoom: [],
+      skippedLayers: [],
+      attributions: [],
+      backgroundPatternByZoom: [],
+      missingBackgroundImages: [],
+      spriteImageIds: [],
+      customLayerTypes: [],
+      missingLayerTypes: [],
+    }
+    return overlay as unknown as {
+      calculateLevel(range: number[]): number
+      getRegionTiles(range: number[], level: number): Array<{ key: string; textOnly: boolean; column: number }>
+    }
   }
 
   it('textures a 256-pixel region with the zoom whose 512-pixel tiles cover it', () => {
@@ -488,7 +643,11 @@ describe('MapStyleOverlay', () => {
   it('places the same tile at each wrapped column at zoom 0', () => {
     const overlay = overlayWithSource(14)
     const tiles = overlay.getRegionTiles([0, 0, 1, 1], 0)
-    expect(tiles.map(tile => [tile.column, tile.textOnly])).toEqual([[0, false], [-1, true], [1, true]])
+    expect(tiles.map(tile => [tile.column, tile.textOnly])).toEqual([
+      [0, false],
+      [-1, true],
+      [1, true],
+    ])
   })
 
   it('overzooms past the source maximum zoom', () => {

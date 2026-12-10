@@ -19,11 +19,40 @@
 // `LENGTH_UNIT_METERS`) so that float32 keeps sub-metre resolution at planetary radii.
 
 import { Vector3, type Data3DTexture, type Texture } from 'three'
-import { abs, clamp, exp, float, floor, If, int, ivec2, Loop, max, min, mix, mod, select, smoothstep, sqrt, texture, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import {
+  abs,
+  clamp,
+  exp,
+  float,
+  floor,
+  If,
+  int,
+  ivec2,
+  Loop,
+  max,
+  min,
+  mix,
+  mod,
+  select,
+  smoothstep,
+  sqrt,
+  texture,
+  texture3D,
+  textureLoad,
+  uniform,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 
 import type { AtmosphereParameters } from './AtmosphereParameters.js'
-import { DRY_AIR_GAS_CONSTANT_JOULES_PER_KILOGRAM_KELVIN, SEA_LEVEL_TEMPERATURE_KELVIN, STANDARD_ATMOSPHERE_LAYERS, STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED } from './standardAtmosphere.js'
+import {
+  DRY_AIR_GAS_CONSTANT_JOULES_PER_KILOGRAM_KELVIN,
+  SEA_LEVEL_TEMPERATURE_KELVIN,
+  STANDARD_ATMOSPHERE_LAYERS,
+  STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED,
+} from './standardAtmosphere.js'
 
 /** Metres per shader length unit. */
 export const LENGTH_UNIT_METERS = 1000
@@ -167,19 +196,28 @@ export class AtmosphereModel {
 
   /** Distance along a ray from (radius, view zenith cosine) to the top of the atmosphere. */
   distanceToTopAtmosphereBoundary(radius: FloatNode, viewZenithCosine: FloatNode): FloatNode {
-    const discriminant = radius.mul(radius).mul(viewZenithCosine.mul(viewZenithCosine).sub(1)).add(this.topRadiusKilometers ** 2)
+    const discriminant = radius
+      .mul(radius)
+      .mul(viewZenithCosine.mul(viewZenithCosine).sub(1))
+      .add(this.topRadiusKilometers ** 2)
     return this.clampDistance(radius.negate().mul(viewZenithCosine).add(this.safeSqrt(discriminant)))
   }
 
   /** Distance along a ray from (radius, view zenith cosine) to the ground (meaningful only if it hits it). */
   distanceToBottomAtmosphereBoundary(radius: FloatNode, viewZenithCosine: FloatNode): FloatNode {
-    const discriminant = radius.mul(radius).mul(viewZenithCosine.mul(viewZenithCosine).sub(1)).add(this.bottomRadiusKilometers ** 2)
+    const discriminant = radius
+      .mul(radius)
+      .mul(viewZenithCosine.mul(viewZenithCosine).sub(1))
+      .add(this.bottomRadiusKilometers ** 2)
     return this.clampDistance(radius.negate().mul(viewZenithCosine).sub(this.safeSqrt(discriminant)))
   }
 
   /** Whether a ray from (radius, view zenith cosine) hits the ground. */
   rayIntersectsGround(radius: FloatNode, viewZenithCosine: FloatNode): BoolNode {
-    const discriminant = radius.mul(radius).mul(viewZenithCosine.mul(viewZenithCosine).sub(1)).add(this.bottomRadiusKilometers ** 2)
+    const discriminant = radius
+      .mul(radius)
+      .mul(viewZenithCosine.mul(viewZenithCosine).sub(1))
+      .add(this.bottomRadiusKilometers ** 2)
     return viewZenithCosine.lessThan(0).and(discriminant.greaterThanEqual(0))
   }
 
@@ -245,9 +283,7 @@ export class AtmosphereModel {
     }
     const rise = height.sub(selected.base).toConst()
     const temperature = selected.temperature.add(selected.lapse.mul(rise)).toConst()
-    const pressure = selected.pressure
-      .mul(temperature.div(selected.temperature).pow(selected.exponent))
-      .mul(exp(selected.isothermal.mul(rise).negate()))
+    const pressure = selected.pressure.mul(temperature.div(selected.temperature).pow(selected.exponent)).mul(exp(selected.isothermal.mul(rise).negate()))
     const dayTemperature = max(temperature.add(this.parameters.temperatureOffsetKelvin), 1)
     return pressure.mul(SEA_LEVEL_TEMPERATURE_KELVIN).div(dayTemperature)
   }
@@ -334,7 +370,10 @@ export class AtmosphereModel {
     const minimumDistance = float(this.topRadiusKilometers).sub(radius)
     const maximumDistance = rho.add(horizon)
     const distance = minimumDistance.add(viewZenithUnit.mul(maximumDistance.sub(minimumDistance))).toConst()
-    const cosine = float(horizon ** 2).sub(rho.mul(rho)).sub(distance.mul(distance)).div(radius.mul(distance).mul(2))
+    const cosine = float(horizon ** 2)
+      .sub(rho.mul(rho))
+      .sub(distance.mul(distance))
+      .div(radius.mul(distance).mul(2))
     const viewZenithCosine = select(distance.equal(0), float(1), this.clampCosine(cosine))
     return { radius, viewZenithCosine }
   }
@@ -417,16 +456,26 @@ export class AtmosphereModel {
 
   /** Rayleigh phase function, per steradian. */
   rayleighPhaseFunction(viewSunCosine: FloatNode): FloatNode {
-    return viewSunCosine.mul(viewSunCosine).add(1).mul(3 / (16 * PI))
+    return viewSunCosine
+      .mul(viewSunCosine)
+      .add(1)
+      .mul(3 / (16 * PI))
   }
 
   /** Cornette-Shanks Mie phase function, per steradian. */
   miePhaseFunction(viewSunCosine: FloatNode): FloatNode {
     const g = this.miePhaseAsymmetry
     const gSquared = g.mul(g)
-    const k = float(1).sub(gSquared).mul(3 / (8 * PI)).div(gSquared.add(2))
+    const k = float(1)
+      .sub(gSquared)
+      .mul(3 / (8 * PI))
+      .div(gSquared.add(2))
     const denominator = gSquared.add(1).sub(viewSunCosine.mul(g.mul(2)))
-    return viewSunCosine.mul(viewSunCosine).add(1).mul(k).div(denominator.mul(sqrt(denominator)))
+    return viewSunCosine
+      .mul(viewSunCosine)
+      .add(1)
+      .mul(k)
+      .div(denominator.mul(sqrt(denominator)))
   }
 
   // Scattering texture mapping (4D packed in 3D)
@@ -439,18 +488,18 @@ export class AtmosphereModel {
     const radiusCoordinate = this.textureCoordinateFromUnitRange(rho.div(horizon), sizes.scatteringAltitude)
 
     const radiusTimesCosine = radius.mul(viewZenithCosine).toConst()
-    const discriminant = radiusTimesCosine.mul(radiusTimesCosine).sub(radius.mul(radius)).add(this.bottomRadiusKilometers ** 2).toConst()
+    const discriminant = radiusTimesCosine
+      .mul(radiusTimesCosine)
+      .sub(radius.mul(radius))
+      .add(this.bottomRadiusKilometers ** 2)
+      .toConst()
     const halfViewSize = sizes.scatteringViewZenith / 2
 
     // Rays hitting the ground use the lower half of the texture, from the ground distance.
     const groundDistance = radiusTimesCosine.negate().sub(this.safeSqrt(discriminant))
     const groundMinimum = radius.sub(this.bottomRadiusKilometers).toConst()
     const groundMaximum = rho
-    const groundUnit = select(
-      groundMaximum.equal(groundMinimum),
-      float(0),
-      groundDistance.sub(groundMinimum).div(groundMaximum.sub(groundMinimum)),
-    )
+    const groundUnit = select(groundMaximum.equal(groundMinimum), float(0), groundDistance.sub(groundMinimum).div(groundMaximum.sub(groundMinimum)))
     const groundCoordinate = float(0.5).sub(this.textureCoordinateFromUnitRange(groundUnit, halfViewSize).mul(0.5))
 
     // Other rays use the upper half, from the distance to the top boundary.
@@ -474,7 +523,10 @@ export class AtmosphereModel {
     const minimumDistance = topRadiusKilometers - bottomRadiusKilometers
     const maximumDistance = horizon
     const distance = this.distanceToTopAtmosphereBoundary(float(bottomRadiusKilometers), sunZenithCosine)
-    const a = distance.sub(minimumDistance).div(maximumDistance - minimumDistance).toConst()
+    const a = distance
+      .sub(minimumDistance)
+      .div(maximumDistance - minimumDistance)
+      .toConst()
     const A = (this.distanceToTopAtmosphere(bottomRadiusKilometers, this.minimumSunZenithCosine) - minimumDistance) / (maximumDistance - minimumDistance)
     const unit = max(float(1).sub(a.div(A)), 0).div(a.add(1))
     return this.textureCoordinateFromUnitRange(unit, this.parameters.textureSizesTexels.scatteringSunZenith)
@@ -510,13 +562,16 @@ export class AtmosphereModel {
 
     const topMinimum = float(topRadiusKilometers).sub(radius).toConst()
     const topMaximum = rho.add(horizon)
-    const topDistance = topMinimum
-      .add(topMaximum.sub(topMinimum).mul(this.unitRangeFromTextureCoordinate(uvwz.z.mul(2).sub(1), halfViewSize)))
-      .toConst()
+    const topDistance = topMinimum.add(topMaximum.sub(topMinimum).mul(this.unitRangeFromTextureCoordinate(uvwz.z.mul(2).sub(1), halfViewSize))).toConst()
     const topCosine = select(
       topDistance.equal(0),
       float(1),
-      this.clampCosine(float(horizon ** 2).sub(rho.mul(rho)).sub(topDistance.mul(topDistance)).div(radius.mul(topDistance).mul(2))),
+      this.clampCosine(
+        float(horizon ** 2)
+          .sub(rho.mul(rho))
+          .sub(topDistance.mul(topDistance))
+          .div(radius.mul(topDistance).mul(2)),
+      ),
     )
 
     const viewZenithCosine = select(rayIntersectsGround, groundCosine, topCosine).toConst()
@@ -526,11 +581,18 @@ export class AtmosphereModel {
     const maximumDistance = horizon
     const A = (this.distanceToTopAtmosphere(bottomRadiusKilometers, this.minimumSunZenithCosine) - minimumDistance) / (maximumDistance - minimumDistance)
     const a = float(A).sub(sunUnit.mul(A)).div(sunUnit.mul(A).add(1))
-    const sunDistance = min(a, A).mul(maximumDistance - minimumDistance).add(minimumDistance).toConst()
+    const sunDistance = min(a, A)
+      .mul(maximumDistance - minimumDistance)
+      .add(minimumDistance)
+      .toConst()
     const sunZenithCosine = select(
       sunDistance.equal(0),
       float(1),
-      this.clampCosine(float(horizon ** 2).sub(sunDistance.mul(sunDistance)).div(sunDistance.mul(2 * bottomRadiusKilometers))),
+      this.clampCosine(
+        float(horizon ** 2)
+          .sub(sunDistance.mul(sunDistance))
+          .div(sunDistance.mul(2 * bottomRadiusKilometers)),
+      ),
     ).toConst()
 
     const viewSunCosine = this.clampCosine(uvwz.x.mul(2).sub(1))
@@ -549,7 +611,11 @@ export class AtmosphereModel {
     const coordinates = this.coordinatesFromScatteringTextureUvwz(uvwz)
     // Keep the view-sun angle consistent with the two zenith angles.
     const { viewZenithCosine: mu, sunZenithCosine: muS } = coordinates
-    const spread = sqrt(float(1).sub(mu.mul(mu)).mul(float(1).sub(muS.mul(muS)))).toConst()
+    const spread = sqrt(
+      float(1)
+        .sub(mu.mul(mu))
+        .mul(float(1).sub(muS.mul(muS))),
+    ).toConst()
     const product = mu.mul(muS).toConst()
     return { ...coordinates, viewSunCosine: clamp(coordinates.viewSunCosine, product.sub(spread), product.add(spread)).toConst() }
   }
@@ -584,7 +650,10 @@ export class AtmosphereModel {
     const sunUnit = this.unitRangeFromTextureCoordinate(uv.x, size.x)
     const radiusUnit = this.unitRangeFromTextureCoordinate(uv.y, size.y)
     return {
-      radius: radiusUnit.mul(this.topRadiusKilometers - this.bottomRadiusKilometers).add(this.bottomRadiusKilometers).toConst(),
+      radius: radiusUnit
+        .mul(this.topRadiusKilometers - this.bottomRadiusKilometers)
+        .add(this.bottomRadiusKilometers)
+        .toConst(),
       sunZenithCosine: this.clampCosine(sunUnit.mul(2).sub(1)).toConst(),
     }
   }
@@ -630,12 +699,22 @@ export class AtmosphereModel {
    *   from a surface point (a mirror): one at sea level sits on the model's ground within float precision (half a metre
    *   at 6378 km) and would flip between the two from fragment to fragment.
    */
-  getSkyRadiance(textures: AtmosphereTextureSet, cameraPosition: Vec3Node, viewDirection: Vec3Node, sunDirection: Vec3Node, viewCamera = false): RadianceAndTransmittance {
+  getSkyRadiance(
+    textures: AtmosphereTextureSet,
+    cameraPosition: Vec3Node,
+    viewDirection: Vec3Node,
+    sunDirection: Vec3Node,
+    viewCamera = false,
+  ): RadianceAndTransmittance {
     const cameraRadius = cameraPosition.length().toConst()
     const camera = cameraPosition.mul(max(cameraRadius, this.bottomRadiusKilometers + 1e-4).div(cameraRadius)).toVar()
     const radius = camera.length().toVar()
     const radiusTimesCosine = camera.dot(viewDirection).toVar()
-    const discriminant = radiusTimesCosine.mul(radiusTimesCosine).sub(radius.mul(radius)).add(this.topRadiusKilometers ** 2).toConst()
+    const discriminant = radiusTimesCosine
+      .mul(radiusTimesCosine)
+      .sub(radius.mul(radius))
+      .add(this.topRadiusKilometers ** 2)
+      .toConst()
     const distanceToTop = radiusTimesCosine.negate().sub(this.safeSqrt(discriminant)).toConst()
 
     // From space, start at the top of the atmosphere.
@@ -692,7 +771,11 @@ export class AtmosphereModel {
     const viewDirection = point.sub(camera).normalize().toConst()
     const radius = camera.length().toVar()
     const radiusTimesCosine = camera.dot(viewDirection).toVar()
-    const discriminant = radiusTimesCosine.mul(radiusTimesCosine).sub(radius.mul(radius)).add(this.topRadiusKilometers ** 2).toConst()
+    const discriminant = radiusTimesCosine
+      .mul(radiusTimesCosine)
+      .sub(radius.mul(radius))
+      .add(this.topRadiusKilometers ** 2)
+      .toConst()
     const distanceToTop = radiusTimesCosine.negate().sub(this.safeSqrt(discriminant)).toConst()
     If(discriminant.greaterThanEqual(0).and(distanceToTop.greaterThan(0)), () => {
       camera.addAssign(viewDirection.mul(distanceToTop))

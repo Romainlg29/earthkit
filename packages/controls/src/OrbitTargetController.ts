@@ -62,7 +62,12 @@ export class OrbitTargetController implements CameraController {
 
   constructor(
     protected readonly earth: Earth,
-    { target = null, distanceMeters = 500, headingDegrees = 0, pitchDegrees = -30 }: { target?: OrbitTarget | null; distanceMeters?: number; headingDegrees?: number; pitchDegrees?: number } = {},
+    {
+      target = null,
+      distanceMeters = 500,
+      headingDegrees = 0,
+      pitchDegrees = -30,
+    }: { target?: OrbitTarget | null; distanceMeters?: number; headingDegrees?: number; pitchDegrees?: number } = {},
   ) {
     this.target = target
     this.distanceMeters = distanceMeters

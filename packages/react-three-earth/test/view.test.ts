@@ -1,5 +1,19 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { Box3, BufferAttribute, BufferGeometry, DoubleSide, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Vector3, type Intersection } from 'three'
+import {
+  Box3,
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
+  Group,
+  MathUtils,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  PerspectiveCamera,
+  Raycaster,
+  Vector3,
+  type Intersection,
+} from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { setCameraView } from '../src/core/camera.js'
@@ -87,7 +101,10 @@ describe('ViewMorph frames', () => {
     expect(anchorFlat.clone().applyMatrix4(view.flatToEarth).distanceTo(view.anchorPosition)).toBeLessThan(1e-6)
 
     // 1 km east and north of the anchor on the globe and on the map, measured in the world
-    for (const [dLongitude, dLatitude] of [[1, 0], [0, 1]] as const) {
+    for (const [dLongitude, dLatitude] of [
+      [1, 0],
+      [0, 1],
+    ] as const) {
       const globeA = new Vector3()
       const globeB = new Vector3()
       const step = 1e-4
@@ -243,7 +260,14 @@ describe('computeFlatPositions', () => {
 
 describe('terrain surface attribute', () => {
   /** A one-vertex mesh at a position, with its normal tilted from the local up by `slopeDegrees` towards `aspectDegrees` (downhill). */
-  const surfaceOf = (latitudeDegrees: number, longitudeDegrees: number, heightMeters: number, slopeDegrees: number, aspectDegrees: number, meshToEarth = new Matrix4()) => {
+  const surfaceOf = (
+    latitudeDegrees: number,
+    longitudeDegrees: number,
+    heightMeters: number,
+    slopeDegrees: number,
+    aspectDegrees: number,
+    meshToEarth = new Matrix4(),
+  ) => {
     const east = new Vector3()
     const north = new Vector3()
     const up = new Vector3()
@@ -291,7 +315,10 @@ describe('terrain surface attribute', () => {
 
   it('takes a mesh without normals as flat ground', () => {
     const geometry = new BufferGeometry()
-    geometry.setAttribute('position', new BufferAttribute(new Float32Array(WGS84_ELLIPSOID.getCartographicToPosition(0.5, 0.2, 800, new Vector3()).toArray()), 3))
+    geometry.setAttribute(
+      'position',
+      new BufferAttribute(new Float32Array(WGS84_ELLIPSOID.getCartographicToPosition(0.5, 0.2, 800, new Vector3()).toArray()), 3),
+    )
     computeFlatPositions(geometry, new Matrix4(), null)
     const surface = geometry.getAttribute(TERRAIN_SURFACE_ATTRIBUTE)
     expect(surface.getX(0)).toBeCloseTo(800, 0)

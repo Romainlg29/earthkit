@@ -58,7 +58,9 @@ export const inverseStandardNormal = (coverage: number): number => {
   if (coverage > 1 - low) return -inverseStandardNormal(1 - coverage)
   const q = coverage - 0.5
   const r = q * q
-  return ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) / (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1)
+  return (
+    ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) / (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1)
+  )
 }
 
 /**
@@ -169,5 +171,10 @@ export const foamGatherWeights = <T>(fraction: T, weight: T, arithmetic: FoamAri
   const { add, multiply } = arithmetic
   const rest = add(multiply(fraction, -1), 1)
   const centre = add(multiply(weight, -2), 1)
-  return [multiply(weight, rest), add(multiply(weight, fraction), multiply(centre, rest)), add(multiply(centre, fraction), multiply(weight, rest)), multiply(weight, fraction)]
+  return [
+    multiply(weight, rest),
+    add(multiply(weight, fraction), multiply(centre, rest)),
+    add(multiply(centre, fraction), multiply(weight, rest)),
+    multiply(weight, fraction),
+  ]
 }

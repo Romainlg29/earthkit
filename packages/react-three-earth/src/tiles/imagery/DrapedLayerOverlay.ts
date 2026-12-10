@@ -149,7 +149,15 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
     }
     const target = this.compositor?.createTarget(1) ?? new RenderTarget(1, 1)
     target.texture.name = 'DrapedLayer'
-    const region: DrapedRegion = { key, range: [range[0] ?? 0, range[1] ?? 0, range[2] ?? 0, range[3] ?? 0], locks: 1, target, sized: false, controller: null, firstDraw: null }
+    const region: DrapedRegion = {
+      key,
+      range: [range[0] ?? 0, range[1] ?? 0, range[2] ?? 0, range[3] ?? 0],
+      locks: 1,
+      target,
+      sized: false,
+      controller: null,
+      firstDraw: null,
+    }
     this.regions.set(key, region)
     if (this.isInside(region, this.readBoundsRectangles())) {
       const firstDraw = this.draw(region, 'preload').then(() => {
@@ -291,7 +299,10 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
     } catch (error) {
       if (!controller.signal.aborted && !this.warnedDraw) {
         this.warnedDraw = true
-        console.error(`Draped layer "${this.layer.id}": draw threw, so the region stays transparent until the next invalidate(). Fix the layer's draw function.`, error)
+        console.error(
+          `Draped layer "${this.layer.id}": draw threw, so the region stays transparent until the next invalidate(). Fix the layer's draw function.`,
+          error,
+        )
       }
     } finally {
       if (region.controller === controller) region.controller = null
@@ -314,7 +325,12 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
     const centreX = (minimumX + maximumX) / 2
     return {
       mercatorRange: region.range,
-      bounds: { westDegrees: minimumX * 360 - 180, southDegrees: yToLatitude(minimumY), eastDegrees: maximumX * 360 - 180, northDegrees: yToLatitude(maximumY) },
+      bounds: {
+        westDegrees: minimumX * 360 - 180,
+        southDegrees: yToLatitude(minimumY),
+        eastDegrees: maximumX * 360 - 180,
+        northDegrees: yToLatitude(maximumY),
+      },
       zoom: Math.log2(resolutionPixels / (MAP_TILE_SIZE_PIXELS * width)),
       resolutionPixels,
       camera: this.camera,

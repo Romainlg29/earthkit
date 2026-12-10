@@ -1,5 +1,30 @@
 import { Matrix3, RepeatWrapping, Vector3, type Texture } from 'three'
-import { abs, asin, atan, clamp, exp, float, floor, Fn, fract, If, log, max, min, mix, pow, select, sign, smoothstep, sqrt, tan, texture, uniform, vec2, vec3 } from 'three/tsl'
+import {
+  abs,
+  asin,
+  atan,
+  clamp,
+  exp,
+  float,
+  floor,
+  Fn,
+  fract,
+  If,
+  log,
+  max,
+  min,
+  mix,
+  pow,
+  select,
+  sign,
+  smoothstep,
+  sqrt,
+  tan,
+  texture,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 
 import { getGreenwichMeanSiderealTime, getMoonPositionECEF, MOON_RADIUS_KILOMETERS } from './ephemeris.js'
@@ -58,7 +83,8 @@ const SQUARE_ARCSECONDS_PER_STERADIAN = (180 / Math.PI) ** 2 * 3600 ** 2
  * The airglow's zenith radiance as a share of the sun's irradiance above the atmosphere (per steradian), drawn with the
  * stars' dark-adapted gain so the two keep their real ratio.
  */
-const AIRGLOW_ZENITH_SHARE = 10 ** (-0.4 * (AIRGLOW_ZENITH_MAGNITUDE_PER_SQUARE_ARCSECOND - SUN_MAGNITUDE)) * SQUARE_ARCSECONDS_PER_STERADIAN * STAR_DARK_ADAPTATION_GAIN
+const AIRGLOW_ZENITH_SHARE =
+  10 ** (-0.4 * (AIRGLOW_ZENITH_MAGNITUDE_PER_SQUARE_ARCSECOND - SUN_MAGNITUDE)) * SQUARE_ARCSECONDS_PER_STERADIAN * STAR_DARK_ADAPTATION_GAIN
 /** The extinction in V of one air mass at a dark site, magnitudes (Krisciunas & Schaefer 1991). */
 const AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS = 0.172
 /** Minus the sine of the sun's elevation (12° below the horizon) under which the airglow shows fully. */
@@ -301,7 +327,9 @@ export class NightSky {
     const offAxis = worldDirection.cross(moonDirection).length().toConst()
     const along = worldDirection.dot(moonDirection).toConst()
     const angle = atan(offAxis, along)
-    const coverage = float(1).sub(smoothstep(angularRadius.sub(pixelAngleRadians.mul(0.5)), angularRadius.add(pixelAngleRadians.mul(0.5)), angle)).toConst()
+    const coverage = float(1)
+      .sub(smoothstep(angularRadius.sub(pixelAngleRadians.mul(0.5)), angularRadius.add(pixelAngleRadians.mul(0.5)), angle))
+      .toConst()
     // Where the ray meets the Moon's sphere, in units of its radius: the surface normal there, lit by the sun.
     const sine = clamp(offAxis.div(max(float(MOON_RADIUS_KILOMETERS).div(distance), 1e-9)), 0, 1)
     const towardsCamera = moonDirection.negate()
@@ -325,7 +353,9 @@ export class NightSky {
   getStarRadiance(worldDirection: Node<'vec3'>, sunIrradiance: Node<'vec3'>, skyLuminance: Node<'float'>, pixelAngleRadians: Node<'float'>): Node<'vec3'> {
     return Fn(() => {
       const radiance = vec3(0).toVar()
-      const visibility = float(1).sub(smoothstep(STARS_FULLY_VISIBLE_BELOW, STARS_HIDDEN_ABOVE, skyLuminance)).toConst()
+      const visibility = float(1)
+        .sub(smoothstep(STARS_FULLY_VISIBLE_BELOW, STARS_HIDDEN_ABOVE, skyLuminance))
+        .toConst()
       // The stars' hashes and transcendentals run only where they show: not by day, nor with the stars off. Nothing in
       // them takes a derivative or an implicit mip level, so they may sit in this per-pixel branch.
       If(visibility.greaterThan(0).and(this.starIntensity.greaterThan(0)), () => {
@@ -376,7 +406,9 @@ export class NightSky {
         const entry = (radius: number): Node<'float'> => select(meets(radius), max(along.negate().sub(chord(radius)), 0), float(0))
         // Where the ray ends: on the ground if it meets the planet ahead, else never.
         const bottom = bottomRadiusKilometers
-        const groundHit = meets(bottom).and(along.lessThan(0)).and(squaredRadius.greaterThan(bottom * bottom))
+        const groundHit = meets(bottom)
+          .and(along.lessThan(0))
+          .and(squaredRadius.greaterThan(bottom * bottom))
         const end = select(groundHit, entry(bottom), float(1e9)).toConst()
         const inner = bottom + AIRGLOW_ALTITUDE_KILOMETERS - AIRGLOW_THICKNESS_KILOMETERS / 2
         const outer = bottom + AIRGLOW_ALTITUDE_KILOMETERS + AIRGLOW_THICKNESS_KILOMETERS / 2
@@ -385,7 +417,15 @@ export class NightSky {
         const inInner = max(min(exit(inner), end).sub(min(entry(inner), end)), 0)
         const brightening = max(inOuter.sub(inInner), 0).div(AIRGLOW_THICKNESS_KILOMETERS).toConst()
         // Seen from under the layer, the measured zenith value already holds one air mass of extinction.
-        const fromBelow = vec3(pow(10, brightening.sub(1).max(0).mul(-0.4 * AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS)))
+        const fromBelow = vec3(
+          pow(
+            10,
+            brightening
+              .sub(1)
+              .max(0)
+              .mul(-0.4 * AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS),
+          ),
+        )
         const fromAbove = transmittance.mul(10 ** (0.4 * AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS))
         const extinction = select(squaredRadius.lessThan(((inner + outer) / 2) ** 2), fromBelow, fromAbove)
         // Darkness at the ray's lowest point (the camera, for rays climbing away from it).
@@ -423,7 +463,13 @@ export class NightSky {
     const exists = hash(seed, 0).lessThan(STAR_DENSITY)
     // Kept in the cell's middle half, so that a star never straddles a cell edge.
     const centre = cell.add(vec2(hash(seed, 1), hash(seed, 2)).mul(0.5).add(0.25))
-    const centreOnFace = tan(centre.div(STAR_GRID_CELLS).mul(2).sub(1).mul(Math.PI / 4)).toConst()
+    const centreOnFace = tan(
+      centre
+        .div(STAR_GRID_CELLS)
+        .mul(2)
+        .sub(1)
+        .mul(Math.PI / 4),
+    ).toConst()
     const star = select(
       onX,
       vec3(majorSign, centreOnFace.x, centreOnFace.y),

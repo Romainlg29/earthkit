@@ -66,7 +66,7 @@ export const emptyRecord = () => {
   return { version: 1, checks: {}, fingerprints: {} }
 }
 
-export const readRecord = (file) => {
+export const readRecord = file => {
   if (!existsSync(file)) return emptyRecord()
   const bytes = readFileSync(file)
   const record = JSON.parse((file.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8'))
@@ -76,8 +76,13 @@ export const readRecord = (file) => {
 /** One check and one fingerprint per line, unused fingerprints dropped; gzipped when the name ends in `.gz`. */
 export const writeRecord = (file, record) => {
   const used = new Set(Object.values(record.checks).flatMap(check => Object.values(check.files ?? {}).map(text => text.slice(0, text.indexOf(':')))))
-  const checks = Object.keys(record.checks).sort().map(id => `${JSON.stringify(id)}:${JSON.stringify(record.checks[id])}`)
-  const fingerprints = Object.keys(record.fingerprints).filter(hash => used.has(hash)).sort().map(hash => `${JSON.stringify(hash)}:${JSON.stringify(record.fingerprints[hash])}`)
+  const checks = Object.keys(record.checks)
+    .sort()
+    .map(id => `${JSON.stringify(id)}:${JSON.stringify(record.checks[id])}`)
+  const fingerprints = Object.keys(record.fingerprints)
+    .filter(hash => used.has(hash))
+    .sort()
+    .map(hash => `${JSON.stringify(hash)}:${JSON.stringify(record.fingerprints[hash])}`)
   mkdirSync(path.dirname(file), { recursive: true })
   const text = `{"version":1,\n"checks":{\n${checks.join(',\n')}\n},\n"fingerprints":{\n${fingerprints.join(',\n')}\n}}\n`
   writeFileSync(file, file.endsWith('.gz') ? gzipSync(text, { level: 9 }) : text)
@@ -245,7 +250,8 @@ export const selectChecks = (argv, ids) => {
   }
   if (names.length > 0) {
     const unknown = names.filter(name => !AREAS.includes(name) && !ids.includes(name))
-    if (unknown.length > 0) throw new Error(`Unknown browser check ${unknown.join(', ')}: use an area (${AREAS.join(', ')}) or a check id (\`run.mjs --list --all\` prints them)`)
+    if (unknown.length > 0)
+      throw new Error(`Unknown browser check ${unknown.join(', ')}: use an area (${AREAS.join(', ')}) or a check id (\`run.mjs --list --all\` prints them)`)
     const areas = new Set(names.flatMap(name => GROUPS[name] ?? [name]))
     return new Map(ids.filter(id => names.includes(id) || areas.has(areaOf(id))).map(id => [id, 'named']))
   }

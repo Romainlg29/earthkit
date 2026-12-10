@@ -1,7 +1,15 @@
 // The terrain worker's protocol: a raster-dem tile's bytes in, a terrain mesh out. Shared by the worker and the
 // main-thread fallback.
 import { decodeDemPixels, type DemUnpackFactors } from '../../vector/raster/rasterTiles.js'
-import { buildDemTileSurface, buildPolarCapSurface, holdsFilledSea, type DemTileRequest, type ElevationRaster, type PolarCapRequest, type TerrainSurface } from './demSurface.js'
+import {
+  buildDemTileSurface,
+  buildPolarCapSurface,
+  holdsFilledSea,
+  type DemTileRequest,
+  type ElevationRaster,
+  type PolarCapRequest,
+  type TerrainSurface,
+} from './demSurface.js'
 
 export type DemTask = ({ kind: 'tile' } & DemTileRequest) | ({ kind: 'cap' } & PolarCapRequest)
 
@@ -39,7 +47,8 @@ const decodeDemImageInBrowser: DemImageDecoder = async bytes => {
   try {
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
     const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (context === null) throw new Error('no OffscreenCanvas 2D context to decode elevation tiles; pass createWorker: null to RasterDemSource to decode on the main thread')
+    if (context === null)
+      throw new Error('no OffscreenCanvas 2D context to decode elevation tiles; pass createWorker: null to RasterDemSource to decode on the main thread')
     context.drawImage(bitmap, 0, 0)
     const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
     return { width: bitmap.width, height: bitmap.height, data }
@@ -48,11 +57,15 @@ const decodeDemImageInBrowser: DemImageDecoder = async bytes => {
   }
 }
 
-export const runDemTask = async ({ bytes, seafloorBytes, factors, task }: Omit<DemTaskRequest, 'id'>, decode: DemImageDecoder = decodeDemImageInBrowser): Promise<DemTaskResult> => {
+export const runDemTask = async (
+  { bytes, seafloorBytes, factors, task }: Omit<DemTaskRequest, 'id'>,
+  decode: DemImageDecoder = decodeDemImageInBrowser,
+): Promise<DemTaskResult> => {
   const { width, height, data } = await decode(bytes)
   const raster = { width, height, elevations: decodeDemPixels(data, width, height, factors) }
   // Decoded only for a tile whose raster holds the sea filled with the floor: none inland, nor over a charted seafloor.
-  const fills = task.kind === 'tile' && seafloorBytes !== undefined && task.floorHeightMeters != null && holdsFilledSea(raster, task.subview, task.floorHeightMeters)
+  const fills =
+    task.kind === 'tile' && seafloorBytes !== undefined && task.floorHeightMeters != null && holdsFilledSea(raster, task.subview, task.floorHeightMeters)
   const seafloor = fills ? await decodeSeafloor(seafloorBytes!, factors, decode) : null
   const surface = task.kind === 'tile' ? buildDemTileSurface(raster, task, seafloor) : buildPolarCapSurface(raster, task)
   return { surface, rasterWidth: width }

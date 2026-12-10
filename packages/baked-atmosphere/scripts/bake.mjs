@@ -13,7 +13,9 @@ const BASE = process.env.PLAYGROUND_URL ?? 'http://localhost:5173'
 const useGpu = process.env.BROWSER_CHECKS_GPU === '1'
 const browser = await chromium.launch({
   headless: false, // headless drops the WebGPU device
-  args: useGpu ? ['--enable-unsafe-webgpu'] : ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader'],
+  args: useGpu
+    ? ['--enable-unsafe-webgpu']
+    : ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader'],
 })
 try {
   const page = await browser.newPage()

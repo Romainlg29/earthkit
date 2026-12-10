@@ -79,7 +79,12 @@ export const LoadingExample = () => {
     const poll = () =>
       setStatus(previous => {
         const next = readStatus(earth, useDefaultBakedFile)
-        const same = previous !== null && next !== null && previous.generating === next.generating && previous.milliseconds === next.milliseconds && previous.source === next.source
+        const same =
+          previous !== null &&
+          next !== null &&
+          previous.generating === next.generating &&
+          previous.milliseconds === next.milliseconds &&
+          previous.source === next.source
         return same ? previous : next
       })
     const timer = setInterval(poll, 250)
@@ -120,9 +125,9 @@ export const LoadingExample = () => {
       title="Fast loading"
       description={
         <>
-          The sky&apos;s lookup textures take a few seconds to generate on a first visit. A <code>standInSky</code> shows an approximate sky
-          meanwhile; a baked file (<code>exportTextures()</code>, then <code>precomputedTextures</code>) skips generation; the cache skips it
-          on later visits. <code>useEarthLoaded()</code> tells when the whole view has loaded.
+          The sky&apos;s lookup textures take a few seconds to generate on a first visit. A <code>standInSky</code> shows an approximate sky meanwhile; a baked
+          file (<code>exportTextures()</code>, then <code>precomputedTextures</code>) skips generation; the cache skips it on later visits.{' '}
+          <code>useEarthLoaded()</code> tells when the whole view has loaded.
         </>
       }
       camera={VIEW.view}
@@ -131,8 +136,18 @@ export const LoadingExample = () => {
       atmosphereLoading={INITIAL_LOADING}
       panel={
         <>
-          <SwitchControl label="Stand-in sky" checked={standInSky} onCheckedChange={setStandInSky} description="An approximate sky from the first frame, faded into the real one." />
-          <SwitchControl label="Cache (IndexedDB)" checked={cache} onCheckedChange={setCache} description={anyBakedFile ? 'Off while a baked file is used: the cache is read first.' : 'Keeps the textures for the next visit.'} />
+          <SwitchControl
+            label="Stand-in sky"
+            checked={standInSky}
+            onCheckedChange={setStandInSky}
+            description="An approximate sky from the first frame, faded into the real one."
+          />
+          <SwitchControl
+            label="Cache (IndexedDB)"
+            checked={cache}
+            onCheckedChange={setCache}
+            description={anyBakedFile ? 'Off while a baked file is used: the cache is read first.' : 'Keeps the textures for the next visit.'}
+          />
           <SwitchControl
             label="Baked file"
             checked={useBakedFile}
@@ -141,7 +156,11 @@ export const LoadingExample = () => {
               if (checked) setUseDefaultBakedFile(false)
             }}
             disabled={bakedFile === null}
-            description={bakedFile === null ? 'Export the textures first.' : `The exported file (${(bakedFile.byteLength / 1e6).toFixed(1)} MB) instead of generating; a new export applies at the next restart.`}
+            description={
+              bakedFile === null
+                ? 'Export the textures first.'
+                : `The exported file (${(bakedFile.byteLength / 1e6).toFixed(1)} MB) instead of generating; a new export applies at the next restart.`
+            }
           />
           <SwitchControl
             label="Default baked file"

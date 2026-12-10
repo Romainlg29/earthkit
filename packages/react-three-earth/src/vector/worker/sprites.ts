@@ -32,7 +32,7 @@ export const normalizeSprites = (sprite: unknown): Array<{ id: string; url: stri
   if (Array.isArray(sprite)) {
     return sprite.filter((entry): entry is { id: string; url: string } => typeof entry?.id === 'string' && typeof entry?.url === 'string')
   }
-  console.warn('MapStyleSource: the style\'s `sprite` must be a URL or an array of { id, url }; sprites are skipped.')
+  console.warn("MapStyleSource: the style's `sprite` must be a URL or an array of { id, url }; sprites are skipped.")
   return []
 }
 
@@ -91,7 +91,10 @@ export const decodeImageInBrowser: ImageDecoder = async bytes => {
   try {
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
     const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (context === null) throw new Error('no OffscreenCanvas 2D context to decode sprite images; this browser cannot load sprites in a worker, pass createWorker: null to decode on the main thread')
+    if (context === null)
+      throw new Error(
+        'no OffscreenCanvas 2D context to decode sprite images; this browser cannot load sprites in a worker, pass createWorker: null to decode on the main thread',
+      )
     context.drawImage(bitmap, 0, 0)
     const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
     return { width: bitmap.width, height: bitmap.height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) }
@@ -135,7 +138,15 @@ export class StyleImages {
   }
 
   /** Loads every sprite sheet of the style. A sheet that fails is skipped with a warning. */
-  static async load({ sprite, baseUrl, pixelRatio, requestHeaders, fetch, decodeImage = decodeImageInBrowser, images = [] }: StyleImagesOptions): Promise<StyleImages> {
+  static async load({
+    sprite,
+    baseUrl,
+    pixelRatio,
+    requestHeaders,
+    fetch,
+    decodeImage = decodeImageInBrowser,
+    images = [],
+  }: StyleImagesOptions): Promise<StyleImages> {
     const loaded = await Promise.all(
       normalizeSprites(sprite).map(async ({ id, url }): Promise<LoadedSprite | null> => {
         try {
@@ -224,9 +235,18 @@ export class StyleImages {
     // Removing a runtime image may uncover a sprite image of the same id.
     const next = image ?? this.get(id)
     let rebuild = false
-    for (const [key, rectangle, wrap] of [[id, packed, true], [iconKey(id), packedIcon, false]] as const) {
+    for (const [key, rectangle, wrap] of [
+      [id, packed, true],
+      [iconKey(id), packedIcon, false],
+    ] as const) {
       if (rectangle === null) continue
-      if (next !== null && next.width === rectangle.width && next.height === rectangle.height && next.pixelRatio === previousPixelRatio && next.sdf === previousSdf) {
+      if (
+        next !== null &&
+        next.width === rectangle.width &&
+        next.height === rectangle.height &&
+        next.pixelRatio === previousPixelRatio &&
+        next.sdf === previousSdf
+      ) {
         this.atlas.add(key, next, wrap)
         continue
       }
@@ -274,7 +294,10 @@ const loadSprite = async (
 ): Promise<{ sheet: DecodedImage; index: Map<string, SpriteImageMetrics> }> => {
   const load = async (ratio: number) => {
     const urls = spriteUrls(url, ratio, baseUrl)
-    const [jsonResponse, imageResponse] = await Promise.all([fetchFunction(urls.json, { headers: requestHeaders }), fetchFunction(urls.image, { headers: requestHeaders })])
+    const [jsonResponse, imageResponse] = await Promise.all([
+      fetchFunction(urls.json, { headers: requestHeaders }),
+      fetchFunction(urls.image, { headers: requestHeaders }),
+    ])
     if (!jsonResponse.ok) throw new Error(`${urls.json} answered ${jsonResponse.status}`)
     if (!imageResponse.ok) throw new Error(`${urls.image} answered ${imageResponse.status}`)
     const [json, bytes] = await Promise.all([jsonResponse.json() as Promise<unknown>, imageResponse.arrayBuffer()])

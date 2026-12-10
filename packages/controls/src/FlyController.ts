@@ -54,7 +54,11 @@ export class FlyController extends LookController {
     localFrameAt(camera.position, east, north, up)
     const { headingRadians, pitchRadians } = this.view
     const horizontal = Math.cos(pitchRadians)
-    forward.copy(north).multiplyScalar(Math.cos(headingRadians) * horizontal).addScaledVector(east, Math.sin(headingRadians) * horizontal).addScaledVector(up, Math.sin(pitchRadians))
+    forward
+      .copy(north)
+      .multiplyScalar(Math.cos(headingRadians) * horizontal)
+      .addScaledVector(east, Math.sin(headingRadians) * horizontal)
+      .addScaledVector(up, Math.sin(pitchRadians))
     right.copy(east).multiplyScalar(Math.cos(headingRadians)).addScaledVector(north, -Math.sin(headingRadians))
     geodeticFromCartesian(camera.position, here)
     const ground = this.earth.terrain?.sampleElevation(here.longitudeRadians, here.latitudeRadians) ?? 0

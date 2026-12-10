@@ -1,5 +1,22 @@
 import { BufferAttribute, BufferGeometry, LessEqualDepth, Mesh, Vector3, type Object3D } from 'three'
-import { attribute, clamp, cosh, dot, float, max, mix, mat3, normalGeometry, output, positionGeometry, sRGBTransferEOTF, transformNormalToView, uniform, vec3, vec4 } from 'three/tsl'
+import {
+  attribute,
+  clamp,
+  cosh,
+  dot,
+  float,
+  max,
+  mix,
+  mat3,
+  normalGeometry,
+  output,
+  positionGeometry,
+  sRGBTransferEOTF,
+  transformNormalToView,
+  uniform,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
 import { BackgroundCompilationGroup, compileInBackground } from '../../core/backgroundCompilation.js'
@@ -72,9 +89,14 @@ export interface ExtrusionMaterials {
 }
 
 /** `clipPlane`: the part of the canvas the buildings keep (the imagery layer's `screenClip`, from `screenClipPlane`). */
-export const createExtrusionMaterials = (clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) }, compilationGroup = new BackgroundCompilationGroup()): ExtrusionMaterials => {
+export const createExtrusionMaterials = (
+  clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) },
+  compilationGroup = new BackgroundCompilationGroup(),
+): ExtrusionMaterials => {
   // Discarded, not faded: a clipped building must not hide what is behind it in the depth buffer either.
-  const kept = screenClipFactor(uniform(new Vector3()).onRenderUpdate((_, self) => void self.value.copy(clipPlane.value)) as unknown as Node<'vec3'>).greaterThan(0.5)
+  const kept = screenClipFactor(
+    uniform(new Vector3()).onRenderUpdate((_, self) => void self.value.copy(clipPlane.value)) as unknown as Node<'vec3'>,
+  ).greaterThan(0.5)
   const create = (transparent: boolean) => {
     const material = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0, transparent })
     material.name = transparent ? 'ExtrusionTranslucent' : 'ExtrusionOpaque'

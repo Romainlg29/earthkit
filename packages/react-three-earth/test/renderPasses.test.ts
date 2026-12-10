@@ -22,7 +22,12 @@ const passOutput = (node: Node): Node => {
   return conditional.condNode !== undefined && conditional.ifNode !== undefined ? conditional.ifNode : node
 }
 
-const recordingPass = (name: string, stage: RenderPassDefinition['stage'], log: Array<{ name: string; input: Node }>, order?: number): RenderPassDefinition & { output: Node } => {
+const recordingPass = (
+  name: string,
+  stage: RenderPassDefinition['stage'],
+  log: Array<{ name: string; input: Node }>,
+  order?: number,
+): RenderPassDefinition & { output: Node } => {
   const output = vec4(0, 0, 0, 1) as unknown as Node
   return {
     name,
@@ -109,7 +114,7 @@ describe('translucent pass', () => {
     expect(registry.isBuilt(TRANSLUCENT_RENDER_PASS_NAME)).toBe(false)
   })
 
-  it('draws the scene pass\'s scene again on its own layer, and is skipped without a scene', () => {
+  it("draws the scene pass's scene again on its own layer, and is skipped without a scene", () => {
     const earth = new Earth()
     earth.renderPasses.retainTranslucentPass()
     const color = vec4(0, 0, 0, 1) as unknown as Node
@@ -172,7 +177,12 @@ describe('EarthRenderPipeline', () => {
     expect(log[3]!.input).not.toBe(radianceLate.output) // wrapped in the output transform
     expect(passOutput(result.outputNode)).toBe(display.output)
     expect(result.outputColorTransform).toBe(false)
-    expect(pipeline.inspect().map(entry => `${entry.stage}:${entry.name}`)).toEqual(['scene:outline', 'radiance:radiance-early', 'radiance:radiance-late', 'display:vignette'])
+    expect(pipeline.inspect().map(entry => `${entry.stage}:${entry.name}`)).toEqual([
+      'scene:outline',
+      'radiance:radiance-early',
+      'radiance:radiance-late',
+      'display:vignette',
+    ])
   })
 
   it('dithers after the output transform and before the display passes, only while an atmosphere is composited', () => {
@@ -225,7 +235,13 @@ describe('EarthRenderPipeline', () => {
   it('skips a pass whose build throws, reporting it with the fix', () => {
     const earth = new Earth()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    earth.renderPasses.register({ name: 'broken', stage: 'scene', build: () => { throw new Error('no texture') } })
+    earth.renderPasses.register({
+      name: 'broken',
+      stage: 'scene',
+      build: () => {
+        throw new Error('no texture')
+      },
+    })
     earth.renderPasses.register({ name: 'empty', stage: 'scene', build: () => undefined as never })
     const color = vec4(0.5) as unknown as Node
     const pipeline = new EarthRenderPipeline(earth)
@@ -426,7 +442,8 @@ describe('EarthRenderPipeline', () => {
     const plugin = {
       name: 'grading',
       apiVersion: PLUGIN_API_VERSION,
-      install: (context: import('../src/plugins/plugin.js').PluginContext) => void context.registerRenderPass({ name: 'grade', stage: 'radiance', build: () => graded }),
+      install: (context: import('../src/plugins/plugin.js').PluginContext) =>
+        void context.registerRenderPass({ name: 'grade', stage: 'radiance', build: () => graded }),
     }
     earth.addPlugin(plugin)
     await Promise.resolve()

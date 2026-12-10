@@ -3,7 +3,14 @@ import { DataUtils } from 'three'
 
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
 import type { AtmosphereTextureData } from '../src/atmosphere/AtmosphereTextureCache.js'
-import { decodeAtmosphereTextures, decodeScattering, encodeAtmosphereTextures, encodeScattering, gzipAtmosphereTextures, readAtmosphereTextureFile } from '../src/atmosphere/AtmosphereTextureFile.js'
+import {
+  decodeAtmosphereTextures,
+  decodeScattering,
+  encodeAtmosphereTextures,
+  encodeScattering,
+  gzipAtmosphereTextures,
+  readAtmosphereTextureFile,
+} from '../src/atmosphere/AtmosphereTextureFile.js'
 
 const sampleData = (halfFloat: boolean): AtmosphereTextureData => {
   const transmittance = Float32Array.from({ length: 12 }, (_, index) => index / 12)
@@ -50,7 +57,12 @@ describe('atmosphere texture files', () => {
       const y = Math.floor(texel / size.x) % size.y
       values[index] = Math.exp(-x / 60) * (1 + (index & 3)) * (y < 64 ? 1 : 0.4) + 1e-3
     }
-    const data: AtmosphereTextureData = { transmittance: new Float32Array(16), irradiance: new Float32Array(16), scattering: values, scatteringHalfFloat: false }
+    const data: AtmosphereTextureData = {
+      transmittance: new Float32Array(16),
+      irradiance: new Float32Array(16),
+      scattering: values,
+      scatteringHalfFloat: false,
+    }
     const file = encodeAtmosphereTextures(data, parameters)
     const decoded = decodeAtmosphereTextures(file, parameters)
     if (typeof decoded === 'string') throw new Error(decoded)

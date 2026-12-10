@@ -75,6 +75,9 @@ export interface CompareHandleProps extends Omit<ComponentProps<'div'>, 'ref'> {
  */
 export const CompareHandle = ({ label, ...rest }: CompareHandleProps): ReactNode => {
   const compare = useCompare()
-  const ref = useCallback((element: HTMLDivElement | null) => (element === null ? undefined : compare.attachHandle(element, label === undefined ? {} : { label })), [compare, label])
+  const ref = useCallback(
+    (element: HTMLDivElement | null) => (element === null ? undefined : compare.attachHandle(element, label === undefined ? {} : { label })),
+    [compare, label],
+  )
   return <div {...rest} ref={ref} />
 }

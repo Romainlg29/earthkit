@@ -76,7 +76,10 @@ const isOutsideCap = (cap: VisibleCap, west: number, south: number, east: number
   // The tile's point nearest the cap's centre: its longitude and latitude clamped into the tile.
   const eastOfWest = (((cap.longitudeRadians - west) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
   const inside = eastOfWest <= east - west
-  if (inside) return angleBetween(cap.longitudeRadians, cap.latitudeRadians, cap.longitudeRadians, Math.min(north, Math.max(south, cap.latitudeRadians))) > cap.angleRadians
+  if (inside)
+    return (
+      angleBetween(cap.longitudeRadians, cap.latitudeRadians, cap.longitudeRadians, Math.min(north, Math.max(south, cap.latitudeRadians))) > cap.angleRadians
+    )
   // Outside its longitudes: the nearest point lies on one of its two meridian edges, where the great circle from the
   // centre meets the meridian at a right angle (clamped to the tile's latitudes).
   let nearest = Infinity
@@ -139,7 +142,12 @@ export const computeCameraTilePyramid = (input: CameraTilePyramidInput): Pyramid
       const committed = result.length + next.length + (queue.length - index)
       if (decision === 'split' && tile.z < maximumZoom && committed + 3 <= maximumTiles) {
         const { x, y, z } = tile
-        next.push({ x: x * 2, y: y * 2, z: z + 1 }, { x: x * 2 + 1, y: y * 2, z: z + 1 }, { x: x * 2, y: y * 2 + 1, z: z + 1 }, { x: x * 2 + 1, y: y * 2 + 1, z: z + 1 })
+        next.push(
+          { x: x * 2, y: y * 2, z: z + 1 },
+          { x: x * 2 + 1, y: y * 2, z: z + 1 },
+          { x: x * 2, y: y * 2 + 1, z: z + 1 },
+          { x: x * 2 + 1, y: y * 2 + 1, z: z + 1 },
+        )
       } else result.push(tile)
     }
     queue = next
@@ -147,7 +155,13 @@ export const computeCameraTilePyramid = (input: CameraTilePyramidInput): Pyramid
   return result
 }
 
-const classify = (tile: PyramidTile, input: CameraTilePyramidInput, splitPixels: number, widthPixels: number, heightPixels: number): 'cull' | 'split' | 'keep' => {
+const classify = (
+  tile: PyramidTile,
+  input: CameraTilePyramidInput,
+  splitPixels: number,
+  widthPixels: number,
+  heightPixels: number,
+): 'cull' | 'split' | 'keep' => {
   const { x, y, z } = tile
   const count = 2 ** z
   const west = (x / count) * 2 * Math.PI - Math.PI
@@ -220,7 +234,14 @@ const distance = (a: { x: number; y: number }, b: { x: number; y: number }): num
  * extrusions, with the ground taken at `groundHeightMeters` (the terrain at the screen centre): on a plateau tiles are
  * nearer than the ellipsoid, so deeper. Not meant for frames inside the morph, where the ground is between the two.
  */
-export const computeViewTilePyramid = (camera: Camera, widthPixels: number, heightPixels: number, view: ViewMorph, maximumZoom: number, groundHeightMeters = 0): PyramidTile[] => {
+export const computeViewTilePyramid = (
+  camera: Camera,
+  widthPixels: number,
+  heightPixels: number,
+  view: ViewMorph,
+  maximumZoom: number,
+  groundHeightMeters = 0,
+): PyramidTile[] => {
   const flat = view.morph === 1
   camera.updateMatrixWorld()
   const position = new Vector3().setFromMatrixPosition(camera.matrixWorld)
@@ -228,7 +249,8 @@ export const computeViewTilePyramid = (camera: Camera, widthPixels: number, heig
     camera,
     widthPixels,
     heightPixels,
-    toScenePosition: (longitude, latitude, target, centerLongitude) => toScenePosition(view, flat, longitude, latitude, groundHeightMeters, target, centerLongitude),
+    toScenePosition: (longitude, latitude, target, centerLongitude) =>
+      toScenePosition(view, flat, longitude, latitude, groundHeightMeters, target, centerLongitude),
     visibleCap: flat ? null : horizonCap(position),
     cameraHeightMeters: Math.max(1, cameraHeightAboveSurface(view, flat, position) - groundHeightMeters * (flat ? flatHeightScale(view, position) : 1)),
     maximumZoom,
@@ -239,7 +261,15 @@ export const computeViewTilePyramid = (camera: Camera, widthPixels: number, heig
  * Scene position of a geographic point: on the globe, or on the flat map's world copy nearest the camera (the copy of
  * `referenceLongitudeRadians`, when given, so points of one tile stay together).
  */
-export const toScenePosition = (view: ViewMorph, flat: boolean, longitudeRadians: number, latitudeRadians: number, heightMeters: number, target: Vector3, referenceLongitudeRadians = longitudeRadians): Vector3 => {
+export const toScenePosition = (
+  view: ViewMorph,
+  flat: boolean,
+  longitudeRadians: number,
+  latitudeRadians: number,
+  heightMeters: number,
+  target: Vector3,
+  referenceLongitudeRadians = longitudeRadians,
+): Vector3 => {
   if (!flat) return WGS84_ELLIPSOID.getCartographicToPosition(latitudeRadians, longitudeRadians, heightMeters, target) as Vector3
   const flatPoint = view.geodeticToFlat(longitudeRadians, latitudeRadians, heightMeters, target)
   const referenceX = longitudeToMercatorX(referenceLongitudeRadians)

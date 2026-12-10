@@ -144,7 +144,14 @@ export class SunShadowMap {
    * `altitudeKilometers` is the camera's height over the ground, which sizes the cascades. Rebuilds the pass, in the
    * background, after the registry changed. Call once per frame, before the scene renders.
    */
-  update(renderer: Renderer, camera: Camera, registry: SunShadowRegistry | null, cameraPositionMeters: Vector3, sunDirection: Vector3, altitudeKilometers: number): void {
+  update(
+    renderer: Renderer,
+    camera: Camera,
+    registry: SunShadowRegistry | null,
+    cameraPositionMeters: Vector3,
+    sunDirection: Vector3,
+    altitudeKilometers: number,
+  ): void {
     if (registry === null || registry.size === 0) {
       this.active.value = 0
       // Kept as it is for a registry that comes back with the same version; dropped otherwise at the next build.
@@ -219,7 +226,10 @@ export class SunShadowMap {
     const fragment = Fn(() => {
       const coordinate = uv()
       const isFar = coordinate.x.greaterThanEqual(0.5).toConst()
-      const local = vec2(fract(coordinate.x.mul(2)), coordinate.y).mul(2).sub(1).toConst()
+      const local = vec2(fract(coordinate.x.mul(2)), coordinate.y)
+        .mul(2)
+        .sub(1)
+        .toConst()
       const extent = select(isFar, extents.y, extents.x).toConst()
       const center = select(isFar, centers.zw, centers.xy)
       const across = center.add(local.mul(extent))
@@ -232,7 +242,10 @@ export class SunShadowMap {
       const directionSquared = dot(scaledDirection, scaledDirection).toConst()
       const alongRay = dot(scaledStart, scaledDirection).toConst()
       const discriminant = alongRay.mul(alongRay).sub(directionSquared.mul(dot(scaledStart, scaledStart).sub(1)))
-      const distanceKilometers = alongRay.negate().add(sqrt(max(discriminant, 0))).div(directionSquared)
+      const distanceKilometers = alongRay
+        .negate()
+        .add(sqrt(max(discriminant, 0)))
+        .div(directionSquared)
       const point = start.add(lightDirection.mul(distanceKilometers)).toConst()
       const shadow = registry.transmittance({
         positionKilometers: point,

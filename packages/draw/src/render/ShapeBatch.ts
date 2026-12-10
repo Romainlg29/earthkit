@@ -1,4 +1,15 @@
-import { BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, DynamicDrawUsage, Mesh, OneFactor, OneMinusSrcAlphaFactor, NormalBlending, Vector2 } from 'three'
+import {
+  BufferAttribute,
+  BufferGeometry,
+  CustomBlending,
+  DoubleSide,
+  DynamicDrawUsage,
+  Mesh,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  NormalBlending,
+  Vector2,
+} from 'three'
 import { attribute, clamp, float, length, uniform, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 

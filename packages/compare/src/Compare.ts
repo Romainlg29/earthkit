@@ -166,7 +166,15 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   /** Handles being dragged now: `dragging` holds while any is. */
   protected activeDrags = 0
 
-  constructor({ name = 'compare', before = [], after = [], orientation = 'vertical', positionFraction = 0.5, followPointer = false, keyboardStepFraction = 0.01 }: CompareOptions = {}) {
+  constructor({
+    name = 'compare',
+    before = [],
+    after = [],
+    orientation = 'vertical',
+    positionFraction = 0.5,
+    followPointer = false,
+    keyboardStepFraction = 0.01,
+  }: CompareOptions = {}) {
     super()
     this.name = name
     this.keyboardStepFraction = validateFraction(keyboardStepFraction, 'keyboardStepFraction')
@@ -268,7 +276,8 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
    * ```
    */
   attachHandle(element: HTMLElement, { label = DEFAULT_LABEL }: AttachHandleOptions = {}): () => void {
-    if (this.handles.has(element)) throw new Error('Compare: this element is already a handle. Call the function attachHandle returned before attaching it again.')
+    if (this.handles.has(element))
+      throw new Error('Compare: this element is already a handle. Call the function attachHandle returned before attaching it again.')
     const previous = {
       role: element.getAttribute('role'),
       tabIndex: element.getAttribute('tabindex'),
@@ -397,7 +406,16 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   protected applyClips(): void {
     const { orientation, positionFraction, before, after } = this.state
     const installed = this.earth !== null
-    const sides: Array<[readonly Imagery[], ScreenClipSide]> = orientation === 'vertical' ? [[before, 'left'], [after, 'right']] : [[before, 'top'], [after, 'bottom']]
+    const sides: Array<[readonly Imagery[], ScreenClipSide]> =
+      orientation === 'vertical'
+        ? [
+            [before, 'left'],
+            [after, 'right'],
+          ]
+        : [
+            [before, 'top'],
+            [after, 'bottom'],
+          ]
     const listed = new Set<Imagery>()
     if (installed) {
       for (const [layers, side] of sides) {

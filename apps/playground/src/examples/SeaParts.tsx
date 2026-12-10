@@ -24,5 +24,12 @@ export const seaTerrain = useFixtures ? (
     <QuantizedMeshWaterMask />
   </QuantizedMeshSource>
 ) : (
-  <RasterDemSource url={elevationTilesUrl} encoding="terrarium" maximumZoom={15} flattenBelowSeaLevel seafloorMaximumZoom={10} attribution={elevationAttribution} />
+  <RasterDemSource
+    url={elevationTilesUrl}
+    encoding="terrarium"
+    maximumZoom={15}
+    flattenBelowSeaLevel
+    seafloorMaximumZoom={10}
+    attribution={elevationAttribution}
+  />
 )

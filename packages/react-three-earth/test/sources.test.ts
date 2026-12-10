@@ -17,9 +17,7 @@ describe('QuantizedMeshSource', () => {
 
 describe('RasterTileSource', () => {
   it('explains what is missing when the url has no tile placeholders', () => {
-    expect(() => new RasterTileSource({ url: 'https://example.com/wmts?request=GetCapabilities' })).toThrow(
-      /needs \{z\}, \{x\} and \{y\}/,
-    )
+    expect(() => new RasterTileSource({ url: 'https://example.com/wmts?request=GetCapabilities' })).toThrow(/needs \{z\}, \{x\} and \{y\}/)
   })
 
   it('defaults to Web Mercator 256 px tiles', () => {

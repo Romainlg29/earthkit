@@ -8,14 +8,24 @@ import { ExampleShell } from './ExampleShell'
 
 /** Clockwise from the top-left, as `[longitude, latitude]`: the Low Countries, or the fixture peak's slopes. */
 const CORNERS: GeoreferencedCorners = useFixtures
-  ? [[-90.6, 0.5], [-89.4, 0.5], [-89.4, -0.5], [-90.6, -0.5]]
-  : [[1.5, 54.0], [8.5, 54.0], [8.5, 49.3], [1.5, 49.3]]
+  ? [
+      [-90.6, 0.5],
+      [-89.4, 0.5],
+      [-89.4, -0.5],
+      [-90.6, -0.5],
+    ]
+  : [
+      [1.5, 54.0],
+      [8.5, 54.0],
+      [8.5, 49.3],
+      [1.5, 49.3],
+    ]
 
 const FRAME_COUNT = 12
 const FRAME_SIZE_PIXELS = 160
 
 /** A deterministic pseudo-random sequence, so every visit shows the same storm. */
-const sequence = (seed: number): () => number => {
+const sequence = (seed: number): (() => number) => {
   let state = seed
   return () => {
     state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296
@@ -38,7 +48,10 @@ const DRY_INTENSITY = RADAR_STOPS[0]![0]
 const radarColor = (intensity: number): [number, number, number, number] => {
   if (intensity < DRY_INTENSITY) return [0, 0, 0, 0]
   const alpha = 150 + (70 * (intensity - DRY_INTENSITY)) / (1 - DRY_INTENSITY)
-  const upper = Math.max(1, RADAR_STOPS.findIndex(([at]) => at >= intensity))
+  const upper = Math.max(
+    1,
+    RADAR_STOPS.findIndex(([at]) => at >= intensity),
+  )
   const [fromAt, from] = RADAR_STOPS[upper - 1]!
   const [toAt, to] = RADAR_STOPS[upper]!
   const fraction = (intensity - fromAt) / (toAt - fromAt)
@@ -136,7 +149,15 @@ export const OverlayExample = () => {
       }
       panel={
         <>
-          <SliderControl label="Opacity" value={opacity} min={0} max={1} step={0.05} onValueChange={setOpacity} format={value => `${Math.round(value * 100)} %`} />
+          <SliderControl
+            label="Opacity"
+            value={opacity}
+            min={0}
+            max={1}
+            step={0.05}
+            onValueChange={setOpacity}
+            format={value => `${Math.round(value * 100)} %`}
+          />
           <ActionButtons label="Radar loop">
             <ActionButton pressed={playing} onClick={() => setPlaying(value => !value)}>
               {playing ? 'Pause' : 'Play'}

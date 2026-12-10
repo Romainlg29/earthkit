@@ -65,7 +65,10 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
   /** The element's accessibility attributes before `attach`, put back by `detach`. */
   protected savedAttributes = new Map<string, string | null>()
 
-  constructor(protected readonly earth: Earth, options: EarthViewControlsOptions<Globe, FlatMap> = {}) {
+  constructor(
+    protected readonly earth: Earth,
+    options: EarthViewControlsOptions<Globe, FlatMap> = {},
+  ) {
     this.globe = options.globe ?? (new GlobeController(earth) as CameraController as Globe)
     this.flatMap = options.flatMap ?? (new FlatMapController(earth) as CameraController as FlatMap)
     this.keyboard = new KeyboardControls(earth)
@@ -186,7 +189,13 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     if (!attached && controlsStore.getState().instance !== this) return
     controlsStore.setState(
       attached
-        ? { instance: this, keyboard: this.keyboard.enabled, boxZoom: this.boxZoom.enabled, doubleClickZoom: this.doubleClickZoomEnabled, cooperativeGestures: this.cooperativeGestures.enabled }
+        ? {
+            instance: this,
+            keyboard: this.keyboard.enabled,
+            boxZoom: this.boxZoom.enabled,
+            doubleClickZoom: this.doubleClickZoomEnabled,
+            cooperativeGestures: this.cooperativeGestures.enabled,
+          }
         : { instance: null, keyboard: false, boxZoom: false, doubleClickZoom: false, cooperativeGestures: false },
     )
   }

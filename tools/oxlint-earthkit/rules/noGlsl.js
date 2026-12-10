@@ -1,9 +1,9 @@
 import { defineRule } from './define.js'
 
 const banned = new Set(['glslFn', 'onBeforeCompile', 'ShaderMaterial', 'RawShaderMaterial', 'vertexShader', 'fragmentShader'])
-const message = (name) => `${name} is GLSL: write the shader with TSL and a node material instead.`
+const message = name => `${name} is GLSL: write the shader with TSL and a node material instead.`
 
-export const noGlsl = defineRule('no-glsl', 'No GLSL: node materials and TSL only.', (context) => ({
+export const noGlsl = defineRule('no-glsl', 'No GLSL: node materials and TSL only.', context => ({
   Identifier(node) {
     if (banned.has(node.name)) context.report({ node, message: message(node.name) })
   },

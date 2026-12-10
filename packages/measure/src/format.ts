@@ -66,7 +66,8 @@ export const formatArea = (areaSquareMeters: number, { unitSystem = 'metric', lo
   check('formatArea', areaSquareMeters, significantDigits)
   const area = Math.abs(areaSquareMeters)
   if (unitSystem === 'imperial') {
-    if (Math.round(area / SQUARE_METERS_PER_SQUARE_FOOT) * SQUARE_METERS_PER_SQUARE_FOOT < SQUARE_METERS_PER_ACRE) return withSuffix(areaSquareMeters / SQUARE_METERS_PER_SQUARE_FOOT, 'ft²', locale, null)
+    if (Math.round(area / SQUARE_METERS_PER_SQUARE_FOOT) * SQUARE_METERS_PER_SQUARE_FOOT < SQUARE_METERS_PER_ACRE)
+      return withSuffix(areaSquareMeters / SQUARE_METERS_PER_SQUARE_FOOT, 'ft²', locale, null)
     if (area < SQUARE_METERS_PER_SQUARE_MILE) return format(areaSquareMeters / SQUARE_METERS_PER_ACRE, 'acre', locale, significantDigits)
     return withSuffix(areaSquareMeters / SQUARE_METERS_PER_SQUARE_MILE, 'mi²', locale, significantDigits)
   }
@@ -77,7 +78,8 @@ export const formatArea = (areaSquareMeters: number, { unitSystem = 'metric', lo
 
 const check = (name: string, value: number, significantDigits: number): void => {
   if (!Number.isFinite(value)) throw new Error(`${name}: the value must be a finite number of metres or square metres, got ${value}.`)
-  if (!Number.isInteger(significantDigits) || significantDigits < 1 || significantDigits > 21) throw new Error(`${name}: significantDigits must be a whole number from 1 to 21, got ${significantDigits}.`)
+  if (!Number.isInteger(significantDigits) || significantDigits < 1 || significantDigits > 21)
+    throw new Error(`${name}: significantDigits must be a whole number from 1 to 21, got ${significantDigits}.`)
 }
 
 const formatters = new Map<string, Intl.NumberFormat>()

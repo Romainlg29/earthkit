@@ -50,7 +50,10 @@ export const removeRefraction = (apparentDirection: Node<'vec3'>, up: Node<'vec3
   const elevationSine = clamp(apparentDirection.dot(up), -1, 1).toConst()
   const degrees = max(asin(elevationSine).mul(180 / Math.PI), LOWEST_APPARENT_ELEVATION_DEGREES)
   const arcminutes = max(float(1).div(tan(degrees.add(float(7.31).div(degrees.add(4.4))).mul(Math.PI / 180))), 0)
-  const refraction = arcminutes.mul(Math.PI / 180 / 60).mul(exp(max(altitudeKilometers, 0).div(-REFRACTION_SCALE_HEIGHT_KILOMETERS))).toConst()
+  const refraction = arcminutes
+    .mul(Math.PI / 180 / 60)
+    .mul(exp(max(altitudeKilometers, 0).div(-REFRACTION_SCALE_HEIGHT_KILOMETERS)))
+    .toConst()
   // The unit vector towards the zenith within the vertical plane of the ray; the rotation by `refraction` goes against it.
   const towardsZenith = up.sub(apparentDirection.mul(elevationSine))
   const towardsZenithUnit = towardsZenith.div(max(towardsZenith.length(), 1e-6))

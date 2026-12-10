@@ -45,20 +45,64 @@ const heatmapStyle = (paint: Record<string, unknown> = {}, extra: object[] = [])
 
 const createProcessor = async (paint: Record<string, unknown> = {}, extra: object[] = []) => {
   const tile = encodeVectorTile([
-    { name: 'water', features: [{ type: 'Polygon', id: 1, geometry: [[[0, 0], [1024, 0], [1024, 1024], [0, 1024], [0, 0]]] }] },
+    {
+      name: 'water',
+      features: [
+        {
+          type: 'Polygon',
+          id: 1,
+          geometry: [
+            [
+              [0, 0],
+              [1024, 0],
+              [1024, 1024],
+              [0, 1024],
+              [0, 0],
+            ],
+          ],
+        },
+      ],
+    },
     {
       name: 'places',
       features: [
         { type: 'Point', id: 2, geometry: [[[1000, 1000]]], properties: { count: 4 } },
-        { type: 'Point', id: 3, geometry: [[[2000, 3000], [2100, 3000]]], properties: { count: 0 } },
+        {
+          type: 'Point',
+          id: 3,
+          geometry: [
+            [
+              [2000, 3000],
+              [2100, 3000],
+            ],
+          ],
+          properties: { count: 0 },
+        },
         // In the tile's buffer: the neighbouring tile draws it.
         { type: 'Point', id: 4, geometry: [[[4200, 100]]], properties: { count: 1 } },
       ],
     },
-    { name: 'roads', features: [{ type: 'LineString', id: 5, geometry: [[[0, 3000], [4096, 3000]]] }] },
+    {
+      name: 'roads',
+      features: [
+        {
+          type: 'LineString',
+          id: 5,
+          geometry: [
+            [
+              [0, 3000],
+              [4096, 3000],
+            ],
+          ],
+        },
+      ],
+    },
   ])
   const { fetch } = createFakeFetch({ 'https://maps.test/0/0/0.pbf': tile })
-  const processor = await MapStyleProcessor.create({ style: heatmapStyle(paint, extra), baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'sans-serif' }, { fetch: vi.fn(fetch) as typeof globalThis.fetch })
+  const processor = await MapStyleProcessor.create(
+    { style: heatmapStyle(paint, extra), baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'sans-serif' },
+    { fetch: vi.fn(fetch) as typeof globalThis.fetch },
+  )
   return { processor, process: () => processor.processTile({ sourceId: 'base', x: 0, y: 0, z: 0, zoom: 0 }) }
 }
 

@@ -4,7 +4,17 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { Draw } from '../src/Draw.js'
 import { FeatureStore } from '../src/FeatureStore.js'
-import { closeRing, distanceMeters, fromMercator, geometryBounds, pointInPolygon, toMercator, triangulatePolygon, unwrapPositions, wrapLongitude } from '../src/geometry/positions.js'
+import {
+  closeRing,
+  distanceMeters,
+  fromMercator,
+  geometryBounds,
+  pointInPolygon,
+  toMercator,
+  triangulatePolygon,
+  unwrapPositions,
+  wrapLongitude,
+} from '../src/geometry/positions.js'
 import { DrawMode, StaticMode, type DrawModeContext } from '../src/modes/DrawMode.js'
 import { LineStringMode, PointMode, PolygonMode } from '../src/modes/PathModes.js'
 import type { OverlayContent } from '../src/render/LiveOverlay.js'
@@ -21,7 +31,17 @@ describe('geometry', () => {
   })
 
   it('keeps lines over the antimeridian continuous', () => {
-    expect(unwrapPositions([[179, 0], [-179, 1], [-178, 2]])).toEqual([[179, 0], [181, 1], [182, 2]])
+    expect(
+      unwrapPositions([
+        [179, 0],
+        [-179, 1],
+        [-178, 2],
+      ]),
+    ).toEqual([
+      [179, 0],
+      [181, 1],
+      [182, 2],
+    ])
     expect(wrapLongitude(181)).toBe(-179)
     expect(wrapLongitude(180)).toBe(180)
   })
@@ -32,8 +52,18 @@ describe('geometry', () => {
   })
 
   it('triangulates polygons with holes, and tests points inside them', () => {
-    const outer = closeRing([[0, 0], [10, 0], [10, 10], [0, 10]])
-    const hole = closeRing([[4, 4], [6, 4], [6, 6], [4, 6]])
+    const outer = closeRing([
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+    ])
+    const hole = closeRing([
+      [4, 4],
+      [6, 4],
+      [6, 6],
+      [4, 6],
+    ])
     const { vertices, indices } = triangulatePolygon([outer, hole])
     expect(vertices.length).toBe(16) // 8 positions, the closing ones dropped
     expect(indices.length).toBe(8 * 3) // 8 triangles around the hole
@@ -43,7 +73,15 @@ describe('geometry', () => {
   })
 
   it('bounds geometries', () => {
-    expect(geometryBounds({ type: 'LineString', coordinates: [[1, 2], [3, -4]] })).toEqual({ westDegrees: 1, southDegrees: -4, eastDegrees: 3, northDegrees: 2 })
+    expect(
+      geometryBounds({
+        type: 'LineString',
+        coordinates: [
+          [1, 2],
+          [3, -4],
+        ],
+      }),
+    ).toEqual({ westDegrees: 1, southDegrees: -4, eastDegrees: 3, northDegrees: 2 })
   })
 })
 
@@ -71,7 +109,9 @@ describe('FeatureStore', () => {
   it('refuses features it cannot hold, stating the fix', () => {
     const store = new FeatureStore()
     expect(() => store.set([{ ...point('a'), id: '' }])).toThrow(/string `id`/)
-    expect(() => store.set([{ type: 'Feature', id: 'm', properties: {}, geometry: { type: 'MultiPoint', coordinates: [] } } as unknown as DrawFeature])).toThrow(/split Multi/)
+    expect(() =>
+      store.set([{ type: 'Feature', id: 'm', properties: {}, geometry: { type: 'MultiPoint', coordinates: [] } } as unknown as DrawFeature]),
+    ).toThrow(/split Multi/)
   })
 
   it('changes nothing when one feature of a batch is invalid', () => {
@@ -88,9 +128,18 @@ describe('Draw', () => {
   it('loads features the same way from the constructor as from addFeatures, numeric and missing ids included', () => {
     const draw = new Draw({
       createId: () => 'made',
-      features: { type: 'FeatureCollection', features: [{ type: 'Feature', id: 7, properties: null, geometry: { type: 'Point', coordinates: [1, 2] } }, { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [3, 4] } }] },
+      features: {
+        type: 'FeatureCollection',
+        features: [
+          { type: 'Feature', id: 7, properties: null, geometry: { type: 'Point', coordinates: [1, 2] } },
+          { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [3, 4] } },
+        ],
+      },
     })
-    expect(draw.getFeatures().features.map(feature => [feature.id, feature.properties])).toEqual([['7', {}], ['made', {}]])
+    expect(draw.getFeatures().features.map(feature => [feature.id, feature.properties])).toEqual([
+      ['7', {}],
+      ['made', {}],
+    ])
   })
 })
 
@@ -114,7 +163,20 @@ describe('Draw editing a GeoJSON source in place', () => {
 
   it('holds the source’s own feature objects, and writes each change back by id', () => {
     const a = pointFeature('a', 1)
-    const lines: Feature = { type: 'Feature', id: 'lines', properties: {}, geometry: { type: 'MultiLineString', coordinates: [[[0, 0], [1, 1]]] } }
+    const lines: Feature = {
+      type: 'Feature',
+      id: 'lines',
+      properties: {},
+      geometry: {
+        type: 'MultiLineString',
+        coordinates: [
+          [
+            [0, 0],
+            [1, 1],
+          ],
+        ],
+      },
+    }
     const source = new GeoJsonSource({ id: 'places', data: { type: 'FeatureCollection', features: [a, pointFeature('b', 2), lines] } })
     const draw = new Draw({ source })
     expect(draw.getSource()).toBe(source)
@@ -152,7 +214,10 @@ describe('Draw editing a GeoJSON source in place', () => {
     const draw = new Draw({ source })
     expect(draw.getFeatures().features.map(feature => feature.id)).toEqual(['12'])
     draw.addFeatures([{ ...pointFeature('12', 4, { code: 12 }) } as never, pointFeature('new', 5) as never])
-    expect(features(source).map(feature => [feature.id, feature.properties?.['code']])).toEqual([['x', 12], [undefined, 'new']])
+    expect(features(source).map(feature => [feature.id, feature.properties?.['code']])).toEqual([
+      ['x', 12],
+      [undefined, 'new'],
+    ])
   })
 
   it('hides the features it draws live from the source’s tiles, and drapes none itself', () => {
@@ -178,12 +243,19 @@ describe('Draw editing a GeoJSON source in place', () => {
     draw.addFeatures([removed])
     expect(features(numeric).map(feature => feature.id)).toEqual([7])
 
-    const promoted = new GeoJsonSource({ id: 'promoted', promoteId: 'code', data: { type: 'FeatureCollection', features: [pointFeature('x', 1, { code: 12 })] } })
+    const promoted = new GeoJsonSource({
+      id: 'promoted',
+      promoteId: 'code',
+      data: { type: 'FeatureCollection', features: [pointFeature('x', 1, { code: 12 })] },
+    })
     draw.setSource(promoted)
     const promotedFeature = draw.getFeature('12')!
     draw.removeFeatures(['12'])
     draw.addFeatures([promotedFeature, { ...pointFeature(undefined, 2, { code: 99 }) } as never])
-    expect(features(promoted).map(feature => [feature.id, feature.properties?.['code']])).toEqual([['x', 12], [undefined, 99]])
+    expect(features(promoted).map(feature => [feature.id, feature.properties?.['code']])).toEqual([
+      ['x', 12],
+      [undefined, 99],
+    ])
     expect(draw.getFeature('99')).toBeDefined()
   })
 
@@ -257,7 +329,13 @@ describe('placement modes', () => {
     mode.click(tap(1, 1))
     mode.click(tap(1.05, 1)) // 5 pixels from the last vertex
     expect(created).toHaveLength(1)
-    expect(created[0]!.geometry).toEqual({ type: 'LineString', coordinates: [[0, 0], [1, 1]] })
+    expect(created[0]!.geometry).toEqual({
+      type: 'LineString',
+      coordinates: [
+        [0, 0],
+        [1, 1],
+      ],
+    })
     expect(mode.status().drawing).toBe(false)
   })
 
@@ -265,16 +343,37 @@ describe('placement modes', () => {
     const { context, created } = createContext()
     const mode = new PolygonMode()
     mode.enter(context)
-    for (const [longitude, latitude] of [[0, 0], [1, 0], [1, 1]] as const) mode.click(tap(longitude, latitude, 'touch'))
+    for (const [longitude, latitude] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ] as const)
+      mode.click(tap(longitude, latitude, 'touch'))
     mode.click(tap(0.15, 0.1, 'touch')) // 18 pixels away: a finger's tap still hits
-    expect(created[0]!.geometry).toEqual({ type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] })
+    expect(created[0]!.geometry).toEqual({
+      type: 'Polygon',
+      coordinates: [
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 0],
+        ],
+      ],
+    })
   })
 
   it('undoes, cancels and finishes from the keyboard', () => {
     const { context, created } = createContext()
     const mode = new PolygonMode()
     mode.enter(context)
-    for (const [longitude, latitude] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) mode.click(tap(longitude, latitude))
+    for (const [longitude, latitude] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ] as const)
+      mode.click(tap(longitude, latitude))
     expect(mode.keyDown(key('Backspace'))).toBe(true)
     expect(mode.status().vertexCount).toBe(3)
     expect(mode.keyDown(key('Enter'))).toBe(true)
@@ -294,8 +393,21 @@ describe('placement modes', () => {
     mode.hover(tap(1, 1))
     const content: OverlayContent = { features: [], lines: [], handles: [] }
     mode.overlay(content)
-    expect(content.features[0]!.feature.geometry).toEqual({ type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] })
-    expect(content.handles.map(handle => handle.position)).toEqual([[0, 0], [1, 0]])
+    expect(content.features[0]!.feature.geometry).toEqual({
+      type: 'Polygon',
+      coordinates: [
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 0],
+        ],
+      ],
+    })
+    expect(content.handles.map(handle => handle.position)).toEqual([
+      [0, 0],
+      [1, 0],
+    ])
   })
 })
 

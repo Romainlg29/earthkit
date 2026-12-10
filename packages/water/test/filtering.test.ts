@@ -7,7 +7,13 @@ import type { SeaStateOptions } from '../src/waves/spectrum.js'
 import { WaveField } from '../src/waves/WaveField.js'
 import { WAVE_MAXIMUM_CAMERA_HEIGHT_METERS, WaveSurface } from '../src/waves/WaveSurface.js'
 
-const openOcean: SeaStateOptions = { windSpeedMetersPerSecond: 10, windDirectionDegrees: 270, fetchKilometers: 300, temperatureCelsius: 15, salinityPartsPerThousand: 35 }
+const openOcean: SeaStateOptions = {
+  windSpeedMetersPerSecond: 10,
+  windDirectionDegrees: 270,
+  fetchKilometers: 300,
+  temperatureCelsius: 15,
+  salinityPartsPerThousand: 35,
+}
 
 /** One level down, as `WaveComputeField`'s mip kernels build it: each texel the mean of the 2 × 2 above it. */
 const downsample = (level: Float64Array, size: number, channels: number): Float64Array => {
@@ -17,7 +23,13 @@ const downsample = (level: Float64Array, size: number, channels: number): Float6
     for (let column = 0; column < half; column++) {
       for (let channel = 0; channel < channels; channel++) {
         let sum = 0
-        for (const [dy, dx] of [[0, 0], [0, 1], [1, 0], [1, 1]] as const) sum += level[((row * 2 + dy) * size + column * 2 + dx) * channels + channel]!
+        for (const [dy, dx] of [
+          [0, 0],
+          [0, 1],
+          [1, 0],
+          [1, 1],
+        ] as const)
+          sum += level[((row * 2 + dy) * size + column * 2 + dx) * channels + channel]!
         next[(row * half + column) * channels + channel] = sum / 4
       }
     }

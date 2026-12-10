@@ -1,5 +1,21 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AtmosphereStandInSky, AtmosphereStars, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphereInstance, useEarthLoaded, RenderPipeline } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  AtmosphereStandInSky,
+  AtmosphereStars,
+  AttributionControl,
+  Controls,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  QuantizedMeshSource,
+  RasterTileSource,
+  Terrain,
+  useAtmosphereInstance,
+  useEarthLoaded,
+  RenderPipeline,
+} from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 

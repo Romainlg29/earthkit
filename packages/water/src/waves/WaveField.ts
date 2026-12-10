@@ -220,7 +220,17 @@ export class WaveField {
       const maximumWavenumber = (gridSize / 4) * ((2 * Math.PI) / lengthMeters)
       const slopes = halves.subarray(index * cells * 2, (index + 1) * cells * 2)
       const middle = bandMiddle(minimumWavenumber, maximumWavenumber)
-      const cascade: WaveCascade = { lengthMeters, minimumWavenumber, maximumWavenumber, slopes, meanSquareSlope: 0, heightVariance: 0, windMeanWavenumber: middle, swellMeanWavenumber: middle, swellShare: 0 }
+      const cascade: WaveCascade = {
+        lengthMeters,
+        minimumWavenumber,
+        maximumWavenumber,
+        slopes,
+        meanSquareSlope: 0,
+        heightVariance: 0,
+        windMeanWavenumber: middle,
+        swellMeanWavenumber: middle,
+        swellShare: 0,
+      }
       minimumWavenumber = maximumWavenumber
       return cascade
     })
@@ -449,7 +459,8 @@ export class WaveField {
         const ratioSquared = ratio * ratio
         const offset = frequency - peakFrequency
         const peakEnhancement = Math.exp(LOG_PEAK_ENHANCEMENT * Math.exp(offset * offset * (frequency <= peakFrequency ? belowPeak : abovePeak)))
-        windFrequencyVariances[index] = scale * inverseFifthPowers[index]! * Math.exp(-1.25 * ratioSquared * ratioSquared) * peakEnhancement * frequencyAreas[index]!
+        windFrequencyVariances[index] =
+          scale * inverseFifthPowers[index]! * Math.exp(-1.25 * ratioSquared * ratioSquared) * peakEnhancement * frequencyAreas[index]!
         const beta = donelanBannerBeta(1 / ratio)
         spreadingBetas[index] = beta
         spreadingScales[index] = donelanBannerScale(beta)
@@ -535,7 +546,7 @@ export class WaveField {
       const wavenumbersX = this.wavenumbersX[cascadeIndex]!
       const wavenumbersY = this.wavenumbersY[cascadeIndex]!
       work.fill(0)
-    // Only the cells in the cascade's band: about a fifth of the grid.
+      // Only the cells in the cascade's band: about a fifth of the grid.
       for (const index of this.activeCells[cascadeIndex]!) {
         const row = (index / size) | 0
         const column = index - row * size

@@ -4,14 +4,29 @@ import { defineConfig } from 'tsdown'
 const workerUrl = {
   name: 'react-three-earth:vector-worker-url',
   transform(code: string, id: string) {
-    if (id.endsWith('MapStyleBackend.ts')) return code.replace("new URL('./worker/vectorTileWorker.ts', import.meta.url)", "new URL('./vector-worker.js', import.meta.url)")
-    if (id.endsWith('DemMeshBuilder.ts')) return code.replace("new URL('./rasterDemWorker.ts', import.meta.url)", "new URL('./terrain-worker.js', import.meta.url)")
+    if (id.endsWith('MapStyleBackend.ts'))
+      return code.replace("new URL('./worker/vectorTileWorker.ts', import.meta.url)", "new URL('./vector-worker.js', import.meta.url)")
+    if (id.endsWith('DemMeshBuilder.ts'))
+      return code.replace("new URL('./rasterDemWorker.ts', import.meta.url)", "new URL('./terrain-worker.js', import.meta.url)")
     return null
   },
 }
 
 export default defineConfig({
-  entry: { index: 'src/index.ts', react: 'src/react/index.tsx', nodes: 'src/nodes.ts', rendering: 'src/rendering.ts', plugin: 'src/plugin.ts', atmosphere: 'src/atmosphere/index.ts', tiles: 'src/tiles/index.ts', vector: 'src/vector/index.ts', geodesy: 'src/geodesy.ts', 'vector-worker': 'src/vector/worker/vectorTileWorker.ts', 'plugin-worker': 'src/plugins/pluginWorker.ts', 'terrain-worker': 'src/tiles/dem/rasterDemWorker.ts' },
+  entry: {
+    index: 'src/index.ts',
+    react: 'src/react/index.tsx',
+    nodes: 'src/nodes.ts',
+    rendering: 'src/rendering.ts',
+    plugin: 'src/plugin.ts',
+    atmosphere: 'src/atmosphere/index.ts',
+    tiles: 'src/tiles/index.ts',
+    vector: 'src/vector/index.ts',
+    geodesy: 'src/geodesy.ts',
+    'vector-worker': 'src/vector/worker/vectorTileWorker.ts',
+    'plugin-worker': 'src/plugins/pluginWorker.ts',
+    'terrain-worker': 'src/tiles/dem/rasterDemWorker.ts',
+  },
   format: 'esm',
   target: 'es2024',
   platform: 'browser',

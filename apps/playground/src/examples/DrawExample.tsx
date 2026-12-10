@@ -31,7 +31,12 @@ export const DrawToolbar = () => {
   const { setMode, finish, undo, cancel, deleteSelected, clear } = state
   return (
     <>
-      <SegmentedControl label="Tool" value={state.mode as (typeof TOOLS)[number]['mode']} options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))} onValueChange={setMode} />
+      <SegmentedControl
+        label="Tool"
+        value={state.mode as (typeof TOOLS)[number]['mode']}
+        options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))}
+        onValueChange={setMode}
+      />
       {state.mode === 'select' && <DrawGizmoToolbar />}
       <ActionButtons>
         <ActionButton disabled={!state.canFinish} onClick={() => finish()}>

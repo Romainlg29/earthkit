@@ -1,5 +1,17 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  AttributionControl,
+  Controls,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  RasterDemSource,
+  RasterTileSource,
+  RenderPipeline,
+  Terrain,
+} from '@earthkit/globe/react'
 import type { WaterPreset } from '@earthkit/water'
 import { Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'

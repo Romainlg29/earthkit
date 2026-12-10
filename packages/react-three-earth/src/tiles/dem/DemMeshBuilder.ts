@@ -52,7 +52,9 @@ export class DemMeshBuilder {
     try {
       this.worker = createWorker()
     } catch (error) {
-      console.warn(`RasterDemSource: the terrain worker did not start (${(error as Error).message}); decoding on the main thread. Pass createWorker to start it yourself.`)
+      console.warn(
+        `RasterDemSource: the terrain worker did not start (${(error as Error).message}); decoding on the main thread. Pass createWorker to start it yourself.`,
+      )
       return
     }
     this.worker.onmessage = ({ data }: MessageEvent<DemTaskResponse>) => {
@@ -67,11 +69,12 @@ export class DemMeshBuilder {
     this.worker.onerror = event => {
       console.warn(
         `RasterDemSource: the terrain worker failed (${event.message ?? 'it did not load'}); building terrain on the main thread from now on. ` +
-          'Pass createWorker to start your bundler\'s worker, or createWorker: null to skip it.',
+          "Pass createWorker to start your bundler's worker, or createWorker: null to skip it.",
       )
       const pending = [...this.pending.values()]
       this.stopWorker(null)
-      for (const { bytes, seafloorBytes, task, resolve, reject } of pending) runDemTask({ bytes, seafloorBytes, factors: this.factors, task }, this.decode).then(resolve, reject)
+      for (const { bytes, seafloorBytes, task, resolve, reject } of pending)
+        runDemTask({ bytes, seafloorBytes, factors: this.factors, task }, this.decode).then(resolve, reject)
     }
   }
 

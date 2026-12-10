@@ -82,7 +82,13 @@ export const TimeOfDay = ({ date, onChange, longitudeDegrees, variant = 'bar' }:
       />
       <output className="min-w-[3.2em] font-mono text-xs font-medium tabular-nums">{text}</output>
       {variant === 'bar' ? <span className="hidden text-[11.5px] text-muted-foreground sm:inline">local solar</span> : null}
-      <Button variant="outline" size="sm" className="example-time-now h-7 px-2.5 text-xs" aria-label="Set the time of day to now" onClick={() => onChange(new Date())}>
+      <Button
+        variant="outline"
+        size="sm"
+        className="example-time-now h-7 px-2.5 text-xs"
+        aria-label="Set the time of day to now"
+        onClick={() => onChange(new Date())}
+      >
         Now
       </Button>
     </div>

@@ -76,8 +76,18 @@ const ShapesToolbar = () => {
   }
   return (
     <>
-      <SegmentedControl label="Tool" value={state.mode as (typeof TOOLS)[number]['mode']} options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))} onValueChange={setMode} />
-      <SegmentedControl label="Solid height" value={String(height)} options={HEIGHTS.map(option => ({ value: String(option.meters), label: option.label }))} onValueChange={meters => pick(Number(meters))} />
+      <SegmentedControl
+        label="Tool"
+        value={state.mode as (typeof TOOLS)[number]['mode']}
+        options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))}
+        onValueChange={setMode}
+      />
+      <SegmentedControl
+        label="Solid height"
+        value={String(height)}
+        options={HEIGHTS.map(option => ({ value: String(option.meters), label: option.label }))}
+        onValueChange={meters => pick(Number(meters))}
+      />
       {state.mode === 'select' && <DrawGizmoToolbar />}
       <ActionButtons>
         <ActionButton disabled={!state.canFinish} onClick={() => finish()}>

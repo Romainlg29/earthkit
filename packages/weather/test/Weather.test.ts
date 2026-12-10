@@ -31,7 +31,11 @@ describe('resolveWeatherState', () => {
   it('starts from the fair preset and lets settings override it', () => {
     const fair = resolveWeatherState()
     expect(fair).toMatchObject({ preset: 'fair', ...WEATHER_PRESETS.fair })
-    expect(resolveWeatherState({ preset: 'storm', windSpeedMetersPerSecond: 25 })).toMatchObject({ preset: 'storm', windSpeedMetersPerSecond: 25, cloudCover: WEATHER_PRESETS.storm.cloudCover })
+    expect(resolveWeatherState({ preset: 'storm', windSpeedMetersPerSecond: 25 })).toMatchObject({
+      preset: 'storm',
+      windSpeedMetersPerSecond: 25,
+      cloudCover: WEATHER_PRESETS.storm.cloudCover,
+    })
   })
 
   it('derives the clouds’ density from the cover unless given', () => {
@@ -72,7 +76,12 @@ describe('cloudSettingsForWeather', () => {
 
   it('passes the cover and heights through', () => {
     const state = resolveWeatherState({ preset: 'overcast', cloudAltitudeMeters: 1200 })
-    expect(cloudSettingsForWeather(state)).toMatchObject({ coverage: 0.9, altitudeMeters: 1200, thicknessMeters: WEATHER_PRESETS.overcast.cloudThicknessMeters, densityScale: state.cloudDensityScale })
+    expect(cloudSettingsForWeather(state)).toMatchObject({
+      coverage: 0.9,
+      altitudeMeters: 1200,
+      thicknessMeters: WEATHER_PRESETS.overcast.cloudThicknessMeters,
+      densityScale: state.cloudDensityScale,
+    })
   })
 })
 
@@ -141,9 +150,12 @@ describe('Weather', () => {
     expect(weather.createAtmosphereParameters()).not.toBe(weather.createAtmosphereParameters())
   })
 
-  it('drives an atmosphere\'s haze live, over its own other parameters', () => {
+  it("drives an atmosphere's haze live, over its own other parameters", () => {
     const weather = new Weather({ preset: 'fair' })
-    const atmosphere = new Atmosphere({ parameters: AtmosphereParameters.fromAerosol('continentalAverage', 30_000, { temperatureOffsetKelvin: 20 }), cache: false })
+    const atmosphere = new Atmosphere({
+      parameters: AtmosphereParameters.fromAerosol('continentalAverage', 30_000, { temperatureOffsetKelvin: 20 }),
+      cache: false,
+    })
     const setParameters = vi.spyOn(atmosphere, 'setParameters')
     const stop = weather.driveHaze(atmosphere)
     expect(setParameters).toHaveBeenCalledTimes(1)
@@ -196,7 +208,13 @@ describe('precipitation and fog', () => {
   })
 
   it('maps the weather onto the precipitation effect, with the clouds’ base as its ceiling', () => {
-    expect(precipitationSettingsForWeather(resolveWeatherState({ preset: 'rain' }))).toEqual({ kind: 'rain', millimetersPerHour: 4, windSpeedMetersPerSecond: 7, windDirectionDegrees: 270, ceilingMeters: 700 })
+    expect(precipitationSettingsForWeather(resolveWeatherState({ preset: 'rain' }))).toEqual({
+      kind: 'rain',
+      millimetersPerHour: 4,
+      windSpeedMetersPerSecond: 7,
+      windDirectionDegrees: 270,
+      ceilingMeters: 700,
+    })
     expect(precipitationSettingsForWeather(resolveWeatherState({ preset: 'clear' })).millimetersPerHour).toBe(0)
   })
 

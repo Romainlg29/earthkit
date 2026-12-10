@@ -8,12 +8,7 @@ import { Earth } from '../src/core/Earth.js'
 import type { Terrain } from '../src/core/Terrain.js'
 import type { EarthEventType } from '../src/core/events.js'
 import { EarthEventTracker } from '../src/core/events.js'
-import {
-  groundMetersPerPixelToZoom,
-  mercatorMetersPerPixelToZoom,
-  zoomToGroundMetersPerPixel,
-  zoomToMercatorMetersPerPixel,
-} from '../src/core/zoom.js'
+import { groundMetersPerPixelToZoom, mercatorMetersPerPixelToZoom, zoomToGroundMetersPerPixel, zoomToMercatorMetersPerPixel } from '../src/core/zoom.js'
 
 const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
@@ -94,7 +89,12 @@ describe('EarthCamera on the globe', () => {
     expect(centre.visible).toBe(true)
     expect(centre.xPixels).toBeCloseTo(WIDTH_PIXELS / 2, 4)
     expect(centre.yPixels).toBeCloseTo(HEIGHT_PIXELS / 2, 4)
-    for (const [xPixels, yPixels] of [[0, HEIGHT_PIXELS], [WIDTH_PIXELS, HEIGHT_PIXELS], [123, 456], [WIDTH_PIXELS / 2, 200]] as const) {
+    for (const [xPixels, yPixels] of [
+      [0, HEIGHT_PIXELS],
+      [WIDTH_PIXELS, HEIGHT_PIXELS],
+      [123, 456],
+      [WIDTH_PIXELS / 2, 200],
+    ] as const) {
       const position = earth.unproject({ xPixels, yPixels })
       expect(position).not.toBeNull()
       const back = earth.project(position!)
@@ -202,7 +202,11 @@ describe('EarthCamera on the flat map', () => {
     expect(view.pitchDegrees).toBeCloseTo(-70, 4)
     // On the flat map a pixel spans the same Web Mercator metres everywhere on screen.
     expect(earth.camera.getGroundResolutionMetersPerPixel()).toBeCloseTo(zoomToMercatorMetersPerPixel(9.5) * Math.cos((50 * Math.PI) / 180), 6)
-    for (const [xPixels, yPixels] of [[10, 590], [400, 300], [790, 120]] as const) {
+    for (const [xPixels, yPixels] of [
+      [10, 590],
+      [400, 300],
+      [790, 120],
+    ] as const) {
       const position = earth.unproject({ xPixels, yPixels })
       expect(position).not.toBeNull()
       const back = earth.project(position!)
@@ -293,7 +297,7 @@ describe('EarthCamera terrain reads', () => {
     expect(raycast).toHaveBeenCalledTimes(4)
   })
 
-  it('reads the flat map\'s relief from the tiles\' meshes, without raycasting', () => {
+  it("reads the flat map's relief from the tiles' meshes, without raycasting", () => {
     const { earth, camera } = createEarth()
     earth.camera.jumpTo({ center: [5, 45], zoom: 9, pitchDegrees: -90 })
     earth.setView('2d', { durationSeconds: 0 })

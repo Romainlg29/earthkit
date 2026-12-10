@@ -55,7 +55,12 @@ const fingerprint = async (renderer: WebGPURenderer, texture: Texture): Promise<
       else sums[index % 4]! += value
     }
     if (slice === 0 || slice === depth >> 1 || slice === depth - 1) {
-      for (const [x, y] of [[0, 0], [width >> 1, height >> 1], [width - 1, height - 1], [width >> 2, (height * 3) >> 2]] as const) {
+      for (const [x, y] of [
+        [0, 0],
+        [width >> 1, height >> 1],
+        [width - 1, height - 1],
+        [width >> 2, (height * 3) >> 2],
+      ] as const) {
         const offset = (y * width + x) * 4
         samples.push([slice, x, y, ...Array.from(floats.subarray(offset, offset + 4))])
       }

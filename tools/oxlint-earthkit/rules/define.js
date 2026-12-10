@@ -6,7 +6,7 @@ import { isAllowlisted, repositoryPath } from '../allowlist.js'
  */
 export const defineRule = (name, description, create, scope) => ({
   meta: { type: 'problem', docs: { description } },
-  create: (context) => {
+  create: context => {
     const path = repositoryPath(context.filename)
     if ((scope && !scope.test(path)) || isAllowlisted(name, context.filename)) return {}
     return create(context, path)

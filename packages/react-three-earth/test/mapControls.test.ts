@@ -17,8 +17,23 @@ import type { Earth } from '../src/core/Earth.js'
 describe('roundScaleLength', () => {
   it('uses 1, 2, 3 and 5 times a power of ten, rounding down', () => {
     const cases: Array<[number, number]> = [
-      [1, 1], [1.9, 1], [2, 2], [2.9, 2], [3, 3], [4.99, 3], [5, 5], [9.9, 5], [10, 10], [29, 20], [31, 30], [999, 500], [1000, 1000],
-      [0.7, 0.5], [0.25, 0.2], [0.03, 0.03], [123456, 100000],
+      [1, 1],
+      [1.9, 1],
+      [2, 2],
+      [2.9, 2],
+      [3, 3],
+      [4.99, 3],
+      [5, 5],
+      [9.9, 5],
+      [10, 10],
+      [29, 20],
+      [31, 30],
+      [999, 500],
+      [1000, 1000],
+      [0.7, 0.5],
+      [0.25, 0.2],
+      [0.03, 0.03],
+      [123456, 100000],
     ]
     for (const [value, expected] of cases) expect(roundScaleLength(value)).toBe(expected)
   })
@@ -115,7 +130,12 @@ const createFakeEarth = () => {
     easeTo: vi.fn(() => Promise.resolve(true)),
     flyTo: vi.fn(() => Promise.resolve(true)),
   }
-  Object.assign(earth, { camera, view: { mode: '3d' }, requestFrame: vi.fn(), setView: vi.fn((mode: string) => ((earth.view as { mode: string }).mode = mode)) })
+  Object.assign(earth, {
+    camera,
+    view: { mode: '3d' },
+    requestFrame: vi.fn(),
+    setView: vi.fn((mode: string) => ((earth.view as { mode: string }).mode = mode)),
+  })
   return { earth: earth as unknown as Earth & { view: { mode: string }; setView: ReturnType<typeof vi.fn> }, state, camera }
 }
 
@@ -455,7 +475,9 @@ describe('AttributionControl', () => {
     const state = attribution.getState()
     expect(state).toMatchObject({ visible: true, compact: false, textVisible: true, groupLabel: 'Map attribution' })
     expect(state.entries).toHaveLength(2)
-    expect(state.entries[0]!.filter(segment => segment.href !== undefined)).toEqual([{ text: 'OSM', href: expect.stringMatching(/^https:\/\/openstreetmap\.org/) }])
+    expect(state.entries[0]!.filter(segment => segment.href !== undefined)).toEqual([
+      { text: 'OSM', href: expect.stringMatching(/^https:\/\/openstreetmap\.org/) },
+    ])
     credits.push('Terrain')
     earth.dispatchEvent({ type: 'attributionchange' } as never)
     expect(attribution.getState().entries).toHaveLength(3)

@@ -307,7 +307,9 @@ describe('Terrain with shadings', () => {
     earth.setTerrain(terrain)
 
     // A tile loaded before the shading: TileMaterialReplacementPlugin gives it the terrain's set.
-    const replacement = (terrain.tiles as unknown as { plugins: object[] }).plugins.find(plugin => plugin instanceof TileMaterialReplacementPlugin) as TileMaterialReplacementPlugin
+    const replacement = (terrain.tiles as unknown as { plugins: object[] }).plugins.find(
+      plugin => plugin instanceof TileMaterialReplacementPlugin,
+    ) as TileMaterialReplacementPlugin
     const scene = new Group()
     const mesh = new Mesh(new BufferGeometry(), new MeshStandardMaterial())
     scene.add(mesh)
@@ -318,7 +320,10 @@ describe('Terrain with shadings', () => {
     const matte = material.roughnessNode
     expect(isMatte(material)).toBe(true)
 
-    const remove = earth.terrainShadings.register({ name: 'wet', shade: ({ roughness }) => ({ roughness: mix(roughness, float(0.2), 0.5) as unknown as Node<'float'> }) })
+    const remove = earth.terrainShadings.register({
+      name: 'wet',
+      shade: ({ roughness }) => ({ roughness: mix(roughness, float(0.2), 0.5) as unknown as Node<'float'> }),
+    })
     expect(material.roughnessNode).not.toBe(matte)
     expect(isMatte(material)).toBe(false)
     remove()

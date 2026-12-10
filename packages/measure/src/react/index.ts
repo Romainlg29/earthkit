@@ -37,7 +37,12 @@ export type MeasureStoreState = PluginState<Measure, ReturnType<typeof createMea
  */
 export type MeasureProviderProps = MeasureOptions & { children?: ReactNode }
 
-const measureStore = createPluginStore({ name: 'Measure', hookName: 'useMeasure', create: (options: MeasureOptions) => new Measure(options), actions: createMeasureActions })
+const measureStore = createPluginStore({
+  name: 'Measure',
+  hookName: 'useMeasure',
+  create: (options: MeasureOptions) => new Measure(options),
+  actions: createMeasureActions,
+})
 
 /**
  * Makes a `Measure`, installs it on the nearest `<EarthProvider>` and disposes it at unmount. Its props are the
@@ -81,8 +86,10 @@ export const useMeasure: {
   <Selected>(selector: (state: MeasureStoreState) => Selected): Selected
 } = measureStore.usePluginStore
 
-const selectMeasurementById = (id: string | null | undefined) => (state: MeasureStoreState): Measurement | null =>
-  id === null || id === undefined ? null : id === state.live?.id ? state.live : (state.measurements.find(each => each.id === id) ?? null)
+const selectMeasurementById =
+  (id: string | null | undefined) =>
+  (state: MeasureStoreState): Measurement | null =>
+    id === null || id === undefined ? null : id === state.live?.id ? state.live : (state.measurements.find(each => each.id === id) ?? null)
 
 /**
  * The terrain's elevation profile along a measurement (by id) of the nearest `<MeasureProvider>`, or null without one (no

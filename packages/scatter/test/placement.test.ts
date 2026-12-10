@@ -13,7 +13,12 @@ const collect = (west: number, south: number, east: number, north: number, spaci
 
 describe('the block hierarchy', () => {
   it('chooses at every level below the cells a block chooses, for negative columns and rows too', () => {
-    for (const [blockColumn, blockRow] of [[3, 5], [-7, 2], [-1, -1], [123_456, -98_765]] as const) {
+    for (const [blockColumn, blockRow] of [
+      [3, 5],
+      [-7, 2],
+      [-1, -1],
+      [123_456, -98_765],
+    ] as const) {
       for (let level = 0; level <= 8; level++) {
         const [column, row] = chosenCell(level, blockColumn, blockRow, 42)
         expect(column >> level).toBe(blockColumn)

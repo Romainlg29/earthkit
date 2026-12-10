@@ -30,7 +30,11 @@ export interface FullscreenControlState {
   label: string
 }
 
-type FullscreenDocument = Document & { webkitFullscreenElement?: Element | null; webkitFullscreenEnabled?: boolean; webkitExitFullscreen?: () => Promise<void> | void }
+type FullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null
+  webkitFullscreenEnabled?: boolean
+  webkitExitFullscreen?: () => Promise<void> | void
+}
 type FullscreenElement = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
 
 /** The inline style that makes the container cover the page where the browser cannot fullscreen it. */
@@ -129,7 +133,11 @@ export class FullscreenControl extends MapControl<FullscreenControlState> {
     } else if (this.unsupported === 'fixed') {
       this.pageCovered = true
       const style = this.container.style
-      this.styleBeforeCover = PAGE_COVER_STYLE.map(([property]) => ({ property, value: style.getPropertyValue(property), priority: style.getPropertyPriority(property) }))
+      this.styleBeforeCover = PAGE_COVER_STYLE.map(([property]) => ({
+        property,
+        value: style.getPropertyValue(property),
+        priority: style.getPropertyPriority(property),
+      }))
       for (const [property, value] of PAGE_COVER_STYLE) this.container.style.setProperty(property, value, 'important')
       this.document.addEventListener('keydown', this.onKeyDown)
     }

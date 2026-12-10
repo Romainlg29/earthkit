@@ -38,7 +38,12 @@ export type GeocoderStoreState = PluginState<Geocoder, ReturnType<typeof createG
  */
 export type GeocoderProviderProps = GeocoderOptions & { children?: ReactNode }
 
-const geocoderStore = createPluginStore({ name: 'Geocoder', hookName: 'useGeocoder', create: (options: GeocoderOptions) => new Geocoder(options), actions: createGeocoderActions })
+const geocoderStore = createPluginStore({
+  name: 'Geocoder',
+  hookName: 'useGeocoder',
+  create: (options: GeocoderOptions) => new Geocoder(options),
+  actions: createGeocoderActions,
+})
 
 /** The id the input and the list share, so `aria-controls` and `aria-activedescendant` point at each other. */
 const GeocoderIdContext = createContext<string | null>(null)
@@ -116,7 +121,10 @@ export const useGeocoder: {
  * }
  * ```
  */
-export const useGeocoderEvent = <T extends keyof GeocoderEventMap>(type: T, handler: (event: GeocoderEventMap[T] & { type: T; target: Geocoder }) => void): void => {
+export const useGeocoderEvent = <T extends keyof GeocoderEventMap>(
+  type: T,
+  handler: (event: GeocoderEventMap[T] & { type: T; target: Geocoder }) => void,
+): void => {
   const geocoder = useGeocoder()
   const onEvent = useEffectEvent(handler)
   useEffect(() => {

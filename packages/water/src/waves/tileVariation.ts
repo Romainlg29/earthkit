@@ -73,7 +73,10 @@ export const tileVariationWeights = (index: number, tileX: number, tileY: number
   const lagX = tileX * LAG_PER_TILE - WAVE_TILE_VARIATION_OFFSET[0]
   const lagY = tileY * LAG_PER_TILE - WAVE_TILE_VARIATION_OFFSET[1]
   const fromCoincidence = Math.hypot(lagX - Math.floor(lagX + 0.5), lagY - Math.floor(lagY + 0.5))
-  const angle = smoothstepNumber(-WAVE_TILE_VARIATION_MIX_RANGE, WAVE_TILE_VARIATION_MIX_RANGE, sum) * smoothstepNumber(...WAVE_TILE_VARIATION_COINCIDENCE_TILES, fromCoincidence) * (Math.PI / 2)
+  const angle =
+    smoothstepNumber(-WAVE_TILE_VARIATION_MIX_RANGE, WAVE_TILE_VARIATION_MIX_RANGE, sum) *
+    smoothstepNumber(...WAVE_TILE_VARIATION_COINCIDENCE_TILES, fromCoincidence) *
+    (Math.PI / 2)
   return [Math.cos(angle), Math.sin(angle) / WAVE_TILE_VARIATION_SCALE]
 }
 

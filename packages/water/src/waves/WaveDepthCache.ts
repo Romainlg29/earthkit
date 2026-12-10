@@ -1,8 +1,41 @@
 import { compileInBackground, enableBackgroundCompilation, onBackgroundCompilationSettled } from '@earthkit/globe/rendering'
 import { terrainElevationMeters, terrainWaterLevelMeters, terrainWaterMask } from '@earthkit/globe/nodes'
 import { type Terrain } from '@earthkit/globe'
-import { Color, FloatType, HalfFloatType, LinearFilter, Matrix4, OrthographicCamera, RenderTarget, RepeatWrapping, RGBAFormat, Vector2, type Object3D } from 'three'
-import { abs, clamp, float, Fn, fract, If, instancedArray, instanceIndex, int, ivec2, max, min, select, smoothstep, storageTexture, texture, uint, uniform, vec2, vec4 } from 'three/tsl'
+import {
+  Color,
+  FloatType,
+  HalfFloatType,
+  LinearFilter,
+  Matrix4,
+  OrthographicCamera,
+  RenderTarget,
+  RepeatWrapping,
+  RGBAFormat,
+  Vector2,
+  type Object3D,
+} from 'three'
+import {
+  abs,
+  clamp,
+  float,
+  Fn,
+  fract,
+  If,
+  instancedArray,
+  instanceIndex,
+  int,
+  ivec2,
+  max,
+  min,
+  select,
+  smoothstep,
+  storageTexture,
+  texture,
+  uint,
+  uniform,
+  vec2,
+  vec4,
+} from 'three/tsl'
 import { MeshBasicNodeMaterial, NoBlending, StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
 
 import { ComputeCompilation } from './computeCompilation.js'
@@ -187,7 +220,12 @@ export class WaveDepthCache {
     this.camera.matrixWorldAutoUpdate = false
     this.material.name = 'WaveDepthCache'
     this.material.blending = NoBlending
-    this.material.outputNode = vec4(terrainWaterMask, terrainWaterLevelMeters.mul(this.exaggeration).sub(this.seaLevel), terrainElevationMeters.sub(this.seaLevel), 1)
+    this.material.outputNode = vec4(
+      terrainWaterMask,
+      terrainWaterLevelMeters.mul(this.exaggeration).sub(this.seaLevel),
+      terrainElevationMeters.sub(this.seaLevel),
+      1,
+    )
     this.bathymetryMaterial.name = 'WaveDepthCacheBathymetry'
     this.bathymetryMaterial.blending = NoBlending
     this.bathymetryMaterial.outputNode = vec4(terrainElevationMeters.sub(this.bathymetrySeaLevel), 0, 0, 1)
@@ -257,13 +295,21 @@ export class WaveDepthCache {
     const wrappedColumn = (x: Node<'int'>) => this.originColumn.add(x).mod(size) as unknown as Node<'int'>
     const wrappedRow = (y: Node<'int'>) => this.originRow.add(y).mod(size) as unknown as Node<'int'>
     const load = (x: Node<'int'>, y: Node<'int'>) =>
-      this.tiles.element(wrappedRow(clamp(y as never, 0, size - 1) as never).mul(size).add(wrappedColumn(clamp(x as never, 0, size - 1) as never))) as unknown as Node<'vec4'>
+      this.tiles.element(
+        wrappedRow(clamp(y as never, 0, size - 1) as never)
+          .mul(size)
+          .add(wrappedColumn(clamp(x as never, 0, size - 1) as never)),
+      ) as unknown as Node<'vec4'>
     // Where this texel of the square lies in the wrapping textures.
     const wrappedTexel = ivec2(wrappedColumn(column as never), wrappedRow(row as never))
     // The tiles, with the cracks between them filled (`fill`). Lent by the blur, which only writes after the resolve.
     const filled = this.shoreBuffers[1]!
     const read = (x: Node<'int'>, y: Node<'int'>) =>
-      filled.element(clamp(y as never, 0, size - 1).mul(size).add(clamp(x as never, 0, size - 1) as never)) as unknown as Node<'vec4'>
+      filled.element(
+        clamp(y as never, 0, size - 1)
+          .mul(size)
+          .add(clamp(x as never, 0, size - 1) as never),
+      ) as unknown as Node<'vec4'>
     const isWater = (texel: Node<'vec4'>) => texel.w.greaterThan(0.5).and(texel.x.greaterThanEqual(0.5))
     const isLand = (texel: Node<'vec4'>) => texel.w.greaterThan(0.5).and(texel.x.lessThan(0.5))
     const [first] = this.seeds as [StorageBufferNode<'uint'>, StorageBufferNode<'uint'>]
@@ -282,13 +328,12 @@ export class WaveDepthCache {
 
     const seed = Fn(() => {
       const here = read(column, row) as unknown as Node<'vec4'>
-      const shore = isWater(here)
-        .and(
-          isLand(read(column.add(1), row) as unknown as Node<'vec4'>)
-            .or(isLand(read(column.sub(1), row) as unknown as Node<'vec4'>))
-            .or(isLand(read(column, row.add(1)) as unknown as Node<'vec4'>))
-            .or(isLand(read(column, row.sub(1)) as unknown as Node<'vec4'>)),
-        )
+      const shore = isWater(here).and(
+        isLand(read(column.add(1), row) as unknown as Node<'vec4'>)
+          .or(isLand(read(column.sub(1), row) as unknown as Node<'vec4'>))
+          .or(isLand(read(column, row.add(1)) as unknown as Node<'vec4'>))
+          .or(isLand(read(column, row.sub(1)) as unknown as Node<'vec4'>)),
+      )
       first.element(index).assign(select(shore, uint(row).mul(65536).add(uint(column)), uint(NO_SEED)))
     })().compute(count)
 
@@ -449,7 +494,14 @@ export class WaveDepthCache {
    * Draws the cache again if the mesh moved (`centre`, `halfSizeMeters`, given in plane metres) or the tiles changed: the
    * strips the move uncovered, or the whole square. `earth` is the object whose frame is ECEF.
    */
-  update(renderer: WebGPURenderer | undefined, terrain: Terrain | null, earth: Object3D, centre: Vector2, halfSizeMeters: number, bathymetry: WaveBathymetry | null = null): void {
+  update(
+    renderer: WebGPURenderer | undefined,
+    terrain: Terrain | null,
+    earth: Object3D,
+    centre: Vector2,
+    halfSizeMeters: number,
+    bathymetry: WaveBathymetry | null = null,
+  ): void {
     // Nothing drawn until the kernels compiled in the background: the depth is unknown (`valid` 0) meanwhile.
     if (renderer !== undefined && !this.compilation.ready(renderer, this.allKernels)) return
     const { surface, texels } = this
@@ -550,7 +602,14 @@ export class WaveDepthCache {
     const northward = south - this.laidSouth
     let count = 0
     if (eastward !== 0) setStrip(strips[count++]!, eastward > 0 ? this.laidWest + texels : west, south, Math.abs(eastward), texels)
-    if (northward !== 0) setStrip(strips[count++]!, Math.max(west, this.laidWest), northward > 0 ? this.laidSouth + texels : south, texels - Math.abs(eastward), Math.abs(northward))
+    if (northward !== 0)
+      setStrip(
+        strips[count++]!,
+        Math.max(west, this.laidWest),
+        northward > 0 ? this.laidSouth + texels : south,
+        texels - Math.abs(eastward),
+        Math.abs(northward),
+      )
     this.stripCount = count
   }
 
@@ -743,5 +802,7 @@ const NO_LEVEL = 1e9
 const FLAT_WATER_METERS = 0.05
 const FLAT_WATER_SLOPE = 2e-3
 /** The shore's blur, each way: offsets in texels and binomial weights (1 6 15 20 15 6 1, over 64). */
-const SHORE_BLUR: ReadonlyArray<readonly [number, number]> = [-3, -2, -1, 0, 1, 2, 3].map((offset, index) => [offset, [1, 6, 15, 20, 15, 6, 1][index]! / 64] as const)
+const SHORE_BLUR: ReadonlyArray<readonly [number, number]> = [-3, -2, -1, 0, 1, 2, 3].map(
+  (offset, index) => [offset, [1, 6, 15, 20, 15, 6, 1][index]! / 64] as const,
+)
 const scratchMatrix = new Matrix4()

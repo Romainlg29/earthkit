@@ -3,10 +3,27 @@ import type { Feature, GeoJSON } from 'geojson'
 import GeoJSONVT, { type LegacyFeature } from 'geojson-vt'
 import Supercluster from 'supercluster'
 
-import { applyGeoJsonDiff, boundsRectangles, featureRectangles, geoJsonBounds, geoJsonFeatureId, toFeatures, type GeoJsonFeatureId, type GeoJsonSourceDiff } from './geoJsonData.js'
+import {
+  applyGeoJsonDiff,
+  boundsRectangles,
+  featureRectangles,
+  geoJsonBounds,
+  geoJsonFeatureId,
+  toFeatures,
+  type GeoJsonFeatureId,
+  type GeoJsonSourceDiff,
+} from './geoJsonData.js'
 import type { MercatorRectangle } from './rectangles.js'
 import type { Point } from './ShapeBuilder.js'
-import { tileFeatureGeometry, type TileSourceSpecification, type VectorTileFeatureLike, type VectorTileLayerLike, type VectorTileLike, type VectorTileProvider, type VectorTileProviderFactory } from './tileProviders.js'
+import {
+  tileFeatureGeometry,
+  type TileSourceSpecification,
+  type VectorTileFeatureLike,
+  type VectorTileLayerLike,
+  type VectorTileLike,
+  type VectorTileProvider,
+  type VectorTileProviderFactory,
+} from './tileProviders.js'
 import { resolveUrl, type FetcherContext } from './tileSources.js'
 import { TILE_EXTENT, TILE_SIZE_PIXELS, type GeoJsonSourceQuery } from './types.js'
 
@@ -238,7 +255,8 @@ export class GeoJsonTileSource implements VectorTileProvider {
     const baseSize = this.base?.drawn.length ?? 0
     // Removed features count too: their versions still weigh on the base until it is cut again.
     if (removedAll || this.superseded.size > Math.max(MINIMUM_REBUILD_FEATURES, baseSize * OVERLAY_REBUILD_SHARE)) {
-      const changed = this.options.generateId || removedAll ? null : [...this.overlay.values(), ...(this.base?.drawn ?? []).filter(feature => this.isSuperseded(feature))]
+      const changed =
+        this.options.generateId || removedAll ? null : [...this.overlay.values(), ...(this.base?.drawn ?? []).filter(feature => this.isSuperseded(feature))]
       this.buildIndex(this.features)
       return changed === null ? null : featureRectangles(changed)
     }
@@ -304,7 +322,8 @@ export class GeoJsonTileSource implements VectorTileProvider {
     const entries: TileEntry[] = []
     if (this.clusters !== null) {
       for (const feature of this.clusters.getTile(z, x, y)?.features ?? []) {
-        if (this.hiddenTileIds.size === 0 || !this.isHiddenPoint(feature as LegacyFeature)) entries.push({ feature: feature as LegacyFeature, id: (feature as LegacyFeature).id })
+        if (this.hiddenTileIds.size === 0 || !this.isHiddenPoint(feature as LegacyFeature))
+          entries.push({ feature: feature as LegacyFeature, id: (feature as LegacyFeature).id })
       }
     } else {
       // The base without its out-of-date and hidden features, then the changed features over it.
@@ -377,7 +396,10 @@ export class GeoJsonTileSource implements VectorTileProvider {
           return clusters.getLeaves(query.clusterId, query.limit, query.offset)
       }
     } catch (error) {
-      throw new Error(`GeoJsonSource: source "${this.sourceId}" has no cluster ${query.clusterId} (${(error as Error).message}); use a \`cluster_id\` of a feature drawn now.`, { cause: error })
+      throw new Error(
+        `GeoJsonSource: source "${this.sourceId}" has no cluster ${query.clusterId} (${(error as Error).message}); use a \`cluster_id\` of a feature drawn now.`,
+        { cause: error },
+      )
     }
   }
 
@@ -469,7 +491,10 @@ const compileFilter = (filter: unknown, sourceId: string): FeatureFilter => {
   try {
     return featureFilter(filter as never, `sources.${sourceId}.filter`)
   } catch (error) {
-    throw new Error(`GeoJsonSource: the \`filter\` of source "${sourceId}" does not compile (${(error as Error).message}); write it as a MapLibre filter expression.`, { cause: error })
+    throw new Error(
+      `GeoJsonSource: the \`filter\` of source "${sourceId}" does not compile (${(error as Error).message}); write it as a MapLibre filter expression.`,
+      { cause: error },
+    )
   }
 }
 
@@ -485,14 +510,18 @@ const compileClusterProperties = (clusterProperties: Record<string, [unknown, un
   const compile = (expression: unknown, name: string, role: string): StyleExpression => {
     const result = createExpression(expression, `sources.${sourceId}.clusterProperties.${name}`)
     if (result.result === 'error') {
-      throw new Error(`GeoJsonSource: the ${role} expression of cluster property "${name}" on source "${sourceId}" does not compile (${result.value.map(error => error.message).join('; ')}).`)
+      throw new Error(
+        `GeoJsonSource: the ${role} expression of cluster property "${name}" on source "${sourceId}" does not compile (${result.value.map(error => error.message).join('; ')}).`,
+      )
     }
     return result.value
   }
   for (const name of names) {
     const entry = clusterProperties[name]
     if (!Array.isArray(entry) || entry.length !== 2) {
-      throw new Error(`GeoJsonSource: cluster property "${name}" on source "${sourceId}" must be [operator, map expression], for example ['+', ['get', 'count']].`)
+      throw new Error(
+        `GeoJsonSource: cluster property "${name}" on source "${sourceId}" must be [operator, map expression], for example ['+', ['get', 'count']].`,
+      )
     }
     const [operator, map] = entry
     mapExpressions.set(name, compile(map, name, 'map'))

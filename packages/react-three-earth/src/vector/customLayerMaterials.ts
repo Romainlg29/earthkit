@@ -1,13 +1,5 @@
 // Main-thread side of custom style layer types: their materials, meshes and offscreen composites.
-import {
-  AddEquation,
-  CustomBlending,
-  DoubleSide,
-  MaxEquation,
-  NormalBlending,
-  OneFactor,
-  type Object3D,
-} from 'three'
+import { AddEquation, CustomBlending, DoubleSide, MaxEquation, NormalBlending, OneFactor, type Object3D } from 'three'
 import { attribute, float, Fn, max, positionGeometry, screenUV, sRGBTransferEOTF, uniform, vec4, type texture } from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
 
@@ -40,7 +32,9 @@ export const createCustomLayerMaterial = (definition: StyleLayerTypeDefinition):
   const require = (name: string, types: readonly string[]) => {
     const property = paintProperties[name]
     if (property === undefined || !types.includes(property.type)) {
-      throw new Error(`Layer type "${definition.type}": paint.${types[0] === 'color' ? 'color' : types[0] === 'number' ? 'number' : 'enumIndex'}("${name}") needs a declared ${types.join(' or ')} paint property of that name.`)
+      throw new Error(
+        `Layer type "${definition.type}": paint.${types[0] === 'color' ? 'color' : types[0] === 'number' ? 'number' : 'enumIndex'}("${name}") needs a declared ${types.join(' or ')} paint property of that name.`,
+      )
     }
     return paintAttributeName(definition, name)
   }
@@ -96,7 +90,9 @@ export const createCompositeMaterial = (definition: StyleLayerTypeDefinition, la
   const material = new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false })
   // Same pixel as the layer target: the composite quad covers the region exactly as the layer drew into it.
   const layer = layerTexture.sample(screenUV) as unknown as Node<'vec4'>
-  const composite = definition.offscreen?.composite ?? (({ layer }: { layer: Node<'vec4'> }) => vec4(layer.rgb.div(max(layer.a, float(1e-4))), layer.a) as unknown as Node<'vec4'>)
+  const composite =
+    definition.offscreen?.composite ??
+    (({ layer }: { layer: Node<'vec4'> }) => vec4(layer.rgb.div(max(layer.a, float(1e-4))), layer.a) as unknown as Node<'vec4'>)
   material.colorNode = composite({ layer })
   return material
 }

@@ -25,7 +25,13 @@ import { WaveProbe } from '../src/waves/WaveProbe.js'
 import { WaveProbePool, WaveProbeSlots } from '../src/waves/WaveProbePool.js'
 import { earthCenteredFromGeographic, geodeticLatitudeAndHeight, WaveSurface } from '../src/waves/WaveSurface.js'
 
-const openOcean: SeaStateOptions = { windSpeedMetersPerSecond: 10, windDirectionDegrees: 270, fetchKilometers: 300, temperatureCelsius: 15, salinityPartsPerThousand: 35 }
+const openOcean: SeaStateOptions = {
+  windSpeedMetersPerSecond: 10,
+  windDirectionDegrees: 270,
+  fetchKilometers: 300,
+  temperatureCelsius: 15,
+  salinityPartsPerThousand: 35,
+}
 const webgpu = (extra: object = {}) => ({ backend: { isWebGPUBackend: true }, compute: vi.fn(), ...extra }) as unknown as WebGPURenderer
 
 /** A surface laid under a camera `heightMeters` over the sea at longitude 0, latitude 0, on the GPU path. */
@@ -214,7 +220,12 @@ describe('wave mesh culling', () => {
   it('never skips a block whose sea is in view, from low or high, looking level or down', () => {
     const point = new Vector3()
     const frustum = new Frustum()
-    for (const [heightMeters, up] of [[30, 0], [30, -1000], [1300, -200], [1300, -2000]] as const) {
+    for (const [heightMeters, up] of [
+      [30, 0],
+      [30, -1000],
+      [1300, -200],
+      [1300, -2000],
+    ] as const) {
       const { mesh, blocks, drawn, camera } = culledFor(0, 1000, up, heightMeters)
       frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       const world = mesh.mesh.matrix.clone().premultiply(mesh.mesh.parent!.matrixWorld)
@@ -362,13 +373,18 @@ describe('WaveProbe', () => {
     expect(new WaveSurface().planePosition(point, new Vector2())).toBeNull()
   })
 
-  it('puts the plane\'s origin at sea level under the camera, not at the camera (for the sun shadows)', () => {
+  it("puts the plane's origin at sea level under the camera, not at the camera (for the sun shadows)", () => {
     const surface = laidSurface(800)
     const origin = surface.planeOrigin(new Vector3())!
     expect(origin.x).toBeCloseTo(6378137, 3)
     expect(Math.hypot(origin.y, origin.z)).toBeCloseTo(0, 6)
     // East and north turned to ECEF: at the equator and the prime meridian, +y and +z.
-    expect(surface.planeDirectionToEarth(new Vector3(1, 0, 0)).toArray().map(value => Math.round(value))).toEqual([0, 1, 0])
+    expect(
+      surface
+        .planeDirectionToEarth(new Vector3(1, 0, 0))
+        .toArray()
+        .map(value => Math.round(value)),
+    ).toEqual([0, 1, 0])
     expect(new WaveSurface().planeOrigin(new Vector3())).toBeNull()
   })
 
@@ -419,7 +435,10 @@ describe('WaveProbe', () => {
     const idle = new WaveProbe(surface, mesh, { capacity: 2 }, undefined, pool)
     expect(first.computeNode).toBe(second.computeNode)
     first.setPoints([[0.001, 0]])
-    second.setPoints([[0.002, 0], [0.003, 0]])
+    second.setPoints([
+      [0.002, 0],
+      [0.003, 0],
+    ])
     const compute = vi.mocked(renderer.compute)
     const computed = compute.mock.calls.length
     pool.update(renderer)
@@ -478,7 +497,10 @@ describe('WaveProbe', () => {
     // Moved far (a teleport, about 1 km): no stale reading.
     probe.setPoints([[0.01, 0]])
     expect(probe.samples[0]!.ready).toBe(false)
-    probe.setPoints([[0.01, 0], [0.002, 0]])
+    probe.setPoints([
+      [0.01, 0],
+      [0.002, 0],
+    ])
     expect(probe.samples.map(sample => sample.ready)).toEqual([false, false])
     probe.dispose()
   })
@@ -488,7 +510,12 @@ describe('WaveProbe', () => {
     surface.seaLevelMeters = -1
     const water = new Water()
     const probe = new WaveProbe(surface, new WaveMesh(surface, shade), { capacity: 1 })
-    expect(() => probe.setPoints([[0, 0], [1, 0]])).toThrow(/capacity/)
+    expect(() =>
+      probe.setPoints([
+        [0, 0],
+        [1, 0],
+      ]),
+    ).toThrow(/capacity/)
     probe.setPoints([[0, 0]])
     probe.update(undefined)
     expect(probe.samples[0]).toMatchObject({ heightMeters: -1, waveHeightMeters: 0, ready: true })
@@ -547,7 +574,7 @@ describe('WaveDepthCache', () => {
     surface.cameraHeightAboveSeaMeters = 3
     mesh.update(true, source)
     expect(terrain.renderTiles).toHaveBeenCalledTimes(3)
-    expect(mesh.ground.halfSizeMeters.value).toBe(48 * 128 / 8)
+    expect(mesh.ground.halfSizeMeters.value).toBe((48 * 128) / 8)
     // Without a terrain nothing is known: the mesh lies at sea level over everything.
     mesh.update(true, { renderer, terrain: null, earth })
     expect(mesh.ground.valid.value).toBe(0)
@@ -603,13 +630,21 @@ describe('WaveDepthCache', () => {
         // The camera's place on the plane: its world matrix over the plane's frame (the earth's is the identity here).
         const local = new Matrix4().copy(surface.planeFrame).invert().multiply(camera.matrixWorld)
         const position = new Vector3().setFromMatrixPosition(local)
-        draws.push({ width: target.viewport.z, height: target.viewport.w, widthMeters: camera.right - camera.left, heightMeters: camera.top - camera.bottom, east: position.x, north: position.y })
+        draws.push({
+          width: target.viewport.z,
+          height: target.viewport.w,
+          widthMeters: camera.right - camera.left,
+          heightMeters: camera.top - camera.bottom,
+          east: position.x,
+          north: position.y,
+        })
         return true
       }
       const terrain = { visibleTilesVersion: 0, exaggeration: 1, renderTiles: vi.fn(record) }
       const seafloor = bathymetry ? { terrain: { visibleTilesVersion: 0, exaggeration: 1, renderTiles: vi.fn(() => true) }, seaLevelMeters: 0 } : null
       const earth = new Group()
-      const update = (east: number, north: number) => ground.update(renderer, terrain as never, earth, new Vector2(east, north), halfSizeMeters, seafloor as never)
+      const update = (east: number, north: number) =>
+        ground.update(renderer, terrain as never, earth, new Vector2(east, north), halfSizeMeters, seafloor as never)
       return { renderer, surface, ground, terrain, seafloor, draws, update }
     }
     const area = (draws: { width: number; height: number }[]) => draws.reduce((sum, draw) => sum + draw.width * draw.height, 0)
@@ -622,7 +657,9 @@ describe('WaveDepthCache', () => {
       draws.length = 0
       // Two of the outer ring's cells east (16 texels): a column strip along the east edge.
       update(16 * texelMeters, 0)
-      expect(draws).toEqual([{ width: 16, height: 768, widthMeters: 16 * texelMeters, heightMeters: 768 * texelMeters, east: halfSizeMeters + 8 * texelMeters, north: 0 }])
+      expect(draws).toEqual([
+        { width: 16, height: 768, widthMeters: 16 * texelMeters, heightMeters: 768 * texelMeters, east: halfSizeMeters + 8 * texelMeters, north: 0 },
+      ])
       // Copied out, then the shore pass over the whole square.
       const copy = vi.mocked(renderer.compute).mock.calls.at(-2)![0] as unknown as { count: number }
       expect(copy.count).toBe(16 * 768)

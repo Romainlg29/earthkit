@@ -343,7 +343,18 @@ export class Atmosphere {
 
   protected generation: AbortController | null = null
 
-  constructor({ parameters = new AtmosphereParameters(), cache = true, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, moonlightIntensity, aerialPerspectiveVolume = false, heightFog, lightShafts = false, standInSky = true }: AtmosphereOptions = {}) {
+  constructor({
+    parameters = new AtmosphereParameters(),
+    cache = true,
+    precomputedTextures,
+    generationBudgetMillisecondsPerFrame,
+    stars,
+    moonlightIntensity,
+    aerialPerspectiveVolume = false,
+    heightFog,
+    lightShafts = false,
+    standInSky = true,
+  }: AtmosphereOptions = {}) {
     this._aerialPerspectiveVolume = aerialPerspectiveVolume
     this._lightShafts = lightShafts
     // Its own copy: `setParameters` changes the haze in it, never in the object the app gave.
@@ -378,7 +389,11 @@ export class Atmosphere {
   protected precomputedTextures: string | URL | ArrayBuffer | null
 
   /** The textures of `source` for these parameters, or null (with a warning saying why) when they cannot serve. */
-  protected async loadPrecomputedTextures(source: string | URL | ArrayBuffer, signal: AbortSignal, parameters = this.parameters): Promise<AtmosphereTextureData | null> {
+  protected async loadPrecomputedTextures(
+    source: string | URL | ArrayBuffer,
+    signal: AbortSignal,
+    parameters = this.parameters,
+  ): Promise<AtmosphereTextureData | null> {
     try {
       let buffer: ArrayBuffer
       if (typeof source === 'string' || source instanceof URL) {
@@ -394,11 +409,17 @@ export class Atmosphere {
       const data = await readAtmosphereTextureFile(buffer, parameters)
       if (data === 'format') console.warn('Atmosphere: precomputedTextures is not a file from atmosphere.exportTextures(); generating the textures instead.')
       else if (data === 'decompression') {
-        console.warn('Atmosphere: this browser cannot decompress precomputedTextures (no DecompressionStream); generating the textures instead. Serve the file with Content-Encoding: gzip so the browser decompresses it.')
+        console.warn(
+          'Atmosphere: this browser cannot decompress precomputedTextures (no DecompressionStream); generating the textures instead. Serve the file with Content-Encoding: gzip so the browser decompresses it.',
+        )
       } else if (data === 'parameters') {
-        console.warn('Atmosphere: precomputedTextures were made for other parameters or another version of the library; generating the textures instead. Export them again with atmosphere.exportTextures().')
+        console.warn(
+          'Atmosphere: precomputedTextures were made for other parameters or another version of the library; generating the textures instead. Export them again with atmosphere.exportTextures().',
+        )
       } else if (!isPlausible(data)) {
-        console.warn('Atmosphere: precomputedTextures hold values no sky can have (a failed export); generating the textures instead. Export them again on another device.')
+        console.warn(
+          'Atmosphere: precomputedTextures hold values no sky can have (a failed export); generating the textures instead. Export them again on another device.',
+        )
       } else return data
     } catch (error) {
       if (!signal.aborted) console.warn('Atmosphere: precomputedTextures did not load; generating the textures instead.', error)
@@ -419,13 +440,16 @@ export class Atmosphere {
   async exportTextures(): Promise<ArrayBuffer> {
     const renderer = this.renderer
     const ready = this.ready
-    if (ready === null || renderer === null) throw new Error('Atmosphere: exportTextures needs the atmosphere installed on a renderer (inside <Atmosphere>, or after install).')
-    if (!(await ready)) throw new Error('Atmosphere: exportTextures needs the lookup textures, which failed to generate or were cancelled (a reload or dispose meanwhile).')
+    if (ready === null || renderer === null)
+      throw new Error('Atmosphere: exportTextures needs the atmosphere installed on a renderer (inside <Atmosphere>, or after install).')
+    if (!(await ready))
+      throw new Error('Atmosphere: exportTextures needs the lookup textures, which failed to generate or were cancelled (a reload or dispose meanwhile).')
     const data = await this.context.textures.readBack(renderer)
     // A reload during the read-back refills the textures: what was read may be half of each.
     if (this.ready !== ready) throw new Error('Atmosphere: the textures loaded again (reload) while exportTextures read them back; export again once ready.')
     // WebGL 2 does not guarantee half-float reads: a failed one leaves zeros, which must never ship to every visitor.
-    if (!isPlausible(data)) throw new Error('Atmosphere: exportTextures read the textures back wrong on this device (WebGL 2 half floats); export them on a WebGPU browser.')
+    if (!isPlausible(data))
+      throw new Error('Atmosphere: exportTextures read the textures back wrong on this device (WebGL 2 half floats); export them on a WebGPU browser.')
     return gzipAtmosphereTextures(encodeAtmosphereTextures(data, this.parameters))
   }
 
@@ -467,7 +491,9 @@ export class Atmosphere {
       this.syncStore()
     } else if (value && !warnedAboutStandInSky) {
       warnedAboutStandInSky = true
-      console.warn('Atmosphere: this atmosphere was built with standInSky: false, so it has no stand-in sky to turn on. Build it with standInSky: true (the default) and turn it off with atmosphere.standInSky = false instead.')
+      console.warn(
+        'Atmosphere: this atmosphere was built with standInSky: false, so it has no stand-in sky to turn on. Build it with standInSky: true (the default) and turn it off with atmosphere.standInSky = false instead.',
+      )
     }
   }
 
@@ -593,7 +619,9 @@ export class Atmosphere {
   setParameters(parameters: AtmosphereParameters): void {
     const fields = fieldsBeyondHaze(this.parameters, parameters)
     if (fields.length > 0) {
-      throw new Error(`Atmosphere.setParameters: only the haze (${HAZE_PARAMETERS.join(', ')}) changes live, and ${fields.join(', ')} differ too. Make a new Atmosphere with these parameters (in React, remount <Atmosphere> with a key).`)
+      throw new Error(
+        `Atmosphere.setParameters: only the haze (${HAZE_PARAMETERS.join(', ')}) changes live, and ${fields.join(', ')} differ too. Make a new Atmosphere with these parameters (in React, remount <Atmosphere> with a key).`,
+      )
     }
     // The same haze again: nothing, unless it waits for a load that failed (then this tries again).
     if (sameHaze(this.pendingHaze ?? this.parameters, parameters) && (this.pendingHaze === null || this.generationRunning)) return

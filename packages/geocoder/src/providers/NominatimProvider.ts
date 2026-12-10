@@ -49,7 +49,11 @@ export class NominatimProvider implements GeocoderService {
   async search(query: string, { signal, limit, language, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
     const { url, email, countryCodes, parameters } = this.options
     // Nominatim has no proximity bias: a box around the view only ranks places inside it first (`bounded=0`).
-    const viewbox = bounds ?? (proximity === null || proximity === undefined ? null : { westDegrees: proximity[0] - 1, southDegrees: proximity[1] - 1, eastDegrees: proximity[0] + 1, northDegrees: proximity[1] + 1 })
+    const viewbox =
+      bounds ??
+      (proximity === null || proximity === undefined
+        ? null
+        : { westDegrees: proximity[0] - 1, southDegrees: proximity[1] - 1, eastDegrees: proximity[0] + 1, northDegrees: proximity[1] + 1 })
     const json = await this.fetch(
       buildUrl(url, 'search', {
         q: query,

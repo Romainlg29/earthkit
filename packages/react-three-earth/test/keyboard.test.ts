@@ -11,7 +11,14 @@ import { createStore } from '../src/core/store.js'
 import { DEFAULT_KEYBOARD_OPTIONS, isEditableTarget, keyboardAction, KeyboardControls, type KeyPress } from '../src/core/KeyboardControls.js'
 import { ViewMorph } from '../src/view/ViewMorph.js'
 
-const press = (key: string, modifiers: Partial<KeyPress> = {}): KeyPress => ({ key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...modifiers })
+const press = (key: string, modifiers: Partial<KeyPress> = {}): KeyPress => ({
+  key,
+  shiftKey: false,
+  ctrlKey: false,
+  metaKey: false,
+  altKey: false,
+  ...modifiers,
+})
 
 describe('keyboardAction', () => {
   const steps = DEFAULT_KEYBOARD_OPTIONS
@@ -91,7 +98,13 @@ const createFakeEarth = () => {
     getLimits: () => ({}),
     viewportHeightPixels: 600,
   }
-  const earth = { camera, view: { transitioning: false }, requestFrame: vi.fn(), controlsStore: createStore({ instance: null, keyboard: false, boxZoom: false, doubleClickZoom: false, cooperativeGestures: false }), interactions: new PointerInteractions(camera as unknown as EarthCamera) }
+  const earth = {
+    camera,
+    view: { transitioning: false },
+    requestFrame: vi.fn(),
+    controlsStore: createStore({ instance: null, keyboard: false, boxZoom: false, doubleClickZoom: false, cooperativeGestures: false }),
+    interactions: new PointerInteractions(camera as unknown as EarthCamera),
+  }
   return {
     earth: earth as unknown as Earth,
     raw: earth,

@@ -63,7 +63,14 @@ export class MapTilerProvider implements GeocoderService {
 
   /** No `limit`: the service refuses one above 1 on a reverse search without a single `types`. */
   async reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
-    const json = await this.fetch(buildUrl(this.options.url, `${longitudeDegrees},${latitudeDegrees}.json`, { key: this.options.key, language: languageParameter(language), ...this.options.parameters }), signal)
+    const json = await this.fetch(
+      buildUrl(this.options.url, `${longitudeDegrees},${latitudeDegrees}.json`, {
+        key: this.options.key,
+        language: languageParameter(language),
+        ...this.options.parameters,
+      }),
+      signal,
+    )
     return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
 

@@ -67,7 +67,11 @@ export const createHeatmapWorkerLayerType = (host: WorkerLayerTypeHost): WorkerL
           const quads = positions.length / 8
           if (quads === 0) return null
           const indices = quads * 4 > 65_535 ? new Uint32Array(quads * 6) : new Uint16Array(quads * 6)
-          for (let quad = 0; quad < quads; quad++) indices.set([0, 1, 2, 0, 2, 3].map(corner => quad * 4 + corner), quad * 6)
+          for (let quad = 0; quad < quads; quad++)
+            indices.set(
+              [0, 1, 2, 0, 2, 3].map(corner => quad * 4 + corner),
+              quad * 6,
+            )
           return {
             attributes: {
               position: { array: Float32Array.from(positions), itemSize: 2 },
@@ -107,7 +111,8 @@ export const summarizeHeatmapLayer = (layer: CompiledStyleLayer, maximumZoom: nu
   const featureDependent = layer.isFeatureDependent('paint', 'heatmap-radius') || layer.isFeatureDependent('paint', 'heatmap-weight')
   const reachAt = (zoom: number) => {
     if (featureDependent) return HEATMAP_MAXIMUM_REACH_PIXELS
-    const weightTimesIntensity = layer.evaluate<number>('paint', 'heatmap-weight', zoom) * Math.max(layer.evaluate<number>('paint', 'heatmap-intensity', zoom), 0)
+    const weightTimesIntensity =
+      layer.evaluate<number>('paint', 'heatmap-weight', zoom) * Math.max(layer.evaluate<number>('paint', 'heatmap-intensity', zoom), 0)
     return Math.min(layer.evaluate<number>('paint', 'heatmap-radius', zoom) * heatmapExtentRadii(weightTimesIntensity), HEATMAP_MAXIMUM_REACH_PIXELS)
   }
   return {

@@ -1,6 +1,20 @@
 import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AtmosphereStandInSky, AtmosphereStars, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  AtmosphereStandInSky,
+  AtmosphereStars,
+  AttributionControl,
+  Controls,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  RasterDemSource,
+  RasterTileSource,
+  RenderPipeline,
+  Terrain,
+} from '@earthkit/globe/react'
 import { Water, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import type { WeatherPreset } from '@earthkit/weather'
 import { LensDroplets, Lightning, Precipitation } from '@earthkit/weather/effects/react'
@@ -15,7 +29,11 @@ export default function WeatherPresets() {
   const [preset, setPreset] = useState<WeatherPreset>('fair')
   return (
     <EarthProvider initialView={{ center: [-4.75, 48.33], zoom: 13, headingDegrees: 250, pitchDegrees: -35 }}>
-      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 1.5]}>
+      <Canvas
+        renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }}
+        camera={{ fov: 60, near: 1, far: 1e8 }}
+        dpr={[1, 1.5]}
+      >
         <Earth>
           <Terrain>
             <RasterDemSource

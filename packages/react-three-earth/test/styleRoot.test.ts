@@ -42,7 +42,9 @@ describe('readStyleRoot', () => {
     expect(readStyleRoot(style({ projection: { type: 'mercator' } }), BASE_URL).view).toBe('2d')
     expect(readStyleRoot(style({ projection: { type: 'globe' } }), BASE_URL).view).toBe('3d')
     expect(readStyleRoot(style({ projection: { type: 'vertical-perspective' } }), BASE_URL).view).toBe('3d')
-    expect(readStyleRoot(style({ projection: { type: ['interpolate', ['linear'], ['zoom'], 10, 'vertical-perspective', 12, 'mercator'] } }), BASE_URL).view).toBe('3d')
+    expect(
+      readStyleRoot(style({ projection: { type: ['interpolate', ['linear'], ['zoom'], 10, 'vertical-perspective', 12, 'mercator'] } }), BASE_URL).view,
+    ).toBe('3d')
     const unknown = readStyleRoot(style({ projection: { type: 'equirectangular' } }), BASE_URL)
     expect(unknown.view).toBeNull()
     expect(unknown.warnings[0]).toMatch(/Pass <EarthProvider view>/)
@@ -61,11 +63,31 @@ describe('readStyleRoot', () => {
   it('reads a TileJSON url, TMS rows and custom factors', () => {
     const tileJson = style({ terrain: { source: 'dem' } })
     tileJson.sources.dem = { type: 'raster-dem', url: 'dem.json' }
-    expect(readStyleRoot(tileJson, BASE_URL).terrain).toEqual({ sourceId: 'dem', source: { tileJsonUrl: 'https://maps.test/styles/dem.json' }, exaggeration: 1 })
+    expect(readStyleRoot(tileJson, BASE_URL).terrain).toEqual({
+      sourceId: 'dem',
+      source: { tileJsonUrl: 'https://maps.test/styles/dem.json' },
+      exaggeration: 1,
+    })
 
     const tms = style({ terrain: { source: 'dem' } })
-    tms.sources.dem = { type: 'raster-dem', tiles: ['https://dem.test/{z}/{x}/{y}.png'], scheme: 'tms', encoding: 'custom', redFactor: 2, greenFactor: 3, blueFactor: 4, baseShift: 5 } as StyleSpecification['sources'][string]
-    expect(readStyleRoot(tms, BASE_URL).terrain?.source).toEqual({ url: 'https://dem.test/{z}/{x}/{-y}.png', encoding: 'custom', redFactor: 2, greenFactor: 3, blueFactor: 4, baseShift: 5 })
+    tms.sources.dem = {
+      type: 'raster-dem',
+      tiles: ['https://dem.test/{z}/{x}/{y}.png'],
+      scheme: 'tms',
+      encoding: 'custom',
+      redFactor: 2,
+      greenFactor: 3,
+      blueFactor: 4,
+      baseShift: 5,
+    } as StyleSpecification['sources'][string]
+    expect(readStyleRoot(tms, BASE_URL).terrain?.source).toEqual({
+      url: 'https://dem.test/{z}/{x}/{-y}.png',
+      encoding: 'custom',
+      redFactor: 2,
+      greenFactor: 3,
+      blueFactor: 4,
+      baseShift: 5,
+    })
   })
 
   it('ignores a terrain it cannot load, with a warning that states the fix', () => {
@@ -175,7 +197,7 @@ describe('Earth following a style root', () => {
     expect((earth as unknown as { pendingInitialView: unknown }).pendingInitialView).toBeNull()
   })
 
-  it("leaves a camera already placed by the app where it is", async () => {
+  it('leaves a camera already placed by the app where it is', async () => {
     const earth = new Earth()
     Object.defineProperty(earth.camera, 'hasPlacedView', { get: () => true })
     const source = styleSource({ center: [10, 20], zoom: 5 })

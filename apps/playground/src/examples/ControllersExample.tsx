@@ -37,7 +37,12 @@ const HINTS: Record<Mode, string> = {
 declare global {
   interface Window {
     /** The browser check's handle: switch modes and read the camera's height above the ground. */
-    controllersExample?: { setMode: (mode: Mode) => void; heightAboveGroundMeters: () => number | null; distanceToSummitMeters: () => number; position: () => number[] }
+    controllersExample?: {
+      setMode: (mode: Mode) => void
+      heightAboveGroundMeters: () => number | null
+      distanceToSummitMeters: () => number
+      position: () => number[]
+    }
   }
 }
 

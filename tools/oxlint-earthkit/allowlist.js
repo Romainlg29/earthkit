@@ -10,7 +10,7 @@ const listed = new Map(Object.entries(allowlist).map(([rule, counts]) => [rule, 
 const ignoreAllowlist = process.env.EARTHKIT_LINT_IGNORE_ALLOWLIST === '1'
 
 /** The path of a file from the repository root, with forward slashes on every system. */
-export const repositoryPath = (filename) => relative(root, filename).split(sep).join('/')
+export const repositoryPath = filename => relative(root, filename).split(sep).join('/')
 
 /** Whether `rule` skips this file because the file is on the shrinking allowlist. */
 export const isAllowlisted = (rule, filename) => !ignoreAllowlist && (listed.get(rule)?.has(repositoryPath(filename)) ?? false)

@@ -19,7 +19,11 @@ const PLACES = [
 const TOWNS = Array.from({ length: 12 * 10 }, (_, index) => {
   const column = index % 12
   const row = Math.floor(index / 12)
-  return { name: `Town ${String.fromCharCode(65 + row)}${column + 1}`, position: [138.6 + column * 0.025, 35.25 + row * 0.025] as const, rank: (column % 3) + (row % 2) * 3 }
+  return {
+    name: `Town ${String.fromCharCode(65 + row)}${column + 1}`,
+    position: [138.6 + column * 0.025, 35.25 + row * 0.025] as const,
+    rank: (column % 3) + (row % 2) * 3,
+  }
 })
 
 /**
@@ -33,7 +37,7 @@ const SCRIPT_PLACES = [
   { name: 'תל אביב', position: [138.62, 35.39] },
   { name: 'شارع السلام 12', position: [138.62, 35.36] },
   { name: 'Haifa (חיפה)', position: [138.62, 35.33] },
-  { name: 'नई दिल्ली', position: [138.62, 35.30] },
+  { name: 'नई दिल्ली', position: [138.62, 35.3] },
   { name: 'ถนนสุขุมวิท', position: [138.62, 35.27] },
   { name: '東京都庁', position: [138.55, 35.38], vertical: true },
   { name: '富士Q', position: [138.52, 35.38], vertical: true },
@@ -46,7 +50,26 @@ const roads = (): Array<{ name: string; kind: string; line: Array<[number, numbe
     const longitude = 138.45 + index * 0.05
     const latitude = 35.1 + index * 0.05
     const kind = index % 2 === 0 ? 'primary' : 'minor'
-    result.push({ name: `North Road ${index + 1}`, kind, line: [[longitude, 35.1], [longitude + 0.02, 35.35], [longitude, 35.7]] }, { name: `East Road ${index + 1}`, kind, line: [[138.45, latitude], [138.75, latitude + 0.015], [139.05, latitude]] })
+    result.push(
+      {
+        name: `North Road ${index + 1}`,
+        kind,
+        line: [
+          [longitude, 35.1],
+          [longitude + 0.02, 35.35],
+          [longitude, 35.7],
+        ],
+      },
+      {
+        name: `East Road ${index + 1}`,
+        kind,
+        line: [
+          [138.45, latitude],
+          [138.75, latitude + 0.015],
+          [139.05, latitude],
+        ],
+      },
+    )
   }
   return result
 }
@@ -81,7 +104,10 @@ const BUILDINGS: FixtureBuilding[] = [
     const row = Math.floor(index / 5)
     if (column === 2 && row === 2) return null
     const height = 20 + ((column * 7 + row * 13) % 6) * 20
-    return { rings: [rectangle((column - 2) * 100, (row - 2) * 100, 40, 40)], properties: { height, base: 0, color: height >= 100 ? '#d03030' : '#c8b89a', kind: 'block' } }
+    return {
+      rings: [rectangle((column - 2) * 100, (row - 2) * 100, 40, 40)],
+      properties: { height, base: 0, color: height >= 100 ? '#d03030' : '#c8b89a', kind: 'block' },
+    }
   }).filter(building => building !== null),
   { rings: [rectangle(0, 0, 80, 80), rectangle(0, 0, 30, 30).reverse()], properties: { height: 100, base: 0, color: '#d03030', kind: 'courtyard' } },
   { rings: [rectangle(320, 0, 60, 40)], properties: { height: 150, base: 0, color: '#2050e0', kind: 'glass' } },
@@ -112,7 +138,13 @@ export const vectorTile = (z: number, x: number, y: number, waterColor?: string)
       const angle = (-step / 48) * Math.PI * 2 // clockwise once y points down
       ring.push(project(lake.center[0] + Math.cos(angle) * lake.radius * 1.4, lake.center[1] + Math.sin(angle) * lake.radius, z, x, y))
     }
-    if (inTile(ring)) water.push({ type: 'Polygon', id: index + 1, geometry: [ring], properties: { name: lake.name, ...(waterColor === undefined ? {} : { color: waterColor }) } })
+    if (inTile(ring))
+      water.push({
+        type: 'Polygon',
+        id: index + 1,
+        geometry: [ring],
+        properties: { name: lake.name, ...(waterColor === undefined ? {} : { color: waterColor }) },
+      })
   }
   const roadFeatures: EncodedFeature[] = []
   if (z >= 8) {
@@ -124,26 +156,31 @@ export const vectorTile = (z: number, x: number, y: number, waterColor?: string)
   const places: EncodedFeature[] = []
   for (const place of PLACES) {
     const point = project(place.position[0], place.position[1], z, x, y)
-    if (point[0] >= 0 && point[0] < 4096 && point[1] >= 0 && point[1] < 4096) places.push({ type: 'Point', geometry: [[point]], properties: { name: place.name, rank: place.rank } })
+    if (point[0] >= 0 && point[0] < 4096 && point[1] >= 0 && point[1] < 4096)
+      places.push({ type: 'Point', geometry: [[point]], properties: { name: place.name, rank: place.rank } })
   }
   const towns: EncodedFeature[] = []
   if (z >= 8) {
     for (const town of TOWNS) {
       const point = project(town.position[0], town.position[1], z, x, y)
-      if (point[0] >= 0 && point[0] < 4096 && point[1] >= 0 && point[1] < 4096) towns.push({ type: 'Point', geometry: [[point]], properties: { name: town.name, rank: town.rank } })
+      if (point[0] >= 0 && point[0] < 4096 && point[1] >= 0 && point[1] < 4096)
+        towns.push({ type: 'Point', geometry: [[point]], properties: { name: town.name, rank: town.rank } })
     }
   }
   const scripts: EncodedFeature[] = []
   for (const place of SCRIPT_PLACES) {
     const point = project(place.position[0], place.position[1], z, x, y)
-    if (point[0] >= 0 && point[0] < 4096 && point[1] >= 0 && point[1] < 4096) scripts.push({ type: 'Point', geometry: [[point]], properties: { name: place.name, vertical: 'vertical' in place } })
+    if (point[0] >= 0 && point[0] < 4096 && point[1] >= 0 && point[1] < 4096)
+      scripts.push({ type: 'Point', geometry: [[point]], properties: { name: place.name, vertical: 'vertical' in place } })
   }
   const buildings: EncodedFeature[] = []
   if (z >= 13) {
     for (const [index, building] of BUILDINGS.entries()) {
       // Tile rows run south: counter-clockwise rings in east-north turn clockwise in tile units, as MVT outer rings.
       const rings = building.rings.map(ring => {
-        const points = ring.map(([east, north]) => project(BUILDINGS_CENTER[0] + east / METERS_PER_DEGREE, BUILDINGS_CENTER[1] + north / METERS_PER_DEGREE, z, x, y))
+        const points = ring.map(([east, north]) =>
+          project(BUILDINGS_CENTER[0] + east / METERS_PER_DEGREE, BUILDINGS_CENTER[1] + north / METERS_PER_DEGREE, z, x, y),
+        )
         return [...points, points[0]!]
       })
       if (inTile(rings[0]!)) buildings.push({ type: 'Polygon', id: index + 1, geometry: rings, properties: building.properties })
@@ -164,15 +201,29 @@ type Rgba = [number, number, number, number]
 /** Fixture sprite images at pixel ratio 1, as functions of the pixel: placed side by side in the sheet. */
 const SPRITE_IMAGES: Array<{ name: string; width: number; height: number; sdf?: boolean; pixel: (x: number, y: number) => Rgba }> = [
   // Green checks for the background
-  { name: 'meadow', width: 8, height: 8, pixel: (x, y) => ((x >> 2) + (y >> 2)) % 2 === 0 ? [80, 170, 60, 255] : [170, 225, 120, 255] },
+  { name: 'meadow', width: 8, height: 8, pixel: (x, y) => (((x >> 2) + (y >> 2)) % 2 === 0 ? [80, 170, 60, 255] : [170, 225, 120, 255]) },
   // Dark and light blue stripes for the lakes
   { name: 'waves', width: 8, height: 8, pixel: (_x, y) => (y < 4 ? [20, 70, 200, 255] : [140, 200, 255, 255]) },
   // Red and white dashes along the primary roads, transparent at the edges
   { name: 'arrows', width: 16, height: 8, pixel: (x, y) => (y === 0 || y === 7 ? [0, 0, 0, 0] : x < 8 ? [225, 30, 30, 255] : [255, 255, 255, 255]) },
   // A red disc with a white rim, transparent around: the place icon
-  { name: 'pin', width: 16, height: 16, pixel: (x, y) => { const distance = Math.hypot(x - 7.5, y - 7.5); return distance > 7 ? [0, 0, 0, 0] : distance > 5 ? [255, 255, 255, 255] : [230, 30, 30, 255] } },
+  {
+    name: 'pin',
+    width: 16,
+    height: 16,
+    pixel: (x, y) => {
+      const distance = Math.hypot(x - 7.5, y - 7.5)
+      return distance > 7 ? [0, 0, 0, 0] : distance > 5 ? [255, 255, 255, 255] : [230, 30, 30, 255]
+    },
+  },
   // A disc as a signed distance field in alpha (192 at its edge, 24 a pixel), tinted by icon-color: the summit icon
-  { name: 'peak', width: 16, height: 16, sdf: true, pixel: (x, y) => [0, 0, 0, Math.max(0, Math.min(255, Math.round(192 + (5 - Math.hypot(x - 7.5, y - 7.5)) * 24)))] },
+  {
+    name: 'peak',
+    width: 16,
+    height: 16,
+    sdf: true,
+    pixel: (x, y) => [0, 0, 0, Math.max(0, Math.min(255, Math.round(192 + (5 - Math.hypot(x - 7.5, y - 7.5)) * 24)))],
+  },
 ]
 
 /** The fixture sprite sheet and index at a pixel ratio (1 or 2; the @2x images are the 1x ones doubled). */
@@ -180,7 +231,14 @@ export const fixtureSprite = (pixelRatio: 1 | 2): { json: object; png: Uint8Arra
   const json: Record<string, object> = {}
   let x = 0
   for (const image of SPRITE_IMAGES) {
-    json[image.name] = { x: x * pixelRatio, y: 0, width: image.width * pixelRatio, height: image.height * pixelRatio, pixelRatio, ...(image.sdf === true ? { sdf: true } : {}) }
+    json[image.name] = {
+      x: x * pixelRatio,
+      y: 0,
+      width: image.width * pixelRatio,
+      height: image.height * pixelRatio,
+      pixelRatio,
+      ...(image.sdf === true ? { sdf: true } : {}),
+    }
     x += image.width
   }
   const width = x * pixelRatio
@@ -207,8 +265,22 @@ export const fixturePatternStyle = (): object => {
     if (layer.id === 'background') return [{ id: 'background', type: 'background', paint: { 'background-pattern': 'meadow' } }]
     if (layer.id === 'water') {
       return [
-        { id: 'water', type: 'fill', source: 'fixture', 'source-layer': 'water', filter: ['!=', ['get', 'name'], 'Lake Motosu'], paint: { 'fill-pattern': 'waves' } },
-        { id: 'water-runtime', type: 'fill', source: 'fixture', 'source-layer': 'water', filter: ['==', ['get', 'name'], 'Lake Motosu'], paint: { 'fill-pattern': 'hatch' } },
+        {
+          id: 'water',
+          type: 'fill',
+          source: 'fixture',
+          'source-layer': 'water',
+          filter: ['!=', ['get', 'name'], 'Lake Motosu'],
+          paint: { 'fill-pattern': 'waves' },
+        },
+        {
+          id: 'water-runtime',
+          type: 'fill',
+          source: 'fixture',
+          'source-layer': 'water',
+          filter: ['==', ['get', 'name'], 'Lake Motosu'],
+          paint: { 'fill-pattern': 'hatch' },
+        },
       ]
     }
     if (layer.id === 'road') {
@@ -237,7 +309,14 @@ export const fixturePatternStyle = (): object => {
 export const fixtureStyle = ({ live = false }: { live?: boolean } = {}): object => {
   return {
     version: 8,
-    sources: { fixture: { type: 'vector', tiles: [live ? '/fixtures/vector-live/{z}/{x}/{y}.pbf' : '/fixtures/vector/{z}/{x}/{y}.pbf'], maxzoom: 14, attribution: '© <a href="https://example.com/fixture-map">Fixture map</a> data' } },
+    sources: {
+      fixture: {
+        type: 'vector',
+        tiles: [live ? '/fixtures/vector-live/{z}/{x}/{y}.pbf' : '/fixtures/vector/{z}/{x}/{y}.pbf'],
+        maxzoom: 14,
+        attribution: '© <a href="https://example.com/fixture-map">Fixture map</a> data',
+      },
+    },
     layers: [
       { id: 'background', type: 'background', paint: { 'background-color': '#efe9dc' } },
       { id: 'water', type: 'fill', source: 'fixture', 'source-layer': 'water', paint: { 'fill-color': ['to-color', ['get', 'color'], '#5fa8e8'] } },
@@ -310,7 +389,13 @@ export const fixtureLabelStyle = ({ symbolEffect }: { symbolEffect?: string | nu
   const places = base.layers[placeIndex] as { layout: Record<string, unknown>; paint: Record<string, unknown> }
   const placesWithIcons = {
     ...places,
-    layout: { ...places.layout, 'icon-image': ['match', ['get', 'name'], 'Mount Fuji', 'peak', 'pin'], 'icon-size': 1.25, 'text-anchor': 'top', 'text-offset': [0, 0.8] },
+    layout: {
+      ...places.layout,
+      'icon-image': ['match', ['get', 'name'], 'Mount Fuji', 'peak', 'pin'],
+      'icon-size': 1.25,
+      'text-anchor': 'top',
+      'text-offset': [0, 0.8],
+    },
     paint: { ...places.paint, 'icon-color': '#1040e0', 'icon-halo-color': '#ffffff', 'icon-halo-width': 1.5 },
   }
   return { ...base, sprite: '/fixtures/sprite', layers: [...base.layers.slice(0, placeIndex), towns, placesWithIcons, ...base.layers.slice(placeIndex + 1)] }
@@ -328,7 +413,12 @@ export const fixtureScriptStyle = (): object => {
     layout: { 'text-field': ['get', 'name'], 'text-size': 22, 'text-font': ['Noto Sans Regular'], 'text-allow-overlap': true, 'text-ignore-placement': true },
     paint: { 'text-color': '#4a3b22', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
   }
-  const verticalScripts = { ...scripts, id: 'script-vertical-label', filter: ['get', 'vertical'], layout: { ...scripts.layout, 'text-writing-mode': ['vertical'] } }
+  const verticalScripts = {
+    ...scripts,
+    id: 'script-vertical-label',
+    filter: ['get', 'vertical'],
+    layout: { ...scripts.layout, 'text-writing-mode': ['vertical'] },
+  }
   return { ...base, layers: [...base.layers, scripts, verticalScripts] }
 }
 

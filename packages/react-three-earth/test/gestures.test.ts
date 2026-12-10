@@ -63,7 +63,7 @@ const createFakeEarth = () => {
   const fits: GeographicBounds[] = []
   const camera = {
     ready: true,
-    unproject: (point: ScreenPosition) => ([point.xPixels * 0.01, -point.yPixels * 0.01, 0]),
+    unproject: (point: ScreenPosition) => [point.xPixels * 0.01, -point.yPixels * 0.01, 0],
     fitBounds: (bounds: GeographicBounds) => {
       fits.push(bounds)
       return Promise.resolve(true)

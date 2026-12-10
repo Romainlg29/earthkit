@@ -5,7 +5,22 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { FeatureStore } from '../src/FeatureStore.js'
 import { distanceMeters as distanceBetween } from '../src/geometry/positions.js'
-import { indexMesh, isClosedMesh, isMeshFeature, meshAltitudeRange, meshEdges, meshFaces, meshFromIndexed, meshSharpEdges, meshTop, meshVolume, prismMesh, setMeshTop, sphereMesh, wallMesh } from '../src/mesh.js'
+import {
+  indexMesh,
+  isClosedMesh,
+  isMeshFeature,
+  meshAltitudeRange,
+  meshEdges,
+  meshFaces,
+  meshFromIndexed,
+  meshSharpEdges,
+  meshTop,
+  meshVolume,
+  prismMesh,
+  setMeshTop,
+  sphereMesh,
+  wallMesh,
+} from '../src/mesh.js'
 import type { DrawModeContext } from '../src/modes/DrawMode.js'
 import { LineStringMode, PolygonMode } from '../src/modes/PathModes.js'
 import { CircleMode, RectangleMode, SphereMode } from '../src/modes/ShapeModes.js'
@@ -85,7 +100,13 @@ describe('shape builders', () => {
 
   it('makes a box mesh with a height: six faces, closed, wound outwards, its top level above the highest base vertex', () => {
     const relief = (longitude: number) => 400 + (longitude - CENTER[0]) * 10_000
-    const box = createRectangle(CENTER, 1000, 2000, { rotationDegrees: 30, baseHeightMeters: relief, heightMeters: 300, id: 'box', properties: { name: 'hall' } })
+    const box = createRectangle(CENTER, 1000, 2000, {
+      rotationDegrees: 30,
+      baseHeightMeters: relief,
+      heightMeters: 300,
+      id: 'box',
+      properties: { name: 'hall' },
+    })
     expect(box).toMatchObject({ id: 'box', properties: { name: 'hall' }, geometry: { type: 'MultiPolygon' } })
     expect(box.properties).not.toHaveProperty('shape')
     expect(box.properties).not.toHaveProperty('extrusionHeightMeters')
@@ -133,7 +154,12 @@ describe('shape builders', () => {
 })
 
 describe('meshes', () => {
-  const square: Position[] = [[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01]]
+  const square: Position[] = [
+    [0, 0],
+    [0.01, 0],
+    [0.01, 0.01],
+    [0, 0.01],
+  ]
 
   it('builds prisms facing outwards whatever the winding, with holes as inner walls', () => {
     for (const ring of [square, [...square].reverse()]) {
@@ -141,7 +167,12 @@ describe('meshes', () => {
       expect(prism.coordinates).toHaveLength(2 + 4)
       expectClosedOutwards(prism)
     }
-    const hole: Position[] = [[0.004, 0.004], [0.006, 0.004], [0.006, 0.006], [0.004, 0.006]]
+    const hole: Position[] = [
+      [0.004, 0.004],
+      [0.006, 0.004],
+      [0.006, 0.006],
+      [0.004, 0.006],
+    ]
     const ringed = prismMesh([square, hole], 0, 20)
     // The top and bottom each with their hole, four outer and four inner walls.
     expect(ringed.coordinates).toHaveLength(2 + 4 + 4)
@@ -151,7 +182,15 @@ describe('meshes', () => {
   })
 
   it('builds walls along a line, their top following the base', () => {
-    const wall = wallMesh([[0, 0], [0.01, 0], [0.01, 0.01]], position => 100 + position[0]! * 1000, 5)
+    const wall = wallMesh(
+      [
+        [0, 0],
+        [0.01, 0],
+        [0.01, 0.01],
+      ],
+      position => 100 + position[0]! * 1000,
+      5,
+    )
     expect(wall.coordinates).toHaveLength(2)
     const mesh = indexMesh(wall)
     expect(mesh.vertices).toHaveLength(6)
@@ -184,7 +223,12 @@ describe('meshes', () => {
 })
 
 describe('solids', () => {
-  const feature = (geometry: DrawFeature['geometry'], properties: Record<string, unknown> = {}): DrawFeature => ({ type: 'Feature', id: 'f', properties, geometry })
+  const feature = (geometry: DrawFeature['geometry'], properties: Record<string, unknown> = {}): DrawFeature => ({
+    type: 'Feature',
+    id: 'f',
+    properties,
+    geometry,
+  })
 
   it('tells 3D features from draped ones', () => {
     expect(isSolidFeature(feature(createCircle(CENTER, 100).geometry))).toBe(false)
@@ -250,7 +294,8 @@ describe('solids', () => {
     const normals = faces!.getAttribute('normal')
     for (let index = 0; index < positions.count; index++) {
       const length = Math.hypot(positions.getX(index), positions.getY(index), positions.getZ(index))
-      const alignment = (positions.getX(index) * normals.getX(index) + positions.getY(index) * normals.getY(index) + positions.getZ(index) * normals.getZ(index)) / length
+      const alignment =
+        (positions.getX(index) * normals.getX(index) + positions.getY(index) * normals.getY(index) + positions.getZ(index) * normals.getZ(index)) / length
       expect(alignment).toBeGreaterThan(0.99)
     }
   })
@@ -317,7 +362,9 @@ describe('solids', () => {
 
   it('refines triangles without cracks: inner edges are shared by two triangles, outline edges stay on the outline', () => {
     const frame = new LocalFrame(CENTER[0], CENTER[1], 0)
-    const corners = (createRectangle(CENTER, 9000, 9000).geometry as Polygon).coordinates[0]!.slice(0, 4).map(([longitude, latitude]) => [longitude!, latitude!, 0] as [number, number, number])
+    const corners = (createRectangle(CENTER, 9000, 9000).geometry as Polygon).coordinates[0]!.slice(0, 4).map(
+      ([longitude, latitude]) => [longitude!, latitude!, 0] as [number, number, number],
+    )
     const local = corners.map(([longitude, latitude, height]) => frame.toLocal(longitude, latitude, height))
     const triangles = refineTriangles(corners, local, [0, 1, 2, 0, 2, 3], 2000, frame)
     const uses = new Map<string, number>()
@@ -330,7 +377,8 @@ describe('solids', () => {
     }
     for (const [edge, count] of uses) {
       expect(count).toBeLessThanOrEqual(2)
-      if (count === 1) for (const vertex of edge.split(',').map(Number)) expect(Math.max(Math.abs(local[vertex]![0]), Math.abs(local[vertex]![1]))).toBeCloseTo(4500, -2)
+      if (count === 1)
+        for (const vertex of edge.split(',').map(Number)) expect(Math.max(Math.abs(local[vertex]![0]), Math.abs(local[vertex]![1]))).toBeCloseTo(4500, -2)
     }
     expect(triangles.length / 3).toBeGreaterThan(16)
   })
@@ -343,17 +391,28 @@ describe('solids', () => {
       view: { morph: 0, flatMapLuminance: 1 },
       atmosphere: {},
       requestFrame: vi.fn(),
-      renderPasses: { retainTranslucentPass: () => releaseTranslucentPass, isBuilt: (name: string) => translucentPassBuilt && name === TRANSLUCENT_RENDER_PASS_NAME },
+      renderPasses: {
+        retainTranslucentPass: () => releaseTranslucentPass,
+        isBuilt: (name: string) => translucentPassBuilt && name === TRANSLUCENT_RENDER_PASS_NAME,
+      },
       createAnchor: ([longitudeDegrees, latitudeDegrees, heightMeters]: [number, number, number]) => {
         const position = { longitudeDegrees, latitudeDegrees, heightMeters }
         anchors.push(position)
-        return Object.assign(new Object3D(), { geographicPosition: { ...position }, dispose() { (this as unknown as Object3D).removeFromParent() } })
+        return Object.assign(new Object3D(), {
+          geographicPosition: { ...position },
+          dispose() {
+            ;(this as unknown as Object3D).removeFromParent()
+          },
+        })
       },
     }
     const solids = new SolidFeatures(earth as never)
     const box = { ...createRectangle(CENTER, 100, 100, { baseHeightMeters: 420, heightMeters: 30 }), id: 'box' } as DrawFeature
     const ball = { ...createSphere(destination(CENTER, 500, 90), 40, { baseHeightMeters: 380 }), id: 'ball' } as DrawFeature
-    solids.setFeatures([{ feature: box, style: DEFAULT_DRAW_STYLE }, { feature: ball, style: DEFAULT_DRAW_STYLE }])
+    solids.setFeatures([
+      { feature: box, style: DEFAULT_DRAW_STYLE },
+      { feature: ball, style: DEFAULT_DRAW_STYLE },
+    ])
     expect(solids.size).toBe(2)
     expect(anchors.map(anchor => Math.round(anchor.heightMeters))).toEqual([420, 380])
     // Mesh and edges on each anchor, one shared pair of materials (both closed).
@@ -367,7 +426,10 @@ describe('solids', () => {
     solids.update()
     expect(boxAnchor!.children[0]!.layers.mask).toBe(1 << TRANSLUCENT_LAYER)
     expect((boxAnchor!.children[1] as LineSegments).layers.mask).toBe(1)
-    solids.setFeatures([{ feature: box, style: DEFAULT_DRAW_STYLE }, { feature: ball, style: DEFAULT_DRAW_STYLE }])
+    solids.setFeatures([
+      { feature: box, style: DEFAULT_DRAW_STYLE },
+      { feature: ball, style: DEFAULT_DRAW_STYLE },
+    ])
     expect(anchors).toHaveLength(2)
     solids.setPreviews([{ feature: { ...box }, style: DEFAULT_DRAW_STYLE }])
     expect(solids.object.children).toHaveLength(3)
@@ -397,7 +459,16 @@ describe('solids', () => {
     for (let index = 1; index < steps.length; index++) expect(steps[index]! - steps[index - 1]!).toBeLessThanOrEqual(2001)
     // Its outline: the quad's four edges, the long ones split at the same points.
     expect(wall.edges!.getAttribute('position').count).toBe(2 * (6 + 6 + 1 + 1))
-    const line = buildSolidGeometry(feature({ type: 'LineString', coordinates: [[6.6, 46.45, 900], [6.61, 46.45, 900]] }), frame)
+    const line = buildSolidGeometry(
+      feature({
+        type: 'LineString',
+        coordinates: [
+          [6.6, 46.45, 900],
+          [6.61, 46.45, 900],
+        ],
+      }),
+      frame,
+    )
     expect(line.faces).toBeNull()
     expect(line.line!.getAttribute('position').getZ(0)).toBeCloseTo(900, 3)
     // A polygon at an altitude: one flat face, seen from both sides.
@@ -431,7 +502,12 @@ const createContext = () => {
 }
 
 const tap = (longitude: number, latitude: number): DrawPointerEvent => {
-  return { screen: { xPixels: longitude * 1000, yPixels: latitude * 1000 }, geographic: [longitude, latitude, 0], pointerType: 'mouse', originalEvent: {} as MouseEvent }
+  return {
+    screen: { xPixels: longitude * 1000, yPixels: latitude * 1000 },
+    geographic: [longitude, latitude, 0],
+    pointerType: 'mouse',
+    originalEvent: {} as MouseEvent,
+  }
 }
 
 describe('shape modes', () => {
@@ -496,7 +572,8 @@ describe('shape modes', () => {
   it('draws a box resting on the terrain under each corner, the tap heights standing in where it is not known', () => {
     const { context, created } = createContext()
     const relief = (longitude: number) => 400 + (longitude - 6.6) * 10_000
-    context.heights.heightAt = ((longitude: number, _latitude: number, fallback = 0, options?: { immediate?: boolean }) => (options?.immediate === true ? relief(longitude) : fallback)) as never
+    context.heights.heightAt = ((longitude: number, _latitude: number, fallback = 0, options?: { immediate?: boolean }) =>
+      options?.immediate === true ? relief(longitude) : fallback) as never
     const mode = new RectangleMode({ heightMeters: 50, properties: { kind: 'shed' } })
     mode.enter(context)
     mode.click(tap(6.6, 46.45))
@@ -547,25 +624,45 @@ describe('shape modes', () => {
     const { context, created } = createContext()
     const prisms = new PolygonMode({ heightMeters: 40 })
     prisms.enter(context)
-    for (const [longitude, latitude] of [[6.6, 46.45], [6.62, 46.45], [6.62, 46.47]] as const) prisms.click(tap(longitude, latitude))
+    for (const [longitude, latitude] of [
+      [6.6, 46.45],
+      [6.62, 46.45],
+      [6.62, 46.47],
+    ] as const)
+      prisms.click(tap(longitude, latitude))
     prisms.finish()
     expect(created[0]!.properties).toEqual({})
     expect((created[0]!.geometry as MultiPolygon).coordinates).toHaveLength(2 + 3)
     expectClosedOutwards(created[0]!.geometry as MultiPolygon)
     const walls = new LineStringMode({ heightMeters: 3 })
     walls.enter(context)
-    for (const [longitude, latitude] of [[6.6, 46.45], [6.62, 46.45], [6.62, 46.47]] as const) walls.click(tap(longitude, latitude))
+    for (const [longitude, latitude] of [
+      [6.6, 46.45],
+      [6.62, 46.45],
+      [6.62, 46.47],
+    ] as const)
+      walls.click(tap(longitude, latitude))
     walls.finish()
     expect((created[1]!.geometry as MultiPolygon).coordinates).toHaveLength(2)
     walls.heightMeters = undefined
-    for (const [longitude, latitude] of [[6.6, 46.45], [6.62, 46.45]] as const) walls.click(tap(longitude, latitude))
+    for (const [longitude, latitude] of [
+      [6.6, 46.45],
+      [6.62, 46.45],
+    ] as const)
+      walls.click(tap(longitude, latitude))
     walls.finish()
     expect(created[2]!.geometry.type).toBe('LineString')
   })
 })
 
 const square2D = (): Position[] => {
-  return [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]
+  return [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [0, 0],
+  ]
 }
 
 describe('mesh detection and validation', () => {
@@ -577,7 +674,10 @@ describe('mesh detection and validation', () => {
     properties: {},
     geometry: {
       type: 'MultiPolygon',
-      coordinates: [(createRectangle(CENTER, 1000, 1000).geometry as Polygon).coordinates, (createRectangle(destination(CENTER, 3000, 90), 1000, 1000).geometry as Polygon).coordinates],
+      coordinates: [
+        (createRectangle(CENTER, 1000, 1000).geometry as Polygon).coordinates,
+        (createRectangle(destination(CENTER, 3000, 90), 1000, 1000).geometry as Polygon).coordinates,
+      ],
     },
   })
 
@@ -593,18 +693,36 @@ describe('mesh detection and validation', () => {
     // Imported footprints at z = 0: flat polygons at the ellipsoid, not a mesh.
     expect(isMeshFeature(liftFeature(pair, 0, 0))).toBe(false)
     // Some positions without an altitude: flat polygons, drawn where the hit test and gizmo find them (at the lowest).
-    const partial = { ...pair, geometry: { ...(pair.geometry as MultiPolygon), coordinates: [(lifted.geometry as MultiPolygon).coordinates[0]!, (pair.geometry as MultiPolygon).coordinates[1]!] } } as DrawFeature
+    const partial = {
+      ...pair,
+      geometry: {
+        ...(pair.geometry as MultiPolygon),
+        coordinates: [(lifted.geometry as MultiPolygon).coordinates[0]!, (pair.geometry as MultiPolygon).coordinates[1]!],
+      },
+    } as DrawFeature
     expect(isMeshFeature(partial)).toBe(false)
     expect(isSolidFeature(partial)).toBe(true)
     // Walls, prisms and spheres are meshes; so is a closed mesh without steep faces (a flat octahedron).
     expect(isMeshFeature(feature(wallMesh([CENTER, destination(CENTER, 100, 90)], 0, 10)))).toBe(true)
     expect(isMeshFeature(feature(prismMesh((createRectangle(CENTER, 100, 100).geometry as Polygon).coordinates, 0, 1)))).toBe(true)
     const [east, north, west, south] = [90, 0, 270, 180].map(bearing => [...destination(CENTER, 1000, bearing), 0])
-    const [top, bottom] = [[...CENTER, 100], [...CENTER, -100]]
+    const [top, bottom] = [
+      [...CENTER, 100],
+      [...CENTER, -100],
+    ]
     const ring = (...positions: number[][]) => [[...positions, positions[0]!]]
     const octahedron: MultiPolygon = {
       type: 'MultiPolygon',
-      coordinates: [ring(top!, east!, north!), ring(top!, north!, west!), ring(top!, west!, south!), ring(top!, south!, east!), ring(bottom!, north!, east!), ring(bottom!, west!, north!), ring(bottom!, south!, west!), ring(bottom!, east!, south!)],
+      coordinates: [
+        ring(top!, east!, north!),
+        ring(top!, north!, west!),
+        ring(top!, west!, south!),
+        ring(top!, south!, east!),
+        ring(bottom!, north!, east!),
+        ring(bottom!, west!, north!),
+        ring(bottom!, south!, west!),
+        ring(bottom!, east!, south!),
+      ],
     }
     expect(isMeshFeature(feature(octahedron))).toBe(true)
   })
@@ -623,9 +741,24 @@ describe('mesh detection and validation', () => {
 
   it('winds prisms outwards around a pole and across the antimeridian, whatever the rings winding', () => {
     for (const ring of [
-      [[0, 89.9], [90, 89.9], [180, 89.9], [-90, 89.9]],
-      [[45, -89.5], [-45, -89.5], [-135, -89.5], [135, -89.5]],
-      [[179.9, 10], [-179.9, 10], [-179.9, 10.1], [179.9, 10.1]],
+      [
+        [0, 89.9],
+        [90, 89.9],
+        [180, 89.9],
+        [-90, 89.9],
+      ],
+      [
+        [45, -89.5],
+        [-45, -89.5],
+        [-135, -89.5],
+        [135, -89.5],
+      ],
+      [
+        [179.9, 10],
+        [-179.9, 10],
+        [-179.9, 10.1],
+        [179.9, 10.1],
+      ],
     ]) {
       expectClosedOutwards(prismMesh([ring], 0, 100))
       expectClosedOutwards(prismMesh([[...ring].reverse()], 0, 100))
@@ -633,13 +766,63 @@ describe('mesh detection and validation', () => {
   })
 
   it('rejects malformed coordinates with an error that says the fix', () => {
-    const polygon = (coordinates: unknown): DrawFeature => ({ type: 'Feature', id: 'bad', properties: {}, geometry: { type: 'Polygon', coordinates } as Polygon })
-    expect(() => store.set([polygon([[[0, 0], [1, 0], [0, 0]]])])).toThrow(/give each ring 4 or more positions/)
-    expect(() => store.set([polygon([[[0, 0], [1, Number.NaN], [1, 1], [0, 0]]])])).toThrow(/finite numbers of degrees/)
-    expect(() => store.set([polygon([[[46, 6], [46, 95], [47, 95], [46, 6]]])])).toThrow(/between -90 and 90 degrees/)
-    expect(() => store.set([polygon([[[0, 0, null], [1, 0, 0], [1, 1, 0], [0, 0, 0]]])])).toThrow(/finite number of metres.*leave it out/)
+    const polygon = (coordinates: unknown): DrawFeature => ({
+      type: 'Feature',
+      id: 'bad',
+      properties: {},
+      geometry: { type: 'Polygon', coordinates } as Polygon,
+    })
+    expect(() =>
+      store.set([
+        polygon([
+          [
+            [0, 0],
+            [1, 0],
+            [0, 0],
+          ],
+        ]),
+      ]),
+    ).toThrow(/give each ring 4 or more positions/)
+    expect(() =>
+      store.set([
+        polygon([
+          [
+            [0, 0],
+            [1, Number.NaN],
+            [1, 1],
+            [0, 0],
+          ],
+        ]),
+      ]),
+    ).toThrow(/finite numbers of degrees/)
+    expect(() =>
+      store.set([
+        polygon([
+          [
+            [46, 6],
+            [46, 95],
+            [47, 95],
+            [46, 6],
+          ],
+        ]),
+      ]),
+    ).toThrow(/between -90 and 90 degrees/)
+    expect(() =>
+      store.set([
+        polygon([
+          [
+            [0, 0, null],
+            [1, 0, 0],
+            [1, 1, 0],
+            [0, 0, 0],
+          ],
+        ]),
+      ]),
+    ).toThrow(/finite number of metres.*leave it out/)
     expect(() => store.set([{ type: 'Feature', id: 'bad', properties: {}, geometry: { type: 'MultiPolygon', coordinates: [] } }])).toThrow(/array of polygons/)
-    expect(() => store.set([{ type: 'Feature', id: 'bad', properties: {}, geometry: { type: 'LineString', coordinates: [[0, 0]] } }])).toThrow(/coordinates; give a line string 2 or more positions/)
+    expect(() => store.set([{ type: 'Feature', id: 'bad', properties: {}, geometry: { type: 'LineString', coordinates: [[0, 0]] } }])).toThrow(
+      /coordinates; give a line string 2 or more positions/,
+    )
     expect(store.size).toBe(0)
   })
 })

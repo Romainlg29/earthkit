@@ -45,16 +45,24 @@ const EVENT_PROPS = {
 export const useStyleLayerEvents = (id: string, props: StyleLayerEventProps): void => {
   const earth = useEarth()
   const tolerancePixels = props.tolerancePixels ?? 0
-  const onEvent = useEffectEvent((type: LayerEventType, event: LayerPointerEvent) => (props[EVENT_PROPS[type]] as ((event: LayerPointerEvent) => void) | undefined)?.(event))
+  const onEvent = useEffectEvent((type: LayerEventType, event: LayerPointerEvent) =>
+    (props[EVENT_PROPS[type]] as ((event: LayerPointerEvent) => void) | undefined)?.(event),
+  )
   // Only the handlers given subscribe: a layer with none costs no query.
   for (const type of Object.keys(EVENT_PROPS) as LayerEventType[]) {
     const present = props[EVENT_PROPS[type]] !== undefined
     // The set of event props is fixed per layer in practice; the hook order stays stable because the loop is over constants.
     // eslint-disable-next-line react-hooks/rules-of-hooks
-    useEffect(() => (present ? earth.layerEvents.addEventListener(type, event => onEvent(type, event), { layers: [id], tolerancePixels }) : undefined), [earth, id, type, present, tolerancePixels])
+    useEffect(
+      () => (present ? earth.layerEvents.addEventListener(type, event => onEvent(type, event), { layers: [id], tolerancePixels }) : undefined),
+      [earth, id, type, present, tolerancePixels],
+    )
   }
   const { cursor, hoverState } = props
   useEffect(() => (cursor === undefined ? undefined : earth.layerEvents.addCursor([id], cursor, { tolerancePixels })), [earth, id, cursor, tolerancePixels])
   const stateKey = hoverState === true ? 'hover' : hoverState === false || hoverState === undefined ? null : hoverState
-  useEffect(() => (stateKey === null ? undefined : earth.layerEvents.addHoverState([id], { stateKey, tolerancePixels })), [earth, id, stateKey, tolerancePixels])
+  useEffect(
+    () => (stateKey === null ? undefined : earth.layerEvents.addHoverState([id], { stateKey, tolerancePixels })),
+    [earth, id, stateKey, tolerancePixels],
+  )
 }

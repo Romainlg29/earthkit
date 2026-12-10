@@ -275,7 +275,13 @@ export class LiveOverlay {
   }
 
   /** A line through positions, cut into pieces that follow the globe; pieces behind the camera or horizon are skipped. */
-  protected drawLine(positions: readonly LongitudeLatitude[], widthPixels: number, color: readonly [number, number, number], alpha: number, heightsMeters?: readonly number[]): void {
+  protected drawLine(
+    positions: readonly LongitudeLatitude[],
+    widthPixels: number,
+    color: readonly [number, number, number],
+    alpha: number,
+    heightsMeters?: readonly number[],
+  ): void {
     if (positions.length < 2 || widthPixels <= 0 || alpha <= 0) return
     const run: number[] = []
     const flush = () => {
@@ -313,8 +319,14 @@ export class LiveOverlay {
     if (count < 2) return
     const tipPosition = line.positions[count - 1]!
     const backPosition = line.positions[count - 2]!
-    const tip = this.project(tipPosition[0], tipPosition[1], line.heightsMeters?.[count - 1] ?? this.heights.heightAt(tipPosition[0], tipPosition[1]), { x: 0, y: 0 })
-    const back = this.project(backPosition[0], backPosition[1], line.heightsMeters?.[count - 2] ?? this.heights.heightAt(backPosition[0], backPosition[1]), { x: 0, y: 0 })
+    const tip = this.project(tipPosition[0], tipPosition[1], line.heightsMeters?.[count - 1] ?? this.heights.heightAt(tipPosition[0], tipPosition[1]), {
+      x: 0,
+      y: 0,
+    })
+    const back = this.project(backPosition[0], backPosition[1], line.heightsMeters?.[count - 2] ?? this.heights.heightAt(backPosition[0], backPosition[1]), {
+      x: 0,
+      y: 0,
+    })
     if (tip === null || back === null) return
     const dx = tip.x - back.x
     const dy = tip.y - back.y
@@ -352,7 +364,8 @@ export class LiveOverlay {
     const alpha = handle.faded === true ? 0.6 : 1
     const offset = handle.offsetYPixels ?? 0
     if (offset !== 0) {
-      if (handle.stemWidthPixels !== undefined && handle.stemWidthPixels > 0) this.batch.segment(point.x, point.y, point.x, point.y + offset, handle.stemWidthPixels, linearColor(handle.outlineColor), alpha)
+      if (handle.stemWidthPixels !== undefined && handle.stemWidthPixels > 0)
+        this.batch.segment(point.x, point.y, point.x, point.y + offset, handle.stemWidthPixels, linearColor(handle.outlineColor), alpha)
       point.y += offset
     }
     if (handle.shape === 'ring') {

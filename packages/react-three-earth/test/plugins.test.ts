@@ -193,7 +193,13 @@ describe('plugin frames, loading and inspection', () => {
   it('reports an onUpdate error without breaking the frame', () => {
     const earth = new Earth()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    earth.addPlugin(plugin('thrower', context => context.onUpdate(() => { throw new Error('boom') })))
+    earth.addPlugin(
+      plugin('thrower', context =>
+        context.onUpdate(() => {
+          throw new Error('boom')
+        }),
+      ),
+    )
     expect(() => earth.update(createCamera(), renderer, 0.016)).not.toThrow()
     expect(error.mock.calls[0]?.[0]).toMatch(/Plugin "thrower": an onUpdate callback threw/)
   })

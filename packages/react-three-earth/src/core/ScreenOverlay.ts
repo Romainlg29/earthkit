@@ -54,7 +54,7 @@ export interface TerrainCheckState {
  */
 export const staleTerrainCheck = (): TerrainCheckState => {
   return { lastCheckMilliseconds: -Infinity, lastCheckSceneVersion: -1 }
-};
+}
 
 /** Something drawn over the canvas at a place on the earth, updated once per frame by `ScreenOverlay`. */
 export interface ScreenOverlayItem {
@@ -246,14 +246,14 @@ export const startTerrainCheck = (frame: ScreenOverlayFrame, state: TerrainCheck
   state.lastCheckMilliseconds = frame.timeMilliseconds
   state.lastCheckSceneVersion = frame.sceneVersion
   return true
-};
+}
 
 /** Takes one terrain raycast from the frame's budget. False when the budget is spent: try next frame. */
 const takeRaycast = (frame: ScreenOverlayFrame): boolean => {
   if (frame.raycastsLeft <= 0) return false
   frame.raycastsLeft--
   return true
-};
+}
 
 const viewPoint = new Vector3()
 
@@ -271,7 +271,7 @@ export const sceneToScreen = (frame: ScreenOverlayFrame, point: Vector3, target:
   target.xPixels = ((viewPoint.x + 1) / 2) * frame.widthPixels
   target.yPixels = ((1 - viewPoint.y) / 2) * frame.heightPixels
   return inFront
-};
+}
 
 /**
  * True when the globe hides a scene point: behind the horizon. Never on the flat map.
@@ -279,7 +279,7 @@ export const sceneToScreen = (frame: ScreenOverlayFrame, point: Vector3, target:
  */
 export const isBehindHorizon = (frame: ScreenOverlayFrame, point: Vector3): boolean => {
   return !frame.onFlatMap && isOccludedByEllipsoid(frame.cameraPosition, point)
-};
+}
 
 const raycaster = new Raycaster()
 const hits: Intersection[] = []
@@ -306,7 +306,7 @@ export const isBehindTerrain = (frame: ScreenOverlayFrame, point: Vector3, toler
   const hidden = hits.length > 0
   hits.length = 0
   return hidden
-};
+}
 
 const east = new Vector3()
 const north = new Vector3()
@@ -318,7 +318,11 @@ const up = new Vector3()
  *
  * @internal
  */
-export const localHeadingAndPitch = (frame: ScreenOverlayFrame, longitudeDegrees: number, latitudeDegrees: number): { headingDegrees: number; pitchDegrees: number } => {
+export const localHeadingAndPitch = (
+  frame: ScreenOverlayFrame,
+  longitudeDegrees: number,
+  latitudeDegrees: number,
+): { headingDegrees: number; pitchDegrees: number } => {
   const view = frame.earth.view
   if (frame.onFlatMap) {
     east.setFromMatrixColumn(view.anchorFrame, 0)
@@ -329,7 +333,7 @@ export const localHeadingAndPitch = (frame: ScreenOverlayFrame, longitudeDegrees
   }
   const { headingRadians, pitchRadians } = headingAndPitch(frame.cameraForward, frame.cameraUp, east, north, up)
   return { headingDegrees: MathUtils.radToDeg(headingRadians), pitchDegrees: MathUtils.radToDeg(pitchRadians) }
-};
+}
 
 // --- The DOM layer over the canvas, shared by the anchored elements of a container ---------------------
 
@@ -364,7 +368,7 @@ export const acquireScreenLayer = (container: HTMLElement): HTMLElement => {
   container.append(element)
   layers.set(container, { element, users: 1 })
   return element
-};
+}
 
 /**
  * Gives back a layer from `acquireScreenLayer`; the last user removes it.
@@ -386,4 +390,4 @@ export const releaseScreenLayer = (container: HTMLElement): void => {
   layer.element.remove()
   layers.delete(container)
   releaseContainerPosition(container)
-};
+}

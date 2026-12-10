@@ -4,7 +4,15 @@ import { Earth } from '../src/core/Earth.js'
 import type { EarthPointerEvent } from '../src/core/events.js'
 import { geographicToMercator, screenToMercatorQuery, type RenderedFeature } from '../src/core/featureQuery.js'
 import type { LayerPointerEvent } from '../src/core/LayerEvents.js'
-import { clipQueryToTile, offsetLine, polygonIntersectsBoxes, polygonIntersectsBufferedLines, polygonIntersectsBufferedPoint, polygonIntersectsRings, TileFeatureIndex } from '../src/vector/worker/featureIndex.js'
+import {
+  clipQueryToTile,
+  offsetLine,
+  polygonIntersectsBoxes,
+  polygonIntersectsBufferedLines,
+  polygonIntersectsBufferedPoint,
+  polygonIntersectsRings,
+  TileFeatureIndex,
+} from '../src/vector/worker/featureIndex.js'
 import { featureKey } from '../src/vector/worker/featureState.js'
 import type { Glyph } from '../src/vector/worker/glyphs.js'
 import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
@@ -14,7 +22,14 @@ import Pbf from 'pbf'
 import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 
-const square = (min: number, max: number) => [[min, min], [max, min], [max, max], [min, max], [min, min]] as Array<[number, number]>
+const square = (min: number, max: number) =>
+  [
+    [min, min],
+    [max, min],
+    [max, max],
+    [min, max],
+    [min, min],
+  ] as Array<[number, number]>
 /** The same square, the other way round: a hole. */
 const hole = (min: number, max: number) => square(min, max).reverse()
 
@@ -37,24 +52,68 @@ describe('hit tests', () => {
     // Within the tolerance of an edge
     expect(polygonIntersectsRings([{ x: 105, y: 50 }], rings, 6)).toBe(true)
     // A query box overlapping the polygon without holding any of its vertices
-    expect(polygonIntersectsRings([{ x: -10, y: 10 }, { x: 110, y: 10 }, { x: 110, y: 20 }, { x: -10, y: 20 }], rings)).toBe(true)
+    expect(
+      polygonIntersectsRings(
+        [
+          { x: -10, y: 10 },
+          { x: 110, y: 10 },
+          { x: 110, y: 20 },
+          { x: -10, y: 20 },
+        ],
+        rings,
+      ),
+    ).toBe(true)
   })
 
   it('measures lines by their half width, and circles by radius', () => {
-    const line = [[{ x: 0, y: 0 }, { x: 100, y: 0 }]]
+    const line = [
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+    ]
     expect(polygonIntersectsBufferedLines([{ x: 50, y: 4 }], line, 5)).toBe(true)
     expect(polygonIntersectsBufferedLines([{ x: 50, y: 6 }], line, 5)).toBe(false)
     expect(polygonIntersectsBufferedLines([{ x: 104, y: 0 }], line, 5)).toBe(true) // round enough at the ends
     // A box crossing the line
-    expect(polygonIntersectsBufferedLines([{ x: 40, y: -10 }, { x: 60, y: -10 }, { x: 60, y: 10 }, { x: 40, y: 10 }], line, 0)).toBe(true)
+    expect(
+      polygonIntersectsBufferedLines(
+        [
+          { x: 40, y: -10 },
+          { x: 60, y: -10 },
+          { x: 60, y: 10 },
+          { x: 40, y: 10 },
+        ],
+        line,
+        0,
+      ),
+    ).toBe(true)
     expect(polygonIntersectsBufferedPoint([{ x: 3, y: 4 }], { x: 0, y: 0 }, 5)).toBe(true)
     expect(polygonIntersectsBufferedPoint([{ x: 3, y: 4.1 }], { x: 0, y: 0 }, 5)).toBe(false)
   })
 
   it('offsets lines to the right of their direction', () => {
-    expect(offsetLine([{ x: 0, y: 0 }, { x: 10, y: 0 }], 2)).toEqual([{ x: 0, y: 2 }, { x: 10, y: 2 }])
+    expect(
+      offsetLine(
+        [
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+        ],
+        2,
+      ),
+    ).toEqual([
+      { x: 0, y: 2 },
+      { x: 10, y: 2 },
+    ])
     // A right angle keeps both sides 2 away: the corner moves along the diagonal
-    const [, corner] = offsetLine([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], 2)
+    const [, corner] = offsetLine(
+      [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 10, y: 10 },
+      ],
+      2,
+    )
     expect(corner!.x).toBeCloseTo(8)
     expect(corner!.y).toBeCloseTo(2)
   })
@@ -67,7 +126,12 @@ describe('hit tests', () => {
   })
 
   it('clips a query box to the tile square, and drops a point outside it', () => {
-    const clipped = clipQueryToTile([{ x: -100, y: 100 }, { x: 100, y: 100 }, { x: 100, y: 200 }, { x: -100, y: 200 }])
+    const clipped = clipQueryToTile([
+      { x: -100, y: 100 },
+      { x: 100, y: 100 },
+      { x: 100, y: 200 },
+      { x: -100, y: 200 },
+    ])
     expect(Math.min(...clipped.map(point => point.x))).toBe(0)
     expect(clipQueryToTile([{ x: -1, y: 5 }])).toEqual([])
   })
@@ -102,7 +166,13 @@ describe('screen queries', () => {
       const longitude = 170 + xPixels / 5
       return [longitude > 180 ? longitude - 360 : longitude, -yPixels / 10] as [number, number]
     }
-    const polygon = screenToMercatorQuery([{ xPixels: 0, yPixels: 0 }, { xPixels: 100, yPixels: 100 }], unproject)!
+    const polygon = screenToMercatorQuery(
+      [
+        { xPixels: 0, yPixels: 0 },
+        { xPixels: 100, yPixels: 100 },
+      ],
+      unproject,
+    )!
     expect(polygon.length).toBeGreaterThanOrEqual(3)
     const xs = polygon.map(point => point.x)
     // One continuous polygon 20° wide, not two halves 340° apart
@@ -114,7 +184,13 @@ describe('screen queries', () => {
     // A globe in the middle of a 100 × 100 screen: ground within 30 pixels of the centre only
     const unproject = ({ xPixels, yPixels }: { xPixels: number; yPixels: number }) =>
       Math.hypot(xPixels - 50, yPixels - 50) > 30 ? null : ([(xPixels - 50) * 2, (50 - yPixels) * 2] as [number, number])
-    const polygon = screenToMercatorQuery([{ xPixels: 0, yPixels: 0 }, { xPixels: 100, yPixels: 100 }], unproject)!
+    const polygon = screenToMercatorQuery(
+      [
+        { xPixels: 0, yPixels: 0 },
+        { xPixels: 100, yPixels: 100 },
+      ],
+      unproject,
+    )!
     expect(polygon.length).toBeGreaterThanOrEqual(3)
     const xs = polygon.map(point => point.x)
     expect(Math.min(...xs)).toBeLessThan(0.4)
@@ -151,19 +227,47 @@ const createQueryProcessor = async () => {
     {
       name: 'roads',
       features: [
-        { type: 'LineString', id: 3, geometry: [[[0, 3500], [4096, 3500]]] },
-        { type: 'LineString', id: 4, geometry: [[[512, 0], [512, 2000]]] },
+        {
+          type: 'LineString',
+          id: 3,
+          geometry: [
+            [
+              [0, 3500],
+              [4096, 3500],
+            ],
+          ],
+        },
+        {
+          type: 'LineString',
+          id: 4,
+          geometry: [
+            [
+              [512, 0],
+              [512, 2000],
+            ],
+          ],
+        },
       ],
     },
     { name: 'pois', features: [{ type: 'Point', id: 9, geometry: [[[3500, 1000]]] }] },
     { name: 'places', features: [{ type: 'Point', id: 11, geometry: [[[1600, 1600]]], properties: { name: 'ABCD' } }] },
   ])
   const { fetch } = createFakeFetch({ 'https://maps.test/0/0/0.pbf': tile })
-  const processor = await MapStyleProcessor.create({ style: queryStyle(), baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'x' }, { fetch, drawLocalGlyph })
+  const processor = await MapStyleProcessor.create(
+    { style: queryStyle(), baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'x' },
+    { fetch, drawLocalGlyph },
+  )
   const tileZero: QueryTile = { sourceId: 'base', x: 0, y: 0, z: 0, zoom: 0, column: 0, labelsOnly: false }
   /** Queries tile units of tile 0/0/0 (8 units per pixel at zoom 0). */
   const query = (points: Array<[number, number]>, extra: Partial<RenderedFeatureQuery> = {}) =>
-    processor.queryRenderedFeatures({ geometry: points.map(([x, y]) => ({ x: x / 4096, y: 1 - y / 4096 })), tiles: [tileZero], layers: null, filter: null, tolerancePixels: 0, ...extra })
+    processor.queryRenderedFeatures({
+      geometry: points.map(([x, y]) => ({ x: x / 4096, y: 1 - y / 4096 })),
+      tiles: [tileZero],
+      layers: null,
+      filter: null,
+      tolerancePixels: 0,
+      ...extra,
+    })
   return { processor, query, tileZero }
 }
 
@@ -215,7 +319,9 @@ describe('queryRenderedFeatures in the worker', () => {
   it('reads only the labels of ring tiles', async () => {
     const { processor, tileZero } = await createQueryProcessor()
     const geometry = [{ x: 512 / 4096, y: 1 - 512 / 4096 }]
-    expect(await processor.queryRenderedFeatures({ geometry, tiles: [{ ...tileZero, labelsOnly: true }], layers: null, filter: null, tolerancePixels: 0 })).toEqual([])
+    expect(
+      await processor.queryRenderedFeatures({ geometry, tiles: [{ ...tileZero, labelsOnly: true }], layers: null, filter: null, tolerancePixels: 0 }),
+    ).toEqual([])
   })
 
   it('narrows by layers and filter, and rejects a bad filter with the fix', async () => {
@@ -228,7 +334,12 @@ describe('queryRenderedFeatures in the worker', () => {
   it('lists a feature once per layer across tiles, with its state', async () => {
     const { processor, query, tileZero } = await createQueryProcessor()
     processor.applyFeatureStates([{ key: featureKey('base', 'buildings', 7), state: { hover: true } }])
-    const box: Array<[number, number]> = [[100, 100], [900, 100], [900, 900], [100, 900]]
+    const box: Array<[number, number]> = [
+      [100, 100],
+      [900, 100],
+      [900, 900],
+      [100, 900],
+    ]
     const features = await query(box, { layers: ['buildings'], tiles: [tileZero, tileZero] })
     expect(describeHits(features)).toEqual(['buildings:7'])
     expect(features[0]!.state).toEqual({ hover: true })
@@ -247,7 +358,9 @@ describe('querySourceFeatures in the worker', () => {
   it('reads every feature of a source layer, drawn or not, with a filter', async () => {
     const { processor } = await createQueryProcessor()
     const tiles = [{ x: 0, y: 0, z: 0 }]
-    expect((await processor.querySourceFeatures({ sourceId: 'base', sourceLayer: 'buildings', filter: null, tiles })).map(feature => feature.id)).toEqual([7, 8])
+    expect((await processor.querySourceFeatures({ sourceId: 'base', sourceLayer: 'buildings', filter: null, tiles })).map(feature => feature.id)).toEqual([
+      7, 8,
+    ])
     expect(await processor.querySourceFeatures({ sourceId: 'base', sourceLayer: null, filter: null, tiles })).toHaveLength(6)
     const filtered = await processor.querySourceFeatures({ sourceId: 'base', sourceLayer: 'buildings', filter: ['==', ['get', 'ref'], 'b-8'], tiles })
     expect(filtered.map(feature => feature.id)).toEqual([8])
@@ -334,7 +447,9 @@ describe('layer events', () => {
 
   it('queries each tolerance apart, so one listener’s tolerance does not reach another', async () => {
     const earth = new Earth()
-    const query = vi.spyOn(earth, 'queryRenderedFeatures').mockImplementation(async (_screen, options) => (options?.tolerancePixels === 12 ? [renderedFeature('roads', 1), renderedFeature('pois', 2)] : []))
+    const query = vi
+      .spyOn(earth, 'queryRenderedFeatures')
+      .mockImplementation(async (_screen, options) => (options?.tolerancePixels === 12 ? [renderedFeature('roads', 1), renderedFeature('pois', 2)] : []))
     const pois: LayerPointerEvent[] = []
     const roads: LayerPointerEvent[] = []
     earth.layerEvents.addEventListener('click', event => roads.push(event), { layers: ['roads'], tolerancePixels: 12 })

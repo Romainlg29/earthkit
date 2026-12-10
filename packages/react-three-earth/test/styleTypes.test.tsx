@@ -58,7 +58,12 @@ describe('style-spec types', () => {
   })
 
   it('names custom layer types as a generic argument', () => {
-    const custom: StyleLayerOptions<'striped-fill'> = { id: 'lake', type: 'striped-fill', source: 'map', paint: { 'striped-fill-color': '#2f7fd8', 'striped-fill-stripe-width-pixels': 5 } }
+    const custom: StyleLayerOptions<'striped-fill'> = {
+      id: 'lake',
+      type: 'striped-fill',
+      source: 'map',
+      paint: { 'striped-fill-color': '#2f7fd8', 'striped-fill-stripe-width-pixels': 5 },
+    }
     // @ts-expect-error the type is not registered as a generic argument
     const unnamed: StyleLayerOptions = { id: 'lake', type: 'striped-fill', source: 'map' }
     expectTypeOf<StyleLayerProps<'striped-fill'>>().toExtend<StyleLayerOptions<'striped-fill'>>()
@@ -67,7 +72,9 @@ describe('style-spec types', () => {
 
   it('takes a typed style document and typed property values', () => {
     expectTypeOf<StyleSpecification['version']>().toEqualTypeOf<8>()
-    expectTypeOf<Parameters<InstanceType<typeof import('../src/index.js').MapStyleSource>['setPaintProperty']>[2]>().toEqualTypeOf<StylePropertyValue | undefined>()
+    expectTypeOf<Parameters<InstanceType<typeof import('../src/index.js').MapStyleSource>['setPaintProperty']>[2]>().toEqualTypeOf<
+      StylePropertyValue | undefined
+    >()
     expectTypeOf<Parameters<InstanceType<typeof import('../src/index.js').MapStyleSource>['setFilter']>[1]>().toEqualTypeOf<StyleFilter | null | undefined>()
     expectTypeOf<ConstructorParameters<typeof import('../src/index.js').MapStyleSource>[0]['style']>().toEqualTypeOf<StyleSpecification | undefined>()
   })

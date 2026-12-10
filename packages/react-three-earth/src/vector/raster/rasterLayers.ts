@@ -127,7 +127,10 @@ const hillshade: RasterLayerTypeHandler = {
     const highlights = layer.evaluate<{ values: Color[] }>('paint', 'hillshade-highlight-color', zoom).values
     const method = HILLSHADE_METHODS.indexOf(layer.evaluate<HillshadeMethod>('paint', 'hillshade-method', zoom))
     // Only `multidirectional` reads more than the first light.
-    const count = method === HILLSHADE_METHODS.indexOf('multidirectional') ? Math.min(Math.max(directions.length, altitudes.length, shadows.length, highlights.length, 1), MAXIMUM_HILLSHADE_LIGHTS) : 1
+    const count =
+      method === HILLSHADE_METHODS.indexOf('multidirectional')
+        ? Math.min(Math.max(directions.length, altitudes.length, shadows.length, highlights.length, 1), MAXIMUM_HILLSHADE_LIGHTS)
+        : 1
     const lights = Array.from({ length: count }, (_, index) => index)
     return {
       method: Math.max(method, 0),
@@ -191,7 +194,10 @@ export const colorReliefRamp = (layer: CompiledStyleLayer): { elevations: number
   if (stepped) {
     // A step holds its output up to the next label: two stops at each label, the lower one just below it.
     const labels = expression!.labels!.filter(Number.isFinite)
-    elevations = labels.length === 0 ? [0] : [labels[0]! - 0.01, ...labels.flatMap((label, index) => (index === labels.length - 1 ? [label] : [label, labels[index + 1]! - 0.01]))]
+    elevations =
+      labels.length === 0
+        ? [0]
+        : [labels[0]! - 0.01, ...labels.flatMap((label, index) => (index === labels.length - 1 ? [label] : [label, labels[index + 1]! - 0.01]))]
   } else if (expression?.labels !== undefined) {
     elevations = [...expression.labels]
   } else {
@@ -199,7 +205,10 @@ export const colorReliefRamp = (layer: CompiledStyleLayer): { elevations: number
   }
   if (elevations.length > MAXIMUM_COLOR_RELIEF_STOPS) {
     // Even resampling: a long step ramp loses its sharp edges (drawn as steep gradients).
-    if (stepped) console.warn(`MapStyleSource: layer "${layer.id}" has a step ramp of more than ${MAXIMUM_COLOR_RELIEF_STOPS / 2} stops; it is resampled and its bands blend. Use fewer stops.`)
+    if (stepped)
+      console.warn(
+        `MapStyleSource: layer "${layer.id}" has a step ramp of more than ${MAXIMUM_COLOR_RELIEF_STOPS / 2} stops; it is resampled and its bands blend. Use fewer stops.`,
+      )
     const first = elevations[0]!
     const last = elevations.at(-1)!
     elevations = Array.from({ length: MAXIMUM_COLOR_RELIEF_STOPS }, (_, index) => first + ((last - first) * index) / (MAXIMUM_COLOR_RELIEF_STOPS - 1))

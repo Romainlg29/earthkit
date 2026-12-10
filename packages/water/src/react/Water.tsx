@@ -76,7 +76,11 @@ const WaterSettingsSync = ({ settings }: { settings: WaterSettings }) => {
   // A worker factory has no data to compare: the sea reads the latest one when a worker starts.
   const createWorker = useStableCallback((): Worker => settings.bathymetry!.createWorker!())
   const bathymetry = settings.bathymetry
-  const next = useStableValue({ ...settings, bathymetry: typeof bathymetry?.createWorker === 'function' ? { ...bathymetry, createWorker } : bathymetry, ...FEATURES_OFF })
+  const next = useStableValue({
+    ...settings,
+    bathymetry: typeof bathymetry?.createWorker === 'function' ? { ...bathymetry, createWorker } : bathymetry,
+    ...FEATURES_OFF,
+  })
   // Before the plugin is installed: this component sits below the provider, so its effect runs first.
   useLayoutEffect(() => {
     if (!valuesEqual(water.settings, next)) water.setSettings(next)

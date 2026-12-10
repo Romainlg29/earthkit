@@ -18,7 +18,9 @@ export type GeocoderInputProps = Omit<ComponentProps<'input'>, 'value' | 'defaul
  */
 export const GeocoderInput = ({ onChange, onKeyDown, onFocus, onBlur, ...rest }: GeocoderInputProps): ReactNode => {
   const geocoder = useGeocoder()
-  const [query, activeIndex, open, hasResults, status] = useGeocoder(state => [state.query, state.activeIndex, state.open, state.results.length > 0, state.status] as const)
+  const [query, activeIndex, open, hasResults, status] = useGeocoder(
+    state => [state.query, state.activeIndex, state.open, state.results.length > 0, state.status] as const,
+  )
   const { inputId, listboxId, optionId } = useGeocoderIds('GeocoderInput')
   const listShown = open && hasResults
   const handleChange = useCallback(

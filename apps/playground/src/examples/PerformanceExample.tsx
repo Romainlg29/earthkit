@@ -52,10 +52,27 @@ const FrameRateChart = ({ history }: { history: number[] }) => {
   const width = 300
   const height = 56
   const top = Math.max(60, ...history)
-  const points = history.map((value, index) => `${((index + HISTORY_LENGTH - history.length) / (HISTORY_LENGTH - 1)) * width},${height - (value / top) * (height - 2) - 1}`).join(' ')
+  const points = history
+    .map((value, index) => `${((index + HISTORY_LENGTH - history.length) / (HISTORY_LENGTH - 1)) * width},${height - (value / top) * (height - 2) - 1}`)
+    .join(' ')
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="mt-3 h-14 w-full rounded-md bg-background/60 ring-1 ring-border" preserveAspectRatio="none" role="img" aria-label="Frame rate over the last 30 seconds">
-      <line x1="0" x2={width} y1={height - (60 / top) * (height - 2) - 1} y2={height - (60 / top) * (height - 2) - 1} stroke="currentColor" strokeOpacity="0.15" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="mt-3 h-14 w-full rounded-md bg-background/60 ring-1 ring-border"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label="Frame rate over the last 30 seconds"
+    >
+      <line
+        x1="0"
+        x2={width}
+        y1={height - (60 / top) * (height - 2) - 1}
+        y2={height - (60 / top) * (height - 2) - 1}
+        stroke="currentColor"
+        strokeOpacity="0.15"
+        strokeDasharray="3 3"
+        vectorEffect="non-scaling-stroke"
+      />
       {history.length > 1 ? <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /> : null}
     </svg>
   )
@@ -87,7 +104,8 @@ export const PerformanceExample = () => {
       title="Performance"
       description={
         <>
-          Frame rate, frame times, draw calls and memory from <code>usePerformanceSample()</code>, refreshed twice a second. Measure on the device you target: a laptop says little about a phone.
+          Frame rate, frame times, draw calls and memory from <code>usePerformanceSample()</code>, refreshed twice a second. Measure on the device you target: a
+          laptop says little about a phone.
         </>
       }
       camera={VIEWS[0]!.view}
@@ -96,9 +114,13 @@ export const PerformanceExample = () => {
       panel={
         <>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-mono text-[28px] leading-none font-semibold tracking-tight tabular-nums">{sample === null ? '–' : sample.framesPerSecond.toFixed(0)}</span>
+            <span className="font-mono text-[28px] leading-none font-semibold tracking-tight tabular-nums">
+              {sample === null ? '–' : sample.framesPerSecond.toFixed(0)}
+            </span>
             <span className="text-muted-foreground">fps</span>
-            <span className="ml-auto font-mono text-[12px] text-muted-foreground tabular-nums">{sample === null ? '' : `worst gap ${milliseconds(sample.frameIntervalMillisecondsWorst)}`}</span>
+            <span className="ml-auto font-mono text-[12px] text-muted-foreground tabular-nums">
+              {sample === null ? '' : `worst gap ${milliseconds(sample.frameIntervalMillisecondsWorst)}`}
+            </span>
           </div>
           <FrameRateChart history={history} />
           <div className="mt-3 grid grid-cols-2 gap-1.5">

@@ -7,7 +7,16 @@ import { resolveState } from '../src/Water.js'
 import { WaveMesh, type WaveMeshGround } from '../src/waves/WaveMesh.js'
 import { WaveSurface } from '../src/waves/WaveSurface.js'
 import { peakPeriodSeconds } from '../src/waves/spectrum.js'
-import { deepWavenumber, shallowWavenumber, shoalingCoefficient, SURF_BEACH_SLOPE, SURF_HEIGHT_SHARE, SURF_MAXIMUM_PERIOD_SECONDS, SURF_MINIMUM_PERIOD_SECONDS, surfPhase } from '../src/waves/surf.js'
+import {
+  deepWavenumber,
+  shallowWavenumber,
+  shoalingCoefficient,
+  SURF_BEACH_SLOPE,
+  SURF_HEIGHT_SHARE,
+  SURF_MAXIMUM_PERIOD_SECONDS,
+  SURF_MINIMUM_PERIOD_SECONDS,
+  surfPhase,
+} from '../src/waves/surf.js'
 
 const GRAVITY = 9.81
 
@@ -34,7 +43,7 @@ describe('surf', () => {
 
   it('shortens the waves over the shallows within 5 % of the dispersion relation', () => {
     const deep = deepWavenumber(8)
-    expect(deep).toBeCloseTo((2 * Math.PI / 8) ** 2 / GRAVITY, 10)
+    expect(deep).toBeCloseTo(((2 * Math.PI) / 8) ** 2 / GRAVITY, 10)
     for (const depth of [0.5, 2, 5, 10, 30, 100]) {
       const approximate = shallowWavenumber(deep, depth)
       expect(Math.abs(approximate / exactWavenumber(8, depth) - 1)).toBeLessThan(0.05)
@@ -77,7 +86,10 @@ describe('surf', () => {
     expect(resolveState({ windDirectionDegrees: 200 }).surfDirectionDegrees).toBe(200)
     // A tall swell from the north-west leads; a low one leaves the wind's.
     expect(resolveState({ preset: 'breeze', windDirectionDegrees: 200, swell: { heightMeters: 3, directionDegrees: 315 } }).surfDirectionDegrees).toBe(315)
-    expect(resolveState({ preset: 'breeze', windSpeedMetersPerSecond: 15, windDirectionDegrees: 200, swell: { heightMeters: 0.2, directionDegrees: 315 } }).surfDirectionDegrees).toBe(200)
+    expect(
+      resolveState({ preset: 'breeze', windSpeedMetersPerSecond: 15, windDirectionDegrees: 200, swell: { heightMeters: 0.2, directionDegrees: 315 } })
+        .surfDirectionDegrees,
+    ).toBe(200)
     expect(resolveState({ surfDirectionDegrees: 45 }).surfDirectionDegrees).toBe(45)
     expect(() => resolveState({ surfDirectionDegrees: Number.NaN })).toThrow(/surfDirectionDegrees must be a finite number/)
   })

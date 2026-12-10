@@ -23,7 +23,10 @@ describe('ScatterDensityMap', () => {
   it('reads one image over its bounds by a channel, from lowValue to highValue, and outsideWeight beyond', async () => {
     // West half white, east half grey (128), over longitudes 0 to 10 and latitudes 0 to 10.
     const pixels = image(2, 1, x => (x === 0 ? [255, 255, 255, 255] : [128, 128, 128, 255]))
-    const map = new ScatterDensityMap({ url: 'cover.png', bounds: { west: 0, south: 0, east: 10, north: 10 }, lowValue: 0.2, highValue: 0.6, outsideWeight: 0.25 }, async () => pixels)
+    const map = new ScatterDensityMap(
+      { url: 'cover.png', bounds: { west: 0, south: 0, east: 10, north: 10 }, lowValue: 0.2, highValue: 0.6, outsideWeight: 0.25 },
+      async () => pixels,
+    )
     const grid = await map.sample([0, 0, 20 / DEGREES, 10 / DEGREES], 4)
     // Columns over 0 to 20 degrees: the first in the white half, the second in the grey one, the last two outside.
     expect(grid[0]).toBe(1)
@@ -41,7 +44,10 @@ describe('ScatterDensityMap', () => {
       [10, 10, 200, 255],
     ] as const
     const pixels = image(5, 1, x => [...colors[x]!])
-    const map = new ScatterDensityMap({ url: 'classes.png', bounds: { west: 0, south: 0, east: 5, north: 1 }, colors: { '#006400': 1, '#fb2': 0.3 } }, async () => pixels)
+    const map = new ScatterDensityMap(
+      { url: 'classes.png', bounds: { west: 0, south: 0, east: 5, north: 1 }, colors: { '#006400': 1, '#fb2': 0.3 } },
+      async () => pixels,
+    )
     const grid = await map.sample([0, 0, 5 / DEGREES, 1 / DEGREES], 5)
     expect([...grid.slice(0, 5)].map(weight => Math.round(weight * 100) / 100)).toEqual([1, 1, 0.3, 0, 0])
   })

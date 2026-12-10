@@ -105,7 +105,10 @@ export abstract class LookController implements CameraController {
     readHeadingPitch(camera, this.view)
     this.look.take(look)
     this.view.headingRadians += look.xPixels * this.lookRadiansPerPixel
-    this.view.pitchRadians = Math.min(Math.max(this.view.pitchRadians - look.yPixels * this.lookRadiansPerPixel, -MAXIMUM_LOOK_PITCH_RADIANS), MAXIMUM_LOOK_PITCH_RADIANS)
+    this.view.pitchRadians = Math.min(
+      Math.max(this.view.pitchRadians - look.yPixels * this.lookRadiansPerPixel, -MAXIMUM_LOOK_PITCH_RADIANS),
+      MAXIMUM_LOOK_PITCH_RADIANS,
+    )
     this.move(camera, Math.min(deltaSeconds, 0.1))
     orientCamera(camera, this.view.headingRadians, this.view.pitchRadians)
   }

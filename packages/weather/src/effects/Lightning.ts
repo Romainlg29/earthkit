@@ -1,4 +1,11 @@
-import { createScreenCameraNodes, getEastNorthUpAxes, getHeightAboveEllipsoidMeters, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
+import {
+  createScreenCameraNodes,
+  getEastNorthUpAxes,
+  getHeightAboveEllipsoidMeters,
+  screenViewDirection,
+  viewToWorldDirection,
+  viewZFromDepth,
+} from '@earthkit/globe/nodes'
 import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
 import { Vector3 } from 'three'

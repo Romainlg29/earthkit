@@ -48,9 +48,7 @@ export interface LineGradient {
  * scale in tile space, with the image pixel at the tile's top-left corner given (for seamless tiles). `line`:
  * along the line and across its width, the image stretched so its height spans the line's width.
  */
-export type PatternMapping =
-  | { kind: 'plane'; imagePixelsPerUnit: number; originX: number; originY: number }
-  | { kind: 'line' }
+export type PatternMapping = { kind: 'plane'; imagePixelsPerUnit: number; originX: number; originY: number } | { kind: 'line' }
 
 /** Segments per half turn for round caps, joins and circles. */
 const ROUND_SEGMENTS = 8
@@ -209,7 +207,8 @@ export class ShapeBuilder {
       const piece = dash === line && style.gradient === undefined ? line : removeDuplicatePoints(dash)
       if (piece.length < 2) {
         // A zero-length dash (`line-dasharray: [0, 2]` with round caps) is a dot.
-        if (piece.length === 1 && dash.length >= 2 && style.cap === 'round') this.addCircle(piece[0]!, style.width / 2, ((style.blurWidth ?? 0) * 2) / style.width)
+        if (piece.length === 1 && dash.length >= 2 && style.cap === 'round')
+          this.addCircle(piece[0]!, style.width / 2, ((style.blurWidth ?? 0) * 2) / style.width)
         continue
       }
       if (gap > 0) {
@@ -345,7 +344,8 @@ export class ShapeBuilder {
         const miterX = (bisectorX / bisectorLength) * miterScale
         const miterY = (bisectorY / bisectorLength) * miterScale
         // The mitre points along the normals' bisector: the frame of the mean direction, stretched by the mitre.
-        if (distances !== null) this.setLineFrame(point.x, point.y, { x: bisectorX / bisectorLength, y: bisectorY / bisectorLength }, distances[index]!, miterScale)
+        if (distances !== null)
+          this.setLineFrame(point.x, point.y, { x: bisectorX / bisectorLength, y: bisectorY / bisectorLength }, distances[index]!, miterScale)
         const leftVertex = this.addVertex(point.x + miterX * left, point.y + miterY * left, leftEdge)
         const rightVertex = this.addVertex(point.x + miterX * right, point.y + miterY * right, rightEdge)
         if (previousLeft !== -1) this.addQuad(previousLeft, previousRight, leftVertex, rightVertex)
@@ -421,7 +421,8 @@ export class ShapeBuilder {
     if (turn < -Math.PI) turn += Math.PI * 2
     const steps = round ? Math.max(1, Math.ceil((Math.abs(turn) / Math.PI) * ROUND_SEGMENTS)) : 1
     // Across the band: from the ring's signed distance right of the line.
-    const ring = (radius: number, angle: number) => this.addVertex(point.x + Math.cos(angle) * radius, point.y + Math.sin(angle) * radius, this.edgeAt(side * radius))
+    const ring = (radius: number, angle: number) =>
+      this.addVertex(point.x + Math.cos(angle) * radius, point.y + Math.sin(angle) * radius, this.edgeAt(side * radius))
     let previousInner = ring(innerRadius, from)
     let previousOuter = ring(outerRadius, from)
     for (let step = 1; step <= steps; step++) {

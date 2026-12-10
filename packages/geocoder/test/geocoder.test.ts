@@ -9,16 +9,43 @@ const places: FeatureCollection = {
   type: 'FeatureCollection',
   features: [
     { type: 'Feature', id: 'geneva', properties: { name: 'Genève', alias: 'Geneva' }, geometry: { type: 'Point', coordinates: [6.14, 46.2] } },
-    { type: 'Feature', id: 'chamonix', properties: { name: 'Chamonix-Mont-Blanc', region: 'Haute-Savoie' }, geometry: { type: 'Point', coordinates: [6.87, 45.92] } },
+    {
+      type: 'Feature',
+      id: 'chamonix',
+      properties: { name: 'Chamonix-Mont-Blanc', region: 'Haute-Savoie' },
+      geometry: { type: 'Point', coordinates: [6.87, 45.92] },
+    },
     { type: 'Feature', id: 'blanc', properties: { name: 'Mont Blanc' }, geometry: { type: 'Point', coordinates: [6.865, 45.833] } },
     { type: 'Feature', id: 'montreux', properties: { name: 'Montreux' }, geometry: { type: 'Point', coordinates: [6.91, 46.43] } },
     {
       type: 'Feature',
       id: 'lake',
       properties: { name: 'Lac Léman' },
-      geometry: { type: 'Polygon', coordinates: [[[6.1, 46.2], [6.9, 46.2], [6.9, 46.5], [6.1, 46.5], [6.1, 46.2]]] },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [6.1, 46.2],
+            [6.9, 46.2],
+            [6.9, 46.5],
+            [6.1, 46.5],
+            [6.1, 46.2],
+          ],
+        ],
+      },
     },
-    { type: 'Feature', id: 'trail', properties: { name: 'Tour du Lac' }, geometry: { type: 'LineString', coordinates: [[6.5, 46.0], [6.6, 46.0]] } },
+    {
+      type: 'Feature',
+      id: 'trail',
+      properties: { name: 'Tour du Lac' },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [6.5, 46.0],
+          [6.6, 46.0],
+        ],
+      },
+    },
     { type: 'Feature', properties: { other: 'no name' }, geometry: { type: 'Point', coordinates: [0, 0] } },
   ],
 }
@@ -77,7 +104,13 @@ describe('GeoJSONProvider', () => {
     const provider = local()
     expect(provider.size).toBe(6)
     const [chamonix] = await provider.search('chamonix', options)
-    expect(chamonix).toMatchObject({ id: 'geojson:chamonix', description: 'Haute-Savoie', bounds: null, category: 'point', position: [6.87, expect.anything()] })
+    expect(chamonix).toMatchObject({
+      id: 'geojson:chamonix',
+      description: 'Haute-Savoie',
+      bounds: null,
+      category: 'point',
+      position: [6.87, expect.anything()],
+    })
     const [lake] = await provider.search('leman', options)
     expect(lake).toMatchObject({ bounds: { westDegrees: 6.1, southDegrees: 46.2, eastDegrees: 6.9, northDegrees: 46.5 }, position: [6.5, 46.35] })
   })
@@ -174,7 +207,13 @@ describe('Geocoder', () => {
   })
 
   it('keeps the results of the providers that answered, and reports the one that failed', async () => {
-    const failing: GeocoderService = { name: 'down', autocomplete: true, search: async () => { throw new Error('503') } }
+    const failing: GeocoderService = {
+      name: 'down',
+      autocomplete: true,
+      search: async () => {
+        throw new Error('503')
+      },
+    }
     const geocoder = new Geocoder({ provider: [local(), failing] })
     const errors: string[] = []
     geocoder.addEventListener('error', event => errors.push(`${event.provider}: ${event.error.message}`))
@@ -270,7 +309,9 @@ describe('Geocoder', () => {
   })
 
   it('never caches an in-memory provider, so setFeatures shows at once', async () => {
-    const provider = new GeoJSONProvider({ features: [{ type: 'Feature', properties: { name: 'Old Store' }, geometry: { type: 'Point', coordinates: [0, 0] } }] })
+    const provider = new GeoJSONProvider({
+      features: [{ type: 'Feature', properties: { name: 'Old Store' }, geometry: { type: 'Point', coordinates: [0, 0] } }],
+    })
     const geocoder = new Geocoder({ provider })
     expect((await geocoder.search('store')).map(each => each.name)).toEqual(['Old Store'])
     provider.setFeatures([{ type: 'Feature', properties: { name: 'New Store' }, geometry: { type: 'Point', coordinates: [0, 0] } }])
@@ -278,7 +319,9 @@ describe('Geocoder', () => {
   })
 
   it('refuses reverseOnClick without a provider that can reverse geocode', () => {
-    expect(() => new Geocoder({ provider: { name: 'forward', autocomplete: true, search: async () => [] }, reverseOnClick: true })).toThrow(/reverseOnClick` needs a provider/)
+    expect(() => new Geocoder({ provider: { name: 'forward', autocomplete: true, search: async () => [] }, reverseOnClick: true })).toThrow(
+      /reverseOnClick` needs a provider/,
+    )
   })
 
   it('refuses no provider or two with the same name, saying the fix', () => {
@@ -311,7 +354,10 @@ describe('Geocoder', () => {
       geocoder.install(context)
       await geocoder.search('leman')
       geocoder.select(0)
-      expect(camera.fitBounds).toHaveBeenCalledWith({ westDegrees: 6.1, southDegrees: 46.2, eastDegrees: 6.9, northDegrees: 46.5 }, { paddingPixels: 48, maximumZoom: 17, durationSeconds: 1 })
+      expect(camera.fitBounds).toHaveBeenCalledWith(
+        { westDegrees: 6.1, southDegrees: 46.2, eastDegrees: 6.9, northDegrees: 46.5 },
+        { paddingPixels: 48, maximumZoom: 17, durationSeconds: 1 },
+      )
       await geocoder.search('montreux')
       geocoder.select(0)
       expect(camera.flyTo).toHaveBeenCalledWith({ center: [6.91, 46.43], zoom: 15 }, { paddingPixels: 48, maximumZoom: 17, durationSeconds: 1 })
@@ -320,7 +366,13 @@ describe('Geocoder', () => {
     it('stops loading on uninstall, for searches and reverse searches in flight', async () => {
       const { context } = fakeEarth()
       const { provider, calls } = controlledProvider('remote')
-      const reversing: GeocoderService = { ...provider, reverse: (_position, options) => new Promise((_resolve, reject) => options.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))) }
+      const reversing: GeocoderService = {
+        ...provider,
+        reverse: (_position, options) =>
+          new Promise((_resolve, reject) =>
+            options.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))),
+          ),
+      }
       const geocoder = new Geocoder({ provider: reversing })
       geocoder.install(context)
       void geocoder.search('paris')

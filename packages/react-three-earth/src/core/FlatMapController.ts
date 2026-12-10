@@ -119,7 +119,11 @@ export class FlatMapController extends PointerCameraController {
         const pointHeight = this.plane.distanceToPoint(point)
         const room = this.earth.view.maximumFlatCameraHeightMeters(camera) - pointHeight
         const limitedShare = height - pointHeight > 0 ? Math.min(share, room / (height - pointHeight) - 1) : 0
-        if (limitedShare > 0) camera.position.sub(point).multiplyScalar(1 + limitedShare).add(point)
+        if (limitedShare > 0)
+          camera.position
+            .sub(point)
+            .multiplyScalar(1 + limitedShare)
+            .add(point)
       }
     } else {
       const height = Math.max(this.plane.distanceToPoint(camera.position), this.minimumHeightMeters)
@@ -176,7 +180,13 @@ export class FlatMapController extends PointerCameraController {
     }
     const view = this.earth.view
     cameraFlat.copy(camera.position).applyMatrix4(view.earthToFlat)
-    if (cameraFlat.x === this.terrainCameraX && cameraFlat.y === this.terrainCameraY && terrain.visibleTilesVersion === this.terrainTilesVersion && terrain === this.terrainSource) return
+    if (
+      cameraFlat.x === this.terrainCameraX &&
+      cameraFlat.y === this.terrainCameraY &&
+      terrain.visibleTilesVersion === this.terrainTilesVersion &&
+      terrain === this.terrainSource
+    )
+      return
     this.terrainCameraX = cameraFlat.x
     this.terrainCameraY = cameraFlat.y
     this.terrainTilesVersion = terrain.visibleTilesVersion

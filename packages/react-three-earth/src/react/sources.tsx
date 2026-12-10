@@ -68,7 +68,21 @@ export const RasterDemSource = ({
   const { factory, way } = useWorkerFactory(createWorker)
   const source = useInstance(
     () =>
-      new RasterDemSourceImpl({ url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, createWorker: factory, seaLevelMeters, flattenBelowSeaLevel, seafloorMaximumZoom, attribution }),
+      new RasterDemSourceImpl({
+        url,
+        tileJsonUrl,
+        encoding,
+        redFactor,
+        greenFactor,
+        blueFactor,
+        baseShift,
+        maximumZoom,
+        createWorker: factory,
+        seaLevelMeters,
+        flattenBelowSeaLevel,
+        seafloorMaximumZoom,
+        attribution,
+      }),
     [url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, way, seaLevelMeters, flattenBelowSeaLevel, seafloorMaximumZoom],
   )
   useAttribution(source, attribution)
@@ -157,7 +171,9 @@ export const MapStyleSource = ({
   const styleInput = url ?? style
   const [retries, setRetries] = useState(0)
   const { factory, way } = useWorkerFactory(createWorker)
-  const transform = useStableCallback<[string, Parameters<TransformRequest>[1]], ReturnType<TransformRequest>>((requestUrl, kind) => transformRequest?.(requestUrl, kind))
+  const transform = useStableCallback<[string, Parameters<TransformRequest>[1]], ReturnType<TransformRequest>>((requestUrl, kind) =>
+    transformRequest?.(requestUrl, kind),
+  )
   const hasTransform = transformRequest !== undefined
   const styleImageMissing = useStableCallback((imageId: string) => onStyleImageMissing?.(imageId))
   const source = useInstance(
@@ -181,7 +197,20 @@ export const MapStyleSource = ({
       })
     },
     // url and style are applied below with setStyle; attribution by useAttribution
-    [baseUrl, requestHeaders, localFontFamily, maximumZoom, way, hasTransform, protocols, spritePixelRatio, symbols, symbolFadeDurationSeconds, extrusions, retries],
+    [
+      baseUrl,
+      requestHeaders,
+      localFontFamily,
+      maximumZoom,
+      way,
+      hasTransform,
+      protocols,
+      spritePixelRatio,
+      symbols,
+      symbolFadeDurationSeconds,
+      extrusions,
+      retries,
+    ],
   )
   const applied = useRef<{ source: MapStyleSourceImpl; style: unknown } | null>(null)
   useEffect(() => {
@@ -237,12 +266,26 @@ export type StyleLayerProps<Custom extends string = never> = StyleLayerOptions<C
  * )
  * ```
  */
-export const StyleLayer = <Custom extends string = never>({ onClick, onDoubleClick, onContextMenu, onPointerMove, onPointerEnter, onPointerLeave, cursor, hoverState, tolerancePixels, ...layerProps }: StyleLayerProps<NoInfer<Custom>>) => {
+export const StyleLayer = <Custom extends string = never>({
+  onClick,
+  onDoubleClick,
+  onContextMenu,
+  onPointerMove,
+  onPointerEnter,
+  onPointerLeave,
+  cursor,
+  hoverState,
+  tolerancePixels,
+  ...layerProps
+}: StyleLayerProps<NoInfer<Custom>>) => {
   const source = use(MapStyleSourceContext)
   if (source === null) throw new Error('<StyleLayer> must sit inside <MapStyleSource>.')
   // Inside <GeoJsonSource>, layers read it unless they name another source
   const geoJsonSourceId = use(GeoJsonSourceContext)
-  const props: AnyStyleLayerOptions = layerProps.source === undefined && geoJsonSourceId !== null && layerProps.type !== 'background' ? ({ ...layerProps, source: geoJsonSourceId } as AnyStyleLayerOptions) : layerProps
+  const props: AnyStyleLayerOptions =
+    layerProps.source === undefined && geoJsonSourceId !== null && layerProps.type !== 'background'
+      ? ({ ...layerProps, source: geoJsonSourceId } as AnyStyleLayerOptions)
+      : layerProps
   useStyleLayerEvents(props.id, { onClick, onDoubleClick, onContextMenu, onPointerMove, onPointerEnter, onPointerLeave, cursor, hoverState, tolerancePixels })
   const layer = useInstance(() => new StyleLayerImpl<string>(props as StyleLayerOptions<string>), [props.id])
   // A change that does not apply (a `beforeId` naming no layer, for example) is reported as an `error` event

@@ -2,7 +2,28 @@ import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
 import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
 import { Vector3 } from 'three'
-import { clamp, dot, float, floor, Fn, fract, hash, If, max, mix, rtt, screenSize, screenUV, smoothstep, sqrt, time, uint, uniform, vec2, vec4 } from 'three/tsl'
+import {
+  clamp,
+  dot,
+  float,
+  floor,
+  Fn,
+  fract,
+  hash,
+  If,
+  max,
+  mix,
+  rtt,
+  screenSize,
+  screenUV,
+  smoothstep,
+  sqrt,
+  time,
+  uint,
+  uniform,
+  vec2,
+  vec4,
+} from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 import { resolveLensDropletsSettings, type LensDropletsSettings } from '../lensDroplets.js'
@@ -144,19 +165,37 @@ export class LensDroplets extends ScreenEffect {
           // A cell three radii across holds at most one drop.
           const cellSize = radius.mul(3)
           const cell = floor(point.div(cellSize)).toConst()
-          const seed = cell.x.add(4096).toUint().mul(uint(73856093)).bitXor(cell.y.add(4096).toUint().mul(uint(19349663))).bitXor(uint((layer + 1) * 83492791)).toConst()
+          const seed = cell.x
+            .add(4096)
+            .toUint()
+            .mul(uint(73856093))
+            .bitXor(cell.y.add(4096).toUint().mul(uint(19349663)))
+            .bitXor(uint((layer + 1) * 83492791))
+            .toConst()
           // Each drop lives for a while, then the place stays dry for a while: its own phase and length.
-          const lifeSeconds = hash(seed.add(uint(3))).mul(DROP_LIFE_SECONDS * 0.6).add(DROP_LIFE_SECONDS * 0.4)
+          const lifeSeconds = hash(seed.add(uint(3)))
+            .mul(DROP_LIFE_SECONDS * 0.6)
+            .add(DROP_LIFE_SECONDS * 0.4)
           const cycles = time.div(lifeSeconds).add(hash(seed.add(uint(4))))
           const age = fract(cycles)
           // Each life lands somewhere else in the cell, or not at all.
           const lifeSeed = seed.bitXor(floor(cycles).toUint().mul(uint(2654435761))).toConst()
           // Centred so the largest drop (a third of the cell across) never overhangs its cell.
-          const centre = cell.add(vec2(hash(lifeSeed.add(uint(1))), hash(lifeSeed.add(uint(2)))).mul(0.32).add(0.34)).mul(cellSize)
+          const centre = cell
+            .add(
+              vec2(hash(lifeSeed.add(uint(1))), hash(lifeSeed.add(uint(2))))
+                .mul(0.32)
+                .add(0.34),
+            )
+            .mul(cellSize)
           const present = hash(lifeSeed).lessThan(this.wetness)
           // Grows fast, lingers, evaporates.
           const life = smoothstep(0, 0.05, age).mul(smoothstep(0.7, 1, age).oneMinus())
-          const size = radius.mul(life).mul(hash(seed.add(uint(5))).mul(0.4).add(0.6))
+          const size = radius.mul(life).mul(
+            hash(seed.add(uint(5)))
+              .mul(0.4)
+              .add(0.6),
+          )
           const fromCentre = point.sub(centre).div(max(size, 1e-5)).toConst()
           const distance = fromCentre.length()
           const inside = present.and(distance.lessThan(1)).and(life.greaterThan(0))
@@ -166,7 +205,17 @@ export class LensDroplets extends ScreenEffect {
             const coverage = smoothstep(0.92, 1, distance).oneMinus()
             // A drop on another hides what it covers, but its soft edge never cuts into the one beneath.
             If(coverage.greaterThan(covered), () => {
-              offset.assign(fromCentre.mul(size).mul(height.oneMinus().mul(REFRACTION_AT_RIM).add(1 + REFRACTION)).negate())
+              offset.assign(
+                fromCentre
+                  .mul(size)
+                  .mul(
+                    height
+                      .oneMinus()
+                      .mul(REFRACTION_AT_RIM)
+                      .add(1 + REFRACTION),
+                  )
+                  .negate(),
+              )
               rim.assign(smoothstep(0.75, 1, distance))
               covered.assign(coverage)
             })

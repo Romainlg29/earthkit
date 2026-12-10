@@ -56,12 +56,34 @@ describe('geographicBoundsOf', () => {
       type: 'FeatureCollection',
       features: [
         { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [10, 20] } },
-        { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[12, 18], [14, 25]] } },
+        {
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [12, 18],
+              [14, 25],
+            ],
+          },
+        },
         { type: 'Feature', properties: {}, geometry: null },
       ],
     }
     expect(geographicBoundsOf(collection)).toEqual({ westDegrees: 10, southDegrees: 18, eastDegrees: 14, northDegrees: 25 })
-    expect(geographicBoundsOf({ type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] })).toEqual({
+    expect(
+      geographicBoundsOf({
+        type: 'Polygon',
+        coordinates: [
+          [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 0],
+          ],
+        ],
+      }),
+    ).toEqual({
       westDegrees: 0,
       southDegrees: 0,
       eastDegrees: 1,
@@ -70,7 +92,11 @@ describe('geographicBoundsOf', () => {
   })
 
   it('takes the short way round across the antimeridian', () => {
-    const fiji = geographicBoundsOf([[177.5, -18], [-179.8, -16.5], [179, -17]])!
+    const fiji = geographicBoundsOf([
+      [177.5, -18],
+      [-179.8, -16.5],
+      [179, -17],
+    ])!
     expect(fiji.westDegrees).toBeCloseTo(177.5, 9)
     expect(fiji.eastDegrees).toBeCloseTo(-179.8, 9)
     expect(fiji.westDegrees).toBeGreaterThan(fiji.eastDegrees)
@@ -87,7 +113,11 @@ describe('geographicBoundsOf', () => {
 describe('fitBounds on features', () => {
   it('frames positions and GeoJSON like their box, and resolves false without coordinates', async () => {
     const { earth } = createEarth()
-    const points: [number, number][] = [[2.35, 48.86], [-0.13, 51.51], [4.9, 52.37]]
+    const points: [number, number][] = [
+      [2.35, 48.86],
+      [-0.13, 51.51],
+      [4.9, 52.37],
+    ]
     const fromBox = earth.camera.cameraForBounds(geographicBoundsOf(points)!)!
     const fromPoints = earth.camera.cameraForBounds(points)!
     expect(fromPoints.zoom).toBeCloseTo(fromBox.zoom!, 9)
@@ -155,7 +185,7 @@ describe('follow', () => {
     expect(earth.camera.getView().center[0]).toBeCloseTo(7.01, 6)
   })
 
-  it('keeps the user\'s zoom, turn and tilt, and zoomTo and jumpTo without a centre', async () => {
+  it("keeps the user's zoom, turn and tilt, and zoomTo and jumpTo without a centre", async () => {
     const { earth, camera } = createEarth()
     const target: [number, number, number] = [2.35, 48.86, 0]
     earth.camera.follow(target, { zoom: 12, durationSeconds: 0 })

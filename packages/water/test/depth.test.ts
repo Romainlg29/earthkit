@@ -77,7 +77,7 @@ describe('depth-shaped waves', () => {
     expect(windSeaDepthFactor(swell, WAVE_UNKNOWN_DEPTH_METERS)).toBe(1)
   })
 
-  it('shoals a swell by Green\'s law, the square of the linear shoaling coefficient: 1 in deep water, more in the shallows', () => {
+  it("shoals a swell by Green's law, the square of the linear shoaling coefficient: 1 in deep water, more in the shallows", () => {
     const swell = deepWavenumber(14)
     expect(swellDepthFactor(swell, WAVE_UNKNOWN_DEPTH_METERS)).toBe(1)
     expect(swellDepthFactor(deepWavenumber(20), 1000)).toBe(1)
@@ -131,7 +131,7 @@ describe('depth-shaped waves', () => {
     }
   })
 
-  it('hands the shaders each cascade\'s wavenumbers, swell share and share of the height, the shares summing to 1', () => {
+  it("hands the shaders each cascade's wavenumbers, swell share and share of the height, the shares summing to 1", () => {
     const surface = new WaveSurface()
     surface.setSeaState(swellySea)
     const spectra = (surface as unknown as { cascadeDepthSpectra: { value: Vector4 }[] }).cascadeDepthSpectra

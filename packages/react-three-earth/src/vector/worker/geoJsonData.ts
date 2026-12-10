@@ -82,7 +82,12 @@ const featureIndexes = new WeakMap<readonly Feature[], { promoteId: string | und
  *
  * @internal
  */
-export const applyGeoJsonDiff = (features: readonly Feature[], diff: GeoJsonSourceDiff, promoteId: string | undefined, sourceId: string): AppliedGeoJsonDiff => {
+export const applyGeoJsonDiff = (
+  features: readonly Feature[],
+  diff: GeoJsonSourceDiff,
+  promoteId: string | undefined,
+  sourceId: string,
+): AppliedGeoJsonDiff => {
   const missingId = `updateGeoJsonSourceData: source "${sourceId}" has a feature without an id; give every feature an \`id\` (or set \`promoteId\`) to update it by id, or call setData instead.`
   const before: Feature[] = []
   const after: Feature[] = []

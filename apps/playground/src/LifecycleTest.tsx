@@ -19,7 +19,11 @@ declare global {
 }
 
 const disposeCalls = new Map<object, { kind: string; calls: number }>()
-for (const [kind, prototype] of [['Earth', EarthImpl.prototype], ['Terrain', TerrainImpl.prototype], ['Imagery', ImageryImpl.prototype]] as const) {
+for (const [kind, prototype] of [
+  ['Earth', EarthImpl.prototype],
+  ['Terrain', TerrainImpl.prototype],
+  ['Imagery', ImageryImpl.prototype],
+] as const) {
   const dispose = prototype.dispose
   prototype.dispose = function (this: object) {
     const entry = disposeCalls.get(this) ?? { kind, calls: 0 }

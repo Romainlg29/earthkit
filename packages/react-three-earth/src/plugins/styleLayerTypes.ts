@@ -125,25 +125,35 @@ const validateStyleLayerType = (definition: StyleLayerTypeDefinition): void => {
   if (typeof type !== 'string' || type.length === 0) throw new Error('registerStyleLayerType: give the layer type a non-empty `type`.')
   if (MAPLIBRE_LAYER_TYPES.has(type)) throw new Error(`registerStyleLayerType: "${type}" is a MapLibre layer type; pick another name, such as "my-${type}".`)
   if ((definition.geometry === undefined) === (definition.worker === undefined)) {
-    throw new Error(`registerStyleLayerType("${type}"): set exactly one of \`geometry\` (reuse a built-in tessellation) or \`worker\` (your own worker module).`)
+    throw new Error(
+      `registerStyleLayerType("${type}"): set exactly one of \`geometry\` (reuse a built-in tessellation) or \`worker\` (your own worker module).`,
+    )
   }
-  if (typeof definition.createMaterial !== 'function') throw new Error(`registerStyleLayerType("${type}"): \`createMaterial\` must be a function returning a node material.`)
+  if (typeof definition.createMaterial !== 'function')
+    throw new Error(`registerStyleLayerType("${type}"): \`createMaterial\` must be a function returning a node material.`)
   const reach = definition.maximumReachPixels ?? 0
-  if (!(reach >= 0 && reach <= 512)) throw new Error(`registerStyleLayerType("${type}"): \`maximumReachPixels\` must be between 0 and 512 (one tile), not ${reach}.`)
+  if (!(reach >= 0 && reach <= 512))
+    throw new Error(`registerStyleLayerType("${type}"): \`maximumReachPixels\` must be between 0 and 512 (one tile), not ${reach}.`)
   if (reach > 0 && definition.geometry !== undefined && definition.offscreen?.blending !== 'maximum') {
-    throw new Error(`registerStyleLayerType("${type}"): a material-tier type with \`maximumReachPixels\` needs \`offscreen: { blending: 'maximum' }\`, or the features two tiles share are drawn twice.`)
+    throw new Error(
+      `registerStyleLayerType("${type}"): a material-tier type with \`maximumReachPixels\` needs \`offscreen: { blending: 'maximum' }\`, or the features two tiles share are drawn twice.`,
+    )
   }
   for (const kind of ['paint', 'layout'] as const) {
     for (const [name, property] of Object.entries(definition[kind] ?? {})) {
-      if (!['color', 'number', 'enum', 'boolean'].includes(property.type)) throw new Error(`registerStyleLayerType("${type}"): ${kind} property "${name}" needs a type: 'color', 'number', 'enum' or 'boolean'.`)
-      if (property.type === 'enum' && !(property.values?.length)) throw new Error(`registerStyleLayerType("${type}"): enum property "${name}" needs its \`values\`.`)
+      if (!['color', 'number', 'enum', 'boolean'].includes(property.type))
+        throw new Error(`registerStyleLayerType("${type}"): ${kind} property "${name}" needs a type: 'color', 'number', 'enum' or 'boolean'.`)
+      if (property.type === 'enum' && !property.values?.length)
+        throw new Error(`registerStyleLayerType("${type}"): enum property "${name}" needs its \`values\`.`)
       if (property.geometryInput !== undefined && definition.geometry === undefined) {
         throw new Error(`registerStyleLayerType("${type}"): "${name}" sets \`geometryInput\`, which only material-tier types (\`geometry\`) read.`)
       }
     }
   }
   if (definition.geometry !== undefined && Object.keys(definition.paint ?? {}).length > MAXIMUM_MATERIAL_PAINT_PROPERTIES) {
-    throw new Error(`registerStyleLayerType("${type}"): at most ${MAXIMUM_MATERIAL_PAINT_PROPERTIES} paint properties in the material tier; use a worker module for more.`)
+    throw new Error(
+      `registerStyleLayerType("${type}"): at most ${MAXIMUM_MATERIAL_PAINT_PROPERTIES} paint properties in the material tier; use a worker module for more.`,
+    )
   }
 }
 
@@ -242,7 +252,10 @@ export class StyleLayerTypeRegistry {
       paint: { ...definition.paint },
       layout: { ...definition.layout },
       geometry: definition.geometry ?? null,
-      module: definition.worker === undefined ? null : { href: new URL(String(definition.worker.moduleUrl), baseHref).href, exportName: definition.worker.exportName },
+      module:
+        definition.worker === undefined
+          ? null
+          : { href: new URL(String(definition.worker.moduleUrl), baseHref).href, exportName: definition.worker.exportName },
       maximumReachPixels: definition.maximumReachPixels ?? 0,
       revision,
     }))

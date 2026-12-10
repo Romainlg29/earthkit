@@ -15,7 +15,8 @@ const fakeProbe = (): WaveProbe & { set(heights: number[]): void } => {
     samples,
     setPoints: vi.fn((points: unknown[]) => {
       samples.length = 0
-      for (let index = 0; index < points.length; index++) samples.push({ heightMeters: 0, waveHeightMeters: 0, onWater: true, normal: new Vector3(0, 0, 1), ready: false })
+      for (let index = 0; index < points.length; index++)
+        samples.push({ heightMeters: 0, waveHeightMeters: 0, onWater: true, normal: new Vector3(0, 0, 1), ready: false })
     }),
     dispose: vi.fn(),
     set(heights: number[]) {
@@ -25,7 +26,7 @@ const fakeProbe = (): WaveProbe & { set(heights: number[]): void } => {
 }
 
 describe('WaveBuoyancy.setHull', () => {
-  it('samples the corners anew only when the hull changed, and never writes into the caller\'s hull', () => {
+  it("samples the corners anew only when the hull changed, and never writes into the caller's hull", () => {
     const probe = fakeProbe()
     const given = { ...hull }
     const buoyancy = new WaveBuoyancy(probe, given)

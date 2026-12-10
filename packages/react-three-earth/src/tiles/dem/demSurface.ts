@@ -228,7 +228,11 @@ export const sampleRaster = ({ width, height, elevations }: ElevationRaster, u: 
 const FILLED_SEA_TOLERANCE_METERS = 0.01
 
 /** Whether a raster holds the sea filled at the floor anywhere within `subview`: only then is a seafloor worth decoding. */
-export const holdsFilledSea = ({ width, height, elevations }: ElevationRaster, subview: readonly [number, number, number, number], floorHeightMeters: number): boolean => {
+export const holdsFilledSea = (
+  { width, height, elevations }: ElevationRaster,
+  subview: readonly [number, number, number, number],
+  floorHeightMeters: number,
+): boolean => {
   const [west, top, east, bottom] = subview
   const x0 = Math.max(0, Math.floor(west * width) - 1)
   const x1 = Math.min(width - 1, Math.ceil(east * width))
@@ -351,7 +355,14 @@ export const buildDemTileSurface = (
   // Neighbours sample their own edge pixels, so a shared edge can differ by about a pixel's step: the skirt reaches
   // at least three times the steepest half-pixel step across this tile's edges.
   const skirt = Math.max(skirtLengthMeters, 3 * edgePixelStepMeters(raster, subview, segments))
-  return buildSurface({ longitudes, latitudes, heights, skirtLengthMeters: skirt, skirtEdges: { west: true, south: true, east: true, north: true }, floorHeightMeters })
+  return buildSurface({
+    longitudes,
+    latitudes,
+    heights,
+    skirtLengthMeters: skirt,
+    skirtEdges: { west: true, south: true, east: true, north: true },
+    floorHeightMeters,
+  })
 }
 
 /** The largest height change from a subview's edges to half a pixel inwards (the first pixel centre on), metres. */
@@ -391,7 +402,10 @@ export interface PolarCapRequest {
  * A polar cap from a zoom 0 raster (the whole Web Mercator square): its edge follows the raster's top or bottom row,
  * and it rises or falls evenly to the pole at the mean of that row.
  */
-export const buildPolarCapSurface = (raster: ElevationRaster, { north, rings, segments, skirtLengthMeters, floorHeightMeters = null }: PolarCapRequest): TerrainSurface => {
+export const buildPolarCapSurface = (
+  raster: ElevationRaster,
+  { north, rings, segments, skirtLengthMeters, floorHeightMeters = null }: PolarCapRequest,
+): TerrainSurface => {
   const columns = segments + 1
   const rows = rings + 1
   const longitudes = new Float64Array(columns)
@@ -415,7 +429,14 @@ export const buildPolarCapSurface = (raster: ElevationRaster, { north, rings, se
     latitudes[row] = edgeLatitude + (poleLatitude - edgeLatitude) * towardsPole
     for (let column = 0; column < columns; column++) heights[row * columns + column] = edgeHeights[column]! + (poleHeight - edgeHeights[column]!) * towardsPole
   }
-  return buildSurface({ longitudes, latitudes, heights, skirtLengthMeters, skirtEdges: { west: false, east: false, south: north, north: !north }, floorHeightMeters })
+  return buildSurface({
+    longitudes,
+    latitudes,
+    heights,
+    skirtLengthMeters,
+    skirtEdges: { west: false, east: false, south: north, north: !north },
+    floorHeightMeters,
+  })
 }
 
 /**

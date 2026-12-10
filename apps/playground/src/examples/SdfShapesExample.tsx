@@ -19,8 +19,14 @@ const PEAK: ElevatedTuple = useFixtures ? [-90, 0, 3900] : [138.7274, 35.3606, 3
 
 /** Distance functions built from the example's primitives, each traced in a box of the same size. */
 const SHAPES: Record<string, { label: string; distanceFunction: DistanceFunction }> = {
-  beacon: { label: 'Beacon', distanceFunction: union(smoothUnion(sphere(260), translate(capsule(90, 450), [0, 0, -450]), 120), translate(torus(420, 50), [0, 0, 100])) },
-  rings: { label: 'Rings', distanceFunction: union(translate(torus(400, 45), [0, 0, 300]), translate(torus(300, 45), [0, 0, 0]), translate(torus(200, 45), [0, 0, -300])) },
+  beacon: {
+    label: 'Beacon',
+    distanceFunction: union(smoothUnion(sphere(260), translate(capsule(90, 450), [0, 0, -450]), 120), translate(torus(420, 50), [0, 0, 100])),
+  },
+  rings: {
+    label: 'Rings',
+    distanceFunction: union(translate(torus(400, 45), [0, 0, 300]), translate(torus(300, 45), [0, 0, 0]), translate(torus(200, 45), [0, 0, -300])),
+  },
   carved: { label: 'Carved cube', distanceFunction: subtract(roundedBox([320, 320, 320], 40), sphere(400)) },
 }
 type ShapeName = keyof typeof SHAPES
@@ -49,7 +55,12 @@ export const SdfShapesExample = () => {
       provider={provider}
       panel={
         <>
-          <SelectControl label="Shape" value={shape} options={Object.entries(SHAPES).map(([value, { label }]) => ({ value: value as ShapeName, label }))} onValueChange={setShape} />
+          <SelectControl
+            label="Shape"
+            value={shape}
+            options={Object.entries(SHAPES).map(([value, { label }]) => ({ value: value as ShapeName, label }))}
+            onValueChange={setShape}
+          />
           <SegmentedControl
             label="Colour"
             value={color}

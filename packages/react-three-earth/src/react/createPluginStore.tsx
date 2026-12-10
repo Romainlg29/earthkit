@@ -9,7 +9,8 @@ import { useStore, type ReadableStore } from './useStore.js'
  * What a plugin's store holds: its state, the actions the store was given, and the plugin itself as `instance`.
  * Read it with the `State` type argument of `PluginStoreHook` and `PluginStore`.
  */
-export type PluginState<Plugin extends EarthPlugin, Actions extends object = object> = (Plugin extends StatefulPlugin<infer State> ? State : object) & Actions & { instance: Plugin }
+export type PluginState<Plugin extends EarthPlugin, Actions extends object = object> = (Plugin extends StatefulPlugin<infer State> ? State : object) &
+  Actions & { instance: Plugin }
 
 /**
  * The hook `createPluginStore` returns: the plugin without a selector, a value of its store with one.
@@ -149,10 +150,14 @@ export const createPluginStore = <Plugin extends EarthPlugin, Options extends ob
   Context.displayName = providerName
 
   const Provider = ({ children, ...options }: Options & { children?: ReactNode }): ReactNode => {
-    const entry = useInstance(() => {
-      const plugin = create(options as unknown as Options)
-      return { plugin, store: readPlugin<Plugin, State>(plugin, actions?.(plugin) ?? {}) }
-    }, [], ({ plugin }) => (plugin as { dispose?: () => void }).dispose?.())
+    const entry = useInstance(
+      () => {
+        const plugin = create(options as unknown as Options)
+        return { plugin, store: readPlugin<Plugin, State>(plugin, actions?.(plugin) ?? {}) }
+      },
+      [],
+      ({ plugin }) => (plugin as { dispose?: () => void }).dispose?.(),
+    )
     useInstallPlugin(entry.plugin)
     return <Context value={entry}>{children}</Context>
   }

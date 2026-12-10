@@ -49,7 +49,9 @@ export class PointMode extends DrawMode {
     const context = this.context
     const ground = event.geographic
     if (context === null || ground === null) return
-    context.create([{ type: 'Feature', id: context.createId(), properties: { ...this.properties }, geometry: { type: 'Point', coordinates: this.rememberGround(ground) } }])
+    context.create([
+      { type: 'Feature', id: context.createId(), properties: { ...this.properties }, geometry: { type: 'Point', coordinates: this.rememberGround(ground) } },
+    ])
   }
 }
 
@@ -178,7 +180,9 @@ export abstract class PathMode extends DrawMode {
     if (height !== undefined && height > 0) {
       // The terrain under each vertex sampled now (finer tiles may have loaded since its tap), else the height remembered
       // for it (its tap's), else the tap's height kept with the vertex.
-      const bases = this.vertices.map(([longitude, latitude], index) => context.heights.heightAt(longitude, latitude, this.vertexHeights[index] ?? 0, { immediate: true }))
+      const bases = this.vertices.map(([longitude, latitude], index) =>
+        context.heights.heightAt(longitude, latitude, this.vertexHeights[index] ?? 0, { immediate: true }),
+      )
       geometry = this.toMesh([...this.vertices], bases, height)
     } else geometry = this.toGeometry([...this.vertices])
     const feature: DrawFeature = { type: 'Feature', id: context.createId(), properties: this.featureProperties(), geometry }

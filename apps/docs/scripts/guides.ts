@@ -74,7 +74,7 @@ const readSkill = (path: string, name: string): Skill => {
   const match = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/)
   if (!match) throw new Error(`${path} has no frontmatter`)
   const [, frontmatter, rest] = match as unknown as [string, string, string]
-  const purpose = frontmatter.match(/^\s+purpose:\s*'((?:[^']|'')*)'/m)?.[1]?.replaceAll('\'\'', "'") ?? ''
+  const purpose = frontmatter.match(/^\s+purpose:\s*'((?:[^']|'')*)'/m)?.[1]?.replaceAll("''", "'") ?? ''
   const heading = rest.match(/^# (.+)$/m)
   if (!heading) throw new Error(`${path} has no title`)
   return { name, title: heading[1]!.trim(), purpose, body: rest.slice((heading.index ?? 0) + heading[0].length) }

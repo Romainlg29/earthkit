@@ -1,6 +1,20 @@
 import { XYZTilesOverlay } from '3d-tiles-renderer/three/plugins'
 import type { Vector4 } from 'three'
-import { Color, HalfFloatType, type Material, LinearFilter, LinearSRGBColorSpace, Mesh, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, SRGBColorSpace, type Texture, type Vector3 } from 'three'
+import {
+  Color,
+  HalfFloatType,
+  type Material,
+  LinearFilter,
+  LinearSRGBColorSpace,
+  Mesh,
+  OrthographicCamera,
+  PlaneGeometry,
+  RenderTarget,
+  Scene,
+  SRGBColorSpace,
+  type Texture,
+  type Vector3,
+} from 'three'
 import { texture } from 'three/tsl'
 import type { MeshBasicNodeMaterial, NodeMaterial, WebGPURenderer } from 'three/webgpu'
 
@@ -247,7 +261,12 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
   readonly screenSymbols: ScreenSymbols | null
   /** `fill-extrusion` layers standing in 3D (`extrusions: '3d'`), or null when they are draped. `Terrain` adds its object to the scene and updates it. */
   readonly extrusions: Extrusions | null
-  protected readonly options: Required<Omit<MapStyleOverlayOptions, 'baseUrl' | 'opacity' | 'onLoad' | 'onSummaryChange' | 'style' | 'images' | 'onStyleImageMissing' | 'symbols' | 'symbolFadeDurationSeconds' | 'extrusions'>> & {
+  protected readonly options: Required<
+    Omit<
+      MapStyleOverlayOptions,
+      'baseUrl' | 'opacity' | 'onLoad' | 'onSummaryChange' | 'style' | 'images' | 'onStyleImageMissing' | 'symbols' | 'symbolFadeDurationSeconds' | 'extrusions'
+    >
+  > & {
     baseUrl: string | undefined
   }
   protected readonly onLoad: ((summary: MapStyleSummary) => void) | undefined
@@ -393,7 +412,8 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     this.background.renderOrder = -2
     this.background.frustumCulled = false
     this.scene.matrixWorldAutoUpdate = true
-    this.screenSymbols = symbols === 'screen' ? new ScreenSymbols(this, symbolFadeDurationSeconds === undefined ? {} : { fadeDurationSeconds: symbolFadeDurationSeconds }) : null
+    this.screenSymbols =
+      symbols === 'screen' ? new ScreenSymbols(this, symbolFadeDurationSeconds === undefined ? {} : { fadeDurationSeconds: symbolFadeDurationSeconds }) : null
     this.extrusions = extrusions === '3d' ? new Extrusions(this) : null
 
     this.buckets = new RefCountedCache<LoadedBucket>({
@@ -582,12 +602,15 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     this.pruneCustomLayerTypes()
     if (this.disposed || this.backend === null || this.snapshotSequence < 0) return
     const layerTypes = this.styleLayerTypes?.describe() ?? []
-    this.enqueueStyleWork(backend => backend.setLayerTypes(layerTypes), result => {
-      const drawnBefore = this.summary?.customLayerTypes.join('\u0000')
-      this.applyStyleResult(result)
-      // Reach and offscreen passes change only with the types the style draws.
-      if (result.rebuiltSources.length > 0 || result.summary.customLayerTypes.join('\u0000') !== drawnBefore) this.markRegionsStale(() => true)
-    })
+    this.enqueueStyleWork(
+      backend => backend.setLayerTypes(layerTypes),
+      result => {
+        const drawnBefore = this.summary?.customLayerTypes.join('\u0000')
+        this.applyStyleResult(result)
+        // Reach and offscreen passes change only with the types the style draws.
+        if (result.rebuiltSources.length > 0 || result.summary.customLayerTypes.join('\u0000') !== drawnBefore) this.markRegionsStale(() => true)
+      },
+    )
   }
 
   /** Frees the GPU side of types that were removed or registered again. */
@@ -637,7 +660,9 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     for (const [type, layerIds] of byType) {
       if (this.warnedLayerTypes.has(type)) continue
       this.warnedLayerTypes.add(type)
-      console.warn(`MapStyleSource: style layer "${layerIds[0]}"${layerIds.length > 1 ? ` (and ${layerIds.length - 1} more)` : ''} has type "${type}", which no installed plugin provides: install the plugin that registers it.`)
+      console.warn(
+        `MapStyleSource: style layer "${layerIds[0]}"${layerIds.length > 1 ? ` (and ${layerIds.length - 1} more)` : ''} has type "${type}", which no installed plugin provides: install the plugin that registers it.`,
+      )
     }
   }
 
@@ -693,7 +718,10 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
   }
 
   protected sendStyleCommands(commands: StyleCommand[]): void {
-    this.enqueueStyleWork(backend => backend.updateStyle(commands), result => this.applyStyleResult(result))
+    this.enqueueStyleWork(
+      backend => backend.updateStyle(commands),
+      result => this.applyStyleResult(result),
+    )
   }
 
   /** Redraws what a style change touched: tiles of the rebuilt sources, every region when the background or sources changed. */
@@ -703,12 +731,15 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     for (const message of result.errors) this.mapStyle.reportError(new Error(message))
     // A raster tile does not depend on the style's layers: their changes redraw it. It is fetched again only when
     // its source changed (`setStyle`, or removed and added back).
-    const rasterSource = (id: string, summary: MapStyleSummary | null) => summary?.sources.find(source => source.id === id && (source.type ?? 'vector') !== 'vector')
-    const sources = new Set(result.rebuiltSources.filter(id => {
-      const before = rasterSource(id, previous)
-      const after = rasterSource(id, result.summary)
-      return (before === undefined && after === undefined) || JSON.stringify(before) !== JSON.stringify(after)
-    }))
+    const rasterSource = (id: string, summary: MapStyleSummary | null) =>
+      summary?.sources.find(source => source.id === id && (source.type ?? 'vector') !== 'vector')
+    const sources = new Set(
+      result.rebuiltSources.filter(id => {
+        const before = rasterSource(id, previous)
+        const after = rasterSource(id, result.summary)
+        return (before === undefined && after === undefined) || JSON.stringify(before) !== JSON.stringify(after)
+      }),
+    )
     if (sources.size > 0) this.rebuildTiles(request => sources.has(request.sourceId))
     // GeoJSON data changes: only the tiles around what changed
     for (const { sourceId, rectangles, marginTiles } of result.rebuiltAreas ?? []) {
@@ -723,9 +754,12 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     for (const [id, layer] of [...rasterLayersBefore, ...rasterLayersAfter]) {
       if (JSON.stringify(rasterLayersBefore.get(id)) !== JSON.stringify(rasterLayersAfter.get(id))) redrawn.add(layer.source)
     }
-    const changed = (pick: (summary: MapStyleSummary) => unknown) => previous === null || JSON.stringify(pick(previous)) !== JSON.stringify(pick(result.summary))
-    if (changed(summary => summary.backgroundByZoom) || changed(summary => summary.backgroundPatternByZoom) || changed(summary => summary.sources)) this.markRegionsStale(() => true)
-    else if (redrawn.size > 0) this.markRegionsStale(key => this.regionDrawsSource(key, redrawn) || (previous !== null && this.regionDrawsSource(key, redrawn, previous)))
+    const changed = (pick: (summary: MapStyleSummary) => unknown) =>
+      previous === null || JSON.stringify(pick(previous)) !== JSON.stringify(pick(result.summary))
+    if (changed(summary => summary.backgroundByZoom) || changed(summary => summary.backgroundPatternByZoom) || changed(summary => summary.sources))
+      this.markRegionsStale(() => true)
+    else if (redrawn.size > 0)
+      this.markRegionsStale(key => this.regionDrawsSource(key, redrawn) || (previous !== null && this.regionDrawsSource(key, redrawn, previous)))
     this.rasterLayers.pruneLayers(new Set((result.summary.rasterLayers ?? []).map(layer => layer.id)))
     this.reportMissingImages(result.summary.missingBackgroundImages)
     this.reportMissingLayerTypes(result.summary)
@@ -739,30 +773,36 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     for (const key of states.keys()) this.featureStateChangedAt.set(key, version)
     this.pruneFeatureStateChanges()
     const changes = [...states].map(([key, state]) => ({ key, state }))
-    this.enqueueStyleWork(backend => backend.updateFeatureStates(changes), () => {
-      // The slot colours arrived with the answer: redraw the regions using them. Baked features process their tiles again.
-      const redraw = new Set<string>()
-      const rebuild = new Set<string>()
-      for (const key of states.keys()) {
-        for (const loaded of this.featureBuckets.colors.get(key) ?? []) redraw.add(loaded.key)
-        for (const loaded of this.featureBuckets.rebuild.get(key) ?? []) rebuild.add(loaded.key)
-      }
-      if (rebuild.size > 0) this.rebuildTiles(request => rebuild.has(bucketKey(request)))
-      if (redraw.size > 0) this.redrawRegions(redraw, true)
-    })
+    this.enqueueStyleWork(
+      backend => backend.updateFeatureStates(changes),
+      () => {
+        // The slot colours arrived with the answer: redraw the regions using them. Baked features process their tiles again.
+        const redraw = new Set<string>()
+        const rebuild = new Set<string>()
+        for (const key of states.keys()) {
+          for (const loaded of this.featureBuckets.colors.get(key) ?? []) redraw.add(loaded.key)
+          for (const loaded of this.featureBuckets.rebuild.get(key) ?? []) rebuild.add(loaded.key)
+        }
+        if (rebuild.size > 0) this.rebuildTiles(request => rebuild.has(bucketKey(request)))
+        if (redraw.size > 0) this.redrawRegions(redraw, true)
+      },
+    )
   }
 
   /** Starts the backend again from a snapshot (a style change no command expresses), then redraws everything. */
   protected reloadStyle(): void {
     const snapshot = this.takeSnapshot()
-    this.enqueueStyleWork(backend => backend.reload(snapshot), summary => {
-      this.summary = summary
-      this.rebuildTiles(() => true)
-      this.markRegionsStale(() => true)
-      this.screenSymbols?.summaryChanged()
-      this.extrusions?.summaryChanged()
-      this.onSummaryChange?.(summary)
-    })
+    this.enqueueStyleWork(
+      backend => backend.reload(snapshot),
+      summary => {
+        this.summary = summary
+        this.rebuildTiles(() => true)
+        this.markRegionsStale(() => true)
+        this.screenSymbols?.summaryChanged()
+        this.extrusions?.summaryChanged()
+        this.onSummaryChange?.(summary)
+      },
+    )
   }
 
   protected countInFlight(version: number, change: 1 | -1): void {
@@ -909,11 +949,18 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
    * features before the style has loaded or where no texture is drawn yet. `screenBox` (CSS pixels: left, top,
    * right, bottom) is where the query lies on the screen, to hit the labels facing the viewer.
    */
-  async queryRenderedFeatures(geometry: readonly MercatorPoint[], options: RenderedFeatureQueryOptions = {}, screenBox?: readonly [number, number, number, number]): Promise<RenderedSourceFeature[]> {
+  async queryRenderedFeatures(
+    geometry: readonly MercatorPoint[],
+    options: RenderedFeatureQueryOptions = {},
+    screenBox?: readonly [number, number, number, number],
+  ): Promise<RenderedSourceFeature[]> {
     const backend = this.backend
     if (this.disposed || backend === null || this.summary === null || geometry.length === 0) return []
     const tiles = this.getQueryTiles(geometry)
-    const screenLabels = screenBox === undefined || this.screenSymbols === null || this.opacity <= 0 ? [] : this.screenSymbols.hitScreenLabels(screenBox, Math.max(0, options.tolerancePixels ?? 0))
+    const screenLabels =
+      screenBox === undefined || this.screenSymbols === null || this.opacity <= 0
+        ? []
+        : this.screenSymbols.hitScreenLabels(screenBox, Math.max(0, options.tolerancePixels ?? 0))
     if (tiles.length === 0 && screenLabels.length === 0) return []
     return backend.queryRenderedFeatures({
       screenLabels,
@@ -933,7 +980,10 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     if (options.bounds !== undefined) return this.querySourceFeaturesInBounds(sourceId, options.bounds, options)
     const backend = this.backend
     if (this.disposed || backend === null || this.summary === null) return []
-    if (this.mapStyle.getSource(sourceId) === undefined) throw new Error(`MapStyleSource.querySourceFeatures: the style has no source "${sourceId}"; pass one of ${JSON.stringify(Object.keys(this.mapStyle.getStyle()?.sources ?? {}))}.`)
+    if (this.mapStyle.getSource(sourceId) === undefined)
+      throw new Error(
+        `MapStyleSource.querySourceFeatures: the style has no source "${sourceId}"; pass one of ${JSON.stringify(Object.keys(this.mapStyle.getStyle()?.sources ?? {}))}.`,
+      )
     const tiles = new Map<string, { x: number; y: number; z: number }>()
     for (const key of this.regions.keys()) {
       if (this.regions.get(key) === null) continue
@@ -964,7 +1014,10 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     await this.backendReady
     const backend = this.backend
     if (this.disposed || backend === null || this.summary === null) return []
-    if (this.mapStyle.getSource(sourceId) === undefined) throw new Error(`MapStyleSource.querySourceFeatures: the style has no source "${sourceId}"; pass one of ${JSON.stringify(Object.keys(this.mapStyle.getStyle()?.sources ?? {}))}.`)
+    if (this.mapStyle.getSource(sourceId) === undefined)
+      throw new Error(
+        `MapStyleSource.querySourceFeatures: the style has no source "${sourceId}"; pass one of ${JSON.stringify(Object.keys(this.mapStyle.getStyle()?.sources ?? {}))}.`,
+      )
     const source = this.summary.sources.find(candidate => candidate.id === sourceId)
     const styleType = (this.mapStyle.getSource(sourceId) as { type?: string } | undefined)?.type
     if (source === undefined && (styleType === 'vector' || styleType === 'geojson')) {
@@ -1259,7 +1312,12 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
       // Labels reach up to about 256 px beyond their tile, half a tile, and custom layers up to their reach
       // (at most a tile); less when overzoomed. Ring tiles further from the region are skipped.
       // Raster tiles have no ring; elevation tiles a thin one, for the slopes at the region's edge.
-      const reach = type === 'vector' ? Math.max(0.5, this.maximumReachPixelsAt(level) / TILE_SIZE_PIXELS) / 2 ** (level - z) : type === 'raster-dem' ? ELEVATION_RING_REACH_TILES : -1
+      const reach =
+        type === 'vector'
+          ? Math.max(0.5, this.maximumReachPixelsAt(level) / TILE_SIZE_PIXELS) / 2 ** (level - z)
+          : type === 'raster-dem'
+            ? ELEVATION_RING_REACH_TILES
+            : -1
       const regionLeft = minimumX * count
       const regionRight = maximumX * count
       const regionTop = (1 - maximumY) * count
@@ -1376,7 +1434,9 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
       )
     } catch (error) {
       if (!signal.aborted) {
-        console.warn(`MapStyleSource: a region could not be redrawn after invalidate() and keeps its previous content; call invalidate() again to retry. ${(error as Error).message}`)
+        console.warn(
+          `MapStyleSource: a region could not be redrawn after invalidate() and keeps its previous content; call invalidate() again to retry. ${(error as Error).message}`,
+        )
       }
     } finally {
       for (const lease of leases.values()) lease.release()
@@ -1464,7 +1524,13 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     const rasterLayers = this.summary?.rasterLayers ?? []
     if (rasterLayers.length > 0 && rasterTiles.length > 0) {
       // Elevation fields render into their own targets now, before the region pass.
-      for (const { mesh, renderOrder } of this.rasterLayers.prepareRegion(renderer, { range, level, resolution: output.width, layers: rasterLayers, tiles: rasterTiles })) {
+      for (const { mesh, renderOrder } of this.rasterLayers.prepareRegion(renderer, {
+        range,
+        level,
+        resolution: output.width,
+        layers: rasterLayers,
+        tiles: rasterTiles,
+      })) {
         mesh.renderOrder = renderOrder
         placed.push({ mesh, renderOrder, offscreen: null })
       }
@@ -1580,7 +1646,14 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     if (this.layerTarget?.width === resolution) return this.layerTarget
     this.layerTarget?.dispose()
     this.placeholderLayerTarget.dispose()
-    this.layerTarget = new RenderTarget(resolution, resolution, { type: HalfFloatType, colorSpace: LinearSRGBColorSpace, depthBuffer: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter })
+    this.layerTarget = new RenderTarget(resolution, resolution, {
+      type: HalfFloatType,
+      colorSpace: LinearSRGBColorSpace,
+      depthBuffer: false,
+      generateMipmaps: false,
+      minFilter: LinearFilter,
+      magFilter: LinearFilter,
+    })
     this.layerTarget.texture.name = 'MapStyleLayerTarget'
     this.layerTexture.value = this.layerTarget.texture
     return this.layerTarget
@@ -1595,7 +1668,10 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     const imagePixelsAcrossWorld = TILE_SIZE_PIXELS * 2 ** level * rectangle.pixelRatio
     const modulo = (value: number, modulus: number) => ((value % modulus) + modulus) % modulus
     this.backgroundPattern.rectangle.set(rectangle.x, rectangle.y, rectangle.width, rectangle.height)
-    this.backgroundPattern.origin.set(modulo(minimumX * imagePixelsAcrossWorld, rectangle.width), modulo((1 - maximumY) * imagePixelsAcrossWorld, rectangle.height))
+    this.backgroundPattern.origin.set(
+      modulo(minimumX * imagePixelsAcrossWorld, rectangle.width),
+      modulo((1 - maximumY) * imagePixelsAcrossWorld, rectangle.height),
+    )
     this.backgroundPattern.span.set((maximumX - minimumX) * imagePixelsAcrossWorld, (maximumY - minimumY) * imagePixelsAcrossWorld)
     this.backgroundPattern.opacity.value = opacity
   }
@@ -1647,7 +1723,15 @@ const parseBucketKey = (key: string): TileRequest => {
   const symbols = key.startsWith('s:')
   const extrusions = key.startsWith('e:')
   const [zoom, z, x, y, ...source] = (symbols || extrusions ? key.slice(2) : key).split('/')
-  return { sourceId: source.join('/'), x: Number(x), y: Number(y), z: Number(z), zoom: Number(zoom), ...(symbols ? { symbols } : {}), ...(extrusions ? { extrusions } : {}) }
+  return {
+    sourceId: source.join('/'),
+    x: Number(x),
+    y: Number(y),
+    z: Number(z),
+    zoom: Number(zoom),
+    ...(symbols ? { symbols } : {}),
+    ...(extrusions ? { extrusions } : {}),
+  }
 }
 
 /** Rejects with the signal's reason as soon as it aborts, without waiting for the promise. */
@@ -1666,14 +1750,20 @@ const abortable = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> => {
  *
  * @internal
  */
-export const sourceQueryTiles = (bounds: GeographicBounds, zoom: number | undefined): (minimumZoom: number, maximumZoom: number) => Array<{ x: number; y: number; z: number }> => {
+export const sourceQueryTiles = (
+  bounds: GeographicBounds,
+  zoom: number | undefined,
+): ((minimumZoom: number, maximumZoom: number) => Array<{ x: number; y: number; z: number }>) => {
   for (const [name, value] of Object.entries(bounds)) {
     if (!Number.isFinite(value)) throw new Error(`MapStyleSource.querySourceFeatures: \`bounds.${name}\` is ${String(value)}; pass finite degrees.`)
   }
   if (bounds.southDegrees > bounds.northDegrees) {
-    throw new Error(`MapStyleSource.querySourceFeatures: \`bounds.southDegrees\` (${bounds.southDegrees}) is north of \`northDegrees\` (${bounds.northDegrees}); swap them.`)
+    throw new Error(
+      `MapStyleSource.querySourceFeatures: \`bounds.southDegrees\` (${bounds.southDegrees}) is north of \`northDegrees\` (${bounds.northDegrees}); swap them.`,
+    )
   }
-  if (zoom !== undefined && !(Number.isInteger(zoom) && zoom >= 0)) throw new Error(`MapStyleSource.querySourceFeatures: \`zoom\` must be a whole number from 0, got ${String(zoom)}.`)
+  if (zoom !== undefined && !(Number.isInteger(zoom) && zoom >= 0))
+    throw new Error(`MapStyleSource.querySourceFeatures: \`zoom\` must be a whole number from 0, got ${String(zoom)}.`)
   const rectangles = boundsToMercatorRectangles(bounds)
   return (minimumZoom, maximumZoom) => {
     const z = Math.min(maximumZoom, Math.max(minimumZoom, zoom ?? maximumZoom))

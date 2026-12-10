@@ -155,7 +155,13 @@ export class SkyLayerMap {
       const directionSquared = dot(scaledDirection, scaledDirection).toConst()
       const alongRay = dot(scaledOrigin, scaledDirection).toConst()
       const discriminant = alongRay.mul(alongRay).sub(directionSquared.mul(dot(scaledOrigin, scaledOrigin).sub(1)))
-      const distanceKilometers = max(alongRay.negate().add(sqrt(max(discriminant, 0))).div(directionSquared), 0)
+      const distanceKilometers = max(
+        alongRay
+          .negate()
+          .add(sqrt(max(discriminant, 0)))
+          .div(directionSquared),
+        0,
+      )
       const towardsLayer = positionKilometers.add(direction.mul(distanceKilometers)).sub(this.origin).normalize()
       const seen = select(this.parallax.greaterThan(0.5), towardsLayer, direction).toConst()
       const local = vec3(seen.dot(this.east), seen.dot(this.north), seen.dot(this.up))

@@ -1,17 +1,5 @@
 import { Color, DoubleSide, Layers, type Camera, type Light, type Object3D, type PerspectiveCamera, type Scene } from 'three'
-import {
-  float,
-  Fn,
-  If,
-  int,
-  max,
-  select,
-  vec2,
-  isBackgroundDepth,
-  mix,
-  uv,
-  vec4,
-} from 'three/tsl'
+import { float, Fn, If, int, max, select, vec2, isBackgroundDepth, mix, uv, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, Node, PassNode, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
 import type { RenderPassDefinition } from '../plugins/renderPasses.js'
@@ -217,8 +205,15 @@ export class TranslucentCompositeNode extends Node {
   protected nearestNeighbourViewZ(toViewZ: (depth: Node<'float'>) => Node<'float'>, viewZ: Node<'float'>, found: Node<'bool'>): void {
     const depthTexture = this.translucentDepthNode as unknown as TextureNode
     if (!depthTexture.isTextureNode) return
-    const texel = vec2(1).div(vec2(depthTexture.size(int(0)) as Node<'ivec2'>)).toConst()
-    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const texel = vec2(1)
+      .div(vec2(depthTexture.size(int(0)) as Node<'ivec2'>))
+      .toConst()
+    for (const [x, y] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
       const depth = depthTexture.sample(uv().add(texel.mul(vec2(x, y)))).x.toConst()
       If(isBackgroundDepth(depth).not(), () => {
         const neighbourViewZ = toViewZ(depth)
@@ -239,10 +234,19 @@ export const TRANSLUCENT_RENDER_PASS: RenderPassDefinition = {
   order: -Number.MAX_SAFE_INTEGER,
   build: ({ color, depth, camera, atmosphere, scene, disposeOnRebuild }) => {
     if (scene === null) {
-      throw new Error('the translucent pass draws the scene again: attach the pipeline with attach(renderPipeline, scenePass, camera), or give attachInputs a scene')
+      throw new Error(
+        'the translucent pass draws the scene again: attach the pipeline with attach(renderPipeline, scenePass, camera), or give attachInputs a scene',
+      )
     }
     const pass = new TranslucentPassNode(scene, camera)
     disposeOnRebuild(pass)
-    return new TranslucentCompositeNode(color, depth, pass.getTextureNode('output') as unknown as Node<'vec4'>, pass.getTextureNode('depth') as unknown as Node<'float'>, camera, atmosphere)
+    return new TranslucentCompositeNode(
+      color,
+      depth,
+      pass.getTextureNode('output') as unknown as Node<'vec4'>,
+      pass.getTextureNode('depth') as unknown as Node<'float'>,
+      camera,
+      atmosphere,
+    )
   },
 }

@@ -59,7 +59,12 @@ export const createVectorTileFetcher = async (source: VectorSourceSpecification,
   const raster = source.type === 'raster' || source.type === 'raster-dem'
   if (source.url?.startsWith('pmtiles://') === true) {
     // The style's own attribution wins, so the archive's metadata is only read when the style has none
-    const archive = await PMTilesFetcher.create(resolveUrl(source.url.slice('pmtiles://'.length), context.baseUrl), context, typeof source.attribution !== 'string', raster)
+    const archive = await PMTilesFetcher.create(
+      resolveUrl(source.url.slice('pmtiles://'.length), context.baseUrl),
+      context,
+      typeof source.attribution !== 'string',
+      raster,
+    )
     if (typeof source.attribution === 'string') archive.attribution = source.attribution
     copySourceMetadata(archive, source, {})
     return archive
@@ -75,7 +80,8 @@ export const createVectorTileFetcher = async (source: VectorSourceSpecification,
     baseUrl = tileJsonUrl
   }
   const templates = specification.tiles
-  if (templates === undefined || templates.length === 0) throw new Error(`MapStyleSource: a ${source.type} source needs \`tiles\`, a TileJSON \`url\` or a \`pmtiles://\` url.`)
+  if (templates === undefined || templates.length === 0)
+    throw new Error(`MapStyleSource: a ${source.type} source needs \`tiles\`, a TileJSON \`url\` or a \`pmtiles://\` url.`)
   const fetcher = new XYZFetcher(
     templates.map(template => resolveTemplate(template, baseUrl)),
     specification.minzoom ?? 0,
@@ -233,7 +239,8 @@ export class PMTilesFetcher implements VectorTileFetcher {
     // the tiles down: attribution is optional.
     const metadata = readAttribution ? archive.getMetadata().catch(() => null) : Promise.resolve(null)
     const [header, loaded] = await Promise.all([archive.getHeader(), metadata])
-    const holdsImages = header.tileType === TileType.Png || header.tileType === TileType.Jpeg || header.tileType === TileType.Webp || header.tileType === TileType.Avif
+    const holdsImages =
+      header.tileType === TileType.Png || header.tileType === TileType.Jpeg || header.tileType === TileType.Webp || header.tileType === TileType.Avif
     if (!raster && header.tileType !== TileType.Mvt) throw new Error(`MapStyleSource: ${url} holds raster tiles; use it as a raster source.`)
     if (raster && !holdsImages) throw new Error(`MapStyleSource: ${url} holds no images (PNG, JPEG, WebP or AVIF); use it as a vector source.`)
     const fetcher = new PMTilesFetcher(archive, header.minZoom, header.maxZoom, options)

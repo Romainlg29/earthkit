@@ -133,7 +133,20 @@ describe('parseAttribution', () => {
   })
 
   it('refuses javascript:, data: and relative hrefs, keeping the text', () => {
-    for (const href of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' javascript:alert(1)', 'java\tscript:alert(1)', 'java&#9;script:alert(1)', 'java&#x0A;script:alert(1)', 'data:text/html,<b>x</b>', 'vbscript:x', '//evil.test/', '/relative', 'mailto:a@b.test', 'ftp://a.test/']) {
+    for (const href of [
+      'javascript:alert(1)',
+      'JaVaScRiPt:alert(1)',
+      ' javascript:alert(1)',
+      'java\tscript:alert(1)',
+      'java&#9;script:alert(1)',
+      'java&#x0A;script:alert(1)',
+      'data:text/html,<b>x</b>',
+      'vbscript:x',
+      '//evil.test/',
+      '/relative',
+      'mailto:a@b.test',
+      'ftp://a.test/',
+    ]) {
       expect(parseAttribution(`<a href="${href}">label</a>`), href).toEqual([{ text: 'label' }])
     }
     expect(parseAttribution('<a>no href</a>')).toEqual([{ text: 'no href' }])
@@ -147,7 +160,10 @@ describe('parseAttribution', () => {
 
   it('flattens other tags to their text, nested or not', () => {
     expect(parseAttribution('<div><p>one <b>two <i>three</i></b></p></div>')).toEqual([{ text: 'one two three' }])
-    expect(parseAttribution('<b><a href="https://a.test/">link <em>inside</em></a></b> out')).toEqual([{ text: 'link inside', href: 'https://a.test/' }, { text: ' out' }])
+    expect(parseAttribution('<b><a href="https://a.test/">link <em>inside</em></a></b> out')).toEqual([
+      { text: 'link inside', href: 'https://a.test/' },
+      { text: ' out' },
+    ])
   })
 
   it('does not nest links: a new <a> ends the previous one', () => {
@@ -188,7 +204,15 @@ describe('parseAttribution', () => {
 
 describe('pathological input', () => {
   it('parses 100 KB of unclosed or nested tags in linear time', () => {
-    const inputs = ['<a'.repeat(50_000), '<a href="'.repeat(11_000), "<a x='".repeat(16_000), '<a '.repeat(33_000), '<'.repeat(100_000), '<a href=x>'.repeat(10_000), '&#'.repeat(50_000)]
+    const inputs = [
+      '<a'.repeat(50_000),
+      '<a href="'.repeat(11_000),
+      "<a x='".repeat(16_000),
+      '<a '.repeat(33_000),
+      '<'.repeat(100_000),
+      '<a href=x>'.repeat(10_000),
+      '&#'.repeat(50_000),
+    ]
     for (const input of inputs) {
       const start = performance.now()
       parseAttribution(input)

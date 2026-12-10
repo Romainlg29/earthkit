@@ -10,7 +10,7 @@ const setup = () => {
   const canvas = document.createElement('canvas')
   element.append(canvas)
   document.body.append(element)
-  const camera = { ready: true, unproject: vi.fn(() => ([1, 2, 3])) } as unknown as EarthCamera
+  const camera = { ready: true, unproject: vi.fn(() => [1, 2, 3]) } as unknown as EarthCamera
   const interactions = new PointerInteractions(camera)
   interactions.attach(element, canvas)
   // What the camera controls see: listeners on the element.
@@ -110,7 +110,9 @@ describe('PointerInteractions', () => {
     const calls: string[] = []
     interactions.add({ pointerDown: () => (calls.push('down'), true), pointerUp: () => void calls.push('up'), pointerCancel: () => void calls.push('cancel') })
     const touch = (type: string, pointerId: number, isPrimary: boolean) =>
-      canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId, pointerType: 'touch', isPrimary, clientX: 10 * pointerId, clientY: 20 }))
+      canvas.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, cancelable: true, pointerId, pointerType: 'touch', isPrimary, clientX: 10 * pointerId, clientY: 20 }),
+      )
     touch('pointerdown', 1, true)
     touch('pointerdown', 2, false)
     expect(calls).toEqual(['down', 'cancel'])

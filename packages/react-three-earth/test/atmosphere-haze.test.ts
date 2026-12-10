@@ -20,7 +20,7 @@ class RecordingAtmosphere extends Atmosphere {
 const renderer = { reversedDepthBuffer: true } as unknown as WebGPURenderer
 
 describe('Atmosphere.setParameters (a new haze, live)', () => {
-  it('keeps its own copy of the parameters, so the app\'s object never changes', () => {
+  it("keeps its own copy of the parameters, so the app's object never changes", () => {
     const given = AtmosphereParameters.fromVisibility(40_000)
     const atmosphere = new Atmosphere({ parameters: given, cache: false })
     expect(atmosphere.parameters).not.toBe(given)
@@ -57,14 +57,17 @@ describe('Atmosphere.setParameters (a new haze, live)', () => {
   it('refuses fields compiled into the shaders, naming them, and changes nothing', () => {
     const atmosphere = new RecordingAtmosphere({ cache: false })
     atmosphere.install(renderer)
-    const other = AtmosphereParameters.create({ bottomRadiusMeters: 3_390_000, textureSizesTexels: { ...new AtmosphereParameters().textureSizesTexels, transmittance: new Vector2(128, 32) } })
+    const other = AtmosphereParameters.create({
+      bottomRadiusMeters: 3_390_000,
+      textureSizesTexels: { ...new AtmosphereParameters().textureSizesTexels, transmittance: new Vector2(128, 32) },
+    })
     expect(atmosphere.canSetParameters(other)).toBe(false)
     expect(() => atmosphere.setParameters(other)).toThrow(/bottomRadiusMeters, textureSizesTexels.*new Atmosphere/)
     expect(atmosphere.parameters.bottomRadiusMeters).toBe(6_360_000)
     expect(atmosphere.loads).toBe(1)
   })
 
-  it('refreshes the stand-in sky\'s tables for the new haze', () => {
+  it("refreshes the stand-in sky's tables for the new haze", () => {
     const atmosphere = new Atmosphere({ cache: false })
     const standInSky = atmosphere.context.standInSky!
     const updateHaze = vi.spyOn(standInSky, 'updateHaze')

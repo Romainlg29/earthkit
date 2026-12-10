@@ -312,7 +312,16 @@ export class ScreenSymbols {
   protected pyramidDue = true
   protected lastPassMilliseconds = -Infinity
   protected tilesChanged = true
-  protected statistics: ScreenSymbolsInspection = { tilesRequested: 0, tilesDrawn: 0, labels: 0, labelsShown: 0, labelsCollided: 0, labelsOccluded: 0, placementMilliseconds: 0, elevationsPending: 0 }
+  protected statistics: ScreenSymbolsInspection = {
+    tilesRequested: 0,
+    tilesDrawn: 0,
+    labels: 0,
+    labelsShown: 0,
+    labelsCollided: 0,
+    labelsOccluded: 0,
+    placementMilliseconds: 0,
+    elevationsPending: 0,
+  }
   protected disposed = false
   protected readonly lastCameraMatrix = new Matrix4()
   protected readonly lastProjectionMatrix = new Matrix4()
@@ -322,7 +331,26 @@ export class ScreenSymbols {
   constructor(host: ScreenSymbolsHost, { fadeDurationSeconds = 0.3 }: { fadeDurationSeconds?: number } = {}) {
     this.host = host
     this.placement = new SymbolPlacement({ fadeDurationSeconds })
-    this.material = createSymbolMaterial(host.glyphAtlas, host.imageAtlas, this.state, this.glyphState, this.viewportPixels, this.luminance, { get value() { return host.opacity } }, null, { get value() { return host.screenClipPlane ?? UNCLIPPED_PLANE } }, this.compilationGroup)
+    this.material = createSymbolMaterial(
+      host.glyphAtlas,
+      host.imageAtlas,
+      this.state,
+      this.glyphState,
+      this.viewportPixels,
+      this.luminance,
+      {
+        get value() {
+          return host.opacity
+        },
+      },
+      null,
+      {
+        get value() {
+          return host.screenClipPlane ?? UNCLIPPED_PLANE
+        },
+      },
+      this.compilationGroup,
+    )
     this.object.name = 'MapStyleSymbols'
     this.object.matrixAutoUpdate = false
     this.object.raycast = () => {}
@@ -350,12 +378,23 @@ export class ScreenSymbols {
         const boxes = candidate.boxes
         if (boxes !== null) {
           let hit = false
-          for (let offset = 0; offset < boxes.length && !hit; offset += 4) hit = meetsBox(boxes[offset]!, boxes[offset + 1]!, boxes[offset + 2]!, boxes[offset + 3]!, box, tolerancePixels)
+          for (let offset = 0; offset < boxes.length && !hit; offset += 4)
+            hit = meetsBox(boxes[offset]!, boxes[offset + 1]!, boxes[offset + 2]!, boxes[offset + 3]!, box, tolerancePixels)
           if (!hit) continue
         }
         const { sourceId, x, y, z, zoom } = tile.request
         const key = symbols.keys[index]!
-        hits.push({ sourceId, x, y, z, zoom, layerId: key.slice(0, key.indexOf('\u0000')), sourceLayer: symbols.sourceLayers[index]!, featureIndex: symbols.featureIndices[index]!, layerIndex: candidate.layerIndex })
+        hits.push({
+          sourceId,
+          x,
+          y,
+          z,
+          zoom,
+          layerId: key.slice(0, key.indexOf('\u0000')),
+          sourceLayer: symbols.sourceLayers[index]!,
+          featureIndex: symbols.featureIndices[index]!,
+          layerIndex: candidate.layerIndex,
+        })
       }
     }
     hits.sort((a, b) => b.layerIndex - a.layerIndex)
@@ -382,8 +421,17 @@ export class ScreenSymbols {
           xPixels: candidate.xPixels,
           yPixels: candidate.yPixels,
           box: [candidate.minimumXPixels, candidate.minimumYPixels, candidate.maximumXPixels, candidate.maximumYPixels],
-          collisionBoxes: candidate.boxes === null ? null : Array.from({ length: candidate.boxes.length / 4 }, (_, box) => candidate.boxes!.slice(box * 4, box * 4 + 4) as [number, number, number, number]),
-          glyphAnglesRadians: (symbols.flags[index]! & SYMBOL_LINE) === 0 ? null : Array.from({ length: symbols.glyphCounts[index]! }, (_, glyph) => tile.glyphScreen[(symbols.glyphStarts[index]! + glyph) * 3 + 2]!),
+          collisionBoxes:
+            candidate.boxes === null
+              ? null
+              : Array.from(
+                  { length: candidate.boxes.length / 4 },
+                  (_, box) => candidate.boxes!.slice(box * 4, box * 4 + 4) as [number, number, number, number],
+                ),
+          glyphAnglesRadians:
+            (symbols.flags[index]! & SYMBOL_LINE) === 0
+              ? null
+              : Array.from({ length: symbols.glyphCounts[index]! }, (_, glyph) => tile.glyphScreen[(symbols.glyphStarts[index]! + glyph) * 3 + 2]!),
           opacity: fade.opacity,
           ignorePlacement: candidate.ignorePlacement,
           allowOverlap: candidate.allowOverlap,
@@ -486,7 +534,10 @@ export class ScreenSymbols {
       for (const tile of this.tiles.values()) tile.fades.fill(null)
       for (const candidate of candidates) candidate.tile.fades[candidate.index] = candidate.fade
       this.statistics.placementMilliseconds = performance.now() - start
-      this.statistics.labelsCollided = candidates.reduce((count, candidate) => count + (candidate.fade !== null && !candidate.placed && !candidate.hidden ? 1 : 0), 0)
+      this.statistics.labelsCollided = candidates.reduce(
+        (count, candidate) => count + (candidate.fade !== null && !candidate.placed && !candidate.hidden ? 1 : 0),
+        0,
+      )
       this.lastPlacementMilliseconds = timeMilliseconds
       this.placementDue = false
     }
@@ -579,14 +630,35 @@ export class ScreenSymbols {
     if (definition === undefined) {
       if (!this.missingEffects.has(name)) {
         this.missingEffects.add(name)
-        console.warn(`MapStyleSource: style layer "${layerId}" asks for the symbol effect "${name}", which no installed plugin provides; install the plugin that registers it (context.registerSymbolEffect). Drawing it without the effect.`)
+        console.warn(
+          `MapStyleSource: style layer "${layerId}" asks for the symbol effect "${name}", which no installed plugin provides; install the plugin that registers it (context.registerSymbolEffect). Drawing it without the effect.`,
+        )
       }
       return null
     }
     let entry = this.effectMaterials.get(name)
     if (entry === undefined) {
       const host = this.host
-      const material = createSymbolMaterial(host.glyphAtlas, host.imageAtlas, this.state, this.glyphState, this.viewportPixels, this.luminance, { get value() { return host.opacity } }, definition, { get value() { return host.screenClipPlane ?? UNCLIPPED_PLANE } }, this.compilationGroup)
+      const material = createSymbolMaterial(
+        host.glyphAtlas,
+        host.imageAtlas,
+        this.state,
+        this.glyphState,
+        this.viewportPixels,
+        this.luminance,
+        {
+          get value() {
+            return host.opacity
+          },
+        },
+        definition,
+        {
+          get value() {
+            return host.screenClipPlane ?? UNCLIPPED_PLANE
+          },
+        },
+        this.compilationGroup,
+      )
       entry = { definition, material }
       this.effectMaterials.set(name, entry)
     }
@@ -734,7 +806,21 @@ export class ScreenSymbols {
     // place on the screen, so they neither blink nor stop answering feature queries until the next placement.
     const previous = tile.symbols
     const same = previous !== null && symbols !== null && sameLabels(previous, symbols)
-    const kept = same ? { heights: tile.heights, heightReadAt: tile.heightReadAt, fades: tile.fades, projected: tile.projected, occluded: tile.occluded, occlusionRead: tile.occlusionRead, screen: tile.screen, glyphScreen: tile.glyphScreen, lineFlipped: tile.lineFlipped, projectedBefore: tile.projectedBefore, candidates: tile.candidates } : null
+    const kept = same
+      ? {
+          heights: tile.heights,
+          heightReadAt: tile.heightReadAt,
+          fades: tile.fades,
+          projected: tile.projected,
+          occluded: tile.occluded,
+          occlusionRead: tile.occlusionRead,
+          screen: tile.screen,
+          glyphScreen: tile.glyphScreen,
+          lineFlipped: tile.lineFlipped,
+          projectedBefore: tile.projectedBefore,
+          candidates: tile.candidates,
+        }
+      : null
     tile.symbols = symbols
     tile.loaded = true
     this.tilesChanged = true
@@ -809,7 +895,10 @@ export class ScreenSymbols {
         boxes: (flags & SYMBOL_LINE) !== 0 || (flags & (SYMBOL_ICON | SYMBOL_ICON_ONLY)) === SYMBOL_ICON ? [] : null,
         anchorBoxStart: 4,
         hidden: false,
-        anchorShifts: symbols.anchorShiftCounts[index]! > 0 ? symbols.anchorShifts.subarray(symbols.anchorShiftStarts[index]! * 2, (symbols.anchorShiftStarts[index]! + symbols.anchorShiftCounts[index]!) * 2) : null,
+        anchorShifts:
+          symbols.anchorShiftCounts[index]! > 0
+            ? symbols.anchorShifts.subarray(symbols.anchorShiftStarts[index]! * 2, (symbols.anchorShiftStarts[index]! + symbols.anchorShiftCounts[index]!) * 2)
+            : null,
         anchorScale: 1,
         anchorIndex: 0,
         layerIndex: symbols.layerIndices[index]!,
@@ -965,7 +1054,13 @@ export class ScreenSymbols {
         if (clipW <= 0) continue
         let xPixels = ((clipX / clipW + 1) / 2) * widthPixels
         let yPixels = ((1 - clipY / clipW) / 2) * heightPixels
-        if (xPixels < -SCREEN_MARGIN_PIXELS || xPixels > widthPixels + SCREEN_MARGIN_PIXELS || yPixels < -SCREEN_MARGIN_PIXELS || yPixels > heightPixels + SCREEN_MARGIN_PIXELS) continue
+        if (
+          xPixels < -SCREEN_MARGIN_PIXELS ||
+          xPixels > widthPixels + SCREEN_MARGIN_PIXELS ||
+          yPixels < -SCREEN_MARGIN_PIXELS ||
+          yPixels > heightPixels + SCREEN_MARGIN_PIXELS
+        )
+          continue
         if (queryElevation !== null) {
           const stale = known && timeMilliseconds - tile.heightReadAt[index]! > ELEVATION_REFRESH_MILLISECONDS
           if (!known || stale) {
@@ -1081,7 +1176,17 @@ export class ScreenSymbols {
    * stretch, the stretch it needs reaches behind the camera, or the line turns more than `text-max-angle` over the
    * label.
    */
-  protected layoutLineGlyphs(tile: SymbolTile, index: number, scale: number, heightMeters: number, flat: boolean, view: ViewMorph, matrix: number[], widthPixels: number, heightPixels: number): boolean {
+  protected layoutLineGlyphs(
+    tile: SymbolTile,
+    index: number,
+    scale: number,
+    heightMeters: number,
+    flat: boolean,
+    view: ViewMorph,
+    matrix: number[],
+    widthPixels: number,
+    heightPixels: number,
+  ): boolean {
     const symbols = tile.symbols!
     const count = symbols.lineLengths[index]!
     const anchor = symbols.lineAnchors[index]!
@@ -1296,7 +1401,14 @@ export class ScreenSymbols {
     const known = pathProjected[pathPoint]!
     if (known !== PATH_UNKNOWN) return known === PATH_IN_FRONT
     const { matrix } = lineWalk
-    const position = this.pathPosition(lineWalk.tile!, lineWalk.start + pathPoint, lineWalk.flat, lineWalk.view!, lineWalk.heightMeters, lineWalk.referenceLongitudeRadians)
+    const position = this.pathPosition(
+      lineWalk.tile!,
+      lineWalk.start + pathPoint,
+      lineWalk.flat,
+      lineWalk.view!,
+      lineWalk.heightMeters,
+      lineWalk.referenceLongitudeRadians,
+    )
     const clipX = matrix[0]! * position.x + matrix[4]! * position.y + matrix[8]! * position.z + matrix[12]!
     const clipY = matrix[1]! * position.x + matrix[5]! * position.y + matrix[9]! * position.z + matrix[13]!
     const clipW = matrix[3]! * position.x + matrix[7]! * position.y + matrix[11]! * position.z + matrix[15]!
@@ -1314,8 +1426,16 @@ export class ScreenSymbols {
    * A path point at `heightMeters` (the label anchor's: glyphs away from it do not follow the terrain's slope). On
    * the map, the world copy of `referenceLongitudeRadians` (the anchor's), so a label across ±180° stays whole.
    */
-  protected pathPosition(tile: SymbolTile, pathPoint: number, flat: boolean, view: ViewMorph, heightMeters: number, referenceLongitudeRadians: number): Vector3 {
-    if (flat) return toScenePosition(view, true, tile.pathLongitudes[pathPoint]!, tile.pathLatitudes[pathPoint]!, heightMeters, point, referenceLongitudeRadians)
+  protected pathPosition(
+    tile: SymbolTile,
+    pathPoint: number,
+    flat: boolean,
+    view: ViewMorph,
+    heightMeters: number,
+    referenceLongitudeRadians: number,
+  ): Vector3 {
+    if (flat)
+      return toScenePosition(view, true, tile.pathLongitudes[pathPoint]!, tile.pathLatitudes[pathPoint]!, heightMeters, point, referenceLongitudeRadians)
     const offset = pathPoint * 3
     return point.set(
       tile.pathSurface[offset]! + tile.pathUp[offset]! * heightMeters,
@@ -1369,7 +1489,14 @@ export class ScreenSymbols {
   }
 }
 
-const meetsBox = (left: number, top: number, right: number, bottom: number, box: readonly [number, number, number, number], tolerancePixels: number): boolean => {
+const meetsBox = (
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+  box: readonly [number, number, number, number],
+  tolerancePixels: number,
+): boolean => {
   return right >= box[0] - tolerancePixels && left <= box[2] + tolerancePixels && bottom >= box[1] - tolerancePixels && top <= box[3] + tolerancePixels
 }
 
@@ -1377,7 +1504,11 @@ const meetsBox = (left: number, top: number, right: number, bottom: number, box:
  * Splits a label mesh's triangles into consecutive runs whose labels share a material index (`materialOf`, per
  * label index), as geometry groups: `start` and `count` in indices. Draw order is unchanged.
  */
-export const splitSymbolDrawRuns = (indices: ArrayLike<number>, labelIndices: ArrayLike<number>, materialOf: (labelIndex: number) => number): Array<{ start: number; count: number; materialIndex: number }> => {
+export const splitSymbolDrawRuns = (
+  indices: ArrayLike<number>,
+  labelIndices: ArrayLike<number>,
+  materialOf: (labelIndex: number) => number,
+): Array<{ start: number; count: number; materialIndex: number }> => {
   const runs: Array<{ start: number; count: number; materialIndex: number }> = []
   for (let triangle = 0; triangle + 2 < indices.length; triangle += 3) {
     const materialIndex = materialOf(labelIndices[indices[triangle]!]!)

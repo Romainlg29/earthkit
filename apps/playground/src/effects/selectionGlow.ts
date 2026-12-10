@@ -27,7 +27,12 @@ export const selectionGlow = ({ color = '#ff2bd6', radiusMeters = 3000 }: Select
   const boundsAround = ([longitudeDegrees, latitudeDegrees]: ElevatedTuple): GeographicBounds => {
     const latitudeSpan = radiusMeters / METERS_PER_DEGREE_OF_LATITUDE
     const longitudeSpan = latitudeSpan / Math.max(Math.cos((latitudeDegrees * Math.PI) / 180), 0.01)
-    return { westDegrees: longitudeDegrees - longitudeSpan, southDegrees: latitudeDegrees - latitudeSpan, eastDegrees: longitudeDegrees + longitudeSpan, northDegrees: latitudeDegrees + latitudeSpan }
+    return {
+      westDegrees: longitudeDegrees - longitudeSpan,
+      southDegrees: latitudeDegrees - latitudeSpan,
+      eastDegrees: longitudeDegrees + longitudeSpan,
+      northDegrees: latitudeDegrees + latitudeSpan,
+    }
   }
 
   // One quad, drawn with no blending into the cleared region: its colour and straight alpha land as they are.

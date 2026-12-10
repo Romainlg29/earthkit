@@ -163,7 +163,13 @@ const triangulateFill = (geometry: DrawFeature['geometry']): { vertices: number[
   return { vertices, indices }
 }
 
-const drawPrepared = (batch: ShapeBatch, { style, lines, fill, point }: PreparedFeature, toX: (x: number) => number, toY: (y: number) => number, texelsPerPixel: number): void => {
+const drawPrepared = (
+  batch: ShapeBatch,
+  { style, lines, fill, point }: PreparedFeature,
+  toX: (x: number) => number,
+  toY: (y: number) => number,
+  texelsPerPixel: number,
+): void => {
   if (fill !== null && style.fillOpacity > 0) {
     const color = linearColor(style.fillColor)
     const { vertices, indices } = fill
@@ -171,7 +177,16 @@ const drawPrepared = (batch: ShapeBatch, { style, lines, fill, point }: Prepared
       const a = indices[index]! * 2
       const b = indices[index + 1]! * 2
       const c = indices[index + 2]! * 2
-      batch.triangle(toX(vertices[a]!), toY(vertices[a + 1]!), toX(vertices[b]!), toY(vertices[b + 1]!), toX(vertices[c]!), toY(vertices[c + 1]!), color, style.fillOpacity)
+      batch.triangle(
+        toX(vertices[a]!),
+        toY(vertices[a + 1]!),
+        toX(vertices[b]!),
+        toY(vertices[b + 1]!),
+        toX(vertices[c]!),
+        toY(vertices[c + 1]!),
+        color,
+        style.fillOpacity,
+      )
     }
   }
   if (lines.length > 0 && style.lineOpacity > 0 && style.lineWidthPixels > 0) {

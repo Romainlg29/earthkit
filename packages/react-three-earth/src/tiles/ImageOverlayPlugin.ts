@@ -1,7 +1,17 @@
 // Adapted from takram three-geospatial (MIT, (c) 2024 Shota Matsuda), storybook-webgpu at b012ad06.
 // Extends 3DTilesRendererJS's ImageOverlayPlugin (Apache-2.0, (c) NASA-AMMOS and contributors), v0.5.4.
 import { ImageOverlayPlugin as ImageOverlayPluginBase } from '3d-tiles-renderer/three/plugins'
-import { BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, Mesh, type BufferGeometry, type Color, type Object3D, type Texture, type Vector3 } from 'three'
+import {
+  BufferAttribute,
+  InterleavedBuffer,
+  InterleavedBufferAttribute,
+  Mesh,
+  type BufferGeometry,
+  type Color,
+  type Object3D,
+  type Texture,
+  type Vector3,
+} from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
 import type { DrapedLayerRegistry, RegisteredDrapedLayer } from '../plugins/drapedLayers.js'
@@ -13,12 +23,7 @@ import { ImageryCompositor } from './imagery/ImageryCompositor.js'
 import { ImageryStatistics } from './imagery/ImageryStatistics.js'
 import { isGpuComposedOverlay } from './imagery/XYZImageryOverlay.js'
 import { attachTerrainShadings, type TerrainShadingSet } from './terrainMaterialSlots.js'
-import {
-  MAXIMUM_TERRAIN_LAYERS,
-  refreshOverlayShaderLayers,
-  wrapOverlaysNodeMaterial,
-  type OverlayShaderLayers,
-} from './wrapOverlaysNodeMaterial.js'
+import { MAXIMUM_TERRAIN_LAYERS, refreshOverlayShaderLayers, wrapOverlaysNodeMaterial, type OverlayShaderLayers } from './wrapOverlaysNodeMaterial.js'
 
 /** An overlay that draws custom style layer types and symbol effects (`MapStyleOverlay`). */
 interface StyleLayerTypeConsumer {

@@ -56,7 +56,9 @@ type DistributeBuiltIn<Type extends StyleLayerType> = Type extends StyleLayerTyp
  * const hover: StyleLayerOptions = { id: 'hover', type: 'fill', source: 'base', sourceLayer: 'buildings', paint: { 'fill-color': '#f80' } }
  * ```
  */
-export type StyleLayerOptions<Custom extends string = never> = DistributeBuiltIn<StyleLayerType> | ([Custom] extends [never] ? never : string extends Custom ? never : CustomStyleLayerOptions<Exclude<Custom, StyleLayerType>>)
+export type StyleLayerOptions<Custom extends string = never> =
+  | DistributeBuiltIn<StyleLayerType>
+  | ([Custom] extends [never] ? never : string extends Custom ? never : CustomStyleLayerOptions<Exclude<Custom, StyleLayerType>>)
 
 /** Any layer, built-in or custom, as the class stores it once the type checks are done. */
 export type AnyStyleLayerOptions = StyleLayerOptions | CustomStyleLayerOptions<string>
@@ -166,7 +168,8 @@ export class StyleLayer<Custom extends string = never> {
       }
     }
     if (!same(previous.filter, next.filter)) style.setFilter(this.id, next.filter)
-    if (previous.minimumZoom !== next.minimumZoom || previous.maximumZoom !== next.maximumZoom) style.setLayerZoomRange(this.id, next.minimumZoom, next.maximumZoom)
+    if (previous.minimumZoom !== next.minimumZoom || previous.maximumZoom !== next.maximumZoom)
+      style.setLayerZoomRange(this.id, next.minimumZoom, next.maximumZoom)
     if (previous.beforeId !== next.beforeId) style.moveLayer(this.id, next.beforeId)
   }
 }

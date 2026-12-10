@@ -4,7 +4,14 @@ import { EventDispatcher } from 'three'
 import type { StyleFilter, StylePropertyValue, StyleSpecification } from './styleTypes.js'
 import { featureKey, parseFeatureKey, type FeatureIdentifier } from './worker/featureState.js'
 import type { GeoJsonFeatureId, GeoJsonSourceDiff } from './worker/geoJsonData.js'
-import { APPLICABLE_COMMANDS, applyStyleCommand, copyStyleDocument, IGNORED_COMMANDS, type StyleDocument, type StyleDocumentLayer } from './worker/styleDocument.js'
+import {
+  APPLICABLE_COMMANDS,
+  applyStyleCommand,
+  copyStyleDocument,
+  IGNORED_COMMANDS,
+  type StyleDocument,
+  type StyleDocumentLayer,
+} from './worker/styleDocument.js'
 import type { FeatureState, GeoJsonSourceQuery, ResourceAnswer, ResourceKind, ResourceRequest, StyleCommand } from './worker/types.js'
 
 /**
@@ -416,8 +423,10 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
     // A pending setStyle holds the changes made meanwhile: answer from the data once they are applied.
     await this.whenSettled()
     const source = this.document?.sources[sourceId]
-    if (this.document !== null && source === undefined) throw new Error(`GeoJsonSource: there is no source "${sourceId}" in the style; use a source id from getStyle().sources.`)
-    if (source !== undefined && source.type !== 'geojson') throw new Error(`GeoJsonSource: source "${sourceId}" is a ${source.type} source; clusters belong to geojson sources.`)
+    if (this.document !== null && source === undefined)
+      throw new Error(`GeoJsonSource: there is no source "${sourceId}" in the style; use a source id from getStyle().sources.`)
+    if (source !== undefined && source.type !== 'geojson')
+      throw new Error(`GeoJsonSource: source "${sourceId}" is a ${source.type} source; clusters belong to geojson sources.`)
     // After the changes made so far reach the renderers (they are handed over in a microtask queued before this one)
     await new Promise<void>(resolve => queueMicrotask(resolve))
     while (this.queryHandlers.length === 0) await new Promise<void>(resolve => this.queryWaiters.push(resolve))
@@ -553,7 +562,7 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
     const id = featureKey(feature.source, this.stateLayer(feature), feature.id)
     const previous = this.featureStates.get(id)
     if (previous === undefined) return
-    if (key === undefined || Object.keys(previous).length === 1 && key in previous) {
+    if (key === undefined || (Object.keys(previous).length === 1 && key in previous)) {
       this.featureStates.delete(id)
       this.emit({ type: 'featureState', key: id, state: null })
       return
@@ -666,7 +675,8 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
     if (command.command === 'addSource' || command.command === 'removeSource' || command.command === 'setSource') {
       this.queueEvent('sourcedata', { sourceId: command.args[0], change: command.command === 'removeSource' ? 'remove' : 'add' })
     }
-    if (command.command === 'setGeoJSONSourceData' || command.command === 'updateGeoJSONSourceData') this.queueEvent('sourcedata', { sourceId: command.args[0], change: 'data' })
+    if (command.command === 'setGeoJSONSourceData' || command.command === 'updateGeoJSONSourceData')
+      this.queueEvent('sourcedata', { sourceId: command.args[0], change: 'data' })
   }
 
   protected adopt(document: StyleDocument, baseUrl: string): void {
@@ -719,7 +729,8 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
     }
     if (this.document === null) return
     const source = this.document.sources[feature.source]
-    if (source === undefined) throw new Error(`MapStyleSource.${method}: there is no source "${feature.source}" in the style; use a source id from getStyle().sources.`)
+    if (source === undefined)
+      throw new Error(`MapStyleSource.${method}: there is no source "${feature.source}" in the style; use a source id from getStyle().sources.`)
     if (source.type === 'vector' && feature.sourceLayer === undefined) {
       throw new Error(`MapStyleSource.${method}: source "${feature.source}" is a vector source; pass \`sourceLayer\` too.`)
     }

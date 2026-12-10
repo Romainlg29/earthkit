@@ -130,7 +130,8 @@ export const compileScatterExpression = (expression: ScatterExpression, setting:
     if (!Array.isArray(value) || value.length === 0) return fail('must be a number, a [minimum, maximum] range or an expression array', path)
     // A range: picked at random per object.
     if (typeof value[0] === 'number') {
-      if (value.length !== 2 || typeof value[1] !== 'number' || !(value[0] <= value[1])) return fail(`a range must be [minimum, maximum] with the minimum no larger, got ${JSON.stringify(value)}`, path)
+      if (value.length !== 2 || typeof value[1] !== 'number' || !(value[0] <= value[1]))
+        return fail(`a range must be [minimum, maximum] with the minimum no larger, got ${JSON.stringify(value)}`, path)
       const [minimum, maximum] = value as unknown as readonly [number, number]
       return { type: 'number', evaluate: context => minimum + (maximum - minimum) * context.random(randomKey) }
     }
@@ -163,7 +164,8 @@ export const compileScatterExpression = (expression: ScatterExpression, setting:
     if (operator === '+' || operator === '*' || operator === 'min' || operator === 'max') {
       if (operands.length < 2) fail(`"${operator}" takes 2 or more arguments, got ${operands.length}`, path)
       const values = operands.map((_, index) => number(index, `an argument of "${operator}"`))
-      const reduce: (a: number, b: number) => number = operator === '+' ? (a, b) => a + b : operator === '*' ? (a, b) => a * b : operator === 'min' ? Math.min : Math.max
+      const reduce: (a: number, b: number) => number =
+        operator === '+' ? (a, b) => a + b : operator === '*' ? (a, b) => a * b : operator === 'min' ? Math.min : Math.max
       return {
         type: 'number',
         evaluate: context => {
@@ -220,9 +222,11 @@ export const compileScatterExpression = (expression: ScatterExpression, setting:
         return { type: 'boolean', evaluate: context => !condition(context) }
       }
       case 'case': {
-        if (operands.length < 3 || operands.length % 2 === 0) fail('"case" takes condition, output pairs and a fallback: ["case", condition, output, …, fallback]', path)
+        if (operands.length < 3 || operands.length % 2 === 0)
+          fail('"case" takes condition, output pairs and a fallback: ["case", condition, output, …, fallback]', path)
         const branches: [Evaluator, Compiled][] = []
-        for (let index = 0; index < operands.length - 1; index += 2) branches.push([expect(child(index), 'boolean', `${path}[${index + 1}]`, 'a condition of "case"').evaluate, child(index + 1)])
+        for (let index = 0; index < operands.length - 1; index += 2)
+          branches.push([expect(child(index), 'boolean', `${path}[${index + 1}]`, 'a condition of "case"').evaluate, child(index + 1)])
         const fallback = child(operands.length - 1)
         const type = sameType([...branches.map(([, output]) => output), fallback], path, 'case', fail)
         return {
@@ -234,7 +238,8 @@ export const compileScatterExpression = (expression: ScatterExpression, setting:
         }
       }
       case 'match': {
-        if (operands.length < 4 || operands.length % 2 !== 0) fail('"match" takes an input, label, output pairs and a fallback: ["match", input, label, output, …, fallback]', path)
+        if (operands.length < 4 || operands.length % 2 !== 0)
+          fail('"match" takes an input, label, output pairs and a fallback: ["match", input, label, output, …, fallback]', path)
         const input = child(0)
         const table = new Map<Value, Compiled>()
         const outputs: Compiled[] = []
@@ -243,8 +248,10 @@ export const compileScatterExpression = (expression: ScatterExpression, setting:
           const output = child(index + 1)
           outputs.push(output)
           for (const label of Array.isArray(labels) ? labels : [labels]) {
-            if (typeof label !== 'number' && typeof label !== 'string') fail('the labels of "match" must be literal numbers or strings', `${path}[${index + 1}]`)
-            if (input.type !== typeof label) fail(`the labels of "match" must be ${input.type}s, like its input, got ${JSON.stringify(label)}`, `${path}[${index + 1}]`)
+            if (typeof label !== 'number' && typeof label !== 'string')
+              fail('the labels of "match" must be literal numbers or strings', `${path}[${index + 1}]`)
+            if (input.type !== typeof label)
+              fail(`the labels of "match" must be ${input.type}s, like its input, got ${JSON.stringify(label)}`, `${path}[${index + 1}]`)
             if (table.has(label as Value)) fail(`the label ${JSON.stringify(label)} of "match" appears twice`, `${path}[${index + 1}]`)
             table.set(label as Value, output)
           }
@@ -254,7 +261,8 @@ export const compileScatterExpression = (expression: ScatterExpression, setting:
         return { type, evaluate: context => (table.get(input.evaluate(context)) ?? fallback).evaluate(context) }
       }
       case 'step': {
-        if (operands.length < 2 || operands.length % 2 !== 0) fail('"step" takes an input, a base output, then stop, output pairs: ["step", ["elevation"], base, 1000, output, …]', path)
+        if (operands.length < 2 || operands.length % 2 !== 0)
+          fail('"step" takes an input, a base output, then stop, output pairs: ["step", ["elevation"], base, 1000, output, …]', path)
         const input = number(0, 'the input of "step"')
         const base = child(1)
         const stops = parseStops(operands, 2, path, 'step', fail, compile)
@@ -273,9 +281,20 @@ export const compileScatterExpression = (expression: ScatterExpression, setting:
         const interpolation = operands[0]
         let exponentialBase = 1
         if (Array.isArray(interpolation) && interpolation[0] === 'linear' && interpolation.length === 1) exponentialBase = 1
-        else if (Array.isArray(interpolation) && interpolation[0] === 'exponential' && interpolation.length === 2 && typeof interpolation[1] === 'number' && interpolation[1] > 0) exponentialBase = interpolation[1]
+        else if (
+          Array.isArray(interpolation) &&
+          interpolation[0] === 'exponential' &&
+          interpolation.length === 2 &&
+          typeof interpolation[1] === 'number' &&
+          interpolation[1] > 0
+        )
+          exponentialBase = interpolation[1]
         else fail('"interpolate" takes ["linear"] or ["exponential", base] first', `${path}[1]`)
-        if (operands.length < 4 || operands.length % 2 !== 0) fail('"interpolate" takes an interpolation, an input, then stop, output pairs: ["interpolate", ["linear"], ["elevation"], 0, output, 3000, output]', path)
+        if (operands.length < 4 || operands.length % 2 !== 0)
+          fail(
+            '"interpolate" takes an interpolation, an input, then stop, output pairs: ["interpolate", ["linear"], ["elevation"], 0, output, 3000, output]',
+            path,
+          )
         const input = number(1, 'the input of "interpolate"')
         const stops = parseStops(operands, 2, path, 'interpolate', fail, compile)
         stops.forEach(([, output], index) => expect(output, 'number', `${path}[${4 + index * 2}]`, 'an output of "interpolate"'))
@@ -328,7 +347,8 @@ const parseStops = (
   for (let index = start; index < operands.length; index += 2) {
     const stop = operands[index]
     if (typeof stop !== 'number' || !Number.isFinite(stop)) fail(`the stops of "${operator}" must be literal numbers`, `${path}[${index + 1}]`)
-    if (stops.length > 0 && (stop as number) <= stops.at(-1)![0]) fail(`the stops of "${operator}" must increase: ${String(stop)} follows ${stops.at(-1)![0]}`, `${path}[${index + 1}]`)
+    if (stops.length > 0 && (stop as number) <= stops.at(-1)![0])
+      fail(`the stops of "${operator}" must increase: ${String(stop)} follows ${stops.at(-1)![0]}`, `${path}[${index + 1}]`)
     stops.push([stop as number, compile(operands[index + 1]!, `${path}[${index + 2}]`)])
   }
   return stops

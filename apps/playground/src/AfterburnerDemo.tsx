@@ -8,7 +8,18 @@ import { useRenderPipeline } from '@react-three/tsl'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
 import { setCameraView, toCartesian, type ElevatedTuple, type Earth as EarthImpl } from '@earthkit/globe'
-import { Atmosphere, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphereInstance, useEarth } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  QuantizedMeshSource,
+  RasterTileSource,
+  Terrain,
+  useAtmosphereInstance,
+  useEarth,
+} from '@earthkit/globe/react'
 import { FloatType, RenderTarget, Vector3 } from 'three'
 import { Fn, screenCoordinate, select, uniform, vec4 } from 'three/tsl'
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu'

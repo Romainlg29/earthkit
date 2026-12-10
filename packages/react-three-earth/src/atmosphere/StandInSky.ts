@@ -389,9 +389,15 @@ export class StandInSky {
       const w01 = (1 - fx) * fy * visible
       const w11 = fx * fy * visible
       const i = index * 3
-      radianceR += (rayleigh[i]! * rayleighPhase + mie[i]! * miePhase) * (transmittances[a]! * w00 + transmittances[a + 3]! * w10 + transmittances[c]! * w01 + transmittances[c + 3]! * w11)
-      radianceG += (rayleigh[i + 1]! * rayleighPhase + mie[i + 1]! * miePhase) * (transmittances[a + 1]! * w00 + transmittances[a + 4]! * w10 + transmittances[c + 1]! * w01 + transmittances[c + 4]! * w11)
-      radianceB += (rayleigh[i + 2]! * rayleighPhase + mie[i + 2]! * miePhase) * (transmittances[a + 2]! * w00 + transmittances[a + 5]! * w10 + transmittances[c + 2]! * w01 + transmittances[c + 5]! * w11)
+      radianceR +=
+        (rayleigh[i]! * rayleighPhase + mie[i]! * miePhase) *
+        (transmittances[a]! * w00 + transmittances[a + 3]! * w10 + transmittances[c]! * w01 + transmittances[c + 3]! * w11)
+      radianceG +=
+        (rayleigh[i + 1]! * rayleighPhase + mie[i + 1]! * miePhase) *
+        (transmittances[a + 1]! * w00 + transmittances[a + 4]! * w10 + transmittances[c + 1]! * w01 + transmittances[c + 4]! * w11)
+      radianceB +=
+        (rayleigh[i + 2]! * rayleighPhase + mie[i + 2]! * miePhase) *
+        (transmittances[a + 2]! * w00 + transmittances[a + 5]! * w10 + transmittances[c + 2]! * w01 + transmittances[c + 5]! * w11)
     }
     const result = this.scatteredScratch
     result[0] = radianceR
@@ -515,7 +521,9 @@ export class StandInSky {
     const viewCosine = clamp(viewDirection.dot(up), -1, 1).toConst()
     const zenith = acos(viewCosine)
     const bottom = this.parameters.bottomRadiusMeters / LENGTH_UNIT_METERS
-    const horizonZenith = float(Math.PI).sub(asin(min(float(bottom).div(this.radiusKilometers), 1))).toConst()
+    const horizonZenith = float(Math.PI)
+      .sub(asin(min(float(bottom).div(this.radiusKilometers), 1)))
+      .toConst()
     // Above the horizon: half the texture, denser towards the horizon; below: the other half, denser towards it too.
     const above = float(0.5).mul(float(1).sub(sqrt(max(float(1).sub(zenith.div(horizonZenith)), 0))))
     const below = float(0.5).add(sqrt(max(zenith.sub(horizonZenith).div(max(float(Math.PI).sub(horizonZenith), 1e-4)), 0)).mul(0.5))
@@ -525,7 +533,10 @@ export class StandInSky {
     const azimuthCosine = viewHorizontal.dot(sunHorizontal).div(max(viewHorizontal.length().mul(sunHorizontal.length()), 1e-6))
     const u = acos(clamp(azimuthCosine, -1, 1)).div(Math.PI)
     // Texel centres at the ends, as the fill.
-    const coordinates = vec2(u.mul((AZIMUTH_TEXELS - 1) / AZIMUTH_TEXELS).add(0.5 / AZIMUTH_TEXELS), v.mul((ZENITH_TEXELS - 1) / ZENITH_TEXELS).add(0.5 / ZENITH_TEXELS))
+    const coordinates = vec2(
+      u.mul((AZIMUTH_TEXELS - 1) / AZIMUTH_TEXELS).add(0.5 / AZIMUTH_TEXELS),
+      v.mul((ZENITH_TEXELS - 1) / ZENITH_TEXELS).add(0.5 / ZENITH_TEXELS),
+    )
     const texel = texture(this.texture, coordinates).toConst()
     return { radiance: texel.rgb, ground: texture(this.groundTexture, coordinates).rgb, transmittance: texel.a }
   }
@@ -567,7 +578,13 @@ export class StandInSky {
     const depth = perKilometer(parameters.rayleighScatteringPerMeter).mul(rayleigh).add(this.hazeExtinctionPerKilometer.mul(mie)).mul(length)
     const transmittance = exp(depth.negate()).toConst()
     // The whole ray's light, in the share of its extinction up to the point.
-    const share = clamp(float(1).sub(transmittance.y).div(max(float(1).sub(ray.transmittance), 1e-4)), 0, 1)
+    const share = clamp(
+      float(1)
+        .sub(transmittance.y)
+        .div(max(float(1).sub(ray.transmittance), 1e-4)),
+      0,
+      1,
+    )
     return { transmittance, radiance: ray.radiance.mul(share).mul(smoothstep(0, 1e-3, length)) }
   }
 

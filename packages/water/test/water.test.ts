@@ -43,7 +43,10 @@ describe('water optics', () => {
     expect(blue).toBeLessThan(1)
     const productive = computeWaterOptics({ ...ocean, chlorophyllMilligramsPerCubicMeter: 5 }).crestTransmittance
     expect(productive[1]).toBeGreaterThan(productive[2])
-    expect(resolveState({}).crestTransmittance).toEqual(computeWaterOptics({ chlorophyllMilligramsPerCubicMeter: resolveState({}).chlorophyllMilligramsPerCubicMeter, salinityPartsPerThousand: 35 }).crestTransmittance)
+    expect(resolveState({}).crestTransmittance).toEqual(
+      computeWaterOptics({ chlorophyllMilligramsPerCubicMeter: resolveState({}).chlorophyllMilligramsPerCubicMeter, salinityPartsPerThousand: 35 })
+        .crestTransmittance,
+    )
     // A fixed colour draws the sea as given: no glow.
     expect(resolveState({ color: '#123456' }).crestTransmittance).toEqual([0, 0, 0])
   })
@@ -130,7 +133,9 @@ describe('Water', () => {
   it('loads the bathymetry apart from the terrain, never drawn by the frame, and rebuilds it only when its options change', () => {
     const earth = new Earth()
     const water = new Water({ bathymetry: { url: 'https://bathymetry.test/{z}/{x}/{y}.png', encoding: 'terrarium', createWorker: null } })
-    const internals = water as unknown as { bathymetry: { object: Group; terrain: { tiles: { dispatchEvent(event: object): void }; exaggeration: number } } | null }
+    const internals = water as unknown as {
+      bathymetry: { object: Group; terrain: { tiles: { dispatchEvent(event: object): void }; exaggeration: number } } | null
+    }
     const first = internals.bathymetry!
     expect(first.terrain.exaggeration).toBe(0)
     earth.addPlugin(water)
@@ -144,7 +149,10 @@ describe('Water', () => {
     water.setSettings({ ...water.settings, windSpeedMetersPerSecond: 9 })
     expect(internals.bathymetry).toBe(first)
     // A new worker factory alone replaces it too (functions have no JSON).
-    water.setSettings({ ...water.settings, bathymetry: { url: 'https://bathymetry.test/{z}/{x}/{y}.png', encoding: 'terrarium', createWorker: () => ({ terminate() {} }) as Worker } })
+    water.setSettings({
+      ...water.settings,
+      bathymetry: { url: 'https://bathymetry.test/{z}/{x}/{y}.png', encoding: 'terrarium', createWorker: () => ({ terminate() {} }) as Worker },
+    })
     expect(internals.bathymetry).not.toBe(first)
     water.setSettings({ ...water.settings, bathymetry: { url: 'https://other.test/{z}/{x}/{y}.png', createWorker: null } })
     expect(internals.bathymetry).not.toBe(first)
@@ -175,7 +183,14 @@ describe('Water', () => {
     const water = new Water({ name: 'sea' })
     earth.addPlugin(water)
     const definition = earth.terrainShadings.get('sea')!
-    const outputs = definition.shade({ color: vec4(1), roughness: float(1), metalness: float(0), normal: vec3(0, 0, 1), emissive: vec3(0), mask: bool(true) } as never)
+    const outputs = definition.shade({
+      color: vec4(1),
+      roughness: float(1),
+      metalness: float(0),
+      normal: vec3(0, 0, 1),
+      emissive: vec3(0),
+      mask: bool(true),
+    } as never)
     expect(Object.keys(outputs).sort()).toEqual(['color', 'mask', 'metalness', 'normal', 'roughness'])
   })
 })
@@ -206,7 +221,15 @@ describe('water quality', () => {
 describe('adapting the quality', () => {
   const fakeRenderer = (adapterInfo: object) => ({ backend: { device: { adapterInfo } } }) as never
   const webglRenderer = (name: string) =>
-    ({ backend: { gl: { RENDERER: 1, getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 2 }), getParameter: (parameter: number) => (parameter === 2 ? name : 'WebKit WebGL') } } }) as never
+    ({
+      backend: {
+        gl: {
+          RENDERER: 1,
+          getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 2 }),
+          getParameter: (parameter: number) => (parameter === 2 ? name : 'WebKit WebGL'),
+        },
+      },
+    }) as never
 
   it('tells a software renderer from a GPU', () => {
     expect(isSoftwareRenderer(fakeRenderer({ vendor: 'google', architecture: 'swiftshader' }))).toBe(true)
@@ -242,7 +265,8 @@ describe('adapting the quality', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     let meshDrawn = true
     const run = (water: Water, frameSeconds: number, seconds: number, renderer?: never) => {
-      for (let time = 0; time < seconds; time += frameSeconds) (water as unknown as { adaptQuality(delta: number, renderer: undefined, meshDrawn: boolean): void }).adaptQuality(frameSeconds, renderer, meshDrawn)
+      for (let time = 0; time < seconds; time += frameSeconds)
+        (water as unknown as { adaptQuality(delta: number, renderer: undefined, meshDrawn: boolean): void }).adaptQuality(frameSeconds, renderer, meshDrawn)
     }
     const fast = new Water({ quality: 'high' })
     run(fast, 1 / 60, 20)

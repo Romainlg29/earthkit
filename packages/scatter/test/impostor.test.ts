@@ -59,7 +59,12 @@ describe('ScatterImpostor', () => {
     const direction = new Vector3()
     const right = new Vector3()
     const upAxis = new Vector3()
-    for (const [column, row] of [[0, 0], [3.5, 3.5], [7, 2], [5, 6]] as const) {
+    for (const [column, row] of [
+      [0, 0],
+      [3.5, 3.5],
+      [7, 2],
+      [5, 6],
+    ] as const) {
       viewBasis(viewDirection(column, row, 8, direction), right, upAxis)
       expect(right.dot(upAxis)).toBeCloseTo(0, 6)
       expect(right.dot(direction)).toBeCloseTo(0, 6)
@@ -96,7 +101,16 @@ describe('Scatter impostor levels', () => {
   it('draws the level before until the impostor is baked, then hands its far objects over', () => {
     const tile = createTile(300, 0)
     const harness = createHarness([tile])
-    const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 40, maximumDistanceMeters: 20_000, levelsOfDetail: [{ distanceMeters: 500, impostor: true }] })
+    const scatter = new Scatter({
+      geometry,
+      createWorker: null,
+      name: 'trees',
+      patchCoverage: 1,
+      density: 1,
+      spacingMeters: 40,
+      maximumDistanceMeters: 20_000,
+      levelsOfDetail: [{ distanceMeters: 500, impostor: true }],
+    })
     scatter.install(harness.context)
     const at = tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(5000))
     harness.settle(at)
@@ -122,7 +136,9 @@ describe('Scatter impostor levels', () => {
     // Baked, but its own shader not compiled yet: still held off, drawn collapsed to compile.
     harness.run(at)
     expect(meshes().map(mesh => mesh.visible)).toEqual([true, true])
-    const levels = (scatter as unknown as { levels: { impostorState: { compiled: boolean; update(): void } | null; band: { start: { value: number } | null } }[][] }).levels[0]!
+    const levels = (
+      scatter as unknown as { levels: { impostorState: { compiled: boolean; update(): void } | null; band: { start: { value: number } | null } }[][] }
+    ).levels[0]!
     expect(levels[1]!.band.start!.value).toBe(1e12)
     // Compiled (as the renderer's background compilation reports): the impostors take over.
     levels[1]!.impostorState!.compiled = true
@@ -140,7 +156,16 @@ describe('Scatter impostor levels', () => {
   })
 
   it('states the fix for a misplaced impostor', () => {
-    expect(() => new Scatter({ geometry, levelsOfDetail: [{ distanceMeters: 100, impostor: true }, { distanceMeters: 200, geometry: low }] })).toThrow('must be the last')
+    expect(
+      () =>
+        new Scatter({
+          geometry,
+          levelsOfDetail: [
+            { distanceMeters: 100, impostor: true },
+            { distanceMeters: 200, geometry: low },
+          ],
+        }),
+    ).toThrow('must be the last')
     expect(() => new Scatter({ geometry, levelsOfDetail: [{ distanceMeters: 100, impostor: true, geometry: low }] })).toThrow('not both')
   })
 })

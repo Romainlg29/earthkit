@@ -10,7 +10,17 @@ import type { Glyph } from '../src/vector/worker/glyphs.js'
 import { lineLabelPaths, radialAnchorOffset, textOffsetForAnchor, variableAnchorShifts } from '../src/vector/worker/labels.js'
 import { featureKey } from '../src/vector/worker/featureState.js'
 import { iconPaddingPixels, MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
-import { ICON_GLYPH_INDEX, SDF_ICON_GLYPH_INDEX, SymbolBuilder, SYMBOL_ALLOW_OVERLAP, SYMBOL_ICON, SYMBOL_ICON_ONLY, SYMBOL_KEEP_UPRIGHT, SYMBOL_LINE, type ScreenLabel } from '../src/vector/worker/symbols.js'
+import {
+  ICON_GLYPH_INDEX,
+  SDF_ICON_GLYPH_INDEX,
+  SymbolBuilder,
+  SYMBOL_ALLOW_OVERLAP,
+  SYMBOL_ICON,
+  SYMBOL_ICON_ONLY,
+  SYMBOL_KEEP_UPRIGHT,
+  SYMBOL_LINE,
+  type ScreenLabel,
+} from '../src/vector/worker/symbols.js'
 import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 
@@ -33,7 +43,13 @@ const labelStyle = () => {
     sources: { base: { type: 'vector', tiles: ['https://maps.test/tiles/{z}/{x}/{y}.pbf'], maxzoom: 14 } },
     layers: [
       { id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-color': '#ff0000', 'line-width': 2 } },
-      { id: 'road-names', type: 'symbol', source: 'base', 'source-layer': 'roads', layout: { 'symbol-placement': 'line', 'text-field': '{name}', 'text-size': 12 } },
+      {
+        id: 'road-names',
+        type: 'symbol',
+        source: 'base',
+        'source-layer': 'roads',
+        layout: { 'symbol-placement': 'line', 'text-field': '{name}', 'text-size': 12 },
+      },
       {
         id: 'places',
         type: 'symbol',
@@ -62,7 +78,21 @@ const labelStyle = () => {
 
 const labelTile = () => {
   return encodeVectorTile([
-    { name: 'roads', features: [{ type: 'LineString', geometry: [[[0, 3000], [4096, 3000]]], properties: { name: 'Long Road Name' } }] },
+    {
+      name: 'roads',
+      features: [
+        {
+          type: 'LineString',
+          geometry: [
+            [
+              [0, 3000],
+              [4096, 3000],
+            ],
+          ],
+          properties: { name: 'Long Road Name' },
+        },
+      ],
+    },
     {
       name: 'places',
       features: [
@@ -78,21 +108,52 @@ const labelTile = () => {
 describe('labels facing the viewer, in the worker', () => {
   it('keeps the feature each label belongs to, and answers feature queries for labels hit on the screen', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
-    const processor = await MapStyleProcessor.create({ style: labelStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true }, { fetch, drawLocalGlyph })
+    const processor = await MapStyleProcessor.create(
+      { style: labelStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true },
+      { fetch, drawLocalGlyph },
+    )
     const symbols = (await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10, symbols: true })).symbols!
     expect(symbols.sourceLayers).toEqual(['roads', 'roads', 'places', 'places'])
     expect([...symbols.featureIndices]).toEqual([0, 0, 0, 1])
     const hit = { sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10, layerId: 'places', sourceLayer: 'places', featureIndex: 0 }
-    const features = await processor.queryRenderedFeatures({ geometry: [{ x: 0, y: 0 }], tiles: [], layers: null, filter: null, tolerancePixels: 0, screenLabels: [hit] })
+    const features = await processor.queryRenderedFeatures({
+      geometry: [{ x: 0, y: 0 }],
+      tiles: [],
+      layers: null,
+      filter: null,
+      tolerancePixels: 0,
+      screenLabels: [hit],
+    })
     expect(features.map(feature => [feature.layer.id, feature.properties.name])).toEqual([['places', 'Fuji']])
     // Layer and filter options apply to them too.
-    expect(await processor.queryRenderedFeatures({ geometry: [{ x: 0, y: 0 }], tiles: [], layers: ['roads'], filter: null, tolerancePixels: 0, screenLabels: [hit] })).toEqual([])
-    expect(await processor.queryRenderedFeatures({ geometry: [{ x: 0, y: 0 }], tiles: [], layers: null, filter: ['==', ['get', 'rank'], 1], tolerancePixels: 0, screenLabels: [hit] })).toEqual([])
+    expect(
+      await processor.queryRenderedFeatures({
+        geometry: [{ x: 0, y: 0 }],
+        tiles: [],
+        layers: ['roads'],
+        filter: null,
+        tolerancePixels: 0,
+        screenLabels: [hit],
+      }),
+    ).toEqual([])
+    expect(
+      await processor.queryRenderedFeatures({
+        geometry: [{ x: 0, y: 0 }],
+        tiles: [],
+        layers: null,
+        filter: ['==', ['get', 'rank'], 1],
+        tolerancePixels: 0,
+        screenLabels: [hit],
+      }),
+    ).toEqual([])
   })
 
   it('lays out point labels around their anchor for symbol requests, with sizes at the tile zoom and the next', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
-    const processor = await MapStyleProcessor.create({ style: labelStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true }, { fetch, drawLocalGlyph })
+    const processor = await MapStyleProcessor.create(
+      { style: labelStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true },
+      { fetch, drawLocalGlyph },
+    )
     const bucket = await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10, symbols: true })
     expect(bucket.shapes).toBeNull()
     expect(bucket.text).toBeNull()
@@ -129,7 +190,10 @@ describe('labels facing the viewer, in the worker', () => {
   it('leaves every label out of draped tiles when labels face the viewer', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
     const draped = await MapStyleProcessor.create({ style: labelStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, drawLocalGlyph })
-    const screen = await MapStyleProcessor.create({ style: labelStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true }, { fetch, drawLocalGlyph })
+    const screen = await MapStyleProcessor.create(
+      { style: labelStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true },
+      { fetch, drawLocalGlyph },
+    )
     const request = { sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10 }
     expect((await draped.processTile(request)).text?.indices.length).toBeGreaterThan(0)
     expect((await screen.processTile(request)).text).toBeNull()
@@ -137,24 +201,48 @@ describe('labels facing the viewer, in the worker', () => {
 
   it('lays out labels of GeoJSON sources, whose layers have no source-layer, with the query and state keys of their single layer', async () => {
     const { fetch } = createFakeFetch({})
-    const data = { type: 'FeatureCollection', features: [{ type: 'Feature', id: 7, properties: { name: 'Peak' }, geometry: { type: 'Point', coordinates: [10, 10] } }] }
+    const data = {
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', id: 7, properties: { name: 'Peak' }, geometry: { type: 'Point', coordinates: [10, 10] } }],
+    }
     const style = {
       version: 8,
       sources: { peaks: { type: 'geojson', data } },
-      layers: [{ id: 'peak-names', type: 'symbol', source: 'peaks', layout: { 'text-field': ['get', 'name'] }, paint: { 'text-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ff0000', '#000000'] } }],
+      layers: [
+        {
+          id: 'peak-names',
+          type: 'symbol',
+          source: 'peaks',
+          layout: { 'text-field': ['get', 'name'] },
+          paint: { 'text-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ff0000', '#000000'] },
+        },
+      ],
     }
-    const processor = await MapStyleProcessor.create({ style, baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true }, { fetch, drawLocalGlyph })
+    const processor = await MapStyleProcessor.create(
+      { style, baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true },
+      { fetch, drawLocalGlyph },
+    )
     const bucket = await processor.processTile({ sourceId: 'peaks', x: 0, y: 0, z: 0, zoom: 0, symbols: true })
     expect(bucket.symbols?.keys).toEqual(['peak-names\u0000Peak'])
     expect(bucket.rebuildFeatureKeys).toEqual([featureKey('peaks', undefined, 7)])
     const hit = { sourceId: 'peaks', x: 0, y: 0, z: 0, zoom: 0, layerId: 'peak-names', sourceLayer: bucket.symbols!.sourceLayers[0]!, featureIndex: 0 }
-    const features = await processor.queryRenderedFeatures({ geometry: [{ x: 0, y: 0 }], tiles: [], layers: null, filter: null, tolerancePixels: 0, screenLabels: [hit] })
+    const features = await processor.queryRenderedFeatures({
+      geometry: [{ x: 0, y: 0 }],
+      tiles: [],
+      layers: null,
+      filter: null,
+      tolerancePixels: 0,
+      screenLabels: [hit],
+    })
     expect(features.map(feature => [feature.id, feature.properties.name])).toEqual([[7, 'Peak']])
   })
 
   it('stores the road around each line label anchor and every glyph offset along it', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
-    const processor = await MapStyleProcessor.create({ style: labelStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true }, { fetch, drawLocalGlyph })
+    const processor = await MapStyleProcessor.create(
+      { style: labelStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true },
+      { fetch, drawLocalGlyph },
+    )
     const symbols = (await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10, symbols: true })).symbols!
     expect(symbols.flags[0]! & SYMBOL_LINE).toBe(SYMBOL_LINE)
     expect(symbols.flags[0]! & SYMBOL_KEEP_UPRIGHT).toBe(SYMBOL_KEEP_UPRIGHT)
@@ -326,16 +414,31 @@ describe('SymbolStateTexture', () => {
 
 describe('line labels on the screen', () => {
   it('keeps the stretch of line around each anchor, one window on each side, with the anchor among its points', () => {
-    const line = [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }, { x: 2000, y: 1000 }]
+    const line = [
+      { x: 0, y: 0 },
+      { x: 1000, y: 0 },
+      { x: 1000, y: 1000 },
+      { x: 2000, y: 1000 },
+    ]
     const paths = lineLabelPaths(line, 200, { spacingUnits: 3000, center: false, extent: 4096, windowUnits: 300 })
     expect(paths).toHaveLength(1)
     const { points, anchorIndex } = paths[0]!
     // The anchor sits halfway along (1500 units: x = 1000, y = 500); the window reaches 1200 to 1800.
     expect(points[anchorIndex]).toEqual({ x: 1000, y: 500 })
-    expect(points).toEqual([{ x: 1000, y: 200 }, { x: 1000, y: 500 }, { x: 1000, y: 800 }])
+    expect(points).toEqual([
+      { x: 1000, y: 200 },
+      { x: 1000, y: 500 },
+      { x: 1000, y: 800 },
+    ])
     // A window over a corner keeps the corner.
     const wide = lineLabelPaths(line, 200, { spacingUnits: 3000, center: false, extent: 4096, windowUnits: 700 })[0]!
-    expect(wide.points).toEqual([{ x: 800, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 500 }, { x: 1000, y: 1000 }, { x: 1200, y: 1000 }])
+    expect(wide.points).toEqual([
+      { x: 800, y: 0 },
+      { x: 1000, y: 0 },
+      { x: 1000, y: 500 },
+      { x: 1000, y: 1000 },
+      { x: 1200, y: 1000 },
+    ])
     expect(wide.anchorIndex).toBe(2)
     // Too short for the label, or an anchor outside the tile: nothing.
     expect(lineLabelPaths(line, 5000, { spacingUnits: 3000, center: false, extent: 4096, windowUnits: 300 })).toEqual([])
@@ -348,8 +451,22 @@ describe('placing labels with one box per glyph', () => {
     const placement = new SymbolPlacement()
     const point = candidate('point', 200, 200, { layerIndex: 2 })
     // An L-shaped road label around the point label's corner: its bounds cover the point label, its glyphs miss it.
-    const road = candidate('road', 200, 200, { layerIndex: 1, minimumXPixels: 150, minimumYPixels: 150, maximumXPixels: 260, maximumYPixels: 260, boxes: [150, 150, 260, 160, 250, 150, 260, 260] })
-    const crossing = candidate('crossing', 200, 200, { layerIndex: 0, minimumXPixels: 100, minimumYPixels: 195, maximumXPixels: 300, maximumYPixels: 205, boxes: [100, 195, 300, 205] })
+    const road = candidate('road', 200, 200, {
+      layerIndex: 1,
+      minimumXPixels: 150,
+      minimumYPixels: 150,
+      maximumXPixels: 260,
+      maximumYPixels: 260,
+      boxes: [150, 150, 260, 160, 250, 150, 260, 260],
+    })
+    const crossing = candidate('crossing', 200, 200, {
+      layerIndex: 0,
+      minimumXPixels: 100,
+      minimumYPixels: 195,
+      maximumXPixels: 300,
+      maximumYPixels: 205,
+      boxes: [100, 195, 300, 205],
+    })
     placement.place([point, road, crossing], 800, 600)
     expect([point.placed, road.placed, crossing.placed]).toEqual([true, true, false])
   })
@@ -371,7 +488,7 @@ describe('placing labels with one box per glyph', () => {
     expect(hidden.fade?.opacity).toBeCloseTo(0.5)
   })
 
-  it('hands a hidden label\'s fade to the same label from another tile that fits', () => {
+  it("hands a hidden label's fade to the same label from another tile that fits", () => {
     const placement = new SymbolPlacement({ fadeDurationSeconds: 1 })
     const road = candidate('road', 200, 200, { order: 0 })
     placement.place([road], 800, 600)
@@ -435,7 +552,10 @@ describe('variable anchors in the worker', () => {
     style.layers = style.layers.filter(layer => layer.id === 'over') as typeof style.layers
     Object.assign(style.layers[0]!.layout!, { 'text-variable-anchor': ['top', 'left'], 'text-radial-offset': 0.5 })
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
-    const processor = await MapStyleProcessor.create({ style, baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true }, { fetch, drawLocalGlyph })
+    const processor = await MapStyleProcessor.create(
+      { style, baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true },
+      { fetch, drawLocalGlyph },
+    )
     const symbols = (await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10, symbols: true })).symbols!
     expect(symbols.keys).toEqual(['over\u0000Over'])
     expect(symbols.anchorShiftCounts[0]).toBe(2)
@@ -451,7 +571,8 @@ describe('variable anchors in the worker', () => {
 })
 
 describe('labels behind terrain', () => {
-  const at = (longitudeDegrees: number, heightMeters: number) => WGS84_ELLIPSOID.getCartographicToPosition(0, (longitudeDegrees * Math.PI) / 180, heightMeters, new Vector3()) as Vector3
+  const at = (longitudeDegrees: number, heightMeters: number) =>
+    WGS84_ELLIPSOID.getCartographicToPosition(0, (longitudeDegrees * Math.PI) / 180, heightMeters, new Vector3()) as Vector3
   // A camera 1 km up at 0°, a label on the ground at 0.2° east (about 22 km).
   const camera = at(0, 1000)
   const label = at(0.2, 0)
@@ -482,7 +603,17 @@ describe('icons', () => {
     const style = { ...labelStyle(), layers }
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
     const processor = await MapStyleProcessor.create(
-      { style, baseUrl, requestHeaders: {}, localFontFamily: 'x', screenSymbols: true, images: [['pin', pin], ['peak', peak]] },
+      {
+        style,
+        baseUrl,
+        requestHeaders: {},
+        localFontFamily: 'x',
+        screenSymbols: true,
+        images: [
+          ['pin', pin],
+          ['peak', peak],
+        ],
+      },
       { fetch, drawLocalGlyph },
     )
     return processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 10, zoom: 10, symbols: true })
@@ -490,7 +621,14 @@ describe('icons', () => {
 
   it('lays an icon at the point under its text, from the image atlas, sized by icon-size', async () => {
     const bucket = await iconSymbols([
-      { id: 'places', type: 'symbol', source: 'base', 'source-layer': 'places', filter: ['==', ['get', 'name'], 'Fuji'], layout: { 'text-field': '{name}', 'text-size': 12, 'icon-image': 'pin', 'icon-size': 2 } },
+      {
+        id: 'places',
+        type: 'symbol',
+        source: 'base',
+        'source-layer': 'places',
+        filter: ['==', ['get', 'name'], 'Fuji'],
+        layout: { 'text-field': '{name}', 'text-size': 12, 'icon-image': 'pin', 'icon-size': 2 },
+      },
     ])
     const symbols = bucket.symbols!
     expect(bucket.images).toEqual(['pin'])
@@ -510,7 +648,15 @@ describe('icons', () => {
 
   it('scales an icon alone by icon-size between zooms, tints SDF icons and records missing images', async () => {
     const bucket = await iconSymbols([
-      { id: 'peaks', type: 'symbol', source: 'base', 'source-layer': 'places', filter: ['==', ['get', 'name'], 'Fuji'], layout: { 'icon-image': 'peak', 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 1, 11, 2] }, paint: { 'icon-color': '#ff0000' } },
+      {
+        id: 'peaks',
+        type: 'symbol',
+        source: 'base',
+        'source-layer': 'places',
+        filter: ['==', ['get', 'name'], 'Fuji'],
+        layout: { 'icon-image': 'peak', 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 1, 11, 2] },
+        paint: { 'icon-color': '#ff0000' },
+      },
       { id: 'missing', type: 'symbol', source: 'base', 'source-layer': 'places', filter: ['==', ['get', 'name'], 'Over'], layout: { 'icon-image': 'nowhere' } },
     ])
     const symbols = bucket.symbols!
@@ -532,7 +678,11 @@ describe('icons', () => {
   })
 
   it('moves only the text box with a variable anchor; the icon box stays at the point', () => {
-    const label = candidate('label', 200, 200, { anchorShifts: new Float32Array([0, 0, 10, 0]), anchorBoxStart: 4, boxes: [190, 190, 210, 210, 180, 212, 220, 228] })
+    const label = candidate('label', 200, 200, {
+      anchorShifts: new Float32Array([0, 0, 10, 0]),
+      anchorBoxStart: 4,
+      boxes: [190, 190, 210, 210, 180, 212, 220, 228],
+    })
     boundBoxes(label)
     moveToAnchor(label, 1)
     expect(label.boxes).toEqual([190, 190, 210, 210, 190, 212, 230, 228])
@@ -542,7 +692,13 @@ describe('icons', () => {
 
 describe('SymbolBuilder', () => {
   const glyph = { width: 10, height: 14, left: 1, top: -6, advance: 12, x: 40, y: 60 }
-  const shaped = (count: number) => ({ glyphs: Array.from({ length: count }, (_, index) => ({ glyph, codePoint: 65, x: index * 12 - 3, y: -20, scale: 1, centerX: index * 12 + 6 })), left: 0, top: -20, right: count * 12, bottom: 0 })
+  const shaped = (count: number) => ({
+    glyphs: Array.from({ length: count }, (_, index) => ({ glyph, codePoint: 65, x: index * 12 - 3, y: -20, scale: 1, centerX: index * 12 + 6 })),
+    left: 0,
+    top: -20,
+    right: count * 12,
+    bottom: 0,
+  })
   const label = (overrides: Partial<ScreenLabel> = {}): ScreenLabel => ({
     anchor: { x: 100, y: 200 },
     shaped: shaped(2),
@@ -567,14 +723,43 @@ describe('SymbolBuilder', () => {
   it('hands out exactly sized arrays of the mesh types, 16-bit indices up to 65535 vertices and 32-bit past them', () => {
     const builder = new SymbolBuilder()
     builder.add(label())
-    builder.add(label({ key: 'road', shaped: shaped(3), line: { points: [{ x: 0, y: 10 }, { x: 50, y: 10 }, { x: 100, y: 10 }], anchorIndex: 1, maximumAngleRadians: 0.5, keepUpright: true } }))
+    builder.add(
+      label({
+        key: 'road',
+        shaped: shaped(3),
+        line: {
+          points: [
+            { x: 0, y: 10 },
+            { x: 50, y: 10 },
+            { x: 100, y: 10 },
+          ],
+          anchorIndex: 1,
+          maximumAngleRadians: 0.5,
+          keepUpright: true,
+        },
+      }),
+    )
     const mesh = builder.build()!
-    for (const name of ['linePoints', 'glyphOffsets', 'glyphHalfWidths', 'glyphIndices', 'corners', 'uvs', 'labelIndices', 'haloWidths'] as const) expect(mesh[name]).toBeInstanceOf(Float32Array)
+    for (const name of ['linePoints', 'glyphOffsets', 'glyphHalfWidths', 'glyphIndices', 'corners', 'uvs', 'labelIndices', 'haloWidths'] as const)
+      expect(mesh[name]).toBeInstanceOf(Float32Array)
     expect(mesh.colors).toBeInstanceOf(Uint8Array)
     expect(mesh.haloColors).toBeInstanceOf(Uint8Array)
     expect(mesh.indices).toBeInstanceOf(Uint16Array)
     // The buffers are transferred to the main thread: each holds exactly its array.
-    for (const array of [mesh.linePoints, mesh.glyphOffsets, mesh.glyphHalfWidths, mesh.glyphIndices, mesh.corners, mesh.uvs, mesh.labelIndices, mesh.colors, mesh.haloColors, mesh.haloWidths, mesh.indices]) expect(array.buffer.byteLength).toBe(array.byteLength)
+    for (const array of [
+      mesh.linePoints,
+      mesh.glyphOffsets,
+      mesh.glyphHalfWidths,
+      mesh.glyphIndices,
+      mesh.corners,
+      mesh.uvs,
+      mesh.labelIndices,
+      mesh.colors,
+      mesh.haloColors,
+      mesh.haloWidths,
+      mesh.indices,
+    ])
+      expect(array.buffer.byteLength).toBe(array.byteLength)
     // Five glyphs, four vertices each.
     expect(mesh.labelIndices).toHaveLength(20)
     expect(mesh.corners).toHaveLength(40)

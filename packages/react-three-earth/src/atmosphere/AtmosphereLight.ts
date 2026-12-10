@@ -1,5 +1,21 @@
 import { DirectionalLight } from 'three'
-import { cameraViewMatrix, cameraWorldMatrix, dot, Fn, If, luminance, mix, normalWorld, positionView, reflect, roughness, select, smoothstep, vec3, vec4 } from 'three/tsl'
+import {
+  cameraViewMatrix,
+  cameraWorldMatrix,
+  dot,
+  Fn,
+  If,
+  luminance,
+  mix,
+  normalWorld,
+  positionView,
+  reflect,
+  roughness,
+  select,
+  smoothstep,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { AnalyticLightNode, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu'
 import type { DirectLightData } from 'three/src/nodes/lighting/LightsNode.js'
 
@@ -160,7 +176,12 @@ const SKY_LAYER_LOWEST_ELEVATION_SINE = -0.05
  *
  * @internal
  */
-export const skyThroughLayers = (sky: Node<'vec3'>, skyLayerMap: SkyLayerMap | null, positionKilometers: Node<'vec3'>, direction: Node<'vec3'>): Node<'vec3'> => {
+export const skyThroughLayers = (
+  sky: Node<'vec3'>,
+  skyLayerMap: SkyLayerMap | null,
+  positionKilometers: Node<'vec3'>,
+  direction: Node<'vec3'>,
+): Node<'vec3'> => {
   if (skyLayerMap === null) return sky
   return Fn(() => {
     const seen = vec3(sky).toVar()

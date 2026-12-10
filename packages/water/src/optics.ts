@@ -10,8 +10,8 @@ const WAVELENGTHS = Array.from({ length: 31 }, (_, index) => 400 + index * 10)
 
 /** Absorption of pure water, per metre (Pope & Fry 1997), at `WAVELENGTHS`. */
 const PURE_WATER_ABSORPTION = [
-  0.00663, 0.00473, 0.00454, 0.00495, 0.00635, 0.00922, 0.00979, 0.0106, 0.0127, 0.015, 0.0204, 0.0325, 0.0409, 0.0434, 0.0474, 0.0565,
-  0.0619, 0.0695, 0.0896, 0.1351, 0.2224, 0.2644, 0.2755, 0.2916, 0.3108, 0.34, 0.41, 0.439, 0.465, 0.516, 0.624,
+  0.00663, 0.00473, 0.00454, 0.00495, 0.00635, 0.00922, 0.00979, 0.0106, 0.0127, 0.015, 0.0204, 0.0325, 0.0409, 0.0434, 0.0474, 0.0565, 0.0619, 0.0695, 0.0896,
+  0.1351, 0.2224, 0.2644, 0.2755, 0.2916, 0.3108, 0.34, 0.41, 0.439, 0.465, 0.516, 0.624,
 ]
 
 /** Scattering of pure water at 500 nm, per metre (Morel 1974); seawater of salinity 35 scatters about 30 % more. */
@@ -128,7 +128,11 @@ export const computeWaterOptics = (options: WaterOpticsOptions): WaterOptics => 
     let attenuation = 0
     let throughCrest = 0
     for (const wavelength of inBand) {
-      const { absorptionPerMeter: absorption, backscatteringPerMeter: backscattering, scatteringPerMeter: scattering } = inherentOpticalProperties(wavelength, options)
+      const {
+        absorptionPerMeter: absorption,
+        backscatteringPerMeter: backscattering,
+        scatteringPerMeter: scattering,
+      } = inherentOpticalProperties(wavelength, options)
       const backscatteredShare = backscattering / (absorption + backscattering)
       // Subsurface remote-sensing reflectance (Gordon et al. 1988), taken through the surface (Lee et al. 2002), then
       // as a diffuse albedo: π × Rrs gives the water-leaving radiance from a Lambertian surface.
@@ -139,7 +143,8 @@ export const computeWaterOptics = (options: WaterOpticsOptions): WaterOptics => 
       attenuation += 1.0395 * (absorption + backscattering)
       // Single scattering through the crest: what is scattered, of what is not absorbed or scattered away on the way.
       const extinction = absorption + scattering
-      throughCrest += (1 - Math.exp(-extinction * WATER_CREST_THICKNESS_METERS)) * (scattering / extinction) * Math.exp(-extinction * WATER_CREST_THICKNESS_METERS * 0.5)
+      throughCrest +=
+        (1 - Math.exp(-extinction * WATER_CREST_THICKNESS_METERS)) * (scattering / extinction) * Math.exp(-extinction * WATER_CREST_THICKNESS_METERS * 0.5)
     }
     deepAlbedo[band] = albedo / inBand.length
     diffuseAttenuationPerMeter[band] = attenuation / inBand.length
@@ -216,6 +221,9 @@ export const WATER_BUBBLE_CLOUD_ALBEDO = 0.3
  * const albedo = bubbleCloudAlbedo(optics.diffuseAttenuationPerMeter, 0.5)
  * ```
  */
-export const bubbleCloudAlbedo = (diffuseAttenuationPerMeter: readonly [number, number, number], depthMeters = WATER_BUBBLE_CLOUD_DEPTH_METERS): [number, number, number] => {
+export const bubbleCloudAlbedo = (
+  diffuseAttenuationPerMeter: readonly [number, number, number],
+  depthMeters = WATER_BUBBLE_CLOUD_DEPTH_METERS,
+): [number, number, number] => {
   return diffuseAttenuationPerMeter.map(attenuation => WATER_BUBBLE_CLOUD_ALBEDO * Math.exp(-2 * attenuation * depthMeters)) as [number, number, number]
 }

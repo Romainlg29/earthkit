@@ -186,7 +186,16 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
     this.styleInput = style
     this.keyboard = keyboard
     this.makeId = createId
-    for (const each of modes ?? [new StaticMode(), new SelectMode(), new PointMode(), new LineStringMode(), new PolygonMode(), new CircleMode(), new RectangleMode(), new SphereMode()]) {
+    for (const each of modes ?? [
+      new StaticMode(),
+      new SelectMode(),
+      new PointMode(),
+      new LineStringMode(),
+      new PolygonMode(),
+      new CircleMode(),
+      new RectangleMode(),
+      new SphereMode(),
+    ]) {
       if (this.modes.has(each.name)) throw new Error(`Draw: two modes are named "${each.name}"; give each mode a unique name.`)
       this.modes.set(each.name, each)
     }
@@ -473,7 +482,8 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
     context.addEventListener('click', event => this.mode.click(this.fromEarthEvent(event)))
     context.addEventListener('doubleclick', event => this.mode.doubleClick(this.fromEarthEvent(event)))
     context.addEventListener('pointermove', event => {
-      if ((event.originalEvent as PointerEvent).pointerType !== 'touch' && (event.originalEvent as PointerEvent).buttons === 0) this.mode.hover(this.fromEarthEvent(event))
+      if ((event.originalEvent as PointerEvent).pointerType !== 'touch' && (event.originalEvent as PointerEvent).buttons === 0)
+        this.mode.hover(this.fromEarthEvent(event))
     })
     if (this.keyboard && typeof window !== 'undefined') {
       window.addEventListener('keydown', this.onKeyDown)
@@ -535,7 +545,8 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
       },
       style: (feature, state) => this.styleOf(feature, state),
       createId: () => this.makeId(),
-      project: (position, fallbackHeightMeters = 0) => this.overlay?.project(position[0], position[1], this.overlay.heights.heightAt(position[0], position[1], fallbackHeightMeters), { x: 0, y: 0 }) ?? null,
+      project: (position, fallbackHeightMeters = 0) =>
+        this.overlay?.project(position[0], position[1], this.overlay.heights.heightAt(position[0], position[1], fallbackHeightMeters), { x: 0, y: 0 }) ?? null,
       projectAtHeight: (position, heightMeters) => this.overlay?.project(position[0], position[1], heightMeters, { x: 0, y: 0 }) ?? null,
       depthAtHeight: (position, heightMeters) => this.overlay?.depth(position[0], position[1], heightMeters) ?? null,
       viewVersion: () => this.viewVersionNumber,
@@ -664,11 +675,25 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   }
 
   protected fromEarthEvent(event: EarthPointerEvent): DrawPointerEvent {
-    return { screen: event.screen, get geographic() { return event.geographic }, pointerType: (event.originalEvent as PointerEvent).pointerType ?? 'mouse', originalEvent: event.originalEvent }
+    return {
+      screen: event.screen,
+      get geographic() {
+        return event.geographic
+      },
+      pointerType: (event.originalEvent as PointerEvent).pointerType ?? 'mouse',
+      originalEvent: event.originalEvent,
+    }
   }
 
   protected fromInteraction(event: PointerInteractionEvent): DrawPointerEvent {
-    return { screen: event.screen, get geographic() { return event.geographic }, pointerType: event.pointerType, originalEvent: event.originalEvent }
+    return {
+      screen: event.screen,
+      get geographic() {
+        return event.geographic
+      },
+      pointerType: event.pointerType,
+      originalEvent: event.originalEvent,
+    }
   }
 
   protected onStoreChange = (change: FeatureStoreChange): void => {
@@ -685,7 +710,9 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   protected featuresOfSource(source: GeoJsonSource): DrawFeature[] {
     const data = source.data
     if (typeof data === 'string') {
-      throw new Error(`Draw.setSource: GeoJsonSource "${source.id}" loads its data from a URL; fetch the GeoJSON in the app and pass the object as its \`data\`, then edit it.`)
+      throw new Error(
+        `Draw.setSource: GeoJsonSource "${source.id}" loads its data from a URL; fetch the GeoJSON in the app and pass the object as its \`data\`, then edit it.`,
+      )
     }
     const promoteId = source.toSpecification().promoteId
     let list: readonly Feature[] = data.type === 'FeatureCollection' ? data.features : data.type === 'Feature' ? [data] : []
@@ -721,7 +748,9 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
       const drawFeature = (own ? feature : { ...feature, id, properties: feature.properties ?? {} }) as DrawFeature
       if (!isDrawableFeature(drawFeature)) continue
       if (seen.has(id)) {
-        throw new Error(`Draw.setSource: GeoJsonSource "${source.id}" has two features whose id reads ${JSON.stringify(id)} (the same id, or 1 and "1"); give each feature a distinct id.`)
+        throw new Error(
+          `Draw.setSource: GeoJsonSource "${source.id}" has two features whose id reads ${JSON.stringify(id)} (the same id, or 1 and "1"); give each feature a distinct id.`,
+        )
       }
       seen.add(id)
       if (!own) this.sourceKeys.set(id, { key, featureId: feature.id })

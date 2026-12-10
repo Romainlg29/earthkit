@@ -99,7 +99,9 @@ const generateInWorker = (createWorker: () => Worker): Promise<{ shape: CloudNoi
     try {
       worker = createWorker()
     } catch (error) {
-      console.warn(`Clouds: the noise worker could not start, so the noise is generated on the main thread. ${error instanceof Error ? error.message : String(error)}`)
+      console.warn(
+        `Clouds: the noise worker could not start, so the noise is generated on the main thread. ${error instanceof Error ? error.message : String(error)}`,
+      )
       resolve(null)
       return
     }
@@ -118,7 +120,9 @@ const generateInWorker = (createWorker: () => Worker): Promise<{ shape: CloudNoi
     // A module worker that cannot load (a bundler that does not follow `new URL(…, import.meta.url)`, a CSP) fails here.
     worker.onerror = event => {
       event.preventDefault()
-      console.warn(`Clouds: the noise worker did not load, so the noise is generated on the main thread; pass createNoiseWorker (a factory for your bundler's worker, or null) to the clouds. ${event.message ?? ''}`)
+      console.warn(
+        `Clouds: the noise worker did not load, so the noise is generated on the main thread; pass createNoiseWorker (a factory for your bundler's worker, or null) to the clouds. ${event.message ?? ''}`,
+      )
       finish(null)
     }
     worker.onmessageerror = () => {
@@ -173,4 +177,3 @@ const createNoiseTexture = (size: number): Data3DTexture => {
   texture.needsUpdate = true
   return texture
 }
-

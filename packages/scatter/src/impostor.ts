@@ -102,12 +102,17 @@ export class ScatterImpostor {
   protected readonly listeners = new Set<() => void>()
 
   constructor({ geometry, material, framesPerSide = 8, frameSizePixels = 128, attributeValues = {} }: ScatterImpostorOptions & { geometry: BufferGeometry }) {
-    if ((geometry as Partial<BufferGeometry> | undefined)?.isBufferGeometry !== true) throw new Error('ScatterImpostor: geometry is required: the BufferGeometry to bake, standing on y = 0 with +y up, in metres.')
-    if (!(Number.isInteger(framesPerSide) && framesPerSide >= 2 && framesPerSide <= 32)) throw new Error(`ScatterImpostor: framesPerSide must be an integer from 2 to 32, got ${framesPerSide}.`)
+    if ((geometry as Partial<BufferGeometry> | undefined)?.isBufferGeometry !== true)
+      throw new Error('ScatterImpostor: geometry is required: the BufferGeometry to bake, standing on y = 0 with +y up, in metres.')
+    if (!(Number.isInteger(framesPerSide) && framesPerSide >= 2 && framesPerSide <= 32))
+      throw new Error(`ScatterImpostor: framesPerSide must be an integer from 2 to 32, got ${framesPerSide}.`)
     if (!(Number.isInteger(frameSizePixels) && frameSizePixels >= 16 && framesPerSide * frameSizePixels <= 4096)) {
-      throw new Error(`ScatterImpostor: frameSizePixels must be an integer of 16 or more, with framesPerSide · frameSizePixels at most 4096; got ${frameSizePixels} for ${framesPerSide} frames per side.`)
+      throw new Error(
+        `ScatterImpostor: frameSizePixels must be an integer of 16 or more, with framesPerSide · frameSizePixels at most 4096; got ${frameSizePixels} for ${framesPerSide} frames per side.`,
+      )
     }
-    if (material !== undefined && (material as Partial<NodeMaterial>).isNodeMaterial !== true) throw new Error('ScatterImpostor: material must be a node material (from three/webgpu), not a classic one.')
+    if (material !== undefined && (material as Partial<NodeMaterial>).isNodeMaterial !== true)
+      throw new Error('ScatterImpostor: material must be a node material (from three/webgpu), not a classic one.')
     this.geometry = geometry
     this.material = material
     this.framesPerSide = framesPerSide
@@ -272,7 +277,8 @@ export class ScatterImpostor {
     for (const [name, value] of Object.entries(this.geometry.attributes)) geometry.setAttribute(name, value)
     if (!geometry.hasAttribute('normal')) geometry.computeVertexNormals()
     const count = this.geometry.getAttribute('position').count
-    for (const [name, value] of Object.entries(this.attributeValues)) geometry.setAttribute(scatterAttributeName(name), new BufferAttribute(new Float32Array(count).fill(value), 1))
+    for (const [name, value] of Object.entries(this.attributeValues))
+      geometry.setAttribute(scatterAttributeName(name), new BufferAttribute(new Float32Array(count).fill(value), 1))
     // The per-object origin a material may read (`scatterRandom`): 0, the middle of its variation.
     if (!geometry.hasAttribute('scatterInstance')) geometry.setAttribute('scatterInstance', new BufferAttribute(new Float32Array(count * 4), 4))
     return geometry
@@ -363,7 +369,10 @@ export const viewBasis = (direction: Vector3, right: Vector3, up: Vector3): void
  * const direction = viewDirectionNode(cell, impostor.framesPerSide)
  */
 export const viewDirectionNode = (cell: Node<'vec2'>, framesPerSide: number): Node<'vec3'> => {
-  const uv = cell.div(framesPerSide - 1).mul(2).sub(1)
+  const uv = cell
+    .div(framesPerSide - 1)
+    .mul(2)
+    .sub(1)
   const x = uv.x.add(uv.y).mul(0.5)
   const z = uv.x.sub(uv.y).mul(0.5)
   return normalize(vec3(x, float(1).sub(abs(x)).sub(abs(z)), z)) as Node<'vec3'>
@@ -412,4 +421,3 @@ export const sampleView = (impostor: ScatterImpostor, atlas: Texture, cell: Node
   const level = min(log2(max(footprint, 1)), Math.max(0, Math.floor(Math.log2(marginPixels))))
   return texture(atlas, uv).level(level) as unknown as Node<'vec4'>
 }
-

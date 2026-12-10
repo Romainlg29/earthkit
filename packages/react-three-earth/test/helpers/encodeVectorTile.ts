@@ -68,7 +68,8 @@ const encodeGeometry = (feature: EncodedFeature): number[] => {
     return out
   }
   for (const ring of feature.geometry) {
-    const points = feature.type === 'Polygon' && ring.length > 1 && ring[0]![0] === ring.at(-1)![0] && ring[0]![1] === ring.at(-1)![1] ? ring.slice(0, -1) : ring
+    const points =
+      feature.type === 'Polygon' && ring.length > 1 && ring[0]![0] === ring.at(-1)![0] && ring[0]![1] === ring.at(-1)![1] ? ring.slice(0, -1) : ring
     out.push(command(1, 1))
     move(points[0]![0], points[0]![1])
     out.push(command(2, points.length - 1))

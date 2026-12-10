@@ -61,7 +61,11 @@ const EXTRUSION_ELEVATION_MILLISECONDS_PER_FRAME = 1
 
 /** An imagery overlay that can answer feature queries (`MapStyleOverlay`). */
 interface QueryableOverlay {
-  queryRenderedFeatures(geometry: readonly MercatorPoint[], options: RenderedFeatureQueryOptions, screenBox?: readonly [number, number, number, number]): Promise<RenderedSourceFeature[]>
+  queryRenderedFeatures(
+    geometry: readonly MercatorPoint[],
+    options: RenderedFeatureQueryOptions,
+    screenBox?: readonly [number, number, number, number],
+  ): Promise<RenderedSourceFeature[]>
 }
 
 /** Pointer travel, in CSS pixels, under which a press and release is a click rather than a drag (MapLibre's `clickTolerance`). */
@@ -745,7 +749,9 @@ export class Earth extends Group<EarthEventMap> {
         terrain = new Terrain({ sources: [new RasterDemSource(source)], exaggeration })
       } catch (error) {
         // `readStyleRoot` checks the source; anything it misses must not break the earth for every later change.
-        console.warn(`MapStyleSource: the style's terrain could not be built, so it is ignored; put a <RasterDemSource> in the <Terrain> instead. ${(error as Error).message}`)
+        console.warn(
+          `MapStyleSource: the style's terrain could not be built, so it is ignored; put a <RasterDemSource> in the <Terrain> instead. ${(error as Error).message}`,
+        )
         this.attachTerrain(this.appTerrain ?? null)
         if (previous !== null) {
           previous.removeFrameRequestListener()
@@ -816,7 +822,10 @@ export class Earth extends Group<EarthEventMap> {
     if (haze === null) return
     if (atmosphere.canSetParameters(haze)) atmosphere.setParameters(haze)
     // An atmosphere set later was built on purpose with other compiled-in fields: the remembered haze stays out.
-    else if (atmosphere === this.atmosphere && this.settingHaze) console.warn('setHaze: these parameters change more than the haze, which is compiled into the shaders. Give <Atmosphere initialParameters> the new parameters and remount it with a key that changes with them.')
+    else if (atmosphere === this.atmosphere && this.settingHaze)
+      console.warn(
+        'setHaze: these parameters change more than the haze, which is compiled into the shaders. Give <Atmosphere initialParameters> the new parameters and remount it with a key that changes with them.',
+      )
   }
 
   /**
@@ -926,7 +935,11 @@ export class Earth extends Group<EarthEventMap> {
     // Buildings read the terrain under them with a budget of their own.
     const extrusionsNeedFrame =
       terrain.hasExtrusions &&
-      terrain.updateExtrusions({ ...frame, terrainVersion: terrain.visibleTilesVersion, elevationBudget: { remaining: EXTRUSION_ELEVATION_READS_PER_FRAME, milliseconds: EXTRUSION_ELEVATION_MILLISECONDS_PER_FRAME } })
+      terrain.updateExtrusions({
+        ...frame,
+        terrainVersion: terrain.visibleTilesVersion,
+        elevationBudget: { remaining: EXTRUSION_ELEVATION_READS_PER_FRAME, milliseconds: EXTRUSION_ELEVATION_MILLISECONDS_PER_FRAME },
+      })
     return symbolsNeedFrame || extrusionsNeedFrame
   }
 
@@ -966,7 +979,8 @@ export class Earth extends Group<EarthEventMap> {
       current.headingDegrees === view.headingDegrees &&
       current.pitchDegrees === view.pitchDegrees &&
       current.distanceMeters === view.distanceMeters
-    ) return
+    )
+      return
     this.viewStore.setState({
       ready: true,
       center: view.center,
@@ -1070,7 +1084,12 @@ export class Earth extends Group<EarthEventMap> {
    */
   async queryRenderedFeatures(geometry?: ScreenQueryGeometry, options: RenderedFeatureQueryOptions = {}): Promise<RenderedFeature[]> {
     if (!this.camera.ready) return []
-    const screen = geometry ?? ([{ xPixels: 0, yPixels: 0 }, { xPixels: this.viewportSize.x, yPixels: this.viewportSize.y }] as const)
+    const screen =
+      geometry ??
+      ([
+        { xPixels: 0, yPixels: 0 },
+        { xPixels: this.viewportSize.x, yPixels: this.viewportSize.y },
+      ] as const)
     const mercator = screenToMercatorQuery(screen, position => this.camera.unproject(position))
     if (mercator === null) return []
     // Where the query lies on the screen: labels facing the viewer are hit there.
@@ -1092,12 +1111,16 @@ export class Earth extends Group<EarthEventMap> {
         styles.push(source)
         if (imagery.opacity <= 0) continue // not drawn
         if (!this.screenBoxOverlapsClip(imagery, screenBox)) continue // clipped away there (`screenClip`)
-        const answer = overlay.queryRenderedFeatures(mercator, options, screenBox).then(features => features.map(feature => Object.assign(feature, { mapStyleSource: source })))
+        const answer = overlay
+          .queryRenderedFeatures(mercator, options, screenBox)
+          .then(features => features.map(feature => Object.assign(feature, { mapStyleSource: source })))
         // A source disposed meanwhile (its layer unmounted, a style swap) answers nothing rather than failing the rest.
-        queries.push(answer.catch((error: unknown) => {
-          if ((error as Error)?.name === 'AbortError') return []
-          throw error
-        }))
+        queries.push(
+          answer.catch((error: unknown) => {
+            if ((error as Error)?.name === 'AbortError') return []
+            throw error
+          }),
+        )
       }
     }
     this.warnUnknownQueryLayers(options.layers, styles)

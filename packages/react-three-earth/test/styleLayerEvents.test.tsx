@@ -14,7 +14,9 @@ vi.mock('../src/react/context.js', () => ({ useEarth: () => mocks.earth }))
 describe('useStyleLayerEvents', () => {
   it('subscribes only the handlers given, for the layer id, and unsubscribes on unmount', () => {
     const removes = [vi.fn(), vi.fn(), vi.fn()]
-    const addEventListener = vi.fn((_type: LayerEventType, _listener: unknown, _options: { layers: string[] }) => removes[addEventListener.mock.calls.length - 1]!)
+    const addEventListener = vi.fn(
+      (_type: LayerEventType, _listener: unknown, _options: { layers: string[] }) => removes[addEventListener.mock.calls.length - 1]!,
+    )
     const addCursor = vi.fn(() => removes[2]!)
     const earth = { layerEvents: { addEventListener, addCursor, addHoverState: vi.fn() } }
     mocks.earth = earth
@@ -25,7 +27,10 @@ describe('useStyleLayerEvents', () => {
     const root = createRoot(document.createElement('div'))
     const render = (onClick: () => void) => act(() => root.render(<Probe onClick={onClick} />))
     render(() => {})
-    expect(addEventListener.mock.calls.map(call => [call[0], call[2].layers])).toEqual([['click', ['roads']], ['pointerenter', ['roads']]])
+    expect(addEventListener.mock.calls.map(call => [call[0], call[2].layers])).toEqual([
+      ['click', ['roads']],
+      ['pointerenter', ['roads']],
+    ])
     expect(addCursor).toHaveBeenCalledWith(['roads'], 'pointer', { tolerancePixels: 0 })
     // A new arrow each render subscribes nothing again.
     render(() => {})

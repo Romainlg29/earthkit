@@ -81,7 +81,10 @@ const AnchorHtmlContent = ({
   const [longitudeDegrees, latitudeDegrees, heightMeters = 'terrain'] = position
 
   // One element for the anchor's life: React renders the children into it.
-  const placed = useInstance(() => new AnchorHtmlImpl({ element: document.createElement('div'), position: [longitudeDegrees, latitudeDegrees, heightMeters] }), [])
+  const placed = useInstance(
+    () => new AnchorHtmlImpl({ element: document.createElement('div'), position: [longitudeDegrees, latitudeDegrees, heightMeters] }),
+    [],
+  )
   useImperativeHandle(ref, () => placed, [placed])
 
   useLayoutEffect(() => {

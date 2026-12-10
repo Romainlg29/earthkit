@@ -102,11 +102,18 @@ export const encodeQuantizedMeshTile = (level: number, x: number, y: number, { w
   // High-water-mark encoding expects indices to appear in increasing first-use order.
   const remap = new Map<number, number>()
   const order: number[] = []
-  for (const t of triangles) if (!remap.has(t)) { remap.set(t, order.length); order.push(t) }
+  for (const t of triangles)
+    if (!remap.has(t)) {
+      remap.set(t, order.length)
+      order.push(t)
+    }
   const vertexCount = order.length
   const indices = triangles.map(t => remap.get(t) ?? 0)
 
-  const west_ = [] as number[], south_ = [] as number[], east_ = [] as number[], north_ = [] as number[]
+  const west_ = [] as number[],
+    south_ = [] as number[],
+    east_ = [] as number[],
+    north_ = [] as number[]
   for (let k = 0; k < GRID; k++) {
     west_.push(remap.get(k * GRID) ?? 0)
     east_.push(remap.get(k * GRID + GRID - 1) ?? 0)
@@ -118,10 +125,22 @@ export const encodeQuantizedMeshTile = (level: number, x: number, y: number, { w
   const buffer = new ArrayBuffer(size)
   const view = new DataView(buffer)
   let p = 0
-  const f64 = (v: number) => { view.setFloat64(p, v, true); p += 8 }
-  const f32 = (v: number) => { view.setFloat32(p, v, true); p += 4 }
-  const u32 = (v: number) => { view.setUint32(p, v, true); p += 4 }
-  const u16 = (v: number) => { view.setUint16(p, v, true); p += 2 }
+  const f64 = (v: number) => {
+    view.setFloat64(p, v, true)
+    p += 8
+  }
+  const f32 = (v: number) => {
+    view.setFloat32(p, v, true)
+    p += 4
+  }
+  const u32 = (v: number) => {
+    view.setUint32(p, v, true)
+    p += 4
+  }
+  const u16 = (v: number) => {
+    view.setUint16(p, v, true)
+    p += 2
+  }
 
   center.forEach(f64)
   f32(minHeight)
@@ -160,9 +179,7 @@ export const encodeQuantizedMeshTile = (level: number, x: number, y: number, { w
 }
 
 export const layerJson = ({ water = false }: { water?: boolean } = {}): object => {
-  const available = Array.from({ length: FIXTURE_MAX_LEVEL + 1 }, (_, level) => [
-    { startX: 0, startY: 0, endX: 2 ** (level + 1) - 1, endY: 2 ** level - 1 },
-  ])
+  const available = Array.from({ length: FIXTURE_MAX_LEVEL + 1 }, (_, level) => [{ startX: 0, startY: 0, endX: 2 ** (level + 1) - 1, endY: 2 ** level - 1 }])
   return {
     tilejson: '2.1.0',
     name: 'react-three-earth fixture terrain',

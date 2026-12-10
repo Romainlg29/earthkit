@@ -28,7 +28,7 @@ const SHALLOWEST_METERS = 0.2
  * const wavenumber = deepWavenumber(8)
  */
 export const deepWavenumber = (periodSeconds: number): number => {
-  return (2 * Math.PI / periodSeconds) ** 2 / GRAVITY_METERS_PER_SECOND_SQUARED
+  return ((2 * Math.PI) / periodSeconds) ** 2 / GRAVITY_METERS_PER_SECOND_SQUARED
 }
 
 /**
@@ -114,4 +114,3 @@ export const surfPhaseNode = (deep: Node<'float'>, distanceMeters: Node<'float'>
   const shallows = root.mul(2).div(pow(float(1).add(pow(root.mul(1.55).max(1e-6), 1.75)), 1 / 1.75))
   return u.add(shallows).div(slope) as unknown as Node<'float'>
 }
-

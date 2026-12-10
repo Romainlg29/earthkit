@@ -17,7 +17,14 @@ export {
   type WaterSwell,
 } from './Water.js'
 export { WAVE_BATHYMETRY_ERROR_TARGET_PIXELS, WAVE_BATHYMETRY_MEMORY_BUDGET_BYTES, WaveBathymetry, type WaterBathymetry } from './waves/WaveBathymetry.js'
-export { WAVE_CASCADE_LENGTHS_METERS, WAVE_GRID_SIZE, WAVE_REPEAT_PERIOD_SECONDS, WaveField, type WaveCascade, type WaveFieldOptions } from './waves/WaveField.js'
+export {
+  WAVE_CASCADE_LENGTHS_METERS,
+  WAVE_GRID_SIZE,
+  WAVE_REPEAT_PERIOD_SECONDS,
+  WaveField,
+  type WaveCascade,
+  type WaveFieldOptions,
+} from './waves/WaveField.js'
 export {
   hullCorners,
   WAVE_BUOYANCY_RESPONSE_SECONDS,
@@ -26,7 +33,15 @@ export {
   type WaveBuoyancyOptions,
   type WaveBuoyancyState,
 } from './waves/WaveBuoyancy.js'
-export { WAVE_PROBE_CAPACITY, WAVE_PROBE_ITERATIONS, WAVE_PROBE_KEPT_READING_METERS, WaveProbe, type WaveProbeOptions, type WaveProbePoint, type WaveProbeSample } from './waves/WaveProbe.js'
+export {
+  WAVE_PROBE_CAPACITY,
+  WAVE_PROBE_ITERATIONS,
+  WAVE_PROBE_KEPT_READING_METERS,
+  WaveProbe,
+  type WaveProbeOptions,
+  type WaveProbePoint,
+  type WaveProbeSample,
+} from './waves/WaveProbe.js'
 export { WaveProbePool, WaveProbeSlots, type WaveProbePoolMember } from './waves/WaveProbePool.js'
 export {
   WAVE_INTERACTION_GRID_SIZE,

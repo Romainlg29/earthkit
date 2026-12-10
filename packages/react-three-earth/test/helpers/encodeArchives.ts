@@ -51,7 +51,13 @@ export const encodeGlyphRange = (fontStack: string, range: string, glyphs: TestG
 }
 
 /** An uncompressed PMTiles v3 archive (one root directory, no leaves) of MVT tiles, or of images with `tileType` 2 (PNG). */
-export const encodePMTiles = (tiles: Array<{ z: number; x: number; y: number; data: Uint8Array }>, minimumZoom: number, maximumZoom: number, metadataJson = '{}', tileType = 1): Uint8Array => {
+export const encodePMTiles = (
+  tiles: Array<{ z: number; x: number; y: number; data: Uint8Array }>,
+  minimumZoom: number,
+  maximumZoom: number,
+  metadataJson = '{}',
+  tileType = 1,
+): Uint8Array => {
   const entries = tiles.map(tile => ({ id: zxyToTileId(tile.z, tile.x, tile.y), data: tile.data })).sort((a, b) => a.id - b.id)
   const directory: number[] = []
   varint(directory, entries.length)

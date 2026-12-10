@@ -99,7 +99,16 @@ export class RefCountedCache<Value> {
       return entry
     }
     const controller = new AbortController()
-    const created: Entry<Value> = { count: 1, controller, promise: undefined as never, value: undefined, resolved: false, failed: false, bytes: 0, discarded: false }
+    const created: Entry<Value> = {
+      count: 1,
+      controller,
+      promise: undefined as never,
+      value: undefined,
+      resolved: false,
+      failed: false,
+      bytes: 0,
+      discarded: false,
+    }
     created.promise = this.options.load(key, controller.signal).then(value => {
       if (controller.signal.aborted) {
         this.options.dispose(value, key)

@@ -12,7 +12,9 @@ describe('getHeightAboveEllipsoidMeters', () => {
 
 describe('getEastNorthUpAxes', () => {
   it('gives east, north and up at the equator', () => {
-    const east = new Vector3(), north = new Vector3(), up = new Vector3()
+    const east = new Vector3(),
+      north = new Vector3(),
+      up = new Vector3()
     getEastNorthUpAxes(new Vector3(6_378_137, 0, 0), east, north, up)
     expect(up.toArray().map(v => +v.toFixed(9))).toEqual([1, 0, 0])
     expect(east.toArray().map(v => +v.toFixed(9))).toEqual([0, 1, 0])
@@ -20,7 +22,9 @@ describe('getEastNorthUpAxes', () => {
   })
 
   it('keeps an orthonormal frame at the pole', () => {
-    const east = new Vector3(), north = new Vector3(), up = new Vector3()
+    const east = new Vector3(),
+      north = new Vector3(),
+      up = new Vector3()
     getEastNorthUpAxes(new Vector3(0, 0, 6_356_752), east, north, up)
     expect(up.z).toBeCloseTo(1)
     expect(east.length()).toBeCloseTo(1)

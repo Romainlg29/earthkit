@@ -57,8 +57,26 @@ export interface PrecipitationAppearance {
 
 /** The look of rain and snow. */
 export const PRECIPITATION_APPEARANCES: Readonly<Record<PrecipitationKind, Readonly<PrecipitationAppearance>>> = {
-  rain: { fallSpeedMetersPerSecond: 6, radiusMeters: 0.0012, streakSeconds: 0.025, swayMeters: 0, opacity: 0.5, albedo: 0.7, asymmetry: 0.7, halfDensityMillimetersPerHour: 3 },
-  snow: { fallSpeedMetersPerSecond: 1, radiusMeters: 0.005, streakSeconds: 0.004, swayMeters: 0.04, opacity: 0.9, albedo: 0.9, asymmetry: 0.2, halfDensityMillimetersPerHour: 0.8 },
+  rain: {
+    fallSpeedMetersPerSecond: 6,
+    radiusMeters: 0.0012,
+    streakSeconds: 0.025,
+    swayMeters: 0,
+    opacity: 0.5,
+    albedo: 0.7,
+    asymmetry: 0.7,
+    halfDensityMillimetersPerHour: 3,
+  },
+  snow: {
+    fallSpeedMetersPerSecond: 1,
+    radiusMeters: 0.005,
+    streakSeconds: 0.004,
+    swayMeters: 0.04,
+    opacity: 0.9,
+    albedo: 0.9,
+    asymmetry: 0.2,
+    halfDensityMillimetersPerHour: 0.8,
+  },
 }
 
 /**
@@ -92,9 +110,11 @@ export const resolvePrecipitationSettings = (settings: PrecipitationSettings = {
   if (!(Number.isFinite(resolved.windSpeedMetersPerSecond) && resolved.windSpeedMetersPerSecond >= 0)) {
     throw new Error(`Precipitation: windSpeedMetersPerSecond must be 0 or more, got ${String(resolved.windSpeedMetersPerSecond)}.`)
   }
-  if (!Number.isFinite(resolved.windDirectionDegrees)) throw new Error(`Precipitation: windDirectionDegrees must be a finite number (270: from the west), got ${String(resolved.windDirectionDegrees)}.`)
+  if (!Number.isFinite(resolved.windDirectionDegrees))
+    throw new Error(`Precipitation: windDirectionDegrees must be a finite number (270: from the west), got ${String(resolved.windDirectionDegrees)}.`)
   if (Number.isNaN(resolved.ceilingMeters)) throw new Error('Precipitation: ceilingMeters must be a number (Infinity for no ceiling), got NaN.')
-  if (!(Number.isFinite(resolved.intensity) && resolved.intensity >= 0)) throw new Error(`Precipitation: intensity must be 0 or more (1 is the default), got ${String(resolved.intensity)}.`)
+  if (!(Number.isFinite(resolved.intensity) && resolved.intensity >= 0))
+    throw new Error(`Precipitation: intensity must be 0 or more (1 is the default), got ${String(resolved.intensity)}.`)
   return resolved
 }
 

@@ -8,7 +8,14 @@ import { TILE_EXTENT, type ExtrusionMesh } from '../src/vector/worker/types.js'
 import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 
-const STYLE: ExtrusionStyle = { baseMeters: 0, heightMeters: 30, nextZoomBaseMeters: 0, nextZoomHeightMeters: 50, color: [200, 100, 50, 255], verticalGradient: false }
+const STYLE: ExtrusionStyle = {
+  baseMeters: 0,
+  heightMeters: 30,
+  nextZoomBaseMeters: 0,
+  nextZoomHeightMeters: 50,
+  color: [200, 100, 50, 255],
+  verticalGradient: false,
+}
 
 /** A square ring clockwise on the screen (an MVT outer ring), in tile units. */
 const square = (minimumX: number, minimumY: number, size: number) => {
@@ -58,7 +65,9 @@ describe('ExtrusionBuilder', () => {
     // Roof triangles face up (+up in the tile centre's east-north-up frame).
     for (const triangle of all.slice(0, 2)) expect(faceNormal(mesh, triangle)[2]).toBeGreaterThan(0)
     // Each wall triangle faces the way its stored normal points: away from the building's middle.
-    const middle = [0, 1, 2, 3].map(index => vertex(mesh, index)).reduce<[number, number]>((sum, point) => [sum[0] + point[0] / 4, sum[1] + point[1] / 4], [0, 0])
+    const middle = [0, 1, 2, 3]
+      .map(index => vertex(mesh, index))
+      .reduce<[number, number]>((sum, point) => [sum[0] + point[0] / 4, sum[1] + point[1] / 4], [0, 0])
     for (const triangle of all.slice(2)) {
       const normal = faceNormal(mesh, triangle)
       const stored: [number, number] = [mesh.normals[triangle[0] * 3]!, mesh.normals[triangle[0] * 3 + 1]!]
@@ -118,12 +127,14 @@ describe('ExtrusionBuilder', () => {
     // Roof: 8 points, 8 triangles around the hole; 8 walls.
     expect(mesh.indices.length / 3).toBe(8 + 8 * 2)
     // Walls face away from the solid: the outer ones away from the middle, the hole's towards it.
-    const middle = [0, 1, 2, 3].map(index => vertex(mesh, index)).reduce<[number, number]>((sum, point) => [sum[0] + point[0] / 4, sum[1] + point[1] / 4], [0, 0])
+    const middle = [0, 1, 2, 3]
+      .map(index => vertex(mesh, index))
+      .reduce<[number, number]>((sum, point) => [sum[0] + point[0] / 4, sum[1] + point[1] / 4], [0, 0])
     const facing = []
     for (let index = 8; index < mesh.positions.length / 3; index += 4) {
       const [x, y] = vertex(mesh, index)
       const [x2, y2] = vertex(mesh, index + 1)
-      const along = (mesh.normals[index * 3]! * ((x + x2) / 2 - middle[0]!) + mesh.normals[index * 3 + 1]! * ((y + y2) / 2 - middle[1]!))
+      const along = mesh.normals[index * 3]! * ((x + x2) / 2 - middle[0]!) + mesh.normals[index * 3 + 1]! * ((y + y2) / 2 - middle[1]!)
       facing.push(Math.sign(along))
     }
     expect(facing).toEqual([1, 1, 1, 1, -1, -1, -1, -1])
@@ -131,8 +142,18 @@ describe('ExtrusionBuilder', () => {
 
   it('places every point of a building where it is, also fractional points cut by clipping', () => {
     // (1/16, 0) and (0, 4096) once shared a cache key (x × 65536 + y), so the second took the first's place.
-    const first = [{ x: 0.0625, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0.0625, y: 10 }]
-    const second = [{ x: 0, y: 4086 }, { x: 10, y: 4086 }, { x: 10, y: 4096 }, { x: 0, y: 4096 }]
+    const first = [
+      { x: 0.0625, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      { x: 0.0625, y: 10 },
+    ]
+    const second = [
+      { x: 0, y: 4086 },
+      { x: 10, y: 4086 },
+      { x: 10, y: 4096 },
+      { x: 0, y: 4096 },
+    ]
     const both = new ExtrusionBuilder({ x: 8192, y: 8192, z: 14 })
     both.beginLayer('buildings', 0, 1, 1)
     both.addBuilding([[first], [second]], STYLE)
@@ -149,7 +170,11 @@ describe('ExtrusionBuilder', () => {
   it('drops the holes of an outer ring with no area instead of building a hole as the outer ring', () => {
     const builder = new ExtrusionBuilder({ x: 8192, y: 8192, z: 14 })
     builder.beginLayer('buildings', 0, 1, 1)
-    const degenerate = [{ x: 1000, y: 1000 }, { x: 1200, y: 1000 }, { x: 1000, y: 1000 }]
+    const degenerate = [
+      { x: 1000, y: 1000 },
+      { x: 1200, y: 1000 },
+      { x: 1000, y: 1000 },
+    ]
     expect(builder.addBuilding([[degenerate, square(1050, 1050, 100).reverse()]], STYLE)).toBe(false)
     expect(builder.build()).toBeNull()
   })
@@ -184,7 +209,17 @@ describe('ExtrusionBuilder', () => {
     expect(mesh.buildingVertexStarts).toBeInstanceOf(Uint32Array)
     expect(mesh.buildingBounds).toBeInstanceOf(Float32Array)
     // Each array owns a buffer of its own length: the buffers are transferred to the main thread.
-    for (const array of [mesh.positions, mesh.flatPositions, mesh.normals, mesh.colors, mesh.heightDeltas, mesh.indices, mesh.buildingVertexStarts, mesh.buildingBounds]) expect(array.buffer.byteLength).toBe(array.byteLength)
+    for (const array of [
+      mesh.positions,
+      mesh.flatPositions,
+      mesh.normals,
+      mesh.colors,
+      mesh.heightDeltas,
+      mesh.indices,
+      mesh.buildingVertexStarts,
+      mesh.buildingBounds,
+    ])
+      expect(array.buffer.byteLength).toBe(array.byteLength)
     expect(mesh.positions).toHaveLength(40 * 3)
     expect(mesh.flatPositions).toHaveLength(40 * 3)
     expect(mesh.normals).toHaveLength(40 * 3)
@@ -200,7 +235,10 @@ describe('ExtrusionBuilder', () => {
     expect(Math.max(...mesh.indices)).toBe(39)
 
     // A round building of 20,000 points: 20,000 roof vertices and 80,000 wall vertices.
-    const ring = Array.from({ length: 20_000 }, (_, index) => ({ x: 2048 + 1000 * Math.cos((-index / 20_000) * 2 * Math.PI), y: 2048 + 1000 * Math.sin((-index / 20_000) * 2 * Math.PI) }))
+    const ring = Array.from({ length: 20_000 }, (_, index) => ({
+      x: 2048 + 1000 * Math.cos((-index / 20_000) * 2 * Math.PI),
+      y: 2048 + 1000 * Math.sin((-index / 20_000) * 2 * Math.PI),
+    }))
     const large = new ExtrusionBuilder({ x: 8192, y: 8192, z: 14 })
     large.beginLayer('buildings', 0, 1, 1)
     large.addBuilding([[ring]], STYLE)
@@ -215,12 +253,35 @@ describe('ExtrusionBuilder', () => {
 
 describe('clipRingToSquare', () => {
   it('keeps rings inside, cuts rings across a side and drops rings outside', () => {
-    const inside = [{ x: 10, y: 10 }, { x: 20, y: 10 }, { x: 20, y: 20 }]
+    const inside = [
+      { x: 10, y: 10 },
+      { x: 20, y: 10 },
+      { x: 20, y: 20 },
+    ]
     expect(clipRingToSquare(inside, 0, 100)).toEqual(inside)
-    const across = clipRingToSquare([{ x: -10, y: 10 }, { x: 10, y: 10 }, { x: 10, y: 20 }, { x: -10, y: 20 }], 0, 100)
+    const across = clipRingToSquare(
+      [
+        { x: -10, y: 10 },
+        { x: 10, y: 10 },
+        { x: 10, y: 20 },
+        { x: -10, y: 20 },
+      ],
+      0,
+      100,
+    )
     expect(across.every(point => point.x >= 0)).toBe(true)
     expect(across).toHaveLength(4)
-    expect(clipRingToSquare([{ x: -30, y: 10 }, { x: -20, y: 10 }, { x: -20, y: 20 }], 0, 100)).toEqual([])
+    expect(
+      clipRingToSquare(
+        [
+          { x: -30, y: 10 },
+          { x: -20, y: 10 },
+          { x: -20, y: 20 },
+        ],
+        0,
+        100,
+      ),
+    ).toEqual([])
   })
 })
 
@@ -247,8 +308,18 @@ describe('extrusion tiles', () => {
       {
         name: 'buildings',
         features: [
-          { type: 'Polygon', id: 1, geometry: [square(1000, 1000, 200).map(({ x, y }) => [x, y] as [number, number])], properties: { height: 30, kind: 'house' } },
-          { type: 'Polygon', id: 2, geometry: [square(2000, 2000, 300).map(({ x, y }) => [x, y] as [number, number])], properties: { height: 90, kind: 'tower' } },
+          {
+            type: 'Polygon',
+            id: 1,
+            geometry: [square(1000, 1000, 200).map(({ x, y }) => [x, y] as [number, number])],
+            properties: { height: 30, kind: 'house' },
+          },
+          {
+            type: 'Polygon',
+            id: 2,
+            geometry: [square(2000, 2000, 300).map(({ x, y }) => [x, y] as [number, number])],
+            properties: { height: 90, kind: 'tower' },
+          },
         ],
       },
     ])
@@ -277,7 +348,10 @@ describe('extrusion tiles', () => {
 
   it('builds walls and roofs with heights at the tile zoom and one deeper, and leaves them out of draped tiles', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/14/1/2.pbf': buildingTile() })
-    const processor = await MapStyleProcessor.create({ style: buildingStyle(), baseUrl: 'https://maps.test/style.json', requestHeaders: {}, localFontFamily: 'x', extrusions: true }, { fetch })
+    const processor = await MapStyleProcessor.create(
+      { style: buildingStyle(), baseUrl: 'https://maps.test/style.json', requestHeaders: {}, localFontFamily: 'x', extrusions: true },
+      { fetch },
+    )
     expect(processor.summary.extrusionLayers).toEqual([{ id: 'buildings', source: 'base', minimumZoom: 13, maximumZoom: 25 }])
     const bucket = await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 14, zoom: 14, extrusions: true })
     const mesh = bucket.extrusions!
@@ -294,13 +368,19 @@ describe('extrusion tiles', () => {
     const draped = await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 14, zoom: 14 })
     expect(draped.shapes).toBeNull()
     // Drawn flat without 3D extrusions.
-    const flat = await MapStyleProcessor.create({ style: buildingStyle(), baseUrl: 'https://maps.test/style.json', requestHeaders: {}, localFontFamily: 'x' }, { fetch })
+    const flat = await MapStyleProcessor.create(
+      { style: buildingStyle(), baseUrl: 'https://maps.test/style.json', requestHeaders: {}, localFontFamily: 'x' },
+      { fetch },
+    )
     expect((await flat.processTile({ sourceId: 'base', x: 1, y: 2, z: 14, zoom: 14 })).shapes).not.toBeNull()
   })
 
   it('skips layers below their minimum zoom and keys tiles apart from draped and label tiles', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/12/1/2.pbf': buildingTile() })
-    const processor = await MapStyleProcessor.create({ style: buildingStyle(), baseUrl: 'https://maps.test/style.json', requestHeaders: {}, localFontFamily: 'x', extrusions: true }, { fetch })
+    const processor = await MapStyleProcessor.create(
+      { style: buildingStyle(), baseUrl: 'https://maps.test/style.json', requestHeaders: {}, localFontFamily: 'x', extrusions: true },
+      { fetch },
+    )
     expect((await processor.processTile({ sourceId: 'base', x: 1, y: 2, z: 12, zoom: 12, extrusions: true })).extrusions ?? null).toBeNull()
     const request = { sourceId: 'base', x: 1, y: 2, z: 14, zoom: 15 }
     expect(bucketKey({ ...request, extrusions: true })).toBe(extrusionTileKey(request))

@@ -15,7 +15,9 @@ const runs = []
 for (let run = 0; run < (query.includes('cache') ? 2 : 1); run++) {
   const page = await context.newPage()
   const errors = []
-  page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()) })
+  page.on('console', m => {
+    if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text())
+  })
   page.on('pageerror', e => errors.push(String(e)))
   await page.goto(`${BASE}/?test=atmosphere&${query.join('&')}`)
   await page.waitForFunction(() => window.atmosphereTest !== undefined, null, { timeout: 600_000, polling: 500 })
@@ -31,7 +33,10 @@ for (let run = 0; run < (query.includes('cache') ? 2 : 1); run++) {
     frameMedianMilliseconds: sorted[sorted.length >> 1],
     frameP95Milliseconds: sorted[Math.floor(sorted.length * 0.95)],
     frameMaxMilliseconds: sorted.at(-1),
-    longestFrames: intervals.map((ms, frame) => [frame, Math.round(ms)]).sort((a, b) => b[1] - a[1]).slice(0, 8),
+    longestFrames: intervals
+      .map((ms, frame) => [frame, Math.round(ms)])
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8),
     errors,
   })
   await page.close()

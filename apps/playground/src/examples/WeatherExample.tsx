@@ -40,7 +40,6 @@ declare global {
   }
 }
 
-
 /**
  * `?example=weather`: `@earthkit/weather`'s one setting driving the clouds, the sea, the haze, the fog, the rain or snow, lightning and drops on the lens together. Pick a preset,
  * or change the cover and the wind (live) and the visibility (live too, on the slider's release: the sky's textures reload in place).
@@ -48,7 +47,9 @@ declare global {
 export const WeatherExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [view, setView] = useState(VIEWS[0]!)
-  const [settings, setSettings] = useState<WeatherSettings>({ preset: requestedPreset !== null && PRESETS.includes(requestedPreset) ? requestedPreset : 'fair' })
+  const [settings, setSettings] = useState<WeatherSettings>({
+    preset: requestedPreset !== null && PRESETS.includes(requestedPreset) ? requestedPreset : 'fair',
+  })
   // `?cloudLayer=0` opens without the cloud layer.
   const [cloudLayer, setCloudLayer] = useState(() => new URLSearchParams(location.search).get('cloudLayer') !== '0')
   const [visibilityDraft, setVisibilityDraft] = useState<number | null>(null)
@@ -117,16 +118,66 @@ export const WeatherExample = () => {
           {placeSelect}
           {presetSelect}
           <SwitchControl label="Cloud layer" checked={cloudLayer} onCheckedChange={setCloudLayer} />
-          <SliderControl label="Cloud cover" value={state.cloudCover} min={0} max={1} step={0.05} onValueChange={cloudCover => setSettings({ ...settings, cloudCover })} format={value => `${Math.round(value * 100)} %`} />
-          <SliderControl label="Wind" value={state.windSpeedMetersPerSecond} min={0} max={30} step={1} onValueChange={windSpeedMetersPerSecond => setSettings({ ...settings, windSpeedMetersPerSecond })} format={value => `${value} m/s`} />
-          <SliderControl label="From" value={state.windDirectionDegrees} min={0} max={359} step={15} onValueChange={windDirectionDegrees => setSettings({ ...settings, windDirectionDegrees })} format={value => `${value}°`} />
+          <SliderControl
+            label="Cloud cover"
+            value={state.cloudCover}
+            min={0}
+            max={1}
+            step={0.05}
+            onValueChange={cloudCover => setSettings({ ...settings, cloudCover })}
+            format={value => `${Math.round(value * 100)} %`}
+          />
+          <SliderControl
+            label="Wind"
+            value={state.windSpeedMetersPerSecond}
+            min={0}
+            max={30}
+            step={1}
+            onValueChange={windSpeedMetersPerSecond => setSettings({ ...settings, windSpeedMetersPerSecond })}
+            format={value => `${value} m/s`}
+          />
+          <SliderControl
+            label="From"
+            value={state.windDirectionDegrees}
+            min={0}
+            max={359}
+            step={15}
+            onValueChange={windDirectionDegrees => setSettings({ ...settings, windDirectionDegrees })}
+            format={value => `${value}°`}
+          />
           {/* The slider takes no pointer or blur handlers, so they listen on its wrapper: the visibility applies when the drag or key press ends. */}
           {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the handlers only catch what the slider inside bubbles up */}
           <div onPointerUp={commitVisibility} onKeyUp={commitVisibility} onPointerCancel={commitVisibility} onBlur={commitVisibility}>
-            <SliderControl label="Visibility" value={visibility} min={2000} max={100_000} step={1000} onValueChange={setVisibilityDraft} format={value => `${Math.round(value / 1000)} km`} />
+            <SliderControl
+              label="Visibility"
+              value={visibility}
+              min={2000}
+              max={100_000}
+              step={1000}
+              onValueChange={setVisibilityDraft}
+              format={value => `${Math.round(value / 1000)} km`}
+            />
           </div>
-          <SliderControl label="Rain or snow" value={state.precipitationMillimetersPerHour} min={0} max={30} step={0.5} onValueChange={precipitationMillimetersPerHour => setSettings({ ...settings, precipitation: state.precipitation === 'none' ? 'rain' : state.precipitation, precipitationMillimetersPerHour })} format={value => `${value} mm/h`} />
-          <SliderControl label="Lightning" value={state.lightningFlashesPerMinute} min={0} max={30} step={1} onValueChange={lightningFlashesPerMinute => setSettings({ ...settings, lightningFlashesPerMinute })} format={value => `${value} / min`} />
+          <SliderControl
+            label="Rain or snow"
+            value={state.precipitationMillimetersPerHour}
+            min={0}
+            max={30}
+            step={0.5}
+            onValueChange={precipitationMillimetersPerHour =>
+              setSettings({ ...settings, precipitation: state.precipitation === 'none' ? 'rain' : state.precipitation, precipitationMillimetersPerHour })
+            }
+            format={value => `${value} mm/h`}
+          />
+          <SliderControl
+            label="Lightning"
+            value={state.lightningFlashesPerMinute}
+            min={0}
+            max={30}
+            step={1}
+            onValueChange={lightningFlashesPerMinute => setSettings({ ...settings, lightningFlashesPerMinute })}
+            format={value => `${value} / min`}
+          />
           <ControlStatus>
             Haze: {state.aerosol}. Clouds {(state.cloudAltitudeMeters / 1000).toFixed(1)} km up, {(state.cloudThicknessMeters / 1000).toFixed(1)} km deep.
           </ControlStatus>

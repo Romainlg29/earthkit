@@ -101,17 +101,22 @@ interface WeightedPolygon {
  */
 export const validateScatterFeatureMapOptions = (options: ScatterFeatureMapOptions): void => {
   const { data, source, weight = 1, outsideWeight = 0 } = options
-  if ((data === undefined) === (source === undefined)) throw new Error('ScatterFeatureMap: pass either `data` (the app\'s GeoJSON) or `source` (a map style\'s source), not both or neither.')
+  if ((data === undefined) === (source === undefined))
+    throw new Error("ScatterFeatureMap: pass either `data` (the app's GeoJSON) or `source` (a map style's source), not both or neither.")
   if (data !== undefined && (typeof data !== 'object' || data === null || typeof (data as { type?: unknown }).type !== 'string')) {
     throw new Error('ScatterFeatureMap: `data` must be GeoJSON: a FeatureCollection, a Feature or a geometry, in longitude and latitude degrees.')
   }
   if (source !== undefined) {
-    if (typeof source.mapStyleSource?.querySourceFeatures !== 'function') throw new Error('ScatterFeatureMap: `source.mapStyleSource` must be a MapStyleSource from @earthkit/globe.')
-    if (typeof source.sourceId !== 'string' || source.sourceId.length === 0) throw new Error('ScatterFeatureMap: `source.sourceId` must name one of the style\'s sources.')
+    if (typeof source.mapStyleSource?.querySourceFeatures !== 'function')
+      throw new Error('ScatterFeatureMap: `source.mapStyleSource` must be a MapStyleSource from @earthkit/globe.')
+    if (typeof source.sourceId !== 'string' || source.sourceId.length === 0)
+      throw new Error("ScatterFeatureMap: `source.sourceId` must name one of the style's sources.")
     const maximumZoom = source.maximumZoom ?? DEFAULT_MAXIMUM_ZOOM
-    if (!Number.isInteger(maximumZoom) || maximumZoom < 0 || maximumZoom > 24) throw new Error(`ScatterFeatureMap: \`source.maximumZoom\` must be an integer from 0 to 24, got ${String(source.maximumZoom)}.`)
+    if (!Number.isInteger(maximumZoom) || maximumZoom < 0 || maximumZoom > 24)
+      throw new Error(`ScatterFeatureMap: \`source.maximumZoom\` must be an integer from 0 to 24, got ${String(source.maximumZoom)}.`)
   }
-  if (typeof weight !== 'function' && !(weight >= 0 && weight <= 1)) throw new Error(`ScatterFeatureMap: \`weight\` must be from 0 to 1, or a function of the feature, got ${String(weight)}.`)
+  if (typeof weight !== 'function' && !(weight >= 0 && weight <= 1))
+    throw new Error(`ScatterFeatureMap: \`weight\` must be from 0 to 1, or a function of the feature, got ${String(weight)}.`)
   if (!(outsideWeight >= 0 && outsideWeight <= 1)) throw new Error(`ScatterFeatureMap: \`outsideWeight\` must be from 0 to 1, got ${String(outsideWeight)}.`)
   for (const [name, property] of Object.entries(options.properties ?? {})) {
     if (typeof property !== 'string' && typeof property !== 'function') {
@@ -171,7 +176,17 @@ export class ScatterFeatureMap {
     const properties = names.map(() => new Float32Array(size * size))
     for (const polygon of polygons) {
       if (polygon.east < west || polygon.west > east || polygon.north < south || polygon.south > north) continue
-      fillPolygon(grid, size, polygon.rings, polygon.weight, west, south, east, north, names.length === 0 ? undefined : { grids: properties, values: polygon.values })
+      fillPolygon(
+        grid,
+        size,
+        polygon.rings,
+        polygon.weight,
+        west,
+        south,
+        east,
+        north,
+        names.length === 0 ? undefined : { grids: properties, values: polygon.values },
+      )
     }
     const outside = this.options.outsideWeight ?? 0
     for (let index = 0; index < grid.length; index++) if (grid[index]! < 0) grid[index] = outside
@@ -234,7 +249,8 @@ export class ScatterFeatureMap {
             polygonNorth = Math.max(polygonNorth, latitude)
           }
         }
-        if (polygonWest <= polygonEast) polygons.push({ rings, weight: value, values, west: polygonWest, south: polygonSouth, east: polygonEast, north: polygonNorth })
+        if (polygonWest <= polygonEast)
+          polygons.push({ rings, weight: value, values, west: polygonWest, south: polygonSouth, east: polygonEast, north: polygonNorth })
       }
     }
     return polygons
@@ -246,7 +262,12 @@ const settleWithin = <T>(promise: Promise<T>, milliseconds: number, signal: Abor
   return new Promise<T>((resolve, reject) => {
     if (signal.aborted) return reject(new Error('the map was disposed'))
     const timer = setTimeout(
-      () => reject(new Error(`no answer within ${milliseconds / 1000} s; put the MapStyleSource holding "${sourceId}" in an <Imagery> (its worker reads the tiles) and check that its style loads`)),
+      () =>
+        reject(
+          new Error(
+            `no answer within ${milliseconds / 1000} s; put the MapStyleSource holding "${sourceId}" in an <Imagery> (its worker reads the tiles) and check that its style loads`,
+          ),
+        ),
       milliseconds,
     )
     const onAbort = () => reject(new Error('the map was disposed'))

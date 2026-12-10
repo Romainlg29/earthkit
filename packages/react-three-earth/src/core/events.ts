@@ -240,10 +240,7 @@ export class CameraMotionDetector {
     const elements = camera.matrixWorld.elements
     const fieldOfView = (camera as { getEffectiveFOV?: () => number }).getEffectiveFOV?.() ?? 0
     const first = this.lastCamera !== camera
-    let moved =
-      fieldOfView !== this.lastFieldOfView ||
-      viewportWidthPixels !== this.lastWidthPixels ||
-      viewportHeightPixels !== this.lastHeightPixels
+    let moved = fieldOfView !== this.lastFieldOfView || viewportWidthPixels !== this.lastWidthPixels || viewportHeightPixels !== this.lastHeightPixels
     for (let index = 0; index < 16; index++) {
       const value = elements[index]!
       // A few units in the last place is float noise, not motion: a controller can re-derive the same pose

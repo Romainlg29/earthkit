@@ -30,11 +30,26 @@ const exactWavenumber = (periodSeconds: number, depthMeters: number): number => 
   return (low + high) / 2
 }
 
-const grid = (columns: number, rows: number, sampleMeters: number, periodSeconds: number, directionDegrees: number, depth: (column: number, row: number) => number): SurfRefractionGrid => {
+const grid = (
+  columns: number,
+  rows: number,
+  sampleMeters: number,
+  periodSeconds: number,
+  directionDegrees: number,
+  depth: (column: number, row: number) => number,
+): SurfRefractionGrid => {
   const depthMeters = new Float64Array(columns * rows)
   for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) depthMeters[row * columns + column] = depth(column, row)
   const radians = (directionDegrees * Math.PI) / 180
-  return { columns, rows, sampleMeters, depthMeters, deepWavenumber: deepWavenumber(periodSeconds), directionX: Math.cos(radians), directionY: Math.sin(radians) }
+  return {
+    columns,
+    rows,
+    sampleMeters,
+    depthMeters,
+    deepWavenumber: deepWavenumber(periodSeconds),
+    directionX: Math.cos(radians),
+    directionY: Math.sin(radians),
+  }
 }
 
 describe('surf refraction', () => {
@@ -127,8 +142,20 @@ describe('surf refraction', () => {
     const shoreColumn = 180
     const radians = Math.PI / 2 - ((270 + 180) * Math.PI) / 180
     const depthMeters = new Float64Array(samples * samples)
-    for (let row = 0; row < samples; row++) for (let column = 0; column < samples; column++) depthMeters[row * samples + column] = 0.02 * (shoreColumn - column) * sampleMeters
-    const solution = solveSurfRefraction({ columns: samples, rows: samples, sampleMeters, depthMeters, deepWavenumber: deepWavenumber(10), directionX: Math.cos(radians), directionY: Math.sin(radians) }, { iterations: 200 })
+    for (let row = 0; row < samples; row++)
+      for (let column = 0; column < samples; column++) depthMeters[row * samples + column] = 0.02 * (shoreColumn - column) * sampleMeters
+    const solution = solveSurfRefraction(
+      {
+        columns: samples,
+        rows: samples,
+        sampleMeters,
+        depthMeters,
+        deepWavenumber: deepWavenumber(10),
+        directionX: Math.cos(radians),
+        directionY: Math.sin(radians),
+      },
+      { iterations: 200 },
+    )
     for (const row of [0, 2, 20, 60, 96, 170, 189, 191]) {
       for (const column of [20, 100, 170, 178]) {
         const at = row * samples + column
@@ -196,7 +223,10 @@ describe('WaveSurfRefraction', () => {
   it('keeps the crests on the Earth when the plane is laid again: the published solve moves along, the next agrees', () => {
     const surface = fakeSurface()
     const cache = { texels: 32, version: 0, valid: { value: 1 }, halfSizeMeters: { value: 1000 }, centre: { value: new Vector2(300, -200) } }
-    const refraction = new WaveSurfRefraction(cache as never, surface as never, () => ({ depthMeters: float(10) as never, water: float(1) as never })) as unknown as {
+    const refraction = new WaveSurfRefraction(cache as never, surface as never, () => ({
+      depthMeters: float(10) as never,
+      water: float(1) as never,
+    })) as unknown as {
       publish(now: number): void
       reproject(): void
       solveCornerX: number

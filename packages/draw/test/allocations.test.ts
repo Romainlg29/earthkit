@@ -6,7 +6,14 @@ import { hitFeature, type HitTestInput } from '../src/editing.js'
 import type { DrawFeature } from '../src/types.js'
 
 const feature = <G extends Point | LineString | Polygon | MultiPolygon>(geometry: G): DrawFeature<G> => ({ type: 'Feature', id: 'f', properties: {}, geometry })
-const ring = (altitude?: number) => [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]].map(position => (altitude === undefined ? position : [...position, altitude]))
+const ring = (altitude?: number) =>
+  [
+    [0, 0],
+    [10, 0],
+    [10, 10],
+    [0, 10],
+    [0, 0],
+  ].map(position => (altitude === undefined ? position : [...position, altitude]))
 
 /** A tap that misses (a hover over empty map, the common case): a hit returns its distance, a number the engine boxes on the heap. */
 const input = (): HitTestInput => {
@@ -28,8 +35,29 @@ describe('draw hit test allocates nothing', () => {
   const tap = input()
   const features: Array<[string, DrawFeature]> = [
     ['a point', feature({ type: 'Point', coordinates: [5, 5] })],
-    ['a line', feature({ type: 'LineString', coordinates: [[0, 0], [10, 10], [20, 0]] })],
-    ['a polygon on the ground', feature({ type: 'Polygon', coordinates: [ring(), ring().reverse().map(position => [position[0]! / 2 + 2, position[1]! / 2 + 2])] })],
+    [
+      'a line',
+      feature({
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [10, 10],
+          [20, 0],
+        ],
+      }),
+    ],
+    [
+      'a polygon on the ground',
+      feature({
+        type: 'Polygon',
+        coordinates: [
+          ring(),
+          ring()
+            .reverse()
+            .map(position => [position[0]! / 2 + 2, position[1]! / 2 + 2]),
+        ],
+      }),
+    ],
     ['a polygon at an altitude', feature({ type: 'Polygon', coordinates: [ring(100)] })],
     ['a multipolygon', feature({ type: 'MultiPolygon', coordinates: [[ring()], [ring()]] })],
   ]

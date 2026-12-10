@@ -30,7 +30,11 @@ class Counter implements StatefulPlugin<CounterState> {
   install() {}
 }
 
-const { Provider, usePluginStore } = createPluginStore({ name: 'Counter', create: (_options: { start?: number }) => new Counter(), actions: counter => ({ increment: () => counter.set({ count: counter.getState().count + 1 }) }) })
+const { Provider, usePluginStore } = createPluginStore({
+  name: 'Counter',
+  create: (_options: { start?: number }) => new Counter(),
+  actions: counter => ({ increment: () => counter.set({ count: counter.getState().count + 1 }) }),
+})
 
 let root: Root | null = null
 beforeAll(() => {

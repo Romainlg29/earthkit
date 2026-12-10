@@ -342,7 +342,15 @@ export class GeolocateControl extends MapControl<GeolocateControlState> {
     const position = this.lastPosition
     if (position === null) return null
     const previous = this.state?.userLocation
-    if (previous !== undefined && previous !== null && previous.timestamp === position.timestamp && previous.position[0] === position.coords.longitude && previous.position[1] === position.coords.latitude && previous.accuracyMeters === position.coords.accuracy) return previous
+    if (
+      previous !== undefined &&
+      previous !== null &&
+      previous.timestamp === position.timestamp &&
+      previous.position[0] === position.coords.longitude &&
+      previous.position[1] === position.coords.latitude &&
+      previous.accuracyMeters === position.coords.accuracy
+    )
+      return previous
     return { position: [position.coords.longitude, position.coords.latitude], accuracyMeters: position.coords.accuracy, timestamp: position.timestamp }
   }
 

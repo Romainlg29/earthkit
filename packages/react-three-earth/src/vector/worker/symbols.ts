@@ -121,14 +121,19 @@ export class SymbolBuilder {
       this.addLineLabel(label, label.line)
       return
     }
-    const { quads, boxes } = label.shaped === null ? { quads: [], boxes: [] } : layoutPointLabel(label.shaped, { x: 0, y: 0 }, 1, label.offset, label.rotationRadians, 0)
+    const { quads, boxes } =
+      label.shaped === null ? { quads: [], boxes: [] } : layoutPointLabel(label.shaped, { x: 0, y: 0 }, 1, label.offset, label.rotationRadians, 0)
     const icon = label.icon
     const textBox = quads.length === 0 ? undefined : boxes[0]
     if (textBox === undefined && icon === undefined) return
     const labelIndex = this.keys.length
     // The text's box; an icon alone puts its own here.
     const box = textBox ?? icon!.box
-    const flags = (label.allowOverlap ? SYMBOL_ALLOW_OVERLAP : 0) | (label.ignorePlacement ? SYMBOL_IGNORE_PLACEMENT : 0) | (icon === undefined ? 0 : SYMBOL_ICON) | (textBox === undefined ? SYMBOL_ICON_ONLY : 0)
+    const flags =
+      (label.allowOverlap ? SYMBOL_ALLOW_OVERLAP : 0) |
+      (label.ignorePlacement ? SYMBOL_IGNORE_PLACEMENT : 0) |
+      (icon === undefined ? 0 : SYMBOL_ICON) |
+      (textBox === undefined ? SYMBOL_ICON_ONLY : 0)
     this.addLabelData(label, box.minimumX, box.minimumY, box.maximumX, box.maximumY, flags, icon)
     this.lineStarts.push(0)
     this.lineLengths.push(0)
@@ -139,7 +144,18 @@ export class SymbolBuilder {
     // The icon first: drawn under its text.
     if (icon !== undefined) {
       const { x, y, width, height } = icon.rectangle
-      this.addQuad(labelIndex, icon.sdf ? SDF_ICON_GLYPH_INDEX : ICON_GLYPH_INDEX, icon.corners, x, y, x + width, y + height, icon.color, icon.haloColor, icon.haloWidthPixels)
+      this.addQuad(
+        labelIndex,
+        icon.sdf ? SDF_ICON_GLYPH_INDEX : ICON_GLYPH_INDEX,
+        icon.corners,
+        x,
+        y,
+        x + width,
+        y + height,
+        icon.color,
+        icon.haloColor,
+        icon.haloWidthPixels,
+      )
     }
     for (const { corners, glyph } of quads) this.addGlyphQuad(label, labelIndex, -1, glyph, corners)
   }
@@ -153,7 +169,17 @@ export class SymbolBuilder {
     if (shaped === null || shaped.glyphs.length === 0) return
     const labelIndex = this.keys.length
     const middle = (shaped.left + shaped.right) / 2
-    this.addLabelData(label, shaped.left - middle, shaped.top, shaped.right - middle, shaped.bottom, SYMBOL_LINE | (line.keepUpright ? SYMBOL_KEEP_UPRIGHT : 0) | (label.allowOverlap ? SYMBOL_ALLOW_OVERLAP : 0) | (label.ignorePlacement ? SYMBOL_IGNORE_PLACEMENT : 0))
+    this.addLabelData(
+      label,
+      shaped.left - middle,
+      shaped.top,
+      shaped.right - middle,
+      shaped.bottom,
+      SYMBOL_LINE |
+        (line.keepUpright ? SYMBOL_KEEP_UPRIGHT : 0) |
+        (label.allowOverlap ? SYMBOL_ALLOW_OVERLAP : 0) |
+        (label.ignorePlacement ? SYMBOL_IGNORE_PLACEMENT : 0),
+    )
     this.lineStarts.push(this.linePoints.length / 2)
     this.lineLengths.push(line.points.length)
     this.lineAnchors.push(line.anchorIndex)
@@ -204,7 +230,18 @@ export class SymbolBuilder {
   }
 
   /** One quad: corners in the label's units, and its rectangle in pixels of its atlas. */
-  protected addQuad(labelIndex: number, glyphIndex: number, corners: readonly Point[], left: number, top: number, right: number, bottom: number, color: Rgba, haloColor: Rgba, haloWidthPixels: number): void {
+  protected addQuad(
+    labelIndex: number,
+    glyphIndex: number,
+    corners: readonly Point[],
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    color: Rgba,
+    haloColor: Rgba,
+    haloWidthPixels: number,
+  ): void {
     const first = this.labelIndices.length
     const [red, green, blue, alpha] = color
     const [haloRed, haloGreen, haloBlue, haloAlpha] = haloColor
@@ -270,12 +307,74 @@ export class SymbolBuilder {
 /** Bytes a symbol mesh holds, for cache budgets. */
 export const symbolMeshByteLength = (mesh: SymbolMesh | null): number => {
   if (mesh === null) return 0
-  const arrays = [mesh.anchors, mesh.sizes, mesh.boxes, mesh.paddings, mesh.flags, mesh.layerIndices, mesh.sortKeys, mesh.featureIndices, mesh.lineStarts, mesh.lineLengths, mesh.lineAnchors, mesh.maximumAngles, mesh.linePoints, mesh.glyphStarts, mesh.glyphCounts, mesh.glyphOffsets, mesh.glyphHalfWidths, mesh.anchorShiftStarts, mesh.anchorShiftCounts, mesh.anchorShifts, mesh.iconBoxes, mesh.iconSizes, mesh.glyphIndices, mesh.corners, mesh.uvs, mesh.labelIndices, mesh.colors, mesh.haloColors, mesh.haloWidths, mesh.indices]
+  const arrays = [
+    mesh.anchors,
+    mesh.sizes,
+    mesh.boxes,
+    mesh.paddings,
+    mesh.flags,
+    mesh.layerIndices,
+    mesh.sortKeys,
+    mesh.featureIndices,
+    mesh.lineStarts,
+    mesh.lineLengths,
+    mesh.lineAnchors,
+    mesh.maximumAngles,
+    mesh.linePoints,
+    mesh.glyphStarts,
+    mesh.glyphCounts,
+    mesh.glyphOffsets,
+    mesh.glyphHalfWidths,
+    mesh.anchorShiftStarts,
+    mesh.anchorShiftCounts,
+    mesh.anchorShifts,
+    mesh.iconBoxes,
+    mesh.iconSizes,
+    mesh.glyphIndices,
+    mesh.corners,
+    mesh.uvs,
+    mesh.labelIndices,
+    mesh.colors,
+    mesh.haloColors,
+    mesh.haloWidths,
+    mesh.indices,
+  ]
   return arrays.reduce((sum, array) => sum + array.byteLength, 0) + [...mesh.keys, ...mesh.sourceLayers].reduce((sum, key) => sum + key.length * 2, 0)
 }
 
 /** Typed arrays of a symbol mesh, to transfer. */
 export const symbolMeshBuffers = (mesh: SymbolMesh | null): ArrayBufferLike[] => {
   if (mesh === null) return []
-  return [mesh.anchors, mesh.sizes, mesh.boxes, mesh.paddings, mesh.flags, mesh.layerIndices, mesh.sortKeys, mesh.featureIndices, mesh.lineStarts, mesh.lineLengths, mesh.lineAnchors, mesh.maximumAngles, mesh.linePoints, mesh.glyphStarts, mesh.glyphCounts, mesh.glyphOffsets, mesh.glyphHalfWidths, mesh.anchorShiftStarts, mesh.anchorShiftCounts, mesh.anchorShifts, mesh.iconBoxes, mesh.iconSizes, mesh.glyphIndices, mesh.corners, mesh.uvs, mesh.labelIndices, mesh.colors, mesh.haloColors, mesh.haloWidths, mesh.indices].map(array => array.buffer)
+  return [
+    mesh.anchors,
+    mesh.sizes,
+    mesh.boxes,
+    mesh.paddings,
+    mesh.flags,
+    mesh.layerIndices,
+    mesh.sortKeys,
+    mesh.featureIndices,
+    mesh.lineStarts,
+    mesh.lineLengths,
+    mesh.lineAnchors,
+    mesh.maximumAngles,
+    mesh.linePoints,
+    mesh.glyphStarts,
+    mesh.glyphCounts,
+    mesh.glyphOffsets,
+    mesh.glyphHalfWidths,
+    mesh.anchorShiftStarts,
+    mesh.anchorShiftCounts,
+    mesh.anchorShifts,
+    mesh.iconBoxes,
+    mesh.iconSizes,
+    mesh.glyphIndices,
+    mesh.corners,
+    mesh.uvs,
+    mesh.labelIndices,
+    mesh.colors,
+    mesh.haloColors,
+    mesh.haloWidths,
+    mesh.indices,
+  ].map(array => array.buffer)
 }

@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest'
 
-import { compileTerrainColor, compileTerrainNumber, evaluateTerrainExpression, parseTerrainExpression, TERRAIN_STYLE_PRESETS, TerrainStyle, type TerrainExpression } from '../src/index.js'
+import {
+  compileTerrainColor,
+  compileTerrainNumber,
+  evaluateTerrainExpression,
+  parseTerrainExpression,
+  TERRAIN_STYLE_PRESETS,
+  TerrainStyle,
+  type TerrainExpression,
+} from '../src/index.js'
 
 const hex = (color: unknown) =>
-  `#${(color as number[]).map(channel => Math.round(channel * 255).toString(16).padStart(2, '0')).join('')}`
+  `#${(color as number[])
+    .map(channel =>
+      Math.round(channel * 255)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`
 
 describe('evaluateTerrainExpression', () => {
   it('colours by slope then elevation with case, as the shader does', () => {
@@ -37,7 +51,10 @@ describe('evaluateTerrainExpression', () => {
     expect(evaluateTerrainExpression(wide, { elevation: 999 })).toBeCloseTo(10 / 1.5, 6)
     expect(evaluateTerrainExpression(wide, { elevation: 2000 })).toBe(10)
     expect(evaluateTerrainExpression(wide, { elevation: 500 })).toBeCloseTo(0, 6)
-    expect(evaluateTerrainExpression(['interpolate', ['exponential', 0.5], ['elevation'], 0, 0, 10, 10], { elevation: 1 })).toBeCloseTo((10 * (0.5 - 1)) / (0.5 ** 10 - 1), 6)
+    expect(evaluateTerrainExpression(['interpolate', ['exponential', 0.5], ['elevation'], 0, 0, 10, 10], { elevation: 1 })).toBeCloseTo(
+      (10 * (0.5 - 1)) / (0.5 ** 10 - 1),
+      6,
+    )
     expect(hex(evaluateTerrainExpression(['interpolate', ['linear'], ['slope'], 0, '#000000', 90, '#ffffff'], { slope: 45 }))).toMatch(/^#(7f7f7f|808080)$/)
   })
 
@@ -60,7 +77,9 @@ describe('parseTerrainExpression', () => {
     expect(() => new TerrainStyle({ color: 'alpin' })).toThrow(/or a preset name \(alpine/)
     expect(() => new TerrainStyle({ color: 'constructor' })).toThrow(/not a colour/)
     expect(() => parseTerrainExpression(['elevation'])).toThrow(/must give a color, but it gives a number/)
-    expect(() => parseTerrainExpression(['interpolate', ['cubic-bezier', 0, 0, 1, 1], ['slope'], 0, '#000', 1, '#fff'])).toThrow(/cubic-bezier is not supported/)
+    expect(() => parseTerrainExpression(['interpolate', ['cubic-bezier', 0, 0, 1, 1], ['slope'], 0, '#000', 1, '#fff'])).toThrow(
+      /cubic-bezier is not supported/,
+    )
     expect(() => parseTerrainExpression(['case', ['slope'], '#000', '#fff'])).toThrow(/condition of "case" must be boolean/)
   })
 

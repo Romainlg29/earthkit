@@ -230,16 +230,16 @@ export class AtmosphereContext {
 
   constructor(
     parameters: AtmosphereParameters,
-    { nightSky = new NightSky(), heightFog = new HeightFog(), standInSky = null }: { nightSky?: NightSky; heightFog?: HeightFog; standInSky?: StandInSky | null } = {},
+    {
+      nightSky = new NightSky(),
+      heightFog = new HeightFog(),
+      standInSky = null,
+    }: { nightSky?: NightSky; heightFog?: HeightFog; standInSky?: StandInSky | null } = {},
   ) {
     this.standInSky = standInSky
     this.model = new AtmosphereModel(parameters)
     const radii = parameters.ellipsoidRadiiMeters
-    this.inverseSquaredRadii = vec3(
-      (LENGTH_UNIT_METERS / radii.x) ** 2,
-      (LENGTH_UNIT_METERS / radii.y) ** 2,
-      (LENGTH_UNIT_METERS / radii.z) ** 2,
-    )
+    this.inverseSquaredRadii = vec3((LENGTH_UNIT_METERS / radii.x) ** 2, (LENGTH_UNIT_METERS / radii.y) ** 2, (LENGTH_UNIT_METERS / radii.z) ** 2)
     this.sunShadowMap = new SunShadowMap(radii)
     this.skyLayerMap = new SkyLayerMap(radii)
     this.textures = new AtmosphereTextures(this.model)
@@ -468,7 +468,9 @@ export class AtmosphereContext {
    * @param viewCamera The rendered camera's own sky (see `AtmosphereModel.getSkyRadiance`).
    */
   getMoonlitSkyRadiance(position: Node<'vec3'>, direction: Node<'vec3'>, directionRotation: Node<'mat3'>, viewCamera = false): Node<'vec3'> {
-    return this.whenMoonlit(() => this.model.getSkyRadiance(this.textures, position, direction, directionRotation.mul(this.nightSky.moonDirection), viewCamera).radiance)
+    return this.whenMoonlit(
+      () => this.model.getSkyRadiance(this.textures, position, direction, directionRotation.mul(this.nightSky.moonDirection), viewCamera).radiance,
+    )
   }
 
   /**

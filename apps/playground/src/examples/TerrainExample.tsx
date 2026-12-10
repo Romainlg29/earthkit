@@ -29,8 +29,20 @@ type Look = 'relief' | 'map' | 'stylized'
  */
 const terrainStyle = (look: Look): StyleSpecification | null => {
   if (look === 'stylized') return null
-  const demSource: RasterDEMSourceSpecification = { type: 'raster-dem', tiles: [elevationTilesUrl], tileSize: 256, maxzoom: useFixtures ? 12 : 15, encoding: 'terrarium', attribution: elevationAttribution }
-  const hillshade = (exaggeration: number): LayerSpecification => ({ id: 'hillshade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': exaggeration, 'hillshade-shadow-color': '#2b2140' } })
+  const demSource: RasterDEMSourceSpecification = {
+    type: 'raster-dem',
+    tiles: [elevationTilesUrl],
+    tileSize: 256,
+    maxzoom: useFixtures ? 12 : 15,
+    encoding: 'terrarium',
+    attribution: elevationAttribution,
+  }
+  const hillshade = (exaggeration: number): LayerSpecification => ({
+    id: 'hillshade',
+    type: 'hillshade',
+    source: 'dem',
+    paint: { 'hillshade-exaggeration': exaggeration, 'hillshade-shadow-color': '#2b2140' },
+  })
   if (look === 'map') {
     return {
       version: 8,
@@ -42,7 +54,7 @@ const terrainStyle = (look: Look): StyleSpecification | null => {
     version: 8,
     sources: { dem: demSource },
     layers: [
-            {
+      {
         id: 'relief',
         type: 'color-relief',
         source: 'dem',
@@ -51,15 +63,24 @@ const terrainStyle = (look: Look): StyleSpecification | null => {
             'interpolate',
             ['linear'],
             ['elevation'],
-            -6000, '#284b6e',
-            -1, '#9cc3df',
-            0, '#5d9a5a',
-            600, '#a3c27a',
-            1500, '#e3d595',
-            2500, '#c09468',
-            3500, '#8f7464',
-            4500, '#e8e8ee',
-            6500, '#ffffff',
+            -6000,
+            '#284b6e',
+            -1,
+            '#9cc3df',
+            0,
+            '#5d9a5a',
+            600,
+            '#a3c27a',
+            1500,
+            '#e3d595',
+            2500,
+            '#c09468',
+            3500,
+            '#8f7464',
+            4500,
+            '#e8e8ee',
+            6500,
+            '#ffffff',
           ],
         },
       },
@@ -115,9 +136,22 @@ export const TerrainExample = () => {
             onValueChange={setLook}
           />
           {look === 'stylized' ? (
-            <SegmentedControl label="Style" value={preset} options={(Object.keys(TERRAIN_STYLE_PRESETS) as TerrainStylePreset[]).map(name => ({ value: name, label: name }))} onValueChange={setPreset} />
+            <SegmentedControl
+              label="Style"
+              value={preset}
+              options={(Object.keys(TERRAIN_STYLE_PRESETS) as TerrainStylePreset[]).map(name => ({ value: name, label: name }))}
+              onValueChange={setPreset}
+            />
           ) : null}
-          <SliderControl label="Exaggeration" value={exaggeration} min={1} max={3} step={0.1} onValueChange={setExaggeration} format={value => `${value.toFixed(1)}×`} />
+          <SliderControl
+            label="Exaggeration"
+            value={exaggeration}
+            min={1}
+            max={3}
+            step={0.1}
+            onValueChange={setExaggeration}
+            format={value => `${value.toFixed(1)}×`}
+          />
         </>
       }
     >

@@ -51,12 +51,7 @@ export {
   type SunAndSkyIrradiance,
 } from './AtmosphereModel.js'
 export { AtmosphereTextures, type AtmosphereTexturesGenerateOptions } from './AtmosphereTextures.js'
-export {
-  AtmosphereTextureCache,
-  ATMOSPHERE_PRECOMPUTE_VERSION,
-  createAtmosphereCacheKey,
-  type AtmosphereTextureData,
-} from './AtmosphereTextureCache.js'
+export { AtmosphereTextureCache, ATMOSPHERE_PRECOMPUTE_VERSION, createAtmosphereCacheKey, type AtmosphereTextureData } from './AtmosphereTextureCache.js'
 export {
   decodeAtmosphereTextures,
   encodeAtmosphereTextures,

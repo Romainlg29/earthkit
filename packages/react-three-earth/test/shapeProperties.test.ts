@@ -30,7 +30,14 @@ const minimumCorner = (positions: Float32Array): { x: number; y: number } => {
   return { x, y }
 }
 
-const square = (min: number, max: number) => [[min, min], [max, min], [max, max], [min, max], [min, min]] as Array<[number, number]>
+const square = (min: number, max: number) =>
+  [
+    [min, min],
+    [max, min],
+    [max, max],
+    [min, max],
+    [min, min],
+  ] as Array<[number, number]>
 
 // 512-pixel tiles over 4096 units: 8 units per pixel at the tile's own zoom.
 const UNITS_PER_PIXEL = 8
@@ -39,7 +46,20 @@ describe('translate', () => {
   it('moves fills, lines and circles by their translate, in pixels right and down', async () => {
     const tile = encodeVectorTile([
       { name: 'water', features: [{ type: 'Polygon', geometry: [square(1000, 2000)] }] },
-      { name: 'roads', features: [{ type: 'LineString', geometry: [[[1000, 3000], [2000, 3000]]] }] },
+      {
+        name: 'roads',
+        features: [
+          {
+            type: 'LineString',
+            geometry: [
+              [
+                [1000, 3000],
+                [2000, 3000],
+              ],
+            ],
+          },
+        ],
+      },
       { name: 'places', features: [{ type: 'Point', geometry: [[[3000, 1000]]] }] },
     ])
     for (const [type, sourceLayer, paint, expected] of [
@@ -47,7 +67,10 @@ describe('translate', () => {
       ['line', 'roads', { 'line-color': '#f00', 'line-width': 2 }, { x: 1000, y: 3000 - UNITS_PER_PIXEL }],
       ['circle', 'places', { 'circle-radius': 4 }, { x: 3000 - 4 * UNITS_PER_PIXEL, y: 1000 - 4 * UNITS_PER_PIXEL }],
     ] as const) {
-      const { bucket } = await processWith([{ id: 'layer', type, source: 'base', 'source-layer': sourceLayer, paint: { ...paint, [`${type}-translate`]: [10, -5] } }], tile)
+      const { bucket } = await processWith(
+        [{ id: 'layer', type, source: 'base', 'source-layer': sourceLayer, paint: { ...paint, [`${type}-translate`]: [10, -5] } }],
+        tile,
+      )
       const corner = minimumCorner(bucket.shapes!.positions)
       expect(corner.x).toBeCloseTo(expected.x + 10 * UNITS_PER_PIXEL, 3)
       expect(corner.y).toBeCloseTo(expected.y - 5 * UNITS_PER_PIXEL, 3)
@@ -56,7 +79,15 @@ describe('translate', () => {
 
   it('draws a viewport anchor as map, with a warning once that states the fix', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const tile = encodeVectorTile([{ name: 'water', features: [{ type: 'Polygon', geometry: [square(1000, 2000)] }, { type: 'Polygon', geometry: [square(2500, 3000)] }] }])
+    const tile = encodeVectorTile([
+      {
+        name: 'water',
+        features: [
+          { type: 'Polygon', geometry: [square(1000, 2000)] },
+          { type: 'Polygon', geometry: [square(2500, 3000)] },
+        ],
+      },
+    ])
     const { bucket } = await processWith(
       [{ id: 'water', type: 'fill', source: 'base', 'source-layer': 'water', paint: { 'fill-translate': [4, 0], 'fill-translate-anchor': 'viewport' } }],
       tile,
@@ -69,7 +100,7 @@ describe('translate', () => {
 })
 
 describe('sort keys', () => {
-  it('draws a layer\'s features by ascending sort key, ties in tile order', async () => {
+  it("draws a layer's features by ascending sort key, ties in tile order", async () => {
     const tile = encodeVectorTile([
       {
         name: 'water',
@@ -82,7 +113,16 @@ describe('sort keys', () => {
       },
     ])
     const { bucket } = await processWith(
-      [{ id: 'water', type: 'fill', source: 'base', 'source-layer': 'water', layout: { 'fill-sort-key': ['get', 'rank'] }, paint: { 'fill-color': ['get', 'color'] } }],
+      [
+        {
+          id: 'water',
+          type: 'fill',
+          source: 'base',
+          'source-layer': 'water',
+          layout: { 'fill-sort-key': ['get', 'rank'] },
+          paint: { 'fill-color': ['get', 'color'] },
+        },
+      ],
       tile,
     )
     const shapes = bucket.shapes!
@@ -102,11 +142,29 @@ describe('sort keys', () => {
 })
 
 describe('blur', () => {
-  it('marks a blurred line\'s vertices across its band, and leaves sharp tiles without edges', async () => {
-    const tile = encodeVectorTile([{ name: 'roads', features: [{ type: 'LineString', geometry: [[[1000, 3000], [2000, 3000]]] }] }])
+  it("marks a blurred line's vertices across its band, and leaves sharp tiles without edges", async () => {
+    const tile = encodeVectorTile([
+      {
+        name: 'roads',
+        features: [
+          {
+            type: 'LineString',
+            geometry: [
+              [
+                [1000, 3000],
+                [2000, 3000],
+              ],
+            ],
+          },
+        ],
+      },
+    ])
     const sharp = await processWith([{ id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-width': 4 } }], tile)
     expect(sharp.bucket.shapes!.edges).toBeNull()
-    const blurred = await processWith([{ id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-width': 4, 'line-blur': 1 } }], tile)
+    const blurred = await processWith(
+      [{ id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-width': 4, 'line-blur': 1 } }],
+      tile,
+    )
     const edges = blurred.bucket.shapes!.edges!
     expect(edges.length).toBe(blurred.bucket.shapes!.positions.length)
     // Blur 1 px over a 2-pixel half width: half the band fades.
@@ -118,17 +176,26 @@ describe('blur', () => {
 
   it('marks a blurred circle from its centre (0) to its rim (1), with circle-blur as the share', async () => {
     const tile = encodeVectorTile([{ name: 'places', features: [{ type: 'Point', geometry: [[[3000, 1000]]] }] }])
-    const { bucket } = await processWith([{ id: 'places', type: 'circle', source: 'base', 'source-layer': 'places', paint: { 'circle-radius': 6, 'circle-blur': 0.4 } }], tile)
+    const { bucket } = await processWith(
+      [{ id: 'places', type: 'circle', source: 'base', 'source-layer': 'places', paint: { 'circle-radius': 6, 'circle-blur': 0.4 } }],
+      tile,
+    )
     const edges = bucket.shapes!.edges!
     expect(edges[0]).toBe(0)
     expect(edges[1]).toBeCloseTo(0.4, 6)
     expect(edges[2]).toBe(1)
   })
 
-  it('fades a casing\'s sides only at their outer edges, the gap side staying sharp', () => {
+  it("fades a casing's sides only at their outer edges, the gap side staying sharp", () => {
     const builder = new ShapeBuilder()
     builder.setGroup(0)
-    builder.addLine([{ x: 0, y: 0 }, { x: 100, y: 0 }], { width: 4, gapWidth: 10, blurWidth: 2 })
+    builder.addLine(
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      { width: 4, gapWidth: 10, blurWidth: 2 },
+    )
     const { positions, edges } = builder.build()!
     for (let vertex = 0; vertex < positions.length / 2; vertex++) {
       const across = Math.abs(positions[vertex * 2 + 1]!) // the line runs along y = 0
@@ -155,7 +222,13 @@ describe('blur', () => {
     const builder = new ShapeBuilder()
     builder.setGroup(0)
     builder.addCircle({ x: 0, y: 0 }, 10)
-    builder.addLine([{ x: 0, y: 0 }, { x: 100, y: 0 }], { width: 10, blurWidth: 5, cap: 'round' })
+    builder.addLine(
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      { width: 10, blurWidth: 5, cap: 'round' },
+    )
     builder.addCircle({ x: 50, y: 50 }, 10)
     const mesh = builder.build()!
     const circleVertices = 17

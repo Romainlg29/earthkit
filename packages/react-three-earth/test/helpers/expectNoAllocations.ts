@@ -22,7 +22,8 @@ declare const process: { memoryUsage(): { heapUsed: number } }
 declare const gc: (() => void) | undefined
 
 const collect = (): number => {
-  if (typeof gc !== 'function') throw new Error('expectNoAllocations needs node --expose-gc: run the tests through `vitest run`, whose package config passes it.')
+  if (typeof gc !== 'function')
+    throw new Error('expectNoAllocations needs node --expose-gc: run the tests through `vitest run`, whose package config passes it.')
   gc()
   gc()
   return process.memoryUsage().heapUsed
@@ -62,5 +63,7 @@ export const expectNoAllocations = (fn: () => void, iterations = MINIMUM_ITERATI
     grown = measure(fn, calls)
     if (grown <= NOISE_BYTES) return
   }
-  throw new Error(`expected no allocations, but ${calls} calls grew the heap by ${grown} bytes (${(grown / calls).toFixed(1)} per call), in each of ${WINDOWS} windows. Reuse objects and arrays across calls instead of creating them.`)
+  throw new Error(
+    `expected no allocations, but ${calls} calls grew the heap by ${grown} bytes (${(grown / calls).toFixed(1)} per call), in each of ${WINDOWS} windows. Reuse objects and arrays across calls instead of creating them.`,
+  )
 }

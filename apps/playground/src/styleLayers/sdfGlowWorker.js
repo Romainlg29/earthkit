@@ -43,7 +43,17 @@ export const sdfGlow = host => ({
         for (const ring of geometry) {
           if (feature.type === 1 || ring.length === 1) {
             for (const point of ring) {
-              addQuad([[point.x - radius, point.y - radius], [point.x + radius, point.y - radius], [point.x + radius, point.y + radius], [point.x - radius, point.y + radius]], point, point, paint)
+              addQuad(
+                [
+                  [point.x - radius, point.y - radius],
+                  [point.x + radius, point.y - radius],
+                  [point.x + radius, point.y + radius],
+                  [point.x - radius, point.y + radius],
+                ],
+                point,
+                point,
+                paint,
+              )
             }
             continue
           }

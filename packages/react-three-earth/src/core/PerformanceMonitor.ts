@@ -127,7 +127,10 @@ export class PerformanceMonitor {
       cpuFrameMillisecondsWorst: maximum(this.cpuFrameMilliseconds),
       cpuUpdateMillisecondsAverage: updateAverage,
       // Over the same frames as the update part, so that the two add up
-      cpuRenderMillisecondsAverage: updateAverage === null ? null : average(this.cpuFrameMilliseconds.filter((_, index) => !Number.isNaN(this.cpuUpdateMilliseconds[index]!))) - updateAverage,
+      cpuRenderMillisecondsAverage:
+        updateAverage === null
+          ? null
+          : average(this.cpuFrameMilliseconds.filter((_, index) => !Number.isNaN(this.cpuUpdateMilliseconds[index]!))) - updateAverage,
       gpuFrameMilliseconds: this.gpuFrameMilliseconds,
       longTasks: this.longTaskEnds.length,
       drawCalls: render.drawCalls,

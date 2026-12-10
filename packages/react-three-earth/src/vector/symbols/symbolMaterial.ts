@@ -1,5 +1,17 @@
 import type { Vector2 } from 'three'
-import { BufferAttribute, BufferGeometry, DataTexture, DoubleSide, FloatType, Mesh, NearestFilter, NoColorSpace, NormalBlending, RGBAFormat, Vector3 } from 'three'
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DataTexture,
+  DoubleSide,
+  FloatType,
+  Mesh,
+  NearestFilter,
+  NoColorSpace,
+  NormalBlending,
+  RGBAFormat,
+  Vector3,
+} from 'three'
 import { attribute, cos, float, Fn, fwidth, int, ivec2, max, select, sin, smoothstep, texture, textureLoad, uniform, varying, vec2, vec4 } from 'three/tsl'
 import { sRGBTransferEOTF } from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
@@ -81,7 +93,13 @@ export class SymbolStateTexture {
     const offset = slot * 4
     const data = this.data
     // Compared as stored: float32.
-    if (data[offset] === Math.fround(xPixels) && data[offset + 1] === Math.fround(yPixels) && data[offset + 2] === Math.fround(scale) && data[offset + 3] === Math.fround(opacity)) return
+    if (
+      data[offset] === Math.fround(xPixels) &&
+      data[offset + 1] === Math.fround(yPixels) &&
+      data[offset + 2] === Math.fround(scale) &&
+      data[offset + 3] === Math.fround(opacity)
+    )
+      return
     data[offset] = xPixels
     data[offset + 1] = yPixels
     data[offset + 2] = scale
@@ -153,7 +171,9 @@ const shadeWithEffect = (effect: SymbolEffectDefinition, inputs: SymbolEffectInp
   try {
     const color = effect.shade(inputs) as unknown
     if (color !== null && typeof color === 'object' && (color as { isNode?: boolean }).isNode === true) return color as Node<'vec4'>
-    console.error(`Symbol effect "${effect.name}": \`shade\` returned ${String(color)}, not a node; return a vec4 colour such as \`vec4(rgb, alpha)\`. Drawing the standard look.`)
+    console.error(
+      `Symbol effect "${effect.name}": \`shade\` returned ${String(color)}, not a node; return a vec4 colour such as \`vec4(rgb, alpha)\`. Drawing the standard look.`,
+    )
   } catch (error) {
     console.error(`Symbol effect "${effect.name}": \`shade\` threw; fix it in the plugin that registers it. Drawing the standard look.`, error)
   }
@@ -169,16 +189,34 @@ const shadeWithEffect = (effect: SymbolEffectDefinition, inputs: SymbolEffectInp
  * so labels keep their style colours under the exposure; `opacity` and `clipPlane` (its `screenClip`) are the imagery layer's. With `effect`, its
  * `shade` turns the distance into colour for text and SDF icons instead of the fill over its halo.
  */
-export const createSymbolMaterial = (atlas: GlyphAtlasTexture, imageAtlas: ImageAtlasTexture, state: SymbolStateTexture, glyphState: SymbolStateTexture, viewportPixels: { value: Vector2 }, luminance: { value: number }, opacity: { readonly value: number } = { value: 1 }, effect: SymbolEffectDefinition | null = null, clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) }, compilationGroup: BackgroundCompilationGroup | true = true): MeshBasicNodeMaterial => {
+export const createSymbolMaterial = (
+  atlas: GlyphAtlasTexture,
+  imageAtlas: ImageAtlasTexture,
+  state: SymbolStateTexture,
+  glyphState: SymbolStateTexture,
+  viewportPixels: { value: Vector2 },
+  luminance: { value: number },
+  opacity: { readonly value: number } = { value: 1 },
+  effect: SymbolEffectDefinition | null = null,
+  clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) },
+  compilationGroup: BackgroundCompilationGroup | true = true,
+): MeshBasicNodeMaterial => {
   const material = new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false, side: DoubleSide })
   material.name = effect === null ? 'MapStyleSymbols' : `MapStyleSymbols:${effect.name}`
   const viewport = uniform(viewportPixels.value).onRenderUpdate(() => viewportPixels.value) as unknown as Node<'vec2'>
-  const slotBase = uniform(0).onObjectUpdate(({ object }) => (object?.userData as SymbolMeshUserData | undefined)?.symbolSlotBase ?? 0) as unknown as Node<'float'>
-  const glyphSlotBase = uniform(0).onObjectUpdate(({ object }) => (object?.userData as SymbolMeshUserData | undefined)?.symbolGlyphSlotBase ?? 0) as unknown as Node<'float'>
+  const slotBase = uniform(0).onObjectUpdate(
+    ({ object }) => (object?.userData as SymbolMeshUserData | undefined)?.symbolSlotBase ?? 0,
+  ) as unknown as Node<'float'>
+  const glyphSlotBase = uniform(0).onObjectUpdate(
+    ({ object }) => (object?.userData as SymbolMeshUserData | undefined)?.symbolGlyphSlotBase ?? 0,
+  ) as unknown as Node<'float'>
   const brightness = uniform(1).onRenderUpdate(() => luminance.value) as unknown as Node<'float'>
   const layerOpacity = uniform(1).onRenderUpdate(() => opacity.value) as unknown as Node<'float'>
   // The imagery layer's `screenClip`: labels outside the part of the canvas it keeps are cut off at the line.
-  prepareScreenClipMask(material, screenClipFactor(uniform(new Vector3()).onRenderUpdate((_, self) => void self.value.copy(clipPlane.value)) as unknown as Node<'vec3'>).greaterThan(0.5))
+  prepareScreenClipMask(
+    material,
+    screenClipFactor(uniform(new Vector3()).onRenderUpdate((_, self) => void self.value.copy(clipPlane.value)) as unknown as Node<'vec3'>).greaterThan(0.5),
+  )
 
   // Two texels a label: its anchor, scale and opacity, then its text's shift from the anchor (variable anchors) and
   // its icon's scale relative to the label's.
@@ -223,9 +261,25 @@ export const createSymbolMaterial = (atlas: GlyphAtlasTexture, imageAtlas: Image
     const fillAlpha = fill.a.mul(smoothstep(edge.sub(smoothing), edge.add(smoothing), distance))
     const haloAlpha = halo.a.mul(smoothstep(haloEdge.sub(smoothing), haloEdge.add(smoothing), distance)).mul(fillAlpha.oneMinus())
     const alpha = fillAlpha.add(haloAlpha)
-    const rgb = fill.rgb.mul(fillAlpha).add(halo.rgb.mul(haloAlpha)).div(max(alpha, float(1e-4)))
+    const rgb = fill.rgb
+      .mul(fillAlpha)
+      .add(halo.rgb.mul(haloAlpha))
+      .div(max(alpha, float(1e-4)))
     const standardColor = vec4(rgb, alpha)
-    const shaded = effect === null ? standardColor : shadeWithEffect(effect, { distance, edge, haloEdge, distancePerPixel: max(fwidth(distance), float(1e-4)), fillColor: fill, haloColor: halo, isIcon: select(isIcon, float(1), float(0)), scale: labelScale, standardColor })
+    const shaded =
+      effect === null
+        ? standardColor
+        : shadeWithEffect(effect, {
+            distance,
+            edge,
+            haloEdge,
+            distancePerPixel: max(fwidth(distance), float(1e-4)),
+            fillColor: fill,
+            haloColor: halo,
+            isIcon: select(isIcon, float(1), float(0)),
+            scale: labelScale,
+            standardColor,
+          })
     const sdfColor = vec4(shaded.rgb.mul(brightness), shaded.a.mul(labelOpacity).mul(layerOpacity))
     // A colour icon: its own colours (straight, linear), faded by icon-opacity (the fill colour's alpha).
     const straight = sRGBTransferEOTF(image.rgb.div(max(image.a, float(1 / 255)))) as unknown as Node<'vec3'>

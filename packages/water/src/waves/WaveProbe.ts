@@ -96,8 +96,15 @@ export class WaveProbe {
    * `pool`: the buffers to share with other probes on the same sea (`Water` passes its own); without one, it makes its
    * own.
    */
-  constructor(surface: WaveSurface, mesh: WaveMesh, { capacity = WAVE_PROBE_CAPACITY }: WaveProbeOptions = {}, onDispose: (probe: WaveProbe) => void = () => {}, pool?: WaveProbePool) {
-    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 4096) throw new Error(`WaveProbe: capacity must be a whole number from 1 to 4096, got ${capacity}.`)
+  constructor(
+    surface: WaveSurface,
+    mesh: WaveMesh,
+    { capacity = WAVE_PROBE_CAPACITY }: WaveProbeOptions = {},
+    onDispose: (probe: WaveProbe) => void = () => {},
+    pool?: WaveProbePool,
+  ) {
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 4096)
+      throw new Error(`WaveProbe: capacity must be a whole number from 1 to 4096, got ${capacity}.`)
     this.surface = surface
     this.mesh = mesh
     this.capacity = capacity
@@ -128,16 +135,19 @@ export class WaveProbe {
    */
   setPoints(points: ReadonlyArray<WaveProbePoint>): void {
     if (this.disposed) throw new Error('WaveProbe: it was disposed; create another with `water.createProbe()`.')
-    if (points.length > this.capacity) throw new Error(`WaveProbe: ${points.length} points given, but it holds ${this.capacity}; create it with a larger \`capacity\`.`)
+    if (points.length > this.capacity)
+      throw new Error(`WaveProbe: ${points.length} points given, but it holds ${this.capacity}; create it with a larger \`capacity\`.`)
     for (const [longitudeDegrees, latitudeDegrees] of points) {
-      if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees)) throw new Error(`WaveProbe: points need finite [longitudeDegrees, latitudeDegrees], got [${longitudeDegrees}, ${latitudeDegrees}].`)
+      if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees))
+        throw new Error(`WaveProbe: points need finite [longitudeDegrees, latitudeDegrees], got [${longitudeDegrees}, ${latitudeDegrees}].`)
     }
     // The ECEF position of each point is converted once here and kept when the points moved only a little.
     let moved = points.length === this.points.length
     for (let index = 0; moved && index < points.length; index++) {
       const [longitudeDegrees, latitudeDegrees] = points[index]!
       const converted = (this.converted[index] ??= new Vector3())
-      moved = earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, converted).distanceTo(this.earthCentered[index]!) < WAVE_PROBE_KEPT_READING_METERS
+      moved =
+        earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, converted).distanceTo(this.earthCentered[index]!) < WAVE_PROBE_KEPT_READING_METERS
     }
     if (moved) {
       // In place: no allocation for a probe that moves every frame.

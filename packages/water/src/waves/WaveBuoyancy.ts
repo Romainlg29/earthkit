@@ -79,8 +79,14 @@ export class WaveBuoyancy {
   protected readonly onDispose: (buoyancy: WaveBuoyancy) => void
   protected disposed = false
 
-  constructor(probe: WaveProbe, hull: WaveBuoyancyHull, { responseSeconds = WAVE_BUOYANCY_RESPONSE_SECONDS, draftMeters = 0 }: WaveBuoyancyOptions = {}, onDispose: (buoyancy: WaveBuoyancy) => void = () => {}) {
-    if (!(responseSeconds >= 0) || !Number.isFinite(responseSeconds)) throw new Error(`WaveBuoyancy: responseSeconds must be a finite number of 0 or more, got ${responseSeconds}.`)
+  constructor(
+    probe: WaveProbe,
+    hull: WaveBuoyancyHull,
+    { responseSeconds = WAVE_BUOYANCY_RESPONSE_SECONDS, draftMeters = 0 }: WaveBuoyancyOptions = {},
+    onDispose: (buoyancy: WaveBuoyancy) => void = () => {},
+  ) {
+    if (!(responseSeconds >= 0) || !Number.isFinite(responseSeconds))
+      throw new Error(`WaveBuoyancy: responseSeconds must be a finite number of 0 or more, got ${responseSeconds}.`)
     if (!Number.isFinite(draftMeters)) throw new Error(`WaveBuoyancy: draftMeters must be a finite number, got ${draftMeters}.`)
     if (probe.capacity < 4) throw new Error(`WaveBuoyancy: its probe holds ${probe.capacity} points; it needs 4, one per corner.`)
     this.probe = probe
@@ -98,7 +104,12 @@ export class WaveBuoyancy {
   /** Moves, turns or resizes the hull: its corners are sampled anew, and the state follows from the next reading. */
   setHull(hull: WaveBuoyancyHull): void {
     if (this.disposed) throw new Error('WaveBuoyancy: it was disposed; create another with `water.createBuoyancy()`.')
-    const { position: [longitudeDegrees, latitudeDegrees], headingDegrees, lengthMeters, beamMeters } = hull
+    const {
+      position: [longitudeDegrees, latitudeDegrees],
+      headingDegrees,
+      lengthMeters,
+      beamMeters,
+    } = hull
     if (![longitudeDegrees, latitudeDegrees, headingDegrees].every(Number.isFinite)) {
       throw new Error(`WaveBuoyancy: the hull needs a finite position and headingDegrees, got [${longitudeDegrees}, ${latitudeDegrees}] and ${headingDegrees}.`)
     }
@@ -107,7 +118,15 @@ export class WaveBuoyancy {
     }
     const held = this.hullValue
     // Called every frame by a moving boat, often with a hull that did not move: nothing to sample anew then.
-    if (this.cornersValue !== null && held.position[0] === longitudeDegrees && held.position[1] === latitudeDegrees && held.headingDegrees === headingDegrees && held.lengthMeters === lengthMeters && held.beamMeters === beamMeters) return
+    if (
+      this.cornersValue !== null &&
+      held.position[0] === longitudeDegrees &&
+      held.position[1] === latitudeDegrees &&
+      held.headingDegrees === headingDegrees &&
+      held.lengthMeters === lengthMeters &&
+      held.beamMeters === beamMeters
+    )
+      return
     held.position[0] = longitudeDegrees
     held.position[1] = latitudeDegrees
     held.headingDegrees = headingDegrees

@@ -103,6 +103,7 @@ export const getStandardAir = (altitudeMeters: number, temperatureOffsetKelvin =
   result.pressurePascals = pressureRatio * SEA_LEVEL_PRESSURE_PASCALS
   result.pressureRatio = pressureRatio
   result.densityRatio = densityRatio
-  result.densityKilogramsPerCubicMeter = (densityRatio * SEA_LEVEL_PRESSURE_PASCALS) / (DRY_AIR_GAS_CONSTANT_JOULES_PER_KILOGRAM_KELVIN * SEA_LEVEL_TEMPERATURE_KELVIN)
+  result.densityKilogramsPerCubicMeter =
+    (densityRatio * SEA_LEVEL_PRESSURE_PASCALS) / (DRY_AIR_GAS_CONSTANT_JOULES_PER_KILOGRAM_KELVIN * SEA_LEVEL_TEMPERATURE_KELVIN)
   return result
 }

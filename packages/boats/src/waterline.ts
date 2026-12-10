@@ -42,7 +42,8 @@ export const BOAT_WATERLINE_STATIONS = 64
  */
 export const createWaterline = (sternForwardMeters: number, stemForwardMeters: number, halfWidthMeters: Float32Array): HullWaterline => {
   if (halfWidthMeters.length < 2) throw new Error(`createWaterline: pass at least two half-widths, got ${halfWidthMeters.length}.`)
-  if (!(stemForwardMeters > sternForwardMeters)) throw new Error(`createWaterline: the stem (${stemForwardMeters} m) must lie ahead of the stern's end (${sternForwardMeters} m).`)
+  if (!(stemForwardMeters > sternForwardMeters))
+    throw new Error(`createWaterline: the stem (${stemForwardMeters} m) must lie ahead of the stern's end (${sternForwardMeters} m).`)
   let maximum = 0
   for (let index = 0; index < halfWidthMeters.length; index++) maximum = Math.max(maximum, halfWidthMeters[index]!)
   const last = halfWidthMeters.length - 1
@@ -50,7 +51,13 @@ export const createWaterline = (sternForwardMeters: number, stemForwardMeters: n
   const longest = (stemForwardMeters - sternForwardMeters) * BOAT_WATERLINE_MAXIMUM_ENTRANCE_SHARE
   let shoulder = last - 1
   while (shoulder > 0 && halfWidthMeters[shoulder]! < maximum * BOAT_WATERLINE_SHOULDER_SHARE && (last - shoulder) * spacing < longest) shoulder--
-  return { sternForwardMeters, stemForwardMeters, halfWidthMeters, maximumHalfWidthMeters: maximum, shoulderForwardMeters: sternForwardMeters + shoulder * spacing }
+  return {
+    sternForwardMeters,
+    stemForwardMeters,
+    halfWidthMeters,
+    maximumHalfWidthMeters: maximum,
+    shoulderForwardMeters: sternForwardMeters + shoulder * spacing,
+  }
 }
 
 /**

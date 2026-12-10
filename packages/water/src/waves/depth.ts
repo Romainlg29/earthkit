@@ -107,7 +107,9 @@ export interface CascadeDepthSpectrum {
  */
 export const cascadeDepthWeight = (cascade: CascadeDepthSpectrum, depthMeters: number): number => {
   const swell = cascade.swellShare
-  return Math.sqrt((1 - swell) * windSeaDepthFactor(cascade.windMeanWavenumber, depthMeters) + swell * swellDepthFactor(cascade.swellMeanWavenumber, depthMeters))
+  return Math.sqrt(
+    (1 - swell) * windSeaDepthFactor(cascade.windMeanWavenumber, depthMeters) + swell * swellDepthFactor(cascade.swellMeanWavenumber, depthMeters),
+  )
 }
 
 /**

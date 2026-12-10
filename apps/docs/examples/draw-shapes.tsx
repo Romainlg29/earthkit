@@ -1,6 +1,18 @@
 import { DrawProvider, useDraw } from '@earthkit/draw/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  AttributionControl,
+  Controls,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  QuantizedMeshSource,
+  RasterTileSource,
+  Terrain,
+  RenderPipeline,
+} from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 
 const MODES = [
@@ -39,7 +51,11 @@ export default function DrawShapes() {
   return (
     <EarthProvider initialView={{ center: [6.15, 46.2], zoom: 12.5, headingDegrees: 0, pitchDegrees: -50 }}>
       <DrawProvider keyboard>
-        <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+        <Canvas
+          renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }}
+          camera={{ fov: 60, near: 1, far: 1e8 }}
+          dpr={[1, 2]}
+        >
           <Earth>
             <Terrain>
               <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />

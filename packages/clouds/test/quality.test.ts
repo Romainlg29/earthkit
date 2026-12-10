@@ -37,7 +37,10 @@ describe('quality: auto', () => {
   it('drops to high for good after slow frames near the clouds, and keeps ultra after fast ones', () => {
     stubPointer(false)
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-    for (const [frameSeconds, expected] of [[1 / 30, 'high'], [1 / 120, 'ultra']] as const) {
+    for (const [frameSeconds, expected] of [
+      [1 / 30, 'high'],
+      [1 / 120, 'ultra'],
+    ] as const) {
       const clouds = new Clouds()
       const internals = clouds as unknown as AdaptiveClouds
       expect(clouds.quality).toBe('ultra')

@@ -387,7 +387,8 @@ export const meshTop = (geometry: MultiPolygon): { topMeters: number; belowMeter
   const hasTopFace = geometry.coordinates.some(polygon => openRing(polygon[0] ?? []).length >= 3 && polygon.every(ring => ring.every(atTop)))
   if (!hasTopFace) return null
   let belowMeters = -Infinity
-  for (const polygon of geometry.coordinates) for (const ring of polygon) for (const position of ring) if (!atTop(position)) belowMeters = Math.max(belowMeters, position[2] ?? 0)
+  for (const polygon of geometry.coordinates)
+    for (const ring of polygon) for (const position of ring) if (!atTop(position)) belowMeters = Math.max(belowMeters, position[2] ?? 0)
   return Number.isFinite(belowMeters) ? { topMeters: maximumMeters, belowMeters } : null
 }
 
@@ -405,7 +406,8 @@ export const setMeshTop = (geometry: MultiPolygon, topMeters: number, minimumGap
   const top = meshTop(geometry)
   if (top === null) return geometry
   const next = Math.max(topMeters, top.belowMeters + minimumGapMeters)
-  const move = (position: Position): Position => (Math.abs((position[2] ?? 0) - top.topMeters) <= LEVEL_TOLERANCE_METERS ? [position[0]!, position[1]!, next] : position)
+  const move = (position: Position): Position =>
+    Math.abs((position[2] ?? 0) - top.topMeters) <= LEVEL_TOLERANCE_METERS ? [position[0]!, position[1]!, next] : position
   return { type: 'MultiPolygon', coordinates: geometry.coordinates.map(polygon => polygon.map(ring => ring.map(move))) }
 }
 
@@ -527,7 +529,12 @@ export interface SphereMeshOptions {
  * const ball = sphereMesh([6.14, 46.2], 10, 15, { segments: 32, rings: 16 })
  * ```
  */
-export const sphereMesh = (center: readonly number[], radiusMeters: number, centerHeightMeters: number, { segments = 24, rings = 12 }: SphereMeshOptions = {}): MultiPolygon => {
+export const sphereMesh = (
+  center: readonly number[],
+  radiusMeters: number,
+  centerHeightMeters: number,
+  { segments = 24, rings = 12 }: SphereMeshOptions = {},
+): MultiPolygon => {
   if (!(radiusMeters > 0) || !Number.isFinite(radiusMeters)) throw new Error(`sphereMesh: radiusMeters is ${radiusMeters}; give a positive number of metres.`)
   if (!Number.isInteger(segments) || segments < 3 || !Number.isInteger(rings) || rings < 2) {
     throw new Error(`sphereMesh: segments is ${segments} and rings ${rings}; give whole numbers, at least 3 segments and 2 rings.`)

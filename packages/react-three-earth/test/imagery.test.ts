@@ -100,7 +100,14 @@ describe('getCompositeDraws', () => {
 
   it('covers a terrain-tile range with Web Mercator tiles from 3DTilesRenderer’s own tiling', async () => {
     const overlay = new XYZImageryOverlay({ url: 'https://example.com/{z}/{x}/{y}.png', levels: 18 })
-    const imageSource = (overlay as unknown as { imageSource: { init(): Promise<void>; tiling: TilingSchemeLike & { projection: { fromCartographicToNormalizedRange(range: number[]): NormalizedRange } } } }).imageSource
+    const imageSource = (
+      overlay as unknown as {
+        imageSource: {
+          init(): Promise<void>
+          tiling: TilingSchemeLike & { projection: { fromCartographicToNormalizedRange(range: number[]): NormalizedRange } }
+        }
+      }
+    ).imageSource
     await imageSource.init()
     // A geographic terrain tile around Fuji, as 3DTilesRenderer turns it into a normalised Mercator range
     const degrees = Math.PI / 180
@@ -144,7 +151,10 @@ describe('ImageryCompositor', () => {
     const second = compositor.enqueueRender(compositor.createTarget(4), leaky)
     expect(compositor.render(renderer)).toBe(2)
     await Promise.all([first, second])
-    expect(seen).toEqual([{ autoClear: true, mrt: null }, { autoClear: true, mrt: null }])
+    expect(seen).toEqual([
+      { autoClear: true, mrt: null },
+      { autoClear: true, mrt: null },
+    ])
     expect(fake.autoClear).toBe(false) // the app's own state, restored after the batch
     expect(fake.getMRT()).toBeNull()
   })

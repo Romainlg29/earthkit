@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
   clouds: null as unknown,
   water: null as unknown,
 }))
-vi.mock('@earthkit/globe/react', async importOriginal => ({ ...(await importOriginal<object>()), useAtmosphere: (selector: (state: unknown) => unknown) => selector(mocks.atmosphereState) }))
+vi.mock('@earthkit/globe/react', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  useAtmosphere: (selector: (state: unknown) => unknown) => selector(mocks.atmosphereState),
+}))
 vi.mock('@react-three/fiber', () => ({ useThree: (selector: (state: unknown) => unknown) => selector({ invalidate: () => {} }) }))
 vi.mock('@earthkit/clouds/react', () => ({ useCloudsInstance: () => mocks.clouds }))
 vi.mock('@earthkit/water/react', () => ({ useWater: () => mocks.water }))
@@ -31,7 +34,12 @@ const setup = () => {
   mocks.atmosphereState = { setHaze: vi.fn(), instance: atmosphere }
   mocks.clouds = holder({}, { shadows: true })
   mocks.water = holder({})
-  return { atmosphere, clouds: mocks.clouds as ReturnType<typeof holder>, water: mocks.water as ReturnType<typeof holder>, setHaze: (mocks.atmosphereState as { setHaze: ReturnType<typeof vi.fn> }).setHaze }
+  return {
+    atmosphere,
+    clouds: mocks.clouds as ReturnType<typeof holder>,
+    water: mocks.water as ReturnType<typeof holder>,
+    setHaze: (mocks.atmosphereState as { setHaze: ReturnType<typeof vi.fn> }).setHaze,
+  }
 }
 
 /** A host that replaces its settings in a layout effect after its children's, as `<Clouds>` does. */
@@ -94,7 +102,7 @@ describe('<WeatherProvider>', () => {
     expect(atmosphere.sunOcclusion).toBe(0)
   })
 
-  it('gives the sea the weather\'s cloud cover unless the clouds shade it', () => {
+  it("gives the sea the weather's cloud cover unless the clouds shade it", () => {
     const { water } = setup()
     ;(mocks.clouds as { state: { shadows: boolean } }).state.shadows = false
     const root = createRoot(document.createElement('div'))
@@ -121,7 +129,13 @@ describe('<WeatherProvider>', () => {
       return null
     }
     const root = createRoot(document.createElement('div'))
-    act(() => root.render(<WeatherProvider preset="storm"><Probe /></WeatherProvider>))
+    act(() =>
+      root.render(
+        <WeatherProvider preset="storm">
+          <Probe />
+        </WeatherProvider>,
+      ),
+    )
     expect(seen).toBeGreaterThan(0.5)
     act(() => root.unmount())
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})

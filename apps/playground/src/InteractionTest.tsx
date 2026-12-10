@@ -42,7 +42,10 @@ declare global {
 /** The pressure's centre on the plane at a step, metres east and north of the plane's anchor. */
 const pressurePlane = (step: number): Vector2 => {
   const time = step * STEP_SECONDS
-  return new Vector2(80 + SPEED_METERS_PER_SECOND * time * Math.cos(HEADING_RADIANS), WAVE_INTERACTION_LENGTH_METERS / 2 + SPEED_METERS_PER_SECOND * time * Math.sin(HEADING_RADIANS))
+  return new Vector2(
+    80 + SPEED_METERS_PER_SECOND * time * Math.cos(HEADING_RADIANS),
+    WAVE_INTERACTION_LENGTH_METERS / 2 + SPEED_METERS_PER_SECOND * time * Math.sin(HEADING_RADIANS),
+  )
 }
 
 /** A `WaveInteraction` whose state buffer the test reads. */
@@ -125,7 +128,14 @@ export const InteractionTest = () => {
   const [result, setResult] = useState<InteractionTestResult | null>(null)
   useEffect(() => {
     void run()
-      .catch(error => ({ steps: 0, scrolledTexels: 0, maximumHeightMeters: 0, maximumDifferenceMeters: Infinity, relativeDifference: Infinity, error: String(error) }))
+      .catch(error => ({
+        steps: 0,
+        scrolledTexels: 0,
+        maximumHeightMeters: 0,
+        maximumDifferenceMeters: Infinity,
+        relativeDifference: Infinity,
+        error: String(error),
+      }))
       .then(value => {
         window.interactionTest = value
         setResult(value)

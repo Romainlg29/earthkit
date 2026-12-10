@@ -9,9 +9,20 @@ import type { MapViewChange } from '../src/core/EarthCamera.js'
 import type { CameraController } from '../src/core/CameraController.js'
 import { EarthViewControls } from '../src/core/EarthViewControls.js'
 import { levelCamera } from '../src/core/globe/globeMotion.js'
-import { applyTwoFingerTilt, applyTwoFingerTransformOnGlobe, applyTwoFingerTransformOnPlane, getScreenRay, getTiltRadians, type TwoFingerFrame } from '../src/core/TouchGestures.js'
+import {
+  applyTwoFingerTilt,
+  applyTwoFingerTransformOnGlobe,
+  applyTwoFingerTransformOnPlane,
+  getScreenRay,
+  getTiltRadians,
+  type TwoFingerFrame,
+} from '../src/core/TouchGestures.js'
 
-const frame = (previous: [number, number, number, number], current: [number, number, number, number], mode: TwoFingerFrame['mode'] = 'transform'): TwoFingerFrame => {
+const frame = (
+  previous: [number, number, number, number],
+  current: [number, number, number, number],
+  mode: TwoFingerFrame['mode'] = 'transform',
+): TwoFingerFrame => {
   return {
     mode,
     previous: [new Vector2(previous[0], previous[1]), new Vector2(previous[2], previous[3])],
@@ -170,7 +181,12 @@ describe('wheel zoom on the globe', () => {
     // Never attached: nothing to detach from.
     globe.element = null
     controls.dispose()
-    return { before, after, pointHeightMeters, pointerSlipPixels: pointer === null ? NaN : Math.hypot(pointer.xPixels - cursor[0], pointer.yPixels - cursor[1]) }
+    return {
+      before,
+      after,
+      pointHeightMeters,
+      pointerSlipPixels: pointer === null ? NaN : Math.hypot(pointer.xPixels - cursor[0], pointer.yPixels - cursor[1]),
+    }
   }
 
   it('zooms out over a tilted view keeping the pitch and the ground under the pointer', () => {
@@ -200,18 +216,28 @@ describe('wheel zoom on the globe', () => {
   })
 })
 
-describe('EarthViewControls with an app\'s own controller', () => {
+describe("EarthViewControls with an app's own controller", () => {
   const createController = () => {
     const calls = { updates: 0, attached: 0, detached: 0, disposed: 0, stopped: 0 }
     const controller: CameraController = {
       enabled: false,
       onStart: null,
       setCamera() {},
-      attach() { calls.attached++ },
-      detach() { calls.detached++ },
-      update() { calls.updates++ },
-      dispose() { calls.disposed++ },
-      stopMotion() { calls.stopped++ },
+      attach() {
+        calls.attached++
+      },
+      detach() {
+        calls.detached++
+      },
+      update() {
+        calls.updates++
+      },
+      dispose() {
+        calls.disposed++
+      },
+      stopMotion() {
+        calls.stopped++
+      },
     }
     return { controller, calls }
   }
@@ -241,7 +267,7 @@ describe('EarthViewControls with an app\'s own controller', () => {
   })
 })
 
-describe('the default globe controller\'s pointer input', () => {
+describe("the default globe controller's pointer input", () => {
   const widthPixels = 800
   const heightPixels = 600
   const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(widthPixels, heightPixels) } as unknown as WebGPURenderer
@@ -271,7 +297,17 @@ describe('the default globe controller\'s pointer input', () => {
     }
     frame()
     const press = (clientX: number, clientY: number, button = 0) =>
-      input.handlePointerDown({ isPrimary: true, button, pointerType: 'mouse', pointerId: 1, clientX, clientY, ctrlKey: false, shiftKey: false, preventDefault() {} })
+      input.handlePointerDown({
+        isPrimary: true,
+        button,
+        pointerType: 'mouse',
+        pointerId: 1,
+        clientX,
+        clientY,
+        ctrlKey: false,
+        shiftKey: false,
+        preventDefault() {},
+      })
     const move = (clientX: number, clientY: number, buttons = 1) => input.handlePointerMove({ pointerId: 1, pointerType: 'mouse', buttons, clientX, clientY })
     const release = (clientX: number, clientY: number, button = 0) => input.handlePointerUp({ pointerId: 1, button, clientX, clientY, timeStamp: 0 })
     const dispose = () => {
@@ -326,7 +362,7 @@ describe('the default globe controller\'s pointer input', () => {
     dispose()
   })
 
-  it('turns with the right button, held at the camera\'s tilt limit', () => {
+  it("turns with the right button, held at the camera's tilt limit", () => {
     const { earth, frame, press, move, release, dispose } = createGlobe()
     earth.camera.setLimits({ maximumTiltDegrees: 45 })
     press(400, 300, 2)

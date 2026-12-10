@@ -86,7 +86,9 @@ describe('createAtmosphereCacheKey', () => {
     const key = createAtmosphereCacheKey(AtmosphereParameters.create({ multipleScattering: 'iterated' }), true)
     expect(key).not.toContain('multipleScattering')
     expect(createAtmosphereCacheKey(new AtmosphereParameters(), true)).not.toBe(key)
-    expect(createAtmosphereCacheKey(AtmosphereParameters.create({ multipleScattering: 'approximated' }), true)).toBe(createAtmosphereCacheKey(new AtmosphereParameters(), true))
+    expect(createAtmosphereCacheKey(AtmosphereParameters.create({ multipleScattering: 'approximated' }), true)).toBe(
+      createAtmosphereCacheKey(new AtmosphereParameters(), true),
+    )
   })
 })
 

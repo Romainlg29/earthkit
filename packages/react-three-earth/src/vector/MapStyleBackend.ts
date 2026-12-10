@@ -227,11 +227,16 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
     if (this.failure !== null) return Promise.reject(this.failure)
     return new Promise<T>((resolve, reject) => {
       this.pending.set(message.id, { resolve: resolve as (value: never) => void, reject })
-      this.send(message, transfer, error => {
-        // A message that cannot be cloned (a function in a feature's properties): the caller hears it, nothing waits on it.
-        this.pending.delete(message.id)
-        reject(error)
-      }, sending)
+      this.send(
+        message,
+        transfer,
+        error => {
+          // A message that cannot be cloned (a function in a feature's properties): the caller hears it, nothing waits on it.
+          this.pending.delete(message.id)
+          reject(error)
+        },
+        sending,
+      )
     })
   }
 
@@ -287,7 +292,7 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
       let pieceSize = FIRST_PIECE_FEATURES
       try {
         for (const { transfer, features } of transfers) {
-          for (let start = 0; start < features.length; ) {
+          for (let start = 0; start < features.length;) {
             if (this.failure !== null) return
             const pieceStart = performance.now()
             if (pieceStart - taskStart > PIECES_MILLISECONDS_PER_TASK) {
@@ -300,7 +305,9 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
             start = end
             const milliseconds = performance.now() - pieceStart
             // At most twice as large per piece: cheap points may come before a country's outline.
-            pieceSize = Math.round(Math.min(MAXIMUM_PIECE_FEATURES, pieceSize * 2, Math.max(MINIMUM_PIECE_FEATURES, milliseconds > 0 ? pieceSize / milliseconds : pieceSize * 2)))
+            pieceSize = Math.round(
+              Math.min(MAXIMUM_PIECE_FEATURES, pieceSize * 2, Math.max(MINIMUM_PIECE_FEATURES, milliseconds > 0 ? pieceSize / milliseconds : pieceSize * 2)),
+            )
           }
         }
       } catch (error) {

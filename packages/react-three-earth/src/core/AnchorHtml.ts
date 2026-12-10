@@ -1,13 +1,6 @@
 import { Vector3 } from 'three'
 
-import {
-  anchorRotation,
-  anchorTransformOrigin,
-  anchoredTransform,
-  type AnchorAlignment,
-  type ScreenAnchor,
-  type ScreenOffset,
-} from './anchorLayout.js'
+import { anchorRotation, anchorTransformOrigin, anchoredTransform, type AnchorAlignment, type ScreenAnchor, type ScreenOffset } from './anchorLayout.js'
 import type { Earth } from './Earth.js'
 import type { ElevatedTuple, GroundedTuple } from './geographicTuple.js'
 import {
@@ -288,7 +281,13 @@ export class AnchorHtml implements ScreenOverlayItem {
     let tilt = 0
     if (this.rotationAlignment === 'map' || this.pitchAlignment === 'map') {
       const { headingDegrees, pitchDegrees } = localHeadingAndPitch(frame, this.longitudeDegrees, this.latitudeDegrees)
-      ;({ rotationDegrees: rotation, tiltDegrees: tilt } = anchorRotation(this.rotationDegrees, this.rotationAlignment, this.pitchAlignment, headingDegrees, pitchDegrees))
+      ;({ rotationDegrees: rotation, tiltDegrees: tilt } = anchorRotation(
+        this.rotationDegrees,
+        this.rotationAlignment,
+        this.pitchAlignment,
+        headingDegrees,
+        pitchDegrees,
+      ))
     }
     const transform = anchoredTransform(this.screenPosition, this.anchor, this.offset, rotation, tilt)
     if (transform !== this.lastTransform) {

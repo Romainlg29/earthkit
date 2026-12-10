@@ -23,7 +23,15 @@ const ROAD_TRIP: ComponentProps<typeof GeoJsonSource>['data'] = {
       properties: { name: 'Road trip' },
       geometry: {
         type: 'LineString',
-        coordinates: [[6.1432, 46.2044], [6.6413, 46.0662], [6.8694, 45.9237], [6.9706, 45.7967], [7.3206, 45.7376], [7.5376, 45.9836], [7.7491, 46.0207]],
+        coordinates: [
+          [6.1432, 46.2044],
+          [6.6413, 46.0662],
+          [6.8694, 45.9237],
+          [6.9706, 45.7967],
+          [7.3206, 45.7376],
+          [7.5376, 45.9836],
+          [7.7491, 46.0207],
+        ],
       },
     },
     ...[
@@ -68,7 +76,16 @@ export const EarthExample = () => {
             }}
           />
           <SwitchControl label="Clouds" checked={clouds} onCheckedChange={setClouds} />
-          <SliderControl label="Cloud coverage" value={coverage} min={0} max={1} step={0.05} onValueChange={setCoverage} format={value => `${Math.round(value * 100)} %`} disabled={!clouds} />
+          <SliderControl
+            label="Cloud coverage"
+            value={coverage}
+            min={0}
+            max={1}
+            step={0.05}
+            onValueChange={setCoverage}
+            format={value => `${Math.round(value * 100)} %`}
+            disabled={!clouds}
+          />
           <SwitchControl label="Road trip (GeoJSON)" checked={roadTrip} onCheckedChange={setRoadTrip} />
         </>
       }
@@ -76,8 +93,20 @@ export const EarthExample = () => {
       <Imagery>
         <MapStyleSource style={style}>
           <GeoJsonSource id="road-trip" data={ROAD_TRIP}>
-            <StyleLayer id="road-trip-line" type="line" filter={['==', ['geometry-type'], 'LineString']} layout={{ visibility, 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': '#ffffff', 'line-width': 3, 'line-opacity': 0.9 }} />
-            <StyleLayer id="road-trip-stops" type="circle" filter={['==', ['geometry-type'], 'Point']} layout={{ visibility }} paint={{ 'circle-color': '#111111', 'circle-radius': 6, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 }} />
+            <StyleLayer
+              id="road-trip-line"
+              type="line"
+              filter={['==', ['geometry-type'], 'LineString']}
+              layout={{ visibility, 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{ 'line-color': '#ffffff', 'line-width': 3, 'line-opacity': 0.9 }}
+            />
+            <StyleLayer
+              id="road-trip-stops"
+              type="circle"
+              filter={['==', ['geometry-type'], 'Point']}
+              layout={{ visibility }}
+              paint={{ 'circle-color': '#111111', 'circle-radius': 6, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 }}
+            />
             <StyleLayer
               id="road-trip-names"
               type="symbol"

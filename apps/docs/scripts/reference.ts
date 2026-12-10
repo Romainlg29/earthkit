@@ -110,21 +110,91 @@ const SECTIONS: Section[] = [
     ],
   },
   ...[
-    { folder: 'draw', title: 'Draw', extra: [{ importPath: '@earthkit/draw/geometry', file: 'packages/draw/src/geometry/index.ts', slug: 'geometry', title: 'Geometry', description: 'Mesh, transform and geometry helpers in @earthkit/draw/geometry.' }] },
+    {
+      folder: 'draw',
+      title: 'Draw',
+      extra: [
+        {
+          importPath: '@earthkit/draw/geometry',
+          file: 'packages/draw/src/geometry/index.ts',
+          slug: 'geometry',
+          title: 'Geometry',
+          description: 'Mesh, transform and geometry helpers in @earthkit/draw/geometry.',
+        },
+      ],
+    },
     { folder: 'measure', title: 'Measure' },
     { folder: 'geocoder', title: 'Geocoder' },
     { folder: 'compare', title: 'Compare' },
     { folder: 'terrain-style', title: 'Terrain style' },
-    { folder: 'water', title: 'Water', react: 'tsx', extra: [{ importPath: '@earthkit/water/physics', file: 'packages/water/src/physics.ts', slug: 'physics', title: 'Physics', description: 'The spectrum, foam, caustics and optics maths in @earthkit/water/physics.' }, { importPath: '@earthkit/water/nodes', file: 'packages/water/src/nodes.ts', slug: 'nodes', title: 'Nodes', description: 'The GPU wave field, surface and mesh in @earthkit/water/nodes.' }] },
-    { folder: 'boats', title: 'Boats', react: 'tsx', extra: [{ importPath: '@earthkit/boats/hull', file: 'packages/boats/src/hull/index.ts', slug: 'hull', title: 'Hull', description: 'The hull model and waterline in @earthkit/boats/hull.' }] },
+    {
+      folder: 'water',
+      title: 'Water',
+      react: 'tsx',
+      extra: [
+        {
+          importPath: '@earthkit/water/physics',
+          file: 'packages/water/src/physics.ts',
+          slug: 'physics',
+          title: 'Physics',
+          description: 'The spectrum, foam, caustics and optics maths in @earthkit/water/physics.',
+        },
+        {
+          importPath: '@earthkit/water/nodes',
+          file: 'packages/water/src/nodes.ts',
+          slug: 'nodes',
+          title: 'Nodes',
+          description: 'The GPU wave field, surface and mesh in @earthkit/water/nodes.',
+        },
+      ],
+    },
+    {
+      folder: 'boats',
+      title: 'Boats',
+      react: 'tsx',
+      extra: [
+        {
+          importPath: '@earthkit/boats/hull',
+          file: 'packages/boats/src/hull/index.ts',
+          slug: 'hull',
+          title: 'Hull',
+          description: 'The hull model and waterline in @earthkit/boats/hull.',
+        },
+      ],
+    },
     { folder: 'clouds', title: 'Clouds', react: 'tsx' },
-    { folder: 'scatter', title: 'Scatter', react: 'tsx', extra: [{ importPath: '@earthkit/scatter/placement', file: 'packages/scatter/src/placement/index.ts', slug: 'placement', title: 'Placement', description: 'The seeded placement hierarchy and worker task in @earthkit/scatter/placement.' }] },
+    {
+      folder: 'scatter',
+      title: 'Scatter',
+      react: 'tsx',
+      extra: [
+        {
+          importPath: '@earthkit/scatter/placement',
+          file: 'packages/scatter/src/placement/index.ts',
+          slug: 'placement',
+          title: 'Placement',
+          description: 'The seeded placement hierarchy and worker task in @earthkit/scatter/placement.',
+        },
+      ],
+    },
     {
       folder: 'weather',
       title: 'Weather',
       extra: [
-        { importPath: '@earthkit/weather/effects', file: 'packages/weather/src/effects/index.ts', slug: 'effects', title: 'Effects', description: 'The rain and snow, lightning and lens droplet screen effects in @earthkit/weather/effects.' },
-        { importPath: '@earthkit/weather/effects/react', file: 'packages/weather/src/effects/react.tsx', slug: 'effects-react', title: 'Effects (React)', description: 'The weather effects\' components in @earthkit/weather/effects/react.' },
+        {
+          importPath: '@earthkit/weather/effects',
+          file: 'packages/weather/src/effects/index.ts',
+          slug: 'effects',
+          title: 'Effects',
+          description: 'The rain and snow, lightning and lens droplet screen effects in @earthkit/weather/effects.',
+        },
+        {
+          importPath: '@earthkit/weather/effects/react',
+          file: 'packages/weather/src/effects/react.tsx',
+          slug: 'effects-react',
+          title: 'Effects (React)',
+          description: "The weather effects' components in @earthkit/weather/effects/react.",
+        },
       ],
     },
     { folder: 'controls', title: 'Controls' },
@@ -157,7 +227,7 @@ const contentRoot = fileURLToPath(new URL('../content/docs/', import.meta.url))
 const repositoryUrl = 'https://github.com/Romainlg29/earthkit/blob/master/'
 
 const program = ts.createProgram(
-  SECTIONS.flatMap((section) => section.entryPoints.map((entry) => repositoryRoot + entry.file)),
+  SECTIONS.flatMap(section => section.entryPoints.map(entry => repositoryRoot + entry.file)),
   {
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext,
@@ -169,8 +239,7 @@ const program = ts.createProgram(
   },
 )
 const checker = program.getTypeChecker()
-const typeFormat =
-  ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope | ts.TypeFormatFlags.WriteArrowStyleSignature
+const typeFormat = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope | ts.TypeFormatFlags.WriteArrowStyleSignature
 
 interface Entry {
   name: string
@@ -188,9 +257,9 @@ const KIND_ORDER: Entry['kind'][] = ['Component', 'Hook', 'Class', 'Function', '
 const documentationOf = (symbol: ts.Symbol): string => {
   const tags = symbol.getJsDocTags(checker)
   const parts = [ts.displayPartsToString(symbol.getDocumentationComment(checker)).trim()]
-  const deprecated = tags.find((tag) => tag.name === 'deprecated')
+  const deprecated = tags.find(tag => tag.name === 'deprecated')
   if (deprecated) parts.unshift(`**Deprecated.** ${ts.displayPartsToString(deprecated.text).trim()}`)
-  for (const tag of tags.filter((tag) => tag.name === 'example')) {
+  for (const tag of tags.filter(tag => tag.name === 'example')) {
     const example = ts.displayPartsToString(tag.text).trim()
     if (!example) continue
     parts.push(example.startsWith('```') ? example : ['```tsx', example, '```'].join('\n'))
@@ -213,14 +282,16 @@ const isPublicMember = (member: ts.ClassElement): boolean => {
 }
 
 const classSignature = (declaration: ts.ClassDeclaration, name: string): string => {
-  const heritage = declaration.heritageClauses?.map((clause) => clause.getText()).join(' ')
+  const heritage = declaration.heritageClauses?.map(clause => clause.getText()).join(' ')
   const isAbstract = ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Abstract
-  const lines = [`${isAbstract ? 'abstract ' : ''}class ${name}${declaration.typeParameters ? `<${declaration.typeParameters.map((parameter) => parameter.getText()).join(', ')}>` : ''}${heritage ? ` ${heritage}` : ''} {`]
+  const lines = [
+    `${isAbstract ? 'abstract ' : ''}class ${name}${declaration.typeParameters ? `<${declaration.typeParameters.map(parameter => parameter.getText()).join(', ')}>` : ''}${heritage ? ` ${heritage}` : ''} {`,
+  ]
   for (const member of declaration.members) {
     if (!isPublicMember(member) || ts.isClassStaticBlockDeclaration(member) || ts.isSemicolonClassElement(member)) continue
-    const modifiers = (ts.canHaveModifiers(member) ? ts.getModifiers(member) ?? [] : [])
-      .filter((modifier) => modifier.kind !== ts.SyntaxKind.PublicKeyword && modifier.kind !== ts.SyntaxKind.OverrideKeyword)
-      .map((modifier) => modifier.getText())
+    const modifiers = (ts.canHaveModifiers(member) ? (ts.getModifiers(member) ?? []) : [])
+      .filter(modifier => modifier.kind !== ts.SyntaxKind.PublicKeyword && modifier.kind !== ts.SyntaxKind.OverrideKeyword)
+      .map(modifier => modifier.getText())
     const prefix = modifiers.length > 0 ? `${modifiers.join(' ')} ` : ''
     const memberName = member.name?.getText() ?? ''
     if (ts.isConstructorDeclaration(member)) {
@@ -254,14 +325,15 @@ const classSignature = (declaration: ts.ClassDeclaration, name: string): string 
 /** `<T>(a: A, b?: B): R`, with a destructured parameter named `destructuredName` rather than spelled out. */
 const methodText = (signature: ts.Signature, declaration: ts.Node, destructuredName = 'options', withReturnType = true): string => {
   const typeParameters = signature.typeParameters?.length
-    ? `<${signature.typeParameters.map((parameter) => parameter.symbol.declarations?.[0]?.getText() ?? checker.typeToString(parameter)).join(', ')}>`
+    ? `<${signature.typeParameters.map(parameter => parameter.symbol.declarations?.[0]?.getText() ?? checker.typeToString(parameter)).join(', ')}>`
     : ''
-  const parameters = signature.parameters.map((parameter) => {
+  const parameters = signature.parameters.map(parameter => {
     const parameterDeclaration = parameter.valueDeclaration as ts.ParameterDeclaration | undefined
     const optional = parameterDeclaration && (parameterDeclaration.questionToken || parameterDeclaration.initializer) ? '?' : ''
     const rest = parameterDeclaration?.dotDotDotToken ? '...' : ''
     const name = parameterDeclaration && !ts.isIdentifier(parameterDeclaration.name) ? destructuredName : parameter.name
-    const type = parameterDeclaration?.type?.getText() ?? checker.typeToString(checker.getTypeOfSymbolAtLocation(parameter, declaration), declaration, typeFormat)
+    const type =
+      parameterDeclaration?.type?.getText() ?? checker.typeToString(checker.getTypeOfSymbolAtLocation(parameter, declaration), declaration, typeFormat)
     return `${rest}${name}${optional}: ${type}`
   })
   if (!withReturnType) return `(${parameters.join(', ')})`
@@ -276,9 +348,7 @@ const functionSignature = (symbol: ts.Symbol, declaration: ts.Node, name: string
   const type = checker.getTypeOfSymbolAtLocation(symbol, declaration)
   const signatures = type.getCallSignatures()
   if (signatures.length === 0) return `const ${name}: ${checker.typeToString(type, declaration, typeFormat)}`
-  return signatures
-    .map((signature) => `function ${name}${methodText(signature, declaration, destructuredName)}`)
-    .join('\n')
+  return signatures.map(signature => `function ${name}${methodText(signature, declaration, destructuredName)}`).join('\n')
 }
 
 const GROUP_DESCRIPTIONS: Record<string, string> = {
@@ -361,7 +431,7 @@ const describe = (exported: ts.Symbol, entryFile: string, section: Section): Ent
     return undefined
   }
   const hasDescription = ts.displayPartsToString(symbol.getDocumentationComment(checker)).trim() !== ''
-  const hasExample = symbol.getJsDocTags(checker).some((tag) => tag.name === 'example')
+  const hasExample = symbol.getJsDocTags(checker).some(tag => tag.name === 'example')
   return { name, kind, group: groupOf(sourceFile.fileName, root), documentation: documentationOf(symbol), signature, sourceLink, hasDescription, hasExample }
 }
 
@@ -370,7 +440,7 @@ const demoteHeadings = (text: string): string => {
   let inFence = false
   return text
     .split('\n')
-    .map((line) => {
+    .map(line => {
       if (/^\s*```/.test(line)) inFence = !inFence
       return inFence ? line : line.replace(/^#{1,3} /, '#### ')
     })
@@ -394,7 +464,7 @@ const frontmatter = (title: string, description: string, intro: string): string[
 const page = (title: string, description: string, importPath: string, entries: Entry[]): string => {
   const lines = frontmatter(title, description, `Import from \`${importPath}\`.`)
   for (const kind of KIND_ORDER) {
-    const ofKind = sortEntries(entries.filter((item) => item.kind === kind))
+    const ofKind = sortEntries(entries.filter(item => item.kind === kind))
     if (ofKind.length === 0) continue
     lines.push(`## ${kind === 'Class' ? 'Classes' : `${kind}s`}`, '')
     for (const item of ofKind) lines.push(...entryLines(item, '###'))
@@ -415,20 +485,20 @@ for (const section of SECTIONS) {
     if (!moduleSymbol) throw new Error(`${entry.file} exports nothing`)
     const entries = checker
       .getExportsOfModule(moduleSymbol)
-      .map((exported) => describe(exported, entry.file, section))
+      .map(exported => describe(exported, entry.file, section))
       .filter((item): item is Entry => item !== undefined)
-    if (entry.requireDocumentation) undocumented.push(...entries.flatMap((item) => missingDocumentation(item, entry.importPath)))
+    if (entry.requireDocumentation) undocumented.push(...entries.flatMap(item => missingDocumentation(item, entry.importPath)))
     if (!entry.splitByGroup) {
       writeFileSync(`${folder}${entry.slug}.md`, page(entry.title, entry.description, entry.importPath, entries))
       pages.push(entry.slug)
       console.log(`reference: ${section.section}/${entry.slug} (${entries.length} exports)`)
       continue
     }
-    const groups = [...new Set(entries.map((item) => item.group))].sort((a, b) =>
-      Object.keys(GROUP_DESCRIPTIONS).indexOf(a) - Object.keys(GROUP_DESCRIPTIONS).indexOf(b),
+    const groups = [...new Set(entries.map(item => item.group))].sort(
+      (a, b) => Object.keys(GROUP_DESCRIPTIONS).indexOf(a) - Object.keys(GROUP_DESCRIPTIONS).indexOf(b),
     )
     for (const group of groups) {
-      const inGroup = entries.filter((item) => item.group === group)
+      const inGroup = entries.filter(item => item.group === group)
       writeFileSync(`${folder}${slugOf(group)}.md`, page(group, GROUP_DESCRIPTIONS[group] ?? group, entry.importPath, inGroup))
       pages.push(slugOf(group))
       console.log(`reference: ${section.section}/${slugOf(group)} (${inGroup.length} exports)`)

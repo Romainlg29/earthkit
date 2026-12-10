@@ -34,11 +34,27 @@ const findDuplication = () => {
 const findDeadCode = () => {
   const report = JSON.parse(run('pnpm', ['exec', 'knip', '--no-progress', '--reporter', 'json']))
   const counts = {}
-  const kinds = ['files', 'dependencies', 'devDependencies', 'optionalPeerDependencies', 'unlisted', 'unresolved', 'binaries', 'exports', 'types', 'enumMembers', 'namespaceMembers', 'duplicates', 'catalog', 'catalogReferences', 'subpaths']
+  const kinds = [
+    'files',
+    'dependencies',
+    'devDependencies',
+    'optionalPeerDependencies',
+    'unlisted',
+    'unresolved',
+    'binaries',
+    'exports',
+    'types',
+    'enumMembers',
+    'namespaceMembers',
+    'duplicates',
+    'catalog',
+    'catalogReferences',
+    'subpaths',
+  ]
   for (const issue of report.issues) {
     for (const kind of kinds) {
       for (const finding of issue[kind]) {
-        const names = Array.isArray(finding) ? finding.map((symbol) => symbol.name) : [finding.name]
+        const names = Array.isArray(finding) ? finding.map(symbol => symbol.name) : [finding.name]
         const key = `${kind}: ${issue.file}: ${names.join(',')}`
         counts[key] = (counts[key] ?? 0) + 1
       }
@@ -48,7 +64,11 @@ const findDeadCode = () => {
 }
 
 const checks = {
-  duplication: { find: findDuplication, file: '.jscpd-baseline.json', fix: 'Remove the clone by sharing the code (one more than 8 lines or 70 tokens, repeated).' },
+  duplication: {
+    find: findDuplication,
+    file: '.jscpd-baseline.json',
+    fix: 'Remove the clone by sharing the code (one more than 8 lines or 70 tokens, repeated).',
+  },
   'dead-code': { find: findDeadCode, file: '.knip-baseline.json', fix: 'Delete the unused code, or drop `export` when only its own file uses it.' },
 }
 
@@ -67,12 +87,12 @@ try {
   baselineExists = false
 }
 const current = check.find()
-const added = Object.keys(current).filter((key) => current[key] > (baseline[key] ?? 0))
-const fixed = Object.keys(baseline).filter((key) => (current[key] ?? 0) < baseline[key])
+const added = Object.keys(current).filter(key => current[key] > (baseline[key] ?? 0))
+const fixed = Object.keys(baseline).filter(key => (current[key] ?? 0) < baseline[key])
 
 if (process.argv.includes('--update')) {
   if (added.length > 0 && baselineExists) {
-    console.error(`Refusing to grow ${check.file}; ${added.length} new finding(s):\n${added.map((key) => `  ${key}`).join('\n')}\n${check.fix}`)
+    console.error(`Refusing to grow ${check.file}; ${added.length} new finding(s):\n${added.map(key => `  ${key}`).join('\n')}\n${check.fix}`)
     process.exit(1)
   }
   mkdirSync(dirname(path), { recursive: true })
@@ -83,8 +103,11 @@ if (process.argv.includes('--update')) {
 }
 
 if (added.length > 0) {
-  console.error(`${added.length} new ${name} finding(s) not in ${check.file}:\n${added.map((key) => `  ${key}`).join('\n')}\n${check.fix}`)
+  console.error(`${added.length} new ${name} finding(s) not in ${check.file}:\n${added.map(key => `  ${key}`).join('\n')}\n${check.fix}`)
   process.exit(1)
 }
-if (fixed.length > 0) console.log(`${fixed.length} baselined finding(s) are gone: run \`pnpm ${name === 'duplication' ? 'duplication' : 'dead-code'}:update\` to shrink ${check.file}.`)
+if (fixed.length > 0)
+  console.log(
+    `${fixed.length} baselined finding(s) are gone: run \`pnpm ${name === 'duplication' ? 'duplication' : 'dead-code'}:update\` to shrink ${check.file}.`,
+  )
 console.log(`${name}: no new findings (${Object.keys(current).length} baselined).`)

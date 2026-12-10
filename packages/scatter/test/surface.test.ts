@@ -84,7 +84,17 @@ describe('Scatter on a surface', () => {
   it('measures elevation above the ellipsoid on a mesh, places it again once moved, at the same sizes, and goes back to the terrain', () => {
     const { surface, mesh, center } = createModel()
     const harness = createHarness([])
-    const scatter = new Scatter({ geometry, createWorker: null, name: 'grass', patchCoverage: 1, density: 1, spacingMeters: 20, elevationMeters: [310, 400], scale: [1, 1], surface })
+    const scatter = new Scatter({
+      geometry,
+      createWorker: null,
+      name: 'grass',
+      patchCoverage: 1,
+      density: 1,
+      spacingMeters: 20,
+      elevationMeters: [310, 400],
+      scale: [1, 1],
+      surface,
+    })
     scatter.install(harness.context)
     const camera = center.clone().add(up(WEST, SOUTH).multiplyScalar(200))
     harness.settle(camera)
@@ -110,7 +120,17 @@ describe('Scatter on a surface', () => {
     const { surface, mesh, center } = createModel()
     mesh.scale.set(1, 1.5, 0.8)
     const harness = createHarness([])
-    const scatter = new Scatter({ geometry, createWorker: null, name: 'grass', patchCoverage: 1, density: 1, spacingMeters: 40, scale: [1, 1], slopeDegrees: [0, 90], surface })
+    const scatter = new Scatter({
+      geometry,
+      createWorker: null,
+      name: 'grass',
+      patchCoverage: 1,
+      density: 1,
+      spacingMeters: 40,
+      scale: [1, 1],
+      slopeDegrees: [0, 90],
+      surface,
+    })
     scatter.install(harness.context)
     harness.settle(center.clone().add(up(WEST, SOUTH).multiplyScalar(200)))
     const [tile] = harness.meshes()

@@ -67,7 +67,10 @@ const multiply = (value: Node<'uint'>, constant: number): Node<'uint'> => value.
  * so no shader multiplies two constants (an overflowing constant expression some WGSL compilers reject).
  */
 const hashIntegersNode = (a: Node<'uint'>, b: Node<'uint'>, c: Node<'uint'>, d: number): Node<'uint'> => {
-  let hash = multiply(a, 0x9e3779b1).bitXor(multiply(b, 0x85ebca77)).bitXor(multiply(c, 0xc2b2ae3d)).bitXor(uint(Math.imul(d | 0, 0x27d4eb2f) >>> 0)) as Node<'uint'>
+  let hash = multiply(a, 0x9e3779b1)
+    .bitXor(multiply(b, 0x85ebca77))
+    .bitXor(multiply(c, 0xc2b2ae3d))
+    .bitXor(uint(Math.imul(d | 0, 0x27d4eb2f) >>> 0)) as Node<'uint'>
   hash = hash.bitXor(hash.shiftRight(uint(16))) as Node<'uint'>
   hash = multiply(hash, 0x85ebca6b)
   hash = hash.bitXor(hash.shiftRight(uint(13))) as Node<'uint'>
@@ -134,8 +137,15 @@ export const createGroundTintShading = (name: string, uniforms: GroundTintUnifor
       const elevation = terrainElevationMeters
       const slopeWeight = smoothstep(uniforms.minimumSlope.sub(SLOPE_SOFT_EDGE_DEGREES), uniforms.minimumSlope.add(SLOPE_SOFT_EDGE_DEGREES), slope)
         .max(uniforms.minimumSlope.lessThanEqual(0).select(float(1), float(0)))
-        .mul(float(1).sub(smoothstep(uniforms.maximumSlope.sub(SLOPE_SOFT_EDGE_DEGREES), uniforms.maximumSlope.add(SLOPE_SOFT_EDGE_DEGREES), slope)).max(uniforms.maximumSlope.greaterThanEqual(90).select(float(1), float(0))))
-      const elevationWeight = elevation.greaterThanEqual(uniforms.minimumElevation).and(elevation.lessThanEqual(uniforms.maximumElevation)).select(float(1), float(0))
+        .mul(
+          float(1)
+            .sub(smoothstep(uniforms.maximumSlope.sub(SLOPE_SOFT_EDGE_DEGREES), uniforms.maximumSlope.add(SLOPE_SOFT_EDGE_DEGREES), slope))
+            .max(uniforms.maximumSlope.greaterThanEqual(90).select(float(1), float(0))),
+        )
+      const elevationWeight = elevation
+        .greaterThanEqual(uniforms.minimumElevation)
+        .and(elevation.lessThanEqual(uniforms.maximumElevation))
+        .select(float(1), float(0))
       const distance = positionView.length()
       const fade = smoothstep(uniforms.fadeStart, uniforms.fadeEnd, distance)
       const weight = patchWeightNode(longitude, latitude, uniforms)
@@ -149,4 +159,3 @@ export const createGroundTintShading = (name: string, uniforms: GroundTintUnifor
     },
   }
 }
-

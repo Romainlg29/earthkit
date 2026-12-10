@@ -253,10 +253,19 @@ const projectBoundsEdges = (earth: Earth, { westDegrees, southDegrees, eastDegre
 describe('fitBounds', () => {
   const cases: { name: string; bounds: GeographicBounds; padding?: number | object; viewPadding?: object; headingDegrees?: number }[] = [
     { name: 'a city', bounds: { westDegrees: 2.22, southDegrees: 48.81, eastDegrees: 2.47, northDegrees: 48.9 }, padding: 20 },
-    { name: 'a wide region with uneven padding', bounds: { westDegrees: -5, southDegrees: 42, eastDegrees: 8, northDegrees: 51 }, padding: { leftPixels: 300, topPixels: 40 } },
+    {
+      name: 'a wide region with uneven padding',
+      bounds: { westDegrees: -5, southDegrees: 42, eastDegrees: 8, northDegrees: 51 },
+      padding: { leftPixels: 300, topPixels: 40 },
+    },
     { name: 'across the antimeridian', bounds: { westDegrees: 170, southDegrees: -20, eastDegrees: -170, northDegrees: -10 }, padding: 50 },
     { name: 'rotated', bounds: { westDegrees: 10, southDegrees: 45, eastDegrees: 12, northDegrees: 46 }, padding: 30, headingDegrees: 35 },
-    { name: 'with view padding', bounds: { westDegrees: 135, southDegrees: 34, eastDegrees: 141, northDegrees: 37 }, padding: 10, viewPadding: { rightPixels: 250, bottomPixels: 60 } },
+    {
+      name: 'with view padding',
+      bounds: { westDegrees: 135, southDegrees: 34, eastDegrees: 141, northDegrees: 37 },
+      padding: 10,
+      viewPadding: { rightPixels: 250, bottomPixels: 60 },
+    },
   ]
   for (const view of ['2d', '3d'] as const) {
     for (const { name, bounds, padding, viewPadding, headingDegrees } of cases) {
@@ -311,14 +320,20 @@ describe('fitBounds', () => {
     expect(points.every(point => point.visible)).toBe(true)
   })
 
-  it('keeps the map\'s fit for a box no single view of the globe shows whole', () => {
+  it("keeps the map's fit for a box no single view of the globe shows whole", () => {
     const { earth } = createEarth()
     const world = { westDegrees: -180, southDegrees: -80, eastDegrees: 180, northDegrees: 80 }
-    const mapFit = fitBoundsOnMap(world, { widthPixels: WIDTH_PIXELS, heightPixels: HEIGHT_PIXELS, padding: toViewPadding(0), viewPadding: toViewPadding(0), headingDegrees: 0 })!
+    const mapFit = fitBoundsOnMap(world, {
+      widthPixels: WIDTH_PIXELS,
+      heightPixels: HEIGHT_PIXELS,
+      padding: toViewPadding(0),
+      viewPadding: toViewPadding(0),
+      headingDegrees: 0,
+    })!
     expect(earth.camera.cameraForBounds(world, { headingDegrees: 0, pitchDegrees: -90 })!.zoom).toBeCloseTo(mapFit.zoom, 9)
   })
 
-  it('keeps the fit scratch camera free of the camera\'s children', () => {
+  it("keeps the fit scratch camera free of the camera's children", () => {
     const { earth, camera } = createEarth()
     camera.add(new Object3D())
     const bounds = { westDegrees: 2.22, southDegrees: 48.81, eastDegrees: 2.47, northDegrees: 48.9 }
@@ -404,7 +419,8 @@ describe('zoom, rotate and pitch events', () => {
   it('fire from earth.update during an animation', () => {
     const { earth, camera } = createEarth()
     const fired: EarthEventType[] = []
-    for (const type of ['movestart', 'zoomstart', 'zoomend', 'rotatestart', 'rotateend', 'pitchstart', 'moveend'] as const) earth.addEventListener(type, () => fired.push(type))
+    for (const type of ['movestart', 'zoomstart', 'zoomend', 'rotatestart', 'rotateend', 'pitchstart', 'moveend'] as const)
+      earth.addEventListener(type, () => fired.push(type))
     earth.update(camera, renderer, 1 / 60)
     void earth.camera.easeTo({ zoom: 12, headingDegrees: 45 })
     let frames = 0
@@ -447,7 +463,7 @@ describe('initialView', () => {
     expect(earth.camera.getView().zoom).toBeCloseTo(11, 6)
   })
 
-  it('counts at most one frame of the host\'s idle time on the first step', () => {
+  it("counts at most one frame of the host's idle time on the first step", () => {
     const { earth } = createEarth()
     void earth.camera.flyTo({ ...PARIS, zoom: 12 }, { durationSeconds: 2 })
     // A vanilla host rendering on demand, idle for 5 s before this frame.
@@ -470,7 +486,11 @@ const createElement = () => {
   const listeners = new Map<string, ((event: unknown) => void)[]>()
   return {
     addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, [...(listeners.get(type) ?? []), listener]),
-    removeEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, (listeners.get(type) ?? []).filter(item => item !== listener)),
+    removeEventListener: (type: string, listener: (event: unknown) => void) =>
+      listeners.set(
+        type,
+        (listeners.get(type) ?? []).filter(item => item !== listener),
+      ),
     getBoundingClientRect: () => ({ left: 10, top: 20, width: WIDTH_PIXELS, height: HEIGHT_PIXELS }),
     fire: (type: string, event: object) => listeners.get(type)?.forEach(listener => listener(event)),
     count: () => [...listeners.values()].reduce((sum, list) => sum + list.length, 0),
@@ -485,7 +505,8 @@ describe('pointer events', () => {
     const clicks: { screen: unknown; geographic: unknown }[] = []
     const fired: string[] = []
     earth.addEventListener('click', event => clicks.push({ screen: event.screen, geographic: event.geographic }))
-    for (const type of ['doubleclick', 'contextmenu', 'pointermove'] as const) earth.addEventListener(type, event => fired.push(`${type}:${event.screen.xPixels}`))
+    for (const type of ['doubleclick', 'contextmenu', 'pointermove'] as const)
+      earth.addEventListener(type, event => fired.push(`${type}:${event.screen.xPixels}`))
 
     // The centre of the canvas, which starts 10 pixels right and 20 down in the page.
     const center = { clientX: 10 + WIDTH_PIXELS / 2, clientY: 20 + HEIGHT_PIXELS / 2 }

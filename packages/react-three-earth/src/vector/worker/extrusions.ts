@@ -178,7 +178,9 @@ export class ExtrusionBuilder {
         let b = triangles[index + 1]!
         let c = triangles[index + 2]!
         // Facing up: counter-clockwise in east and north, so clockwise in tile units (y down).
-        const cross = (coordinates[b * 2]! - coordinates[a * 2]!) * (coordinates[c * 2 + 1]! - coordinates[a * 2 + 1]!) - (coordinates[b * 2 + 1]! - coordinates[a * 2 + 1]!) * (coordinates[c * 2]! - coordinates[a * 2]!)
+        const cross =
+          (coordinates[b * 2]! - coordinates[a * 2]!) * (coordinates[c * 2 + 1]! - coordinates[a * 2 + 1]!) -
+          (coordinates[b * 2 + 1]! - coordinates[a * 2 + 1]!) * (coordinates[c * 2]! - coordinates[a * 2]!)
         if (cross > 0) [b, c] = [c, b]
         this.indices.push3(first + a, first + b, first + c)
       }
@@ -300,7 +302,19 @@ export class ExtrusionBuilder {
   }
 
   /** Adds a vertex at a point prepared by `preparePoints`, at the roof's height (`top`) or the base's. */
-  protected addVertex(point: number, top: boolean, heightMeters: number, normalEast: number, normalNorth: number, normalUp: number, red: number, green: number, blue: number, alpha: number, heightDeltaMeters: number): void {
+  protected addVertex(
+    point: number,
+    top: boolean,
+    heightMeters: number,
+    normalEast: number,
+    normalNorth: number,
+    normalUp: number,
+    red: number,
+    green: number,
+    blue: number,
+    alpha: number,
+    heightDeltaMeters: number,
+  ): void {
     const positions = top ? this.topPositions : this.basePositions
     this.positions.push3(positions[point * 3]!, positions[point * 3 + 1]!, positions[point * 3 + 2]!)
     this.flatPositions.push3(this.flatPositionsXY[point * 2]!, this.flatPositionsXY[point * 2 + 1]!, heightMeters * this.heightScales[point]!)
@@ -393,5 +407,7 @@ export const extrusionMeshByteLength = (mesh: ExtrusionMesh | null | undefined):
 /** The mesh's array buffers, to transfer. */
 export const extrusionMeshBuffers = (mesh: ExtrusionMesh | null | undefined): ArrayBufferLike[] => {
   if (mesh == null) return []
-  return [mesh.positions, mesh.flatPositions, mesh.normals, mesh.colors, mesh.heightDeltas, mesh.indices, mesh.buildingVertexStarts, mesh.buildingBounds].map(array => array.buffer)
+  return [mesh.positions, mesh.flatPositions, mesh.normals, mesh.colors, mesh.heightDeltas, mesh.indices, mesh.buildingVertexStarts, mesh.buildingBounds].map(
+    array => array.buffer,
+  )
 }

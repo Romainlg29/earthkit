@@ -20,7 +20,7 @@ const declinationDegrees = (date: Date): number => {
 
 const rightAscensionDegrees = (date: Date): number => {
   const direction = getSunDirectionECI(date)
-  return ((Math.atan2(direction.y, direction.x) * DEGREES_PER_RADIAN) + 360) % 360
+  return (Math.atan2(direction.y, direction.x) * DEGREES_PER_RADIAN + 360) % 360
 }
 
 /** Smallest difference between two angles, in degrees. */
@@ -49,8 +49,8 @@ describe('getSunDirectionECI', () => {
     ['2024-06-20T20:51:00Z', 23.4362],
     ['2024-09-22T12:44:00Z', 0],
     ['2024-12-21T09:20:00Z', -23.4362],
-    ['2026-06-21T08:24:00Z', 23.4360],
-    ['2026-12-21T20:50:00Z', -23.4360],
+    ['2026-06-21T08:24:00Z', 23.436],
+    ['2026-12-21T20:50:00Z', -23.436],
   ])('gives the declination at %s', (iso, expectedDegrees) => {
     expect(Math.abs(declinationDegrees(new Date(iso)) - expectedDegrees)).toBeLessThan(0.01)
   })
@@ -112,7 +112,7 @@ describe('the Moon', () => {
   // latitude -3.229126°, distance 368 409.7 km; illuminated fraction 0.6786.
   const date = new Date('1992-04-12T00:00:00Z')
 
-  it('matches Meeus example 47.a within the low-precision formulas\' accuracy', () => {
+  it("matches Meeus example 47.a within the low-precision formulas' accuracy", () => {
     const { eclipticLongitudeRadians, eclipticLatitudeRadians, distanceKilometers } = getMoonEclipticCoordinates(date)
     expect(angleDifference(eclipticLongitudeRadians * DEGREES_PER_RADIAN, 133.162655)).toBeLessThan(0.3)
     expect(Math.abs(eclipticLatitudeRadians * DEGREES_PER_RADIAN - -3.229126)).toBeLessThan(0.2)

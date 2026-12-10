@@ -5,7 +5,7 @@ import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
 const HEATMAP_TILE_EDGE_LONGITUDE = (227 / 256) * 360 - 180
 
 /** A deterministic pseudo-random sequence (no Math.random: the browser check compares screenshots). */
-const sequence = (seed: number): () => number => {
+const sequence = (seed: number): (() => number) => {
   let state = seed
   return () => {
     state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296
@@ -22,7 +22,11 @@ const cloud = (centerLongitude: number, centerLatitude: number, count: number, s
     const radius = Math.sqrt(-2 * Math.log(1 - random())) * spreadDegrees
     const angle = 2 * Math.PI * random()
     const magnitude = 1 + Math.floor(random() * 5)
-    features.push({ type: 'Feature', properties: { magnitude }, geometry: { type: 'Point', coordinates: [centerLongitude + radius * Math.cos(angle), centerLatitude + radius * Math.sin(angle)] } })
+    features.push({
+      type: 'Feature',
+      properties: { magnitude },
+      geometry: { type: 'Point', coordinates: [centerLongitude + radius * Math.cos(angle), centerLatitude + radius * Math.sin(angle)] },
+    })
   }
   return { type: 'FeatureCollection', features }
 }

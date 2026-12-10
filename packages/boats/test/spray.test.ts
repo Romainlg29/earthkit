@@ -13,7 +13,7 @@ const froude = (value: number) => value * Math.sqrt(WAVE_INTERACTION_GRAVITY * s
 const METERS_PER_DEGREE_LATITUDE = 110_574
 
 describe('SprayParticles', () => {
-  it('keeps each clump\'s seed with it when another dies', () => {
+  it("keeps each clump's seed with it when another dies", () => {
     const particles = new SprayParticles(4)
     particles.emit({ east: 0, north: 0, up: 0.1, velocityEast: 0, velocityNorth: 0, velocityUp: -1, sizeMeters: 0.5 })
     particles.emit({ east: 0, north: 0, up: 5, velocityEast: 0, velocityNorth: 0, velocityUp: 0, sizeMeters: 0.5 })
@@ -39,7 +39,7 @@ describe('SprayParticles', () => {
     expect(particles.count).toBe(0)
   })
 
-  it('drifts with the wind and gives the oldest clump\'s place to a new one when full', () => {
+  it("drifts with the wind and gives the oldest clump's place to a new one when full", () => {
     const particles = new SprayParticles(2)
     for (let index = 0; index < 2; index++) particles.emit({ east: index, north: 0, up: 50, velocityEast: 0, velocityNorth: 0, velocityUp: 0, sizeMeters: 0.5 })
     particles.step(3, -1000, 8, 0)
@@ -71,7 +71,20 @@ const fakeEarth = (atmosphere: unknown = null) => {
 }
 
 const input = (overrides: Partial<BoatSprayInput> = {}): BoatSprayInput => {
-  return { longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 0, speedMetersPerSecond: 0, heightMeters: -0.5, pitchRadians: 0, floating: true, shape, windDirectionDegrees: 270, windSpeedMetersPerSecond: 0, cloudCover: 0, ...overrides }
+  return {
+    longitudeDegrees: 0,
+    latitudeDegrees: 0,
+    headingDegrees: 0,
+    speedMetersPerSecond: 0,
+    heightMeters: -0.5,
+    pitchRadians: 0,
+    floating: true,
+    shape,
+    windDirectionDegrees: 270,
+    windSpeedMetersPerSecond: 0,
+    cloudCover: 0,
+    ...overrides,
+  }
 }
 
 describe('BoatSpray', () => {
@@ -131,10 +144,14 @@ describe('BoatSpray', () => {
     spray.dispose()
   })
 
-  it('points the drops\' glow at the atmosphere\'s sun, in the frame', () => {
+  it("points the drops' glow at the atmosphere's sun, in the frame", () => {
     // On the equator at 0° E, overhead is ECEF +x and due east +y: a sun due east, on the horizon.
     const sun = new Vector3(0, 1, 0)
-    const atmosphere = { sunDirectionECEF: sun, opacity: 1, getSunAndSkyIlluminance: () => ({ sun: new Vector3(3, 3, 3), sky: new Vector3(), skyAvailable: false }) }
+    const atmosphere = {
+      sunDirectionECEF: sun,
+      opacity: 1,
+      getSunAndSkyIlluminance: () => ({ sun: new Vector3(3, 3, 3), sky: new Vector3(), skyAvailable: false }),
+    }
     const { earth } = fakeEarth(atmosphere)
     const spray = new BoatSpray(64, 1)
     spray.install(earth, input())
@@ -153,13 +170,14 @@ describe('BoatSpray', () => {
 })
 
 describe('BoatSpray along the waterline', () => {
-  it('throws the sheet from the stem and the bow\'s sides, not off to the side of a narrow bow', () => {
+  it("throws the sheet from the stem and the bow's sides, not off to the side of a narrow bow", () => {
     const { earth } = fakeEarth()
     const spray = new BoatSpray(512)
     // A long ship: its bow narrows from 15 m to a point over its front 50 m.
     const ship: Required<HullShape> = { lengthMeters: 200, beamMeters: 30, draftMeters: 8, blockCoefficient: 0.7 }
     const waterline = waterlineFromShape(ship)
-    const shipInput = (overrides: Partial<BoatSprayInput> = {}) => input({ shape: ship, waterline, heightMeters: -8, speedMetersPerSecond: 0.6 * Math.sqrt(WAVE_INTERACTION_GRAVITY * 200), ...overrides })
+    const shipInput = (overrides: Partial<BoatSprayInput> = {}) =>
+      input({ shape: ship, waterline, heightMeters: -8, speedMetersPerSecond: 0.6 * Math.sqrt(WAVE_INTERACTION_GRAVITY * 200), ...overrides })
     spray.install(earth, shipInput())
     // One step, then the clumps where they were thrown: still at the hull.
     spray.update(1 / 30, shipInput(), earth)

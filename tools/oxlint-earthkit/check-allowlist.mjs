@@ -12,7 +12,13 @@ const windows = process.platform === 'win32'
 
 const output = (() => {
   try {
-    return execFileSync('npx', ['oxlint', '--format', 'json'], { cwd: rootDirectory, shell: windows, env: { ...process.env, EARTHKIT_LINT_IGNORE_ALLOWLIST: '1' }, encoding: 'utf8', maxBuffer: 1 << 28 })
+    return execFileSync('npx', ['oxlint', '--format', 'json'], {
+      cwd: rootDirectory,
+      shell: windows,
+      env: { ...process.env, EARTHKIT_LINT_IGNORE_ALLOWLIST: '1' },
+      encoding: 'utf8',
+      maxBuffer: 1 << 28,
+    })
   } catch (error) {
     // oxlint exits with 1 when it reports anything: the report is still on stdout
     if (typeof error.stdout === 'string' && error.stdout.startsWith('{')) return error.stdout
@@ -30,7 +36,7 @@ for (const { code, filename } of JSON.parse(output).diagnostics) {
 }
 
 const current = JSON.parse(readFileSync(allowlistUrl, 'utf8'))
-const sorted = (entries) => Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)))
+const sorted = entries => Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)))
 
 if (process.argv.includes('--update')) {
   const next = sorted([...broken].map(([rule, counts]) => [rule, sorted([...counts])]))
@@ -58,7 +64,11 @@ if (baseIndex !== -1) {
   // The branch that adds the allowlist has nothing to compare with
   const baseText = (() => {
     try {
-      return execFileSync('git', ['show', `${process.argv[baseIndex + 1]}:tools/oxlint-earthkit/allowlist.json`], { cwd: rootDirectory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      return execFileSync('git', ['show', `${process.argv[baseIndex + 1]}:tools/oxlint-earthkit/allowlist.json`], {
+        cwd: rootDirectory,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      })
     } catch {
       return '{}'
     }

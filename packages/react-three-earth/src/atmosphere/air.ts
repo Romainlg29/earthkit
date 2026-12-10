@@ -208,8 +208,20 @@ export interface AerosolProperties {
  * forward scattering and nearly grey (whitish horizons); mineral dust makes desert haze grey-yellow.
  */
 export const AEROSOL_TYPES: Readonly<Record<AerosolType, Readonly<AerosolProperties>>> = {
-  continentalClean: { singleScatteringAlbedo: 0.97, meanScatteringCosine: 0.71, angstromExponent: 1.26, typicalVisibilityMeters: 80_000, scaleHeightMeters: 2000 },
-  continentalAverage: { singleScatteringAlbedo: 0.925, meanScatteringCosine: 0.7, angstromExponent: 1.27, typicalVisibilityMeters: 35_000, scaleHeightMeters: 1500 },
+  continentalClean: {
+    singleScatteringAlbedo: 0.97,
+    meanScatteringCosine: 0.71,
+    angstromExponent: 1.26,
+    typicalVisibilityMeters: 80_000,
+    scaleHeightMeters: 2000,
+  },
+  continentalAverage: {
+    singleScatteringAlbedo: 0.925,
+    meanScatteringCosine: 0.7,
+    angstromExponent: 1.27,
+    typicalVisibilityMeters: 35_000,
+    scaleHeightMeters: 1500,
+  },
   urban: { singleScatteringAlbedo: 0.82, meanScatteringCosine: 0.69, angstromExponent: 1.29, typicalVisibilityMeters: 12_000, scaleHeightMeters: 1200 },
   maritimeClean: { singleScatteringAlbedo: 0.997, meanScatteringCosine: 0.77, angstromExponent: 0.1, typicalVisibilityMeters: 35_000, scaleHeightMeters: 1000 },
   desert: { singleScatteringAlbedo: 0.89, meanScatteringCosine: 0.73, angstromExponent: 0.19, typicalVisibilityMeters: 20_000, scaleHeightMeters: 2000 },
@@ -249,7 +261,7 @@ export const getCornetteShanksAsymmetry = (meanScatteringCosine: number): number
   // Newton's method on a smooth increasing function: four steps reach double precision from g = mean cosine.
   for (let step = 0; step < 6; step += 1) {
     const squared = asymmetry * asymmetry
-    const derivative = (3 / 5) * ((4 + 3 * squared) * (2 + squared) - 2 * squared * (4 + squared)) / ((2 + squared) * (2 + squared))
+    const derivative = ((3 / 5) * ((4 + 3 * squared) * (2 + squared) - 2 * squared * (4 + squared))) / ((2 + squared) * (2 + squared))
     asymmetry -= (getCornetteShanksMeanCosine(asymmetry) - target) / derivative
   }
   return asymmetry

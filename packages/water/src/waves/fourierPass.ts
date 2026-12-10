@@ -95,7 +95,9 @@ export const fourierPass = ({ size, layers = 1, horizontal, twiddles, lanes, loa
         stageIndex === 0
           ? positions.map(position => load(bitReversed(position, size, integerArithmetic), line).map(value => value.toVar() as unknown as Node<'vec4'>))
           : positions.map(position => memory.map(lane => lane.element(position).toVar() as unknown as Node<'vec4'>))
-      const twiddleValues = indices.twiddles.map(twiddle => (twiddle === 0 ? null : (twiddles.element(typeof twiddle === 'number' ? int(twiddle) : twiddle).toVar() as unknown as Node<'vec2'>)))
+      const twiddleValues = indices.twiddles.map(twiddle =>
+        twiddle === 0 ? null : (twiddles.element(typeof twiddle === 'number' ? int(twiddle) : twiddle).toVar() as unknown as Node<'vec2'>),
+      )
       for (const step of FOURIER_STAGE_STEPS[stage.radix]) {
         const next = values.slice()
         for (const [top, bottom, twiddleIndex] of step) {
@@ -103,7 +105,10 @@ export const fourierPass = ({ size, layers = 1, horizontal, twiddles, lanes, loa
           const product = (value: Node<'vec4'>): Node<'vec4'> =>
             (twiddle === null
               ? value
-              : vec4(multiply(twiddle, value.xy as unknown as Node<'vec2'>), multiply(twiddle, value.zw as unknown as Node<'vec2'>)).toVar()) as unknown as Node<'vec4'>
+              : vec4(
+                  multiply(twiddle, value.xy as unknown as Node<'vec2'>),
+                  multiply(twiddle, value.zw as unknown as Node<'vec2'>),
+                ).toVar()) as unknown as Node<'vec4'>
           const products = values[bottom]!.map(product)
           next[top] = values[top]!.map((value, lane) => value.add(products[lane]!).toVar() as unknown as Node<'vec4'>)
           next[bottom] = values[top]!.map((value, lane) => value.sub(products[lane]!).toVar() as unknown as Node<'vec4'>)
@@ -118,7 +123,7 @@ export const fourierPass = ({ size, layers = 1, horizontal, twiddles, lanes, loa
       workgroupBarrier()
     })
     positions.forEach((position, slot) => store(position, values[slot]!, line))
-  })().compute(cells * layers / 4, [quarter])
+  })().compute((cells * layers) / 4, [quarter])
 }
 
 /** A workgroup array of vec4, by element. */
@@ -213,12 +218,18 @@ export interface IndexArithmetic<T> {
  * // The four elements and three twiddles that invocation 5 handles in the first stage.
  * const { elements, twiddles } = fourierStageIndices(createFourierStages(256)[0]!, 256, 5, numbers)
  */
-export const fourierStageIndices = <T>(stage: FourierStage, size: number, invocation: T, arithmetic: IndexArithmetic<T>): { elements: T[]; twiddles: Array<T | number> } => {
+export const fourierStageIndices = <T>(
+  stage: FourierStage,
+  size: number,
+  invocation: T,
+  arithmetic: IndexArithmetic<T>,
+): { elements: T[]; twiddles: Array<T | number> } => {
   const { half } = stage
   const { add, multiply, modulo } = arithmetic
   // The pair's or group's place in its block: none when the butterflies are adjacent.
   const place = (group: T): T | null => (half === 1 ? null : modulo(group, half))
-  const twiddle = (offset: T | null, extra: number, span: number): T | number => (offset === null ? extra * (size / span) : multiply(add(offset, extra), size / span))
+  const twiddle = (offset: T | null, extra: number, span: number): T | number =>
+    offset === null ? extra * (size / span) : multiply(add(offset, extra), size / span)
   if (stage.radix === 2) {
     // Two pairs, `size / 4` apart: the first element of pair t is 2t - (t mod half).
     const pairs = [invocation, add(invocation, size / 4)]

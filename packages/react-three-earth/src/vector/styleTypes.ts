@@ -58,7 +58,9 @@ export type StyleFilter = FilterSpecification
  * const paint: StyleLayerPaint<'fill'> = { 'fill-color': '#f80', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0, 8, 1] }
  * ```
  */
-export type StyleLayerPaint<Type extends StyleLayerType> = NonNullable<Extract<LayerSpecification, { type: Type }> extends { paint?: infer Paint } ? Paint : never>
+export type StyleLayerPaint<Type extends StyleLayerType> = NonNullable<
+  Extract<LayerSpecification, { type: Type }> extends { paint?: infer Paint } ? Paint : never
+>
 
 /**
  * The `layout` of a layer type, with the style-spec's names and value types.
@@ -70,7 +72,9 @@ export type StyleLayerPaint<Type extends StyleLayerType> = NonNullable<Extract<L
  * const layout: StyleLayerLayout<'line'> = { 'line-join': 'round', 'line-cap': 'round' }
  * ```
  */
-export type StyleLayerLayout<Type extends StyleLayerType> = NonNullable<Extract<LayerSpecification, { type: Type }> extends { layout?: infer Layout } ? Layout : never>
+export type StyleLayerLayout<Type extends StyleLayerType> = NonNullable<
+  Extract<LayerSpecification, { type: Type }> extends { layout?: infer Layout } ? Layout : never
+>
 
 /**
  * A value of a custom layer's property: a literal or an expression.

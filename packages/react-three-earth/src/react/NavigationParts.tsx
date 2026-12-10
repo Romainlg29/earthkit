@@ -25,8 +25,15 @@ import { useInstance } from './useInstance.js'
 const useNavigationLabel = (options: Omit<NavigationControlOptions, 'earth'>, pick: (state: NavigationControlState) => string) => {
   const earth = useEarth()
   const { visualizePitch, zoomStep, durationSeconds, locale } = options
-  const control = useInstance(() => new NavigationControlImpl({ earth, visualizePitch, zoomStep, durationSeconds, locale }), [earth, visualizePitch, zoomStep, durationSeconds, localeKey(locale)])
-  const label = useSyncExternalStore(control.subscribe, () => pick(control.getState()), () => pick(control.getState()))
+  const control = useInstance(
+    () => new NavigationControlImpl({ earth, visualizePitch, zoomStep, durationSeconds, locale }),
+    [earth, visualizePitch, zoomStep, durationSeconds, localeKey(locale)],
+  )
+  const label = useSyncExternalStore(
+    control.subscribe,
+    () => pick(control.getState()),
+    () => pick(control.getState()),
+  )
   return { control, label }
 }
 
@@ -112,7 +119,12 @@ export const NavigationCompass = ({ visualizePitch, durationSeconds, locale, chi
   const needleStyle = useMemo(() => ({ transform: navigation.compassTransform }), [navigation.compassTransform])
   const needle = typeof children === 'function' ? children(navigation) : (children ?? <span style={needleStyle}>▲</span>)
   return (
-    <button data-north={navigation.north || undefined} {...attributes} {...navigation.compassButtonProps} className={withClass('earthkit-navigation-compass', className)}>
+    <button
+      data-north={navigation.north || undefined}
+      {...attributes}
+      {...navigation.compassButtonProps}
+      className={withClass('earthkit-navigation-compass', className)}
+    >
       {needle}
     </button>
   )
@@ -224,8 +236,31 @@ export type NavigationGeolocateProps = ButtonAttributes<UseGeolocateControlOptio
  * export const Example = () => <NavigationGeolocate trackUser onGeolocate={(event) => console.log(event.coordinates.longitude)} />
  * ```
  */
-export const NavigationGeolocate = ({ container, trackUser, positionOptions, fitMaximumZoom, locale, onGeolocate, onError, onTrackUserLocationStart, onTrackUserLocationEnd, children, className, ...attributes }: NavigationGeolocateProps) => {
-  const { buttonProps: geolocateButtonProps } = useGeolocateControl({ container, trackUser, positionOptions, fitMaximumZoom, locale, onGeolocate, onError, onTrackUserLocationStart, onTrackUserLocationEnd })
+export const NavigationGeolocate = ({
+  container,
+  trackUser,
+  positionOptions,
+  fitMaximumZoom,
+  locale,
+  onGeolocate,
+  onError,
+  onTrackUserLocationStart,
+  onTrackUserLocationEnd,
+  children,
+  className,
+  ...attributes
+}: NavigationGeolocateProps) => {
+  const { buttonProps: geolocateButtonProps } = useGeolocateControl({
+    container,
+    trackUser,
+    positionOptions,
+    fitMaximumZoom,
+    locale,
+    onGeolocate,
+    onError,
+    onTrackUserLocationStart,
+    onTrackUserLocationEnd,
+  })
   return (
     <button {...attributes} {...geolocateButtonProps} className={withClass('earthkit-navigation-geolocate', className)}>
       {children ?? '◎'}

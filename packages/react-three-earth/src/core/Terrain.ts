@@ -659,7 +659,9 @@ const warmUpGeometry = (geometry: BufferGeometry, layerCount: number): BufferGeo
  * tile carries its elevation as one) and the material's pipeline state.
  */
 const warmUpKey = (material: Material, geometry: BufferGeometry): string => {
-  const attributes = Object.entries(geometry.attributes).map(([name, attribute]) => `${name}${attribute.itemSize}${attribute.normalized ? 'n' : ''}`).sort()
+  const attributes = Object.entries(geometry.attributes)
+    .map(([name, attribute]) => `${name}${attribute.itemSize}${attribute.normalized ? 'n' : ''}`)
+    .sort()
   const { transparent, side, depthWrite, depthTest, blending, wireframe } = material as Material & { wireframe?: boolean }
   return `${(material as Material & { customProgramCacheKey(): string }).customProgramCacheKey()}|${attributes.join(',')}|${transparent}${side}${depthWrite}${depthTest}${blending}${wireframe === true}`
 }

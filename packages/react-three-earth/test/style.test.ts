@@ -18,7 +18,14 @@ import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 
 const TILES = 'https://maps.test/{z}/{x}/{y}.pbf'
-const square = (min: number, max: number) => [[min, min], [max, min], [max, max], [min, max], [min, min]] as Array<[number, number]>
+const square = (min: number, max: number) =>
+  [
+    [min, min],
+    [max, min],
+    [max, max],
+    [min, max],
+    [min, min],
+  ] as Array<[number, number]>
 
 const baseStyle = () => {
   return {
@@ -34,16 +41,49 @@ const baseStyle = () => {
         'source-layer': 'buildings',
         paint: { 'fill-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ff0000', 'rgba(0, 0, 0, 0)'] },
       },
-      { id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-color': '#00ff00', 'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 8, 2] } },
-      { id: 'parks', type: 'fill', source: 'other', 'source-layer': 'parks', filter: ['==', ['global-state', 'highlight'], 'parks'], paint: { 'fill-color': '#0000ff' } },
+      {
+        id: 'roads',
+        type: 'line',
+        source: 'base',
+        'source-layer': 'roads',
+        paint: { 'line-color': '#00ff00', 'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 8, 2] },
+      },
+      {
+        id: 'parks',
+        type: 'fill',
+        source: 'other',
+        'source-layer': 'parks',
+        filter: ['==', ['global-state', 'highlight'], 'parks'],
+        paint: { 'fill-color': '#0000ff' },
+      },
     ],
   } as StyleSpecification & { layers: StyleDocumentLayer[] }
 }
 
 const tileFiles = () => {
   const base = encodeVectorTile([
-    { name: 'buildings', features: [{ type: 'Polygon', id: 7, geometry: [square(0, 1024)], properties: { ref: 'b-7' } }, { type: 'Polygon', geometry: [square(2048, 3072)] }] },
-    { name: 'roads', features: [{ type: 'LineString', id: 3, geometry: [[[0, 3000], [4096, 3000]]] }] },
+    {
+      name: 'buildings',
+      features: [
+        { type: 'Polygon', id: 7, geometry: [square(0, 1024)], properties: { ref: 'b-7' } },
+        { type: 'Polygon', geometry: [square(2048, 3072)] },
+      ],
+    },
+    {
+      name: 'roads',
+      features: [
+        {
+          type: 'LineString',
+          id: 3,
+          geometry: [
+            [
+              [0, 3000],
+              [4096, 3000],
+            ],
+          ],
+        },
+      ],
+    },
   ])
   const other = encodeVectorTile([{ name: 'parks', features: [{ type: 'Polygon', geometry: [square(0, 4096)] }] }])
   return { 'https://maps.test/0/0/0.pbf': base, 'https://other.test/0/0/0.pbf': other }
@@ -109,7 +149,10 @@ describe('style commands in the worker', () => {
   it('adds, moves and removes layers, rebuilding the sources whose order or groups changed', async () => {
     const { processor, process } = await createProcessor()
     const added = await processor.applyCommands([
-      { command: 'addLayer', args: [{ id: 'outline', type: 'line', source: 'base', 'source-layer': 'buildings', paint: { 'line-color': '#ffff00' } }, undefined] },
+      {
+        command: 'addLayer',
+        args: [{ id: 'outline', type: 'line', source: 'base', 'source-layer': 'buildings', paint: { 'line-color': '#ffff00' } }, undefined],
+      },
     ])
     expect(added.rebuiltSources).toEqual(['base'])
     expect(bakedColors(await process())).toContain('255,255,0,255')
@@ -117,7 +160,9 @@ describe('style commands in the worker', () => {
     const moved = await processor.applyCommands([{ command: 'moveLayer', args: ['roads', 'outline'] }])
     expect(moved.rebuiltSources).toEqual(['base'])
     // A new layer of another source between base layers renumbers the groups above it
-    const split = await processor.applyCommands([{ command: 'addLayer', args: [{ id: 'more-parks', type: 'fill', source: 'other', 'source-layer': 'parks' }, 'buildings'] }])
+    const split = await processor.applyCommands([
+      { command: 'addLayer', args: [{ id: 'more-parks', type: 'fill', source: 'other', 'source-layer': 'parks' }, 'buildings'] },
+    ])
     expect(split.rebuiltSources.sort()).toEqual(['base', 'other'])
     const removed = await processor.applyCommands([{ command: 'removeLayer', args: ['outline'] }])
     expect(removed.rebuiltSources).toContain('base')
@@ -131,7 +176,10 @@ describe('style commands in the worker', () => {
     expect(processor.summary.sources.map(source => source.id)).toEqual(['base'])
     const result = await processor.applyCommands([
       { command: 'addSource', args: ['extra', { type: 'vector', tiles: ['https://other.test/{z}/{x}/{y}.pbf'], attribution: 'Extra data' }] },
-      { command: 'addLayer', args: [{ id: 'extra-parks', type: 'fill', source: 'extra', 'source-layer': 'parks', paint: { 'fill-color': '#123456' } }, undefined] },
+      {
+        command: 'addLayer',
+        args: [{ id: 'extra-parks', type: 'fill', source: 'extra', 'source-layer': 'parks', paint: { 'fill-color': '#123456' } }, undefined],
+      },
     ])
     expect(result.summary.sources.map(source => source.id)).toEqual(['base', 'extra'])
     expect(result.summary.attributions).toEqual(['Extra data'])
@@ -237,7 +285,9 @@ describe('style documents', () => {
   it('checks commands against the document and states the fix', () => {
     const document = copyStyleDocument(baseStyle())
     expect(() => applyStyleCommand(document, { command: 'setPaintProperty', args: ['nope', 'fill-color', 'red'] })).toThrow(/no layer "nope".*addLayer/)
-    expect(() => applyStyleCommand(document, { command: 'addLayer', args: [{ id: 'roads', type: 'line', source: 'base' }, undefined] })).toThrow(/already exists/)
+    expect(() => applyStyleCommand(document, { command: 'addLayer', args: [{ id: 'roads', type: 'line', source: 'base' }, undefined] })).toThrow(
+      /already exists/,
+    )
     expect(() => applyStyleCommand(document, { command: 'addLayer', args: [{ id: 'x', type: 'line', source: 'missing' }, undefined] })).toThrow(/addSource/)
     expect(() => applyStyleCommand(document, { command: 'removeSource', args: ['base'] })).toThrow(/"buildings", "roads" still read source "base"; removeLayer/)
     applyStyleCommand(document, { command: 'addLayer', args: [{ id: 'x', type: 'background' }, 'roads'] })
@@ -324,7 +374,14 @@ describe('MapStyle', () => {
 
   it('diffs setStyle into commands, keeping StyleLayer layers, and reloads for changes commands cannot express', async () => {
     const { mapStyle, changes, commands } = await loadedStyle()
-    const highlight = new StyleLayer({ id: 'highlight', type: 'line', source: 'base', sourceLayer: 'roads', paint: { 'line-color': '#ff00ff' }, beforeId: 'parks' })
+    const highlight = new StyleLayer({
+      id: 'highlight',
+      type: 'line',
+      source: 'base',
+      sourceLayer: 'roads',
+      paint: { 'line-color': '#ff00ff' },
+      beforeId: 'parks',
+    })
     highlight.addTo({ getMapStyle: () => mapStyle })
     await microtask()
     changes.length = 0
@@ -434,7 +491,15 @@ describe('MapStyle', () => {
     layer.addTo({ getMapStyle: () => mapStyle })
     await microtask()
     changes.length = 0
-    layer.update({ id: 'extra', type: 'line', source: 'base', sourceLayer: 'roads', paint: { 'line-color': '#ff00ff', 'line-width': 4 }, maximumZoom: 12, beforeId: 'roads' })
+    layer.update({
+      id: 'extra',
+      type: 'line',
+      source: 'base',
+      sourceLayer: 'roads',
+      paint: { 'line-color': '#ff00ff', 'line-width': 4 },
+      maximumZoom: 12,
+      beforeId: 'roads',
+    })
     await microtask()
     expect(commands()).toEqual<StyleCommand[]>([
       { command: 'setPaintProperty', args: ['extra', 'line-width', 4] },
@@ -466,15 +531,36 @@ describe('MapStyle', () => {
 
 describe('MapStyleProcessor request routing', () => {
   it('asks the main thread about custom schemes, and about every request with transformRequest', async () => {
-    const tile = encodeVectorTile([{ name: 'roads', features: [{ type: 'LineString', geometry: [[[0, 0], [4096, 4096]]] }] }])
+    const tile = encodeVectorTile([
+      {
+        name: 'roads',
+        features: [
+          {
+            type: 'LineString',
+            geometry: [
+              [
+                [0, 0],
+                [4096, 4096],
+              ],
+            ],
+          },
+        ],
+      },
+    ])
     const { fetch } = createFakeFetch({ 'https://cdn.test/0/0/0.pbf': tile })
     const fetchSpy = vi.fn(fetch)
     const resolveResource = vi.fn(async ({ url, kind }: { url: string; kind: string }) =>
-      kind === 'Source' ? { data: new TextEncoder().encode(JSON.stringify({ tiles: ['https://maps.test/{z}/{x}/{y}.pbf'] })) } : { url: url.replace('maps.test', 'cdn.test'), headers: {} },
+      kind === 'Source'
+        ? { data: new TextEncoder().encode(JSON.stringify({ tiles: ['https://maps.test/{z}/{x}/{y}.pbf'] })) }
+        : { url: url.replace('maps.test', 'cdn.test'), headers: {} },
     )
     const processor = await MapStyleProcessor.create(
       {
-        style: { version: 8, sources: { base: { type: 'vector', url: 'offline://tiles.json' } }, layers: [{ id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads' }] },
+        style: {
+          version: 8,
+          sources: { base: { type: 'vector', url: 'offline://tiles.json' } },
+          layers: [{ id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads' }],
+        },
         baseUrl: 'https://maps.test/',
         requestHeaders: {},
         localFontFamily: 'sans-serif',
@@ -526,7 +612,20 @@ class StyleTestOverlay extends MapStyleOverlay {
   constructor(style: MapStyle) {
     super({ style, createWorker: null })
     this.compositor = new ImageryCompositor({ budgetMilliseconds: Infinity })
-    const summary = { sources: [{ id: 'base', minimumZoom: 0, maximumZoom: 14 }, { id: 'other', minimumZoom: 0, maximumZoom: 14 }], backgroundByZoom: [], skippedLayers: [], attributions: [], backgroundPatternByZoom: [], missingBackgroundImages: [], spriteImageIds: [], customLayerTypes: [], missingLayerTypes: [] }
+    const summary = {
+      sources: [
+        { id: 'base', minimumZoom: 0, maximumZoom: 14 },
+        { id: 'other', minimumZoom: 0, maximumZoom: 14 },
+      ],
+      backgroundByZoom: [],
+      skippedLayers: [],
+      attributions: [],
+      backgroundPatternByZoom: [],
+      missingBackgroundImages: [],
+      spriteImageIds: [],
+      customLayerTypes: [],
+      missingLayerTypes: [],
+    }
     const backend: MapStyleBackend = {
       init: async () => summary,
       reload: async () => summary,
@@ -535,7 +634,18 @@ class StyleTestOverlay extends MapStyleOverlay {
         this.processed.push(key)
         const hot = request.sourceId === 'base' && request.x === 2 && request.y === 1
         const wide = request.sourceId === 'base' && request.x === 0 && request.y === 3
-        return { shapes: null, text: null, layers: [], atlas: null, images: [], missingImages: [], featureStateKeys: hot ? ['hot'] : [], rebuildFeatureKeys: wide ? ['wide'] : [], featureStateVersion: this.featureStateVersion, byteLength: 1 }
+        return {
+          shapes: null,
+          text: null,
+          layers: [],
+          atlas: null,
+          images: [],
+          missingImages: [],
+          featureStateKeys: hot ? ['hot'] : [],
+          rebuildFeatureKeys: wide ? ['wide'] : [],
+          featureStateVersion: this.featureStateVersion,
+          byteLength: 1,
+        }
       },
       invalidate: () => {},
       updateStyle: async commands => {
@@ -574,7 +684,10 @@ const C = [0, 0, 0.125, 0.125] // tile (0, 3)
 
 describe('MapStyleOverlay style changes', () => {
   const setUp = async () => {
-    const mapStyle = new MapStyle({ style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] }, baseUrl: 'https://maps.test/' })
+    const mapStyle = new MapStyle({
+      style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] },
+      baseUrl: 'https://maps.test/',
+    })
     await mapStyle.load()
     const overlay = new StyleTestOverlay(mapStyle)
     void overlay.lockTexture(A)
@@ -605,7 +718,8 @@ describe('MapStyleOverlay style changes', () => {
 
   it('forgets feature-state changes that no tile in flight can have missed', async () => {
     const { mapStyle, overlay } = await setUp()
-    for (let id = 0; id < 50; id++) (mapStyle as unknown as { emit(change: object): void }).emit({ type: 'featureState', key: `feature ${id}`, state: { hover: true } })
+    for (let id = 0; id < 50; id++)
+      (mapStyle as unknown as { emit(change: object): void }).emit({ type: 'featureState', key: `feature ${id}`, state: { hover: true } })
     await overlay.settle()
     expect((overlay as unknown as { featureStateChangedAt: Map<string, number> }).featureStateChangedAt.size).toBe(0)
   })
@@ -626,7 +740,10 @@ describe('MapStyleOverlay style changes', () => {
 
 describe('MapStyleOverlay feature queries', () => {
   const setUp = async () => {
-    const mapStyle = new MapStyle({ style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] }, baseUrl: 'https://maps.test/' })
+    const mapStyle = new MapStyle({
+      style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] },
+      baseUrl: 'https://maps.test/',
+    })
     await mapStyle.load()
     const overlay = new StyleTestOverlay(mapStyle)
     void overlay.lockTexture(A)
@@ -663,7 +780,12 @@ describe('MapStyleOverlay feature queries', () => {
     void overlay.lockTexture([0.875, 0.5, 1, 0.625]) // tile (3, 1)
     void overlay.lockTexture([0, 0.5, 0.125, 0.625]) // tile (0, 1)
     await overlay.settle()
-    await overlay.queryRenderedFeatures([{ x: 0.95, y: 0.52 }, { x: 1.05, y: 0.52 }, { x: 1.05, y: 0.55 }, { x: 0.95, y: 0.55 }])
+    await overlay.queryRenderedFeatures([
+      { x: 0.95, y: 0.52 },
+      { x: 1.05, y: 0.52 },
+      { x: 1.05, y: 0.55 },
+      { x: 0.95, y: 0.55 },
+    ])
     const covered = rendered.mock.calls[0]![0].tiles.filter(tile => tile.sourceId === 'base' && !tile.labelsOnly)
     expect(covered.map(tile => [tile.x, tile.column])).toEqual([
       [3, 3],
@@ -689,7 +811,12 @@ describe('MapStyleOverlay feature queries', () => {
     await overlay.querySourceFeatures('base', { sourceLayer: 'roads' })
     const query = source.mock.calls[0]![0]
     expect(query.sourceLayer).toBe('roads')
-    expect(query.tiles).toEqual(expect.arrayContaining([{ x: 2, y: 1, z: 2 }, { x: 0, y: 3, z: 2 }]))
+    expect(query.tiles).toEqual(
+      expect.arrayContaining([
+        { x: 2, y: 1, z: 2 },
+        { x: 0, y: 3, z: 2 },
+      ]),
+    )
     expect(query.tiles).toHaveLength(2)
     await expect(overlay.querySourceFeatures('nope')).rejects.toThrow(/no source "nope"; pass one of \["base","other"\]/)
   })
@@ -698,10 +825,22 @@ describe('MapStyleOverlay feature queries', () => {
     const { overlay, source } = await setUp()
     ;(overlay as unknown as { resolveBackendReady: () => void }).resolveBackendReady()
     // The north-east quarter of the world's west half at zoom 2: columns 0 and 1, rows 0 and 1.
-    await overlay.querySourceFeatures('base', { sourceLayer: 'landuse', filter: ['==', ['get', 'class'], 'forest'], bounds: { westDegrees: -170, southDegrees: 1, eastDegrees: -10, northDegrees: 80 }, zoom: 2 })
+    await overlay.querySourceFeatures('base', {
+      sourceLayer: 'landuse',
+      filter: ['==', ['get', 'class'], 'forest'],
+      bounds: { westDegrees: -170, southDegrees: 1, eastDegrees: -10, northDegrees: 80 },
+      zoom: 2,
+    })
     const query = source.mock.calls[0]![0]
     expect(query.filter).toEqual(['==', ['get', 'class'], 'forest'])
-    expect(query.tiles).toEqual(expect.arrayContaining([{ x: 0, y: 0, z: 2 }, { x: 1, y: 0, z: 2 }, { x: 0, y: 1, z: 2 }, { x: 1, y: 1, z: 2 }]))
+    expect(query.tiles).toEqual(
+      expect.arrayContaining([
+        { x: 0, y: 0, z: 2 },
+        { x: 1, y: 0, z: 2 },
+        { x: 0, y: 1, z: 2 },
+        { x: 1, y: 1, z: 2 },
+      ]),
+    )
     expect(query.tiles).toHaveLength(4)
     // Past the source's maximum zoom (14) it reads at 14; across the antimeridian it reads both sides.
     await overlay.querySourceFeatures('base', { bounds: { westDegrees: 179.99, southDegrees: 0, eastDegrees: -179.99, northDegrees: 0.01 }, zoom: 20 })
@@ -713,17 +852,32 @@ describe('MapStyleOverlay feature queries', () => {
   it('refuses bounds that reach too many tiles, or the wrong way round, stating the fix', async () => {
     const { overlay } = await setUp()
     ;(overlay as unknown as { resolveBackendReady: () => void }).resolveBackendReady()
-    await expect(overlay.querySourceFeatures('base', { bounds: { westDegrees: -180, southDegrees: -80, eastDegrees: 180, northDegrees: 80 } })).rejects.toThrow(/more than 64 tiles at zoom 14; pass a lower `zoom`/)
-    await expect(overlay.querySourceFeatures('base', { bounds: { westDegrees: 0, southDegrees: 10, eastDegrees: 1, northDegrees: 5 } })).rejects.toThrow(/swap them/)
-    await expect(overlay.querySourceFeatures('base', { bounds: { westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 }, zoom: 1.5 })).rejects.toThrow(/whole number/)
+    await expect(overlay.querySourceFeatures('base', { bounds: { westDegrees: -180, southDegrees: -80, eastDegrees: 180, northDegrees: 80 } })).rejects.toThrow(
+      /more than 64 tiles at zoom 14; pass a lower `zoom`/,
+    )
+    await expect(overlay.querySourceFeatures('base', { bounds: { westDegrees: 0, southDegrees: 10, eastDegrees: 1, northDegrees: 5 } })).rejects.toThrow(
+      /swap them/,
+    )
+    await expect(
+      overlay.querySourceFeatures('base', { bounds: { westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 }, zoom: 1.5 }),
+    ).rejects.toThrow(/whole number/)
   })
 
   it('says to add a layer when no style layer reads the source, so its tiles are never loaded', async () => {
-    const mapStyle = new MapStyle({ style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, zones: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } } }, layers: [] }, baseUrl: 'https://maps.test/' })
+    const mapStyle = new MapStyle({
+      style: {
+        version: 8,
+        sources: { base: { type: 'vector', tiles: [TILES] }, zones: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } } },
+        layers: [],
+      },
+      baseUrl: 'https://maps.test/',
+    })
     await mapStyle.load()
     const overlay = new StyleTestOverlay(mapStyle)
     ;(overlay as unknown as { resolveBackendReady: () => void }).resolveBackendReady()
-    await expect(overlay.querySourceFeatures('zones', { bounds: { westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 } })).rejects.toThrow(/no style layer reads source "zones".*visibility: 'none'/)
+    await expect(overlay.querySourceFeatures('zones', { bounds: { westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 } })).rejects.toThrow(
+      /no style layer reads source "zones".*visibility: 'none'/,
+    )
   })
 })
 

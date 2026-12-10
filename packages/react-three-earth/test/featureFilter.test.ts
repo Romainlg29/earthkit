@@ -30,7 +30,9 @@ describe('createFeatureFilter', () => {
 describe('MapStyleSource.querySourceFeatures with bounds', () => {
   it('checks the query at once, and waits for an Imagery layer to read the tiles with', async () => {
     const source = new MapStyleSource({ style: { version: 8, sources: {}, layers: [] } })
-    await expect(source.querySourceFeatures('base', { bounds: { westDegrees: 0, southDegrees: 2, eastDegrees: 1, northDegrees: 1 } })).rejects.toThrow(/swap them/)
+    await expect(source.querySourceFeatures('base', { bounds: { westDegrees: 0, southDegrees: 2, eastDegrees: 1, northDegrees: 1 } })).rejects.toThrow(
+      /swap them/,
+    )
     let settled = false
     void source.querySourceFeatures('base', { bounds: { westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 } }).finally(() => (settled = true))
     await new Promise(resolve => setTimeout(resolve, 10))
@@ -44,7 +46,9 @@ describe('MapStyleSource.querySourceFeatures with bounds, across overlays', () =
   it('passes over an overlay disposed before it loaded, and reads through the next one', async () => {
     const source = new MapStyleSource({ style: { version: 8, sources: {}, layers: [] } })
     let answer: unknown = null
-    void source.querySourceFeatures('base', { bounds: { westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 } }).then(features => (answer = features))
+    void source
+      .querySourceFeatures('base', { bounds: { westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 } })
+      .then(features => (answer = features))
     const first = source.createOverlay({ opacity: 1 })
     first.dispose() // never initialised: a remount
     await new Promise(resolve => setTimeout(resolve, 10))
@@ -60,4 +64,3 @@ describe('MapStyleSource.querySourceFeatures with bounds, across overlays', () =
     second.dispose()
   })
 })
-

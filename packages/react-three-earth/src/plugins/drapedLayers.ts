@@ -228,7 +228,8 @@ export class DrapedLayerRegistry {
   register(definition: DrapedLayerDefinition): DrapedLayerHandle {
     validateDrapedLayer(definition)
     const { id } = definition
-    if (this.layers.has(id)) throw new Error(`registerDrapedLayer: a draped layer with id "${id}" is already registered; pick another id or remove the other layer first.`)
+    if (this.layers.has(id))
+      throw new Error(`registerDrapedLayer: a draped layer with id "${id}" is already registered; pick another id or remove the other layer first.`)
     for (const validator of this.validators) validator(definition)
     const layer = new RegisteredDrapedLayer(definition, ++this.sequence)
     this.layers.set(id, layer)

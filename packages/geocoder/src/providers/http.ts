@@ -49,10 +49,19 @@ export const buildUrl = (base: string, path: string, parameters: QueryParameters
  * const json = await fetchJson('photon', buildUrl('https://photon.komoot.io', 'api', { q: 'geneva' }), { signal: AbortSignal.timeout(5000) })
  * ```
  */
-export const fetchJson = async (provider: string, url: string, { fetch = globalThis.fetch, headers, signal }: { fetch?: FetchFunction; headers?: Record<string, string>; signal?: AbortSignal }): Promise<unknown> => {
+export const fetchJson = async (
+  provider: string,
+  url: string,
+  { fetch = globalThis.fetch, headers, signal }: { fetch?: FetchFunction; headers?: Record<string, string>; signal?: AbortSignal },
+): Promise<unknown> => {
   if (typeof fetch !== 'function') throw new GeocoderError(`${provider}: no fetch here; pass one in the provider's \`fetch\` option.`, provider)
   const response = await fetch(url, { headers: { Accept: 'application/json', ...headers }, signal })
-  if (!response.ok) throw new GeocoderError(`${provider}: the service answered ${response.status} ${response.statusText} for ${url}; check the provider's \`url\` and key.`, provider, response.status)
+  if (!response.ok)
+    throw new GeocoderError(
+      `${provider}: the service answered ${response.status} ${response.statusText} for ${url}; check the provider's \`url\` and key.`,
+      provider,
+      response.status,
+    )
   try {
     return await response.json()
   } catch {
@@ -143,7 +152,8 @@ export const asNumber = (value: unknown): number | null => {
  * @internal
  */
 export const featuresOf = (provider: string, json: unknown): Record<string, unknown>[] => {
-  if (!isRecord(json) || !Array.isArray(json.features)) throw new GeocoderError(`${provider}: the answer is not a GeoJSON FeatureCollection; check that \`url\` points at the service's API.`, provider)
+  if (!isRecord(json) || !Array.isArray(json.features))
+    throw new GeocoderError(`${provider}: the answer is not a GeoJSON FeatureCollection; check that \`url\` points at the service's API.`, provider)
   return json.features.filter(isRecord)
 }
 

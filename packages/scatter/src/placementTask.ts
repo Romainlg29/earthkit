@@ -62,12 +62,16 @@ const ATTRIBUTE_RANDOM_KEY = 100
 export const compileAttributes = (attributes: Readonly<Record<string, ScatterExpression>> | undefined): CompiledScatterExpression[] => {
   const entries = Object.entries(attributes ?? {})
   if (entries.length > MAXIMUM_SCATTER_ATTRIBUTES) {
-    throw new Error(`Scatter: attributes holds ${entries.length} numbers, at most ${MAXIMUM_SCATTER_ATTRIBUTES}: each is a vertex buffer of its own. Combine some in one expression, or drop those the material does not read.`)
+    throw new Error(
+      `Scatter: attributes holds ${entries.length} numbers, at most ${MAXIMUM_SCATTER_ATTRIBUTES}: each is a vertex buffer of its own. Combine some in one expression, or drop those the material does not read.`,
+    )
   }
   return entries.map(([name, expression], index) => {
     // Lower case first, so each name has its own attribute (`hue` is `scatterHue`, which `Hue` would be too).
-    if (!/^[a-z][A-Za-z0-9]*$/.test(name)) throw new Error(`Scatter: the attribute name "${name}" must be letters and digits, starting with a lower-case letter (such as "hue").`)
-    if (name === 'instance') throw new Error('Scatter: the attribute name "instance" is the scatter\'s own (`scatterInstance`); pick another, such as "variation".')
+    if (!/^[a-z][A-Za-z0-9]*$/.test(name))
+      throw new Error(`Scatter: the attribute name "${name}" must be letters and digits, starting with a lower-case letter (such as "hue").`)
+    if (name === 'instance')
+      throw new Error('Scatter: the attribute name "instance" is the scatter\'s own (`scatterInstance`); pick another, such as "variation".')
     return compileScatterExpression(expression, `attributes.${name}`, ATTRIBUTE_RANDOM_KEY + index)
   })
 }
@@ -82,7 +86,8 @@ const DENSITY_RANDOM_KEY = 13
  * const density = compileDensity(0.75)
  */
 export const compileDensity = (density: ScatterExpression): CompiledScatterExpression => {
-  if (typeof density === 'number' && !(density >= 0 && density <= 1)) throw new Error(`Scatter: density must be between 0 and 1, or an expression, got ${density}.`)
+  if (typeof density === 'number' && !(density >= 0 && density <= 1))
+    throw new Error(`Scatter: density must be between 0 and 1, or an expression, got ${density}.`)
   return compileScatterExpression(density, 'density', DENSITY_RANDOM_KEY)
 }
 
@@ -238,7 +243,22 @@ const NEAREST_TOLERANCE = 1e-4
  * console.log(result.ranks.length, 'objects')
  */
 export const runPlacement = (request: PlacementRequest): PlacementResult => {
-  const { region, matrixWorld: m, positions, index, normals, surfaces, lifts, densityGrid, densitySize, propertyGrids, topmost, settings, exaggeration, maximumInstances } = request
+  const {
+    region,
+    matrixWorld: m,
+    positions,
+    index,
+    normals,
+    surfaces,
+    lifts,
+    densityGrid,
+    densitySize,
+    propertyGrids,
+    topmost,
+    settings,
+    exaggeration,
+    maximumInstances,
+  } = request
   const variantCount = Math.max(1, request.variantCount ?? 1)
   const [west, south, east, north] = region
   const { seed, density, patchCoverage, patchSizeMeters, slopeDegrees, elevationMeters, spacingMeters } = settings
@@ -282,12 +302,15 @@ export const runPlacement = (request: PlacementRequest): PlacementResult => {
   const weights = [0, 0, 0]
   const vertices = [0, 0, 0]
   const interpolate = (values: Float32Array, size: number, component: number): number =>
-    values[vertices[0]! * size + component]! * weights[0]! + values[vertices[1]! * size + component]! * weights[1]! + values[vertices[2]! * size + component]! * weights[2]!
+    values[vertices[0]! * size + component]! * weights[0]! +
+    values[vertices[1]! * size + component]! * weights[1]! +
+    values[vertices[2]! * size + component]! * weights[2]!
   let cellColumn = 0
   let cellRow = 0
   context.random = salt => cellRandom(cellColumn, cellRow, seed, salt)
   const located = topmost ? { positions, m } : null
-  const keepClear = request.avoid != null && request.avoid.length > 0 ? new ClearanceGrid(request.avoid, Math.hypot(inverse[0]!, inverse[3]!, inverse[6]!)) : null
+  const keepClear =
+    request.avoid != null && request.avoid.length > 0 ? new ClearanceGrid(request.avoid, Math.hypot(inverse[0]!, inverse[3]!, inverse[6]!)) : null
   const footprintRadii = request.footprintRadii ?? []
   const placed: number[] = []
   let maximumHeightOffset = 0
@@ -298,7 +321,10 @@ export const runPlacement = (request: PlacementRequest): PlacementResult => {
     cellRow = row
     u = (longitudeRadians - west) / (east - west)
     v = (latitudeRadians - south) / (north - south)
-    const weight = densityGrid === null ? patchWeight(longitudeRadians, latitudeRadians, patchCoverage, patchSizeMeters, seed ^ PATCH_SEED_SALT) : sampleGrid(densityGrid, densitySize, u, v)
+    const weight =
+      densityGrid === null
+        ? patchWeight(longitudeRadians, latitudeRadians, patchCoverage, patchSizeMeters, seed ^ PATCH_SEED_SALT)
+        : sampleGrid(densityGrid, densitySize, u, v)
     const threshold = cellRandom(column, row, seed, 4)
     if (constantDensity !== null && threshold >= constantDensity * weight) continue
     if (grid === null || !locate(grid, index, longitudeRadians, latitudeRadians, vertices, weights, located)) continue
@@ -312,7 +338,8 @@ export const runPlacement = (request: PlacementRequest): PlacementResult => {
     const upY = cosine * sineLongitude
     const upZ = sine
     // The surface's normal in the world (normals go through the inverse transpose), turned to the side of up.
-    const local = normals !== null ? [interpolate(normals, 3, 0), interpolate(normals, 3, 1), interpolate(normals, 3, 2)] : topmost ? faceNormal(positions, vertices) : null
+    const local =
+      normals !== null ? [interpolate(normals, 3, 0), interpolate(normals, 3, 1), interpolate(normals, 3, 2)] : topmost ? faceNormal(positions, vertices) : null
     let [normalX, normalY, normalZ] = local === null ? [upX, upY, upZ] : normalize(rotateTransposed(inverse, local[0]!, local[1]!, local[2]!))
     if (topmost && normalX * upX + normalY * upY + normalZ * upZ < 0) [normalX, normalY, normalZ] = [-normalX, -normalY, -normalZ]
     // The ground's north and east at the point, in the world.
@@ -359,7 +386,8 @@ export const runPlacement = (request: PlacementRequest): PlacementResult => {
 
     context.elevation = Number.isNaN(elevation) ? 0 : elevation
     context.slope = slopeInDegrees
-    context.aspect = Math.sqrt(normalEast * normalEast + normalNorth * normalNorth) < 1e-6 ? 0 : (((Math.atan2(normalEast, normalNorth) * 180) / Math.PI) + 360) % 360
+    context.aspect =
+      Math.sqrt(normalEast * normalEast + normalNorth * normalNorth) < 1e-6 ? 0 : ((Math.atan2(normalEast, normalNorth) * 180) / Math.PI + 360) % 360
     context.longitude = (longitudeRadians * 180) / Math.PI
     context.latitude = (latitudeRadians * 180) / Math.PI
     context.weight = weight
@@ -419,14 +447,32 @@ export const runPlacement = (request: PlacementRequest): PlacementResult => {
     )
     for (const attribute of attributesOf) attributeValues.push(attribute(context))
   }
-  return writeResult(request.id, placed, exaggeration, maximumInstances, candidates, inverse, maximumHeightOffset, variantCount, attributeValues, attributesOf.length)
+  return writeResult(
+    request.id,
+    placed,
+    exaggeration,
+    maximumInstances,
+    candidates,
+    inverse,
+    maximumHeightOffset,
+    variantCount,
+    attributeValues,
+    attributesOf.length,
+  )
 }
 
 /**
  * The unit vector at a compass heading (radians clockwise from north) on the plane square to `up` (unit): the ground's
  * north taken onto that plane, turned towards east.
  */
-const headingVector = (up: number[], groundUp: readonly [number, number, number], northX: number, northY: number, northZ: number, heading: number): [number, number, number] => {
+const headingVector = (
+  up: number[],
+  groundUp: readonly [number, number, number],
+  northX: number,
+  northY: number,
+  northZ: number,
+  heading: number,
+): [number, number, number] => {
   const [upX, upY, upZ] = up as [number, number, number]
   const along = northX * upX + northY * upY + northZ * upZ
   let [x, y, z] = [northX - upX * along, northY - upY * along, northZ - upZ * along]
@@ -480,7 +526,18 @@ export const sampleGrid = (grid: Float32Array, size: number, u: number, v: numbe
 const STRIDE = 21
 
 /** Sorts placed objects by rank, keeps the first `maximumInstances` and writes their matrices. */
-const writeResult = (id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number, inverse: number[], maximumHeightOffset: number, variantCount: number, attributeValues: number[] = [], attributeCount = 0): PlacementResult => {
+const writeResult = (
+  id: number,
+  placed: number[],
+  exaggeration: number,
+  maximumInstances: number,
+  candidates: number,
+  inverse: number[],
+  maximumHeightOffset: number,
+  variantCount: number,
+  attributeValues: number[] = [],
+  attributeCount = 0,
+): PlacementResult => {
   const total = placed.length / STRIDE
   const count = Math.min(total, maximumInstances)
   const variantOf = (at: number): number => Math.min(variantCount - 1, Math.max(0, placed[at * STRIDE + 14]!)) || 0
@@ -574,9 +631,24 @@ const writeResult = (id: number, placed: number[], exaggeration: number, maximum
     groundOffsets[at * 4 + 1] = placed[from + 19]!
     groundOffsets[at * 4 + 2] = placed[from + 20]!
     groundOffsets[at * 4 + 3] = meshLength
-    for (let attribute = 0; attribute < attributeCount; attribute++) attributes[at * attributeCount + attribute] = attributeValues[order[at]! * attributeCount + attribute]!
+    for (let attribute = 0; attribute < attributeCount; attribute++)
+      attributes[at * attributeCount + attribute] = attributeValues[order[at]! * attributeCount + attribute]!
   }
-  return { id, matrices, instances, lifts, ranks, grounds, groundOffsets, candidates, maximumScale: count === 0 ? 1 : maximumScale, maximumHeightOffsetMeters: maximumHeightOffset, variantCounts, attributes, exaggeration }
+  return {
+    id,
+    matrices,
+    instances,
+    lifts,
+    ranks,
+    grounds,
+    groundOffsets,
+    candidates,
+    maximumScale: count === 0 ? 1 : maximumScale,
+    maximumHeightOffsetMeters: maximumHeightOffset,
+    variantCounts,
+    attributes,
+    exaggeration,
+  }
 }
 
 /** Triangles bucketed in a grid over longitude and latitude, skirts left out (as the terrain's own height sampler). */
@@ -716,7 +788,10 @@ export const locate = (
       const x = positions[i0 * 3]! * w0 + positions[i1 * 3]! * w1 + positions[i2 * 3]! * w2
       const y = positions[i0 * 3 + 1]! * w0 + positions[i1 * 3 + 1]! * w1 + positions[i2 * 3 + 1]! * w2
       const z = positions[i0 * 3 + 2]! * w0 + positions[i1 * 3 + 2]! * w1 + positions[i2 * 3 + 2]! * w2
-      const height = (m[0]! * x + m[4]! * y + m[8]! * z + m[12]!) * upX + (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!) * upY + (m[2]! * x + m[6]! * y + m[10]! * z + m[14]!) * upZ
+      const height =
+        (m[0]! * x + m[4]! * y + m[8]! * z + m[12]!) * upX +
+        (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!) * upY +
+        (m[2]! * x + m[6]! * y + m[10]! * z + m[14]!) * upZ
       if (height <= foundHeight) continue
       foundHeight = height
       found = true
@@ -899,7 +974,16 @@ const normalize = ([x, y, z]: readonly number[]): [number, number, number] => {
  * worker.postMessage(request, placementRequestTransferables(request))
  */
 export const placementRequestTransferables = (request: PlacementRequest): Transferable[] => {
-  return [request.positions.buffer, request.index.buffer, request.avoid?.buffer, request.normals?.buffer, request.surfaces?.buffer, request.lifts?.buffer, request.densityGrid?.buffer, ...Object.values(request.propertyGrids ?? {}).map(grid => grid.buffer)].filter(buffer => buffer !== undefined) as Transferable[]
+  return [
+    request.positions.buffer,
+    request.index.buffer,
+    request.avoid?.buffer,
+    request.normals?.buffer,
+    request.surfaces?.buffer,
+    request.lifts?.buffer,
+    request.densityGrid?.buffer,
+    ...Object.values(request.propertyGrids ?? {}).map(grid => grid.buffer),
+  ].filter(buffer => buffer !== undefined) as Transferable[]
 }
 
 /**
@@ -909,5 +993,13 @@ export const placementRequestTransferables = (request: PlacementRequest): Transf
  * self.postMessage({ id, result }, placementTransferables(result))
  */
 export const placementTransferables = (result: PlacementResult): Transferable[] => {
-  return [result.matrices.buffer, result.instances.buffer, result.lifts.buffer, result.ranks.buffer, result.grounds.buffer, result.groundOffsets.buffer, result.attributes.buffer] as Transferable[]
+  return [
+    result.matrices.buffer,
+    result.instances.buffer,
+    result.lifts.buffer,
+    result.ranks.buffer,
+    result.grounds.buffer,
+    result.groundOffsets.buffer,
+    result.attributes.buffer,
+  ] as Transferable[]
 }

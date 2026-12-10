@@ -22,7 +22,11 @@ export const scatterRandom = (salt = 0): Node<'float'> => {
   // From the object's rank (its level and a random number of its cell): global, so the same under any tile, any
   // exaggeration, any load; scrambled, so not tied to the order distance thins objects in.
   const rank = attribute(INSTANCE_ATTRIBUTE, 'vec4').w
-  return fract(sin(fract(rank).mul(12.9898 + salt * 78.233)).mul(43758.5453).add(0.5)) as Node<'float'>
+  return fract(
+    sin(fract(rank).mul(12.9898 + salt * 78.233))
+      .mul(43758.5453)
+      .add(0.5),
+  ) as Node<'float'>
 }
 
 /**
@@ -55,7 +59,14 @@ export interface FoliageMaterialOptions {
  * const trees = new Scatter({ geometry: new ConeGeometry(2, 9, 6).translate(0, 4.5, 0), material: leaves })
  * earth.addPlugin(trees)
  */
-export const createFoliageMaterial = ({ color: base = '#4f7a3a', vertexColors = false, colorVariation = 0.18, baseShade = 0.55, shadeHeightMeters = 4, roughness = 0.85 }: FoliageMaterialOptions = {}): MeshStandardNodeMaterial => {
+export const createFoliageMaterial = ({
+  color: base = '#4f7a3a',
+  vertexColors = false,
+  colorVariation = 0.18,
+  baseShade = 0.55,
+  shadeHeightMeters = 4,
+  roughness = 0.85,
+}: FoliageMaterialOptions = {}): MeshStandardNodeMaterial => {
   if (!(colorVariation >= 0 && colorVariation <= 1)) throw new Error(`createFoliageMaterial: colorVariation must be between 0 and 1, got ${colorVariation}.`)
   if (!(baseShade >= 0 && baseShade <= 1)) throw new Error(`createFoliageMaterial: baseShade must be between 0 and 1, got ${baseShade}.`)
   if (!(shadeHeightMeters > 0)) throw new Error(`createFoliageMaterial: shadeHeightMeters must be above 0, got ${shadeHeightMeters}.`)
@@ -66,7 +77,10 @@ export const createFoliageMaterial = ({ color: base = '#4f7a3a', vertexColors = 
   const tint = vec3(linear.r, linear.g, linear.b)
   const albedo = vertexColors ? tint.mul(vertexColor().rgb) : tint
   // Brightness and warmth per object, centred on the colour itself.
-  const brightness = scatterRandom(1).sub(0.5).mul(colorVariation * 2).add(1)
+  const brightness = scatterRandom(1)
+    .sub(0.5)
+    .mul(colorVariation * 2)
+    .add(1)
   const warmth = scatterRandom(2).sub(0.5).mul(colorVariation)
   const varied = albedo.mul(brightness).mul(vec3(warmth.add(1), 1, warmth.negate().add(1)))
   const shade = mix(float(baseShade), float(1), smoothstep(0, shadeHeightMeters, positionGeometry.y))

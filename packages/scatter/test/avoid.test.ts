@@ -15,7 +15,15 @@ const place = (rocks: Partial<ScatterOptions>, order: 'trees first' | 'rocks fir
   const tile = createTile(300, 0)
   const harness = createHarness([tile])
   const trees = new Scatter({ ...common, geometry, name: 'trees', spacingMeters: 60 })
-  const stones = new Scatter({ ...common, geometry: rock, name: 'rocks', spacingMeters: 15, seed: 5, ...rocks, avoid: (rocks.avoid as unknown as string) === 'trees' ? [{ scatter: trees, distanceMeters: 2 }] : rocks.avoid })
+  const stones = new Scatter({
+    ...common,
+    geometry: rock,
+    name: 'rocks',
+    spacingMeters: 15,
+    seed: 5,
+    ...rocks,
+    avoid: (rocks.avoid as unknown as string) === 'trees' ? [{ scatter: trees, distanceMeters: 2 }] : rocks.avoid,
+  })
   for (const scatter of order === 'trees first' ? [trees, stones] : [stones, trees]) scatter.install(harness.context)
   const at = tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(50))
   harness.settle(at)
@@ -35,7 +43,7 @@ const closest = (trees: readonly (readonly number[])[], rocks: readonly (readonl
 }
 
 describe('Scatter avoid', () => {
-  it('leaves out the objects that would stand closer than the gap to the other scatter\'s', () => {
+  it("leaves out the objects that would stand closer than the gap to the other scatter's", () => {
     const free = place({})
     const before = free.positions('rocks')
     const freeTrees = free.positions('trees')

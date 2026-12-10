@@ -49,7 +49,16 @@ describe('Scatter GPU culling', () => {
   const setup = (renderer: unknown, options: Record<string, unknown> = {}) => {
     const tile = createTile(300, 0)
     const harness = createHarness([tile], { renderer })
-    const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 40, maximumDistanceMeters: 20_000, ...options })
+    const scatter = new Scatter({
+      geometry,
+      createWorker: null,
+      name: 'trees',
+      patchCoverage: 1,
+      density: 1,
+      spacingMeters: 40,
+      maximumDistanceMeters: 20_000,
+      ...options,
+    })
     scatter.install(harness.context)
     const at = tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(50))
     return { tile, harness, scatter, at }
@@ -124,7 +133,18 @@ describe('Scatter GPU culling', () => {
 describe('CullingPool', () => {
   const names = { instance: 'i', up: 'u', forward: 'f', right: 'r', ground: 'g', groundOffset: 'o' }
   const culling = () =>
-    new GpuCulling({ fullDensityDistance: uniform(400), maximumDistance: uniform(6000), thinningCompensation: uniform(0.5), radius: uniform(1), shadowReach: uniform(0), crossfade: uniform(0.2), crossfadesOverlap: uniform(0) }, names)
+    new GpuCulling(
+      {
+        fullDensityDistance: uniform(400),
+        maximumDistance: uniform(6000),
+        thinningCompensation: uniform(0.5),
+        radius: uniform(1),
+        shadowReach: uniform(0),
+        crossfade: uniform(0.2),
+        crossfadesOverlap: uniform(0),
+      },
+      names,
+    )
   const source = (count: number, attributeCount: number, first: number) => ({
     instances: new Float32Array(count * 4).fill(first),
     matrices: new Float32Array(count * 16).fill(first),
@@ -150,7 +170,13 @@ describe('CullingPool', () => {
   })
 
   it('keeps three numbers per object flat, so that three does not pad them', () => {
-    const pool = culling().pool(0, { levels: [{ count: 6, indexed: true }], attributeNames: ['scatterA', 'scatterB', 'scatterC'], impostor: false, shadow: false, switches: [] })
+    const pool = culling().pool(0, {
+      levels: [{ count: 6, indexed: true }],
+      attributeNames: ['scatterA', 'scatterB', 'scatterC'],
+      impostor: false,
+      shadow: false,
+      switches: [],
+    })
     pool.add(10, source(10, 3, 0), () => {})
     const handle = pool.add(10, source(10, 3, 100), () => {})
     const attribute = (pool as unknown as { sourceAttributes: { array: Float32Array; itemSize: number } }).sourceAttributes

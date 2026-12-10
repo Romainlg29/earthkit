@@ -10,7 +10,14 @@ describe('Atmosphere.store', () => {
     const atmosphere = new Atmosphere({ cache: false, standInSky: true })
     const listener = vi.fn()
     atmosphere.store.subscribe(listener)
-    expect(atmosphere.store.getState()).toMatchObject({ stars: true, heightFog: false, lightShafts: false, aerialPerspectiveVolume: false, standInSky: true, ready: false })
+    expect(atmosphere.store.getState()).toMatchObject({
+      stars: true,
+      heightFog: false,
+      lightShafts: false,
+      aerialPerspectiveVolume: false,
+      standInSky: true,
+      ready: false,
+    })
 
     atmosphere.lightShafts = true
     atmosphere.aerialPerspectiveVolume = true

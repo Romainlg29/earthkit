@@ -53,12 +53,20 @@ const stepLine = (foam: Float64Array<ArrayBuffer>, driftTexels: number, weight: 
  * Runs the foam of a single texel for `seconds` at `framesPerSecond`, spread by `spreadTexels` over the foam's lifetime
  * as the GPU does (the resampling's spread taken off the blur): its amount, centre and spread (texels).
  */
-const carry = (framesPerSecond: number, seconds: number, driftTexelsPerSecond: number, spreadTexels: number): { amount: number; centre: number; spread: number } => {
+const carry = (
+  framesPerSecond: number,
+  seconds: number,
+  driftTexelsPerSecond: number,
+  spreadTexels: number,
+): { amount: number; centre: number; spread: number } => {
   const size = 256
   let foam = new Float64Array(size)
   foam[64] = 1
   const step = 1 / framesPerSecond
-  const weight = foamResampledDiffusionWeight(foamDiffusionWeight(spreadTexels, WAVE_FOAM_LIFETIME_SECONDS, step), foamTraceFraction(driftTexelsPerSecond * step))
+  const weight = foamResampledDiffusionWeight(
+    foamDiffusionWeight(spreadTexels, WAVE_FOAM_LIFETIME_SECONDS, step),
+    foamTraceFraction(driftTexelsPerSecond * step),
+  )
   for (let frame = 0; frame < Math.round(seconds * framesPerSecond); frame++) foam = stepLine(foam, driftTexelsPerSecond * step, weight, foamKept(step))
   const amount = foam.reduce((total, value) => total + value, 0)
   const centre = foam.reduce((total, value, index) => total + value * index, 0) / amount

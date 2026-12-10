@@ -44,11 +44,28 @@ export type TerrainExpressionNode =
   | { readonly kind: 'color'; readonly type: 'color'; readonly value: TerrainColor }
   | { readonly kind: 'input'; readonly type: 'number'; readonly name: TerrainInput }
   | { readonly kind: 'math'; readonly type: 'number'; readonly operator: MathOperator; readonly operands: readonly TerrainExpressionNode[] }
-  | { readonly kind: 'compare'; readonly type: 'boolean'; readonly operator: ComparisonOperator; readonly left: TerrainExpressionNode; readonly right: TerrainExpressionNode }
+  | {
+      readonly kind: 'compare'
+      readonly type: 'boolean'
+      readonly operator: ComparisonOperator
+      readonly left: TerrainExpressionNode
+      readonly right: TerrainExpressionNode
+    }
   | { readonly kind: 'logic'; readonly type: 'boolean'; readonly operator: 'all' | 'any' | '!'; readonly operands: readonly TerrainExpressionNode[] }
   | { readonly kind: 'rgb'; readonly type: 'color'; readonly channels: readonly [TerrainExpressionNode, TerrainExpressionNode, TerrainExpressionNode] }
-  | { readonly kind: 'case'; readonly type: 'number' | 'color'; readonly branches: readonly (readonly [TerrainExpressionNode, TerrainExpressionNode])[]; readonly fallback: TerrainExpressionNode }
-  | { readonly kind: 'step'; readonly type: 'number' | 'color'; readonly input: TerrainExpressionNode; readonly base: TerrainExpressionNode; readonly stops: readonly (readonly [number, TerrainExpressionNode])[] }
+  | {
+      readonly kind: 'case'
+      readonly type: 'number' | 'color'
+      readonly branches: readonly (readonly [TerrainExpressionNode, TerrainExpressionNode])[]
+      readonly fallback: TerrainExpressionNode
+    }
+  | {
+      readonly kind: 'step'
+      readonly type: 'number' | 'color'
+      readonly input: TerrainExpressionNode
+      readonly base: TerrainExpressionNode
+      readonly stops: readonly (readonly [number, TerrainExpressionNode])[]
+    }
   | {
       readonly kind: 'interpolate'
       readonly type: 'number' | 'color'
@@ -113,8 +130,10 @@ const parseStops = (items: readonly TerrainExpression[], start: number, path: st
   const stops: [number, TerrainExpressionNode][] = []
   for (let index = start; index < items.length; index += 2) {
     const stop = items[index]
-    if (typeof stop !== 'number' || !Number.isFinite(stop)) throw new TerrainExpressionError(`the stops of "${operator}" must be literal numbers`, `${path}[${index + 1}]`)
-    if (stops.length > 0 && stop <= stops.at(-1)![0]) throw new TerrainExpressionError(`the stops of "${operator}" must increase: ${stop} follows ${stops.at(-1)![0]}`, `${path}[${index + 1}]`)
+    if (typeof stop !== 'number' || !Number.isFinite(stop))
+      throw new TerrainExpressionError(`the stops of "${operator}" must be literal numbers`, `${path}[${index + 1}]`)
+    if (stops.length > 0 && stop <= stops.at(-1)![0])
+      throw new TerrainExpressionError(`the stops of "${operator}" must increase: ${stop} follows ${stops.at(-1)![0]}`, `${path}[${index + 1}]`)
     if (index + 1 >= items.length) throw new TerrainExpressionError(`stop ${stop} of "${operator}" has no output after it`, path)
     stops.push([stop, parseAt(items[index + 1]!, `${path}[${index + 2}]`)])
   }
@@ -134,7 +153,8 @@ const parseAt = (expression: TerrainExpression, path: string): TerrainExpression
   const [operator, ...operands] = expression as [string, ...TerrainExpression[]]
   const child = (index: number) => parseAt(operands[index]!, `${path}[${index + 1}]`)
   const arity = (count: number) => {
-    if (operands.length !== count) throw new TerrainExpressionError(`"${operator}" takes ${count} argument${count === 1 ? '' : 's'}, got ${operands.length}`, path)
+    if (operands.length !== count)
+      throw new TerrainExpressionError(`"${operator}" takes ${count} argument${count === 1 ? '' : 's'}, got ${operands.length}`, path)
   }
 
   if ((TERRAIN_INPUTS as readonly string[]).includes(operator)) {
@@ -206,16 +226,29 @@ const parseAt = (expression: TerrainExpression, path: string): TerrainExpression
       const interpolation = operands[0]
       let exponentialBase = 1
       if (Array.isArray(interpolation) && interpolation[0] === 'linear' && interpolation.length === 1) exponentialBase = 1
-      else if (Array.isArray(interpolation) && interpolation[0] === 'exponential' && interpolation.length === 2 && typeof interpolation[1] === 'number' && interpolation[1] > 0) {
+      else if (
+        Array.isArray(interpolation) &&
+        interpolation[0] === 'exponential' &&
+        interpolation.length === 2 &&
+        typeof interpolation[1] === 'number' &&
+        interpolation[1] > 0
+      ) {
         exponentialBase = interpolation[1]
       } else throw new TerrainExpressionError('"interpolate" takes ["linear"] or ["exponential", base] first (cubic-bezier is not supported)', `${path}[1]`)
       if (operands.length < 4 || operands.length % 2 !== 0) {
-        throw new TerrainExpressionError('"interpolate" takes an interpolation, an input, then stop, output pairs: ["interpolate", ["linear"], ["elevation"], 0, output, 3000, output]', path)
+        throw new TerrainExpressionError(
+          '"interpolate" takes an interpolation, an input, then stop, output pairs: ["interpolate", ["linear"], ["elevation"], 0, output, 3000, output]',
+          path,
+        )
       }
       const input = child(1)
       expectType(input, ['number'], `${path}[2]`, 'the input of "interpolate"')
       const stops = parseStops(operands, 2, path, 'interpolate')
-      const type = outputType(stops.map(([, output]) => output), path, 'interpolate')
+      const type = outputType(
+        stops.map(([, output]) => output),
+        path,
+        'interpolate',
+      )
       return { kind: 'interpolate', type, exponentialBase, input, stops }
     }
     default:
@@ -356,7 +389,8 @@ const evaluateNode = (node: TerrainExpressionNode, inputs: TerrainInputValues): 
       for (let index = 0; index < stops.length - 1; index++) {
         const [low, lowOutput] = stops[index]!
         const [high, highOutput] = stops[index + 1]!
-        if (x <= high) return mixValues(evaluateNode(lowOutput, inputs), evaluateNode(highOutput, inputs), interpolationFactor(x, low, high, node.exponentialBase))
+        if (x <= high)
+          return mixValues(evaluateNode(lowOutput, inputs), evaluateNode(highOutput, inputs), interpolationFactor(x, low, high, node.exponentialBase))
       }
       return evaluateNode(stops.at(-1)![1], inputs)
     }
@@ -373,9 +407,19 @@ const evaluateNode = (node: TerrainExpressionNode, inputs: TerrainInputValues): 
  *
  * const color = evaluateTerrainExpression(['interpolate', ['linear'], ['elevation'], 0, '#4f7f45', 2000, '#c4ad7e'], { elevation: 1000 })
  */
-export const evaluateTerrainExpression = (expression: TerrainExpression | TerrainExpressionNode, inputs: Partial<TerrainInputValues>): number | boolean | TerrainColor => {
+export const evaluateTerrainExpression = (
+  expression: TerrainExpression | TerrainExpressionNode,
+  inputs: Partial<TerrainInputValues>,
+): number | boolean | TerrainColor => {
   const node = isParsedTerrainExpression(expression) ? expression : parseAt(expression, '')
-  const values: TerrainInputValues = { elevation: 0, slope: 0, 'slope-percent': Math.tan(((inputs.slope ?? 0) * Math.PI) / 180) * 100, aspect: 0, water: 0, ...inputs }
+  const values: TerrainInputValues = {
+    elevation: 0,
+    slope: 0,
+    'slope-percent': Math.tan(((inputs.slope ?? 0) * Math.PI) / 180) * 100,
+    aspect: 0,
+    water: 0,
+    ...inputs,
+  }
   return evaluateNode(node, values)
 }
 

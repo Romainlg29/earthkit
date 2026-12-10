@@ -98,5 +98,7 @@ const shortestLongitudeRange = (longitudes: number[]): { westDegrees: number; ea
 export const isGeographicBounds = (input: unknown): input is GeographicBounds => {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return false
   const box = input as Partial<GeographicBounds>
-  return typeof box.westDegrees === 'number' && typeof box.southDegrees === 'number' && typeof box.eastDegrees === 'number' && typeof box.northDegrees === 'number'
+  return (
+    typeof box.westDegrees === 'number' && typeof box.southDegrees === 'number' && typeof box.eastDegrees === 'number' && typeof box.northDegrees === 'number'
+  )
 }

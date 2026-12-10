@@ -21,7 +21,7 @@ const sourceCandidates = (packageName, key) => {
   if (name === 'react') candidates.unshift('react/index.tsx', 'react/index.ts')
   if (name.endsWith('/react')) candidates.unshift(`${name}.tsx`)
 
-  return candidates.map((candidate) => join(base, candidate))
+  return candidates.map(candidate => join(base, candidate))
 }
 const paths = {}
 
@@ -35,32 +35,32 @@ for (const entry of readdirSync(join(workspaceDirectory, 'packages'))) {
   for (const key of Object.keys(manifest.exports ?? {})) {
     if (key === './package.json' || /\.(gz|json)$/.test(key)) continue
 
-    const source = sourceCandidates(manifest.name.split('/')[1], key).find((candidate) => existsSync(candidate))
+    const source = sourceCandidates(manifest.name.split('/')[1], key).find(candidate => existsSync(candidate))
 
     if (source !== undefined) paths[key === '.' ? manifest.name : `${manifest.name}/${key.slice(2)}`] = [source]
   }
 }
 
 // Only the files the JSDoc lint rules cover (the jsPlugins override of .oxlintrc.json) are checked: the documentation PRs add their files there
-const expandBraces = (pattern) => {
+const expandBraces = pattern => {
   const match = pattern.match(/\{([^{}]*)\}/)
-  return match ? match[1].split(',').flatMap((option) => expandBraces(pattern.replace(match[0], option))) : [pattern]
+  return match ? match[1].split(',').flatMap(option => expandBraces(pattern.replace(match[0], option))) : [pattern]
 }
-const globToRegExp = (glob) =>
-  new RegExp(`^${glob.replaceAll('.', '\\.').replaceAll('**/', '\u0000').replaceAll('*', '[^/]*').replaceAll('\u0000', '(?:.*/)?')}$`.replaceAll('[^/]*[^/]*', '.*'))
-const stripJsonComments = (text) =>
-  text
-    .replaceAll(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (match, string) => string ?? '')
-    .replaceAll(/,(\s*[\]}])/g, '$1')
+const globToRegExp = glob =>
+  new RegExp(
+    `^${glob.replaceAll('.', '\\.').replaceAll('**/', '\u0000').replaceAll('*', '[^/]*').replaceAll('\u0000', '(?:.*/)?')}$`.replaceAll('[^/]*[^/]*', '.*'),
+  )
+const stripJsonComments = text =>
+  text.replaceAll(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (match, string) => string ?? '').replaceAll(/,(\s*[\]}])/g, '$1')
 const configuration = JSON.parse(stripJsonComments(readFileSync(join(workspaceDirectory, '.oxlintrc.json'), 'utf8')))
 const checkedPatterns = configuration.overrides
-  .filter((override) => override.jsPlugins)
-  .flatMap((override) => override.files.flatMap(expandBraces))
+  .filter(override => override.jsPlugins)
+  .flatMap(override => override.files.flatMap(expandBraces))
   .map(globToRegExp)
-const isChecked = (file) => checkedPatterns.some((pattern) => pattern.test(relative(workspaceDirectory, file).replaceAll('\\', '/')))
+const isChecked = file => checkedPatterns.some(pattern => pattern.test(relative(workspaceDirectory, file).replaceAll('\\', '/')))
 
 const sourceFiles = []
-const walk = (directory) => {
+const walk = directory => {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name)
 
@@ -82,7 +82,7 @@ let count = 0
 
 for (const file of sourceFiles) {
   const sourceFile = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
-  const visit = (node) => {
+  const visit = node => {
     for (const tag of ts.getJSDocTags(node)) {
       if (tag.tagName.text !== 'example' || seen.has(`${file}:${tag.pos}`)) continue
 
@@ -91,7 +91,7 @@ for (const file of sourceFiles) {
       // A member's own tag is a one-line fragment (`@example <Imagery screenClip={…} />`): only an export's comment, at column 0, is a whole example
       if (sourceFile.getLineAndCharacterOfPosition(tag.parent.getStart()).character !== 0) continue
 
-      const comment = typeof tag.comment === 'string' ? tag.comment : (tag.comment ?? []).map((part) => part.text).join('')
+      const comment = typeof tag.comment === 'string' ? tag.comment : (tag.comment ?? []).map(part => part.text).join('')
       const fence = /```([^\n]*)\n([\s\S]*?)```/.exec(comment)
       const code = (fence === null ? comment : fence[2]).trim()
 
@@ -130,7 +130,7 @@ writeFileSync(
 )
 
 const tsc = spawnSync(process.execPath, [require.resolve('typescript/bin/tsc'), '--noEmit', '-p', configPath], { encoding: 'utf8' })
-const output = (tsc.stdout + tsc.stderr).replaceAll(/example\d+\.tsx/g, (name) => `${name} (${origins.get(name)})`)
+const output = (tsc.stdout + tsc.stderr).replaceAll(/example\d+\.tsx/g, name => `${name} (${origins.get(name)})`)
 
 rmSync(examplesDirectory, { recursive: true, force: true })
 

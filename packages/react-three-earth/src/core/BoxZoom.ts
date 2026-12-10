@@ -257,10 +257,7 @@ export class BoxZoom {
     const centre = camera.unproject({ xPixels: (start.xPixels + end.xPixels) / 2, yPixels: (start.yPixels + end.yPixels) / 2 })
     if (centre !== null && rect !== undefined && rect.width > 0 && rect.height > 0) {
       const zoomLevels = boxZoomLevels(start, end, rect.width, rect.height)
-      void camera.easeTo(
-        { center: centre, zoom: camera.getView().zoom + zoomLevels },
-        { durationSeconds: this.durationSeconds },
-      )
+      void camera.easeTo({ center: centre, zoom: camera.getView().zoom + zoomLevels }, { durationSeconds: this.durationSeconds })
       this.earth.requestFrame()
       return
     }

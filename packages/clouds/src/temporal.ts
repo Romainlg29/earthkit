@@ -94,14 +94,21 @@ export class CloudTemporalNode extends Node {
       const coordinates = screenUV.toConst()
       const low = this.lowResolution
       // Its size is read from the node itself, which also makes this shader draw it: a sampled copy does not.
-      const texel = vec2(1).div(vec2(low.size(int(0)) as Node<'ivec2'>)).toConst()
+      const texel = vec2(1)
+        .div(vec2(low.size(int(0)) as Node<'ivec2'>))
+        .toConst()
       // This frame's rays were offset within their low-resolution pixel: read it where its ray met this pixel's.
       const aligned = coordinates.sub(this.frameOffset.mul(texel)).toConst()
       const current = low.sample(aligned).toConst()
       // The colours around the pixel in this frame: the history is clamped to them.
       const lowest = vec4(current).toVar()
       const highest = vec4(current).toVar()
-      for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      for (const [x, y] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
         const neighbour = low.sample(aligned.add(texel.mul(vec2(x, y))))
         lowest.assign(min(lowest, neighbour))
         highest.assign(max(highest, neighbour))
@@ -114,7 +121,12 @@ export class CloudTemporalNode extends Node {
         const fromPrevious = this.cameraMotionKilometers.add(direction.mul(this.reprojectionDistance(direction)))
         const previousView = this.previousViewRotation.mul(fromPrevious).toConst()
         const previous = getScreenPosition(previousView, this.previousProjection).toConst()
-        const inside = previous.x.greaterThanEqual(0).and(previous.x.lessThanEqual(1)).and(previous.y.greaterThanEqual(0)).and(previous.y.lessThanEqual(1)).and(previousView.z.lessThan(0))
+        const inside = previous.x
+          .greaterThanEqual(0)
+          .and(previous.x.lessThanEqual(1))
+          .and(previous.y.greaterThanEqual(0))
+          .and(previous.y.lessThanEqual(1))
+          .and(previousView.z.lessThan(0))
         If(inside, () => {
           const history = this.historyTexture.sample(previous).toConst()
           const clamped = max(min(history, highest), lowest)

@@ -22,7 +22,6 @@ interface Bounds {
   northDegrees: number
 }
 
-
 /** Zero-size bounds (a point or a line) are widened by this much, so they touch the tiles they lie on. */
 const POINT_HALF_SIZE = 1e-12
 

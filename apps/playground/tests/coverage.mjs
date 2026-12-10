@@ -12,7 +12,7 @@ export const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const PLAYGROUND = path.join(ROOT, 'apps/playground')
 
 /** Repository-relative path, with forward slashes, of a file inside the repository and outside node_modules; else null. */
-export const repositoryPath = (absolutePath) => {
+export const repositoryPath = absolutePath => {
   const relative = path.relative(ROOT, absolutePath)
   if (relative.startsWith('..') || path.isAbsolute(relative) || relative.split(path.sep).includes('node_modules')) return null
   if (!existsSync(absolutePath) || !statSync(absolutePath).isFile()) return null
@@ -40,7 +40,9 @@ const coverageSweep = (functions, topLevelRan) => {
   const ranges = []
   for (const coverage of functions) {
     const topLevel = coverage.functionName === '' && coverage.ranges[0]?.startOffset === 0
-    coverage.ranges.forEach((range, index) => ranges.push({ start: range.startOffset, end: range.endOffset, count: range.count, topLevel, functionRange: index === 0 }))
+    coverage.ranges.forEach((range, index) =>
+      ranges.push({ start: range.startOffset, end: range.endOffset, count: range.count, topLevel, functionRange: index === 0 }),
+    )
   }
   ranges.sort((a, b) => a.start - b.start || b.end - a.end)
   const stack = []
@@ -76,14 +78,16 @@ const BASE64_VALUES = new Map([...BASE64].map((character, index) => [character, 
 /** Source map `mappings` as [generatedLine, generatedColumn, sourceIndex, originalLine] segments, all zero-based, in order. */
 // oxlint-disable-next-line func-style -- generators cannot be arrows
 function* decodeMappings(mappings) {
-  let originalLine = 0, sourceIndex = 0
+  let originalLine = 0,
+    sourceIndex = 0
   let line = 0
   for (const lineMappings of mappings.split(';')) {
     let column = 0
     for (const segment of lineMappings.split(',')) {
       if (segment === '') continue
       const fields = []
-      let shift = 0, value = 0
+      let shift = 0,
+        value = 0
       for (const character of segment) {
         const digit = BASE64_VALUES.get(character)
         value += (digit & 31) << shift
@@ -106,7 +110,7 @@ function* decodeMappings(mappings) {
   }
 }
 
-const lineStarts = (source) => {
+const lineStarts = source => {
   const starts = [0]
   for (let index = source.indexOf('\n'); index !== -1; index = source.indexOf('\n', index + 1)) starts.push(index + 1)
   return starts
@@ -180,7 +184,7 @@ export const mergeLines = (into, byFile) => {
 }
 
 /** `1-4,7,9-12` from a set of line numbers. */
-export const formatRanges = (lines) => {
+export const formatRanges = lines => {
   if (lines === '*') return '*'
   const sorted = [...lines].sort((a, b) => a - b)
   const parts = []
@@ -192,7 +196,7 @@ export const formatRanges = (lines) => {
   return parts.join(',')
 }
 
-export const parseRanges = (text) => {
+export const parseRanges = text => {
   if (text === '*') return '*'
   const lines = new Set()
   for (const part of text.split(',')) {
@@ -209,12 +213,12 @@ export const parseRanges = (text) => {
 export const LINE_FINGERPRINT_LENGTH = 8
 const QUIET_LINE = '-'.repeat(LINE_FINGERPRINT_LENGTH)
 
-export const contentHash = (content) => {
+export const contentHash = content => {
   return createHash('sha1').update(content).digest('hex').slice(0, 16)
 }
 
 /** One fixed-width hash per line, whitespace-insensitive, concatenated. */
-export const fingerprint = (content) => {
+export const fingerprint = content => {
   let inBlockComment = false
   let result = ''
   for (const rawLine of content.split('\n')) {
@@ -296,11 +300,12 @@ export class CoverageRecorder {
     })
     session.on('Target.attachedToTarget', async ({ sessionId, targetInfo }) => {
       // A worker waits for the debugger, so its coverage starts before its first line
-      const send = (method, params = {}) => new Promise(resolve => {
-        const id = ++this.messageId
-        pendingReplies.set(id, { sessionId, resolve })
-        session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id, method, params }) }).catch(() => resolve({}))
-      })
+      const send = (method, params = {}) =>
+        new Promise(resolve => {
+          const id = ++this.messageId
+          pendingReplies.set(id, { sessionId, resolve })
+          session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id, method, params }) }).catch(() => resolve({}))
+        })
       try {
         if (targetInfo.type === 'worker') {
           await send('Profiler.enable')
@@ -381,7 +386,10 @@ export class CoverageRecorder {
     this.ranBeforeChecks = new Map()
     for (const script of result) {
       if (!this.scripts.has(script.url)) continue
-      this.ranBeforeChecks.set(script.url, new Set(script.functions.filter(coverage => coverage.ranges[0].count > 0).map(coverage => coverage.ranges[0].startOffset)))
+      this.ranBeforeChecks.set(
+        script.url,
+        new Set(script.functions.filter(coverage => coverage.ranges[0].count > 0).map(coverage => coverage.ranges[0].startOffset)),
+      )
     }
   }
 
@@ -426,7 +434,12 @@ export class CoverageRecorder {
   /** The code Vite served for a URL: the same transform the browser ran. */
   async source(url) {
     if (!this.sources.has(url)) {
-      this.sources.set(url, fetch(url).then(response => (response.ok ? response.text() : null)).catch(() => null))
+      this.sources.set(
+        url,
+        fetch(url)
+          .then(response => (response.ok ? response.text() : null))
+          .catch(() => null),
+      )
     }
     return this.sources.get(url)
   }

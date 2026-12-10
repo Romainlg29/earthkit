@@ -58,7 +58,12 @@ const cornerFlat = new Vector3()
 const screenUp = new Vector3()
 const screenRight = new Vector3()
 const anchorNorth = new Vector3()
-const NDC_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const
+const NDC_CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+] as const
 
 /**
  * A transition between globe and map. The camera holds its place, only turning to look straight down
@@ -233,11 +238,7 @@ export class ViewMorph {
 
   /** Flat coordinates of a geodetic position (radians, metres). */
   geodeticToFlat(longitudeRadians: number, latitudeRadians: number, heightMeters: number, target = new Vector3()): Vector3 {
-    return target.set(
-      longitudeToMercatorX(longitudeRadians),
-      latitudeToMercatorY(latitudeRadians),
-      heightMeters * mercatorScaleFactor(latitudeRadians),
-    )
+    return target.set(longitudeToMercatorX(longitudeRadians), latitudeToMercatorY(latitudeRadians), heightMeters * mercatorScaleFactor(latitudeRadians))
   }
 
   /** Longitude, latitude (radians) and height (metres) of a point given in flat coordinates. */

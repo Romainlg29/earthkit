@@ -5,7 +5,16 @@ import { describe, expect, it } from 'vitest'
 import { compileScatterExpression, resolveScatterSettings, Scatter, type ScatterExpression, type ScatterExpressionContext } from '../src/index.js'
 import { createHarness, createTile, geometry, up } from './harness.js'
 
-const place: ScatterExpressionContext = { elevation: 800, slope: 20, aspect: 90, longitude: 6, latitude: 45, weight: 0.5, random: salt => (salt % 10) / 10, get: name => (name === 'height' ? 12 : 0) }
+const place: ScatterExpressionContext = {
+  elevation: 800,
+  slope: 20,
+  aspect: 90,
+  longitude: 6,
+  latitude: 45,
+  weight: 0.5,
+  random: salt => (salt % 10) / 10,
+  get: name => (name === 'height' ? 12 : 0),
+}
 const evaluate = (expression: ScatterExpression, context = place): number => compileScatterExpression(expression, 'scale', 7)(context)
 
 describe('compileScatterExpression', () => {
@@ -35,7 +44,8 @@ describe('compileScatterExpression', () => {
     expect(evaluate(['interpolate', ['linear'], ['elevation'], 0, 1, 1000, 2], { ...place, elevation: 5000 })).toBe(2)
     expect(evaluate(['interpolate', ['exponential', 2], ['slope'], 0, 0, 20, 1])).toBe(1)
     // Over metres, where the powers of the base would overflow: still between the stops, and monotonic.
-    const exponential = (elevation: number, base: number) => evaluate(['interpolate', ['exponential', base], ['elevation'], 0, 1, 2000, 3], { ...place, elevation })
+    const exponential = (elevation: number, base: number) =>
+      evaluate(['interpolate', ['exponential', base], ['elevation'], 0, 1, 2000, 3], { ...place, elevation })
     for (const base of [2, 1.5, 0.5]) {
       const values = [0, 500, 1000, 1500, 1999, 2000, 3000].map(elevation => exponential(elevation, base))
       expect(values.every(Number.isFinite)).toBe(true)

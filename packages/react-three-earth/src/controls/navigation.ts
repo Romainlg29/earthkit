@@ -47,6 +47,6 @@ export const compassTransform = (headingDegrees: number, pitchDegrees: number, v
  * ```
  */
 export const compassIsReset = (headingDegrees: number, pitchDegrees: number, visualizePitch: boolean): boolean => {
-  const heading = ((headingDegrees % 360) + 540) % 360 - 180
+  const heading = (((headingDegrees % 360) + 540) % 360) - 180
   return Math.abs(heading) < 0.01 && (!visualizePitch || pitchDegrees <= -89.99)
 }

@@ -1,6 +1,26 @@
 import type { GeographicTuple } from '@earthkit/globe'
 import { ClampToEdgeWrapping, DataTexture, HalfFloatType, LinearFilter, RGBAFormat, Vector2, Vector3 } from 'three'
-import { cos, exp, float, floor, instancedArray, int, ivec2, Loop, max, min, select, sin, smoothstep, sqrt, storageTexture, texture, uniform, vec2, vec4 } from 'three/tsl'
+import {
+  cos,
+  exp,
+  float,
+  floor,
+  instancedArray,
+  int,
+  ivec2,
+  Loop,
+  max,
+  min,
+  select,
+  sin,
+  smoothstep,
+  sqrt,
+  storageTexture,
+  texture,
+  uniform,
+  vec2,
+  vec4,
+} from 'three/tsl'
 import { StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type TextureNode, type WebGPURenderer } from 'three/webgpu'
 
 import { ComputeCompilation } from './computeCompilation.js'
@@ -85,13 +105,16 @@ export class WavePressure {
    * floated by buoyancy sits in this dip already (its draft), so add it back to what the buoyancy reads under it.
    */
   get staticDepthMeters(): number {
-    return (this.placed ? pressureRamp(this.ageSeconds) : 0) * this.options.pressurePascals / (WAVE_INTERACTION_WATER_DENSITY * WAVE_INTERACTION_GRAVITY)
+    return ((this.placed ? pressureRamp(this.ageSeconds) : 0) * this.options.pressurePascals) / (WAVE_INTERACTION_WATER_DENSITY * WAVE_INTERACTION_GRAVITY)
   }
 
   /** Moves it: call it every frame for a moving hull. */
   setPose(pose: WavePressurePose): void {
     if (this.disposed) throw new Error('WavePressure: it was disposed; create another with `water.createWavePressure()`.')
-    const { position: [longitudeDegrees, latitudeDegrees], headingDegrees } = pose
+    const {
+      position: [longitudeDegrees, latitudeDegrees],
+      headingDegrees,
+    } = pose
     if (![longitudeDegrees, latitudeDegrees, headingDegrees].every(Number.isFinite)) {
       throw new Error(`WavePressure: setPose needs a finite position and headingDegrees, got [${longitudeDegrees}, ${latitudeDegrees}] and ${headingDegrees}.`)
     }
@@ -253,7 +276,10 @@ export class WaveInteraction {
     const lean = scratchLean.copy(centre).sub(camera)
     const leanLength = lean.length()
     if (leanLength > this.lengthMeters / 4) lean.multiplyScalar(this.lengthMeters / 4 / leanLength)
-    const wanted = scratchWanted.copy(camera).add(lean).subScalar(this.lengthMeters / 2)
+    const wanted = scratchWanted
+      .copy(camera)
+      .add(lean)
+      .subScalar(this.lengthMeters / 2)
     const origin = this.origin.value
     // The plane laid again: the corner stays where it was on Earth, the grid takes the new plane's axes (turned by the
     // angle between the two frames, a fraction of a texel across the square for the plane's 20 km).
@@ -372,7 +398,12 @@ export class WaveInteraction {
     for (const pressure of this.pressures) {
       if (count >= WAVE_INTERACTION_PRESSURE_CAPACITY) break
       // One that neither presses nor whitens (a slow hull's bow) takes no slot and keeps nothing awake.
-      if (!pressure.placed || (pressure.options.pressurePascals === 0 && pressure.options.foamPerSecond === 0) || surface.planePosition(pressure.earthCentered, scratchPlane) === null) continue
+      if (
+        !pressure.placed ||
+        (pressure.options.pressurePascals === 0 && pressure.options.foamPerSecond === 0) ||
+        surface.planePosition(pressure.earthCentered, scratchPlane) === null
+      )
+        continue
       const x = scratchPlane.x - origin.x
       const y = scratchPlane.y - origin.y
       const reach = Math.max(pressure.options.lengthMeters, pressure.options.widthMeters)
@@ -458,8 +489,13 @@ export class WaveInteraction {
         const sourceColumn = column.add(this.shiftColumns).toVar()
         const sourceRow = row.add(this.shiftRows).toVar()
         const inside = sourceColumn.greaterThanEqual(0).and(sourceColumn.lessThan(size)).and(sourceRow.greaterThanEqual(0)).and(sourceRow.lessThan(size))
-        const clampIndex = (value: Node<'int'>) => select(value.lessThan(0), int(0), select(value.greaterThan(last), int(last), value)) as unknown as Node<'int'>
-        const source = state.element(clampIndex(sourceRow as unknown as Node<'int'>).mul(size).add(clampIndex(sourceColumn as unknown as Node<'int'>)))
+        const clampIndex = (value: Node<'int'>) =>
+          select(value.lessThan(0), int(0), select(value.greaterThan(last), int(last), value)) as unknown as Node<'int'>
+        const source = state.element(
+          clampIndex(sourceRow as unknown as Node<'int'>)
+            .mul(size)
+            .add(clampIndex(sourceColumn as unknown as Node<'int'>)),
+        )
         const previous = select(inside, source, vec4(0)).mul(this.keep).toVar()
         const x = float(column).add(0.5).mul(texel)
         const y = float(row).add(0.5).mul(texel)
@@ -499,7 +535,8 @@ export class WaveInteraction {
     // Back by rows: per wavenumber, H and Φ split from Z and its mirror, stepped, packed as H' + iΦ' with the slopes'
     // transform (i kx H' + i · i ky H') beside it.
     const wavenumberStep = (2 * Math.PI) / this.lengthMeters
-    const signed = (index: Node<'int'>): Node<'float'> => float(select(index.lessThan(size / 2), index, index.sub(size))).mul(wavenumberStep) as unknown as Node<'float'>
+    const signed = (index: Node<'int'>): Node<'float'> =>
+      float(select(index.lessThan(size / 2), index, index.sub(size))).mul(wavenumberStep) as unknown as Node<'float'>
     const inverseRows = fourierPass({
       size,
       horizontal: true,
@@ -510,13 +547,17 @@ export class WaveInteraction {
         const z = spectrum.element(row.mul(size).add(column)).xy.toVar()
         const mirror = spectrum.element(int(size).sub(row).bitAnd(last).mul(size).add(int(size).sub(column).bitAnd(last))).xy.toVar()
         const normalisation = 1 / cells
-        const height = vec2(z.x.add(mirror.x), z.y.sub(mirror.y)).mul(0.5 * normalisation).toVar()
-        const potential = vec2(z.y.add(mirror.y), z.x.sub(mirror.x).negate()).mul(0.5 * normalisation).toVar()
+        const height = vec2(z.x.add(mirror.x), z.y.sub(mirror.y))
+          .mul(0.5 * normalisation)
+          .toVar()
+        const potential = vec2(z.y.add(mirror.y), z.x.sub(mirror.x).negate())
+          .mul(0.5 * normalisation)
+          .toVar()
         const kx = signed(column)
         const ky = signed(row)
         const k = sqrt(kx.mul(kx).add(ky.mul(ky)))
         const { cosine, heightFromPotential, potentialFromHeight } = interactionStepCoefficients(k as Node<'float'>, step, nodeArithmetic)
-        const kept = shortWaveKept(k as Node<'float'>, size / 2 * wavenumberStep, step, nodeArithmetic)
+        const kept = shortWaveKept(k as Node<'float'>, (size / 2) * wavenumberStep, step, nodeArithmetic)
         const nextHeight = height.mul(cosine).add(potential.mul(heightFromPotential)).mul(kept).toVar()
         const nextPotential = potential.mul(cosine).sub(height.mul(potentialFromHeight)).mul(kept).toVar()
         // No mean level, and no slope from the Nyquist rows (their derivative is not real).
@@ -574,7 +615,8 @@ const checkPressureOptions = ({ lengthMeters, widthMeters, pressurePascals, foam
     throw new Error(`WavePressure: lengthMeters and widthMeters must be finite and above 0, got ${lengthMeters} and ${widthMeters}.`)
   }
   if (!Number.isFinite(pressurePascals)) throw new Error(`WavePressure: pressurePascals must be finite, got ${pressurePascals}.`)
-  if (!(foamPerSecond >= 0) || !Number.isFinite(foamPerSecond)) throw new Error(`WavePressure: foamPerSecond must be finite and at least 0, got ${foamPerSecond}.`)
+  if (!(foamPerSecond >= 0) || !Number.isFinite(foamPerSecond))
+    throw new Error(`WavePressure: foamPerSecond must be finite and at least 0, got ${foamPerSecond}.`)
 }
 
 /**

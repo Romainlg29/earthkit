@@ -266,7 +266,9 @@ const UPRIGHT_RANGES: ReadonlyArray<readonly [number, number]> = [
 ]
 
 /** Characters inside the upright ranges that turn instead (UAX #50 Tr or R): dashes, tildes, angle brackets. */
-const TURNED_IN_VERTICAL_TEXT = new Set([0x301c, 0x301d, 0x301e, 0x301f, 0x3030, 0xff0d, 0xff1c, 0xff1d, 0xff1e, 0xff3f, 0xff5c, 0xff5e, 0xff5f, 0xff60, 0xffe3])
+const TURNED_IN_VERTICAL_TEXT = new Set([
+  0x301c, 0x301d, 0x301e, 0x301f, 0x3030, 0xff0d, 0xff1c, 0xff1d, 0xff1e, 0xff3f, 0xff5c, 0xff5e, 0xff5f, 0xff60, 0xffe3,
+])
 
 /** Whether a character stands upright in a vertical column; others turn 90° clockwise. */
 const isUprightInVerticalText = (codePoint: number): boolean => {
@@ -487,7 +489,12 @@ export const layoutPointLabel = (
       : [transform(x, y), transform(x + width, y), transform(x + width, y + height), transform(x, y + height)]
     return { glyph, corners }
   })
-  const corners = [transform(shaped.left, shaped.top), transform(shaped.right, shaped.top), transform(shaped.right, shaped.bottom), transform(shaped.left, shaped.bottom)]
+  const corners = [
+    transform(shaped.left, shaped.top),
+    transform(shaped.right, shaped.top),
+    transform(shaped.right, shaped.bottom),
+    transform(shaped.left, shaped.bottom),
+  ]
   const box = boundsOf(corners, paddingUnits)
   return { quads, boxes: [box] }
 }
@@ -614,7 +621,13 @@ export const layoutLineLabels = (shaped: ShapedText, line: readonly Point[], opt
   return results
 }
 
-const placeAlong = (shaped: ShapedText, path: Polyline, center: number, middle: number, options: LineLabelOptions): { quads: GlyphQuad[]; boxes: Box[] } | null => {
+const placeAlong = (
+  shaped: ShapedText,
+  path: Polyline,
+  center: number,
+  middle: number,
+  options: LineLabelOptions,
+): { quads: GlyphQuad[]; boxes: Box[] } | null => {
   const { pixelsToUnits } = options
   const quads: GlyphQuad[] = []
   const boxes: Box[] = []

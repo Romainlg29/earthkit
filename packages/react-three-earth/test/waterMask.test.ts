@@ -113,7 +113,7 @@ describe('terrain water mask', () => {
     expect(disposed).toBe(true)
   })
 
-  it('gives tiles the imagery split off the same mask, their uv being the parent tile\'s', () => {
+  it("gives tiles the imagery split off the same mask, their uv being the parent tile's", () => {
     const plugin = new TerrainWaterMaskPlugin({ tileMasks: true })
     const root = tile('3/1/1.terrain')
     plugin.processTileModel(tileScene(loaderMask(() => true)), root as never)
@@ -137,7 +137,8 @@ describe('terrain water mask', () => {
   })
 
   it('is registered by quantized-mesh sources, reading tile masks unless turned off', () => {
-    const maskPlugin = (source: QuantizedMeshSource) => source.createPlugins().find(plugin => (plugin as { name?: string }).name === 'TERRAIN_WATER_MASK_PLUGIN') as { tileMasks: boolean }
+    const maskPlugin = (source: QuantizedMeshSource) =>
+      source.createPlugins().find(plugin => (plugin as { name?: string }).name === 'TERRAIN_WATER_MASK_PLUGIN') as { tileMasks: boolean }
     expect(maskPlugin(new QuantizedMeshSource({ url: 'https://example.com/terrain' })).tileMasks).toBe(true)
     expect(maskPlugin(new QuantizedMeshSource({ url: 'https://example.com/terrain', waterMask: false })).tileMasks).toBe(false)
   })

@@ -45,7 +45,7 @@ export class FirstPersonController extends LookController {
       ahead.copy(north).multiplyScalar(Math.cos(heading)).addScaledVector(east, Math.sin(heading))
       right.copy(east).multiplyScalar(Math.cos(heading)).addScaledVector(north, -Math.sin(heading))
       const run = keys.isHeld('ShiftLeft') || keys.isHeld('ShiftRight') ? this.runMultiplier : 1
-      const step = this.walkSpeedMetersPerSecond * run * deltaSeconds / Math.hypot(forwardAxis, sideAxis)
+      const step = (this.walkSpeedMetersPerSecond * run * deltaSeconds) / Math.hypot(forwardAxis, sideAxis)
       camera.position.addScaledVector(ahead, forwardAxis * step).addScaledVector(right, sideAxis * step)
     }
     geodeticFromCartesian(camera.position, here)

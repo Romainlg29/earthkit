@@ -47,7 +47,17 @@ export interface BoatProps extends Omit<BoatOptions, 'water' | 'wake' | 'spray'>
  */
 export const Boat = ({ ref, children, ...options }: BoatProps) => {
   const water = useWater()
-  const { position, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond, lengthMeters, beamMeters, draftMeters, blockCoefficient, responseSeconds } = options
+  const {
+    position,
+    headingDegrees,
+    speedMetersPerSecond,
+    rateOfTurnDegreesPerSecond,
+    lengthMeters,
+    beamMeters,
+    draftMeters,
+    blockCoefficient,
+    responseSeconds,
+  } = options
   // Options are read here once; the effects below follow their changes. The parts switch the wake and the spray on.
   // By value: an inline array puts the boat back only when its numbers change.
   const stablePosition = useStableValue(position)
@@ -61,7 +71,13 @@ export const Boat = ({ ref, children, ...options }: BoatProps) => {
   }, [boat, speedMetersPerSecond, rateOfTurnDegreesPerSecond])
   useLayoutEffect(() => {
     // A prop left out goes back to its default.
-    boat.setShape({ lengthMeters, beamMeters, draftMeters, blockCoefficient: blockCoefficient ?? BOAT_BLOCK_COEFFICIENT, responseSeconds: responseSeconds ?? boatResponseSeconds(lengthMeters) })
+    boat.setShape({
+      lengthMeters,
+      beamMeters,
+      draftMeters,
+      blockCoefficient: blockCoefficient ?? BOAT_BLOCK_COEFFICIENT,
+      responseSeconds: responseSeconds ?? boatResponseSeconds(lengthMeters),
+    })
   }, [boat, lengthMeters, beamMeters, draftMeters, blockCoefficient, responseSeconds])
   useImperativeHandle(ref, () => boat, [boat])
   return <BoatContext value={boat}>{createPortal(children, boat.hull)}</BoatContext>

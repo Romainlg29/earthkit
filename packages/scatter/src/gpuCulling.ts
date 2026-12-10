@@ -1,6 +1,31 @@
 import { BufferGeometry, Frustum, Matrix4, Vector4, type Camera } from 'three'
-import { atomicAdd, atomicLoad, atomicStore, exp2, Fn, globalId, If, localId, max, min, pow, select, storage, uint, uniform, vec4, workgroupId } from 'three/tsl'
-import { IndirectStorageBufferAttribute, StorageBufferAttribute, StorageInstancedBufferAttribute, type ComputeNode, type Node, type WebGPURenderer } from 'three/webgpu'
+import {
+  atomicAdd,
+  atomicLoad,
+  atomicStore,
+  exp2,
+  Fn,
+  globalId,
+  If,
+  localId,
+  max,
+  min,
+  pow,
+  select,
+  storage,
+  uint,
+  uniform,
+  vec4,
+  workgroupId,
+} from 'three/tsl'
+import {
+  IndirectStorageBufferAttribute,
+  StorageBufferAttribute,
+  StorageInstancedBufferAttribute,
+  type ComputeNode,
+  type Node,
+  type WebGPURenderer,
+} from 'three/webgpu'
 
 /**
  * Per-object culling on the GPU (WebGPU only): each variant's objects live in pooled buffers, every tile in a range of
@@ -120,7 +145,7 @@ export class RangeAllocator {
       free[index + 1]! += free[index + 3]!
       free.splice(index + 2, 2)
     }
-    if (index >= 2 && (free[index - 2]! + free[index - 1]!) === start) {
+    if (index >= 2 && free[index - 2]! + free[index - 1]! === start) {
       free[index - 1]! += free[index + 1]!
       free.splice(index, 2)
     }
@@ -137,7 +162,7 @@ export class RangeAllocator {
   used(): number {
     const free = this.free
     const length = free.length
-    if (length >= 2 && (free[length - 2]! + free[length - 1]!) === this.capacity) return free[length - 2]!
+    if (length >= 2 && free[length - 2]! + free[length - 1]! === this.capacity) return free[length - 2]!
     return this.capacity
   }
 }
@@ -184,7 +209,10 @@ export class GpuCulling {
   /** Bumped whenever a tile is added, moved or removed, or a setting the culling reads changes. */
   version = 0
 
-  constructor(readonly uniforms: CullingUniforms, readonly names: CullingAttributeNames) {}
+  constructor(
+    readonly uniforms: CullingUniforms,
+    readonly names: CullingAttributeNames,
+  ) {}
 
   /** The pool for a variant, built anew when its layout changed (its tiles must all have been released). */
   pool(variant: number, layout: CullingLayout): CullingPool {
@@ -331,7 +359,12 @@ export class CullingPool {
   protected readonly placeKernel: ComputeNode
   protected readonly extraKernels: ComputeNode[] = []
 
-  constructor(readonly layout: CullingLayout, protected readonly uniforms: CullingUniforms, planes: readonly Node<'vec4'>[], protected readonly names: CullingAttributeNames) {
+  constructor(
+    readonly layout: CullingLayout,
+    protected readonly uniforms: CullingUniforms,
+    planes: readonly Node<'vec4'>[],
+    protected readonly names: CullingAttributeNames,
+  ) {
     const meshLevels = layout.levels.length - (layout.shadow ? 1 : 0)
     const buckets = (this.buckets = 2 * meshLevels - 1)
     const counterStride = 2 * buckets
@@ -395,7 +428,10 @@ export class CullingPool {
       const toView = (element(views, chunk.z) as Node<'mat4'>).mul(matrix)
       const center = toView.mul(vec4Of(0, 0, 0, 1)).xyz
       // Its largest scale, metres per metre of the object (the matrix may scale the mesh's units too).
-      const scale = max(max(toView.mul(vec4Of(1, 0, 0, 0)).xyz.length(), toView.mul(vec4Of(0, 1, 0, 0)).xyz.length()), toView.mul(vec4Of(0, 0, 1, 0)).xyz.length())
+      const scale = max(
+        max(toView.mul(vec4Of(1, 0, 0, 0)).xyz.length(), toView.mul(vec4Of(0, 1, 0, 0)).xyz.length()),
+        toView.mul(vec4Of(0, 0, 1, 0)).xyz.length(),
+      )
       // As `objectFade`: measured from the origin, gone past its own distance, grown past the full density distance.
       const distance = center.length()
       const reach = min(fullDensityDistance.mul(exp2(instance.w)), maximumDistance)
@@ -409,7 +445,9 @@ export class CullingPool {
         layout.switches.forEach((switchDistance, index) => {
           // A little wider than the shader's (which measures the distance in another order): an object a hair inside
           // a crossfade is drawn by both levels, whose masks still decide, never by neither.
-          const half = max(crossfade.mul(switchDistance), 1e-3).mul(0.5 * (1 + 1e-4)).add(1e-3)
+          const half = max(crossfade.mul(switchDistance), 1e-3)
+            .mul(0.5 * (1 + 1e-4))
+            .add(1e-3)
           bucket = select(distance.greaterThan(switchDistance.sub(half)), uint(2 * index + 1), bucket) as Node<'uint'>
           bucket = select(distance.greaterThan(switchDistance.add(half)), uint(2 * index + 2), bucket) as Node<'uint'>
         })
@@ -433,7 +471,9 @@ export class CullingPool {
         for (let bucket = 0; bucket < buckets; bucket++) {
           firsts.push(running)
           atomicStore(element(counters, base.add(buckets + bucket)) as never, start.add(running))
-          running = (running.add(atomicLoad(element(counters, base.add(bucket)) as never) as unknown as Node<'uint'>) as unknown as { toVar: () => Node<'uint'> }).toVar()
+          running = (
+            running.add(atomicLoad(element(counters, base.add(bucket)) as never) as unknown as Node<'uint'>) as unknown as { toVar: () => Node<'uint'> }
+          ).toVar()
         }
         const total = running
         const entries = slot.mul(levelCount * ARGUMENTS_STRIDE)
@@ -717,7 +757,8 @@ export class CullingPool {
     this.sourceAttributes = attributeCount > 0 ? copy(this.sourceAttributes, attributeCount, 1) : null
     this.sourceGrounds = shadow ? copy(this.sourceGrounds, 4) : null
     this.sourceGroundOffsets = shadow ? copy(this.sourceGroundOffsets, 4) : null
-    const destination = (itemSize: number): StorageInstancedBufferAttribute => new StorageInstancedBufferAttribute(new Float32Array(capacity * itemSize), itemSize)
+    const destination = (itemSize: number): StorageInstancedBufferAttribute =>
+      new StorageInstancedBufferAttribute(new Float32Array(capacity * itemSize), itemSize)
     this.instances = destination(4)
     this.matrices = destination(16)
     this.attributes = attributeNames.map(() => destination(1))

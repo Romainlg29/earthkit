@@ -7,7 +7,8 @@ import {
   AtmosphereLightShafts,
   AtmosphereStandInSky,
   AtmosphereStars,
-  Earth, EarthProvider,
+  Earth,
+  EarthProvider,
   EarthControls,
   QuantizedMeshSource,
   QuantizedMeshWaterMask,
@@ -128,7 +129,35 @@ export interface ExampleShellProps {
  * the sidebar listing every example with this one's description and controls, and the time-of-day bar. The sidebar
  * collapses to its title on narrow screens so the map stays usable on a phone.
  */
-export const ExampleShell = ({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, terrainKey, panel, controls, onEarth, provider: PluginProvider = Fragment, overlay, createGlobeController, controlsKey, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereSunOcclusion, atmosphereHeightFog, standInSky = true, atmosphereLoading, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) => {
+export const ExampleShell = ({
+  title,
+  description,
+  camera,
+  children,
+  terrain,
+  exaggeration,
+  createTerrainMaterial,
+  terrainKey,
+  panel,
+  controls,
+  onEarth,
+  provider: PluginProvider = Fragment,
+  overlay,
+  createGlobeController,
+  controlsKey,
+  atmosphere = withAtmosphere,
+  atmosphereExposure,
+  atmosphereParameters,
+  atmosphereSunOcclusion,
+  atmosphereHeightFog,
+  standInSky = true,
+  atmosphereLoading,
+  showCard = true,
+  className = 'example-canvas',
+  date: dateOverride,
+  viewSwitch = false,
+  gpuTimings = trackTimestamp,
+}: ExampleShellProps) => {
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).center[0])
@@ -142,7 +171,8 @@ export const ExampleShell = ({ title, description, camera, children, terrain, ex
   }, [title, showCard])
   // A bar of its own at the bottom of the map, or a row in the sidebar where the window is too narrow for both.
   const timeBarInMap = useMediaQuery('(min-width: 700px)')
-  const timeOfDay = (variant: 'bar' | 'row') => (dateOverride === undefined ? <TimeOfDay date={sunDate} onChange={setSunDate} longitudeDegrees={longitudeDegrees} variant={variant} /> : null)
+  const timeOfDay = (variant: 'bar' | 'row') =>
+    dateOverride === undefined ? <TimeOfDay date={sunDate} onChange={setSunDate} longitudeDegrees={longitudeDegrees} variant={variant} /> : null
   const handleEarth = (mounted: EarthImpl) => {
     setEarth(mounted)
     onEarth?.(mounted)
@@ -158,14 +188,29 @@ export const ExampleShell = ({ title, description, camera, children, terrain, ex
     <EarthProvider date={dateOverride ?? sunDate}>
       <PluginProvider>
         <div className={className}>
-          <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: gpuTimings }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+          <Canvas
+            renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: gpuTimings }}
+            camera={{ fov: 60, near: 1, far: 1e8 }}
+            dpr={[1, 2]}
+          >
             <Earth>
               <InitialView view={camera} onEarth={handleEarth} />
-              <Terrain key={terrainKey} exaggeration={exaggeration} material={createTerrainMaterial}>{terrain ?? <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution}><QuantizedMeshWaterMask /></QuantizedMeshSource>}</Terrain>
+              <Terrain key={terrainKey} exaggeration={exaggeration} material={createTerrainMaterial}>
+                {terrain ?? (
+                  <QuantizedMeshSource url={terrainUrl} attribution={terrainAttribution}>
+                    <QuantizedMeshWaterMask />
+                  </QuantizedMeshSource>
+                )}
+              </Terrain>
               <RenderPipeline>
                 {children}
                 {atmosphere ? (
-                  <Atmosphere exposure={atmosphereExposure} initialParameters={atmosphereParameters} sunOcclusion={atmosphereSunOcclusion} {...atmosphereLoading}>
+                  <Atmosphere
+                    exposure={atmosphereExposure}
+                    initialParameters={atmosphereParameters}
+                    sunOcclusion={atmosphereSunOcclusion}
+                    {...atmosphereLoading}
+                  >
                     <AtmosphereStars />
                     {standInSky ? <AtmosphereStandInSky /> : null}
                     {atmosphereHeightFog ? <AtmosphereHeightFog {...atmosphereHeightFog} /> : null}
@@ -180,7 +225,9 @@ export const ExampleShell = ({ title, description, camera, children, terrain, ex
             </Earth>
           </Canvas>
           {overlay}
-          {showCard && !detailsHidden ? <ExampleSidebar title={title} description={description} panel={panel} footer={timeBarInMap ? null : timeOfDay('row')} /> : null}
+          {showCard && !detailsHidden ? (
+            <ExampleSidebar title={title} description={description} panel={panel} footer={timeBarInMap ? null : timeOfDay('row')} />
+          ) : null}
           {showCard && !detailsHidden && timeBarInMap ? timeOfDay('bar') : null}
         </div>
       </PluginProvider>

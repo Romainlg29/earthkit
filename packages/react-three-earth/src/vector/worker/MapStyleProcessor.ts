@@ -3,7 +3,15 @@ import { classifyRings, featureFilter, Formatted, type Color, type FeatureFilter
 import type { WorkerLayerTypeDescriptor } from '../../plugins/styleLayerTypes.js'
 import { HEATMAP_LAYER_TYPE, summarizeHeatmapLayer } from '../heatmap/heatmapWorker.js'
 import { createCustomLayerBuilder, loadLayerTypes, type CustomLayerBuilder, type LoadedLayerType } from './customLayers.js'
-import { clipQueryToTile, featureHitTesters, getTileFeatureIndex, MAXIMUM_QUERY_RADIUS_PIXELS, polygonIntersectsBoxes, queryBounds, type QueryGeometry } from './featureIndex.js'
+import {
+  clipQueryToTile,
+  featureHitTesters,
+  getTileFeatureIndex,
+  MAXIMUM_QUERY_RADIUS_PIXELS,
+  polygonIntersectsBoxes,
+  queryBounds,
+  type QueryGeometry,
+} from './featureIndex.js'
 import { FeatureColorTable, featureKey } from './featureState.js'
 import { createGeoJsonTileProvider, GeoJsonTileSource } from './geoJsonSource.js'
 import { GlyphProvider, type Glyph } from './glyphs.js'
@@ -31,10 +39,34 @@ import { SymbolBuilder, symbolMeshByteLength, type ScreenLabelIcon } from './sym
 import { applyStyleCommand, copyStyleDocument, type StyleDocument } from './styleDocument.js'
 import { ShapeBuilder, type LineCap, type LineGradient, type LineJoin, type Point } from './ShapeBuilder.js'
 import { decodeImageInBrowser, StyleImages, type ImageDecoder } from './sprites.js'
-import { decodeRasterImageInBrowser, decodeRasterTile, rasterTileByteLength, type DemEncoding, type DemSourceSpecification, type RasterImageDecoder } from '../raster/rasterTiles.js'
+import {
+  decodeRasterImageInBrowser,
+  decodeRasterTile,
+  rasterTileByteLength,
+  type DemEncoding,
+  type DemSourceSpecification,
+  type RasterImageDecoder,
+} from '../raster/rasterTiles.js'
 import { requiredSourceType, summarizeRasterLayers } from '../raster/rasterLayers.js'
-import { assignLayerOrder, compileStyleLayer, toRgba, type CompiledStyleLayer, type Rgba, type StyleFeature, type StyleLayerSpecification } from './styleLayers.js'
-import { createRasterTileProvider, createVectorTileProvider, isRasterTileProvider, type TileSourceSpecification, type VectorTileFeatureLike, type VectorTileLike, type VectorTileProvider, type VectorTileProviderFactory } from './tileProviders.js'
+import {
+  assignLayerOrder,
+  compileStyleLayer,
+  toRgba,
+  type CompiledStyleLayer,
+  type Rgba,
+  type StyleFeature,
+  type StyleLayerSpecification,
+} from './styleLayers.js'
+import {
+  createRasterTileProvider,
+  createVectorTileProvider,
+  isRasterTileProvider,
+  type TileSourceSpecification,
+  type VectorTileFeatureLike,
+  type VectorTileLike,
+  type VectorTileProvider,
+  type VectorTileProviderFactory,
+} from './tileProviders.js'
 import { resolveTemplate, type ResourceFetch, type VectorSourceSpecification } from './tileSources.js'
 import {
   TILE_EXTENT,
@@ -94,7 +126,6 @@ export interface TilePlacement {
   /** Map pixels per tile at the evaluated zoom. */
   tileSizePixels: number
 }
-
 
 /** Raw tiles kept for reuse (overzoomed levels and neighbouring regions read the same tile). */
 const RAW_TILE_CACHE_SIZE = 128
@@ -276,12 +307,27 @@ export class MapStyleProcessor {
       ...(hooks.drawLocalGlyph !== undefined ? { drawLocalGlyph: hooks.drawLocalGlyph } : {}),
     }
     // After a reload, glyphs and colour slots keep their place: buckets still on screen point at them.
-    this.glyphs = previous?.glyphs.matches(glyphOptions) === true ? previous.glyphs : new GlyphProvider({ ...glyphOptions, ...(previous ? { atlas: previous.glyphs.atlas } : {}) })
+    this.glyphs =
+      previous?.glyphs.matches(glyphOptions) === true
+        ? previous.glyphs
+        : new GlyphProvider({ ...glyphOptions, ...(previous ? { atlas: previous.glyphs.atlas } : {}) })
     this.colorTable = previous?.colorTable ?? new FeatureColorTable()
     this.previous = previous
     // Worker modules already imported stay loaded across a reload.
     if (previous !== undefined) this.layerTypes = previous.layerTypes
-    this.summary = { sources: [], backgroundByZoom: [], skippedLayers: [], attributions: [], backgroundPatternByZoom: [], missingBackgroundImages: [], spriteImageIds: [], customLayerTypes: [], missingLayerTypes: [], rasterLayers: [], heatmapLayers: [] }
+    this.summary = {
+      sources: [],
+      backgroundByZoom: [],
+      skippedLayers: [],
+      attributions: [],
+      backgroundPatternByZoom: [],
+      missingBackgroundImages: [],
+      spriteImageIds: [],
+      customLayerTypes: [],
+      missingLayerTypes: [],
+      rasterLayers: [],
+      heatmapLayers: [],
+    }
   }
 
   static async create(options: MapStyleProcessorOptions, hooks: MapStyleProcessorHooks = {}, previous?: MapStyleProcessor): Promise<MapStyleProcessor> {
@@ -295,11 +341,17 @@ export class MapStyleProcessor {
     const errors: string[] = []
     this.registeredLayerTypes = new Set((this.options.layerTypes ?? []).map(descriptor => descriptor.type))
     this.layerTypes = await loadLayerTypes(this.options.layerTypes ?? [], this.layerTypes)
-    this.layers = this.document.layers.flatMap((layer, index) => compileStyleLayer(layer as StyleLayerSpecification, index, this.globalState, undefined, this.layerTypes) ?? [])
+    this.layers = this.document.layers.flatMap(
+      (layer, index) => compileStyleLayer(layer as StyleLayerSpecification, index, this.globalState, undefined, this.layerTypes) ?? [],
+    )
     assignLayerOrder(this.layers, this.document.layers as StyleLayerSpecification[])
     const used = this.usedSources()
     const imagesLoad = this.loadImages()
-    await Promise.all(Object.keys(this.document.sources).filter(id => used.has(id)).map(id => this.loadSource(id, errors)))
+    await Promise.all(
+      Object.keys(this.document.sources)
+        .filter(id => used.has(id))
+        .map(id => this.loadSource(id, errors)),
+    )
     this.images = await imagesLoad
     this.summary = this.computeSummary()
   }
@@ -308,10 +360,15 @@ export class MapStyleProcessor {
   protected async loadImages(): Promise<StyleImages> {
     const previous = this.previous
     this.previous = undefined // let it be collected
-    if (previous !== undefined && JSON.stringify(previous.document.sprite) === JSON.stringify(this.document.sprite) && previous.options.spritePixelRatio === this.options.spritePixelRatio) {
+    if (
+      previous !== undefined &&
+      JSON.stringify(previous.document.sprite) === JSON.stringify(this.document.sprite) &&
+      previous.options.spritePixelRatio === this.options.spritePixelRatio
+    ) {
       return previous.images
     }
-    const fetchSprite = ((url: string, init?: RequestInit) => this.fetchResource(url, init ?? {}, /\.json(\?|#|$)/.test(url) ? 'SpriteJSON' : 'SpriteImage')) as typeof fetch
+    const fetchSprite = ((url: string, init?: RequestInit) =>
+      this.fetchResource(url, init ?? {}, /\.json(\?|#|$)/.test(url) ? 'SpriteJSON' : 'SpriteImage')) as typeof fetch
     return StyleImages.load({
       sprite: this.document.sprite,
       baseUrl: this.options.baseUrl,
@@ -325,7 +382,11 @@ export class MapStyleProcessor {
 
   /** Sources at least one drawn layer reads. */
   protected usedSources(): Set<string> {
-    return new Set(this.layers.flatMap(layer => (layer.type !== 'background' && layer.source !== undefined && this.readsRightSourceType(layer.type, layer.source) ? [layer.source] : [])))
+    return new Set(
+      this.layers.flatMap(layer =>
+        layer.type !== 'background' && layer.source !== undefined && this.readsRightSourceType(layer.type, layer.source) ? [layer.source] : [],
+      ),
+    )
   }
 
   /**
@@ -406,19 +467,38 @@ export class MapStyleProcessor {
       ),
       extrusionLayers: this.layers.flatMap(layer =>
         layer.type === 'fill-extrusion' && layer.custom === null && layer.source !== undefined && this.fetchers.has(layer.source)
-          ? [{ id: layer.id, source: layer.source, minimumZoom: layer.layerSpecification.minzoom ?? 0, maximumZoom: layer.layerSpecification.maxzoom ?? MAXIMUM_ZOOM + 1 }]
+          ? [
+              {
+                id: layer.id,
+                source: layer.source,
+                minimumZoom: layer.layerSpecification.minzoom ?? 0,
+                maximumZoom: layer.layerSpecification.maxzoom ?? MAXIMUM_ZOOM + 1,
+              },
+            ]
           : [],
       ),
-      heatmapLayers: this.layers.flatMap(layer => (layer.type === HEATMAP_LAYER_TYPE && layer.custom !== null ? [summarizeHeatmapLayer(layer, MAXIMUM_ZOOM)] : [])),
+      heatmapLayers: this.layers.flatMap(layer =>
+        layer.type === HEATMAP_LAYER_TYPE && layer.custom !== null ? [summarizeHeatmapLayer(layer, MAXIMUM_ZOOM)] : [],
+      ),
     }
   }
 
   protected summarizeSource(id: string, fetcher: VectorTileProvider): MapStyleSourceSummary {
     const type = (this.document.sources[id] as VectorSourceSpecification | undefined)?.type
-    if ((type !== 'raster' && type !== 'raster-dem') || !isRasterTileProvider(fetcher)) return { id, minimumZoom: fetcher.minimumZoom, maximumZoom: fetcher.maximumZoom }
-    const { url, tiles, scheme, encoding, redFactor, greenFactor, blueFactor, baseShift } = this.document.sources[id] as VectorSourceSpecification & Record<string, unknown>
+    if ((type !== 'raster' && type !== 'raster-dem') || !isRasterTileProvider(fetcher))
+      return { id, minimumZoom: fetcher.minimumZoom, maximumZoom: fetcher.maximumZoom }
+    const { url, tiles, scheme, encoding, redFactor, greenFactor, blueFactor, baseShift } = this.document.sources[id] as VectorSourceSpecification &
+      Record<string, unknown>
     const contentKey = JSON.stringify([url, tiles, scheme, encoding ?? fetcher.encoding, redFactor, greenFactor, blueFactor, baseShift])
-    return { id, type, minimumZoom: fetcher.minimumZoom, maximumZoom: fetcher.maximumZoom, tileSizePixels: fetcher.tileSize ?? 512, bounds: fetcher.bounds ?? null, contentKey }
+    return {
+      id,
+      type,
+      minimumZoom: fetcher.minimumZoom,
+      maximumZoom: fetcher.maximumZoom,
+      tileSizePixels: fetcher.tileSize ?? 512,
+      bounds: fetcher.bounds ?? null,
+      contentKey,
+    }
   }
 
   /**
@@ -440,7 +520,9 @@ export class MapStyleProcessor {
     this.layerTypes = after
     this.registeredLayerTypes = new Set(descriptors.map(descriptor => descriptor.type))
     const errors: string[] = []
-    const layers = this.document.layers.flatMap((layer, index) => compileStyleLayer(layer as StyleLayerSpecification, index, this.globalState, message => errors.push(message), after) ?? [])
+    const layers = this.document.layers.flatMap(
+      (layer, index) => compileStyleLayer(layer as StyleLayerSpecification, index, this.globalState, message => errors.push(message), after) ?? [],
+    )
     assignLayerOrder(layers, this.document.layers as StyleLayerSpecification[])
     this.layers = layers
     const rebuilt = new Set<string>()
@@ -677,7 +759,18 @@ export class MapStyleProcessor {
     signal?.throwIfAborted()
     // From here to the end of the feature loop nothing awaits: states read there are those of this version.
     const featureStateVersion = this.featureStateVersion
-    const empty: TileBucket = { shapes: null, text: null, layers: [], atlas: null, images: [], missingImages: [], featureStateKeys: [], rebuildFeatureKeys: [], featureStateVersion, byteLength: 0 }
+    const empty: TileBucket = {
+      shapes: null,
+      text: null,
+      layers: [],
+      atlas: null,
+      images: [],
+      missingImages: [],
+      featureStateKeys: [],
+      rebuildFeatureKeys: [],
+      featureStateVersion,
+      byteLength: 0,
+    }
     if (tile === null) return empty
     if (request.symbols === true) return this.processSymbolTile(tile, request, empty, signal)
     if (request.extrusions === true) return this.processExtrusionTile(tile, request, empty)
@@ -726,7 +819,10 @@ export class MapStyleProcessor {
           if (candidate !== null) symbols.push(candidate)
         } else if (sortKeyProperty !== null) {
           const sortKey = layer.evaluate<number | undefined>('layout', sortKeyProperty, zoom, feature) ?? 0
-          sorted.push({ sortKey, add: () => this.addShape(shapes, layer, feature, vectorFeature.type, geometry, zoom, unitsPerPixel, placement, images, key, state, uses) })
+          sorted.push({
+            sortKey,
+            add: () => this.addShape(shapes, layer, feature, vectorFeature.type, geometry, zoom, unitsPerPixel, placement, images, key, state, uses),
+          })
         } else this.addShape(shapes, layer, feature, vectorFeature.type, geometry, zoom, unitsPerPixel, placement, images, key, state, uses)
       }
       // `fill-sort-key`, `line-sort-key`, `circle-sort-key`: lower keys draw first, ties in the tile's order (a stable sort).
@@ -742,7 +838,9 @@ export class MapStyleProcessor {
     const shapeMesh = shapes.build()
     const customMeshes = customBuilders.flatMap(builder => builder.finish() ?? []) as CustomLayerMesh[]
     const byteLength =
-      (shapeMesh === null ? 0 : shapeMesh.positions.byteLength + shapeMesh.colors.byteLength + shapeMesh.indices.byteLength + (shapeMesh.colorSlots?.byteLength ?? 0)) +
+      (shapeMesh === null
+        ? 0
+        : shapeMesh.positions.byteLength + shapeMesh.colors.byteLength + shapeMesh.indices.byteLength + (shapeMesh.colorSlots?.byteLength ?? 0)) +
       (shapeMesh?.patterns == null ? 0 : shapeMesh.patterns.byteLength + (shapeMesh.patternCoordinates?.byteLength ?? 0)) +
       (shapeMesh?.edges?.byteLength ?? 0) +
       (text === null ? 0 : text.positions.byteLength * 2 + text.colors.byteLength * 2 + text.haloEdges.byteLength + text.indices.byteLength) +
@@ -762,7 +860,19 @@ export class MapStyleProcessor {
 
   /** Fetches and decodes a raster or elevation tile; a missing tile (404) is an empty bucket. */
   protected async processRasterTile({ sourceId, x, y, z }: TileRequest, signal?: AbortSignal): Promise<TileBucket> {
-    const empty: TileBucket = { shapes: null, text: null, layers: [], raster: null, atlas: null, images: [], missingImages: [], featureStateKeys: [], rebuildFeatureKeys: [], featureStateVersion: this.featureStateVersion, byteLength: 0 }
+    const empty: TileBucket = {
+      shapes: null,
+      text: null,
+      layers: [],
+      raster: null,
+      atlas: null,
+      images: [],
+      missingImages: [],
+      featureStateKeys: [],
+      rebuildFeatureKeys: [],
+      featureStateVersion: this.featureStateVersion,
+      byteLength: 0,
+    }
     // A source removed and added back in one batch is loading again: wait for it rather than answer an empty tile.
     await this.pendingSources.get(sourceId)?.load
     signal?.throwIfAborted()
@@ -796,15 +906,21 @@ export class MapStyleProcessor {
     const encoding = (source.encoding ?? fetcher.encoding) as DemEncoding | undefined
     let raster: RasterTileData
     try {
-      raster = await decodeRasterTile(bytes, { ...(source as DemSourceSpecification), type: source.type, ...(encoding !== undefined ? { encoding } : {}) }, {
-        decodeImage: this.hooks.decodeRasterImage ?? decodeRasterImageInBrowser,
-        decodePixels: this.hooks.decodeImage ?? decodeImageInBrowser,
-      })
+      raster = await decodeRasterTile(
+        bytes,
+        { ...(source as DemSourceSpecification), type: source.type, ...(encoding !== undefined ? { encoding } : {}) },
+        {
+          decodeImage: this.hooks.decodeRasterImage ?? decodeRasterImageInBrowser,
+          decodePixels: this.hooks.decodeImage ?? decodeImageInBrowser,
+        },
+      )
     } catch (error) {
       // A server answering an error page with status 200: draw the other layers without this tile, as MapLibre does.
       if (!this.reportedRasterSources.has(sourceId)) {
         this.reportedRasterSources.add(sourceId)
-        console.warn(`MapStyleSource: a tile of source "${sourceId}" (${z}/${x}/${y}) is not an image and is skipped; check that its server answers PNG, JPEG, WebP or AVIF. ${(error as Error).message}`)
+        console.warn(
+          `MapStyleSource: a tile of source "${sourceId}" (${z}/${x}/${y}) is not an image and is skipped; check that its server answers PNG, JPEG, WebP or AVIF. ${(error as Error).message}`,
+        )
       }
       return empty
     }
@@ -896,7 +1012,17 @@ export class MapStyleProcessor {
         const state = key === undefined ? NO_STATE : (this.featureStates.get(key) ?? NO_STATE)
         // Text paint is baked in the tile: a state change processes it again.
         if (key !== undefined) rebuildKeys.add(key)
-        const candidate = this.createSymbolCandidate(layer, feature, state, vectorFeature.type, scaleGeometry(vectorFeature.loadGeometry(), factor), zoom, symbols.length, layerName!, index)
+        const candidate = this.createSymbolCandidate(
+          layer,
+          feature,
+          state,
+          vectorFeature.type,
+          scaleGeometry(vectorFeature.loadGeometry(), factor),
+          zoom,
+          symbols.length,
+          layerName!,
+          index,
+        )
         if (candidate !== null) symbols.push(candidate)
       }
     }
@@ -966,7 +1092,10 @@ export class MapStyleProcessor {
 
       const anchor = representativePoint(symbol.type, symbol.geometry)
       if (anchor === null || anchor.x < 0 || anchor.y < 0 || anchor.x >= TILE_EXTENT || anchor.y >= TILE_EXTENT) continue
-      const variableAnchors = hasText && layer.has('layout', 'text-variable-anchor') ? (layer.evaluate<TextAnchor[] | undefined>('layout', 'text-variable-anchor', zoom, feature) ?? []) : []
+      const variableAnchors =
+        hasText && layer.has('layout', 'text-variable-anchor')
+          ? (layer.evaluate<TextAnchor[] | undefined>('layout', 'text-variable-anchor', zoom, feature) ?? [])
+          : []
       const shaped = !hasText
         ? null
         : shapeText(
@@ -1001,7 +1130,15 @@ export class MapStyleProcessor {
       const [offsetX = 0, offsetY = 0] = layer.evaluate<number[]>('layout', 'text-offset', zoom, feature)
       const rotationRadians = (layer.evaluate<number>('layout', 'text-rotate', zoom, feature) * Math.PI) / 180
       if (shaped === null || variableAnchors.length === 0) {
-        builder.add({ ...label, ...placementRules, anchor, shaped, ...(icon === undefined ? {} : { icon }), offset: { x: offsetX * 24, y: offsetY * 24 }, rotationRadians })
+        builder.add({
+          ...label,
+          ...placementRules,
+          anchor,
+          shaped,
+          ...(icon === undefined ? {} : { icon }),
+          offset: { x: offsetX * 24, y: offsetY * 24 },
+          rotationRadians,
+        })
         continue
       }
       // The radial offset when set above 0, else text-offset pointed away from the point (MapLibre's rule).
@@ -1013,10 +1150,26 @@ export class MapStyleProcessor {
         const offset = radial !== null ? radialAnchorOffset(variableAnchor, radial) : textOffsetForAnchor(variableAnchor, { x: offsetX, y: offsetY })
         return { x: offset.x * 24, y: offset.y * 24 }
       })
-      builder.add({ ...label, ...placementRules, anchor, shaped, ...(icon === undefined ? {} : { icon }), offset: { x: 0, y: 0 }, rotationRadians, anchorShifts })
+      builder.add({
+        ...label,
+        ...placementRules,
+        anchor,
+        shaped,
+        ...(icon === undefined ? {} : { icon }),
+        offset: { x: 0, y: 0 },
+        rotationRadians,
+        anchorShifts,
+      })
     }
     const mesh = builder.build()
-    return { ...empty, symbols: mesh, images: [...images.used], missingImages: [...images.missing], rebuildFeatureKeys: [...rebuildKeys], byteLength: symbolMeshByteLength(mesh) }
+    return {
+      ...empty,
+      symbols: mesh,
+      images: [...images.used],
+      missingImages: [...images.missing],
+      rebuildFeatureKeys: [...rebuildKeys],
+      byteLength: symbolMeshByteLength(mesh),
+    }
   }
 
   /**
@@ -1024,7 +1177,14 @@ export class MapStyleProcessor {
    * deeper for the main thread to scale it by. `icon-anchor`, `icon-offset` (scaled by icon-size with the icon) and
    * `icon-rotate` apply. Undefined when the image is missing or the icon invisible.
    */
-  protected layoutIcon(layer: CompiledStyleLayer, feature: StyleFeature, state: FeatureState, zoom: number, id: string, images: TileImages): ScreenLabelIcon | undefined {
+  protected layoutIcon(
+    layer: CompiledStyleLayer,
+    feature: StyleFeature,
+    state: FeatureState,
+    zoom: number,
+    id: string,
+    images: TileImages,
+  ): ScreenLabelIcon | undefined {
     images.used.add(id)
     const rectangle = this.images.getIcon(id)
     if (rectangle === null) {
@@ -1207,7 +1367,8 @@ export class MapStyleProcessor {
         shapes.setPattern(null)
         return
       }
-      if (claimColor('fill', featureState => layer.evaluateColor(`${prefix}-color`, zoom, feature, opacity(featureState), featureState))) shapes.addPolygons(polygons)
+      if (claimColor('fill', featureState => layer.evaluateColor(`${prefix}-color`, zoom, feature, opacity(featureState), featureState)))
+        shapes.addPolygons(polygons)
       if (layer.type === 'fill' && layer.has('paint', 'fill-outline-color') && layer.evaluate<boolean>('paint', 'fill-antialias', zoom, feature, state)) {
         if (claimColor('outline', featureState => layer.evaluateColor('fill-outline-color', zoom, feature, opacity(featureState), featureState))) {
           for (const ring of geometry) shapes.addLine(ring, { width: unitsPerPixel, join: 'miter' })
@@ -1265,7 +1426,10 @@ export class MapStyleProcessor {
       } else if (!claimColor('line', featureState => layer.evaluateColor('line-color', zoom, feature, lineOpacity(featureState), featureState))) return
       const width = widthPixels * unitsPerPixel
       // Dashes do not combine with a pattern (MapLibre).
-      const dashes = rectangle === null && layer.has('paint', 'line-dasharray') ? layer.evaluate<number[] | { values: number[] }>('paint', 'line-dasharray', zoom, feature, state) : undefined
+      const dashes =
+        rectangle === null && layer.has('paint', 'line-dasharray')
+          ? layer.evaluate<number[] | { values: number[] }>('paint', 'line-dasharray', zoom, feature, state)
+          : undefined
       const dashLengths = dashes === undefined ? undefined : (Array.isArray(dashes) ? dashes : dashes.values).map(length => length * width)
       shapes.setPattern(rectangle)
       const offset = layer.evaluate<number>('paint', 'line-offset', zoom, feature, state) * unitsPerPixel
@@ -1294,7 +1458,13 @@ export class MapStyleProcessor {
       const fill = (featureState: FeatureState) =>
         layer.evaluateColor('circle-color', zoom, feature, layer.evaluate<number>('paint', 'circle-opacity', zoom, feature, featureState), featureState)
       const stroke = (featureState: FeatureState) =>
-        layer.evaluateColor('circle-stroke-color', zoom, feature, layer.evaluate<number>('paint', 'circle-stroke-opacity', zoom, feature, featureState), featureState)
+        layer.evaluateColor(
+          'circle-stroke-color',
+          zoom,
+          feature,
+          layer.evaluate<number>('paint', 'circle-stroke-opacity', zoom, feature, featureState),
+          featureState,
+        )
       // MapLibre's `circle-blur` is a share of the outer radius (stroke included): the circle fades over that distance
       // from its outer rim, and the fill over the same distance at its own rim, onto the stroke.
       const blur = Math.max(0, layer.evaluate<number>('paint', 'circle-blur', zoom, feature, state))
@@ -1334,7 +1504,9 @@ export class MapStyleProcessor {
     const property = `${layer.type}-translate`
     if (layer.evaluate<string>('paint', `${property}-anchor`, zoom) === 'viewport' && !this.warnedTranslateAnchors.has(layer.id)) {
       this.warnedTranslateAnchors.add(layer.id)
-      console.warn(`MapStyleSource: layer "${layer.id}" has ${property}-anchor "viewport", which draped layers cannot follow; it is drawn as "map". Use "map" to silence this.`)
+      console.warn(
+        `MapStyleSource: layer "${layer.id}" has ${property}-anchor "viewport", which draped layers cannot follow; it is drawn as "map". Use "map" to silence this.`,
+      )
     }
     return pixels
   }
@@ -1347,7 +1519,9 @@ export class MapStyleProcessor {
     if (typeof feature.properties['mapbox_clip_start'] !== 'number' || typeof feature.properties['mapbox_clip_end'] !== 'number') {
       if (!this.warnedLineGradients.has(layer.id)) {
         this.warnedLineGradients.add(layer.id)
-        console.warn(`MapStyleSource: layer "${layer.id}" has a line-gradient, which needs a geojson source with \`lineMetrics: true\`; it is drawn with line-color.`)
+        console.warn(
+          `MapStyleSource: layer "${layer.id}" has a line-gradient, which needs a geojson source with \`lineMetrics: true\`; it is drawn with line-color.`,
+        )
       }
       return null
     }
@@ -1377,7 +1551,20 @@ export class MapStyleProcessor {
     if (text.length === 0 && iconId === null) return null
     const sortKey = layer.has('layout', 'symbol-sort-key') ? (layer.evaluate<number | undefined>('layout', 'symbol-sort-key', zoom, feature) ?? 0) : 0
     const sections = shapeSectionsForScripts(text, { clusters: this.glyphs.canDrawLocally() })
-    return { layer, feature, sourceLayer, featureIndex, state, type, geometry, text: text.map(section => section.text).join(''), sections, iconId, sortKey, order }
+    return {
+      layer,
+      feature,
+      sourceLayer,
+      featureIndex,
+      state,
+      type,
+      geometry,
+      text: text.map(section => section.text).join(''),
+      sections,
+      iconId,
+      sortKey,
+      order,
+    }
   }
 
   /** A symbol's `text-field` as sections to shape; empty without text. */
@@ -1541,23 +1728,38 @@ export class MapStyleProcessor {
       if (filter !== null) {
         const vectorFeature = tile.layers[hit.sourceLayer]?.feature(hit.featureIndex)
         if (vectorFeature === undefined) continue
-        const feature: StyleFeature = { type: vectorFeature.type, properties: vectorFeature.properties, id: this.featureId(hit.sourceId, hit.sourceLayer, vectorFeature) }
+        const feature: StyleFeature = {
+          type: vectorFeature.type,
+          properties: vectorFeature.properties,
+          id: this.featureId(hit.sourceId, hit.sourceLayer, vectorFeature),
+        }
         if (!filter.filter({ zoom: hit.zoom }, feature)) continue
       }
       add(layer, tileRequest, tile, hit.sourceLayer, hit.featureIndex, true)
     }
     for (const tileRequest of query.tiles) {
       const { zoom, z } = tileRequest
-      const labelLayers = new Map(layers.filter(layer => layer.type === 'symbol' && layer.source === tileRequest.sourceId && layer.isVisibleAtZoom(zoom) && (wanted === null || wanted.has(layer.id))).map(layer => [layer.id, layer]))
+      const labelLayers = new Map(
+        layers
+          .filter(
+            layer =>
+              layer.type === 'symbol' && layer.source === tileRequest.sourceId && layer.isVisibleAtZoom(zoom) && (wanted === null || wanted.has(layer.id)),
+          )
+          .map(layer => [layer.id, layer]),
+      )
       if (tileRequest.labelsOnly && labelLayers.size === 0) continue
       if (!this.isVectorSource(tileRequest.sourceId)) continue // raster tiles hold no features
       const tile = await this.getRawTile(tileRequest.sourceId, tileRequest.x, tileRequest.y, tileRequest.z)
       if (tile === null) continue
       const scale = 2 ** z
-      const inTile: QueryGeometry = query.geometry.map(point => ({ x: (point.x * scale - tileRequest.column) * TILE_EXTENT, y: ((1 - point.y) * scale - tileRequest.y) * TILE_EXTENT }))
+      const inTile: QueryGeometry = query.geometry.map(point => ({
+        x: (point.x * scale - tileRequest.column) * TILE_EXTENT,
+        y: ((1 - point.y) * scale - tileRequest.y) * TILE_EXTENT,
+      }))
       const unitsPerPixel = TILE_EXTENT / (TILE_SIZE_PIXELS * 2 ** (zoom - z))
       const toleranceUnits = query.tolerancePixels * unitsPerPixel
-      const accepts = (layer: CompiledStyleLayer, feature: StyleFeature) => layer.accepts(zoom, feature) && (filter === null || filter.filter({ zoom }, feature))
+      const accepts = (layer: CompiledStyleLayer, feature: StyleFeature) =>
+        layer.accepts(zoom, feature) && (filter === null || filter.filter({ zoom }, feature))
 
       // Labels: the boxes the tile placed (ring tiles too: their labels reach into the region)
       if (labelLayers.size > 0) {
@@ -1567,7 +1769,11 @@ export class MapStyleProcessor {
           if (filter !== null) {
             const vectorFeature = tile.layers[placed.sourceLayer]?.feature(placed.featureIndex)
             if (vectorFeature === undefined) continue
-            const feature: StyleFeature = { type: vectorFeature.type, properties: vectorFeature.properties, id: this.featureId(tileRequest.sourceId, placed.sourceLayer, vectorFeature) }
+            const feature: StyleFeature = {
+              type: vectorFeature.type,
+              properties: vectorFeature.properties,
+              id: this.featureId(tileRequest.sourceId, placed.sourceLayer, vectorFeature),
+            }
             if (!filter.filter({ zoom }, feature)) continue
           }
           add(layer, tileRequest, tile, placed.sourceLayer, placed.featureIndex, true)
@@ -1591,15 +1797,22 @@ export class MapStyleProcessor {
         const factor = TILE_EXTENT / sourceLayer.extent
         // A translated layer (`fill-translate`…) is drawn moved: query the features under the query moved back.
         const [rightPixels, downPixels] = shapeTranslatePixels(layer, zoom)
-        const layerQuery = rightPixels === 0 && downPixels === 0 ? clipped : clipped.map(point => ({ x: point.x - rightPixels * unitsPerPixel, y: point.y - downPixels * unitsPerPixel }))
+        const layerQuery =
+          rightPixels === 0 && downPixels === 0
+            ? clipped
+            : clipped.map(point => ({ x: point.x - rightPixels * unitsPerPixel, y: point.y - downPixels * unitsPerPixel }))
         for (const featureIndex of index.query(...queryBounds(layerQuery, margin))) {
           const vectorFeature = sourceLayer.feature(featureIndex)
           const id = this.featureId(tileRequest.sourceId, layerName, vectorFeature)
           const feature: StyleFeature = { type: vectorFeature.type, properties: vectorFeature.properties, id }
           if (!accepts(layer, feature)) continue
-          const state = id === undefined ? NO_STATE : (this.featureStates.get(featureKey(tileRequest.sourceId, this.stateLayerOf(tileRequest.sourceId, layerName), id)) ?? NO_STATE)
+          const state =
+            id === undefined
+              ? NO_STATE
+              : (this.featureStates.get(featureKey(tileRequest.sourceId, this.stateLayerOf(tileRequest.sourceId, layerName), id)) ?? NO_STATE)
           const geometry = scaleGeometry(vectorFeature.loadGeometry(), factor)
-          if (hitTest({ layer, feature, state, type: vectorFeature.type, geometry, query: layerQuery, zoom, unitsPerPixel, toleranceUnits })) add(layer, tileRequest, tile, layerName, featureIndex, false)
+          if (hitTest({ layer, feature, state, type: vectorFeature.type, geometry, query: layerQuery, zoom, unitsPerPixel, toleranceUnits }))
+            add(layer, tileRequest, tile, layerName, featureIndex, false)
         }
       }
     }
@@ -1654,8 +1867,14 @@ export class MapStyleProcessor {
     return promoted === undefined ? feature.id : asFeatureId(feature.properties[promoted])
   }
 
-  protected toSourceFeature(tile: { sourceId: string; x: number; y: number; z: number }, sourceLayer: string, feature: VectorTileFeatureLike, id: string | number | undefined): SourceFeature {
-    const state = id === undefined ? NO_STATE : (this.featureStates.get(featureKey(tile.sourceId, this.stateLayerOf(tile.sourceId, sourceLayer), id)) ?? NO_STATE)
+  protected toSourceFeature(
+    tile: { sourceId: string; x: number; y: number; z: number },
+    sourceLayer: string,
+    feature: VectorTileFeatureLike,
+    id: string | number | undefined,
+  ): SourceFeature {
+    const state =
+      id === undefined ? NO_STATE : (this.featureStates.get(featureKey(tile.sourceId, this.stateLayerOf(tile.sourceId, sourceLayer), id)) ?? NO_STATE)
     return {
       type: 'Feature',
       id,
@@ -1813,7 +2032,10 @@ const compileQueryFilter = (filter: unknown): FeatureFilter | null => {
   try {
     return featureFilter(filter as never, 'filter')
   } catch (error) {
-    throw new Error(`MapStyleSource: the query's \`filter\` is not a valid MapLibre filter expression; check it against the style specification. ${(error as Error).message}`, { cause: error })
+    throw new Error(
+      `MapStyleSource: the query's \`filter\` is not a valid MapLibre filter expression; check it against the style specification. ${(error as Error).message}`,
+      { cause: error },
+    )
   }
 }
 

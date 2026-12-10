@@ -22,7 +22,6 @@ declare global {
   }
 }
 
-
 /**
  * Over the water and looking down on it: the wakes run on a 384 m square around the camera (a little ahead of it), so
  * the boats circle within 90 m of the view's centre. The fixture's water lies at about -700 m.
@@ -43,7 +42,9 @@ const TRAWLER_TURN = -3
 const nearHarbour = (eastMeters: number, northMeters: number) => {
   const [longitudeDegrees, latitudeDegrees] = HARBOUR!.view.center
   const metersPerDegreeLongitude = METERS_PER_DEGREE_LATITUDE * Math.cos((latitudeDegrees * Math.PI) / 180)
-  return { position: [longitudeDegrees + eastMeters / metersPerDegreeLongitude, latitudeDegrees + northMeters / METERS_PER_DEGREE_LATITUDE] as [number, number] }
+  return {
+    position: [longitudeDegrees + eastMeters / metersPerDegreeLongitude, latitudeDegrees + northMeters / METERS_PER_DEGREE_LATITUDE] as [number, number],
+  }
 }
 
 /**
@@ -129,7 +130,15 @@ export const BoatsExample = () => {
       terrain={seaTerrain}
       panel={
         <>
-          <SliderControl label="Motorboat speed" value={speed} min={0} max={16} step={0.5} onValueChange={setSpeed} format={value => `${value.toFixed(1)} m/s`} />
+          <SliderControl
+            label="Motorboat speed"
+            value={speed}
+            min={0}
+            max={16}
+            step={0.5}
+            onValueChange={setSpeed}
+            format={value => `${value.toFixed(1)} m/s`}
+          />
           <SliderControl label="Turning" value={turn} min={-8} max={8} step={0.5} onValueChange={setTurn} format={value => `${value.toFixed(1)}°/s`} />
           <SwitchControl label="Wakes" checked={wake} onCheckedChange={setWake} />
           <ActionButtons>

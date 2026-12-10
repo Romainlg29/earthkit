@@ -7,7 +7,7 @@ const message = 'Take this URL from the app (an option or a prop): the library m
 export const noHardcodedUrls = defineRule(
   'no-hardcoded-urls',
   'No hardcoded URLs in library source: every URL comes from the app.',
-  (context) => ({
+  context => ({
     Literal(node) {
       if (typeof node.value === 'string' && url.test(node.value)) context.report({ node, message })
     },

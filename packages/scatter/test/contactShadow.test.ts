@@ -9,7 +9,16 @@ import { createHarness, createTile, geometry, up } from './harness.js'
 const place = (settings: Record<string, number>, heightMeters: number) => {
   const tile = createTile(300, 0)
   const harness = createHarness([tile])
-  const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 40, maximumDistanceMeters: 20_000, ...settings })
+  const scatter = new Scatter({
+    geometry,
+    createWorker: null,
+    name: 'trees',
+    patchCoverage: 1,
+    density: 1,
+    spacingMeters: 40,
+    maximumDistanceMeters: 20_000,
+    ...settings,
+  })
   scatter.install(harness.context)
   const at = (height: number) => tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(height))
   harness.settle(at(heightMeters))

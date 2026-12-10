@@ -236,7 +236,12 @@ const pointToSegmentDistanceSquared = (point: Point, a: Point, b: Point): number
 
 const segmentToSegmentDistanceSquared = (a: Point, b: Point, c: Point, d: Point): number => {
   if (segmentsIntersect(a, b, c, d)) return 0
-  return Math.min(pointToSegmentDistanceSquared(a, c, d), pointToSegmentDistanceSquared(b, c, d), pointToSegmentDistanceSquared(c, a, b), pointToSegmentDistanceSquared(d, a, b))
+  return Math.min(
+    pointToSegmentDistanceSquared(a, c, d),
+    pointToSegmentDistanceSquared(b, c, d),
+    pointToSegmentDistanceSquared(c, a, b),
+    pointToSegmentDistanceSquared(d, a, b),
+  )
 }
 
 const cross = (origin: Point, a: Point, b: Point): number => {
@@ -249,7 +254,8 @@ const segmentsIntersect = (a: Point, b: Point, c: Point, d: Point): boolean => {
   const d3 = cross(a, b, c)
   const d4 = cross(a, b, d)
   if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true
-  const onSegment = (p: Point, q: Point, r: Point) => Math.min(p.x, q.x) <= r.x && r.x <= Math.max(p.x, q.x) && Math.min(p.y, q.y) <= r.y && r.y <= Math.max(p.y, q.y)
+  const onSegment = (p: Point, q: Point, r: Point) =>
+    Math.min(p.x, q.x) <= r.x && r.x <= Math.max(p.x, q.x) && Math.min(p.y, q.y) <= r.y && r.y <= Math.max(p.y, q.y)
   return (d1 === 0 && onSegment(c, d, a)) || (d2 === 0 && onSegment(c, d, b)) || (d3 === 0 && onSegment(a, b, c)) || (d4 === 0 && onSegment(a, b, d))
 }
 

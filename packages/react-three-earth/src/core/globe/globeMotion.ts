@@ -47,7 +47,11 @@ export const intersectSphereOrHorizon = (sceneRay: Ray, radiusMeters: number, ta
   if (forward.lengthSq() < 1e-12 && forward.set(1, 0, 0).cross(up).lengthSq() < 1e-6) forward.set(0, 1, 0).cross(up)
   forward.normalize()
   const cosine = sphere.radius / originRadius
-  return target.copy(up).multiplyScalar(cosine).addScaledVector(forward, Math.sqrt(Math.max(1 - cosine * cosine, 0))).multiplyScalar(sphere.radius)
+  return target
+    .copy(up)
+    .multiplyScalar(cosine)
+    .addScaledVector(forward, Math.sqrt(Math.max(1 - cosine * cosine, 0)))
+    .multiplyScalar(sphere.radius)
 }
 
 /** The ray's first crossing of the sphere about the centre, ahead of its origin; false when it misses it. */
@@ -206,7 +210,11 @@ export const zoomOutFromCenter = (camera: Camera, share: number, maximumDistance
 const lookTowardsCenter = (camera: Camera, amount: number): void => {
   camera.updateMatrixWorld()
   forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
-  to.copy(camera.position).negate().normalize().lerp(forward, 1 - amount).normalize()
+  to.copy(camera.position)
+    .negate()
+    .normalize()
+    .lerp(forward, 1 - amount)
+    .normalize()
   turn.setFromUnitVectors(forward, to)
   camera.quaternion.premultiply(turn)
   camera.updateMatrixWorld()

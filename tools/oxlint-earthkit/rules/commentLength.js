@@ -3,19 +3,17 @@ import { defineRule } from './define.js'
 const maximumPlainLines = 3
 const maximumDescriptionLines = 6
 
-const directive = /^\s*(?:oxlint-|eslint-|@ts-|istanbul ignore|c8 ignore|v8 ignore|prettier-ignore|biome-ignore|jscpd:|knip-ignore|#region|#endregion|\/\s*<reference)/
+const directive =
+  /^\s*(?:oxlint-|eslint-|@ts-|istanbul ignore|c8 ignore|v8 ignore|prettier-ignore|biome-ignore|jscpd:|knip-ignore|#region|#endregion|\/\s*<reference)/
 
-const contentLines = (comment) =>
-  comment.value
-    .split('\n')
-    .map((line) => line.replace(/^\s*\*?/, '').trim())
+const contentLines = comment => comment.value.split('\n').map(line => line.replace(/^\s*\*?/, '').trim())
 
-const nonBlank = (lines) => lines.filter((line) => line !== '')
+const nonBlank = lines => lines.filter(line => line !== '')
 
 /** The lines of a JSDoc comment above its first tag: `@example` and the other tags are not counted. */
-const descriptionLines = (comment) => {
+const descriptionLines = comment => {
   const lines = contentLines(comment)
-  const firstTag = lines.findIndex((line) => line.startsWith('@'))
+  const firstTag = lines.findIndex(line => line.startsWith('@'))
   return nonBlank(firstTag === -1 ? lines : lines.slice(0, firstTag))
 }
 
@@ -40,7 +38,7 @@ const lineCommentGroups = (comments, text) => {
 export const commentLength = defineRule(
   'comment-length',
   'A comment over 3 lines, or a JSDoc description over 6 lines, belongs in a skill or SPIKE.md.',
-  (context) => {
+  context => {
     const { sourceCode } = context
     return {
       'Program:exit'() {
@@ -52,11 +50,17 @@ export const commentLength = defineRule(
           const limit = isJsdoc ? maximumDescriptionLines : maximumPlainLines
           if (count <= limit || directive.test(comment.value)) continue
           const where = isJsdoc ? 'JSDoc description' : 'comment'
-          context.report({ loc: comment.loc, message: `This ${where} has ${count} lines, over ${limit}: keep the reason in one short comment and move the explanation to the skill or docs/spike/SPIKE.md with a one-line pointer.` })
+          context.report({
+            loc: comment.loc,
+            message: `This ${where} has ${count} lines, over ${limit}: keep the reason in one short comment and move the explanation to the skill or docs/spike/SPIKE.md with a one-line pointer.`,
+          })
         }
         for (const group of lineCommentGroups(comments, sourceCode.text)) {
           if (group.length <= maximumPlainLines || directive.test(group[0].value)) continue
-          context.report({ loc: { start: group[0].loc.start, end: group.at(-1).loc.end }, message: `This comment has ${group.length} lines, over ${maximumPlainLines}: keep the reason in one short comment and move the explanation to the skill or docs/spike/SPIKE.md with a one-line pointer.` })
+          context.report({
+            loc: { start: group[0].loc.start, end: group.at(-1).loc.end },
+            message: `This comment has ${group.length} lines, over ${maximumPlainLines}: keep the reason in one short comment and move the explanation to the skill or docs/spike/SPIKE.md with a one-line pointer.`,
+          })
         }
       },
     }

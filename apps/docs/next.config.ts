@@ -62,7 +62,9 @@ const config: NextConfig = {
       '@earthkit/weather/effects/react$': library('weather/src/effects/react.tsx'),
       '@earthkit/weather/effects$': library('weather/src/effects/index.ts'),
       ...Object.fromEntries(
-        Object.entries(PLUGIN_SUBPATHS).flatMap(([name, subpaths]) => Object.entries(subpaths).map(([subpath, file]) => [`@earthkit/${name}/${subpath}$`, library(`${name}/src/${file}`)])),
+        Object.entries(PLUGIN_SUBPATHS).flatMap(([name, subpaths]) =>
+          Object.entries(subpaths).map(([subpath, file]) => [`@earthkit/${name}/${subpath}$`, library(`${name}/src/${file}`)]),
+        ),
       ),
       ...Object.fromEntries(
         PLUGINS.flatMap(({ name, react }) => [

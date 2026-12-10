@@ -26,7 +26,9 @@ const wakeAngleDegrees = (speed: number, halfLength: number, halfWidth: number, 
   for (let time = 0; time < seconds; time += step) {
     const x = start + speed * time
     const ramp = Math.min(time / 1.5, 1)
-    stepInteractionGrid(grid, step, [{ xMeters: x, yMeters: track, headingRadians: 0, halfLengthMeters: halfLength, halfWidthMeters: halfWidth, pressurePascals: ramp * 2000 }])
+    stepInteractionGrid(grid, step, [
+      { xMeters: x, yMeters: track, headingRadians: 0, halfLengthMeters: halfLength, halfWidthMeters: halfWidth, pressurePascals: ramp * 2000 },
+    ])
   }
   const boat = start + speed * seconds
   const angles: number[] = []
@@ -87,7 +89,7 @@ describe('pressureWeight and spongeKept', () => {
 })
 
 describe('shortWaveKept', () => {
-  it('damps only the waves near the grid\'s limit', () => {
+  it("damps only the waves near the grid's limit", () => {
     const a = numberInteractionArithmetic
     const nyquist = Math.PI / 1.5
     expect(shortWaveKept(0, nyquist, 0.05, a)).toBe(1)

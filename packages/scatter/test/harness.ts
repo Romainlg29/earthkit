@@ -95,7 +95,8 @@ export const createHarness = (tiles: ReturnType<typeof createTile>[], options: {
     camera.position.copy(cameraPosition)
     camera.updateMatrixWorld(true)
     let more = false
-    for (const update of updates) more = update({ earth, camera, morph, deltaSeconds: 1 / 60, renderer: options.renderer } as unknown as PluginFrame) === true || more
+    for (const update of updates)
+      more = update({ earth, camera, morph, deltaSeconds: 1 / 60, renderer: options.renderer } as unknown as PluginFrame) === true || more
     return more
   }
   const settle = (cameraPosition: Vector3): void => {
@@ -104,4 +105,3 @@ export const createHarness = (tiles: ReturnType<typeof createTile>[], options: {
   const meshes = () => root.children.flatMap(group => group.children) as InstancedMesh[]
   return { context, terrain, listeners, run, settle, meshes, camera, dispose: () => disposals.forEach(dispose => dispose()) }
 }
-

@@ -160,7 +160,9 @@ export const validateFeature = (feature: DrawFeature): void => {
   if (feature?.type !== 'Feature') throw new Error('Draw: features must be GeoJSON features ({ type: "Feature", geometry, properties }).')
   if (typeof feature.id !== 'string' || feature.id.length === 0) throw new Error('Draw: give every feature a string `id` (createFeatureId() makes one).')
   if (!GEOMETRY_TYPES.has(feature.geometry?.type)) {
-    throw new Error(`Draw: feature "${feature.id}" has a ${feature.geometry?.type ?? 'missing'} geometry; Draw holds Point, LineString, Polygon and MultiPolygon features (split MultiPoint, MultiLineString and GeometryCollection geometries into features).`)
+    throw new Error(
+      `Draw: feature "${feature.id}" has a ${feature.geometry?.type ?? 'missing'} geometry; Draw holds Point, LineString, Polygon and MultiPolygon features (split MultiPoint, MultiLineString and GeometryCollection geometries into features).`,
+    )
   }
   validateCoordinates(feature.id, feature.geometry)
 }
@@ -171,14 +173,20 @@ const validateCoordinates = (id: string, geometry: DrawGeometry): void => {
     throw new Error(`Draw: feature "${id}" (${geometry.type}) has ${problem} at coordinates${path}; ${fix}.`)
   }
   const position = (value: unknown, path: string) => {
-    if (!Array.isArray(value) || value.length < 2) fail(path, 'a position that is not [longitude, latitude]', 'give each position as [longitude, latitude] or [longitude, latitude, altitudeMeters]')
+    if (!Array.isArray(value) || value.length < 2)
+      fail(path, 'a position that is not [longitude, latitude]', 'give each position as [longitude, latitude] or [longitude, latitude, altitudeMeters]')
     const [longitude, latitude, altitude] = value as unknown[]
     if (typeof longitude !== 'number' || !Number.isFinite(longitude) || typeof latitude !== 'number' || !Number.isFinite(latitude)) {
       fail(path, `the position ${JSON.stringify(value)}`, 'give the longitude and latitude as finite numbers of degrees')
     }
-    if (Math.abs(latitude as number) > 90) fail(path, `the latitude ${latitude}`, 'give latitudes between -90 and 90 degrees (positions are [longitude, latitude], longitude first)')
+    if (Math.abs(latitude as number) > 90)
+      fail(path, `the latitude ${latitude}`, 'give latitudes between -90 and 90 degrees (positions are [longitude, latitude], longitude first)')
     if ((value as unknown[]).length > 2 && (typeof altitude !== 'number' || !Number.isFinite(altitude))) {
-      fail(path, `the altitude ${JSON.stringify(altitude)}`, 'give the altitude as a finite number of metres above the ellipsoid, or leave it out to drape the position on the terrain')
+      fail(
+        path,
+        `the altitude ${JSON.stringify(altitude)}`,
+        'give the altitude as a finite number of metres above the ellipsoid, or leave it out to drape the position on the terrain',
+      )
     }
   }
   const line = (value: unknown, path: string, minimum: number, fix: string) => {
@@ -195,7 +203,8 @@ const validateCoordinates = (id: string, geometry: DrawGeometry): void => {
   else if (geometry.type === 'LineString') line(coordinates, '', 2, 'give a line string 2 or more positions')
   else if (geometry.type === 'Polygon') polygon(coordinates, '')
   else {
-    if (!Array.isArray(coordinates) || coordinates.length === 0) fail('', 'no polygons', 'give a multipolygon as an array of polygons (a mesh: one per face), or remove the feature')
+    if (!Array.isArray(coordinates) || coordinates.length === 0)
+      fail('', 'no polygons', 'give a multipolygon as an array of polygons (a mesh: one per face), or remove the feature')
     ;(coordinates as unknown[]).forEach((entry, index) => polygon(entry, `[${index}]`))
   }
 }

@@ -48,7 +48,10 @@ export const useAttributionControl = (options: UseAttributionControlOptions = {}
   const earth = useEarth()
   const { container, compact, customAttribution, locale } = options
   const parent = useControlsContainer(container) ?? undefined
-  const control = useInstance(() => new AttributionControlImpl({ earth, container: parent, compact, customAttribution, locale }), [earth, parent, localeKey(locale)])
+  const control = useInstance(
+    () => new AttributionControlImpl({ earth, container: parent, compact, customAttribution, locale }),
+    [earth, parent, localeKey(locale)],
+  )
   const customKey = typeof customAttribution === 'string' ? customAttribution : customAttribution?.join('\0')
   // Applied without rebuilding, so the user's expanded state stays
   useLayoutEffect(() => control.setCompact(compact), [control, compact])

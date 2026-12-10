@@ -28,7 +28,13 @@ describe('Earth.controlsStore', () => {
     expect(earth.controlsStore.getState().instance).toBeNull()
 
     fake.attach()
-    expect(earth.controlsStore.getState()).toMatchObject({ instance: controls, keyboard: true, boxZoom: true, doubleClickZoom: true, cooperativeGestures: false })
+    expect(earth.controlsStore.getState()).toMatchObject({
+      instance: controls,
+      keyboard: true,
+      boxZoom: true,
+      doubleClickZoom: true,
+      cooperativeGestures: false,
+    })
 
     controls.keyboard.enabled = false
     controls.boxZoom.enabled = false

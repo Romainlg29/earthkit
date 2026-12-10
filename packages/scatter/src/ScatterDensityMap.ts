@@ -82,34 +82,50 @@ const defaultMinimumZoom = (tiles: ScatterDensityTiles): number => {
  */
 export const validateScatterDensityMapOptions = (options: ScatterDensityMapOptions): void => {
   const { url, tiles, bounds, channel = 'luminance', lowValue = 0, highValue = 1, colors, colorTolerance = 8, outsideWeight = 0 } = options
-  if ((url === undefined) === (tiles === undefined)) throw new Error('ScatterDensityMap: pass either `url` (one image over `bounds`) or `tiles` (a URL template and a zoom), not both or neither.')
-  if (url !== undefined && (typeof url !== 'string' || url.length === 0)) throw new Error('ScatterDensityMap: `url` must be a non-empty URL of a plate carrée image.')
-  if (bounds !== undefined && !(bounds.west < bounds.east && bounds.south < bounds.north && bounds.south >= -90 && bounds.north <= 90 && bounds.west >= -180 && bounds.east <= 180)) {
+  if ((url === undefined) === (tiles === undefined))
+    throw new Error('ScatterDensityMap: pass either `url` (one image over `bounds`) or `tiles` (a URL template and a zoom), not both or neither.')
+  if (url !== undefined && (typeof url !== 'string' || url.length === 0))
+    throw new Error('ScatterDensityMap: `url` must be a non-empty URL of a plate carrée image.')
+  if (
+    bounds !== undefined &&
+    !(bounds.west < bounds.east && bounds.south < bounds.north && bounds.south >= -90 && bounds.north <= 90 && bounds.west >= -180 && bounds.east <= 180)
+  ) {
     throw new Error(
       `ScatterDensityMap: \`bounds\` must have west < east and south < north, longitudes within ±180 and latitudes within ±90 (degrees), got ${JSON.stringify(bounds)}; split an image that crosses the antimeridian in two maps.`,
     )
   }
   if (tiles !== undefined) {
-    if (typeof tiles.url !== 'string' || !tiles.url.includes('{z}') || !tiles.url.includes('{x}') || !(tiles.url.includes('{y}') || tiles.url.includes('{-y}'))) {
-      throw new Error('ScatterDensityMap: `tiles.url` must be a template with {z}, {x} and {y} (or {-y}), such as "https://example.com/landcover/{z}/{x}/{y}.png".')
+    if (
+      typeof tiles.url !== 'string' ||
+      !tiles.url.includes('{z}') ||
+      !tiles.url.includes('{x}') ||
+      !(tiles.url.includes('{y}') || tiles.url.includes('{-y}'))
+    ) {
+      throw new Error(
+        'ScatterDensityMap: `tiles.url` must be a template with {z}, {x} and {y} (or {-y}), such as "https://example.com/landcover/{z}/{x}/{y}.png".',
+      )
     }
-    if (!Number.isInteger(tiles.zoom) || tiles.zoom < 0 || tiles.zoom > 24) throw new Error(`ScatterDensityMap: \`tiles.zoom\` must be an integer from 0 to 24, got ${String(tiles.zoom)}.`)
+    if (!Number.isInteger(tiles.zoom) || tiles.zoom < 0 || tiles.zoom > 24)
+      throw new Error(`ScatterDensityMap: \`tiles.zoom\` must be an integer from 0 to 24, got ${String(tiles.zoom)}.`)
     const minimumZoom = defaultMinimumZoom(tiles)
     if (!Number.isInteger(minimumZoom) || minimumZoom < 0 || minimumZoom > tiles.zoom) {
       throw new Error(`ScatterDensityMap: \`tiles.minimumZoom\` must be an integer from 0 to \`tiles.zoom\` (${tiles.zoom}), got ${String(tiles.minimumZoom)}.`)
     }
   }
-  if (!['luminance', 'red', 'green', 'blue', 'alpha'].includes(channel)) throw new Error(`ScatterDensityMap: \`channel\` must be 'luminance', 'red', 'green', 'blue' or 'alpha', got ${String(channel)}.`)
+  if (!['luminance', 'red', 'green', 'blue', 'alpha'].includes(channel))
+    throw new Error(`ScatterDensityMap: \`channel\` must be 'luminance', 'red', 'green', 'blue' or 'alpha', got ${String(channel)}.`)
   if (!(lowValue >= 0 && lowValue <= 1 && highValue >= 0 && highValue <= 1) || lowValue === highValue) {
     throw new Error(`ScatterDensityMap: \`lowValue\` and \`highValue\` must be different values from 0 to 1, got ${String(lowValue)} and ${String(highValue)}.`)
   }
   if (colors !== undefined) {
     for (const [color, weight] of Object.entries(colors)) {
       if (parseColor(color) === null) throw new Error(`ScatterDensityMap: \`colors\` keys must be hex colours such as '#006400', got '${color}'.`)
-      if (!(weight >= 0 && weight <= 1)) throw new Error(`ScatterDensityMap: the weight of '${color}' in \`colors\` must be from 0 to 1, got ${String(weight)}.`)
+      if (!(weight >= 0 && weight <= 1))
+        throw new Error(`ScatterDensityMap: the weight of '${color}' in \`colors\` must be from 0 to 1, got ${String(weight)}.`)
     }
   }
-  if (!(colorTolerance >= 0 && colorTolerance <= 255)) throw new Error(`ScatterDensityMap: \`colorTolerance\` must be from 0 to 255, got ${String(colorTolerance)}.`)
+  if (!(colorTolerance >= 0 && colorTolerance <= 255))
+    throw new Error(`ScatterDensityMap: \`colorTolerance\` must be from 0 to 255, got ${String(colorTolerance)}.`)
   if (!(outsideWeight >= 0 && outsideWeight <= 1)) throw new Error(`ScatterDensityMap: \`outsideWeight\` must be from 0 to 1, got ${String(outsideWeight)}.`)
 }
 
@@ -294,7 +310,8 @@ export class ScatterDensityMap {
     const value =
       channel === 'alpha'
         ? alpha
-        : ((channel === 'luminance' ? 0.2126 * red + 0.7152 * green + 0.0722 * blue : channel === 'red' ? red : channel === 'green' ? green : blue) / 255) * alpha
+        : ((channel === 'luminance' ? 0.2126 * red + 0.7152 * green + 0.0722 * blue : channel === 'red' ? red : channel === 'green' ? green : blue) / 255) *
+          alpha
     return Math.min(1, Math.max(0, (value - lowValue) / (highValue - lowValue)))
   }
 
@@ -307,7 +324,11 @@ export class ScatterDensityMap {
       this.tiles.set(key, pixels)
       return pixels
     }
-    const url = template.replaceAll('{z}', String(zoom)).replaceAll('{x}', String(x)).replaceAll('{-y}', String(rows - 1 - y)).replaceAll('{y}', String(y))
+    const url = template
+      .replaceAll('{z}', String(zoom))
+      .replaceAll('{x}', String(x))
+      .replaceAll('{-y}', String(rows - 1 - y))
+      .replaceAll('{y}', String(y))
     pixels = this.load(url, () => {
       if (this.tiles.get(key) === failed) this.tiles.delete(key)
     })
@@ -351,9 +372,14 @@ export const fetchPixels = async (url: string, signal: AbortSignal): Promise<Sca
   if (!response.ok) throw new Error(`ScatterDensityMap: ${url} answered ${response.status}; check the URL.`)
   const blob = await response.blob()
   const bitmap = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }).catch(() => {
-    throw new Error(`ScatterDensityMap: ${url} is not an image the browser can decode (${blob.type || 'no type'}); point it at a PNG or WebP (JPEG blurs class colours).`)
+    throw new Error(
+      `ScatterDensityMap: ${url} is not an image the browser can decode (${blob.type || 'no type'}); point it at a PNG or WebP (JPEG blurs class colours).`,
+    )
   })
-  const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(bitmap.width, bitmap.height) : Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height })
+  const canvas =
+    typeof OffscreenCanvas !== 'undefined'
+      ? new OffscreenCanvas(bitmap.width, bitmap.height)
+      : Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height })
   // Kept on the CPU: the pixels are read once, where a GPU canvas would read them back from the GPU, a frame's stall.
   const context = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
   if (context === null) throw new Error('ScatterDensityMap: this browser gives no 2D canvas to read the image in.')

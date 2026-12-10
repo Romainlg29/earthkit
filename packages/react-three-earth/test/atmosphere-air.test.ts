@@ -2,7 +2,15 @@ import { PerspectiveCamera, RenderTarget, Vector3 } from 'three'
 import type { NodeFrame, Renderer, UniformNode } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
-import { AEROSOL_SINGLE_SCATTERING_ALBEDO, AEROSOL_TYPES, getCornetteShanksAsymmetry, getCornetteShanksMeanCosine, ANGSTROM_EXPONENT, getRayleighDensity, KOSCHMIEDER_CONSTANT } from '../src/atmosphere/air.js'
+import {
+  AEROSOL_SINGLE_SCATTERING_ALBEDO,
+  AEROSOL_TYPES,
+  getCornetteShanksAsymmetry,
+  getCornetteShanksMeanCosine,
+  ANGSTROM_EXPONENT,
+  getRayleighDensity,
+  KOSCHMIEDER_CONSTANT,
+} from '../src/atmosphere/air.js'
 import { AtmosphereContext } from '../src/atmosphere/AtmosphereContext.js'
 import { AtmosphereIlluminance } from '../src/atmosphere/AtmosphereIlluminance.js'
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
@@ -168,7 +176,7 @@ describe('AtmosphereIlluminance', () => {
         calls.push([target, cubeFace, mipmapLevel])
       },
       render() {},
-      readRenderTargetPixelsAsync: () => new Promise<Float32Array>((resolve) => (resolvePixels = resolve)),
+      readRenderTargetPixelsAsync: () => new Promise<Float32Array>(resolve => (resolvePixels = resolve)),
     }
     const illuminance = new AtmosphereIlluminance(parameters)
     const done = illuminance.readBack(renderer as unknown as Renderer, new AtmosphereContext(parameters))

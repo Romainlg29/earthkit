@@ -1,10 +1,18 @@
-
 import type { Plugin } from 'vite'
 
 import { imageryTile } from './png.ts'
 import { encodeQuantizedMeshTile, layerJson } from './quantizedMesh.ts'
 import { terrariumTile } from './dem.ts'
-import { fixtureBuildingStyle, fixtureLabelStyle, fixturePatternStyle, fixtureReliefStyle, fixtureScriptStyle, fixtureSprite, fixtureStyle, vectorTile } from './vectorTiles.ts'
+import {
+  fixtureBuildingStyle,
+  fixtureLabelStyle,
+  fixturePatternStyle,
+  fixtureReliefStyle,
+  fixtureScriptStyle,
+  fixtureSprite,
+  fixtureStyle,
+  vectorTile,
+} from './vectorTiles.ts'
 
 /**
  * Serves synthetic terrain at /fixtures/terrain/ (with a sea and its water mask at /fixtures/terrain-water/), imagery at /fixtures/imagery/{z}/{x}/{y}.png, and a vector

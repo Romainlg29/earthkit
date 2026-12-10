@@ -35,7 +35,20 @@ const paintClimateCoverage = async (): Promise<string> => {
   const context = canvas.getContext('2d', { willReadFrequently: true })!
   const gradient = context.createLinearGradient(0, 0, 0, 256)
   // Latitude 90° N at the top to 90° S at the bottom: grey values are the cover.
-  for (const [latitude, cover] of [[90, 0.5], [60, 0.85], [45, 0.7], [30, 0.15], [15, 0.3], [5, 0.9], [-5, 0.8], [-15, 0.3], [-30, 0.1], [-45, 0.75], [-60, 0.9], [-90, 0.4]] as const) {
+  for (const [latitude, cover] of [
+    [90, 0.5],
+    [60, 0.85],
+    [45, 0.7],
+    [30, 0.15],
+    [15, 0.3],
+    [5, 0.9],
+    [-5, 0.8],
+    [-15, 0.3],
+    [-30, 0.1],
+    [-45, 0.75],
+    [-60, 0.9],
+    [-90, 0.4],
+  ] as const) {
     const grey = Math.round(cover * 255)
     gradient.addColorStop((90 - latitude) / 180, `rgb(${grey}, ${grey}, ${grey})`)
   }
@@ -59,10 +72,13 @@ const useClimateCoverage = (mapped: boolean): string | null => {
   useEffect(() => {
     if (!mapped || url !== null) return
     let cancelled = false
-    void paintClimateCoverage().then(painted => {
-      if (cancelled) URL.revokeObjectURL(painted)
-      else setUrl(painted)
-    }, (error: unknown) => console.warn('The example could not paint its coverage map.', error))
+    void paintClimateCoverage().then(
+      painted => {
+        if (cancelled) URL.revokeObjectURL(painted)
+        else setUrl(painted)
+      },
+      (error: unknown) => console.warn('The example could not paint its coverage map.', error),
+    )
     return () => void (cancelled = true)
   }, [mapped, url])
   useEffect(() => () => void (url !== null && URL.revokeObjectURL(url)), [url])
@@ -86,10 +102,14 @@ export const CloudsExample = () => {
   const [mapped, setMapped] = useState(false)
   const [shadows, setShadows] = useState(true)
   // `?cloudType=stratus` (or cirrus, stratocumulus, cumulus) starts on one type; `?cirrus` adds a high cirrus layer over it.
-  const [cloudType, setCloudType] = useState<CloudType | 'varied'>(() => (new URLSearchParams(location.search).get('cloudType') as CloudType | null) ?? 'varied')
+  const [cloudType, setCloudType] = useState<CloudType | 'varied'>(
+    () => (new URLSearchParams(location.search).get('cloudType') as CloudType | null) ?? 'varied',
+  )
   // `?cloudQuality=high` (or ultra, low) sets the quality; it is read once, so changing it remounts the clouds.
   const [cirrusAbove, setCirrusAbove] = useState(() => new URLSearchParams(location.search).has('cirrus'))
-  const [quality, setQuality] = useState<CloudQuality | 'auto'>(() => (new URLSearchParams(location.search).get('cloudQuality') as CloudQuality | null) ?? 'auto')
+  const [quality, setQuality] = useState<CloudQuality | 'auto'>(
+    () => (new URLSearchParams(location.search).get('cloudQuality') as CloudQuality | null) ?? 'auto',
+  )
   // 'auto' resolves to ultra on desktops (dropping to high if too slow) and to low on phones.
   const volumetric = (clouds?.quality ?? quality) === 'ultra'
   const style = useMemo(() => rasterBasemapStyle(), [])
@@ -143,22 +163,86 @@ export const CloudsExample = () => {
           <SwitchControl label="Cirrus layer above (9 km)" checked={cirrusAbove} onCheckedChange={setCirrusAbove} />
           <SwitchControl label="Shadows on the ground" checked={shadows} onCheckedChange={setShadows} />
           <SwitchControl label="Volumetric (ultra)" checked={volumetric} onCheckedChange={checked => setQuality(checked ? 'ultra' : 'high')} />
-          <SliderControl label="Coverage" value={coverage} min={0} max={1} step={0.05} onValueChange={setCoverage} format={value => `${Math.round(value * 100)} %`} />
-          <SliderControl label="Altitude" value={altitudeMeters} min={500} max={12_000} step={100} onValueChange={setAltitudeMeters} format={value => `${(value / 1000).toFixed(1)} km`} />
-          <SliderControl label="Thickness" value={thicknessMeters} min={0} max={5000} step={100} onValueChange={setThicknessMeters} format={value => `${(value / 1000).toFixed(1)} km`} />
-          <SliderControl label="Density" value={densityScale} min={0.1} max={3} step={0.1} onValueChange={setDensityScale} format={value => `${value.toFixed(1)}×`} />
-          <SliderControl label="Wind" value={windMetersPerSecond} min={-60} max={60} step={5} onValueChange={setWindMetersPerSecond} format={value => `${value} m/s`} />
+          <SliderControl
+            label="Coverage"
+            value={coverage}
+            min={0}
+            max={1}
+            step={0.05}
+            onValueChange={setCoverage}
+            format={value => `${Math.round(value * 100)} %`}
+          />
+          <SliderControl
+            label="Altitude"
+            value={altitudeMeters}
+            min={500}
+            max={12_000}
+            step={100}
+            onValueChange={setAltitudeMeters}
+            format={value => `${(value / 1000).toFixed(1)} km`}
+          />
+          <SliderControl
+            label="Thickness"
+            value={thicknessMeters}
+            min={0}
+            max={5000}
+            step={100}
+            onValueChange={setThicknessMeters}
+            format={value => `${(value / 1000).toFixed(1)} km`}
+          />
+          <SliderControl
+            label="Density"
+            value={densityScale}
+            min={0.1}
+            max={3}
+            step={0.1}
+            onValueChange={setDensityScale}
+            format={value => `${value.toFixed(1)}×`}
+          />
+          <SliderControl
+            label="Wind"
+            value={windMetersPerSecond}
+            min={-60}
+            max={60}
+            step={5}
+            onValueChange={setWindMetersPerSecond}
+            format={value => `${value} m/s`}
+          />
         </>
       }
     >
       <Imagery>
         <MapStyleSource style={style} />
       </Imagery>
-      <Clouds key={quality} ref={setClouds} quality={quality} coverage={coverage} altitudeMeters={altitudeMeters} densityScale={densityScale} thicknessMeters={thicknessMeters} windMetersPerSecond={windMetersPerSecond} cloudType={cloudType}>
+      <Clouds
+        key={quality}
+        ref={setClouds}
+        quality={quality}
+        coverage={coverage}
+        altitudeMeters={altitudeMeters}
+        densityScale={densityScale}
+        thicknessMeters={thicknessMeters}
+        windMetersPerSecond={windMetersPerSecond}
+        cloudType={cloudType}
+      >
         {shadows ? <CloudShadows /> : null}
         {coverageUrl === null ? null : <CloudCoverageSource url={coverageUrl} />}
       </Clouds>
-      {cirrusAbove ? <Clouds key={`cirrus-${quality}`} name="cirrus" cloudType="cirrus" quality={quality} coverage={0.3} altitudeMeters={9000} thicknessMeters={0} windMetersPerSecond={windMetersPerSecond * 2} seed={5}>{shadows ? <CloudShadows /> : null}</Clouds> : null}
+      {cirrusAbove ? (
+        <Clouds
+          key={`cirrus-${quality}`}
+          name="cirrus"
+          cloudType="cirrus"
+          quality={quality}
+          coverage={0.3}
+          altitudeMeters={9000}
+          thicknessMeters={0}
+          windMetersPerSecond={windMetersPerSecond * 2}
+          seed={5}
+        >
+          {shadows ? <CloudShadows /> : null}
+        </Clouds>
+      ) : null}
     </ExampleShell>
   )
 }

@@ -1,13 +1,51 @@
-import { createScreenCameraNodes, getEastNorthUpAxes, getHeightAboveEllipsoidMeters, henyeyGreenstein, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
+import {
+  createScreenCameraNodes,
+  getEastNorthUpAxes,
+  getHeightAboveEllipsoidMeters,
+  henyeyGreenstein,
+  screenViewDirection,
+  viewToWorldDirection,
+  viewZFromDepth,
+} from '@earthkit/globe/nodes'
 import { type Earth } from '@earthkit/globe'
 import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
 import { Matrix3, Vector3, type Camera, type PerspectiveCamera } from 'three'
-import { clamp, cos, dot, float, floor, Fn, hash, If, isBackgroundDepth, max, min, mix, select, screenSize, screenUV, sin, smoothstep, time, uint, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import {
+  clamp,
+  cos,
+  dot,
+  float,
+  floor,
+  Fn,
+  hash,
+  If,
+  isBackgroundDepth,
+  max,
+  min,
+  mix,
+  select,
+  screenSize,
+  screenUV,
+  sin,
+  smoothstep,
+  time,
+  uint,
+  uniform,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 import { CEILING_FADE_METERS, effectiveCeilingMeters, PRECIPITATION_MAXIMUM_HEIGHT_METERS, shareBelowCeiling } from './ceiling.js'
-import { PRECIPITATION_APPEARANCES, precipitationDensity, resolvePrecipitationSettings, withoutUndefined, type PrecipitationSettings } from '../precipitation.js'
+import {
+  PRECIPITATION_APPEARANCES,
+  precipitationDensity,
+  resolvePrecipitationSettings,
+  withoutUndefined,
+  type PrecipitationSettings,
+} from '../precipitation.js'
 
 /** What `new Precipitation(...)` takes: the settings (`PrecipitationSettings`) and the pass's `name`, `order` and `active`. */
 export interface PrecipitationOptions extends ScreenEffectOptions, PrecipitationSettings {}
@@ -176,7 +214,9 @@ export class Precipitation extends ScreenEffect {
     this.snowShare.value = kind === 'snow' ? 1 : 0
     this.ceilingMeters.value = effectiveCeilingMeters(ceilingMeters)
     ;[this.windEastMetersPerSecond, this.windNorthMetersPerSecond] = this.windVelocity()
-    this.halfStreak.value.set(this.windEastMetersPerSecond, this.windNorthMetersPerSecond, -appearance.fallSpeedMetersPerSecond).multiplyScalar(appearance.streakSeconds / 2)
+    this.halfStreak.value
+      .set(this.windEastMetersPerSecond, this.windNorthMetersPerSecond, -appearance.fallSpeedMetersPerSecond)
+      .multiplyScalar(appearance.streakSeconds / 2)
   }
 
   /** The wind's east and north parts, m/s: it blows from `windDirectionDegrees`. */
@@ -238,7 +278,8 @@ export class Precipitation extends ScreenEffect {
 
   protected build({ color, depth, camera, atmosphere }: RenderPassInputs): Node {
     const perspective = camera as PerspectiveCamera
-    if (!perspective.isPerspectiveCamera) throw new Error('Precipitation: only perspective cameras are supported; render the earth with a PerspectiveCamera, or remove the effect.')
+    if (!perspective.isPerspectiveCamera)
+      throw new Error('Precipitation: only perspective cameras are supported; render the earth with a PerspectiveCamera, or remove the effect.')
     const { projectionMatrixInverse, worldMatrix, near, far } = createScreenCameraNodes(camera)
     // The projection's vertical scale: one over the tangent of half the field of view.
     const focal = uniform(1).onRenderUpdate(() => camera.projectionMatrix.elements[5])
@@ -265,7 +306,11 @@ export class Precipitation extends ScreenEffect {
         // The light a drop or flake sends to the camera: the sky's from all round, the sun's by its phase function.
         const phase = (lightDirection: Node<'vec3'>): Node<'float'> => {
           const cosine = dot(worldDirection, lightDirection)
-          return mix(henyeyGreenstein(cosine, PRECIPITATION_APPEARANCES.rain.asymmetry), henyeyGreenstein(cosine, PRECIPITATION_APPEARANCES.snow.asymmetry), this.snowShare) as unknown as Node<'float'>
+          return mix(
+            henyeyGreenstein(cosine, PRECIPITATION_APPEARANCES.rain.asymmetry),
+            henyeyGreenstein(cosine, PRECIPITATION_APPEARANCES.snow.asymmetry),
+            this.snowShare,
+          ) as unknown as Node<'float'>
         }
         let radiance: Node<'vec3'>
         if (lighting !== null && atmosphere !== null) {
@@ -289,7 +334,14 @@ export class Precipitation extends ScreenEffect {
    * How much of the pixel the drop of one shell covers, 0 to 1: the ray meets the shell, and the drop in the grid cell
    * there is tested against the ray, as the streak it draws over the exposure.
    */
-  protected dropCoverage(shell: number, distanceMeters: number, direction: Node<'vec3'>, horizontal: Node<'float'>, sceneDistance: Node<'float'>, pixelPerMeter: Node<'float'>): Node<'float'> {
+  protected dropCoverage(
+    shell: number,
+    distanceMeters: number,
+    direction: Node<'vec3'>,
+    horizontal: Node<'float'>,
+    sceneDistance: Node<'float'>,
+    pixelPerMeter: Node<'float'>,
+  ): Node<'float'> {
     // A whole number of cells per pattern period, a multiple of the aspect so the cells' height divides it too.
     const cellsAcross = Math.max(CELL_ASPECT, CELL_ASPECT * Math.round(PATTERN_PERIOD_METERS / (distanceMeters * CELL_SHARE * CELL_ASPECT)))
     const width = PATTERN_PERIOD_METERS / cellsAcross
@@ -302,19 +354,34 @@ export class Precipitation extends ScreenEffect {
     // Wrapped by the period, so the cells either side of the wrap are the same cells.
     // Half a cell over, so a float division just under a whole number cannot land on the wrong side.
     const wrapped = cell.sub(cellCount.mul(floor(cell.add(0.5).div(cellCount))))
-    const seed = wrapped.x.toUint().mul(uint(73856093)).bitXor(wrapped.y.toUint().mul(uint(19349663))).bitXor(wrapped.z.toUint().mul(uint(83492791))).bitXor(uint((shell + 1) * 7919)).toConst()
+    const seed = wrapped.x
+      .toUint()
+      .mul(uint(73856093))
+      .bitXor(wrapped.y.toUint().mul(uint(19349663)))
+      .bitXor(wrapped.z.toUint().mul(uint(83492791)))
+      .bitXor(uint((shell + 1) * 7919))
+      .toConst()
     const jitter = vec3(hash(seed.add(uint(1))), hash(seed.add(uint(2))), hash(seed.add(uint(3))))
     const swayPhase = hash(seed.add(uint(4))).mul(2 * Math.PI)
 
     // On the nearest shells a gale's streak is longer than a cell: shortened to fit (the drop is that close, the streak is
     // still many pixels long).
-    const streakFit = min(float(width * 0.35).div(max(this.halfStreak.xy.length(), 1e-6)), float(width * CELL_ASPECT * 0.35).div(max(this.halfStreak.z.abs(), 1e-6)))
+    const streakFit = min(
+      float(width * 0.35).div(max(this.halfStreak.xy.length(), 1e-6)),
+      float(width * CELL_ASPECT * 0.35).div(max(this.halfStreak.z.abs(), 1e-6)),
+    )
     const halfStreak = this.halfStreak.mul(min(streakFit, 1)).toConst()
     // The drop sits far enough inside its cell that its streak and its sway stay in it.
     const sideways = halfStreak.xy.length().add(this.swayMeters)
     const margin = clamp(vec3(sideways, sideways, halfStreak.z.abs()).add(this.radiusMeters).div(cellSize), 0.05, 0.45)
     const swaying = vec3(sin(time.mul(1.7).add(swayPhase)), cos(time.mul(1.3).add(swayPhase)), 0).mul(this.swayMeters)
-    const jittered = cell.add(margin).add(jitter.mul(margin.mul(-2).add(1))).mul(cellSize).sub(this.patternOffset).add(swaying).toConst()
+    const jittered = cell
+      .add(margin)
+      .add(jitter.mul(margin.mul(-2).add(1)))
+      .mul(cellSize)
+      .sub(this.patternOffset)
+      .add(swaying)
+      .toConst()
     // On the shell, where the rays that test it meet it; dropped when that moves it out of its cell, where those rays
     // would cut it off.
     const middle = vec3(vec2(jittered.x, jittered.y).normalize().mul(distanceMeters), jittered.z).toConst()
@@ -325,7 +392,13 @@ export class Precipitation extends ScreenEffect {
     // The streak, seen across the ray: its nearest point to the ray, and how far from it the ray passes.
     const across = middle.sub(direction.mul(dot(middle, direction))).toConst()
     const halfAcross = halfStreak.sub(direction.mul(dot(halfStreak, direction))).toConst()
-    const along = clamp(dot(across, halfAcross).negate().div(max(dot(halfAcross, halfAcross), 1e-12)), -1, 1).toConst()
+    const along = clamp(
+      dot(across, halfAcross)
+        .negate()
+        .div(max(dot(halfAcross, halfAcross), 1e-12)),
+      -1,
+      1,
+    ).toConst()
     const missMeters = across.add(halfAcross.mul(along)).length()
     const dropDistance = dot(middle.add(halfStreak.mul(along)), direction).toConst()
 

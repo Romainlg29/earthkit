@@ -22,8 +22,14 @@ const pixel = (data: Uint8Array, width: number, x: number, y: number): number[] 
 
 describe('sprite URLs and index', () => {
   it('puts @2x before the extension and any query string, and names array sprites', () => {
-    expect(spriteUrls('https://host/sprites/basic', 2, 'https://host/style.json')).toEqual({ json: 'https://host/sprites/basic@2x.json', image: 'https://host/sprites/basic@2x.png' })
-    expect(spriteUrls('../sprite?key=1', 1, 'https://host/styles/style.json')).toEqual({ json: 'https://host/sprite.json?key=1', image: 'https://host/sprite.png?key=1' })
+    expect(spriteUrls('https://host/sprites/basic', 2, 'https://host/style.json')).toEqual({
+      json: 'https://host/sprites/basic@2x.json',
+      image: 'https://host/sprites/basic@2x.png',
+    })
+    expect(spriteUrls('../sprite?key=1', 1, 'https://host/styles/style.json')).toEqual({
+      json: 'https://host/sprite.json?key=1',
+      image: 'https://host/sprite.png?key=1',
+    })
     expect(normalizeSprites('https://host/sprite')).toEqual([{ id: 'default', url: 'https://host/sprite' }])
     expect(normalizeSprites([{ id: 'roads', url: 'a' }, { id: 3 }])).toEqual([{ id: 'roads', url: 'a' }])
     expect(normalizeSprites(undefined)).toEqual([])
@@ -97,9 +103,24 @@ describe('ShapeBuilder patterns', () => {
     builder.addCircle({ x: 0, y: 0 }, 1) // before any pattern: 17 vertices
     const rectangle = { x: 10, y: 20, width: 16, height: 8, pixelRatio: 1 }
     builder.setPattern(rectangle, { kind: 'plane', imagePixelsPerUnit: 0.5, originX: 3, originY: 1 })
-    builder.addPolygons([[[{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }]]])
+    builder.addPolygons([
+      [
+        [
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+          { x: 10, y: 10 },
+          { x: 0, y: 10 },
+        ],
+      ],
+    ])
     builder.setPattern(rectangle)
-    builder.addLine([{ x: 0, y: 0 }, { x: 100, y: 0 }], { width: 4 })
+    builder.addLine(
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      { width: 4 },
+    )
     builder.setPattern(null)
     builder.addCircle({ x: 0, y: 0 }, 1)
     const mesh = builder.build()!
@@ -119,7 +140,14 @@ describe('ShapeBuilder patterns', () => {
   it('keeps the across coordinate within the line at mitred corners', () => {
     const builder = new ShapeBuilder()
     builder.setPattern({ x: 0, y: 0, width: 4, height: 4, pixelRatio: 1 })
-    builder.addLine([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], { width: 2, join: 'miter' })
+    builder.addLine(
+      [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 10, y: 10 },
+      ],
+      { width: 2, join: 'miter' },
+    )
     const across = [...builder.build()!.patternCoordinates!].filter((_, index) => index % 2 === 1)
     for (const value of across) expect(Math.min(Math.abs(value), Math.abs(value - 4))).toBeLessThan(1e-4)
   })
@@ -145,8 +173,39 @@ describe('MapStyleProcessor sprites and patterns', () => {
   const sheet: DecodedImage = { width: 16, height: 8, data: new Uint8Array(16 * 8 * 4).fill(255) }
   const spriteIndex = { dots: { x: 0, y: 0, width: 8, height: 8, pixelRatio: 2 }, stripes: { x: 8, y: 0, width: 8, height: 4, pixelRatio: 2 } }
   const tile = encodeVectorTile([
-    { name: 'land', features: [{ type: 'Polygon', geometry: [[[0, 0], [4096, 0], [4096, 4096], [0, 4096], [0, 0]]], properties: { pattern: 'dots' } }] },
-    { name: 'roads', features: [{ type: 'LineString', geometry: [[[0, 2000], [4096, 2000]]], properties: {} }] },
+    {
+      name: 'land',
+      features: [
+        {
+          type: 'Polygon',
+          geometry: [
+            [
+              [0, 0],
+              [4096, 0],
+              [4096, 4096],
+              [0, 4096],
+              [0, 0],
+            ],
+          ],
+          properties: { pattern: 'dots' },
+        },
+      ],
+    },
+    {
+      name: 'roads',
+      features: [
+        {
+          type: 'LineString',
+          geometry: [
+            [
+              [0, 2000],
+              [4096, 2000],
+            ],
+          ],
+          properties: {},
+        },
+      ],
+    },
   ])
   const style = (sprite: unknown, fillPattern: unknown = ['get', 'pattern']) => {
     return {
@@ -168,7 +227,10 @@ describe('MapStyleProcessor sprites and patterns', () => {
       'https://maps.test/sprite@2x.png': new Uint8Array([1, 2, 3]),
       'https://maps.test/tiles/10/1/2.pbf': tile,
     })
-    const processor = await MapStyleProcessor.create({ style: style('/sprite'), baseUrl, requestHeaders: {}, localFontFamily: 'x', spritePixelRatio: 2 }, { fetch, decodeImage })
+    const processor = await MapStyleProcessor.create(
+      { style: style('/sprite'), baseUrl, requestHeaders: {}, localFontFamily: 'x', spritePixelRatio: 2 },
+      { fetch, decodeImage },
+    )
     expect(requests.map(request => request.url)).toContain('https://maps.test/sprite@2x.json')
     expect(processor.summary.spriteImageIds).toEqual(['dots', 'stripes'])
     const background = processor.summary.backgroundPatternByZoom[10]!
@@ -196,7 +258,14 @@ describe('MapStyleProcessor sprites and patterns', () => {
     })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const processor = await MapStyleProcessor.create(
-      { style: style([{ id: 'roads', url: '/roads' }], 'roads:dots'), baseUrl, requestHeaders: {}, localFontFamily: 'x', spritePixelRatio: 2, images: [['arrows', solid(4, 4, [0, 0, 0, 255])]] },
+      {
+        style: style([{ id: 'roads', url: '/roads' }], 'roads:dots'),
+        baseUrl,
+        requestHeaders: {},
+        localFontFamily: 'x',
+        spritePixelRatio: 2,
+        images: [['arrows', solid(4, 4, [0, 0, 0, 255])]],
+      },
       { fetch, decodeImage },
     )
     warn.mockRestore()
@@ -226,7 +295,11 @@ describe('MapStyleProcessor sprites and patterns', () => {
       { id: 'paper', type: 'background', paint: { 'background-pattern': pattern } },
       { id: 'hidden', type: 'background', paint: { 'background-pattern': 'stripes', 'background-opacity': 0 } },
     ]
-    const create = (pattern: string) => MapStyleProcessor.create({ style: { version: 8, sprite: '/sprite', sources: {}, layers: layers(pattern) }, baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, decodeImage })
+    const create = (pattern: string) =>
+      MapStyleProcessor.create(
+        { style: { version: 8, sprite: '/sprite', sources: {}, layers: layers(pattern) }, baseUrl, requestHeaders: {}, localFontFamily: 'x' },
+        { fetch, decodeImage },
+      )
     const found = await create('dots')
     expect(found.summary.backgroundByZoom[3]).toEqual([51, 102, 153, 255])
     expect(found.summary.backgroundPatternByZoom[3]!.imageId).toBe('dots') // the transparent layer above is skipped

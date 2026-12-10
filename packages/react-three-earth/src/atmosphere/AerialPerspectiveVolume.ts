@@ -100,7 +100,8 @@ export class AerialPerspectiveVolume {
     this.lastFrame = frameId
     this.camera.updateMatrixWorld()
     cameraPositionScratch.setFromMatrixPosition(this.camera.matrixWorld)
-    const altitudeKilometers = this.context.toAtmosphereFrameKilometers(cameraPositionScratch, atmospherePositionScratch).length() - this.context.model.bottomRadiusKilometers
+    const altitudeKilometers =
+      this.context.toAtmosphereFrameKilometers(cameraPositionScratch, atmospherePositionScratch).length() - this.context.model.bottomRadiusKilometers
     // The highest summits are under 9 km.
     if (altitudeKilometers > AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS + 10) {
       this.filled.value = 0

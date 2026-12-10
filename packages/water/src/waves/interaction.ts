@@ -68,7 +68,11 @@ export interface InteractionArithmetic<T> {
  * // What a 20 ms step does to a wave of wavenumber 0.2 rad/m (31 m long).
  * const coefficients = interactionStepCoefficients(0.2, 0.02, numberInteractionArithmetic)
  */
-export const interactionStepCoefficients = <T>(wavenumber: T, deltaSeconds: T, arithmetic: InteractionArithmetic<T>): { cosine: T; heightFromPotential: T; potentialFromHeight: T } => {
+export const interactionStepCoefficients = <T>(
+  wavenumber: T,
+  deltaSeconds: T,
+  arithmetic: InteractionArithmetic<T>,
+): { cosine: T; heightFromPotential: T; potentialFromHeight: T } => {
   const { constant, multiply, divide, squareRoot, sine, cosine, maximum } = arithmetic
   const k = maximum(wavenumber, constant(1e-9))
   const frequency = squareRoot(multiply(constant(WAVE_INTERACTION_GRAVITY), k))

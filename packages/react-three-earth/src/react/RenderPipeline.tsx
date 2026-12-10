@@ -64,7 +64,11 @@ export const RenderPipeline = ({ antialiasing = 'fxaa', dithering = true, childr
   const earth = useEarth()
   // Freed one task after unmounting: `useRenderPipeline` releases the pipeline then and may render it until it does, and a render
   // after `dispose` would allocate FXAA's targets again and leak them.
-  const pipeline = useInstance(() => new EarthRenderPipeline(earth, { antialiasing, dithering }), [earth], unmounted => void setTimeout(() => unmounted.dispose()))
+  const pipeline = useInstance(
+    () => new EarthRenderPipeline(earth, { antialiasing, dithering }),
+    [earth],
+    unmounted => void setTimeout(() => unmounted.dispose()),
+  )
 
   // Runs again when the scene or the camera changes, with a new scene pass.
   const { rebuild } = useRenderPipeline(({ renderPipeline, passes, camera }) => {

@@ -111,14 +111,6 @@ export const placeCameraAround = (
  * console.log(summit.length())
  * ```
  */
-export const toCartesian = (
-  [longitudeDegrees, latitudeDegrees, heightMeters = 0]: GeographicTuple,
-  result = new Vector3(),
-): Vector3 => {
-  return WGS84_ELLIPSOID.getCartographicToPosition(
-    MathUtils.degToRad(latitudeDegrees),
-    MathUtils.degToRad(longitudeDegrees),
-    heightMeters,
-    result,
-  )
+export const toCartesian = ([longitudeDegrees, latitudeDegrees, heightMeters = 0]: GeographicTuple, result = new Vector3()): Vector3 => {
+  return WGS84_ELLIPSOID.getCartographicToPosition(MathUtils.degToRad(latitudeDegrees), MathUtils.degToRad(longitudeDegrees), heightMeters, result)
 }

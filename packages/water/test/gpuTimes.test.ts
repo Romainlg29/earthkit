@@ -35,7 +35,7 @@ describe('GPU times', () => {
     expect(computeGroupMilliseconds({} as WebGPURenderer, node(1))).toBeNull()
   })
 
-  it('reads the depth cache back every few frames, only when the renderer records timestamps, and keeps a pass\'s last time', async () => {
+  it("reads the depth cache back every few frames, only when the renderer records timestamps, and keeps a pass's last time", async () => {
     const water = new Water()
     const depthCache = water.waveMesh.ground.computeNodes.map(kernel => kernel.id).join(',')
     const timestamps = new Map<string, number>()
@@ -69,7 +69,8 @@ describe('GPU times', () => {
     const untracked = rendererWith(null, false)
     let asked = 0
     Object.assign(untracked, { resolveTimestampsAsync: async () => void asked++ })
-    for (let frame = 0; frame < 2 * WATER_GPU_TIME_RESOLVE_FRAMES; frame++) (water as unknown as { measureGpuTimes(renderer: WebGPURenderer): void }).measureGpuTimes(untracked)
+    for (let frame = 0; frame < 2 * WATER_GPU_TIME_RESOLVE_FRAMES; frame++)
+      (water as unknown as { measureGpuTimes(renderer: WebGPURenderer): void }).measureGpuTimes(untracked)
     expect(asked).toBe(0)
     water.dispose()
   })

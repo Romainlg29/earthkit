@@ -15,7 +15,14 @@ export const SdfShape = ({ plugin, position, headingDegrees, halfSizeMeters, dis
   const [longitudeDegrees, latitudeDegrees, heightMeters] = position
   const [x, y, z] = halfSizeMeters
   useLayoutEffect(() => {
-    const shape = new SdfShapeImpl({ position: [longitudeDegrees, latitudeDegrees, heightMeters], headingDegrees, halfSizeMeters: [x, y, z], distanceFunction, color, maximumMarchSteps })
+    const shape = new SdfShapeImpl({
+      position: [longitudeDegrees, latitudeDegrees, heightMeters],
+      headingDegrees,
+      halfSizeMeters: [x, y, z],
+      distanceFunction,
+      color,
+      maximumMarchSteps,
+    })
     // Passed in rather than looked up: children's effects run before the plugin provider installs it, and add() queues.
     plugin.add(shape)
     return () => plugin.remove(shape)

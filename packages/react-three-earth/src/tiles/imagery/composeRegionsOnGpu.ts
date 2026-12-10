@@ -115,10 +115,7 @@ export interface GpuRegionComposition {
  * when the entry is dropped between our promise resolving and the cache storing the result (the cache then
  * calls `disposeItem(null)`). `disposeItem` only unlocks the source tiles.
  */
-export const composeRegionsOnGpu = (
-  regionSource: TiledRegionImageSourceLike,
-  getCompositor: () => ImageryCompositor | null,
-): GpuRegionComposition => {
+export const composeRegionsOnGpu = (regionSource: TiledRegionImageSourceLike, getCompositor: () => ImageryCompositor | null): GpuRegionComposition => {
   const upstreamFetchItem = regionSource.fetchItem.bind(regionSource)
   const upstreamDisposeItem = regionSource.disposeItem.bind(regionSource)
   // Items this patch produced: the cache must not dispose them (targets are freed on abort, source tiles

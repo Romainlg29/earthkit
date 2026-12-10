@@ -81,7 +81,9 @@ export const validateCameraLimits = (limits: CameraLimits): CameraLimits => {
     if (!values.every(Number.isFinite)) {
       console.warn('EarthCamera.setLimits: maximumBounds needs finite westDegrees, southDegrees, eastDegrees and northDegrees; it is ignored.')
     } else if (bounds.southDegrees > bounds.northDegrees) {
-      console.warn(`EarthCamera.setLimits: maximumBounds has southDegrees (${bounds.southDegrees}) above northDegrees (${bounds.northDegrees}); it is ignored. Swap them.`)
+      console.warn(
+        `EarthCamera.setLimits: maximumBounds has southDegrees (${bounds.southDegrees}) above northDegrees (${bounds.northDegrees}); it is ignored. Swap them.`,
+      )
     } else {
       valid.maximumBounds = { ...bounds }
     }
@@ -124,12 +126,7 @@ export const constrainView = <View extends LimitedView>(view: View, limits: Came
     latitudeDegrees = Math.min(Math.max(latitudeDegrees, bounds.southDegrees), bounds.northDegrees)
     longitudeDegrees = clampLongitudeDegrees(longitudeDegrees, bounds.westDegrees, bounds.eastDegrees)
   }
-  if (
-    longitudeDegrees === view.center[0] &&
-    latitudeDegrees === view.center[1] &&
-    zoom === view.zoom &&
-    pitchDegrees === view.pitchDegrees
-  ) {
+  if (longitudeDegrees === view.center[0] && latitudeDegrees === view.center[1] && zoom === view.zoom && pitchDegrees === view.pitchDegrees) {
     return view
   }
   const centerMoved = longitudeDegrees !== view.center[0] || latitudeDegrees !== view.center[1]
