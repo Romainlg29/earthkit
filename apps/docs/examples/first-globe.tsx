@@ -1,6 +1,6 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { type MapViewChange } from '@earthkit/globe'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useEarthCamera } from '@earthkit/globe/react'
+import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, RenderPipeline, Terrain, useEarthCamera } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 
 // Free public services, no key: Re:Earth terrain and EOX's Sentinel-2 cloudless mosaic
@@ -44,7 +44,9 @@ export default function FirstGlobe() {
               attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
             />
           </Imagery>
-          <Atmosphere />
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
           <EarthControls />
           <Places />
           <AttributionControl className="example-credits" />

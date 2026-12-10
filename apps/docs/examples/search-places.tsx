@@ -1,7 +1,7 @@
 import { PhotonProvider } from '@earthkit/geocoder'
 import { GeocoderInput, GeocoderProvider, GeocoderResults, useGeocoder } from '@earthkit/geocoder/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { AnchorHtml, Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { AnchorHtml, Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
@@ -59,7 +59,9 @@ const SearchMap = () => (
           attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
         />
       </Imagery>
-      <Atmosphere />
+      <RenderPipeline>
+        <Atmosphere />
+      </RenderPipeline>
       <EarthControls />
       <SelectedPlace />
       <SearchBox />

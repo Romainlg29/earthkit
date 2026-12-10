@@ -4,7 +4,7 @@ import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { toCartesian } from '@earthkit/globe'
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, Earth, EarthProvider, EarthControls, EarthControlsBoxZoom, EarthControlsDoubleClickZoom, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarth } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, EarthControls, EarthControlsBoxZoom, EarthControlsDoubleClickZoom, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphere, useEarth, RenderPipeline } from '@earthkit/globe/react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
@@ -128,9 +128,11 @@ export default function HeroGlobe({ onReady }: { onReady: () => void }) {
             />
           </Imagery>
           {/* Under the default exposure: a darker, moodier morning that keeps the title readable */}
-          <Atmosphere parameters={ATMOSPHERE_PARAMETERS} exposure={5}>
-            <Stages onReady={onReady} />
-          </Atmosphere>
+          <RenderPipeline>
+            <Atmosphere parameters={ATMOSPHERE_PARAMETERS} exposure={5}>
+              <Stages onReady={onReady} />
+            </Atmosphere>
+          </RenderPipeline>
           {/* The landing page does not scroll: the wheel and one finger move the globe directly */}
           <EarthControls label="The Earth at dawn">
             <EarthControlsBoxZoom />

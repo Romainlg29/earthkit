@@ -1,5 +1,5 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { AnchorHtml, Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain } from '@earthkit/globe/react'
+import { AnchorHtml, Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { formatArea, formatLength, type Measurement } from '@earthkit/measure'
 import { MeasureProvider, useMeasure } from '@earthkit/measure/react'
 import { Canvas } from '@react-three/fiber'
@@ -55,7 +55,9 @@ export default function MeasureDistances() {
                 attribution='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)'
               />
             </Imagery>
-            <Atmosphere />
+            <RenderPipeline>
+              <Atmosphere />
+            </RenderPipeline>
             <EarthControls />
             <Labels />
             <Toolbar />

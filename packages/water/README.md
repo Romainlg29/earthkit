@@ -31,7 +31,7 @@ pnpm add -E @earthkit/water@alpha @earthkit/globe@alpha three@0.187.0
 ```
 
 ```tsx no-check
-import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain } from '@earthkit/globe/react'
+import { Atmosphere, Earth, EarthProvider, QuantizedMeshSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
 import { Water } from '@earthkit/water/react'
 
 function App() {
@@ -42,7 +42,9 @@ function App() {
           <Terrain>
             <QuantizedMeshSource url="https://example.com/terrain" />
           </Terrain>
-          <Atmosphere />
+          <RenderPipeline>
+            <Atmosphere />
+          </RenderPipeline>
           <Water preset="open-ocean" />
         </Earth>
       </Canvas>

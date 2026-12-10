@@ -48,23 +48,11 @@ describe('Precipitation', () => {
     earth.addPlugin(rain)
     const pass = earth.renderPasses.get('precipitation')
     expect(pass).toBeDefined()
-    expect(rain.inspect()).toMatchObject({ enabled: true, active: true, drawing: false })
+    expect(rain.inspect()).toMatchObject({ active: true, registered: true, drawing: false })
     rain.setSettings({ millimetersPerHour: 2 })
     expect(earth.renderPasses.get('precipitation')).toBe(pass)
     expect(rain.inspect()).toMatchObject({ active: true, drawing: true })
-    rain.enabled = false
-    expect(earth.renderPasses.has('precipitation')).toBe(false)
-  })
-
-  it('without standby, drops its pass while nothing falls, and adds it back', () => {
-    const earth = new Earth()
-    const rain = new Precipitation({ millimetersPerHour: 0, standby: false })
-    earth.addPlugin(rain)
-    expect(earth.renderPasses.has('precipitation')).toBe(false)
-    expect(rain.inspect()).toMatchObject({ enabled: true, active: false })
-    rain.setSettings({ millimetersPerHour: 2 })
-    expect(earth.renderPasses.has('precipitation')).toBe(true)
-    rain.enabled = false
+    rain.active = false
     expect(earth.renderPasses.has('precipitation')).toBe(false)
   })
 
@@ -104,15 +92,6 @@ describe('Precipitation', () => {
     expect(precipitation.inspect().drawing).toBe(false)
   })
 
-  it('without standby, drops its pass at an intensity of 0, where it would draw nothing, and adds it back', () => {
-    const earth = new Earth()
-    const rain = new Precipitation({ intensity: 0, standby: false })
-    earth.addPlugin(rain)
-    expect(earth.renderPasses.has('precipitation')).toBe(false)
-    rain.setSettings({ intensity: 0.5 })
-    expect(earth.renderPasses.has('precipitation')).toBe(true)
-  })
-
   it('does no per-frame work while its pass is off, and catches up with the camera when it comes back', () => {
     const earth = new Earth()
     const rain = new Precipitation({ millimetersPerHour: 0 })
@@ -141,7 +120,7 @@ describe('Precipitation', () => {
     earth.addPlugin(rain)
     const camera = cameraAt(300)
     frame(rain, earth, camera)
-    rain.enabled = false
+    rain.active = false
     camera.position.set(6_378_137 + 5000, 0, 0)
     frame(rain, earth, camera)
     expect(rain.inspect()).toMatchObject({ active: false, visibility: 0 })
@@ -155,12 +134,12 @@ describe('LensDroplets', () => {
     const lens = new LensDroplets({ amount: 0.5 })
     earth.addPlugin(lens)
     const camera = cameraAt(100)
-    lens.enabled = false
+    lens.active = false
     const updateMatrixWorld = vi.spyOn(camera, 'updateMatrixWorld')
     expect(frame(lens, earth, camera)).toBe(false)
     expect(updateMatrixWorld).not.toHaveBeenCalled()
     expect(lens.inspect()).toMatchObject({ active: false, wetness: 0 })
-    lens.enabled = true
+    lens.active = true
     expect(frame(lens, earth, camera)).toBe(true)
     expect(lens.inspect()).toMatchObject({ active: true, wetness: 0.5 })
   })
