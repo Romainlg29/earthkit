@@ -63,6 +63,7 @@ export class ImageryStatistics {
   /** Runs a synchronous function and adds its duration to a category. */
   measure<Result>(timing: ImageryTiming, run: () => Result): Result {
     const startMilliseconds = performance.now()
+
     try {
       return run()
     } finally {
@@ -73,6 +74,7 @@ export class ImageryStatistics {
   /** Closes the current frame interval: it becomes `lastFrame`. Swaps two objects, so it allocates nothing. */
   endFrame(): void {
     const previous = this.lastFrame
+
     this.lastFrame = this.current
     this.current = previous
     this.current.tilesComposited = 0

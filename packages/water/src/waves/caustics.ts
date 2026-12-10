@@ -48,9 +48,11 @@ export const refractIntoWater = (direction: PlaneVector, normal: PlaneVector, ta
   const cosine = -(direction.x * normal.x + direction.y * normal.y + direction.z * normal.z)
   const transmitted = Math.sqrt(Math.max(1 - ratio * ratio * (1 - cosine * cosine), 0))
   const along = ratio * cosine - transmitted
+
   target.x = ratio * direction.x + along * normal.x
   target.y = ratio * direction.y + along * normal.y
   target.z = ratio * direction.z + along * normal.z
+
   return target
 }
 
@@ -70,9 +72,12 @@ export const refractedSeafloorOffset = (toCamera: PlaneVector, normal: PlaneVect
   const refracted = refractIntoWater({ x: -toCamera.x, y: -toCamera.y, z: -toCamera.z }, normal)
   const down = Math.max(-refracted.z, 1e-3)
   const tangent = Math.hypot(refracted.x, refracted.y) / down
+
   if (!(tangent > 1e-9) || !(depthMeters > 0)) return { x: 0, y: 0 }
+
   const distance = Math.min(Math.min(tangent, REFRACTION_MAXIMUM_TANGENT) * depthMeters, REFRACTION_MAXIMUM_OFFSET_METERS)
   const scale = distance / (tangent * down)
+
   return { x: refracted.x * scale, y: refracted.y * scale }
 }
 
@@ -88,9 +93,11 @@ export const refractedSeafloorOffset = (toCamera: PlaneVector, normal: PlaneVect
  */
 export const refractedSunDirection = (sunInPlane: PlaneVector, target: PlaneVector = { x: 0, y: 0, z: 0 }): PlaneVector => {
   const ratio = 1 / WATER_INDEX_OF_REFRACTION
+
   target.x = sunInPlane.x * ratio
   target.y = sunInPlane.y * ratio
   target.z = Math.sqrt(Math.max(1 - target.x * target.x - target.y * target.y, 0))
+
   return target
 }
 
@@ -110,8 +117,10 @@ export const refractedSunDirection = (sunInPlane: PlaneVector, target: PlaneVect
  */
 export const causticFocusingPerMeter = (sunInPlane: PlaneVector): number => {
   if (!(sunInPlane.z > 0)) return 0
+
   const incidentCosine = Math.min(sunInPlane.z, 1)
   const refractedCosine = refractedSunDirection(sunInPlane, scratchRefracted).z
+
   return (refractedCosine - incidentCosine / WATER_INDEX_OF_REFRACTION) / (refractedCosine * refractedCosine)
 }
 
@@ -129,6 +138,7 @@ export const causticFocusingPerMeter = (sunInPlane: PlaneVector): number => {
  */
 export const causticIntensity = (laplacianPerMeter: number, depthMeters: number, focusingPerMeter: number): number => {
   const jacobian = 1 + focusingPerMeter * Math.max(depthMeters, 0) * laplacianPerMeter
+
   return Math.min(1 / Math.max(Math.abs(jacobian), 1e-6), CAUSTIC_MAXIMUM_GAIN)
 }
 
@@ -147,6 +157,7 @@ export const causticIntensity = (laplacianPerMeter: number, depthMeters: number,
  */
 export const causticSourceOffset = (slope: { x: number; y: number }, depthMeters: number, focusingPerMeter: number): { x: number; y: number } => {
   const reach = focusingPerMeter * Math.max(depthMeters, 0)
+
   return { x: -reach * slope.x, y: -reach * slope.y }
 }
 
@@ -160,11 +171,22 @@ export const refractedSeafloorOffsetNode = (toCamera: Node<'vec3'>, normal: Node
   const ratio = 1 / WATER_INDEX_OF_REFRACTION
   const direction = toCamera.negate()
   const cosine = dot(direction, normal).negate()
-  const transmitted = sqrt(max(float(1).sub(cosine.mul(cosine).oneMinus().mul(ratio * ratio)), 0))
+  const transmitted = sqrt(
+    max(
+      float(1).sub(
+        cosine
+          .mul(cosine)
+          .oneMinus()
+          .mul(ratio * ratio),
+      ),
+      0,
+    ),
+  )
   const refracted = direction.mul(ratio).add(normal.mul(cosine.mul(ratio).sub(transmitted)))
   const down = max(refracted.z.negate(), 1e-3)
   const tangent = max(length(refracted.xy).div(down), 1e-9)
   const distance = min(min(tangent, REFRACTION_MAXIMUM_TANGENT).mul(max(depthMeters, 0)), REFRACTION_MAXIMUM_OFFSET_METERS)
+
   return vec2(refracted.xy).mul(distance.div(tangent.mul(down))) as unknown as Node<'vec2'>
 }
 
@@ -176,6 +198,7 @@ export const refractedSeafloorOffsetNode = (toCamera: Node<'vec3'>, normal: Node
  */
 export const causticIntensityNode = (laplacianPerMeter: Node<'float'>, depthMeters: Node<'float'>, focusingPerMeter: Node<'float'>): Node<'float'> => {
   const jacobian = float(1).add(focusingPerMeter.mul(max(depthMeters, 0)).mul(laplacianPerMeter))
+
   return min(float(1).div(max(abs(jacobian), 1e-6)), CAUSTIC_MAXIMUM_GAIN) as unknown as Node<'float'>
 }
 

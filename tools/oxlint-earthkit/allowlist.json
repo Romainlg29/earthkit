@@ -124,7 +124,7 @@
     "apps/playground/src/examples/SeaExample.tsx": 1,
     "apps/playground/src/styleLayers/sdfGlowWorker.js": 41,
     "packages/clouds/src/noiseWorker.ts": 3,
-    "packages/react-three-earth/src/tiles/dem/demTasks.ts": 9,
+    "packages/react-three-earth/src/tiles/dem/demTasks.ts": 5,
     "packages/react-three-earth/src/tiles/dem/rasterDemWorker.ts": 5,
     "packages/react-three-earth/src/vector/heatmap/heatmapWorker.ts": 37,
     "packages/react-three-earth/src/vector/worker/vectorTileWorker.ts": 48,

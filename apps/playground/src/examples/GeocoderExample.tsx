@@ -18,17 +18,44 @@ const FIXTURE_PLACES: FeatureCollection = {
       type: 'Feature',
       id: 'basin',
       properties: { name: 'Fixture Basin', region: 'Synthetic range' },
-      geometry: { type: 'Polygon', coordinates: [[[-90.6, -0.5], [-89.4, -0.5], [-89.4, 0.5], [-90.6, 0.5], [-90.6, -0.5]]] },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [-90.6, -0.5],
+            [-89.4, -0.5],
+            [-89.4, 0.5],
+            [-90.6, 0.5],
+            [-90.6, -0.5],
+          ],
+        ],
+      },
     },
-    { type: 'Feature', id: 'ridge', properties: { name: 'Fixture Ridge Trail', region: 'Synthetic range' }, geometry: { type: 'LineString', coordinates: [[-90.05, 0.02], [-89.95, 0.02]] } },
+    {
+      type: 'Feature',
+      id: 'ridge',
+      properties: { name: 'Fixture Ridge Trail', region: 'Synthetic range' },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [-90.05, 0.02],
+          [-89.95, 0.02],
+        ],
+      },
+    },
   ],
 }
 
 export const createProviders = (): GeocoderService[] => {
   if (useFixtures) return [new GeoJSONProvider({ features: FIXTURE_PLACES, description: 'region' })]
+
   return [
     // The app's own places first, searched in memory…
-    new GeoJSONProvider({ name: 'peaks', features: peaks, description: feature => `Summit, ${feature.properties?.elevationMeters} m, ${feature.properties?.country}` }),
+    new GeoJSONProvider({
+      name: 'peaks',
+      features: peaks,
+      description: feature => `Summit, ${feature.properties?.elevationMeters} m, ${feature.properties?.country}`,
+    }),
     // …then OpenStreetMap through komoot's Photon, built for search as you type.
     new PhotonProvider({ url: 'https://photon.komoot.io' }),
   ]
@@ -38,6 +65,7 @@ export const createProviders = (): GeocoderService[] => {
 export const SearchBox = () => {
   const [results, status, query, resultsQuery] = useGeocoder(state => [state.results, state.status, state.query, state.resultsQuery] as const)
   const empty = status === 'success' && results.length === 0 && resultsQuery === query
+
   return (
     <div className="example-search">
       <label htmlFor="geocoder-search" className="example-search-label">
@@ -63,6 +91,7 @@ export const SearchBox = () => {
 const ReverseStatus = () => {
   const reverse = useGeocoder(state => state.reverse)
   const best = reverse.results[0]
+
   return (
     <div data-testid="geocoder-reverse">
       <ControlStatus>
@@ -81,7 +110,9 @@ const ReverseStatus = () => {
 /** The selected place, drawn by the app: the geocoder only holds it in its state. */
 const SelectedPlace = () => {
   const selected = useGeocoder(state => state.selected)
+
   if (selected === null) return null
+
   return (
     <AnchorHtml position={selected.position} anchor="bottom">
       <div className="example-pin" role="img" aria-label={selected.name} />
@@ -92,14 +123,17 @@ const SelectedPlace = () => {
 /** Hands the geocoder to `window`, so the browser checks can drive it. */
 const ExposeGeocoder = () => {
   const geocoder = useGeocoder()
+
   useEffect(() => {
     ;(window as unknown as { geocoder: unknown }).geocoder = geocoder
   }, [geocoder])
+
   return null
 }
 
 const SearchProvider = ({ children }: { children?: ReactNode }) => {
   const [providers] = useState(createProviders)
+
   return (
     <GeocoderProvider provider={providers} reverseOnClick>
       <ExposeGeocoder />
@@ -115,11 +149,16 @@ const SearchProvider = ({ children }: { children?: ReactNode }) => {
  */
 export const GeocoderExample = () => {
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.2 }), [])
+
   return (
     <ExampleShell
       title="Search places"
       description="Type a place's name: results come as you type, from the app's own summits and from OpenStreetMap. Pick one with the arrow keys and Enter, or a tap, and the camera flies there. Tap the map to look up what is there."
-      camera={useFixtures ? { center: [-90, 0, 0], distanceMeters: 400_000, headingDegrees: 0, pitchDegrees: -90 } : { center: [10, 30, 0], distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 }}
+      camera={
+        useFixtures
+          ? { center: [-90, 0, 0], distanceMeters: 400_000, headingDegrees: 0, pitchDegrees: -90 }
+          : { center: [10, 30, 0], distanceMeters: 14_000_000, headingDegrees: 0, pitchDegrees: -90 }
+      }
       provider={SearchProvider}
       panel={
         <>

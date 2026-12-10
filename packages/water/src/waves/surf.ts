@@ -28,7 +28,7 @@ const SHALLOWEST_METERS = 0.2
  * const wavenumber = deepWavenumber(8)
  */
 export const deepWavenumber = (periodSeconds: number): number => {
-  return (2 * Math.PI / periodSeconds) ** 2 / GRAVITY_METERS_PER_SECOND_SQUARED
+  return ((2 * Math.PI) / periodSeconds) ** 2 / GRAVITY_METERS_PER_SECOND_SQUARED
 }
 
 /**
@@ -56,6 +56,7 @@ export const shallowWavenumber = (deep: number, depthMeters: number): number => 
 export const shoalingCoefficient = (kh: number): number => {
   const clamped = Math.min(Math.max(kh, 0.01), 10)
   const t = Math.tanh(clamped)
+
   return 1 / Math.sqrt(t * (1 + (2 * clamped) / Math.sinh(2 * clamped)))
 }
 
@@ -74,6 +75,7 @@ export const shoalingCoefficient = (kh: number): number => {
 export const surfPhase = (deep: number, distanceMeters: number, slope = SURF_BEACH_SLOPE): number => {
   const u = Math.max(deep * slope * distanceMeters, 0)
   const root = Math.sqrt(u)
+
   return (u + (2 * root) / (1 + (1.55 * root) ** 1.75) ** (1 / 1.75)) / slope
 }
 
@@ -99,6 +101,7 @@ export const shoalingCoefficientNode = (kh: Node<'float'>): Node<'float'> => {
   // sinh(2x) = (e^2x − e^−2x) / 2, bounded at 10: no overflow in half the range of a float.
   const twice = clamped.mul(2)
   const sinh = twice.exp().sub(twice.negate().exp()).mul(0.5)
+
   return float(1).div(sqrt(tanh(clamped).mul(float(1).add(twice.div(sinh))))) as unknown as Node<'float'>
 }
 
@@ -112,6 +115,6 @@ export const surfPhaseNode = (deep: Node<'float'>, distanceMeters: Node<'float'>
   const u = max(deep.mul(distanceMeters).mul(slope), 0)
   const root = sqrt(u)
   const shallows = root.mul(2).div(pow(float(1).add(pow(root.mul(1.55).max(1e-6), 1.75)), 1 / 1.75))
+
   return u.add(shallows).div(slope) as unknown as Node<'float'>
 }
-

@@ -34,10 +34,14 @@ export const sdfGlow = ({ workerModuleUrl = new URL('./sdfGlowWorker.js', import
           const t = clamp(dot(offset, along).div(max(dot(along, along), 1e-6)), 0, 1)
           const distancePixels = length(offset.sub(along.mul(t))).mul(tile.pixelsPerTileUnit)
           const radiusPixels = max(paint.number('sdf-glow-radius-pixels'), 1e-3)
-          const strength = float(1).sub(smoothstep(0, radiusPixels, distancePixels)).mul(paint.number('sdf-glow-intensity'))
+          const strength = float(1)
+            .sub(smoothstep(0, radiusPixels, distancePixels))
+            .mul(paint.number('sdf-glow-intensity'))
           const color = paint.color('sdf-glow-color')
           const material = new MeshBasicNodeMaterial()
+
           material.colorNode = vec4(color.rgb, strength.mul(color.a))
+
           return material
         },
       })

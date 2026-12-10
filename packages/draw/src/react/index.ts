@@ -114,9 +114,12 @@ export const useDraw: {
 export const useDrawEvent = <T extends keyof DrawEventMap>(type: T, handler: (event: DrawEventMap[T] & { type: T; target: Draw }) => void): void => {
   const draw = useDraw()
   const onEvent = useEffectEvent(handler)
+
   useEffect(() => {
     const listener = (event: DrawEventMap[T] & { type: T; target: Draw }) => onEvent(event)
+
     draw.addEventListener(type, listener as never)
+
     return () => draw.removeEventListener(type, listener as never)
   }, [draw, type])
 }

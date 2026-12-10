@@ -10,12 +10,15 @@ const hull = { position: [10, 45] as [number, number], headingDegrees: 0, length
 /** A probe whose samples the test sets: bow port, bow starboard, stern port, stern starboard. */
 const fakeProbe = (): WaveProbe & { set(heights: number[]): void } => {
   const samples: WaveProbeSample[] = []
+
   return {
     capacity: 4,
     samples,
     setPoints: vi.fn((points: unknown[]) => {
       samples.length = 0
-      for (let index = 0; index < points.length; index++) samples.push({ heightMeters: 0, waveHeightMeters: 0, onWater: true, normal: new Vector3(0, 0, 1), ready: false })
+      for (let index = 0; index < points.length; index++) {
+        samples.push({ heightMeters: 0, waveHeightMeters: 0, onWater: true, normal: new Vector3(0, 0, 1), ready: false })
+      }
     }),
     dispose: vi.fn(),
     set(heights: number[]) {
@@ -25,10 +28,11 @@ const fakeProbe = (): WaveProbe & { set(heights: number[]): void } => {
 }
 
 describe('WaveBuoyancy.setHull', () => {
-  it('samples the corners anew only when the hull changed, and never writes into the caller\'s hull', () => {
+  it("samples the corners anew only when the hull changed, and never writes into the caller's hull", () => {
     const probe = fakeProbe()
     const given = { ...hull }
     const buoyancy = new WaveBuoyancy(probe, given)
+
     expect(probe.setPoints).toHaveBeenCalledTimes(1)
     buoyancy.setHull({ ...hull })
     expect(probe.setPoints).toHaveBeenCalledTimes(1)
@@ -45,6 +49,7 @@ describe('hullCorners', () => {
     // Heading east: the bow lies east of the stern, starboard south of port.
     const metersPerDegreeLatitude = 111_132
     const metersPerDegreeLongitude = 78_847
+
     expect((bowPort![0] - sternPort![0]) * metersPerDegreeLongitude).toBeCloseTo(10, 1)
     expect((bowPort![1] - bowStarboard![1]) * metersPerDegreeLatitude).toBeCloseTo(4, 1)
   })
@@ -54,6 +59,7 @@ describe('WaveBuoyancy', () => {
   it('heaves, pitches and rolls with its corners, following them with a lag', () => {
     const probe = fakeProbe()
     const buoyancy = new WaveBuoyancy(probe, hull, { responseSeconds: 1, draftMeters: 0.5 })
+
     buoyancy.update(0.016)
     expect(buoyancy.state.ready).toBe(false)
     // Bow 1 m higher than the stern, starboard 0.4 m higher than port.
@@ -71,9 +77,11 @@ describe('WaveBuoyancy', () => {
 
   it('refuses a hull it cannot sample, and frees its probe once', () => {
     const probe = fakeProbe()
+
     expect(() => new WaveBuoyancy(probe, { ...hull, beamMeters: 0 })).toThrow(/positive lengthMeters and beamMeters/)
     const onDispose = vi.fn()
     const buoyancy = new WaveBuoyancy(probe, hull, {}, onDispose)
+
     buoyancy.dispose()
     buoyancy.dispose()
     expect(probe.dispose).toHaveBeenCalledTimes(1)
@@ -84,6 +92,7 @@ describe('WaveBuoyancy', () => {
   it('comes from the water with four points sampled, and goes with it', () => {
     const water = new Water({ quality: 'high' })
     const buoyancy = water.createBuoyancy(hull)
+
     expect(buoyancy.probe.samples).toHaveLength(4)
     water.dispose()
     expect(() => buoyancy.setHull(hull)).toThrow(/disposed/)

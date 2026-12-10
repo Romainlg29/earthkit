@@ -13,6 +13,7 @@ const readExample = (file: string): Promise<string> => readFile(join(process.cwd
 export const Example: FC<{ name: ExampleName }> = async ({ name }) => {
   const file = `${name}.tsx`
   const code = await readExample(file)
+
   return <ExampleFrame name={name} file={file} code={<ServerCodeBlock code={code} lang="tsx" codeblock={{ className: 'my-0 rounded-none border-0' }} />} />
 }
 

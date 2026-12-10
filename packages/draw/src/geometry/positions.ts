@@ -35,6 +35,7 @@ export interface MercatorCoordinate {
  */
 export const toMercator = ([longitudeDegrees, latitudeDegrees]: readonly number[] | LongitudeLatitude): MercatorCoordinate => {
   const latitude = Math.min(Math.max(latitudeDegrees!, -MAXIMUM_MERCATOR_LATITUDE_DEGREES), MAXIMUM_MERCATOR_LATITUDE_DEGREES) * DEGREES
+
   return { x: (longitudeDegrees! + 180) / 360, y: 0.5 + Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / (2 * Math.PI) }
 }
 
@@ -75,6 +76,7 @@ export const unwrapLongitudeNear = (longitude: number, reference: number): numbe
  */
 export const wrapLongitude = (longitude: number): number => {
   const wrapped = ((((longitude + 180) % 360) + 360) % 360) - 180
+
   return wrapped === -180 && longitude > 0 ? 180 : wrapped
 }
 
@@ -90,11 +92,14 @@ export const wrapLongitude = (longitude: number): number => {
 export const unwrapPositions = (positions: readonly (readonly number[])[]): LongitudeLatitude[] => {
   const result: LongitudeLatitude[] = []
   let previous: number | null = null
+
   for (const position of positions) {
     const longitude: number = previous === null ? position[0]! : unwrapLongitudeNear(position[0]!, previous)
+
     result.push([longitude, position[1]!])
     previous = longitude
   }
+
   return result
 }
 
@@ -126,8 +131,11 @@ export const distanceMeters = (from: readonly number[], to: readonly number[]): 
  */
 export const geometryLines = (geometry: DrawGeometry): LongitudeLatitude[][] => {
   if (geometry.type === 'LineString') return [unwrapPositions(geometry.coordinates)]
+
   if (geometry.type === 'Polygon') return geometry.coordinates.map(ring => unwrapPositions(ring))
+
   if (geometry.type === 'MultiPolygon') return geometry.coordinates.flatMap(polygon => polygon.map(ring => unwrapPositions(ring)))
+
   return []
 }
 
@@ -145,7 +153,9 @@ export const geometryLines = (geometry: DrawGeometry): LongitudeLatitude[][] => 
  */
 export const geometryPolygons = (geometry: DrawGeometry): LongitudeLatitude[][][] => {
   if (geometry.type === 'Polygon') return [geometry.coordinates.map(ring => unwrapPositions(ring))]
+
   if (geometry.type === 'MultiPolygon') return geometry.coordinates.map(polygon => polygon.map(ring => unwrapPositions(ring)))
+
   return []
 }
 
@@ -163,8 +173,11 @@ export const geometryPolygons = (geometry: DrawGeometry): LongitudeLatitude[][][
  */
 export const storedPositions = (geometry: DrawGeometry): Position[] => {
   if (geometry.type === 'Point') return [geometry.coordinates]
+
   if (geometry.type === 'LineString') return geometry.coordinates
+
   if (geometry.type === 'Polygon') return geometry.coordinates.flat()
+
   return geometry.coordinates.flat(2)
 }
 
@@ -189,6 +202,7 @@ export const mapGeometryPositions = <G extends DrawGeometry>(geometry: G, map: (
         : geometry.type === 'Polygon'
           ? { type: 'Polygon', coordinates: geometry.coordinates.map(ring => ring.map(map)) }
           : { type: 'MultiPolygon', coordinates: geometry.coordinates.map(polygon => polygon.map(ring => ring.map(map))) }
+
   return mapped as G
 }
 
@@ -213,19 +227,23 @@ export const hasAltitude = (position: Position): boolean => {
  */
 export const lowestAltitude = (geometry: DrawGeometry): number | null => {
   let lowest = Infinity
+
   // Loops over the rings, not `storedPositions(geometry)`: that flattens into a new array, and hit tests run on every pointer move.
   if (geometry.type === 'Point') lowest = hasAltitude(geometry.coordinates) ? geometry.coordinates[2]! : Infinity
   else if (geometry.type === 'LineString') lowest = lowestOnLine(geometry.coordinates, lowest)
   else if (geometry.type === 'Polygon') for (const ring of geometry.coordinates) lowest = lowestOnLine(ring, lowest)
   else for (const polygon of geometry.coordinates) for (const ring of polygon) lowest = lowestOnLine(ring, lowest)
+
   return Number.isFinite(lowest) ? lowest : null
 }
 
 const lowestOnLine = (line: readonly Position[], lowest: number): number => {
   for (let index = 0; index < line.length; index++) {
     const position = line[index]!
+
     if (hasAltitude(position) && position[2]! < lowest) lowest = position[2]!
   }
+
   return lowest
 }
 
@@ -236,17 +254,23 @@ const lowestOnLine = (line: readonly Position[], lowest: number): number => {
  */
 export const everyPositionHasAltitude = (geometry: DrawGeometry): boolean => {
   if (geometry.type === 'Point') return hasAltitude(geometry.coordinates)
+
   if (geometry.type === 'LineString') return everyOnLine(geometry.coordinates)
+
   if (geometry.type === 'Polygon') {
     for (const ring of geometry.coordinates) if (!everyOnLine(ring)) return false
+
     return true
   }
+
   for (const polygon of geometry.coordinates) for (const ring of polygon) if (!everyOnLine(ring)) return false
+
   return true
 }
 
 const everyOnLine = (line: readonly Position[]): boolean => {
   for (let index = 0; index < line.length; index++) if (!hasAltitude(line[index]!)) return false
+
   return true
 }
 
@@ -257,8 +281,11 @@ const everyOnLine = (line: readonly Position[]): boolean => {
  */
 export const storedLines = (geometry: DrawGeometry): Position[][] => {
   if (geometry.type === 'Point') return []
+
   if (geometry.type === 'LineString') return [geometry.coordinates]
+
   if (geometry.type === 'Polygon') return geometry.coordinates
+
   return geometry.coordinates.flat()
 }
 
@@ -276,6 +303,7 @@ export const storedLines = (geometry: DrawGeometry): Position[][] => {
  */
 export const geometryPositions = (geometry: DrawGeometry): LongitudeLatitude[] => {
   if (geometry.type === 'Point') return [[geometry.coordinates[0]!, geometry.coordinates[1]!]]
+
   return geometryLines(geometry).flat()
 }
 
@@ -296,12 +324,14 @@ export const geometryBounds = (geometry: DrawGeometry): GeographicBounds => {
   let southDegrees = Infinity
   let eastDegrees = -Infinity
   let northDegrees = -Infinity
+
   for (const [longitude, latitude] of geometryPositions(geometry)) {
     westDegrees = Math.min(westDegrees, longitude)
     eastDegrees = Math.max(eastDegrees, longitude)
     southDegrees = Math.min(southDegrees, latitude)
     northDegrees = Math.max(northDegrees, latitude)
   }
+
   return { westDegrees, southDegrees, eastDegrees, northDegrees }
 }
 
@@ -313,6 +343,7 @@ export const geometryBounds = (geometry: DrawGeometry): GeographicBounds => {
 export const padBounds = (bounds: GeographicBounds, fraction: number, minimumDegrees: number): GeographicBounds => {
   const longitudePad = Math.max((bounds.eastDegrees - bounds.westDegrees) * fraction, minimumDegrees)
   const latitudePad = Math.max((bounds.northDegrees - bounds.southDegrees) * fraction, minimumDegrees)
+
   return {
     westDegrees: bounds.westDegrees - longitudePad,
     eastDegrees: bounds.eastDegrees + longitudePad,
@@ -328,7 +359,9 @@ export const padBounds = (bounds: GeographicBounds, fraction: number, minimumDeg
  */
 export const unionBounds = (a: GeographicBounds | null, b: GeographicBounds | null): GeographicBounds | null => {
   if (a === null) return b
+
   if (b === null) return a
+
   return {
     westDegrees: Math.min(a.westDegrees, b.westDegrees),
     southDegrees: Math.min(a.southDegrees, b.southDegrees),
@@ -351,15 +384,20 @@ export const triangulatePolygon = (rings: readonly LongitudeLatitude[][]): { ver
   const vertices: number[] = []
   const holes: number[] = []
   const reference = rings[0]?.[0]?.[0] ?? 0
+
   for (const [ringIndex, ring] of rings.entries()) {
     if (ringIndex > 0) holes.push(vertices.length / 2)
+
     // Rings are closed in GeoJSON: the last position repeats the first.
     const open = ring.length > 1 && ring[0]![0] === ring.at(-1)![0] && ring[0]![1] === ring.at(-1)![1] ? ring.slice(0, -1) : ring
+
     for (const position of open) {
       const { x, y } = toMercator([unwrapLongitudeNear(position[0], reference), position[1]])
+
       vertices.push(x, y)
     }
   }
+
   return { vertices, indices: earcut(vertices, holes.length > 0 ? holes : undefined, 2) }
 }
 
@@ -377,15 +415,18 @@ export const pointInPolygon = (point: readonly number[], rings: readonly (readon
   const reference = rings[0]?.[0]?.[0] ?? point[0]!
   const x = unwrapLongitudeNear(point[0]!, reference)
   const y = point[1]!
+
   for (const ring of rings) {
     for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
       const xi = ring[index]![0]!
       const yi = ring[index]![1]!
       const xj = ring[previous]![0]!
       const yj = ring[previous]![1]!
+
       if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
     }
   }
+
   return inside
 }
 
@@ -406,6 +447,7 @@ export const distanceToSegment = (px: number, py: number, ax: number, ay: number
   // Not `Math.hypot`: it allocates on every call.
   const offsetX = px - (ax + t * dx)
   const offsetY = py - (ay + t * dy)
+
   return Math.sqrt(offsetX * offsetX + offsetY * offsetY)
 }
 
@@ -420,7 +462,9 @@ export const distanceToSegment = (px: number, py: number, ax: number, ay: number
  */
 export const closeRing = (positions: readonly LongitudeLatitude[]): LongitudeLatitude[] => {
   if (positions.length === 0) return []
+
   const first = positions[0]!
   const last = positions.at(-1)!
+
   return first[0] === last[0] && first[1] === last[1] ? [...positions] : [...positions, [first[0], first[1]]]
 }

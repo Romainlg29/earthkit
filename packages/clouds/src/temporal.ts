@@ -69,10 +69,13 @@ export class CloudTemporalNode extends Node {
     this.screenCamera = createScreenCameraNodes(camera)
     const createTarget = (): RenderTarget => {
       const target = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false })
+
       target.texture.minFilter = LinearFilter
       target.texture.magFilter = LinearFilter
+
       return target
     }
+
     this.targets = [createTarget(), createTarget()]
     this.historyTexture = texture(this.targets[1].texture)
     this.outputTexture = texture(this.targets[0].texture)
@@ -94,19 +97,30 @@ export class CloudTemporalNode extends Node {
       const coordinates = screenUV.toConst()
       const low = this.lowResolution
       // Its size is read from the node itself, which also makes this shader draw it: a sampled copy does not.
-      const texel = vec2(1).div(vec2(low.size(int(0)) as Node<'ivec2'>)).toConst()
+      const texel = vec2(1)
+        .div(vec2(low.size(int(0)) as Node<'ivec2'>))
+        .toConst()
       // This frame's rays were offset within their low-resolution pixel: read it where its ray met this pixel's.
       const aligned = coordinates.sub(this.frameOffset.mul(texel)).toConst()
       const current = low.sample(aligned).toConst()
       // The colours around the pixel in this frame: the history is clamped to them.
       const lowest = vec4(current).toVar()
       const highest = vec4(current).toVar()
-      for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+
+      for (const [x, y] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
         const neighbour = low.sample(aligned.add(texel.mul(vec2(x, y))))
+
         lowest.assign(min(lowest, neighbour))
         highest.assign(max(highest, neighbour))
       }
+
       const result = vec4(current).toVar()
+
       If(this.historyWeight.greaterThan(0), () => {
         const { projectionMatrixInverse, worldMatrix } = this.screenCamera
         const direction = viewToWorldDirection(screenViewDirection(coordinates, projectionMatrixInverse), worldMatrix).toConst()
@@ -114,34 +128,48 @@ export class CloudTemporalNode extends Node {
         const fromPrevious = this.cameraMotionKilometers.add(direction.mul(this.reprojectionDistance(direction)))
         const previousView = this.previousViewRotation.mul(fromPrevious).toConst()
         const previous = getScreenPosition(previousView, this.previousProjection).toConst()
-        const inside = previous.x.greaterThanEqual(0).and(previous.x.lessThanEqual(1)).and(previous.y.greaterThanEqual(0)).and(previous.y.lessThanEqual(1)).and(previousView.z.lessThan(0))
+        const inside = previous.x
+          .greaterThanEqual(0)
+          .and(previous.x.lessThanEqual(1))
+          .and(previous.y.greaterThanEqual(0))
+          .and(previous.y.lessThanEqual(1))
+          .and(previousView.z.lessThan(0))
+
         If(inside, () => {
           const history = this.historyTexture.sample(previous).toConst()
           const clamped = max(min(history, highest), lowest)
+
           result.assign(mix(current, clamped, this.historyWeight))
         })
       })
+
       return result
     })() as unknown as Node<'vec4'>
   }
 
   override updateBefore(frame: NodeFrame): boolean | undefined {
     const { renderer } = frame
+
     if (renderer === null || frame.frameId === this.lastFrame) return undefined
+
     this.lastFrame = frame.frameId
     const camera = this.camera as PerspectiveCamera
+
     renderer.getDrawingBufferSize(drawingBufferSize)
     const width = Math.max(1, drawingBufferSize.width)
     const height = Math.max(1, drawingBufferSize.height)
     let valid = this.hasPrevious
+
     for (const target of this.targets) {
       if (target.width !== width || target.height !== height) {
         target.setSize(width, height)
         valid = false
       }
     }
+
     camera.updateMatrixWorld()
     const position = scratchPosition.setFromMatrixPosition(camera.matrixWorld)
+
     // In double precision on the CPU: the cameras are thousands of kilometres from the origin.
     this.cameraMotionKilometers.value.subVectors(position, this.previousPositionMeters).divideScalar(1000)
     this.previousViewRotation.value.setFromMatrix4(this.previousMatrixWorldInverse)
@@ -149,6 +177,7 @@ export class CloudTemporalNode extends Node {
     this.historyWeight.value = valid ? CLOUD_HISTORY_WEIGHT : 0
 
     const write = 1 - this.current
+
     this.historyTexture.value = this.targets[this.current]!.texture
     // As three's RTTNode: a clean renderer state for the quad, then the frame's state back. The clear colour stays: the
     // scene's pass may render inside, when the low-resolution clouds read its depth before the frame did, and its
@@ -165,11 +194,13 @@ export class CloudTemporalNode extends Node {
     this.previousMatrixWorldInverse.copy(camera.matrixWorldInverse)
     this.previousProjectionMatrix.copy(camera.projectionMatrix)
     this.hasPrevious = true
+
     return undefined
   }
 
   override dispose(): void {
     for (const target of this.targets) target.dispose()
+
     this.material.dispose()
     super.dispose()
   }
@@ -184,6 +215,7 @@ export class CloudTemporalNode extends Node {
  */
 export const cloudFrameOffset = (frame: number, target = new Vector2()): Vector2 => {
   const index = (frame % 8) + 1
+
   return target.set(halton(index, 2) - 0.5, halton(index, 3) - 0.5)
 }
 
@@ -191,10 +223,12 @@ const halton = (index: number, base: number): number => {
   let result = 0
   let fraction = 1
   let rest = index
+
   while (rest > 0) {
     fraction /= base
     result += fraction * (rest % base)
     rest = Math.floor(rest / base)
   }
+
   return result
 }

@@ -1,22 +1,10 @@
 import { Color, DoubleSide, Layers, type Camera, type Light, type Object3D, type PerspectiveCamera, type Scene } from 'three'
-import {
-  float,
-  Fn,
-  If,
-  int,
-  max,
-  select,
-  vec2,
-  isBackgroundDepth,
-  mix,
-  uv,
-  vec4,
-} from 'three/tsl'
+import { float, Fn, If, max, select, isBackgroundDepth, mix, uv, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, Node, PassNode, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
 import type { RenderPassDefinition } from '../plugins/renderPasses.js'
 import type { Atmosphere } from './Atmosphere.js'
-import { createScreenCameraNodes, screenViewDirection, viewZFromDepth } from './screenNodes.js'
+import { createScreenCameraNodes, forEachNeighbouringDepth, screenViewDirection, viewZFromDepth } from './screenNodes.js'
 
 /**
  * The layer of see-through geometry that the atmosphere hazes at its own distance (`object.layers.set(TRANSLUCENT_LAYER)`).
@@ -38,12 +26,14 @@ export const TRANSLUCENT_LAYER = 30
 export const TRANSLUCENT_RENDER_PASS_NAME = 'translucent'
 
 const translucentLayers = new Layers()
+
 translucentLayers.set(TRANSLUCENT_LAYER)
 
 const savedClearColor = new Color()
 
 /** Writes the nearest face's depth and no colour, after the colour is drawn (see `TranslucentPassNode`). */
 const depthOnlyMaterial = new MeshBasicNodeMaterial({ colorWrite: false, side: DoubleSide })
+
 depthOnlyMaterial.name = 'TranslucentDepthOnly'
 
 /**
@@ -85,8 +75,10 @@ export class TranslucentPassNode extends PassNode {
   override updateBefore(frame: NodeFrame): boolean | undefined {
     const { scene, camera } = this
     const lights = this.lightsGivenLayer
+
     lights.length = 0
     let hasObjects = false
+
     // The scene pass draws with the camera's layers: the lights it uses light the translucent objects too.
     scene.traverseVisible(object => {
       if ((object as Light).isLight) {
@@ -96,32 +88,42 @@ export class TranslucentPassNode extends PassNode {
       }
     })
     if (!hasObjects && this.targetClear) return undefined
+
     this.targetClear = !hasObjects
 
     const renderer = frame.renderer!
     const sceneWithBackground = scene as Partial<Scene> & { backgroundNode?: unknown }
     const background = sceneWithBackground.background ?? null
     const backgroundNode = sceneWithBackground.backgroundNode ?? null
+
     renderer.getClearColor(savedClearColor)
     const clearAlpha = renderer.getClearAlpha()
+
     for (const light of lights) light.layers.enable(TRANSLUCENT_LAYER)
+
     // Cleared to nothing, so the composite sees coverage 0 where no translucent object stands.
     if (background !== null) sceneWithBackground.background = null
+
     if (backgroundNode !== null) sceneWithBackground.backgroundNode = null
+
     renderer.setClearColor(0x000000, 0)
     try {
       super.updateBefore(frame)
       this.overrideMaterial = depthOnlyMaterial
       this.autoClear = false
       super.updateBefore(frame)
+
       return undefined
     } finally {
       this.overrideMaterial = null
       this.autoClear = true
       renderer.setClearColor(savedClearColor, clearAlpha)
       if (background !== null) sceneWithBackground.background = background
+
       if (backgroundNode !== null) sceneWithBackground.backgroundNode = backgroundNode
+
       for (const light of lights) light.layers.disable(TRANSLUCENT_LAYER)
+
       lights.length = 0
     }
   }
@@ -182,30 +184,38 @@ export class TranslucentCompositeNode extends Node {
     return Fn(() => {
       const behind = vec4(colorNode).toVar()
       const front = vec4(translucentColorNode).toConst()
+
       If(front.a.greaterThan(0), () => {
         const frontDepth = vec4(translucentDepthNode).x.toConst()
         const sceneDepth = vec4(depthNode).x.toConst()
         // A multisampled edge pixel can have coverage but a background depth sample: it takes its nearest neighbour's.
         const frontViewZ = toViewZ(frontDepth).toVar()
         const frontHasDepth = isBackgroundDepth(frontDepth).not().toVar()
+
         If(frontHasDepth.not(), () => {
           this.nearestNeighbourViewZ(toViewZ, frontViewZ, frontHasDepth)
         })
         // View z is negative ahead of the camera: the larger, the nearer.
         const hidden = frontHasDepth.and(isBackgroundDepth(sceneDepth).not()).and(toViewZ(sceneDepth).greaterThan(frontViewZ))
+
         If(hidden.not(), () => {
           const light = front.rgb.toVar()
+
           if (alongRay !== null && atmosphere !== null) {
             If(frontHasDepth.and(atmosphere.context.opacity.greaterThan(0)), () => {
               const viewDirection = screenViewDirection(uv(), projectionMatrixInverse)
               const air = alongRay(frontViewZ.div(viewDirection.z))
+
               light.assign(mix(front.rgb, front.rgb.mul(air.transmittance).add(air.radiance.mul(front.a)), atmosphere.context.opacity))
             })
           }
+
           const uncovered = float(1).sub(front.a)
+
           behind.assign(vec4(light.add(behind.rgb.mul(uncovered)), front.a.add(behind.a.mul(uncovered))))
         })
       })
+
       return behind
     })()
   }
@@ -216,16 +226,15 @@ export class TranslucentCompositeNode extends Node {
    */
   protected nearestNeighbourViewZ(toViewZ: (depth: Node<'float'>) => Node<'float'>, viewZ: Node<'float'>, found: Node<'bool'>): void {
     const depthTexture = this.translucentDepthNode as unknown as TextureNode
+
     if (!depthTexture.isTextureNode) return
-    const texel = vec2(1).div(vec2(depthTexture.size(int(0)) as Node<'ivec2'>)).toConst()
-    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const depth = depthTexture.sample(uv().add(texel.mul(vec2(x, y)))).x.toConst()
-      If(isBackgroundDepth(depth).not(), () => {
-        const neighbourViewZ = toViewZ(depth)
-        viewZ.assign(select(found, max(viewZ, neighbourViewZ), neighbourViewZ))
-        found.assign(true)
-      })
-    }
+
+    forEachNeighbouringDepth(depthTexture, depth => {
+      const neighbourViewZ = toViewZ(depth)
+
+      viewZ.assign(select(found, max(viewZ, neighbourViewZ), neighbourViewZ))
+      found.assign(true)
+    })
   }
 }
 
@@ -239,10 +248,22 @@ export const TRANSLUCENT_RENDER_PASS: RenderPassDefinition = {
   order: -Number.MAX_SAFE_INTEGER,
   build: ({ color, depth, camera, atmosphere, scene, disposeOnRebuild }) => {
     if (scene === null) {
-      throw new Error('the translucent pass draws the scene again: attach the pipeline with attach(renderPipeline, scenePass, camera), or give attachInputs a scene')
+      throw new Error(
+        'the translucent pass draws the scene again: attach the pipeline with attach(renderPipeline, scenePass, camera), or give attachInputs a scene',
+      )
     }
+
     const pass = new TranslucentPassNode(scene, camera)
+
     disposeOnRebuild(pass)
-    return new TranslucentCompositeNode(color, depth, pass.getTextureNode('output') as unknown as Node<'vec4'>, pass.getTextureNode('depth') as unknown as Node<'float'>, camera, atmosphere)
+
+    return new TranslucentCompositeNode(
+      color,
+      depth,
+      pass.getTextureNode('output') as unknown as Node<'vec4'>,
+      pass.getTextureNode('depth') as unknown as Node<'float'>,
+      camera,
+      atmosphere,
+    )
   },
 }

@@ -13,10 +13,14 @@ const BASE = process.env.PLAYGROUND_URL ?? 'http://localhost:5173'
 const useGpu = process.env.BROWSER_CHECKS_GPU === '1'
 const browser = await chromium.launch({
   headless: false, // headless drops the WebGPU device
-  args: useGpu ? ['--enable-unsafe-webgpu'] : ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader'],
+  args: useGpu
+    ? ['--enable-unsafe-webgpu']
+    : ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader'],
 })
+
 try {
   const page = await browser.newPage()
+
   page.on('pageerror', error => console.error(String(error)))
   // The full demo map with the default parameters, generated in one go, never from the cache.
   await page.goto(`${BASE}/?fixtures&stats=0&nocache&atmosphereBudget=Infinity&webgpu`)
@@ -25,10 +29,13 @@ try {
   const base64 = await page.evaluate(async () => {
     const bytes = new Uint8Array(await window.earth.atmosphere.exportTextures())
     let text = ''
+
     for (let index = 0; index < bytes.length; index += 0x8000) text += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+
     return btoa(text)
   })
   const file = Buffer.from(base64, 'base64')
+
   writeFileSync(new URL('../atmosphere.bin.gz', import.meta.url), file)
   console.log(`atmosphere.bin.gz: ${(file.length / 1e6).toFixed(2)} MB`)
 } finally {

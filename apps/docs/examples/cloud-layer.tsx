@@ -1,6 +1,18 @@
 import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  AttributionControl,
+  Controls,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  QuantizedMeshSource,
+  RasterTileSource,
+  RenderPipeline,
+  Terrain,
+} from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
@@ -14,9 +26,14 @@ const COVERAGE = [
 /** A global cloud layer seen from orbit, lit by the sun and hazed by the atmosphere. Drag to the terminator. */
 export default function CloudLayer() {
   const [coverage, setCoverage] = useState(0.45)
+
   return (
     <EarthProvider initialView={{ center: [-20, 30], zoom: 3.2, headingDegrees: 0, pitchDegrees: -60 }}>
-      <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 50, near: 10, far: 1e8 }} dpr={[1, 1.5]}>
+      <Canvas
+        renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }}
+        camera={{ fov: 50, near: 10, far: 1e8 }}
+        dpr={[1, 1.5]}
+      >
         <Earth>
           <Terrain>
             <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />

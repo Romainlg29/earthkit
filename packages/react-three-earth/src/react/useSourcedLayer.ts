@@ -22,11 +22,14 @@ export const useSourcedLayer = <S, L>(
   build: (sources: readonly S[]) => { layer: L; release: () => void },
 ): RefObject<BuiltLayer<S, L> | null> => {
   const built = useRef<BuiltLayer<S, L> | null>(null)
+
   useLayoutEffect(() => {
     const sources = registry.current()
     const previous = built.current
+
     // Already built in this commit, from the sources the state is catching up with.
     if (previous?.sources === sources && previous?.dependencies.every((value, index) => Object.is(value, dependencies[index]))) return
+
     previous?.release()
     built.current = sources.length === 0 ? null : { ...build(sources), sources, dependencies }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -39,5 +42,6 @@ export const useSourcedLayer = <S, L>(
     },
     [],
   )
+
   return built
 }

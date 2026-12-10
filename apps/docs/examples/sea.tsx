@@ -1,5 +1,17 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  AttributionControl,
+  Controls,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  RasterDemSource,
+  RasterTileSource,
+  RenderPipeline,
+  Terrain,
+} from '@earthkit/globe/react'
 import type { WaterPreset } from '@earthkit/water'
 import { Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'
@@ -10,6 +22,7 @@ const PRESETS: WaterPreset[] = ['calm', 'breeze', 'coastal', 'open-ocean', 'stor
 /** The Channel under the chalk cliffs of Étretat: the sea's colour from its optics, its gloss and waves from the wind. */
 export default function Sea() {
   const [preset, setPreset] = useState<WaterPreset>('breeze')
+
   return (
     <EarthProvider initialView={{ center: [0.18, 49.715], zoom: 15, headingDegrees: 200, pitchDegrees: -12 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>

@@ -12,6 +12,7 @@ export const WEB_MERCATOR_MAX_LATITUDE_DEGREES = (Math.atan(Math.sinh(Math.PI)) 
 export const latitudeDegreesToNormalizedMercatorY = (latitudeDegrees: number): number => {
   const clamped = Math.min(Math.max(latitudeDegrees, -WEB_MERCATOR_MAX_LATITUDE_DEGREES), WEB_MERCATOR_MAX_LATITUDE_DEGREES)
   const latitude = (clamped * Math.PI) / 180
+
   return 0.5 + Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / (2 * Math.PI)
 }
 

@@ -22,7 +22,9 @@ const CONTROLLERS: Record<Mode, ((earth: EarthImpl) => CameraController) | undef
   fly: earth => new FlyController(earth),
   orbit: earth => {
     const orbit = new OrbitTargetController(earth, { target: SUMMIT, distanceMeters: useFixtures ? 3000 : 6000, pitchDegrees: -25 })
+
     orbit.autoRotateRadiansPerSecond = 0.1
+
     return orbit
   },
 }
@@ -37,7 +39,12 @@ const HINTS: Record<Mode, string> = {
 declare global {
   interface Window {
     /** The browser check's handle: switch modes and read the camera's height above the ground. */
-    controllersExample?: { setMode: (mode: Mode) => void; heightAboveGroundMeters: () => number | null; distanceToSummitMeters: () => number; position: () => number[] }
+    controllersExample?: {
+      setMode: (mode: Mode) => void
+      heightAboveGroundMeters: () => number | null
+      distanceToSummitMeters: () => number
+      position: () => number[]
+    }
   }
 }
 
@@ -45,20 +52,24 @@ declare global {
 const CheckHandle = ({ setMode }: { setMode: Dispatch<SetStateAction<Mode>> }) => {
   const earth = useEarth()
   const camera = useThree(state => state.camera)
+
   useEffect(() => {
     window.controllersExample = {
       setMode,
       heightAboveGroundMeters: () => {
         const ground = groundHeightMeters(earth, camera.position)
+
         return ground === null ? null : geodeticFromCartesian(camera.position).heightMeters - ground
       },
       distanceToSummitMeters: () => camera.position.distanceTo(toCartesian(SUMMIT)),
       position: () => camera.position.toArray(),
     }
+
     return () => {
       window.controllersExample = undefined
     }
   }, [earth, camera, setMode])
+
   return null
 }
 

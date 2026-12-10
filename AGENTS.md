@@ -136,6 +136,7 @@ Run before pushing. CI runs all of these on every pull request except the browse
 run them yourself when you change rendering.
 
 ```sh
+pnpm format      # oxfmt, the one formatter (CI runs `pnpm format:check`); lint adds the blank lines between statements and class members
 pnpm typecheck
 pnpm lint        # oxlint, type-aware, zero warnings; `pnpm lint --fix` applies the safe fixes
 pnpm duplication && pnpm dead-code   # jscpd and knip: fail on a finding the baselines (.jscpd-baseline.json, .knip-baseline.json) do not hold

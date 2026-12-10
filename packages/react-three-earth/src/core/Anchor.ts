@@ -80,6 +80,7 @@ export class Anchor extends Object3D {
     const [longitudeDegrees, latitudeDegrees, heightMeters] = this.geographicPosition
     const longitude = MathUtils.degToRad(longitudeDegrees)
     const latitude = MathUtils.degToRad(latitudeDegrees)
+
     headingRotation.setFromAxisAngle(Z_AXIS, -MathUtils.degToRad(this.headingDegrees))
 
     WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, heightMeters, globePosition)
@@ -87,6 +88,7 @@ export class Anchor extends Object3D {
     globeQuaternion.setFromRotationMatrix(basis.makeBasis(east, north, up)).multiply(headingRotation)
 
     const morph = view?.morph ?? 0
+
     if (view === null || morph === 0) {
       this.position.copy(globePosition)
       this.quaternion.copy(globeQuaternion)
@@ -101,6 +103,7 @@ export class Anchor extends Object3D {
       // The flat map's scale at this latitude, so children keep their size against the terrain.
       this.scale.setScalar(MathUtils.lerp(1, view.scale * mercatorScaleFactor(latitude), morph))
     }
+
     this.updateMatrix()
     this.matrixWorldNeedsUpdate = true
   }

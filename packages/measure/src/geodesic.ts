@@ -39,7 +39,9 @@ export const geodesicDistanceMeters = (from: readonly number[], to: readonly num
  */
 export const segmentLengthsMeters = (positions: readonly (readonly number[])[]): number[] => {
   const lengths: number[] = []
+
   for (let index = 1; index < positions.length; index++) lengths.push(geodesicDistanceMeters(positions[index - 1]!, positions[index]!))
+
   return lengths
 }
 
@@ -66,7 +68,9 @@ export const pathLengthMeters = (positions: readonly (readonly number[])[]): num
 export const withoutClosingPosition = <T extends readonly number[]>(ring: readonly T[]): T[] => {
   const first = ring[0]
   const last = ring.at(-1)
+
   if (ring.length > 1 && first !== undefined && last !== undefined && first[0] === last[0] && first[1] === last[1]) return ring.slice(0, -1)
+
   return [...ring]
 }
 
@@ -82,9 +86,13 @@ export const withoutClosingPosition = <T extends readonly number[]>(ring: readon
  */
 export const ringAreaSquareMeters = (ring: readonly (readonly number[])[]): number => {
   const positions = withoutClosingPosition(ring)
+
   if (positions.length < 3) return 0
+
   const polygon = WGS84.Polygon(false)
+
   for (const position of positions) polygon.AddPoint(position[1]!, position[0]!)
+
   // Signed so that either winding gives the smaller of the two areas the ring splits the ellipsoid into.
   return Math.abs(polygon.Compute(false, true).area ?? 0)
 }
@@ -102,8 +110,11 @@ export const ringAreaSquareMeters = (ring: readonly (readonly number[])[]): numb
  */
 export const polygonAreaSquareMeters = (rings: readonly (readonly (readonly number[])[])[]): number => {
   const [outer, ...holes] = rings
+
   if (outer === undefined) return 0
+
   const area = holes.reduce((sum, hole) => sum - ringAreaSquareMeters(hole), ringAreaSquareMeters(outer))
+
   return Math.max(0, area)
 }
 
@@ -118,7 +129,9 @@ export const polygonAreaSquareMeters = (rings: readonly (readonly (readonly numb
  */
 export const ringPerimeterMeters = (ring: readonly (readonly number[])[]): number => {
   const positions = withoutClosingPosition(ring)
+
   if (positions.length < 2) return 0
+
   return pathLengthMeters([...positions, positions[0]!])
 }
 
@@ -143,7 +156,7 @@ export const geodesicPointAt = (from: readonly number[], to: readonly number[], 
  *
  * @internal
  */
-export const geodesicLine = (from: readonly number[], to: readonly number[]): (distanceMeters: number) => LongitudeLatitude => {
+export const geodesicLine = (from: readonly number[], to: readonly number[]): ((distanceMeters: number) => LongitudeLatitude) => {
   return positionAlong(inverseLine(from, to))
 }
 
@@ -151,9 +164,10 @@ const inverseLine = (from: readonly number[], to: readonly number[]) => {
   return WGS84.InverseLine(from[1]!, from[0]!, to[1]!, to[0]!, LONGITUDE_UNROLLED | DISTANCE | geographiclib.Geodesic.DISTANCE_IN)
 }
 
-const positionAlong = (line: ReturnType<typeof inverseLine>): (distanceMeters: number) => LongitudeLatitude => {
+const positionAlong = (line: ReturnType<typeof inverseLine>): ((distanceMeters: number) => LongitudeLatitude) => {
   return distanceMeters => {
     const point = line.Position(distanceMeters, LONGITUDE_UNROLLED)
+
     return [point.lon2!, point.lat2!]
   }
 }
@@ -173,6 +187,7 @@ export const geodesicMidpoint = (from: readonly number[], to: readonly number[])
   // One solve: the line holds its own length (`s13`).
   const line = inverseLine(from, to)
   const [longitude, latitude] = positionAlong(line)(line.s13! / 2)
+
   return [wrapLongitude(longitude), latitude]
 }
 
@@ -191,25 +206,33 @@ export const geodesicMidpoint = (from: readonly number[], to: readonly number[])
  */
 export const densifyPath = (positions: readonly (readonly number[])[], spacingMeters: number): LongitudeLatitude[] => {
   if (!(spacingMeters > 0)) throw new Error(`densifyPath: spacingMeters must be above 0, got ${spacingMeters}.`)
+
   const result: LongitudeLatitude[] = []
+
   for (let index = 0; index < positions.length; index++) {
     const position = positions[index]!
+
     if (index === 0) {
       result.push([position[0]!, position[1]!])
       continue
     }
+
     // From the previous vertex as already placed (unrolled), so the points along the segment continue from it.
     const previous = result.at(-1)!
     const target: LongitudeLatitude = [unwrapLongitudeNear(position[0]!, previous[0]), position[1]!]
     const length = geodesicDistanceMeters(previous, target)
     const steps = Math.ceil(length / spacingMeters)
+
     if (steps > 1) {
       // The segment is solved once, not once per point along it.
       const along = geodesicLine(previous, target)
+
       for (let step = 1; step < steps; step++) result.push(along((length * step) / steps))
     }
+
     result.push(target)
   }
+
   return result
 }
 
@@ -226,54 +249,72 @@ export const densifyPath = (positions: readonly (readonly number[])[], spacingMe
  */
 export const ringLabelPosition = (ring: readonly (readonly number[])[]): LongitudeLatitude => {
   const positions = withoutClosingPosition(ring)
+
   if (positions.length === 0) return [0, 0]
+
   // Longitudes unwrapped near the first, so a ring across the antimeridian stays in one piece.
   const reference = positions[0]![0]!
   const points = positions.map(position => [reference + ((((position[0]! - reference + 180) % 360) + 360) % 360) - 180, position[1]!] as LongitudeLatitude)
   let twiceArea = 0
   let centroidX = 0
   let centroidY = 0
+
   for (let index = 0; index < points.length; index++) {
     const [x0, y0] = points[index]!
     const [x1, y1] = points[(index + 1) % points.length]!
     const cross = x0 * y1 - x1 * y0
+
     twiceArea += cross
     centroidX += (x0 + x1) * cross
     centroidY += (y0 + y1) * cross
   }
+
   let centroid: LongitudeLatitude
+
   if (Math.abs(twiceArea) < 1e-18) {
     const sum = points.reduce((total, [x, y]) => [total[0] + x, total[1] + y], [0, 0])
+
     centroid = [sum[0] / points.length, sum[1] / points.length]
   } else centroid = [centroidX / (3 * twiceArea), centroidY / (3 * twiceArea)]
+
   if (points.length < 3 || containsPoint(points, centroid)) return [wrapLongitude(centroid[0]), centroid[1]]
+
   // A concave ring that does not hold its centroid: the middle of the widest span inside it, at the centroid's latitude.
   const latitude = centroid[1]
   const crossings: number[] = []
+
   for (let index = 0; index < points.length; index++) {
     const [x0, y0] = points[index]!
     const [x1, y1] = points[(index + 1) % points.length]!
+
     if (y0 > latitude !== y1 > latitude) crossings.push(x0 + ((latitude - y0) / (y1 - y0)) * (x1 - x0))
   }
+
   crossings.sort((a, b) => a - b)
   let best: LongitudeLatitude = centroid
   let widest = -1
+
   for (let index = 0; index + 1 < crossings.length; index += 2) {
     const width = crossings[index + 1]! - crossings[index]!
+
     if (width > widest) {
       widest = width
       best = [(crossings[index]! + crossings[index + 1]!) / 2, latitude]
     }
   }
+
   return [wrapLongitude(best[0]), best[1]]
 }
 
 const containsPoint = (ring: readonly LongitudeLatitude[], [x, y]: LongitudeLatitude): boolean => {
   let inside = false
+
   for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
     const [xi, yi] = ring[index]!
     const [xj, yj] = ring[previous]!
+
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
   }
+
   return inside
 }

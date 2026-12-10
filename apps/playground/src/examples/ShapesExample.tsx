@@ -36,6 +36,7 @@ const HEIGHTS = [
 const startingShapes = (ground: GroundHeight) => {
   const at = (distanceMeters: number, bearingDegrees: number) => destination(CENTER, distanceMeters, bearingDegrees)
   const wall = wallMesh([at(8000, 220), at(8000, 180), at(8000, 140)], position => ground(position[0]!, position[1]!), 400)
+
   return [
     createCircle(at(5000, 270), 1500, { id: 'cylinder', baseHeightMeters: ground, heightMeters: 1500 }),
     createRectangle(at(5000, 90), 2000, 3500, { id: 'box', rotationDegrees: 30, baseHeightMeters: ground, heightMeters: 900 }),
@@ -49,18 +50,26 @@ const startingShapes = (ground: GroundHeight) => {
 /** Adds the starting shapes once the first view has loaded, so the terrain under them is known. */
 const useStartingShapes = (earth: EarthImpl | null): void => {
   const draw = useDraw()
+
   useEffect(() => {
     if (earth === null) return
+
     const add = () => {
       if (draw.getFeatures().features.length > 0) return
+
       const fallback = earth.queryTerrainElevation([CENTER[0], CENTER[1]]) ?? 0
+
       draw.addFeatures(startingShapes((longitudeDegrees, latitudeDegrees) => earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees]) ?? fallback))
     }
+
     if (earth.inspect().loaded) {
       add()
+
       return
     }
+
     earth.addEventListener('load', add)
+
     return () => earth.removeEventListener('load', add)
   }, [earth, draw])
 }
@@ -74,10 +83,21 @@ const ShapesToolbar = () => {
     setHeight(meters)
     setSolidHeight(meters)
   }
+
   return (
     <>
-      <SegmentedControl label="Tool" value={state.mode as (typeof TOOLS)[number]['mode']} options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))} onValueChange={setMode} />
-      <SegmentedControl label="Solid height" value={String(height)} options={HEIGHTS.map(option => ({ value: String(option.meters), label: option.label }))} onValueChange={meters => pick(Number(meters))} />
+      <SegmentedControl
+        label="Tool"
+        value={state.mode as (typeof TOOLS)[number]['mode']}
+        options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))}
+        onValueChange={setMode}
+      />
+      <SegmentedControl
+        label="Solid height"
+        value={String(height)}
+        options={HEIGHTS.map(option => ({ value: String(option.meters), label: option.label }))}
+        onValueChange={meters => pick(Number(meters))}
+      />
       {state.mode === 'select' && <DrawGizmoToolbar />}
       <ActionButtons>
         <ActionButton disabled={!state.canFinish} onClick={() => finish()}>
@@ -119,6 +139,7 @@ const SolidHeightContext = createContext<(meters: number) => void>(() => {})
 /** Adds the starting shapes to the `Draw` once the first view has loaded. */
 const StartingShapes = ({ earth }: { earth: EarthImpl | null }) => {
   useStartingShapes(earth)
+
   return null
 }
 
@@ -129,9 +150,12 @@ const ShapesProvider = ({ children }: { children?: ReactNode }) => {
     const setSolidHeight = (meters: number) => {
       for (const mode of solidModes) mode.heightMeters = meters > 0 ? meters : undefined
     }
+
     setSolidHeight(600)
+
     return { modes: [new StaticMode(), new SelectMode({ snapping: true }), ...solidModes, new SphereMode({ properties: { kind: 'sphere' } })], setSolidHeight }
   }, [])
+
   return (
     <SolidHeightContext value={setSolidHeight}>
       <DrawProvider
@@ -157,6 +181,7 @@ const ShapesProvider = ({ children }: { children?: ReactNode }) => {
 export const ShapesExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.6 }), [])
+
   return (
     <ExampleShell
       title="Shapes and solids"

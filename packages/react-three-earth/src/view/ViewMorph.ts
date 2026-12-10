@@ -58,7 +58,12 @@ const cornerFlat = new Vector3()
 const screenUp = new Vector3()
 const screenRight = new Vector3()
 const anchorNorth = new Vector3()
-const NDC_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const
+const NDC_CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+] as const
 
 /**
  * A transition between globe and map. The camera holds its place, only turning to look straight down
@@ -193,18 +198,24 @@ export class ViewMorph {
    */
   setMode(mode: ViewMode, { durationSeconds = DEFAULT_TRANSITION_SECONDS, essential = false }: ViewTransitionOptions = {}): void {
     if (!essential && prefersReducedMotion()) durationSeconds = 0
+
     const transition = this.transition
+
     if (mode === this.mode) {
       // Already headed there: only a running transition changes speed (a pending one keeps its own length).
       if (!this.pendingStart) this.setDuration(durationSeconds)
+
       return
     }
+
     this.mode = mode
     this.setDuration(durationSeconds)
     if (transition !== null) {
       transition.direction = (mode === '2d') === transition.towardsFlatMap ? 1 : -1
+
       return
     }
+
     // Back to the view shown before the transition even started: nothing to do.
     this.pendingStart = this.progress !== (mode === '2d' ? 1 : 0)
   }
@@ -224,6 +235,7 @@ export class ViewMorph {
     this.anchorFrame.makeBasis(east, north, this.anchorUp).setPosition(this.anchorPosition)
     this.scale = 1 / mercatorScaleFactor(latitudeRadians)
     const scale = this.scale
+
     this.flatToEarth
       .copy(this.anchorFrame)
       .multiply(scratchMatrix.makeScale(scale, scale, scale))
@@ -233,16 +245,13 @@ export class ViewMorph {
 
   /** Flat coordinates of a geodetic position (radians, metres). */
   geodeticToFlat(longitudeRadians: number, latitudeRadians: number, heightMeters: number, target = new Vector3()): Vector3 {
-    return target.set(
-      longitudeToMercatorX(longitudeRadians),
-      latitudeToMercatorY(latitudeRadians),
-      heightMeters * mercatorScaleFactor(latitudeRadians),
-    )
+    return target.set(longitudeToMercatorX(longitudeRadians), latitudeToMercatorY(latitudeRadians), heightMeters * mercatorScaleFactor(latitudeRadians))
   }
 
   /** Longitude, latitude (radians) and height (metres) of a point given in flat coordinates. */
   flatToGeodetic(flat: Vector3): { longitudeRadians: number; latitudeRadians: number; heightMeters: number } {
     const latitudeRadians = mercatorYToLatitude(flat.y)
+
     return { longitudeRadians: mercatorXToLongitude(flat.x), latitudeRadians, heightMeters: flat.z / mercatorScaleFactor(latitudeRadians) }
   }
 
@@ -256,13 +265,19 @@ export class ViewMorph {
       this.pendingStart = false
       this.transition = this.begin(camera)
     }
+
     const transition = this.transition
+
     if (transition === null) return false
+
     const step = transition.durationSeconds === 0 ? 1 : deltaSeconds / transition.durationSeconds
+
     transition.timeFraction = MathUtils.clamp(transition.timeFraction + transition.direction * step, 0, 1)
     this.applyTransition(transition)
     const finished = transition.direction === 1 ? transition.timeFraction === 1 : transition.timeFraction === 0
+
     if (finished) this.transition = null
+
     return true
   }
 
@@ -275,21 +290,27 @@ export class ViewMorph {
       this.firstWorldCopy = 0
       this.worldCopyCount = 1
       this.worldCopyReferenceXMeters = this.anchorMercatorXMeters
+
       return
     }
+
     camera.updateMatrixWorld()
     cameraFlat.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.earthToFlat)
     let westMeters = cameraFlat.x
     let eastMeters = cameraFlat.x
+
     for (const [x, y] of NDC_CORNERS) {
       cornerFlat.set(x, y, 0.5).unproject(camera).applyMatrix4(this.earthToFlat).sub(cameraFlat)
       // A corner above the horizon (a tilted view) sees the map run on: take as many copies as allowed.
       const distance = cornerFlat.z < 0 ? -cameraFlat.z / cornerFlat.z : Infinity
       const hitX = cameraFlat.x + cornerFlat.x * distance
+
       westMeters = Math.min(westMeters, Number.isFinite(hitX) ? hitX : -Infinity)
       eastMeters = Math.max(eastMeters, Number.isFinite(hitX) ? hitX : Infinity)
     }
+
     const reference = cameraFlat.x
+
     this.worldCopyReferenceXMeters = reference
     // Meshes are placed by their centre within half a world of the reference, and the widest tiles span
     // half a world: a copy can reach three quarters of a world past its centre.
@@ -297,6 +318,7 @@ export class ViewMorph {
     const half = Math.floor(MAXIMUM_WORLD_COPIES / 2)
     const first = Math.max(-half, Math.ceil((westMeters - reference - reach) / WORLD_WIDTH_METERS))
     const last = Math.min(half, Math.floor((eastMeters - reference + reach) / WORLD_WIDTH_METERS))
+
     this.firstWorldCopy = Math.min(first, 0)
     this.worldCopyCount = Math.max(last, 0) - this.firstWorldCopy + 1
   }
@@ -308,9 +330,11 @@ export class ViewMorph {
   protected northHalfExtentPerHeight(camera: PerspectiveLike, quaternion: Quaternion): number {
     const tangentVertical = Math.tan(MathUtils.degToRad((camera.fov ?? 60) / 2))
     const tangentHorizontal = tangentVertical * (camera.aspect ?? 1)
+
     anchorNorth.set(0, 1, 0).transformDirection(this.anchorFrame)
     screenUp.set(0, 1, 0).applyQuaternion(quaternion)
     screenRight.set(1, 0, 0).applyQuaternion(quaternion)
+
     return tangentVertical * Math.abs(screenUp.dot(anchorNorth)) + tangentHorizontal * Math.abs(screenRight.dot(anchorNorth))
   }
 
@@ -336,31 +360,41 @@ export class ViewMorph {
     const scale = this.scale
     // Flat coordinates are metres before the map's scale: heights here are divided by it.
     const maximumHeight = this.maximumFlatCameraHeightMeters(camera) / scale
+
     if (cameraFlat.z > maximumHeight) cameraFlat.z = maximumHeight
+
     const northHalfExtent = Math.max(cameraFlat.z, 0) * this.northHalfExtentPerHeight(camera, camera.quaternion)
     const northLimit = Math.max(WEB_MERCATOR_HALF_EXTENT_METERS - northHalfExtent, 0)
+
     cameraFlat.y = MathUtils.clamp(cameraFlat.y, -northLimit, northLimit)
     if (wrap) cameraFlat.x -= Math.round((cameraFlat.x - this.anchorMercatorXMeters) / WORLD_WIDTH_METERS) * WORLD_WIDTH_METERS
+
     if (cameraFlat.distanceToSquared(before) === 0) return false
+
     // The camera has no parent (R3F's default camera): its world position is its position.
     camera.position.copy(cameraFlat.applyMatrix4(this.flatToEarth))
     camera.updateMatrixWorld()
+
     return true
   }
 
   protected begin(camera: Camera): Transition | null {
     camera.updateMatrixWorld()
     const towardsFlatMap = this.mode === '2d'
+
     if (this.progress === (towardsFlatMap ? 1 : 0)) return null
+
     if (towardsFlatMap) {
       // Leaving the globe: anchor the map where the camera looks.
       const pivot = this.findGlobeCenterPoint(camera, scratchPosition)
+
       WGS84_ELLIPSOID.getPositionToCartographic(pivot, cartographic)
       this.setAnchor(cartographic.lon, cartographic.lat)
     } else {
       // Leaving the map: re-anchor where the camera looks now, so the globe rolls up around that place.
       this.reanchorAtMapCenter(camera)
     }
+
     return this.createTransition(camera, towardsFlatMap)
   }
 
@@ -368,6 +402,7 @@ export class ViewMorph {
     ray.origin.setFromMatrixPosition(camera.matrixWorld)
     ray.direction.set(0, 0, -1).transformDirection(camera.matrixWorld)
     if (WGS84_ELLIPSOID.intersectRay(ray, target) !== null) return target
+
     return WGS84_ELLIPSOID.getPositionToSurfacePoint(ray.origin, target)
   }
 
@@ -382,11 +417,14 @@ export class ViewMorph {
     // Moving the anchor moves the map: carry the camera with it, so the view does not change.
     const previousEarthToFlat = scratchMatrix2.copy(this.earthToFlat)
     const wrappedLongitude = MathUtils.euclideanModulo(longitude + Math.PI, 2 * Math.PI) - Math.PI
+
     this.setAnchor(wrappedLongitude, latitude)
     // Past ±180° the camera sits on another copy of the world: bring it back by whole world widths too.
     const worldCopiesCrossed = Math.round((longitude - wrappedLongitude) / (2 * Math.PI))
+
     scratchMatrix3.makeTranslation(-worldCopiesCrossed * WORLD_WIDTH_METERS, 0, 0)
     const transform = previousEarthToFlat.premultiply(scratchMatrix3).premultiply(this.flatToEarth)
+
     camera.matrix.compose(camera.position, camera.quaternion, camera.scale).premultiply(transform)
     camera.matrix.decompose(camera.position, camera.quaternion, scratchScale)
     transform.decompose(scratchVector, scratchQuaternion, scratchScale)
@@ -404,11 +442,14 @@ export class ViewMorph {
     // Keep the heading: screen-up becomes the camera's forward direction, flattened onto the map plane.
     const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld)
     const heading = forward.clone().addScaledVector(up, -forward.dot(up))
+
     if (heading.lengthSq() < 1e-6) {
       heading.set(0, 1, 0).transformDirection(camera.matrixWorld)
       heading.addScaledVector(up, -heading.dot(up))
     }
+
     if (heading.lengthSq() < 1e-8) heading.set(0, 1, 0).transformDirection(this.anchorFrame)
+
     heading.normalize()
     const right = new Vector3().crossVectors(heading, up)
     const topDownQuaternion = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(right, heading, up))
@@ -417,6 +458,7 @@ export class ViewMorph {
     const endDistanceMeters = towardsFlatMap
       ? Math.min(startDistanceMeters, this.maximumFlatCameraHeightMeters(camera, topDownQuaternion))
       : startDistanceMeters
+
     return {
       towardsFlatMap,
       timeFraction: 0,
@@ -440,6 +482,7 @@ export class ViewMorph {
     const limit = Math.max(WEB_MERCATOR_HALF_EXTENT_METERS - northHalfExtent, 0)
     const anchorY = latitudeToMercatorY(this.anchorLatitudeRadians)
     const shift = (MathUtils.clamp(anchorY, -limit, limit) - anchorY) * this.scale
+
     return new Vector3(0, 1, 0).transformDirection(this.anchorFrame).multiplyScalar(shift)
   }
 
@@ -449,6 +492,7 @@ export class ViewMorph {
     // Towards the map, the camera turns to look down in the first half, as the map starts to unroll.
     const turn = smootherstep(MathUtils.clamp(timeFraction / 0.5, 0, 1))
     const ease = smootherstep(timeFraction)
+
     this.progress = transition.towardsFlatMap ? timeFraction : 1 - timeFraction
     scratchQuaternion.identity().slerp(transition.directionRotation, turn)
     camera.position

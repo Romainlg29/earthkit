@@ -71,6 +71,7 @@ export const spinWeights = (angleDegrees: number): [number, number, number] => {
   const angle = (angleDegrees * Math.PI) / 180
   const sine = Math.sin(angle)
   const cosine = Math.cos(angle)
+
   return [(2 * cosine + 1) / 3, (-Math.sqrt(3) * sine - cosine + 1) / 3, (Math.sqrt(3) * sine - cosine + 1) / 3]
 }
 
@@ -87,6 +88,7 @@ export const saturationFactor = (saturation: number): number => {
 /** MapLibre's low-zoom hillshade boost: slopes are multiplied by this at zoom `zoom`. */
 export const hillshadeSlopeScale = (zoom: number): number => {
   const factor = zoom < 2 ? 0.4 : zoom < 4.5 ? 0.35 : 0.3
+
   return zoom < 15 ? 2 ** ((15 - zoom) * factor) : 1
 }
 
@@ -103,8 +105,11 @@ const raster: RasterLayerTypeHandler = {
   sourceType: 'raster',
   evaluatePaint(layer, zoom): RasterPaint | null {
     const opacity = layer.evaluate<number>('paint', 'raster-opacity', zoom)
+
     if (opacity <= 0) return null
+
     const resampling = layer.has('paint', 'raster-resampling') ? 'raster-resampling' : 'resampling'
+
     return {
       opacity,
       spinWeights: spinWeights(layer.evaluate<number>('paint', 'raster-hue-rotate', zoom)),
@@ -127,8 +132,12 @@ const hillshade: RasterLayerTypeHandler = {
     const highlights = layer.evaluate<{ values: Color[] }>('paint', 'hillshade-highlight-color', zoom).values
     const method = HILLSHADE_METHODS.indexOf(layer.evaluate<HillshadeMethod>('paint', 'hillshade-method', zoom))
     // Only `multidirectional` reads more than the first light.
-    const count = method === HILLSHADE_METHODS.indexOf('multidirectional') ? Math.min(Math.max(directions.length, altitudes.length, shadows.length, highlights.length, 1), MAXIMUM_HILLSHADE_LIGHTS) : 1
+    const count =
+      method === HILLSHADE_METHODS.indexOf('multidirectional')
+        ? Math.min(Math.max(directions.length, altitudes.length, shadows.length, highlights.length, 1), MAXIMUM_HILLSHADE_LIGHTS)
+        : 1
     const lights = Array.from({ length: count }, (_, index) => index)
+
     return {
       method: Math.max(method, 0),
       exaggeration,
@@ -147,9 +156,13 @@ const colorRelief: RasterLayerTypeHandler = {
   sourceType: 'raster-dem',
   evaluatePaint(layer, zoom): ColorReliefPaint | null {
     const opacity = layer.evaluate<number>('paint', 'color-relief-opacity', zoom)
+
     if (opacity <= 0 || !layer.has('paint', 'color-relief-color')) return null
+
     const ramp = colorReliefRamp(layer)
+
     if (ramp.elevations.length === 0) return null
+
     return { opacity, nearest: layer.evaluate<string>('paint', 'resampling', zoom) === 'nearest', ...ramp }
   },
 }
@@ -182,50 +195,75 @@ const ramps = new WeakMap<CompiledStyleLayer, { elevations: number[]; colors: nu
  */
 export const colorReliefRamp = (layer: CompiledStyleLayer): { elevations: number[]; colors: number[] } => {
   const cached = ramps.get(layer)
+
   if (cached !== undefined) return cached
+
   const evaluate = (elevation: number) => premultiplied(layer.evaluateWithGlobals<Color | undefined>('paint', 'color-relief-color', { zoom: 0, elevation }))
   const expression = layer.expressionOf('paint', 'color-relief-color') as { labels?: number[]; interpolation?: unknown } | undefined
   // Only `Interpolate` has an `interpolation` (class names do not survive an app's minifier).
   const stepped = expression?.labels !== undefined && !('interpolation' in expression)
   let elevations: number[]
+
   if (stepped) {
     // A step holds its output up to the next label: two stops at each label, the lower one just below it.
     const labels = expression!.labels!.filter(Number.isFinite)
-    elevations = labels.length === 0 ? [0] : [labels[0]! - 0.01, ...labels.flatMap((label, index) => (index === labels.length - 1 ? [label] : [label, labels[index + 1]! - 0.01]))]
+
+    elevations =
+      labels.length === 0
+        ? [0]
+        : [labels[0]! - 0.01, ...labels.flatMap((label, index) => (index === labels.length - 1 ? [label] : [label, labels[index + 1]! - 0.01]))]
   } else if (expression?.labels !== undefined) {
     elevations = [...expression.labels]
   } else {
     elevations = [0] // a constant colour
   }
+
   if (elevations.length > MAXIMUM_COLOR_RELIEF_STOPS) {
     // Even resampling: a long step ramp loses its sharp edges (drawn as steep gradients).
-    if (stepped) console.warn(`MapStyleSource: layer "${layer.id}" has a step ramp of more than ${MAXIMUM_COLOR_RELIEF_STOPS / 2} stops; it is resampled and its bands blend. Use fewer stops.`)
+    if (stepped) {
+      console.warn(
+        `MapStyleSource: layer "${layer.id}" has a step ramp of more than ${MAXIMUM_COLOR_RELIEF_STOPS / 2} stops; it is resampled and its bands blend. Use fewer stops.`,
+      )
+    }
+
     const first = elevations[0]!
     const last = elevations.at(-1)!
+
     elevations = Array.from({ length: MAXIMUM_COLOR_RELIEF_STOPS }, (_, index) => first + ((last - first) * index) / (MAXIMUM_COLOR_RELIEF_STOPS - 1))
   }
+
   const ramp = { elevations, colors: elevations.flatMap(evaluate) }
+
   ramps.set(layer, ramp)
+
   return ramp
 }
 
 /** The raster layers the style draws, in style order, each with its paint per zoom. */
 export const summarizeRasterLayers = (layers: readonly CompiledStyleLayer[], sources: Record<string, { type?: string } | undefined>): RasterLayerSummary[] => {
   const summaries: RasterLayerSummary[] = []
+
   for (const layer of layers) {
     if (!isRasterLayerType(layer.type) || layer.source === undefined) continue
+
     const handler = RASTER_LAYER_TYPES.get(layer.type)!
+
     if (sources[layer.source]?.type !== handler.sourceType) continue
+
     const paintByZoom = Array.from({ length: MAXIMUM_ZOOM + 1 }, (_, zoom) => {
       if (!layer.isVisibleAtZoom(zoom)) return null
+
       try {
         return handler.evaluatePaint(layer, zoom) as Record<string, unknown> | null
       } catch (error) {
         console.warn(`MapStyleSource: layer "${layer.id}" could not be evaluated at zoom ${zoom} and is not drawn there. ${(error as Error).message}`)
+
         return null
       }
     })
+
     summaries.push({ id: layer.id, type: layer.type, source: layer.source, group: layer.group, paintByZoom })
   }
+
   return summaries
 }

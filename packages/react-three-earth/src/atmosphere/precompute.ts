@@ -32,6 +32,7 @@ const trapezoidWeight = (index: Node<'int'>, sampleCount: number): FloatNode => 
 export const computeTransmittanceTexel = (model: AtmosphereModel, fragmentCoordinate: Vec2Node): Vec3Node => {
   const size = model.parameters.textureSizesTexels.transmittance
   const { radius, viewZenithCosine } = model.radiusAndCosineFromTransmittanceTextureUv(fragmentCoordinate.div(vec2(size.x, size.y)))
+
   return model.computeTransmittanceToTopAtmosphereBoundary(radius, viewZenithCosine)
 }
 
@@ -43,9 +44,19 @@ export const computeDirectIrradianceTexel = (model: AtmosphereModel, transmittan
   const averageCosine = select(
     sunZenithCosine.lessThan(-alpha),
     float(0),
-    select(sunZenithCosine.greaterThan(alpha), sunZenithCosine, sunZenithCosine.add(alpha).pow2().div(4 * alpha)),
+    select(
+      sunZenithCosine.greaterThan(alpha),
+      sunZenithCosine,
+      sunZenithCosine
+        .add(alpha)
+        .pow2()
+        .div(4 * alpha),
+    ),
   )
-  return model.solarIrradianceWattsPerSquareMeterNanometer.mul(model.getTransmittanceToTopAtmosphereBoundary(transmittance, radius, sunZenithCosine)).mul(averageCosine)
+
+  return model.solarIrradianceWattsPerSquareMeterNanometer
+    .mul(model.getTransmittanceToTopAtmosphereBoundary(transmittance, radius, sunZenithCosine))
+    .mul(averageCosine)
 }
 
 /**
@@ -64,6 +75,7 @@ export const computeSingleScattering = (
   const rayleighSum = vec3(0).toVar()
   const mieSum = vec3(0).toVar()
   const multipleSum = vec3(0).toVar()
+
   Loop({ start: 0, end: sampleCount, type: 'int', condition: '<=' }, ({ i }) => {
     const distance = float(i).mul(stepLength).toConst()
     const sampleRadius = model.radiusAlongRay(radius, viewZenithCosine, distance).toConst()
@@ -74,15 +86,18 @@ export const computeSingleScattering = (
       .mul(trapezoidWeight(i, sampleCount))
       .toConst()
     const altitude = sampleRadius.sub(model.bottomRadiusKilometers).toConst()
+
     rayleighSum.addAssign(pathTransmittance.mul(model.rayleighDensity(altitude)))
     mieSum.addAssign(pathTransmittance.mul(model.mieDensity(altitude)))
     if (multipleScatteringTable !== undefined) {
       const scattering = getScatteringCoefficient(model, altitude)
       const transfer = getMultipleScatteringTransfer(model, multipleScatteringTable, sampleRadius, sampleSunCosine)
+
       multipleSum.addAssign(viewTransmittance.mul(scattering).mul(transfer).mul(trapezoidWeight(i, sampleCount)))
     }
   })
   const rayleigh = rayleighSum.mul(stepLength).mul(model.solarIrradianceWattsPerSquareMeterNanometer).mul(model.rayleighScatteringPerKilometer)
+
   return {
     rayleigh:
       multipleScatteringTable === undefined
@@ -121,7 +136,11 @@ const getScatteringCoefficient = (model: AtmosphereModel, altitude: FloatNode): 
 export const computeMultipleScatteringTableTexel = (model: AtmosphereModel, transmittance: Texture, fragmentCoordinate: Vec2Node): Vec3Node => {
   const size = MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS
   // Texel centres sit at the ends of each range (as `getMultipleScatteringTransfer` reads them).
-  const unit = fragmentCoordinate.sub(0.5).div(size - 1).clamp(0, 1).toConst()
+  const unit = fragmentCoordinate
+    .sub(0.5)
+    .div(size - 1)
+    .clamp(0, 1)
+    .toConst()
   const sunZenithCosine = unit.x.mul(2).sub(1).toConst()
   const radius = float(model.bottomRadiusKilometers)
     .add(unit.y.mul(model.topRadiusKilometers - model.bottomRadiusKilometers))
@@ -131,20 +150,32 @@ export const computeMultipleScatteringTableTexel = (model: AtmosphereModel, tran
   const side = MULTIPLE_SCATTERING_DIRECTIONS_PER_SIDE
   const secondOrder = vec3(0).toVar()
   const transfer = vec3(0).toVar()
+
   Loop({ start: 0, end: side, type: 'int' }, ({ i: zenithIndex }) => {
     // Equal-area bands in the zenith cosine, equal steps in azimuth: uniform over the sphere.
-    const cosTheta = float(1).sub(float(zenithIndex).add(0.5).mul(2 / side)).toConst()
+    const cosTheta = float(1)
+      .sub(
+        float(zenithIndex)
+          .add(0.5)
+          .mul(2 / side),
+      )
+      .toConst()
     const sinTheta = sqrt(max(float(1).sub(cosTheta.pow2()), 0)).toConst()
     const hitsGround = model.rayIntersectsGround(radius, cosTheta).toConst()
     const length = model.distanceToNearestAtmosphereBoundary(radius, cosTheta, hitsGround).toConst()
     const stepLength = length.div(MULTIPLE_SCATTERING_STEPS).toConst()
+
     Loop({ start: 0, end: side, type: 'int' }, ({ i: azimuthIndex }) => {
-      const phi = float(azimuthIndex).add(0.5).mul((2 * Math.PI) / side).toConst()
+      const phi = float(azimuthIndex)
+        .add(0.5)
+        .mul((2 * Math.PI) / side)
+        .toConst()
       const direction = vec3(cos(phi).mul(sinTheta), sin(phi).mul(sinTheta), cosTheta)
       const viewSunCosine = direction.dot(sunDirection).toConst()
       const light = vec3(0).toVar()
       const scattered = vec3(0).toVar()
       const startTransmittance = vec3(1).toVar()
+
       Loop({ start: 0, end: MULTIPLE_SCATTERING_STEPS, type: 'int' }, ({ i }) => {
         const distance = float(i).add(0.5).mul(stepLength).toConst()
         const sampleRadius = model.radiusAlongRay(radius, cosTheta, distance).toConst()
@@ -156,6 +187,7 @@ export const computeMultipleScatteringTableTexel = (model: AtmosphereModel, tran
           .div(model.getExtinctionCoefficient(altitude).max(1e-9))
           .mul(startTransmittance.sub(endTransmittance).max(0))
           .toConst()
+
         light.addAssign(weighted.mul(model.getTransmittanceToSun(transmittance, sampleRadius, sampleSunCosine)))
         scattered.addAssign(weighted)
         startTransmittance.assign(endTransmittance)
@@ -163,8 +195,10 @@ export const computeMultipleScatteringTableTexel = (model: AtmosphereModel, tran
       // Isotropic phase function for the single scattering; the sunlit ground reflects as a Lambertian surface.
       const fromAir = light.mul(1 / (4 * Math.PI))
       const fromGround = vec3(0).toVar()
+
       If(hitsGround, () => {
         const groundSunCosine = model.clampCosine(radius.mul(sunZenithCosine).add(length.mul(viewSunCosine)).div(model.bottomRadiusKilometers)).toConst()
+
         fromGround.assign(
           model
             .getTransmittance(transmittance, radius, cosTheta, length, hitsGround)
@@ -180,6 +214,7 @@ export const computeMultipleScatteringTableTexel = (model: AtmosphereModel, tran
   })
   // Means over the sphere, each direction weighted by the isotropic phase function (1 / 4π over 4π steradians).
   const count = side * side
+
   return secondOrder.div(count).div(vec3(1).sub(transfer.div(count)).max(1e-3))
 }
 
@@ -190,24 +225,28 @@ export const computeMultipleScatteringTableTexel = (model: AtmosphereModel, tran
  */
 export const getMultipleScatteringTransfer = (model: AtmosphereModel, table: Texture, radius: FloatNode, sunZenithCosine: FloatNode): Vec3Node => {
   const size = MULTIPLE_SCATTERING_TABLE_SIZE_TEXELS
-  const altitudeUnit = radius.sub(model.bottomRadiusKilometers).div(model.topRadiusKilometers - model.bottomRadiusKilometers).clamp(0, 1)
+  const altitudeUnit = radius
+    .sub(model.bottomRadiusKilometers)
+    .div(model.topRadiusKilometers - model.bottomRadiusKilometers)
+    .clamp(0, 1)
   const unit = vec2(sunZenithCosine.mul(0.5).add(0.5), altitudeUnit)
-  const uv = unit.mul(size - 1).add(0.5).div(size)
+  const uv = unit
+    .mul(size - 1)
+    .add(0.5)
+    .div(size)
+
   return model.sampleBilinear(table, uv, { x: size, y: size }).rgb
 }
 
 /** Scattered radiance of a given order arriving from a direction, phase functions applied. */
-export const getScatteringOfOrder = (
-  model: AtmosphereModel,
-  textures: PreviousOrderTextures,
-  coordinates: ScatteringCoordinates,
-  order: number,
-): Vec3Node => {
+export const getScatteringOfOrder = (model: AtmosphereModel, textures: PreviousOrderTextures, coordinates: ScatteringCoordinates, order: number): Vec3Node => {
   if (order === 1) {
     const rayleigh = model.getScattering(textures.singleRayleigh, coordinates).rgb
     const mie = model.getScattering(textures.singleMie, coordinates).rgb
+
     return rayleigh.mul(model.rayleighPhaseFunction(coordinates.viewSunCosine)).add(mie.mul(model.miePhaseFunction(coordinates.viewSunCosine)))
   }
+
   return model.getScattering(textures.multiple, coordinates).rgb
 }
 
@@ -226,11 +265,7 @@ export const computeScatteringDensity = (
   angularSamples: number,
 ): Vec3Node => {
   const viewDirection = vec3(sqrt(float(1).sub(viewZenithCosine.pow2())), 0, viewZenithCosine).toConst()
-  const sunX = select(
-    viewDirection.x.equal(0),
-    float(0),
-    viewSunCosine.sub(viewZenithCosine.mul(sunZenithCosine)).div(viewDirection.x),
-  ).toConst()
+  const sunX = select(viewDirection.x.equal(0), float(0), viewSunCosine.sub(viewZenithCosine.mul(sunZenithCosine)).div(viewDirection.x)).toConst()
   const sunY = sqrt(max(float(1).sub(sunX.pow2()).sub(sunZenithCosine.pow2()), 0))
   const sunDirection = vec3(sunX, sunY, sunZenithCosine).toConst()
 
@@ -240,6 +275,7 @@ export const computeScatteringDensity = (
   const mieScatteringPerKilometer = model.mieScatteringPerKilometer.mul(model.mieDensity(altitude)).toConst()
 
   const density = vec3(0).toVar()
+
   Loop({ start: 0, end: angularSamples, type: 'int' }, ({ i: zenithIndex }) => {
     const theta = float(zenithIndex).add(0.5).mul(angleStep).toConst()
     const cosTheta = cos(theta).toConst()
@@ -249,9 +285,13 @@ export const computeScatteringDensity = (
     // Light reflected by the ground below, if this direction sees it.
     const distanceToGround = select(hitsGround, model.distanceToBottomAtmosphereBoundary(radius, cosTheta), float(0)).toConst()
     const groundReflectance = vec3(0).toVar()
+
     If(hitsGround, () => {
       groundReflectance.assign(
-        model.getTransmittance(transmittance, radius, cosTheta, distanceToGround, hitsGround).mul(model.groundAlbedo).mul(1 / Math.PI),
+        model
+          .getTransmittance(transmittance, radius, cosTheta, distanceToGround, hitsGround)
+          .mul(model.groundAlbedo)
+          .mul(1 / Math.PI),
       )
     })
 
@@ -276,6 +316,7 @@ export const computeScatteringDensity = (
       If(hitsGround, () => {
         const groundNormal = vec3(0, 0, radius).add(incidentDirection.mul(distanceToGround)).normalize()
         const irradiance = model.getIrradiance(groundIrradiance, float(model.bottomRadiusKilometers), groundNormal.dot(sunDirection))
+
         incidentRadiance.addAssign(groundReflectance.mul(irradiance))
       })
 
@@ -283,9 +324,11 @@ export const computeScatteringDensity = (
       const phaseWeighted = rayleighScatteringPerKilometer
         .mul(model.rayleighPhaseFunction(scatteringCosine))
         .add(mieScatteringPerKilometer.mul(model.miePhaseFunction(scatteringCosine)))
+
       density.addAssign(incidentRadiance.mul(phaseWeighted).mul(solidAngle))
     })
   })
+
   return density
 }
 
@@ -299,6 +342,7 @@ export const computeMultipleScattering = (
   const sampleCount = 50
   const stepLength = model.distanceToNearestAtmosphereBoundary(radius, viewZenithCosine, rayIntersectsGround).div(sampleCount).toConst()
   const sum = vec3(0).toVar()
+
   Loop({ start: 0, end: sampleCount, type: 'int', condition: '<=' }, ({ i }) => {
     const distance = float(i).mul(stepLength).toConst()
     const sampleRadius = model.radiusAlongRay(radius, viewZenithCosine, distance).toConst()
@@ -310,8 +354,10 @@ export const computeMultipleScattering = (
       rayIntersectsGround,
     }).rgb
     const pathTransmittance = model.getTransmittance(transmittance, radius, viewZenithCosine, distance, rayIntersectsGround)
+
     sum.addAssign(sampleDensity.mul(pathTransmittance).mul(trapezoidWeight(i, sampleCount)))
   })
+
   return sum.mul(stepLength)
 }
 
@@ -327,10 +373,12 @@ export const computeIndirectIrradiance = (
   const angleStep = Math.PI / sampleCount
   const sunDirection = vec3(sqrt(float(1).sub(sunZenithCosine.pow2())), 0, sunZenithCosine).toConst()
   const result = vec3(0).toVar()
+
   Loop({ start: 0, end: sampleCount / 2, type: 'int' }, ({ i: zenithIndex }) => {
     const theta = float(zenithIndex).add(0.5).mul(angleStep).toConst()
     const cosTheta = cos(theta).toConst()
     const sinTheta = sin(theta).toConst()
+
     Loop({ start: 0, end: 2 * sampleCount, type: 'int' }, ({ i: azimuthIndex }) => {
       const phi = float(azimuthIndex).add(0.5).mul(angleStep).toConst()
       const direction = vec3(cos(phi).mul(sinTheta), sin(phi).mul(sinTheta), cosTheta).toConst()
@@ -341,8 +389,10 @@ export const computeIndirectIrradiance = (
         { radius, viewZenithCosine: cosTheta, sunZenithCosine, viewSunCosine: direction.dot(sunDirection), rayIntersectsGround: bool(false) },
         order,
       )
+
       result.addAssign(radiance.mul(cosTheta).mul(solidAngle))
     })
   })
+
   return result
 }

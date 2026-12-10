@@ -21,18 +21,26 @@ class Counter implements StatefulPlugin<CounterState> {
   getState = () => this.state
   subscribe = (listener: (state: CounterState) => void) => {
     this.listeners.add(listener)
+
     return () => void this.listeners.delete(listener)
   }
+
   set(change: Partial<CounterState>) {
     this.state = { ...this.state, ...change }
     for (const listener of this.listeners) listener(this.state)
   }
+
   install() {}
 }
 
-const { Provider, usePluginStore } = createPluginStore({ name: 'Counter', create: (_options: { start?: number }) => new Counter(), actions: counter => ({ increment: () => counter.set({ count: counter.getState().count + 1 }) }) })
+const { Provider, usePluginStore } = createPluginStore({
+  name: 'Counter',
+  create: (_options: { start?: number }) => new Counter(),
+  actions: counter => ({ increment: () => counter.set({ count: counter.getState().count + 1 }) }),
+})
 
 let root: Root | null = null
+
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
@@ -54,15 +62,19 @@ describe('createPluginStore', () => {
     const Reader = () => {
       renders++
       const [count, increment] = usePluginStore(state => [state.count, state.increment] as const)
+
       counter = usePluginStore()
       seen = String(count)
       void increment
+
       return null
     }
+
     mount(createElement(StrictMode, null, createElement(EarthContext.Provider, { value: earth }, createElement(Provider, { start: 1 }, createElement(Reader)))))
     expect(earth.plugins.has('counter')).toBe(true)
     expect(earth.plugins.get('counter')).toBe(counter)
     const rendersAfterMount = renders
+
     act(() => counter!.set({ label: 'b' }))
     expect(renders).toBe(rendersAfterMount)
     act(() => counter!.set({ count: 5 }))
@@ -71,6 +83,7 @@ describe('createPluginStore', () => {
 
   it('removes the plugin at unmount and states the fix outside a provider', () => {
     const earth = new Earth()
+
     mount(createElement(EarthContext.Provider, { value: earth }, createElement(Provider, {})))
     expect(earth.plugins.has('counter')).toBe(true)
     act(() => root!.unmount())
@@ -79,8 +92,10 @@ describe('createPluginStore', () => {
 
     const Orphan = () => {
       usePluginStore()
+
       return null
     }
+
     expect(() => mount(createElement(Orphan))).toThrow(/useCounter: call it inside <CounterProvider>/)
   })
 })

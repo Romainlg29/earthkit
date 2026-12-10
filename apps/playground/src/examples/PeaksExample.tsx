@@ -15,7 +15,19 @@ interface SelectedPeak extends PeakProperties {
 }
 
 /** Elevation colour ramp: green hills to white eight-thousanders. */
-const ELEVATION_COLOR: ExpressionSpecification = ['interpolate', ['linear'], ['get', 'elevationMeters'], 1000, '#3aa267', 3500, '#e6b33c', 6000, '#e0603a', 8000, '#f4f1ff']
+const ELEVATION_COLOR: ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['get', 'elevationMeters'],
+  1000,
+  '#3aa267',
+  3500,
+  '#e6b33c',
+  6000,
+  '#e0603a',
+  8000,
+  '#f4f1ff',
+]
 
 /**
  * `?example=geojson`: the world's notable summits from app data (`<GeoJsonSource cluster>`) over OpenStreetMap.
@@ -29,15 +41,23 @@ export const PeaksExample = () => {
   // Each layer acts on its own features only, so a click near both does one thing.
   const onPick = (layerId: string) => (event: LayerPointerEvent<'click'>) => {
     const feature = event.features[0]
+
     if (feature?.geometry.type !== 'Point' || feature.layer.id !== layerId) return
+
     const [longitudeDegrees, latitudeDegrees] = feature.geometry.coordinates as [number, number]
+
     if (layerId === 'peak-clusters') {
-      void source.current?.getClusterExpansionZoom(feature.properties.cluster_id as number).then(zoom => event.target.camera.flyTo({ center: [longitudeDegrees, latitudeDegrees], zoom: zoom + 0.5 }))
+      void source.current
+        ?.getClusterExpansionZoom(feature.properties.cluster_id as number)
+        .then(zoom => event.target.camera.flyTo({ center: [longitudeDegrees, latitudeDegrees], zoom: zoom + 0.5 }))
+
       return
     }
+
     setSelected({ ...(feature.properties as unknown as PeakProperties), longitudeDegrees, latitudeDegrees })
   }
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.5, 'raster-brightness-max': 0.9 }), [])
+
   return (
     <ExampleShell
       title="GeoJSON, clusters and popups"
@@ -57,7 +77,14 @@ export const PeaksExample = () => {
     >
       <Imagery>
         <MapStyleSource style={style}>
-          <GeoJsonSource id="peaks" data={peaks} cluster clusterRadiusPixels={50} clusterProperties={{ highestMeters: ['max', ['get', 'elevationMeters']] }} ref={source}>
+          <GeoJsonSource
+            id="peaks"
+            data={peaks}
+            cluster
+            clusterRadiusPixels={50}
+            clusterProperties={{ highestMeters: ['max', ['get', 'elevationMeters']] }}
+            ref={source}
+          >
             <StyleLayer
               id="peak-clusters"
               type="circle"
@@ -73,7 +100,13 @@ export const PeaksExample = () => {
                 'circle-stroke-width': 2,
               }}
             />
-            <StyleLayer id="peak-counts" type="symbol" filter={['has', 'point_count']} layout={{ 'text-field': '{point_count_abbreviated}', 'text-size': 14 }} paint={{ 'text-color': '#ffffff' }} />
+            <StyleLayer
+              id="peak-counts"
+              type="symbol"
+              filter={['has', 'point_count']}
+              layout={{ 'text-field': '{point_count_abbreviated}', 'text-size': 14 }}
+              paint={{ 'text-color': '#ffffff' }}
+            />
             <StyleLayer
               id="peak-points"
               type="circle"
@@ -100,7 +133,12 @@ export const PeaksExample = () => {
         </MapStyleSource>
       </Imagery>
       {selected ? (
-        <AnchorHtml key={selected.name} position={[selected.longitudeDegrees, selected.latitudeDegrees]} anchor="bottom" offsetPixels={{ xPixels: 0, yPixels: -10 }}>
+        <AnchorHtml
+          key={selected.name}
+          position={[selected.longitudeDegrees, selected.latitudeDegrees]}
+          anchor="bottom"
+          offsetPixels={{ xPixels: 0, yPixels: -10 }}
+        >
           <div className="example-popup" role="dialog" aria-label={selected.name}>
             <button type="button" className="example-popup-close" aria-label="Close" onClick={() => setSelected(null)}>
               ×

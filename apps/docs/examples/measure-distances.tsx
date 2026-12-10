@@ -1,5 +1,18 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { AnchorHtml, Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
+import {
+  AnchorHtml,
+  Atmosphere,
+  AttributionControl,
+  Controls,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  QuantizedMeshSource,
+  RasterTileSource,
+  Terrain,
+  RenderPipeline,
+} from '@earthkit/globe/react'
 import { formatArea, formatLength, type Measurement } from '@earthkit/measure'
 import { MeasureProvider, useMeasure } from '@earthkit/measure/react'
 import { Canvas } from '@react-three/fiber'
@@ -10,8 +23,15 @@ const figure = (measurement: Measurement) =>
 /** A label at each measurement, the one being drawn included. */
 const Labels = () => {
   const [measurements, live] = useMeasure(state => [state.measurements, state.live] as const)
+
   return (live === null ? measurements : [...measurements, live]).map(measurement => (
-    <AnchorHtml key={measurement.id} position={[measurement.labelPosition[0], measurement.labelPosition[1]]} anchor="bottom" offsetPixels={{ xPixels: 0, yPixels: -10 }} className="example-tag-anchor">
+    <AnchorHtml
+      key={measurement.id}
+      position={[measurement.labelPosition[0], measurement.labelPosition[1]]}
+      anchor="bottom"
+      offsetPixels={{ xPixels: 0, yPixels: -10 }}
+      className="example-tag-anchor"
+    >
       {/* pointer-events: none, or the label over the last vertex swallows the tap that finishes the line */}
       <span className="example-tag">{figure(measurement)}</span>
     </AnchorHtml>
@@ -20,6 +40,7 @@ const Labels = () => {
 
 const Toolbar = () => {
   const { mode, canFinish, measurements, setMode, finish, clear } = useMeasure(state => state)
+
   return (
     <Controls className="example-panel">
       <button type="button" aria-pressed={mode === 'distance'} onClick={() => setMode(mode === 'distance' ? 'static' : 'distance')}>
@@ -43,7 +64,11 @@ export default function MeasureDistances() {
   return (
     <EarthProvider initialView={{ center: [-112.11, 36.1], zoom: 12, headingDegrees: 20, pitchDegrees: -40 }}>
       <MeasureProvider mode="distance" keyboard>
-        <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
+        <Canvas
+          renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }}
+          camera={{ fov: 60, near: 1, far: 1e8 }}
+          dpr={[1, 2]}
+        >
           <Earth>
             <Terrain>
               <QuantizedMeshSource url="https://terrain.reearth.land/cesium-mesh/ellipsoid/" attribution="Terrain: Re:Earth Terrain, Mapterhorn" />

@@ -20,6 +20,7 @@ export const playgroundUrl = `${basePath}/playground/`
 /** Where a page's markdown is served, for the copy and open buttons: the route's segments, and its URL. */
 export const pageMarkdown = (page: { slugs: string[] }) => {
   const segments = [...page.slugs, 'content.md']
+
   // Fetched by hand, so it needs the base path
   return { segments, url: `${basePath}/llms.mdx/docs/${segments.join('/')}` }
 }

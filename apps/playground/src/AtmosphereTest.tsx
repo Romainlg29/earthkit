@@ -33,9 +33,12 @@ declare global {
 
 const toFloats = (data: ArrayBufferView, texture: Texture): Float32Array => {
   if (texture.type !== HalfFloatType) return new Float32Array(data.buffer, data.byteOffset, data.byteLength / 4)
+
   const halves = new Uint16Array(data.buffer, data.byteOffset, data.byteLength / 2)
   const floats = new Float32Array(halves.length)
+
   for (let index = 0; index < halves.length; index++) floats[index] = DataUtils.fromHalfFloat(halves[index]!)
+
   return floats
 }
 
@@ -46,27 +49,39 @@ const fingerprint = async (renderer: WebGPURenderer, texture: Texture): Promise<
   const sums = [0, 0, 0, 0]
   let nonFinite = 0
   const samples: number[][] = []
+
   for (let slice = 0; slice < depth; slice++) {
     const data = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height, 0, slice)
     const floats = toFloats(data as ArrayBufferView, texture)
+
     for (let index = 0; index < width * height * 4; index++) {
       const value = floats[index]!
+
       if (!Number.isFinite(value)) nonFinite++
       else sums[index % 4]! += value
     }
+
     if (slice === 0 || slice === depth >> 1 || slice === depth - 1) {
-      for (const [x, y] of [[0, 0], [width >> 1, height >> 1], [width - 1, height - 1], [width >> 2, (height * 3) >> 2]] as const) {
+      for (const [x, y] of [
+        [0, 0],
+        [width >> 1, height >> 1],
+        [width - 1, height - 1],
+        [width >> 2, (height * 3) >> 2],
+      ] as const) {
         const offset = (y * width + x) * 4
+
         samples.push([slice, x, y, ...Array.from(floats.subarray(offset, offset + 4))])
       }
     }
   }
+
   return { sums, nonFinite, samples }
 }
 
 const run = async (): Promise<AtmosphereTestResult> => {
   const params = new URLSearchParams(location.search)
   const renderer = new WebGPURenderer({ forceWebGL: params.has('webgl'), reversedDepthBuffer: true })
+
   await renderer.init()
   renderer.setSize(320, 240)
   document.body.append(renderer.domElement)
@@ -75,6 +90,7 @@ const run = async (): Promise<AtmosphereTestResult> => {
 
   const intervals: number[] = []
   let last = performance.now()
+
   void renderer.setAnimationLoop(time => {
     intervals.push(time - last)
     last = time
@@ -82,18 +98,22 @@ const run = async (): Promise<AtmosphereTestResult> => {
   })
   // Idle frames first, for the baseline frame interval.
   while (intervals.length < 30) await new Promise(resolve => requestAnimationFrame(resolve))
+
   const idle = intervals.splice(0)
 
   // `?approximated` precomputes the multiple scattering with Hillaire's table instead of the iterated orders.
   const parameters = AtmosphereParameters.create({ multipleScattering: params.has('approximated') ? 'approximated' : 'iterated' })
   const atmosphere = new Atmosphere({ parameters, cache: params.has('cache') })
+
   atmosphere.install(renderer)
   const ready = await atmosphere.ready
   const during = intervals.splice(0)
+
   void renderer.setAnimationLoop(null)
   if (ready !== true) throw new Error('generation failed')
 
   const textures = atmosphere.context.textures
+
   return {
     backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true ? 'webgpu' : 'webgl2',
     generationTimeMilliseconds: atmosphere.generationTimeMilliseconds,
@@ -117,5 +137,6 @@ export const AtmosphereTest = () => {
       error => (window.atmosphereTest = { error: String(error) }),
     )
   }, [])
+
   return null
 }

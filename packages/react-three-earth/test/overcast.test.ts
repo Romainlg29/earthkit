@@ -20,6 +20,7 @@ describe('overcast (sunOcclusion)', () => {
 
   it('clamps the atmosphere’s sunOcclusion to 0..1, and turns values that are not finite into 0', () => {
     const atmosphere = new Atmosphere({ cache: false })
+
     expect(atmosphere.sunOcclusion).toBe(0)
     atmosphere.sunOcclusion = 2
     expect(atmosphere.sunOcclusion).toBe(1)
@@ -32,14 +33,18 @@ describe('overcast (sunOcclusion)', () => {
   })
   it('dims the CPU skylight towards the deck’s share of the sun and sky, as the shaders do, and leaves the sun alone', () => {
     const atmosphere = new Atmosphere({ cache: false })
+
     atmosphere.context.sunDirection.value.set(1, 0, 0)
     const clear = (): SunAndSkyIlluminance => ({ sun: new Vector3(1.4, 1.4, 1.4), sky: new Vector3(0.1, 0.15, 0.2), skyAvailable: true })
+
     // The textures are not read back in a unit test: stand in for the lookups with a clear midday.
     vi.spyOn(atmosphere.illuminance, 'getSunAndSkyIlluminance').mockImplementation(() => clear())
     const position = new Vector3(6_378_137 + 100, 0, 0)
+
     expect(atmosphere.getSunAndSkyIlluminance(position).sky.toArray()).toEqual([0.1, 0.15, 0.2])
     atmosphere.sunOcclusion = 1
     const overcast = atmosphere.getSunAndSkyIlluminance(position)
+
     expect(overcast.sun.toArray()).toEqual([1.4, 1.4, 1.4])
     expect(overcast.sky.x).toBeCloseTo((0.1 + 1.4) * OVERCAST_DIFFUSE_TRANSMITTANCE, 6)
     expect(overcast.sky.z).toBeCloseTo((0.2 + 1.4) * OVERCAST_DIFFUSE_TRANSMITTANCE, 6)
@@ -47,6 +52,7 @@ describe('overcast (sunOcclusion)', () => {
 
   it('takes the deck’s top in metres, and refuses one that is not finite', () => {
     const atmosphere = new Atmosphere({ cache: false })
+
     expect(atmosphere.overcastTopMeters).toBe(8000)
     atmosphere.overcastTopMeters = 4500
     expect(atmosphere.context.overcastTopKilometers.value).toBe(4.5)

@@ -28,10 +28,12 @@ export const docsLlms = llms(source, {
 /** Moves a page's headings two levels down, outside code fences, where `#` is a comment. */
 const demoteHeadings = (markdown: string) => {
   let inFence = false
+
   return markdown
     .split('\n')
     .map(line => {
       if (/^\s*```/.test(line)) inFence = !inFence
+
       return inFence ? line : line.replace(/^(#{1,4}) /, '##$1 ')
     })
     .join('\n')
@@ -46,20 +48,26 @@ const nestedLlms = llms(source, {
 const sections = () =>
   source.getPageTree().children.flatMap(node => {
     if (node.type !== 'folder') return []
+
     const urls = new Set<string>()
     const walk = (children: typeof node.children) => {
       for (const child of children) {
         if (child.type === 'page') urls.add(child.url)
         else if (child.type === 'folder') {
           if (child.index) urls.add(child.index.url)
+
           walk(child.children)
         }
       }
     }
+
     if (node.index) urls.add(node.index.url)
+
     walk(node.children)
     const pages = source.getPages().filter(page => urls.has(page.url))
+
     pages.sort((a, b) => [...urls].indexOf(a.url) - [...urls].indexOf(b.url))
+
     return [{ title: typeof node.name === 'string' ? node.name : (node.$id ?? ''), description: node.description, pages }]
   })
 
@@ -90,9 +98,11 @@ export const llmsIndex = () =>
 /** `llms-full.txt`: every page but the generated reference, as markdown, by package. */
 export const llmsFull = async () => {
   const parts = [...intro]
+
   for (const section of sections()) {
     parts.push(`## ${section.title}`, '')
     for (const page of section.pages.filter(page => !isReference(page))) parts.push(await nestedLlms.page(page), '')
   }
+
   return parts.join('\n')
 }

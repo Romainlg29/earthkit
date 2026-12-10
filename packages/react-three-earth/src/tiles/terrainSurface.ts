@@ -25,6 +25,7 @@ const east = surface.y
 const north = surface.z
 /** Interpolated between vertices, so it can fall short of unit length: renormalised. */
 const up = sqrt(max(float(1).sub(east.mul(east)).sub(north.mul(north)), 0))
+
 /**
  * The ground's normal at the fragment in its local east-north-up frame (x east, y north, z up), from the terrain
  * source's normals (smooth per vertex), unit length. Use it for custom terrain shading that depends on the ground's
@@ -33,6 +34,7 @@ const up = sqrt(max(float(1).sub(east.mul(east)).sub(north.mul(north)), 0))
 export const terrainNormalEastNorthUp: Node<'vec3'> = vec3(east, north, up).normalize() as unknown as Node<'vec3'>
 
 const horizontal = terrainNormalEastNorthUp.xy.length()
+
 /** The ground's slope at the fragment: 0 flat, π/2 vertical. From the terrain as loaded, not exaggerated. */
 export const terrainSlopeRadians: Node<'float'> = atan(horizontal, terrainNormalEastNorthUp.z) as unknown as Node<'float'>
 /** The ground's slope at the fragment, in degrees: 0 flat, 90 vertical. */
@@ -46,6 +48,7 @@ export const terrainSlopePercent: Node<'float'> = horizontal.div(max(terrainNorm
  */
 export const terrainAspectRadians: Node<'float'> = (() => {
   const angle = atan(terrainNormalEastNorthUp.x, terrainNormalEastNorthUp.y)
+
   // atan2 gives (-π, π]: west-facing ground comes out negative.
   return angle.add(angle.lessThan(0).select(PI.mul(2), float(0)))
 })() as unknown as Node<'float'>
@@ -70,16 +73,20 @@ export const writeTerrainSurface = (
   normalZ: number,
 ): void => {
   const length = Math.hypot(normalX, normalY, normalZ)
+
   target[index * 3] = heightMeters
   if (length === 0) {
     target[index * 3 + 1] = 0
     target[index * 3 + 2] = 0
+
     return
   }
+
   const sinLongitude = Math.sin(longitudeRadians)
   const cosLongitude = Math.cos(longitudeRadians)
   const sinLatitude = Math.sin(latitudeRadians)
   const cosLatitude = Math.cos(latitudeRadians)
+
   // East (-sin λ, cos λ, 0), north (-sin φ cos λ, -sin φ sin λ, cos φ).
   target[index * 3 + 1] = (-sinLongitude * normalX + cosLongitude * normalY) / length
   target[index * 3 + 2] = (-sinLatitude * cosLongitude * normalX - sinLatitude * sinLongitude * normalY + cosLatitude * normalZ) / length

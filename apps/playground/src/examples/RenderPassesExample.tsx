@@ -22,10 +22,13 @@ const VIEW: CameraView = useFixtures
 const SelectOnClick = ({ onSelect }: { onSelect: (position: ElevatedTuple) => void }) => {
   useEarthEvent('click', event => {
     const position = event.geographic
+
     if (position === null) return
+
     glowPlugin.select(position)
     onSelect(position)
   })
+
   return null
 }
 
@@ -37,6 +40,7 @@ export const RenderPassesExample = () => {
   const [strength, setStrength] = useState(vignettePlugin.strength.value)
   const [selected, setSelected] = useState<ElevatedTuple | null>(glowPlugin.selected)
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])
+
   return (
     <ExampleShell
       title="Render passes"
@@ -69,7 +73,9 @@ export const RenderPassesExample = () => {
               Clear the glow
             </ActionButton>
           </ActionButtons>
-          <ControlStatus>{selected === null ? 'Click the map to place the glow.' : `Glow at ${selected[1].toFixed(3)}°, ${selected[0].toFixed(3)}°`}</ControlStatus>
+          <ControlStatus>
+            {selected === null ? 'Click the map to place the glow.' : `Glow at ${selected[1].toFixed(3)}°, ${selected[0].toFixed(3)}°`}
+          </ControlStatus>
         </>
       }
     >

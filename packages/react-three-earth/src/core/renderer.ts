@@ -23,8 +23,10 @@ export const prefersWebGLBackend = (
 ): boolean => {
   // iOS: every browser is WebKit underneath, whatever its name.
   if (/\b(iPhone|iPad|iPod)\b/.test(userAgent)) return true
+
   // iPadOS reports a Mac by default; only the touch screen tells them apart.
   if (/\bMacintosh\b/.test(userAgent) && maximumTouchPoints > 1) return true
+
   // Desktop Safari says "Safari" and "Version/"; Chromium-based browsers and Firefox also say "Safari"
   // but name themselves.
   return /\bVersion\/[\d.]+.*\bSafari\//.test(userAgent) && !/\b(Chrome|Chromium|CriOS|Edg|EdgiOS|Firefox|FxiOS|OPR)\//.test(userAgent)

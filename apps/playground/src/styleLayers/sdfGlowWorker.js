@@ -19,6 +19,7 @@ export const sdfGlow = host => ({
     /** One quad: corners in tile units, the segment's endpoints and the feature's paint on each vertex. */
     const addQuad = (corners, start, end, paint) => {
       const first = positions.length / 2
+
       for (const [x, y] of corners) {
         positions.push(x, y)
         starts.push(start.x, start.y)
@@ -27,36 +28,55 @@ export const sdfGlow = host => ({
         radii.push(paint.radiusPixels)
         intensities.push(paint.intensity)
       }
+
       indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
     }
 
     return {
       addFeature(feature, geometry) {
         const radiusPixels = host.clampReach(layer.evaluate('paint', 'sdf-glow-radius-pixels', zoom, feature))
+
         if (!(radiusPixels > 0)) return
+
         const paint = {
           color: layer.evaluateColor('sdf-glow-color', zoom, feature),
           intensity: layer.evaluate('paint', 'sdf-glow-intensity', zoom, feature),
           radiusPixels,
         }
         const radius = radiusPixels * unitsPerPixel
+
         for (const ring of geometry) {
           if (feature.type === 1 || ring.length === 1) {
             for (const point of ring) {
-              addQuad([[point.x - radius, point.y - radius], [point.x + radius, point.y - radius], [point.x + radius, point.y + radius], [point.x - radius, point.y + radius]], point, point, paint)
+              addQuad(
+                [
+                  [point.x - radius, point.y - radius],
+                  [point.x + radius, point.y - radius],
+                  [point.x + radius, point.y + radius],
+                  [point.x - radius, point.y + radius],
+                ],
+                point,
+                point,
+                paint,
+              )
             }
+
             continue
           }
+
           for (let index = 1; index < ring.length; index++) {
             const start = ring[index - 1]
             const end = ring[index]
             const length = Math.hypot(end.x - start.x, end.y - start.y)
+
             if (length === 0) continue
+
             // Along the segment and across it, both one radius long.
             const alongX = ((end.x - start.x) / length) * radius
             const alongY = ((end.y - start.y) / length) * radius
             const acrossX = -alongY
             const acrossY = alongX
+
             addQuad(
               [
                 [start.x - alongX + acrossX, start.y - alongY + acrossY],
@@ -73,6 +93,7 @@ export const sdfGlow = host => ({
       },
       finish() {
         if (indices.length === 0) return null
+
         return {
           attributes: {
             position: { array: Float32Array.from(positions), itemSize: 2 },

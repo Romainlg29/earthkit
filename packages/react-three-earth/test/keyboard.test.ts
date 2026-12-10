@@ -11,7 +11,14 @@ import { createStore } from '../src/core/store.js'
 import { DEFAULT_KEYBOARD_OPTIONS, isEditableTarget, keyboardAction, KeyboardControls, type KeyPress } from '../src/core/KeyboardControls.js'
 import { ViewMorph } from '../src/view/ViewMorph.js'
 
-const press = (key: string, modifiers: Partial<KeyPress> = {}): KeyPress => ({ key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...modifiers })
+const press = (key: string, modifiers: Partial<KeyPress> = {}): KeyPress => ({
+  key,
+  shiftKey: false,
+  ctrlKey: false,
+  metaKey: false,
+  altKey: false,
+  ...modifiers,
+})
 
 describe('keyboardAction', () => {
   const steps = DEFAULT_KEYBOARD_OPTIONS
@@ -47,6 +54,7 @@ describe('keyboardAction', () => {
 
   it('uses the steps given', () => {
     const custom = { panStepPixels: 40, zoomStep: 0.5, rotateStepDegrees: 90, pitchStepDegrees: 5 }
+
     expect(keyboardAction(press('ArrowDown'), custom)).toEqual({ type: 'pan', xPixels: 0, yPixels: 40 })
     expect(keyboardAction(press('+', { shiftKey: true }), custom)).toEqual({ type: 'zoom', levels: 1 })
     expect(keyboardAction(press('ArrowRight', { shiftKey: true }), custom)).toEqual({ type: 'rotate', degrees: 90 })
@@ -59,6 +67,7 @@ describe('isEditableTarget', () => {
     expect(isEditableTarget(document.createElement('textarea'))).toBe(true)
     expect(isEditableTarget(document.createElement('select'))).toBe(true)
     const editable = document.createElement('div')
+
     editable.contentEditable = 'true'
     expect(isEditableTarget(editable)).toBe(editable.isContentEditable)
     expect(isEditableTarget(document.createElement('div'))).toBe(false)
@@ -81,17 +90,26 @@ const createFakeEarth = () => {
       pending?.(false)
       eases.push(change)
       camera.animating = true
+
       return new Promise<boolean>(resolve => (pending = resolve))
     },
     panBy: (offset: { xPixels: number; yPixels: number }) => {
       pans.push(offset)
+
       return Promise.resolve(true)
     },
     stop: () => {},
     getLimits: () => ({}),
     viewportHeightPixels: 600,
   }
-  const earth = { camera, view: { transitioning: false }, requestFrame: vi.fn(), controlsStore: createStore({ instance: null, keyboard: false, boxZoom: false, doubleClickZoom: false, cooperativeGestures: false }), interactions: new PointerInteractions(camera as unknown as EarthCamera) }
+  const earth = {
+    camera,
+    view: { transitioning: false },
+    requestFrame: vi.fn(),
+    controlsStore: createStore({ instance: null, keyboard: false, boxZoom: false, doubleClickZoom: false, cooperativeGestures: false }),
+    interactions: new PointerInteractions(camera as unknown as EarthCamera),
+  }
+
   return {
     earth: earth as unknown as Earth,
     raw: earth,
@@ -110,7 +128,9 @@ const createFakeEarth = () => {
 
 const keyDown = (target: EventTarget, key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+
   target.dispatchEvent(event)
+
   return event
 }
 
@@ -122,15 +142,19 @@ describe('KeyboardControls', () => {
   const setUp = () => {
     const fake = createFakeEarth()
     const element = document.createElement('div')
+
     document.body.append(element)
     const keyboard = new KeyboardControls(fake.earth)
+
     keyboard.attach(element)
+
     return { ...fake, element, keyboard }
   }
 
   it('pans by the step and takes the key from the page', () => {
     const { element, pans, raw } = setUp()
     const event = keyDown(element, 'ArrowRight')
+
     expect(pans).toEqual([{ xPixels: 100, yPixels: 0 }])
     expect(event.defaultPrevented).toBe(true)
     expect(raw.requestFrame).toHaveBeenCalled()
@@ -138,6 +162,7 @@ describe('KeyboardControls', () => {
 
   it('adds up quick presses while the camera eases, and moves on from the camera when the key is held', async () => {
     const { element, eases, finish } = setUp()
+
     keyDown(element, '+')
     keyDown(element, '+')
     keyDown(element, 'ArrowRight', { shiftKey: true })
@@ -151,6 +176,7 @@ describe('KeyboardControls', () => {
 
   it('tilts within the tilt allowed for the view', () => {
     const { element, eases, keyboard } = setUp()
+
     keyboard.maximumTiltDegrees = 35
     keyDown(element, 'ArrowUp', { shiftKey: true })
     expect(eases.at(-1)).toEqual({ pitchDegrees: -55 })
@@ -158,12 +184,14 @@ describe('KeyboardControls', () => {
     keyDown(element, 'ArrowUp', { shiftKey: true })
     expect(eases.at(-1)).toEqual({ pitchDegrees: -55 })
     for (let index = 0; index < 5; index++) keyDown(element, 'ArrowDown', { shiftKey: true })
+
     expect(eases.at(-1)).toEqual({ pitchDegrees: -90 })
   })
 
   it('ignores keys typed into a form field inside the map, other keys, and keys while disabled', () => {
     const { element, eases, pans, keyboard } = setUp()
     const input = document.createElement('input')
+
     element.append(input)
     expect(keyDown(input, 'ArrowLeft').defaultPrevented).toBe(false)
     expect(keyDown(element, 'Enter').defaultPrevented).toBe(false)
@@ -175,6 +203,7 @@ describe('KeyboardControls', () => {
 
   it('keeps the key from scrolling the page during a morph, without moving the camera', () => {
     const { element, pans, raw } = setUp()
+
     raw.view.transitioning = true
     expect(keyDown(element, 'ArrowDown').defaultPrevented).toBe(true)
     expect(pans).toEqual([])
@@ -182,6 +211,7 @@ describe('KeyboardControls', () => {
 
   it('stops listening on detach', () => {
     const { element, pans, keyboard } = setUp()
+
     keyboard.detach()
     keyDown(element, 'ArrowDown')
     expect(pans).toEqual([])
@@ -190,6 +220,7 @@ describe('KeyboardControls', () => {
   it('calls onStart before moving the camera', () => {
     const { element, keyboard } = setUp()
     const onStart = vi.fn()
+
     keyboard.onStart = onStart
     keyDown(element, '-')
     expect(onStart).toHaveBeenCalledOnce()
@@ -199,12 +230,14 @@ describe('KeyboardControls', () => {
 describe('EarthViewControls accessibility', () => {
   const createControls = () => {
     const fake = createFakeEarth()
+
     return new EarthViewControls(fake.earth)
   }
 
   it('makes the element a labelled region in the tab order, and puts the old attributes back on detach', () => {
     const controls = createControls()
     const element = document.createElement('div')
+
     element.setAttribute('role', 'application')
     controls.label = 'Map of the Alps'
     controls.attach(element)
@@ -224,6 +257,7 @@ describe('EarthViewControls accessibility', () => {
   it('renames the map while attached without detaching', () => {
     const controls = createControls()
     const element = document.createElement('div')
+
     controls.attach(element)
     controls.label = 'Trail map'
     expect(element.getAttribute('aria-label')).toBe('Trail map')
@@ -234,6 +268,7 @@ describe('EarthViewControls accessibility', () => {
   it("keeps an app's own tabindex", () => {
     const controls = createControls()
     const element = document.createElement('div')
+
     element.tabIndex = -1
     controls.attach(element)
     expect(element.getAttribute('tabindex')).toBe('-1')
@@ -243,6 +278,7 @@ describe('EarthViewControls accessibility', () => {
 
   it('turns double-click zoom on and off for both views', () => {
     const controls = createControls()
+
     controls.doubleClickZoom = false
     expect(controls.globe.doubleClickZoom).toBe(false)
     expect(controls.flatMap.doubleClickZoom).toBe(false)
@@ -252,6 +288,7 @@ describe('EarthViewControls accessibility', () => {
     const controls = createControls()
     const earth = (controls as unknown as { earth: Earth }).earth
     const release = earth.interactions.holdDoubleClickZoom()
+
     controls.update(0)
     expect(controls.globe.doubleClickZoom).toBe(false)
     release()
@@ -264,6 +301,7 @@ describe('EarthViewControls accessibility', () => {
 
 describe('the view morph and prefers-reduced-motion', () => {
   const original = globalThis.matchMedia
+
   afterEach(() => {
     globalThis.matchMedia = original
   })
@@ -271,18 +309,22 @@ describe('the view morph and prefers-reduced-motion', () => {
   const morphFrames = (options?: { essential?: boolean }): number => {
     const view = new ViewMorph()
     const camera = new PerspectiveCamera(60, 1, 1, 1e8)
+
     setCameraView(camera, { center: [138.7, 35.4], distanceMeters: 60_000, headingDegrees: 0, pitchDegrees: -60 })
     view.setMode('2d', options)
     let frames = 0
+
     do {
       view.update(camera, 1 / 60)
       frames++
     } while (view.transitioning && frames < 1000)
+
     return frames
   }
 
   it('switches at once when the user asked to reduce motion, unless the morph is essential', () => {
     const fullLength = morphFrames()
+
     expect(fullLength).toBeGreaterThan(60)
     globalThis.matchMedia = ((query: string) => ({ matches: query.includes('reduce') })) as unknown as typeof matchMedia
     // One frame: the switch itself

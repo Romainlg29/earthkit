@@ -105,6 +105,7 @@ export const hullPressurePatch = (shape: HullShape, speedMetersPerSecond: number
   // ∫ (1 - r²)² over an ellipse of axes a and b is π a b / 3: the peak that carries the displaced weight.
   const weight = WAVE_INTERACTION_WATER_DENSITY * WAVE_INTERACTION_GRAVITY * blockCoefficient * lengthMeters * beamMeters * draftMeters
   const pressurePascals = (weight * 3) / ((Math.PI * patchLength * beamMeters) / 4)
+
   return { forwardMeters: (patchLength - lengthMeters) / 2, lengthMeters: patchLength, widthMeters: beamMeters, pressurePascals, foamPerSecond: 0 }
 }
 
@@ -123,7 +124,14 @@ export const sternFoamPatch = (shape: HullShape, speedMetersPerSecond: number): 
   const speed = Math.abs(speedMetersPerSecond)
   const patchLength = beamMeters
   const foam = BOAT_STERN_FOAM * smoothstep(BOAT_STERN_FOAM_SPEEDS[0], BOAT_STERN_FOAM_SPEEDS[1], speed)
-  return { forwardMeters: -(lengthMeters + patchLength) / 2, lengthMeters: patchLength, widthMeters: beamMeters * 0.8, pressurePascals: 0, foamPerSecond: (foam * speed) / patchLength }
+
+  return {
+    forwardMeters: -(lengthMeters + patchLength) / 2,
+    lengthMeters: patchLength,
+    widthMeters: beamMeters * 0.8,
+    pressurePascals: 0,
+    foamPerSecond: (foam * speed) / patchLength,
+  }
 }
 
 /**
@@ -141,7 +149,14 @@ export const bowFoamPatch = (shape: HullShape, speedMetersPerSecond: number, ste
   const speed = Math.abs(speedMetersPerSecond)
   const breaking = smoothstep(BOAT_BOW_BREAKING_FROUDE_NUMBERS[0], BOAT_BOW_BREAKING_FROUDE_NUMBERS[1], froudeNumber(speed, lengthMeters))
   const patchLength = lengthMeters * 0.3
-  return { forwardMeters: stemForwardMeters - lengthMeters * 0.2, lengthMeters: patchLength, widthMeters: beamMeters * 1.4, pressurePascals: 0, foamPerSecond: (BOAT_BOW_FOAM * breaking * speed) / patchLength }
+
+  return {
+    forwardMeters: stemForwardMeters - lengthMeters * 0.2,
+    lengthMeters: patchLength,
+    widthMeters: beamMeters * 1.4,
+    pressurePascals: 0,
+    foamPerSecond: (BOAT_BOW_FOAM * breaking * speed) / patchLength,
+  }
 }
 
 /**
@@ -163,8 +178,10 @@ const radii = { meridianRadius: 0, parallelRadius: 0 }
 /** The WGS84 ellipsoid's radii of curvature along a meridian and along a parallel at a latitude, metres. Returns a shared object: read it before the next call. */
 const curvatureRadii = (latitudeDegrees: number): { meridianRadius: number; parallelRadius: number } => {
   const latitude = (latitudeDegrees * Math.PI) / 180
+
   radii.meridianRadius = meridianRadiusOfCurvatureMeters(latitude)
   radii.parallelRadius = primeVerticalRadiusOfCurvatureMeters(latitude) * Math.cos(latitude)
+
   return radii
 }
 
@@ -178,11 +195,18 @@ const curvatureRadii = (latitudeDegrees: number): { meridianRadius: number; para
  * // 100 m ahead of a boat heading east.
  * const ahead = offsetGeographic(0.19, 49.7, 90, 100)
  */
-export const offsetGeographic = (longitudeDegrees: number, latitudeDegrees: number, headingDegrees: number, forwardMeters: number, starboardMeters = 0): { longitudeDegrees: number; latitudeDegrees: number } => {
+export const offsetGeographic = (
+  longitudeDegrees: number,
+  latitudeDegrees: number,
+  headingDegrees: number,
+  forwardMeters: number,
+  starboardMeters = 0,
+): { longitudeDegrees: number; latitudeDegrees: number } => {
   const heading = (headingDegrees * Math.PI) / 180
   const { meridianRadius, parallelRadius } = curvatureRadii(latitudeDegrees)
   const east = forwardMeters * Math.sin(heading) + starboardMeters * Math.cos(heading)
   const north = forwardMeters * Math.cos(heading) - starboardMeters * Math.sin(heading)
+
   return {
     longitudeDegrees: longitudeDegrees + ((east / Math.max(parallelRadius, 1e-6)) * 180) / Math.PI,
     latitudeDegrees: latitudeDegrees + ((north / meridianRadius) * 180) / Math.PI,
@@ -197,10 +221,16 @@ export const offsetGeographic = (longitudeDegrees: number, latitudeDegrees: numb
  *
  * const { eastMeters, northMeters } = geographicOffsetMeters(0.19, 49.7, 0.2, 49.71)
  */
-export const geographicOffsetMeters = (fromLongitudeDegrees: number, fromLatitudeDegrees: number, longitudeDegrees: number, latitudeDegrees: number): { eastMeters: number; northMeters: number } => {
+export const geographicOffsetMeters = (
+  fromLongitudeDegrees: number,
+  fromLatitudeDegrees: number,
+  longitudeDegrees: number,
+  latitudeDegrees: number,
+): { eastMeters: number; northMeters: number } => {
   const { meridianRadius, parallelRadius } = curvatureRadii(fromLatitudeDegrees)
   // The shorter way round the antimeridian.
   const longitudeDifference = ((((longitudeDegrees - fromLongitudeDegrees) % 360) + 540) % 360) - 180
+
   return {
     eastMeters: (longitudeDifference * Math.PI * parallelRadius) / 180,
     northMeters: ((latitudeDegrees - fromLatitudeDegrees) * Math.PI * meridianRadius) / 180,
@@ -218,5 +248,6 @@ export const geographicOffsetMeters = (fromLongitudeDegrees: number, fromLatitud
  */
 export const smoothstep = (edge0: number, edge1: number, value: number): number => {
   const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
+
   return t * t * (3 - 2 * t)
 }

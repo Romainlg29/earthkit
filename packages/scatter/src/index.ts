@@ -1,4 +1,19 @@
-export { createScatterWorker, resolveScatterSettings, Scatter, scatterAttribute, scatterAttributeName, type ScatterDensitySample, type ScatterDensitySampler, type ScatterAvoidance, type ScatterInspection, type ScatterLevelOfDetail, type ScatterObject, type ScatterOptions, type ScatterSettings, type ScatterTileEvent } from './Scatter.js'
+export {
+  createScatterWorker,
+  resolveScatterSettings,
+  Scatter,
+  scatterAttribute,
+  scatterAttributeName,
+  type ScatterDensitySample,
+  type ScatterDensitySampler,
+  type ScatterAvoidance,
+  type ScatterInspection,
+  type ScatterLevelOfDetail,
+  type ScatterObject,
+  type ScatterOptions,
+  type ScatterSettings,
+  type ScatterTileEvent,
+} from './Scatter.js'
 export { createFoliageMaterial, scatterRandom, type FoliageMaterialOptions } from './foliage.js'
 export { gridPosition, ScatterImpostor, viewBasis, viewDirection, type ScatterImpostorOptions } from './impostor.js'
 export {

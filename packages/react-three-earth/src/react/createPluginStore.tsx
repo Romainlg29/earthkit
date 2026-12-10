@@ -9,7 +9,8 @@ import { useStore, type ReadableStore } from './useStore.js'
  * What a plugin's store holds: its state, the actions the store was given, and the plugin itself as `instance`.
  * Read it with the `State` type argument of `PluginStoreHook` and `PluginStore`.
  */
-export type PluginState<Plugin extends EarthPlugin, Actions extends object = object> = (Plugin extends StatefulPlugin<infer State> ? State : object) & Actions & { instance: Plugin }
+export type PluginState<Plugin extends EarthPlugin, Actions extends object = object> = (Plugin extends StatefulPlugin<infer State> ? State : object) &
+  Actions & { instance: Plugin }
 
 /**
  * The hook `createPluginStore` returns: the plugin without a selector, a value of its store with one.
@@ -62,18 +63,23 @@ const readPlugin = <Plugin extends EarthPlugin, State extends object>(plugin: Pl
   let state: State | undefined
   const getState = (): State => {
     const next = stateful.getState?.() ?? actions
+
     if (state === undefined || next !== source) {
       source = next
       state = { ...actions, ...next, instance: plugin } as State
     }
+
     return state
   }
+
   return {
     getState,
     subscribe: listener => {
       if (stateful.subscribe === undefined) return noopUnsubscribe
+
       return stateful.subscribe(() => {
         const previous = state
+
         // The plugin's state changed, so this read builds a new object.
         listener(getState(), previous ?? getState())
       })
@@ -146,21 +152,32 @@ export const createPluginStore = <Plugin extends EarthPlugin, Options extends ob
 }: PluginStoreOptions<Plugin, Options, Actions>): PluginStore<Plugin, Options, PluginState<Plugin, Actions>> => {
   type State = PluginState<Plugin, Actions>
   const Context: Context<PluginEntry<Plugin, State> | null> = createContext<PluginEntry<Plugin, State> | null>(null)
+
   Context.displayName = providerName
 
   const Provider = ({ children, ...options }: Options & { children?: ReactNode }): ReactNode => {
-    const entry = useInstance(() => {
-      const plugin = create(options as unknown as Options)
-      return { plugin, store: readPlugin<Plugin, State>(plugin, actions?.(plugin) ?? {}) }
-    }, [], ({ plugin }) => (plugin as { dispose?: () => void }).dispose?.())
+    const entry = useInstance(
+      () => {
+        const plugin = create(options as unknown as Options)
+
+        return { plugin, store: readPlugin<Plugin, State>(plugin, actions?.(plugin) ?? {}) }
+      },
+      [],
+      ({ plugin }) => (plugin as { dispose?: () => void }).dispose?.(),
+    )
+
     useInstallPlugin(entry.plugin)
+
     return <Context value={entry}>{children}</Context>
   }
+
   Provider.displayName = providerName
 
   const usePluginStore = (<Selected,>(selector?: (state: State) => Selected): Plugin | Selected => {
     const entry = use(Context)
+
     if (entry === null) throw new Error(`${hookName}: call it inside <${providerName}>, which sits inside <EarthProvider>.`)
+
     // Always the same hook calls: without a selector it picks the plugin, which never changes.
     return useStore<State, Plugin | Selected>(entry.store, selector ?? ((state: State) => state.instance))
   }) as PluginStoreHook<Plugin, State>

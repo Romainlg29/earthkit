@@ -34,6 +34,7 @@ const ALPS_LIMITS: CameraLimits = {
 /** The paraglider's loop over Chamonix: about 2.5 km across, a turn every 80 seconds, rising and sinking. */
 const paragliderPosition = (seconds: number) => {
   const angle = (seconds / 80) * 2 * Math.PI
+
   return [6.87 + 0.018 * Math.cos(angle), 45.93 + 0.011 * Math.sin(angle), 2600 + 150 * Math.sin(angle * 3)] as [number, number, number]
 }
 
@@ -41,6 +42,7 @@ const paragliderPosition = (seconds: number) => {
 const Paraglider = ({ onMarker }: { onMarker: (marker: AnchorHtmlImpl) => void }) => {
   const marker = useRef<AnchorHtmlImpl>(null)
   const seconds = useRef(0)
+
   useEffect(() => {
     if (marker.current !== null) onMarker(marker.current)
   }, [onMarker])
@@ -51,6 +53,7 @@ const Paraglider = ({ onMarker }: { onMarker: (marker: AnchorHtmlImpl) => void }
     },
     { phase: 'update', before: 'earth:update' },
   )
+
   return (
     <AnchorHtml ref={marker} position={paragliderPosition(0)}>
       <span className="camera-paraglider" role="img" aria-label="Paraglider">
@@ -66,22 +69,29 @@ type Mode = 'follow' | 'orbit' | null
 const CameraPanel = ({ earth, paraglider }: { earth: EarthImpl | null; paraglider: AnchorHtmlImpl | null }) => {
   const [mode, setMode] = useState<Mode>(null)
   const [limited, setLimited] = useState(false)
+
   // A pan ends a follow and any input ends an orbit: read what holds the camera now and then.
   useEffect(() => {
     if (earth === null) return
+
     const id = setInterval(() => setMode(earth.camera.trackingMode), 250)
+
     return () => clearInterval(id)
   }, [earth])
   if (earth === null) return null
+
   const camera = earth.camera
   const toggleLimits = () => {
     camera.setLimits(limited ? {} : ALPS_LIMITS)
     setLimited(!limited)
   }
+
   return (
     <>
       <ActionButtons label="Fly">
-        <ActionButton onClick={() => void camera.flyTo({ center: [7.6586, 45.9763], zoom: 13, pitchDegrees: -55, headingDegrees: 200 })}>Fly to the Matterhorn</ActionButton>
+        <ActionButton onClick={() => void camera.flyTo({ center: [7.6586, 45.9763], zoom: 13, pitchDegrees: -55, headingDegrees: 200 })}>
+          Fly to the Matterhorn
+        </ActionButton>
         <ActionButton onClick={() => void camera.fitBounds(summits, { paddingPixels: 60, pitchDegrees: -45 })}>Frame the summits</ActionButton>
       </ActionButtons>
       <ActionButtons label="Follow">
@@ -91,6 +101,7 @@ const CameraPanel = ({ earth, paraglider }: { earth: EarthImpl | null; paraglide
           onClick={() => {
             if (mode === 'follow') camera.stop()
             else if (paraglider !== null) camera.follow(paraglider, { zoom: 14.5, pitchDegrees: -40 })
+
             setMode(camera.trackingMode)
           }}
         >
@@ -101,6 +112,7 @@ const CameraPanel = ({ earth, paraglider }: { earth: EarthImpl | null; paraglide
           onClick={() => {
             if (mode === 'orbit') camera.stop()
             else camera.orbit(MONT_BLANC, { zoom: 12, pitchDegrees: -30 })
+
             setMode(camera.trackingMode)
           }}
         >
@@ -130,6 +142,7 @@ export const CameraExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [paraglider, setParaglider] = useState<AnchorHtmlImpl | null>(null)
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])
+
   return (
     <ExampleShell
       title="Camera helpers"
@@ -141,7 +154,11 @@ export const CameraExample = () => {
       <Imagery>
         <MapStyleSource style={style}>
           <GeoJsonSource id="summits" data={summits}>
-            <StyleLayer id="summit-points" type="circle" paint={{ 'circle-color': '#e0603a', 'circle-radius': 6, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 }} />
+            <StyleLayer
+              id="summit-points"
+              type="circle"
+              paint={{ 'circle-color': '#e0603a', 'circle-radius': 6, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 }}
+            />
             <StyleLayer
               id="summit-names"
               type="symbol"

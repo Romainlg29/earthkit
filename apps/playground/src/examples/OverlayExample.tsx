@@ -8,17 +8,29 @@ import { ExampleShell } from './ExampleShell'
 
 /** Clockwise from the top-left, as `[longitude, latitude]`: the Low Countries, or the fixture peak's slopes. */
 const CORNERS: GeoreferencedCorners = useFixtures
-  ? [[-90.6, 0.5], [-89.4, 0.5], [-89.4, -0.5], [-90.6, -0.5]]
-  : [[1.5, 54.0], [8.5, 54.0], [8.5, 49.3], [1.5, 49.3]]
+  ? [
+      [-90.6, 0.5],
+      [-89.4, 0.5],
+      [-89.4, -0.5],
+      [-90.6, -0.5],
+    ]
+  : [
+      [1.5, 54.0],
+      [8.5, 54.0],
+      [8.5, 49.3],
+      [1.5, 49.3],
+    ]
 
 const FRAME_COUNT = 12
 const FRAME_SIZE_PIXELS = 160
 
 /** A deterministic pseudo-random sequence, so every visit shows the same storm. */
-const sequence = (seed: number): () => number => {
+const sequence = (seed: number): (() => number) => {
   let state = seed
+
   return () => {
     state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296
+
     return state / 4_294_967_296
   }
 }
@@ -37,17 +49,23 @@ const DRY_INTENSITY = RADAR_STOPS[0]![0]
 /** The colour of a rain intensity, transparent where dry; opacity grows with the rain. */
 const radarColor = (intensity: number): [number, number, number, number] => {
   if (intensity < DRY_INTENSITY) return [0, 0, 0, 0]
+
   const alpha = 150 + (70 * (intensity - DRY_INTENSITY)) / (1 - DRY_INTENSITY)
-  const upper = Math.max(1, RADAR_STOPS.findIndex(([at]) => at >= intensity))
+  const upper = Math.max(
+    1,
+    RADAR_STOPS.findIndex(([at]) => at >= intensity),
+  )
   const [fromAt, from] = RADAR_STOPS[upper - 1]!
   const [toAt, to] = RADAR_STOPS[upper]!
   const fraction = (intensity - fromAt) / (toAt - fromAt)
+
   return [from[0] + (to[0] - from[0]) * fraction, from[1] + (to[1] - from[1]) * fraction, from[2] + (to[2] - from[2]) * fraction, alpha]
 }
 
 /** Deterministic rain cells: they drift east, swell and fade. */
 const createRainCells = () => {
   const random = sequence(42)
+
   return Array.from({ length: 34 }, () => ({
     x: random() * 1.2 - 0.3,
     y: 0.15 + random() * 0.75,
@@ -70,20 +88,27 @@ const drawRadarFrame = (cells: ReturnType<typeof createRainCells>, frame: number
     radius: cell.radius,
     strength: cell.strength * (0.75 + 0.25 * Math.sin(cell.phase + time * Math.PI * 2)),
   }))
+
   for (let row = 0; row < FRAME_SIZE_PIXELS; row++) {
     for (let column = 0; column < FRAME_SIZE_PIXELS; column++) {
       const x = column / FRAME_SIZE_PIXELS
       const y = row / FRAME_SIZE_PIXELS
       let intensity = 0
+
       for (const cell of moved) {
         const distanceSquared = ((x - cell.x) ** 2 + (y - cell.y) ** 2) / (cell.radius * cell.radius)
+
         if (distanceSquared < 9) intensity += cell.strength * Math.exp(-distanceSquared)
       }
+
       const offset = (row * FRAME_SIZE_PIXELS + column) * 4
+
       image.data.set(radarColor(Math.min(1, intensity)), offset)
     }
   }
+
   context.putImageData(image, 0, 0)
+
   return context.canvas.toDataURL('image/png')
 }
 
@@ -93,8 +118,10 @@ const drawRadarFrame = (cells: ReturnType<typeof createRainCells>, frame: number
  */
 const useRadarFrames = (): string[] | null => {
   const [frames, setFrames] = useState<string[] | null>(null)
+
   useEffect(() => {
     const canvas = document.createElement('canvas')
+
     canvas.width = canvas.height = FRAME_SIZE_PIXELS
     const context = canvas.getContext('2d')!
     const cells = createRainCells()
@@ -102,12 +129,16 @@ const useRadarFrames = (): string[] | null => {
     let timeout = 0
     const drawNext = () => {
       const url = drawRadarFrame(cells, frame, context)
+
       setFrames(current => [...(current ?? []), url])
       if (++frame < FRAME_COUNT) timeout = window.setTimeout(drawNext, 30)
     }
+
     timeout = window.setTimeout(drawNext, 100)
+
     return () => clearTimeout(timeout)
   }, [])
+
   return frames
 }
 
@@ -120,11 +151,15 @@ export const OverlayExample = () => {
   const [frame, setFrame] = useState(0)
   const [playing, setPlaying] = useState(!useFixtures)
   const [opacity, setOpacity] = useState(0.85)
+
   useEffect(() => {
     if (!playing) return
+
     const interval = setInterval(() => setFrame(current => current + 1), 400)
+
     return () => clearInterval(interval)
   }, [playing])
+
   return (
     <ExampleShell
       title="Image overlay"
@@ -136,7 +171,15 @@ export const OverlayExample = () => {
       }
       panel={
         <>
-          <SliderControl label="Opacity" value={opacity} min={0} max={1} step={0.05} onValueChange={setOpacity} format={value => `${Math.round(value * 100)} %`} />
+          <SliderControl
+            label="Opacity"
+            value={opacity}
+            min={0}
+            max={1}
+            step={0.05}
+            onValueChange={setOpacity}
+            format={value => `${Math.round(value * 100)} %`}
+          />
           <ActionButtons label="Radar loop">
             <ActionButton pressed={playing} onClick={() => setPlaying(value => !value)}>
               {playing ? 'Pause' : 'Play'}

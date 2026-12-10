@@ -1,7 +1,32 @@
 import { compileInBackground, enableBackgroundCompilation } from '@earthkit/globe/rendering'
 import { type Terrain } from '@earthkit/globe'
 import { BufferAttribute, BufferGeometry, DoubleSide, Frustum, Matrix4, Mesh, Vector2, Vector3, type Camera, type GeometryGroup, type Object3D } from 'three'
-import { abs, ceil, clamp, cos, exp, exp2, float, floor, fract, frontFacing, log2, max, min, mix, positionGeometry, select, sin, smoothstep, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
+import {
+  abs,
+  ceil,
+  clamp,
+  cos,
+  exp,
+  exp2,
+  float,
+  floor,
+  fract,
+  frontFacing,
+  log2,
+  max,
+  min,
+  mix,
+  positionGeometry,
+  select,
+  sin,
+  smoothstep,
+  transformNormalToView,
+  uniform,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { MeshPhysicalNodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu'
 
 import { breakingFactorNode, WAVE_BREAKING_DEPTH_RATIO, WAVE_UNKNOWN_DEPTH_METERS } from './depth.js'
@@ -199,6 +224,7 @@ export class WaveMesh {
   get resolution(): number {
     return this.resolutionValue
   }
+
   protected resolutionValue: number
   /** `resolution` for the shaders, so a change needs no new ones. */
   protected readonly resolutionNode = uniform(WAVE_MESH_RESOLUTION)
@@ -259,10 +285,15 @@ export class WaveMesh {
   /** The groups `cull` hands the geometry, reused every frame. */
   protected readonly groupPool: GeometryGroup[] = []
 
-  constructor(surface: WaveSurface, shade: (waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView) => WaveMeshShading, { resolution = WAVE_MESH_RESOLUTION, levels = WAVE_MESH_LEVELS, interaction }: WaveMeshOptions = {}) {
+  constructor(
+    surface: WaveSurface,
+    shade: (waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView) => WaveMeshShading,
+    { resolution = WAVE_MESH_RESOLUTION, levels = WAVE_MESH_LEVELS, interaction }: WaveMeshOptions = {},
+  ) {
     checkResolution(resolution)
     this.interaction = interaction ?? null
     if (!Number.isInteger(levels) || levels < 1 || levels > 16) throw new Error(`WaveMesh: levels must be a whole number from 1 to 16, got ${levels}.`)
+
     this.surface = surface
     this.resolutionValue = resolution
     this.resolutionNode.value = resolution
@@ -271,10 +302,12 @@ export class WaveMesh {
     this.ground = new WaveDepthCache(surface, 2 * resolution)
     this.refraction = new WaveSurfRefraction(this.ground, surface, plane => {
       const ground = this.groundAt(plane)
+
       return { depthMeters: ground.shallowMeters, water: ground.water }
     })
     // Water's index of refraction: 2 % reflected head-on (Fresnel), all of it at grazing angles.
     const material = new MeshPhysicalNodeMaterial({ metalness: 0, ior: WATER_INDEX_OF_REFRACTION })
+
     material.name = 'WaveMesh'
     this.buildNodes(material, shade)
     this.material = material
@@ -313,19 +346,23 @@ export class WaveMesh {
   update(visible: boolean, source?: WaveMeshGroundSource): void {
     const { surface } = this
     const height = this.cameraHeightAboveSurface(source?.terrain ?? null)
+
     this.cameraHeightAboveSurfaceMeters = height
     this.cameraNearSurface = visible && height < WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS
     this.terrainExaggeration = source?.terrain?.exaggeration ?? 1
     const shown = this.cameraNearSurface && surface.compute !== null
+
     this.mesh.visible = shown
     // Drawn (to start its compile) but fully discarded until its pipeline is ready: the terrain's sea stands in. A renderer
     // that compiles nothing in the background (not initialised, a stand-in) compiles it at the first draw, as before.
     const renderer = source?.renderer
     const compiling = !this.materialReady && renderer !== undefined && enableBackgroundCompilation(renderer)
+
     // And not before the depth cache's kernels: the mesh would show without its shores, surf or shallows.
     this.active.value = shown && !compiling && (renderer === undefined || this.ground.compiled(renderer)) ? 1 : 0
     this.easeShallows(shown, height)
     if (!shown) return
+
     this.surfTimePhase.value = (this.surfAngularFrequency * surface.timeSeconds) % (2 * Math.PI)
     // Finer near the sea (the innermost ring reaches about half the height), a power of two so the rings keep their places.
     this.cellSize.value = 2 ** Math.min(0, Math.max(Math.log2(WAVE_MESH_MINIMUM_CELL_METERS), Math.floor(Math.log2(height / (2 * this.resolution)))))
@@ -336,16 +373,21 @@ export class WaveMesh {
       this.curvature.value = 1 / (2 * surface.curvatureRadiusMeters)
       this.laidAnchorVersion = surface.anchorVersion
     }
+
     if (source?.camera === undefined) this.drawAll()
     else this.mesh.visible = this.cull(source.camera)
+
     if (source !== undefined) {
       // Over the outer ring, which snaps to twice its cells.
       const outer = this.cellSize.value * 2 ** (this.levels - 1)
       const centre = this.centre.value
+
       scratchCentre.set(Math.floor(centre.x / (2 * outer)) * 2 * outer, Math.floor(centre.y / (2 * outer)) * 2 * outer)
       this.ground.update(source.renderer, source.terrain, source.earth, scratchCentre, this.resolution * outer, source.bathymetry ?? null)
       // Solved only while there is surf to draw: after each redraw of the map, over a few frames.
-      if (source.renderer !== undefined && this.surfHeightMeters.value > 0) this.refraction.update(source.renderer, this.surfDeepWavenumber.value, this.surfDirectionRadians)
+      if (source.renderer !== undefined && this.surfHeightMeters.value > 0) {
+        this.refraction.update(source.renderer, this.surfDeepWavenumber.value, this.surfDirectionRadians)
+      }
     }
   }
 
@@ -358,14 +400,18 @@ export class WaveMesh {
     if (!shown) {
       this.shallowsWeight.value = 0
       this.shallowsEasedAtMilliseconds = null
+
       return
     }
+
     const now = performance.now()
     const elapsedSeconds = this.shallowsEasedAtMilliseconds === null ? 0 : Math.min((now - this.shallowsEasedAtMilliseconds) / 1000, 0.25)
+
     this.shallowsEasedAtMilliseconds = now
     const target = shallowsWeightAt(heightMeters)
     const kept = Math.exp(-elapsedSeconds / WAVE_MESH_SHALLOWS_FADE_SECONDS)
     const eased = target + (this.shallowsWeight.value - target) * kept
+
     // Settled once within a thousandth, so a still camera reaches exactly what its height asks for.
     this.shallowsWeight.value = Math.abs(eased - target) < 1e-3 ? target : eased
   }
@@ -373,6 +419,7 @@ export class WaveMesh {
   /** Draws every block: one group over the whole index buffer. */
   protected drawAll(): void {
     const index = this.mesh.geometry.getIndex()
+
     this.setGroups(0)
     if (index !== null) this.setGroup(0, 0, index.count)
   }
@@ -385,11 +432,13 @@ export class WaveMesh {
    */
   protected cull(camera: Camera): boolean {
     const { surface } = this
+
     scratchViewProjection.multiplyMatrices(camera.projectionMatrix, scratchMatrix.copy(camera.matrixWorld).invert())
     scratchFrustum.setFromProjectionMatrix(scratchViewProjection, camera.coordinateSystem, (camera as { reversedDepth?: boolean }).reversedDepth ?? false)
     // The plane's frame in the world: the mesh lies on the earth, its matrix the plane's frame in ECEF.
     scratchMatrix.copy(this.mesh.matrix)
     if (this.mesh.parent !== null) scratchMatrix.premultiply(this.mesh.parent.matrixWorld)
+
     const waveHeight = this.significantWaveHeightMeters.value
     const surfHeight = this.surfHeightMeters.value
     const horizontalMargin = CULL_WAVE_HEIGHTS * waveHeight * Math.max(surface.choppiness.value, 1) + CULL_WAVE_HEIGHTS * surfHeight
@@ -406,6 +455,7 @@ export class WaveMesh {
     let runStart = 0
     let runEnd = -1
     const blocks = this.blocks()
+
     for (let index = 0; index < blocks.length; index++) {
       const block = blocks[index]!
       const cell = this.cellSize.value * 2 ** block.level
@@ -420,17 +470,24 @@ export class WaveMesh {
       const farthestSquared = Math.max(minimumX * minimumX, maximumX * maximumX) + Math.max(minimumY * minimumY, maximumY * maximumY)
       const minimumZ = -farthestSquared * curvature + lowestLevel - CULL_LEVEL_MARGIN_METERS - verticalMargin
       const maximumZ = highestLevel + CULL_LEVEL_MARGIN_METERS + verticalMargin
+
       if (!boxInFrustum(minimumX, maximumX, minimumY, maximumY, minimumZ, maximumZ, scratchMatrix, scratchFrustum)) continue
+
       if (block.start === runEnd) {
         runEnd += block.count
         continue
       }
+
       if (runEnd >= 0) this.setGroup(groups++, runStart, runEnd - runStart)
+
       runStart = block.start
       runEnd = block.start + block.count
     }
+
     if (runEnd >= 0) this.setGroup(groups++, runStart, runEnd - runStart)
+
     this.setGroups(groups)
+
     return groups > 0
   }
 
@@ -442,6 +499,7 @@ export class WaveMesh {
   /** Sets the geometry's group `index` from the pool (the geometry keeps `setGroups` of them). */
   protected setGroup(index: number, start: number, count: number): void {
     const group = (this.groupPool[index] ??= { start: 0, count: 0, materialIndex: 0 })
+
     group.start = start
     group.count = count
     this.mesh.geometry.groups[index] = group
@@ -459,6 +517,7 @@ export class WaveMesh {
   setResolution(resolution: number): void {
     checkResolution(resolution)
     if (resolution === this.resolutionValue) return
+
     this.resolutionValue = resolution
     this.resolutionNode.value = resolution
     this.mesh.geometry.dispose()
@@ -470,9 +529,18 @@ export class WaveMesh {
    * from, degrees clockwise from north (as the wind's: 270 from the west).
    */
   setSurf(heightMeters: number, periodSeconds: number, directionDegrees = 270): void {
-    if (!(heightMeters >= 0) || !Number.isFinite(heightMeters)) throw new Error(`WaveMesh: the surf's height must be a finite number of metres of at least 0, got ${heightMeters}.`)
-    if (!(periodSeconds > 0) || !Number.isFinite(periodSeconds)) throw new Error(`WaveMesh: the surf's period must be a positive number of seconds, got ${periodSeconds}.`)
-    if (!Number.isFinite(directionDegrees)) throw new Error(`WaveMesh: the surf's direction must be a finite number of degrees (270: from the west), got ${directionDegrees}.`)
+    if (!(heightMeters >= 0) || !Number.isFinite(heightMeters)) {
+      throw new Error(`WaveMesh: the surf's height must be a finite number of metres of at least 0, got ${heightMeters}.`)
+    }
+
+    if (!(periodSeconds > 0) || !Number.isFinite(periodSeconds)) {
+      throw new Error(`WaveMesh: the surf's period must be a positive number of seconds, got ${periodSeconds}.`)
+    }
+
+    if (!Number.isFinite(directionDegrees)) {
+      throw new Error(`WaveMesh: the surf's direction must be a finite number of degrees (270: from the west), got ${directionDegrees}.`)
+    }
+
     this.surfHeightMeters.value = heightMeters
     this.surfDeepWavenumber.value = deepWavenumber(periodSeconds)
     this.surfAngularFrequency = (2 * Math.PI) / periodSeconds
@@ -488,8 +556,11 @@ export class WaveMesh {
   protected cameraHeightAboveSurface(terrain: Terrain | null): number {
     const { surface } = this
     const ground = terrain?.sampleElevation(surface.cameraLongitudeRadians, surface.cameraLatitudeRadians) ?? null
+
     if (ground === null) return surface.cameraHeightAboveSeaMeters
+
     const seaLevel = surface.cameraHeightMeters - surface.cameraHeightAboveSeaMeters
+
     return surface.cameraHeightMeters - (surface.cameraHeightAboveSeaMeters < 0 ? ground : Math.max(ground, seaLevel))
   }
 
@@ -501,7 +572,10 @@ export class WaveMesh {
   coverage(plane: Node<'vec2'>, insetCells = 3): Node<'float'> {
     const reach = this.cellSize.mul(2 ** (this.levels - 1)).mul(this.resolutionNode.sub(insetCells))
     const offset = abs(plane.sub(this.centre))
-    return float(1).sub(smoothstep(reach, reach.add(1e-3), max(offset.x, offset.y))).mul(this.active) as unknown as Node<'float'>
+
+    return float(1)
+      .sub(smoothstep(reach, reach.add(1e-3), max(offset.x, offset.y)))
+      .mul(this.active) as unknown as Node<'float'>
   }
 
   /**
@@ -521,18 +595,29 @@ export class WaveMesh {
     const cells = distance.div(cell)
     const morph = morphAt(cells, resolution)
     const ground = this.groundAt(plane)
-    const outerFade = select(level.greaterThan(levels - 1.5), float(1).sub(smoothstep(resolution.mul(0.5), resolution.mul(0.85), cells)), float(1)).mul(this.active)
+    const outerFade = select(level.greaterThan(levels - 1.5), float(1).sub(smoothstep(resolution.mul(0.5), resolution.mul(0.85), cells)), float(1)).mul(
+      this.active,
+    )
     const amplitude = outerFade.mul(ground.calm)
     const spacing = cell.mul(morph.add(1)) as unknown as Node<'float'>
     const fade = outerFade.mul(this.shallowsWeight)
     const surf = this.surfAt(plane, ground, spacing, fade as unknown as Node<'float'>)
     // As the vertices: the interactive waves fade with the outer ring only.
     const wake = this.interactionAt(plane, spacing).mul(outerFade)
-    const displacement = this.surface.sampleDisplacement(plane, spacing, ground.depthWeights).mul(amplitude).add(surf.displacement).add(vec3(0, 0, wake.x))
+    const displacement = this.surface
+      .sampleDisplacement(plane, spacing, ground.depthWeights)
+      .mul(amplitude)
+      .add(surf.displacement)
+      .add(vec3(0, 0, wake.x))
     const displacementHeight = displacement.z
+
     return {
       displacement: displacement as unknown as Node<'vec3'>,
-      slope: this.surface.sampleSlope(plane, spacing, ground.depthWeights).mul(amplitude).add(wake.yz).add(this.surfSlope(surf.towardsShore, surf.phase, surf.amplitudeMeters, surf.wavenumber, surf.lean)) as unknown as Node<'vec2'>,
+      slope: this.surface
+        .sampleSlope(plane, spacing, ground.depthWeights)
+        .mul(amplitude)
+        .add(wake.yz)
+        .add(this.surfSlope(surf.towardsShore, surf.phase, surf.amplitudeMeters, surf.wavenumber, surf.lean)) as unknown as Node<'vec2'>,
       // The water's level over the plane, put back over the ellipsoid's curve: over sea level at the point.
       heightAboveSeaMeters: ground.surfaceMeters.add(plane.dot(plane).mul(this.curvature)).mul(this.active).add(displacementHeight) as unknown as Node<'float'>,
       water: ground.water,
@@ -546,7 +631,14 @@ export class WaveMesh {
    * the sea they make would break in the shallows (when the depth is known), and flat over the last metres of the shore.
    * `waveDepthMeters` is the depth they take (`WAVE_UNKNOWN_DEPTH_METERS` where it is not known).
    */
-  protected groundAt(plane: Node<'vec2'>): WaveGround & { calm: Node<'float'>; depthWeights: Node<'float'>[]; waveDepthMeters: Node<'float'>; shore: WaveShore; shallowMeters: Node<'float'>; seafloor: WaveSeafloor } {
+  protected groundAt(plane: Node<'vec2'>): WaveGround & {
+    calm: Node<'float'>
+    depthWeights: Node<'float'>[]
+    waveDepthMeters: Node<'float'>
+    shore: WaveShore
+    shallowMeters: Node<'float'>
+    seafloor: WaveSeafloor
+  } {
     const bend = plane.dot(plane).mul(this.curvature).negate() as unknown as Node<'float'>
     const ground = this.ground.sample(plane, bend)
     const shore = this.ground.sampleShore(plane)
@@ -587,6 +679,7 @@ export class WaveMesh {
     const shapedHeight = this.significantWaveHeightMeters.mul(this.surface.depthShapedHeightRatio(depthWeights)) as unknown as Node<'float'>
     const shallows = breakingFactorNode(waveDepth, shapedHeight)
     const atShore = smoothstep(0.5, 1, ground.water)
+
     return { ...ground, shore, shallowMeters, seafloor, depthWeights, waveDepthMeters: waveDepth, calm: shallows.mul(atShore) as unknown as Node<'float'> }
   }
 
@@ -601,9 +694,14 @@ export class WaveMesh {
    */
   protected surfCourse(plane: Node<'vec2'>, shore: WaveShore): { phase: Node<'float'>; towards: Node<'vec2'>; reach: Node<'float'> } {
     const refracted = this.refraction.sample(plane)
-    const fromShore = surfPhaseNode(this.surfDeepWavenumber as unknown as Node<'float'>, max(shore.distanceMeters, 0) as unknown as Node<'float'>, this.seafloorSlope as unknown as Node<'float'>)
+    const fromShore = surfPhaseNode(
+      this.surfDeepWavenumber as unknown as Node<'float'>,
+      max(shore.distanceMeters, 0) as unknown as Node<'float'>,
+      this.seafloorSlope as unknown as Node<'float'>,
+    )
     const solved = refracted.presence.greaterThan(0.5)
     const handOver = abs(refracted.presence.mul(2).sub(1))
+
     return {
       phase: select(solved, refracted.phase.negate(), fromShore) as unknown as Node<'float'>,
       towards: select(solved, refracted.towards, shore.towardsShore) as unknown as Node<'vec2'>,
@@ -619,7 +717,12 @@ export class WaveMesh {
    * waves start to feel the bottom), out where the vertices lie too far apart to draw it (`spacingMeters`) and behind
    * land no ray of it reaches. Its height and breaking follow the depth itself.
    */
-  protected surfAt(plane: Node<'vec2'>, ground: { water: Node<'float'>; shore: WaveShore; shallowMeters: Node<'float'> }, spacingMeters: Node<'float'>, fade: Node<'float'>): WaveSurf {
+  protected surfAt(
+    plane: Node<'vec2'>,
+    ground: { water: Node<'float'>; shore: WaveShore; shallowMeters: Node<'float'> },
+    spacingMeters: Node<'float'>,
+    fade: Node<'float'>,
+  ): WaveSurf {
     const { shore, shallowMeters } = ground
     const deep = this.surfDeepWavenumber as unknown as Node<'float'>
     const deepLength = float(2 * Math.PI).div(deep)
@@ -631,8 +734,13 @@ export class WaveMesh {
     // Sets of bigger waves, and crests that rise and fall along the shore, so the lines are never ruled.
     const course = this.surfCourse(plane, shore)
     const phase = course.phase
-    const sets = cos(phase.add(this.surfTimePhase).mul(1 / 7)).mul(0.2).add(0.8)
-    const along = sin(plane.dot(vec2(0.0071, 0.0053)).add(1.3)).mul(sin(plane.dot(vec2(-0.0043, 0.0089)))).mul(0.25).add(0.75)
+    const sets = cos(phase.add(this.surfTimePhase).mul(1 / 7))
+      .mul(0.2)
+      .add(0.8)
+    const along = sin(plane.dot(vec2(0.0071, 0.0053)).add(1.3))
+      .mul(sin(plane.dot(vec2(-0.0043, 0.0089))))
+      .mul(0.25)
+      .add(0.75)
     const wavelength = float(2 * Math.PI).div(wavenumber)
     const present = shore.known
       .mul(course.reach)
@@ -651,6 +759,7 @@ export class WaveMesh {
     const now = phase.add(this.surfTimePhase)
     const towards = course.towards
     const horizontal = towards.mul(sin(now).mul(lean).div(wavenumber))
+
     return {
       displacement: vec3(horizontal, cos(now).mul(amplitude)) as unknown as Node<'vec3'>,
       towardsShore: towards,
@@ -670,6 +779,7 @@ export class WaveMesh {
   protected surfSlope(towards: Node<'vec2'>, phase: Node<'float'>, amplitude: Node<'float'>, wavenumber: Node<'float'>, lean: Node<'float'>): Node<'vec2'> {
     const now = phase.add(this.surfTimePhase)
     const gathered = max(float(1).sub(lean.mul(cos(now))), 0.15)
+
     return towards.mul(amplitude.mul(wavenumber).mul(sin(now)).div(gathered)) as unknown as Node<'vec2'>
   }
 
@@ -686,10 +796,12 @@ export class WaveMesh {
     const wake = exp(behind.mul(-SURF_WHITEWATER_DECAY)).mul(SURF_WHITEWATER_DENSITY)
     // Where the waves are not resolved, their crests would alias: the foam's mean over a wave instead.
     const foam = mix(float(SURF_FOAM_MEAN_DENSITY), max(crest, wake.add(SURF_ZONE_FOAM_DENSITY)), resolved)
+
     return breaking.mul(foam).clamp(0, 1) as unknown as Node<'float'>
   }
 
-  protected buildNodes(material: MeshPhysicalNodeMaterial, shade: (waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView) => WaveMeshShading): void {
+  /** The vertex stage: the rings snapped to the camera, morphed between levels, and moved by the waves; sets `positionNode`. */
+  protected buildVertexNodes(material: MeshPhysicalNodeMaterial) {
     const { surface } = this
     const resolution = this.resolutionNode as unknown as Node<'float'>
     const camera = this.centre
@@ -715,10 +827,25 @@ export class WaveMesh {
     const surf = this.surfAt(plane as unknown as Node<'vec2'>, ground, spacing, shallows as unknown as Node<'float'>)
     // The interactive waves (wakes) carry on over the shallows: a boat's wake reaches the beach.
     const wakeHeight = this.interactionAt(plane as unknown as Node<'vec2'>, spacing).x.mul(amplitude)
-    const displacement = surface.sampleDisplacement(plane as unknown as Node<'vec2'>, spacing, ground.depthWeights).mul(amplitude.mul(ground.calm)).add(surf.displacement).add(vec3(0, 0, wakeHeight))
+    const displacement = surface
+      .sampleDisplacement(plane as unknown as Node<'vec2'>, spacing, ground.depthWeights)
+      .mul(amplitude.mul(ground.calm))
+      .add(surf.displacement)
+      .add(vec3(0, 0, wakeHeight))
     // On the water's own level: sea level with the Earth's curvature, or what the terrain draws (a lake, a geoid).
     const moved = plane.add(displacement.xy)
+
     material.positionNode = vec3(moved, displacement.z.add(ground.surfaceMeters))
+
+    return { plane, moved, ground, shallows, surf, displacement }
+  }
+
+  protected buildNodes(
+    material: MeshPhysicalNodeMaterial,
+    shade: (waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView) => WaveMeshShading,
+  ): void {
+    const { surface } = this
+    const { plane, moved, ground, shallows, surf, displacement } = this.buildVertexNodes(material)
 
     // Fragments: the waves sampled per pixel where this point of the plane lay before it moved.
     const fragmentPlane = varying(plane, 'wavePlane') as unknown as Node<'vec2'>
@@ -726,7 +853,10 @@ export class WaveMesh {
     // The seafloor's depth, and how much it is known: the shore's slope fades out with the outer ring's waves, where the
     // terrain's sea (which knows no shore) takes over; the terrain's own depth, which that sea shows too, stays.
     const depthMeters = varying(ground.seafloor.depthMeters, 'waveDepth') as unknown as Node<'float'>
-    const seafloorWeight = varying(max(ground.seafloor.elevationWeight, ground.seafloor.shoreWeight.mul(shallows)), 'waveSeafloorWeight') as unknown as Node<'float'>
+    const seafloorWeight = varying(
+      max(ground.seafloor.elevationWeight, ground.seafloor.shoreWeight.mul(shallows)),
+      'waveSeafloorWeight',
+    ) as unknown as Node<'float'>
     const waveHeightMeters = varying(displacement.z, 'waveHeight') as unknown as Node<'float'>
     const waterLevel = varying(ground.surfaceMeters, 'waveLevel') as unknown as Node<'float'>
     // The surf: its height, wavenumber, lean and breaking vary slowly, from the vertices; its phase and way to the shore
@@ -745,14 +875,32 @@ export class WaveMesh {
     const surfFoam = this.surfFoam(surfPhase, surfShape.w as unknown as Node<'float'>, surfResolved)
     const waves: WaveSurfaceNodes = {
       ...sea,
-      slope: sea.slope.add(this.surfSlope(surfTowards, surfPhase, surfShape.x as unknown as Node<'float'>, max(surfShape.y, 1e-4) as unknown as Node<'float'>, surfShape.z as unknown as Node<'float'>)).add(wake.yz) as unknown as Node<'vec2'>,
+      slope: sea.slope
+        .add(
+          this.surfSlope(
+            surfTowards,
+            surfPhase,
+            surfShape.x as unknown as Node<'float'>,
+            max(surfShape.y, 1e-4) as unknown as Node<'float'>,
+            surfShape.z as unknown as Node<'float'>,
+          ),
+        )
+        .add(wake.yz) as unknown as Node<'vec2'>,
       foam: max(sea.foam, surface.patternFoam(fragmentPlane, max(surfFoam, wake.w) as unknown as Node<'float'>)) as unknown as Node<'float'>,
       bubbles: max(sea.bubbles ?? float(0), wake.w.mul(WAVE_MESH_INTERACTION_BUBBLE_SHARE)) as unknown as Node<'float'>,
     }
     // The slopes tilt the plane's up (the mesh's z), in its own frame: east is x, north y.
     const normal = vec3(waves.slope.x.negate(), waves.slope.y.negate(), 1).normalize() as unknown as Node<'vec3'>
-    const toCamera = vec3(surface.cameraPlane.sub(drawnPlane), surface.cameraPlaneHeight.sub(waterLevel.add(waveHeightMeters))).normalize() as unknown as Node<'vec3'>
-    const { color, roughness, emissive, underside } = shade(waves, { depthMeters, seafloorWeight, surfZone: surfShape.w as unknown as Node<'float'> }, { normal, toCamera, waveHeightMeters, significantWaveHeightMeters: this.significantWaveHeightMeters as unknown as Node<'float'> })
+    const toCamera = vec3(
+      surface.cameraPlane.sub(drawnPlane),
+      surface.cameraPlaneHeight.sub(waterLevel.add(waveHeightMeters)),
+    ).normalize() as unknown as Node<'vec3'>
+    const { color, roughness, emissive, underside } = shade(
+      waves,
+      { depthMeters, seafloorWeight, surfZone: surfShape.w as unknown as Node<'float'> },
+      { normal, toCamera, waveHeightMeters, significantWaveHeightMeters: this.significantWaveHeightMeters as unknown as Node<'float'> },
+    )
+
     // Both sides: a crest higher than the camera shows its underside, which would otherwise leave a hole to the sky's black.
     material.side = DoubleSide
     material.colorNode = select(frontFacing, color, vec3(0)) as unknown as Node<'vec3'>
@@ -791,7 +939,11 @@ export class WaveMesh {
  * // const weight = shallowsWeightAt(cameraHeightMeters) // 1 low over the water, 0 from the mesh's maximum height
  */
 export const shallowsWeightAt = (heightMeters: number): number => {
-  const t = Math.min(Math.max((heightMeters - WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS) / (WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS - WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS), 0), 1)
+  const t = Math.min(
+    Math.max((heightMeters - WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS) / (WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS - WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS), 0),
+    1,
+  )
+
   return 1 - t * t * (3 - 2 * t)
 }
 
@@ -810,10 +962,13 @@ export const shallowsWeightAt = (heightMeters: number): number => {
 export const lookAhead = (camera: Vector2, forward: Vector3, heightMeters: number, target: Vector2): Vector2 => {
   target.copy(camera)
   const along = Math.hypot(forward.x, forward.y)
+
   if (along < 1e-6 || !(heightMeters > 0)) return target
+
   // Where the view's centre meets the sea; the horizon when it looks level or up.
   const meetsSea = forward.z < 0 ? (heightMeters * along) / -forward.z : Infinity
   const ahead = Math.min(meetsSea * WAVE_MESH_LOOK_AHEAD_SHARE, heightMeters * WAVE_MESH_LOOK_AHEAD_HEIGHTS)
+
   return target.set(camera.x + (forward.x / along) * ahead, camera.y + (forward.y / along) * ahead)
 }
 
@@ -851,41 +1006,54 @@ export const createRings = (resolution: number, levels: number): BufferGeometry 
   const positions: number[] = []
   const indices: number[] = []
   const blocks: WaveMeshBlock[] = []
+
   for (let level = 0; level < levels; level++) {
     const first = positions.length / 3
+
     for (let row = 0; row < side; row++) {
       for (let column = 0; column < side; column++) positions.push(column - resolution, row - resolution, level)
     }
+
     for (let blockRow = 0; blockRow < WAVE_MESH_BLOCKS_PER_SIDE; blockRow++) {
       for (let blockColumn = 0; blockColumn < WAVE_MESH_BLOCKS_PER_SIDE; blockColumn++) {
         const start = indices.length
+
         for (let row = blockRow * blockCells; row < (blockRow + 1) * blockCells; row++) {
           for (let column = blockColumn * blockCells; column < (blockColumn + 1) * blockCells; column++) {
             const x = column - resolution
             const y = row - resolution
+
             // Cells wholly inside the hole belong to the ring inside.
             if (level > 0 && x >= -hole && x + 1 <= hole && y >= -hole && y + 1 <= hole) continue
+
             const a = first + row * side + column
             const b = a + 1
             const c = a + side
             const d = c + 1
+
             // Every cell split along the same diagonal (lower left to upper right): a morphed block of four cells then takes
             // exactly the shape of the coarser ring's cell, so nothing pops when cells pass from one ring to the next.
             indices.push(a, b, d, a, d, c)
           }
         }
+
         if (indices.length === start) continue
+
         const minimumX = blockColumn * blockCells - resolution
         const minimumY = blockRow * blockCells - resolution
+
         blocks.push({ level, start, count: indices.length - start, minimumX, maximumX: minimumX + blockCells, minimumY, maximumY: minimumY + blockCells })
       }
     }
   }
+
   const geometry = new BufferGeometry()
+
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
   geometry.setIndex(new BufferAttribute(positions.length / 3 > 65535 ? new Uint32Array(indices) : new Uint16Array(indices), 1))
   geometry.addGroup(0, indices.length, 0)
   geometry.userData.blocks = blocks
+
   return geometry
 }
 
@@ -893,16 +1061,29 @@ export const createRings = (resolution: number, levels: number): BufferGeometry 
  * Whether a box of the plane, its corners carried into the world by `matrix`, can meet `frustum`: false only when all
  * eight corners lie outside one of its planes.
  */
-const boxInFrustum = (minimumX: number, maximumX: number, minimumY: number, maximumY: number, minimumZ: number, maximumZ: number, matrix: Matrix4, frustum: Frustum): boolean => {
+const boxInFrustum = (
+  minimumX: number,
+  maximumX: number,
+  minimumY: number,
+  maximumY: number,
+  minimumZ: number,
+  maximumZ: number,
+  matrix: Matrix4,
+  frustum: Frustum,
+): boolean => {
   for (let corner = 0; corner < 8; corner++) {
     scratchCorners[corner]!.set(corner & 1 ? maximumX : minimumX, corner & 2 ? maximumY : minimumY, corner & 4 ? maximumZ : minimumZ).applyMatrix4(matrix)
   }
+
   for (let index = 0; index < 6; index++) {
     const plane = frustum.planes[index]!
     let outside = 0
+
     for (let corner = 0; corner < 8; corner++) if (plane.distanceToPoint(scratchCorners[corner]!) < 0) outside++
+
     if (outside === 8) return false
   }
+
   return true
 }
 

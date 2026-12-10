@@ -49,15 +49,22 @@ export class DemMeshBuilder {
     protected readonly decode?: DemImageDecoder,
   ) {
     if (createWorker === null) return
+
     try {
       this.worker = createWorker()
     } catch (error) {
-      console.warn(`RasterDemSource: the terrain worker did not start (${(error as Error).message}); decoding on the main thread. Pass createWorker to start it yourself.`)
+      console.warn(
+        `RasterDemSource: the terrain worker did not start (${(error as Error).message}); decoding on the main thread. Pass createWorker to start it yourself.`,
+      )
+
       return
     }
+
     this.worker.onmessage = ({ data }: MessageEvent<DemTaskResponse>) => {
       const pending = this.pending.get(data.id)
+
       if (pending === undefined) return
+
       this.pending.delete(data.id)
       if ('error' in data) pending.reject(new Error(data.error))
       else pending.resolve(data.result)
@@ -67,11 +74,14 @@ export class DemMeshBuilder {
     this.worker.onerror = event => {
       console.warn(
         `RasterDemSource: the terrain worker failed (${event.message ?? 'it did not load'}); building terrain on the main thread from now on. ` +
-          'Pass createWorker to start your bundler\'s worker, or createWorker: null to skip it.',
+          "Pass createWorker to start your bundler's worker, or createWorker: null to skip it.",
       )
       const pending = [...this.pending.values()]
+
       this.stopWorker(null)
-      for (const { bytes, seafloorBytes, task, resolve, reject } of pending) runDemTask({ bytes, seafloorBytes, factors: this.factors, task }, this.decode).then(resolve, reject)
+      for (const { bytes, seafloorBytes, task, resolve, reject } of pending) {
+        runDemTask({ bytes, seafloorBytes, factors: this.factors, task }, this.decode).then(resolve, reject)
+      }
     }
   }
 
@@ -81,11 +91,15 @@ export class DemMeshBuilder {
    */
   build(bytes: ArrayBuffer, task: DemTask, seafloorBytes?: ArrayBuffer): Promise<DemTaskResult> {
     const worker = this.worker
+
     if (worker === null) return runDemTask({ bytes, seafloorBytes, factors: this.factors, task }, this.decode)
+
     const id = this.nextId++
+
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject, bytes: bytes.slice(0), seafloorBytes: seafloorBytes?.slice(0), task })
       const request: DemTaskRequest = { id, bytes, factors: this.factors, task, ...(seafloorBytes !== undefined ? { seafloorBytes } : {}) }
+
       worker.postMessage(request, seafloorBytes !== undefined ? [bytes, seafloorBytes] : [bytes])
     })
   }
@@ -99,6 +113,7 @@ export class DemMeshBuilder {
     this.worker?.terminate()
     this.worker = null
     if (reason !== null) for (const { reject } of this.pending.values()) reject(reason)
+
     this.pending.clear()
   }
 }

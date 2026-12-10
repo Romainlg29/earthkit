@@ -40,11 +40,18 @@ const pickGizmo = (state: DrawStoreState) => ({
  * to pick and Extrude instead.
  */
 export const DrawGizmoToolbar = () => {
-  const { gizmoTool, gizmoSpace, editingVertices, elementMode, canExtrude, setElementMode, setGizmoTool, setGizmoSpace, selectAllElements, extrude } = useDraw(pickGizmo)
+  const { gizmoTool, gizmoSpace, editingVertices, elementMode, canExtrude, setElementMode, setGizmoTool, setGizmoSpace, selectAllElements, extrude } =
+    useDraw(pickGizmo)
+
   if (editingVertices) {
     return (
       <>
-        <SegmentedControl label="Pick" value={elementMode} options={ELEMENTS.map(({ element, label }) => ({ value: element, label }))} onValueChange={element => setElementMode(element)} />
+        <SegmentedControl
+          label="Pick"
+          value={elementMode}
+          options={ELEMENTS.map(({ element, label }) => ({ value: element, label }))}
+          onValueChange={element => setElementMode(element)}
+        />
         <ActionButtons label="Edit mode">
           <ActionButton onClick={() => selectAllElements()}>Select all</ActionButton>
           <ActionButton disabled={!canExtrude} onClick={() => extrude()}>
@@ -54,10 +61,21 @@ export const DrawGizmoToolbar = () => {
       </>
     )
   }
+
   return (
     <>
-      <SegmentedControl label="Gizmo tool" value={gizmoTool} options={TOOLS.map(({ tool, label }) => ({ value: tool, label }))} onValueChange={tool => setGizmoTool(tool)} />
-      <SegmentedControl label="Gizmo axes" value={gizmoSpace} options={SPACES.map(({ space, label }) => ({ value: space, label }))} onValueChange={space => setGizmoSpace(space)} />
+      <SegmentedControl
+        label="Gizmo tool"
+        value={gizmoTool}
+        options={TOOLS.map(({ tool, label }) => ({ value: tool, label }))}
+        onValueChange={tool => setGizmoTool(tool)}
+      />
+      <SegmentedControl
+        label="Gizmo axes"
+        value={gizmoSpace}
+        options={SPACES.map(({ space, label }) => ({ value: space, label }))}
+        onValueChange={space => setGizmoSpace(space)}
+      />
     </>
   )
 }
@@ -68,4 +86,4 @@ export const GIZMO_HELP =
 
 /** What edit mode does, for the status line. */
 export const EDIT_HELP =
-  'Tap a vertex, edge or face to pick it (Shift adds), drag it or its gizmo to move it; drag a picked face\'s arrow to push or pull it. Tap the empty map for the gizmo. Keys: Tab, 1, 2, 3, A, G, E.'
+  "Tap a vertex, edge or face to pick it (Shift adds), drag it or its gizmo to move it; drag a picked face's arrow to push or pull it. Tap the empty map for the gizmo. Keys: Tab, 1, 2, 3, A, G, E."

@@ -46,7 +46,9 @@ const UNCLIPPED_PLANE = new Vector3(0, 0, -1)
  */
 export const screenClipPlane = (clip: ScreenClip | null, target: Vector3 = new Vector3()): Vector3 => {
   if (clip === null) return target.copy(UNCLIPPED_PLANE)
+
   const position = Math.min(1, Math.max(0, clip.positionFraction))
+
   switch (clip.side) {
     case 'left':
       return target.set(-1, 0, -position)
@@ -65,9 +67,11 @@ export const screenClipPlane = (clip: ScreenClip | null, target: Vector3 = new V
  */
 export const validateScreenClip = (clip: ScreenClip | null, what: string): void => {
   if (clip === null) return
+
   if (!['left', 'right', 'top', 'bottom'].includes(clip.side)) {
     throw new Error(`${what}: screenClip.side must be 'left', 'right', 'top' or 'bottom', not ${JSON.stringify(clip.side)}.`)
   }
+
   if (!Number.isFinite(clip.positionFraction)) {
     throw new Error(`${what}: screenClip.positionFraction must be a number from 0 to 1, not ${String(clip.positionFraction)}.`)
   }
@@ -89,7 +93,9 @@ export const screenClipFactor = (plane: Node<'vec3'>, canvasUV: Node<'vec2'> = s
  */
 export const screenClipKeeps = (clip: ScreenClip | null, u: number, v: number): boolean => {
   if (clip === null) return true
+
   const position = Math.min(1, Math.max(0, clip.positionFraction))
+
   switch (clip.side) {
     case 'left':
       return u <= position
@@ -123,7 +129,9 @@ export const prepareScreenClipMask = (material: NodeMaterial, mask: Node): void 
 export const setScreenClipMask = (material: NodeMaterial, plane: Vector3): void => {
   const mask = (material.userData[SCREEN_CLIP_MASK] as Node | undefined) ?? null
   const wanted = plane.x === 0 && plane.y === 0 ? null : mask
+
   if (material.maskNode === wanted) return
+
   material.maskNode = wanted
   material.needsUpdate = true
 }

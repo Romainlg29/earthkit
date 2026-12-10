@@ -65,8 +65,10 @@ export class AerialPerspectiveVolume {
     this.context = context
     this.camera = camera
     const width = AERIAL_PERSPECTIVE_VOLUME_CELLS * AERIAL_PERSPECTIVE_VOLUME_SLICES
+
     this.target = new RenderTarget(width, AERIAL_PERSPECTIVE_VOLUME_CELLS, { depthBuffer: false, format: RGBAFormat, type: HalfFloatType, count: 2 })
     const [radiance, transmittance] = this.target.textures as [Texture, Texture]
+
     for (const [texture, name] of [
       [radiance, 'aerialPerspectiveRadiance'],
       [transmittance, 'aerialPerspectiveTransmittance'],
@@ -77,6 +79,7 @@ export class AerialPerspectiveVolume {
       texture.colorSpace = NoColorSpace
       texture.generateMipmaps = false
     }
+
     this.cameraNodes = context.createCameraNodes(camera)
     this.quad = new QuadMesh(this.createFillMaterial())
     this.quad.name = 'Aerial perspective volume'
@@ -97,20 +100,26 @@ export class AerialPerspectiveVolume {
    */
   update(renderer: Renderer, frameId: number): void {
     if (frameId === this.lastFrame) return
+
     this.lastFrame = frameId
     this.camera.updateMatrixWorld()
     cameraPositionScratch.setFromMatrixPosition(this.camera.matrixWorld)
-    const altitudeKilometers = this.context.toAtmosphereFrameKilometers(cameraPositionScratch, atmospherePositionScratch).length() - this.context.model.bottomRadiusKilometers
+    const altitudeKilometers =
+      this.context.toAtmosphereFrameKilometers(cameraPositionScratch, atmospherePositionScratch).length() - this.context.model.bottomRadiusKilometers
+
     // The highest summits are under 9 km.
     if (altitudeKilometers > AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS + 10) {
       this.filled.value = 0
+
       return
     }
+
     this.filled.value = 1
     const previousTarget = renderer.getRenderTarget()
     const previousCubeFace = renderer.getActiveCubeFace()
     const previousMipmapLevel = renderer.getActiveMipmapLevel()
     const previousAutoClear = renderer.autoClear
+
     // Every texel is written: no clear needed.
     renderer.autoClear = false
     try {
@@ -143,6 +152,7 @@ export class AerialPerspectiveVolume {
     const upperRadiance = texture(this.radianceTexture, at(lower.add(1))).level(float(0)).rgb
     const upperTransmittance = texture(this.transmittanceTexture, at(lower.add(1))).level(float(0)).rgb
     const atCamera = lower.lessThan(0)
+
     return {
       radiance: mix(select(atCamera, vec3(0), lowerRadiance), upperRadiance, blend),
       transmittance: mix(select(atCamera, vec3(1), lowerTransmittance), upperTransmittance, blend),
@@ -152,6 +162,7 @@ export class AerialPerspectiveVolume {
   dispose(): void {
     this.target.dispose()
     const material = this.quad.material as NodeMaterial
+
     material.dispose()
   }
 
@@ -167,15 +178,18 @@ export class AerialPerspectiveVolume {
       const distance = float(AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS).mul(slice.add(1).div(slices).pow(2))
       const worldDirection = viewToWorldDirection(screenViewDirection(cell, projectionMatrixInverse), worldMatrix)
       const between = this.context.getAerialPerspective(this.cameraNodes, worldDirection, distance)
+
       return AerialPerspectiveStruct(between.radiance, between.transmittance)
     })() as unknown as { toVar(name: string): { get(member: 'radiance' | 'transmittance'): Node<'vec3'> } }
     const between = evaluation.toVar('aerialPerspective')
     const material = new NodeMaterial()
+
     material.name = 'Aerial perspective volume'
     material.fragmentNode = mrt({
       aerialPerspectiveRadiance: vec4(between.get('radiance'), 1),
       aerialPerspectiveTransmittance: vec4(between.get('transmittance'), 1),
     }) as unknown as Node
+
     return material
   }
 }

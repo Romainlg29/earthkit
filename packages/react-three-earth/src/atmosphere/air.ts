@@ -37,6 +37,7 @@ export const getRayleighDensity = (parameters: AtmosphereParameters, altitudeMet
   if (parameters.rayleighDensityProfile === 'exponential') {
     return Math.min(Math.max(Math.exp(-altitudeMeters / parameters.rayleighScaleHeightMeters), 0), 1)
   }
+
   return getStandardAir(altitudeMeters, parameters.temperatureOffsetKelvin, standardAirScratch).densityRatio
 }
 
@@ -102,6 +103,7 @@ export const getAirExtinction = (parameters: AtmosphereParameters, altitudeMeter
   const mieDensity = getMieDensity(parameters, altitudeMeters)
   const ozoneDensity = getOzoneDensity(parameters, altitudeMeters)
   const { rayleighScatteringPerMeter: rayleigh, mieExtinctionPerMeter: mie, ozoneAbsorptionPerMeter: ozone } = parameters
+
   result.rayleigh[0] = rayleigh.x * rayleighDensity
   result.rayleigh[1] = rayleigh.y * rayleighDensity
   result.rayleigh[2] = rayleigh.z * rayleighDensity
@@ -111,6 +113,7 @@ export const getAirExtinction = (parameters: AtmosphereParameters, altitudeMeter
   result.ozone[0] = ozone.x * ozoneDensity
   result.ozone[1] = ozone.y * ozoneDensity
   result.ozone[2] = ozone.z * ozoneDensity
+
   return result
 }
 
@@ -129,6 +132,7 @@ export const getAirExtinction = (parameters: AtmosphereParameters, altitudeMeter
  */
 export const getVisibilityMeters = (parameters: AtmosphereParameters, altitudeMeters = 0): number => {
   const air = getAirExtinction(parameters, altitudeMeters)
+
   return KOSCHMIEDER_CONSTANT / Math.max(air.rayleigh[1] + air.aerosol[1] + air.ozone[1], 1e-12)
 }
 
@@ -174,6 +178,7 @@ export const getHazeForVisibility = (visibilityMeters: number, parameters: Atmos
   const haze = Math.max(total - molecules, 0)
   const atWavelength = (nanometers: number): number => haze * (nanometers / VISIBILITY_WAVELENGTH_NANOMETERS) ** -angstromExponent
   const mieExtinctionPerMeter = new Vector3(atWavelength(wavelengths.x), atWavelength(wavelengths.y), atWavelength(wavelengths.z))
+
   return { mieExtinctionPerMeter, mieScatteringPerMeter: mieExtinctionPerMeter.clone().multiplyScalar(singleScatteringAlbedo) }
 }
 
@@ -208,8 +213,20 @@ export interface AerosolProperties {
  * forward scattering and nearly grey (whitish horizons); mineral dust makes desert haze grey-yellow.
  */
 export const AEROSOL_TYPES: Readonly<Record<AerosolType, Readonly<AerosolProperties>>> = {
-  continentalClean: { singleScatteringAlbedo: 0.97, meanScatteringCosine: 0.71, angstromExponent: 1.26, typicalVisibilityMeters: 80_000, scaleHeightMeters: 2000 },
-  continentalAverage: { singleScatteringAlbedo: 0.925, meanScatteringCosine: 0.7, angstromExponent: 1.27, typicalVisibilityMeters: 35_000, scaleHeightMeters: 1500 },
+  continentalClean: {
+    singleScatteringAlbedo: 0.97,
+    meanScatteringCosine: 0.71,
+    angstromExponent: 1.26,
+    typicalVisibilityMeters: 80_000,
+    scaleHeightMeters: 2000,
+  },
+  continentalAverage: {
+    singleScatteringAlbedo: 0.925,
+    meanScatteringCosine: 0.7,
+    angstromExponent: 1.27,
+    typicalVisibilityMeters: 35_000,
+    scaleHeightMeters: 1500,
+  },
   urban: { singleScatteringAlbedo: 0.82, meanScatteringCosine: 0.69, angstromExponent: 1.29, typicalVisibilityMeters: 12_000, scaleHeightMeters: 1200 },
   maritimeClean: { singleScatteringAlbedo: 0.997, meanScatteringCosine: 0.77, angstromExponent: 0.1, typicalVisibilityMeters: 35_000, scaleHeightMeters: 1000 },
   desert: { singleScatteringAlbedo: 0.89, meanScatteringCosine: 0.73, angstromExponent: 0.19, typicalVisibilityMeters: 20_000, scaleHeightMeters: 2000 },
@@ -227,6 +244,7 @@ export const AEROSOL_TYPES: Readonly<Record<AerosolType, Readonly<AerosolPropert
  */
 export const getCornetteShanksMeanCosine = (asymmetry: number): number => {
   const squared = asymmetry * asymmetry
+
   return (3 * asymmetry * (4 + squared)) / (5 * (2 + squared))
 }
 
@@ -246,11 +264,14 @@ export const getCornetteShanksMeanCosine = (asymmetry: number): number => {
 export const getCornetteShanksAsymmetry = (meanScatteringCosine: number): number => {
   const target = Math.min(Math.max(meanScatteringCosine, 0), 0.999)
   let asymmetry = target
+
   // Newton's method on a smooth increasing function: four steps reach double precision from g = mean cosine.
   for (let step = 0; step < 6; step += 1) {
     const squared = asymmetry * asymmetry
-    const derivative = (3 / 5) * ((4 + 3 * squared) * (2 + squared) - 2 * squared * (4 + squared)) / ((2 + squared) * (2 + squared))
+    const derivative = ((3 / 5) * ((4 + 3 * squared) * (2 + squared) - 2 * squared * (4 + squared))) / ((2 + squared) * (2 + squared))
+
     asymmetry -= (getCornetteShanksMeanCosine(asymmetry) - target) / derivative
   }
+
   return asymmetry
 }

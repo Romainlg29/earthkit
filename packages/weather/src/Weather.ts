@@ -1,5 +1,6 @@
-import { AEROSOL_TYPES, AtmosphereParameters, HAZE_PARAMETERS, type AerosolType, type AtmosphereParametersOverrides, type HeightFogOptions } from '@earthkit/globe/atmosphere'
+import { AtmosphereParameters, HAZE_PARAMETERS, type AerosolType, type AtmosphereParametersOverrides, type HeightFogOptions } from '@earthkit/globe/atmosphere'
 
+import { precipitationRate, PRECIPITATIONS, validateWeatherState } from './weatherValidation.js'
 import type { LensDropletsSettings } from './lensDroplets.js'
 import type { LightningSettings } from './lightning.js'
 import { precipitationDensity, type PrecipitationKind, type PrecipitationSettings } from './precipitation.js'
@@ -10,8 +11,7 @@ export type WeatherPreset = 'clear' | 'fair' | 'hazy' | 'overcast' | 'storm' | '
 /** What falls from the clouds, if anything. */
 export type WeatherPrecipitation = 'none' | PrecipitationKind
 
-/** The rate each kind of precipitation takes when a preset that has none is given one, mm/h: moderate. */
-export const PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR: Readonly<Record<PrecipitationKind, number>> = { rain: 4, snow: 1.5 }
+export { PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR } from './weatherValidation.js'
 
 /** What the weather takes: a preset and any setting to override it; every setting left out takes the preset's value. */
 export interface WeatherSettings {
@@ -101,21 +101,119 @@ const NO_FOG = { fogVisibilityMeters: Infinity, fogAltitudeMeters: 0, fogScaleHe
  */
 export const WEATHER_PRESETS: Readonly<Record<WeatherPreset, Readonly<WeatherPresetValues>>> = {
   /** Clean air after a front: a few small clouds, a light breeze, the horizon sharp at 80 km. */
-  clear: { cloudCover: 0.05, windSpeedMetersPerSecond: 3, windDirectionDegrees: 270, visibilityMeters: 80_000, aerosol: 'continentalClean', cloudAltitudeMeters: 2000, cloudThicknessMeters: 800, precipitation: 'none', precipitationMillimetersPerHour: 0, lightningFlashesPerMinute: 0, ...NO_FOG },
+  clear: {
+    cloudCover: 0.05,
+    windSpeedMetersPerSecond: 3,
+    windDirectionDegrees: 270,
+    visibilityMeters: 80_000,
+    aerosol: 'continentalClean',
+    cloudAltitudeMeters: 2000,
+    cloudThicknessMeters: 800,
+    precipitation: 'none',
+    precipitationMillimetersPerHour: 0,
+    lightningFlashesPerMinute: 0,
+    ...NO_FOG,
+  },
   /** A fine day: scattered cumulus, a gentle breeze, 40 km visibility. The default. */
-  fair: { cloudCover: 0.35, windSpeedMetersPerSecond: 5, windDirectionDegrees: 270, visibilityMeters: 40_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 1500, cloudThicknessMeters: 1500, precipitation: 'none', precipitationMillimetersPerHour: 0, lightningFlashesPerMinute: 0, ...NO_FOG },
+  fair: {
+    cloudCover: 0.35,
+    windSpeedMetersPerSecond: 5,
+    windDirectionDegrees: 270,
+    visibilityMeters: 40_000,
+    aerosol: 'continentalAverage',
+    cloudAltitudeMeters: 1500,
+    cloudThicknessMeters: 1500,
+    precipitation: 'none',
+    precipitationMillimetersPerHour: 0,
+    lightningFlashesPerMinute: 0,
+    ...NO_FOG,
+  },
   /** A still summer day under high pressure: little cloud, little wind, the distance lost in haze at 10 km. */
-  hazy: { cloudCover: 0.1, windSpeedMetersPerSecond: 2, windDirectionDegrees: 270, visibilityMeters: 10_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 2500, cloudThicknessMeters: 600, precipitation: 'none', precipitationMillimetersPerHour: 0, lightningFlashesPerMinute: 0, ...NO_FOG },
+  hazy: {
+    cloudCover: 0.1,
+    windSpeedMetersPerSecond: 2,
+    windDirectionDegrees: 270,
+    visibilityMeters: 10_000,
+    aerosol: 'continentalAverage',
+    cloudAltitudeMeters: 2500,
+    cloudThicknessMeters: 600,
+    precipitation: 'none',
+    precipitationMillimetersPerHour: 0,
+    lightningFlashesPerMinute: 0,
+    ...NO_FOG,
+  },
   /** A grey day: a low, nearly unbroken deck of cloud and a fresh wind. */
-  overcast: { cloudCover: 0.9, windSpeedMetersPerSecond: 8, windDirectionDegrees: 270, visibilityMeters: 20_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 1000, cloudThicknessMeters: 1000, precipitation: 'none', precipitationMillimetersPerHour: 0, lightningFlashesPerMinute: 0, ...NO_FOG },
+  overcast: {
+    cloudCover: 0.9,
+    windSpeedMetersPerSecond: 8,
+    windDirectionDegrees: 270,
+    visibilityMeters: 20_000,
+    aerosol: 'continentalAverage',
+    cloudAltitudeMeters: 1000,
+    cloudThicknessMeters: 1000,
+    precipitation: 'none',
+    precipitationMillimetersPerHour: 0,
+    lightningFlashesPerMinute: 0,
+    ...NO_FOG,
+  },
   /** A gale: towering, dark clouds, spray-laden air, breaking seas. */
-  storm: { cloudCover: 0.95, windSpeedMetersPerSecond: 20, windDirectionDegrees: 270, visibilityMeters: 6000, aerosol: 'maritimeClean', cloudAltitudeMeters: 800, cloudThicknessMeters: 6000, precipitation: 'rain', precipitationMillimetersPerHour: 12, lightningFlashesPerMinute: 6, ...NO_FOG },
+  storm: {
+    cloudCover: 0.95,
+    windSpeedMetersPerSecond: 20,
+    windDirectionDegrees: 270,
+    visibilityMeters: 6000,
+    aerosol: 'maritimeClean',
+    cloudAltitudeMeters: 800,
+    cloudThicknessMeters: 6000,
+    precipitation: 'rain',
+    precipitationMillimetersPerHour: 12,
+    lightningFlashesPerMinute: 6,
+    ...NO_FOG,
+  },
   /** Steady rain from a low grey deck: a fresh wind, the distance greyed at 8 km. */
-  rain: { cloudCover: 0.9, windSpeedMetersPerSecond: 7, windDirectionDegrees: 270, visibilityMeters: 8000, aerosol: 'continentalAverage', cloudAltitudeMeters: 700, cloudThicknessMeters: 2500, precipitation: 'rain', precipitationMillimetersPerHour: 4, lightningFlashesPerMinute: 0, ...NO_FOG },
+  rain: {
+    cloudCover: 0.9,
+    windSpeedMetersPerSecond: 7,
+    windDirectionDegrees: 270,
+    visibilityMeters: 8000,
+    aerosol: 'continentalAverage',
+    cloudAltitudeMeters: 700,
+    cloudThicknessMeters: 2500,
+    precipitation: 'rain',
+    precipitationMillimetersPerHour: 4,
+    lightningFlashesPerMinute: 0,
+    ...NO_FOG,
+  },
   /** Snow falling from a low deck in light wind, the distance whitened at 4 km. */
-  snow: { cloudCover: 0.9, windSpeedMetersPerSecond: 4, windDirectionDegrees: 270, visibilityMeters: 4000, aerosol: 'continentalClean', cloudAltitudeMeters: 600, cloudThicknessMeters: 2000, precipitation: 'snow', precipitationMillimetersPerHour: 1.5, lightningFlashesPerMinute: 0, ...NO_FOG },
+  snow: {
+    cloudCover: 0.9,
+    windSpeedMetersPerSecond: 4,
+    windDirectionDegrees: 270,
+    visibilityMeters: 4000,
+    aerosol: 'continentalClean',
+    cloudAltitudeMeters: 600,
+    cloudThicknessMeters: 2000,
+    precipitation: 'snow',
+    precipitationMillimetersPerHour: 1.5,
+    lightningFlashesPerMinute: 0,
+    ...NO_FOG,
+  },
   /** A still morning: fog of 300 m lying in the low ground, a clear sky above it. */
-  foggy: { cloudCover: 0.2, windSpeedMetersPerSecond: 1, windDirectionDegrees: 270, visibilityMeters: 15_000, aerosol: 'continentalAverage', cloudAltitudeMeters: 1500, cloudThicknessMeters: 500, precipitation: 'none', precipitationMillimetersPerHour: 0, fogVisibilityMeters: 300, fogAltitudeMeters: 0, fogScaleHeightMeters: 100, lightningFlashesPerMinute: 0 },
+  foggy: {
+    cloudCover: 0.2,
+    windSpeedMetersPerSecond: 1,
+    windDirectionDegrees: 270,
+    visibilityMeters: 15_000,
+    aerosol: 'continentalAverage',
+    cloudAltitudeMeters: 1500,
+    cloudThicknessMeters: 500,
+    precipitation: 'none',
+    precipitationMillimetersPerHour: 0,
+    fogVisibilityMeters: 300,
+    fogAltitudeMeters: 0,
+    fogScaleHeightMeters: 100,
+    lightningFlashesPerMinute: 0,
+  },
 }
 
 /**
@@ -169,8 +267,6 @@ export interface WeatherTarget<Settings extends object> {
   setSettings(settings: Settings): void
 }
 
-const inRange = (value: number, minimum: number, maximum: number): boolean => Number.isFinite(value) && value >= minimum && value <= maximum
-
 /**
  * Resolves settings against their preset, throwing an error that states the fix on a value out of range.
  *
@@ -182,13 +278,17 @@ const inRange = (value: number, minimum: number, maximum: number): boolean => Nu
  */
 export const resolveWeatherState = (settings: WeatherSettings = {}): WeatherState => {
   const preset = settings.preset ?? 'fair'
+
   if (!Object.hasOwn(WEATHER_PRESETS, preset)) {
     throw new Error(`Weather: unknown preset '${String(preset)}'; use one of ${Object.keys(WEATHER_PRESETS).join(', ')}.`)
   }
+
   const values = WEATHER_PRESETS[preset]
   const cloudCover = settings.cloudCover ?? values.cloudCover
   const precipitation = settings.precipitation ?? values.precipitation
+
   if (!PRECIPITATIONS.has(precipitation)) throw new Error(`Weather: unknown precipitation '${String(precipitation)}'; use 'none', 'rain' or 'snow'.`)
+
   const state: WeatherState = {
     preset,
     cloudCover,
@@ -206,33 +306,10 @@ export const resolveWeatherState = (settings: WeatherSettings = {}): WeatherStat
     fogScaleHeightMeters: settings.fogScaleHeightMeters ?? values.fogScaleHeightMeters,
     lightningFlashesPerMinute: settings.lightningFlashesPerMinute ?? values.lightningFlashesPerMinute,
   }
-  if (!inRange(state.cloudCover, 0, 1)) throw new Error(`Weather: cloudCover must be between 0 (clear) and 1 (overcast), got ${String(state.cloudCover)}.`)
-  if (!inRange(state.windSpeedMetersPerSecond, 0, 60)) throw new Error(`Weather: windSpeedMetersPerSecond must be between 0 and 60, got ${String(state.windSpeedMetersPerSecond)}.`)
-  if (!Number.isFinite(state.windDirectionDegrees)) throw new Error(`Weather: windDirectionDegrees must be a finite number (270: from the west), got ${String(state.windDirectionDegrees)}.`)
-  if (!inRange(state.visibilityMeters, 1000, 300_000)) throw new Error(`Weather: visibilityMeters must be between 1000 and 300000 (10000 is a hazy day), got ${String(state.visibilityMeters)}.`)
-  if (!Object.hasOwn(AEROSOL_TYPES, state.aerosol)) throw new Error(`Weather: unknown aerosol '${String(state.aerosol)}'; use one of ${Object.keys(AEROSOL_TYPES).join(', ')}.`)
-  if (!inRange(state.cloudAltitudeMeters, 100, 20_000)) throw new Error(`Weather: cloudAltitudeMeters must be between 100 and 20000, got ${String(state.cloudAltitudeMeters)}.`)
-  if (!inRange(state.cloudThicknessMeters, 0, 10_000)) throw new Error(`Weather: cloudThicknessMeters must be between 0 (a flat sheet) and 10000, got ${String(state.cloudThicknessMeters)}.`)
-  if (!(Number.isFinite(state.cloudDensityScale) && state.cloudDensityScale >= 0)) throw new Error(`Weather: cloudDensityScale must be 0 or more (1 is the clouds' default), got ${String(state.cloudDensityScale)}.`)
-  if (!inRange(state.precipitationMillimetersPerHour, 0, 100)) throw new Error(`Weather: precipitationMillimetersPerHour must be between 0 and 100 (4 is moderate rain), got ${String(state.precipitationMillimetersPerHour)}.`)
-  if (!inRange(state.lightningFlashesPerMinute, 0, 60)) throw new Error(`Weather: lightningFlashesPerMinute must be between 0 (none) and 60, got ${String(state.lightningFlashesPerMinute)}.`)
-  if (!(state.fogVisibilityMeters >= 10)) throw new Error(`Weather: fogVisibilityMeters must be 10 or more (Infinity for no fog), got ${String(state.fogVisibilityMeters)}.`)
-  if (!inRange(state.fogAltitudeMeters, -1000, 10_000)) throw new Error(`Weather: fogAltitudeMeters must be between -1000 and 10000, got ${String(state.fogAltitudeMeters)}.`)
-  if (!inRange(state.fogScaleHeightMeters, 1, 10_000)) throw new Error(`Weather: fogScaleHeightMeters must be between 1 and 10000 (100 pools in valleys), got ${String(state.fogScaleHeightMeters)}.`)
+
+  validateWeatherState(state)
+
   return state
-}
-
-const PRECIPITATIONS: ReadonlySet<WeatherPrecipitation> = new Set<WeatherPrecipitation>(['none', 'rain', 'snow'])
-
-/** The rate for a kind: none falls at 0; a kind the preset brings at its rate, another at its default rate. */
-const precipitationRate = (precipitation: WeatherPrecipitation, rate: number | undefined, preset: Readonly<WeatherPresetValues>): number => {
-  if (rate !== undefined && !inRange(rate, 0, 100)) throw new Error(`Weather: precipitationMillimetersPerHour must be between 0 and 100 (4 is moderate rain), got ${String(rate)}.`)
-  if (precipitation === 'none') {
-    if (rate !== undefined && rate > 0) throw new Error(`Weather: precipitationMillimetersPerHour is ${String(rate)} but nothing falls in this weather; set precipitation: 'rain' or 'snow' too.`)
-    return 0
-  }
-  if (rate !== undefined) return rate
-  return preset.precipitation === precipitation ? preset.precipitationMillimetersPerHour : PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR[precipitation]
 }
 
 /**
@@ -249,6 +326,7 @@ const precipitationRate = (precipitation: WeatherPrecipitation, rate: number | u
 export const cloudSettingsForWeather = (state: WeatherState): WeatherCloudSettings => {
   // The wind blows from windDirectionDegrees: from the west (270) it carries the clouds east.
   const eastward = -Math.sin((state.windDirectionDegrees * Math.PI) / 180) * state.windSpeedMetersPerSecond * CLOUD_WIND_FACTOR
+
   return {
     coverage: state.cloudCover,
     densityScale: state.cloudDensityScale,
@@ -368,6 +446,7 @@ export const LENS_WETNESS_IN_DOWNPOUR = 0.6
  */
 export const lensDropletsSettingsForWeather = (state: WeatherState): WeatherLensDropletsSettings => {
   const amount = state.precipitation === 'rain' ? precipitationDensity('rain', state.precipitationMillimetersPerHour) * LENS_WETNESS_IN_DOWNPOUR : 0
+
   return { amount, ceilingMeters: state.cloudAltitudeMeters }
 }
 
@@ -491,12 +570,19 @@ export class Weather {
     this.stateValue = resolveWeatherState(settings)
     this.settingsValue = { ...settings }
     for (const clouds of this.clouds) this.applyToClouds(clouds)
+
     for (const [water, options] of this.waters) this.applyToWater(water, options)
+
     for (const atmosphere of this.atmospheres) atmosphere.sunOcclusion = sunOcclusionForWeather(this.stateValue)
+
     for (const precipitation of this.precipitations) this.applyToPrecipitation(precipitation)
+
     for (const atmosphere of this.fogs) atmosphere.heightFog.set(this.getHeightFog())
+
     for (const atmosphere of this.hazes) this.applyHaze(atmosphere)
+
     for (const lightning of this.lightnings) mergeSettings(lightning, lightningSettingsForWeather(this.stateValue))
+
     for (const lens of this.lenses) mergeSettings(lens, lensDropletsSettingsForWeather(this.stateValue))
   }
 
@@ -507,6 +593,7 @@ export class Weather {
   driveClouds(clouds: WeatherTarget<Partial<WeatherCloudSettings>>): () => void {
     this.clouds.add(clouds)
     this.applyToClouds(clouds)
+
     return () => {
       this.clouds.delete(clouds)
     }
@@ -519,6 +606,7 @@ export class Weather {
   driveWater(water: WeatherTarget<Partial<WeatherWaterSettings>>, options: WeatherWaterOptions = {}): () => void {
     this.waters.set(water, { ...options })
     this.applyToWater(water, options)
+
     return () => {
       this.waters.delete(water)
     }
@@ -532,6 +620,7 @@ export class Weather {
   driveAtmosphere(atmosphere: WeatherAtmosphereTarget): () => void {
     this.atmospheres.add(atmosphere)
     atmosphere.sunOcclusion = sunOcclusionForWeather(this.stateValue)
+
     return () => {
       this.atmospheres.delete(atmosphere)
     }
@@ -545,6 +634,7 @@ export class Weather {
   drivePrecipitation(precipitation: WeatherTarget<Partial<WeatherPrecipitationSettings>>): () => void {
     this.precipitations.add(precipitation)
     this.applyToPrecipitation(precipitation)
+
     return () => {
       this.precipitations.delete(precipitation)
     }
@@ -559,6 +649,7 @@ export class Weather {
   driveHaze(atmosphere: WeatherHazeTarget): () => void {
     this.hazes.add(atmosphere)
     this.applyHaze(atmosphere)
+
     return () => {
       this.hazes.delete(atmosphere)
     }
@@ -567,6 +658,7 @@ export class Weather {
   protected applyHaze(atmosphere: WeatherHazeTarget): void {
     const haze: readonly string[] = HAZE_PARAMETERS
     const overrides = Object.fromEntries(Object.entries(atmosphere.parameters).filter(([key]) => !haze.includes(key))) as AtmosphereParametersOverrides
+
     // Unchanged haze: `setParameters` compares the values and does nothing.
     atmosphere.setParameters(atmosphereParametersForWeather(this.stateValue, overrides))
   }
@@ -578,6 +670,7 @@ export class Weather {
   driveHeightFog(atmosphere: WeatherHeightFogTarget): () => void {
     this.fogs.add(atmosphere)
     atmosphere.heightFog.set(this.getHeightFog())
+
     return () => {
       this.fogs.delete(atmosphere)
     }
@@ -599,9 +692,14 @@ export class Weather {
     return this.drive(this.lenses, lens, () => lensDropletsSettingsForWeather(this.stateValue))
   }
 
-  protected drive<Settings extends object>(targets: Set<WeatherTarget<Partial<Settings>>>, target: WeatherTarget<Partial<Settings>>, settings: () => Settings): () => void {
+  protected drive<Settings extends object>(
+    targets: Set<WeatherTarget<Partial<Settings>>>,
+    target: WeatherTarget<Partial<Settings>>,
+    settings: () => Settings,
+  ): () => void {
     targets.add(target)
     mergeSettings(target, settings())
+
     return () => {
       targets.delete(target)
     }

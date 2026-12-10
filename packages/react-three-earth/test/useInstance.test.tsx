@@ -20,8 +20,10 @@ const flushMicrotasks = () => act(async () => {})
 
 const render = (element: ReactNode) => {
   const root = createRoot(document.createElement('div'))
+
   roots.add(root)
   act(() => root.render(element))
+
   return root
 }
 
@@ -31,17 +33,23 @@ const setup = () => {
   const Probe = ({ id = 0 }: { id?: number }) => {
     const thing = useInstance(() => {
       const next = new Thing()
+
       created.push(next)
+
       return next
     }, [id])
+
     seen.push(thing)
+
     return null
   }
+
   return { created, seen, Probe }
 }
 
 afterEach(() => {
   for (const root of roots) act(() => root.unmount())
+
   roots.clear()
 })
 
@@ -49,6 +57,7 @@ describe('useInstance', () => {
   it('makes one instance, available in the first render, and keeps it across renders', () => {
     const { created, seen, Probe } = setup()
     const root = render(createElement(Probe))
+
     act(() => root.render(createElement(Probe)))
     expect(created).toHaveLength(1)
     expect(new Set(seen).size).toBe(1)
@@ -57,6 +66,7 @@ describe('useInstance', () => {
   it('disposes the instance once when the component unmounts', async () => {
     const { created, Probe } = setup()
     const root = render(createElement(Probe))
+
     act(() => root.unmount())
     roots.delete(root)
     await flushMicrotasks()
@@ -66,6 +76,7 @@ describe('useInstance', () => {
   it('disposes the old instance and makes a new one when the dependencies change', async () => {
     const { created, Probe } = setup()
     const root = render(createElement(Probe, { id: 1 }))
+
     act(() => root.render(createElement(Probe, { id: 2 })))
     await flushMicrotasks()
     expect(created).toHaveLength(2)
@@ -76,8 +87,10 @@ describe('useInstance', () => {
   it('under StrictMode keeps one live instance through the double mount, then disposes it exactly once', async () => {
     const { created, seen, Probe } = setup()
     const root = render(createElement(StrictMode, null, createElement(Probe)))
+
     await flushMicrotasks()
     const kept = seen.at(-1)!
+
     expect(kept.disposeCount).toBe(0)
     // StrictMode renders twice and keeps one result; the other was never connected to anything.
     expect(created.filter(thing => thing.disposeCount > 0)).toHaveLength(0)
@@ -91,13 +104,16 @@ describe('useInstance', () => {
     const calls: number[] = []
     const Child = ({ thing }: { thing: Thing }) => {
       useLayoutEffect(() => () => void calls.push(thing.disposeCount), [thing])
+
       return null
     }
     const Parent = () => {
       const thing = useInstance(() => new Thing(), [])
+
       return createElement(Child, { thing })
     }
     const root = render(createElement(Parent))
+
     act(() => root.unmount())
     roots.delete(root)
     await flushMicrotasks()
@@ -107,6 +123,7 @@ describe('useInstance', () => {
   it('makes a new instance when a hidden subtree is shown again after its instance was disposed', async () => {
     const { created, seen, Probe } = setup()
     const root = render(activity('visible', createElement(Probe)))
+
     await flushMicrotasks()
     act(() => root.render(activity('hidden', createElement(Probe))))
     await flushMicrotasks()
@@ -122,9 +139,11 @@ describe('useInstance', () => {
     const dispose = vi.fn()
     const Probe = () => {
       useInstance(() => ({}), [], dispose)
+
       return null
     }
     const root = render(createElement(Probe))
+
     act(() => root.unmount())
     roots.delete(root)
     await flushMicrotasks()

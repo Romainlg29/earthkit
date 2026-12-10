@@ -81,12 +81,18 @@ const AnchorHtmlContent = ({
   const [longitudeDegrees, latitudeDegrees, heightMeters = 'terrain'] = position
 
   // One element for the anchor's life: React renders the children into it.
-  const placed = useInstance(() => new AnchorHtmlImpl({ element: document.createElement('div'), position: [longitudeDegrees, latitudeDegrees, heightMeters] }), [])
+  const placed = useInstance(
+    () => new AnchorHtmlImpl({ element: document.createElement('div'), position: [longitudeDegrees, latitudeDegrees, heightMeters] }),
+    [],
+  )
+
   useImperativeHandle(ref, () => placed, [placed])
 
   useLayoutEffect(() => {
     if (parent === null) return
+
     placed.addTo(earth, parent)
+
     return () => void placed.remove()
   }, [placed, earth, parent])
   // Not `dispose`: under StrictMode React runs this cleanup and then the effects again on the same instance.
@@ -95,6 +101,7 @@ const AnchorHtmlContent = ({
   useLayoutEffect(() => void placed.setAnchor(anchor ?? 'center'), [placed, anchor])
   const offsetX = offsetPixels?.xPixels ?? 0
   const offsetY = offsetPixels?.yPixels ?? 0
+
   useLayoutEffect(() => void placed.setOffset({ xPixels: offsetX, yPixels: offsetY }), [placed, offsetX, offsetY])
   useLayoutEffect(() => void placed.setRotation(rotationDegrees), [placed, rotationDegrees])
   useLayoutEffect(() => void placed.setRotationAlignment(rotationAlignment), [placed, rotationAlignment])
@@ -111,6 +118,8 @@ const AnchorHtmlContent = ({
     }),
     [placed],
   )
+
   useDomRoot(placed.element, <AnchorContext value={placement}>{children}</AnchorContext>)
+
   return null
 }

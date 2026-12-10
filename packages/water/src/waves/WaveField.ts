@@ -68,6 +68,7 @@ const cosinePower = (cosine: number): number => {
   const tenth = fourth * fourth * square
   const twentieth = tenth * tenth
   const fortieth = twentieth * twentieth
+
   return fortieth * fortieth
 }
 
@@ -123,6 +124,7 @@ const mix32 = (value: number): number => {
   value ^= value >>> 15
   value = Math.imul(value, 0x846ca68b)
   value ^= value >>> 16
+
   return value >>> 0
 }
 
@@ -202,9 +204,11 @@ export class WaveField {
     this.gridSize = gridSize
     this.plan = createFourierPlan(gridSize)
     const cells = gridSize * gridSize
+
     this.seedValue = seed
     const halves = new Uint16Array(cells * 2 * lengthsMeters.length)
     const texture = new DataArrayTexture(halves, gridSize, gridSize, lengthsMeters.length)
+
     texture.format = RGFormat
     texture.type = HalfFloatType
     texture.wrapS = RepeatWrapping
@@ -216,12 +220,25 @@ export class WaveField {
     texture.needsUpdate = true
     this.texture = texture
     let minimumWavenumber = 0
+
     this.cascades = lengthsMeters.map((lengthMeters, index) => {
       const maximumWavenumber = (gridSize / 4) * ((2 * Math.PI) / lengthMeters)
       const slopes = halves.subarray(index * cells * 2, (index + 1) * cells * 2)
       const middle = bandMiddle(minimumWavenumber, maximumWavenumber)
-      const cascade: WaveCascade = { lengthMeters, minimumWavenumber, maximumWavenumber, slopes, meanSquareSlope: 0, heightVariance: 0, windMeanWavenumber: middle, swellMeanWavenumber: middle, swellShare: 0 }
+      const cascade: WaveCascade = {
+        lengthMeters,
+        minimumWavenumber,
+        maximumWavenumber,
+        slopes,
+        meanSquareSlope: 0,
+        heightVariance: 0,
+        windMeanWavenumber: middle,
+        swellMeanWavenumber: middle,
+        swellShare: 0,
+      }
+
       minimumWavenumber = maximumWavenumber
+
       return cascade
     })
     this.amplitudes = this.cascades.map(() => new Float64Array(cells * 2))
@@ -233,7 +250,9 @@ export class WaveField {
     this.activeCells = this.bands.map(band => band.cells)
     this.nonzeroRows = this.bands.map(band => {
       const rows = new Uint8Array(gridSize)
+
       for (const cell of band.cells) rows[(cell / gridSize) | 0] = 1
+
       return rows
     })
     this.gaussians = this.drawGaussians(seed)
@@ -243,14 +262,18 @@ export class WaveField {
   protected createBand(cascade: WaveCascade, wavenumbers: Float64Array): WaveBand {
     const size = this.gridSize
     const cells: number[] = []
+
     for (let row = 0; row < size; row++) {
       const ky = wavenumbers[row]!
+
       for (let column = 0; column < size; column++) {
         const wavenumber = Math.hypot(wavenumbers[column]!, ky)
+
         // The band is symmetric in |k|: a cell and its mirror are in or out together.
         if (wavenumber >= cascade.minimumWavenumber && wavenumber < cascade.maximumWavenumber && wavenumber > 0) cells.push(row * size + column)
       }
     }
+
     const count = cells.length
     const band: WaveBand = {
       cells: Uint32Array.from(cells),
@@ -267,32 +290,39 @@ export class WaveField {
       inverseFifthPowers: new Float64Array(count),
       frequencyAreas: new Float64Array(count),
     }
+
     for (let index = 0; index < count; index++) {
       const cell = cells[index]!
       const kx = wavenumbers[cell % size]!
       const ky = wavenumbers[(cell / size) | 0]!
+
       band.wavenumbers[index] = Math.hypot(kx, ky)
       band.directions[index] = Math.atan2(ky, kx)
     }
+
     return band
   }
 
   /** Each band cell's ω(k), dω/dk and its frequency rounded to whole cycles over the repeat period, for a water's dispersion. */
   protected setDispersion(surfaceTensionOverDensity: number): void {
     if (surfaceTensionOverDensity === this.dispersionTension) return
+
     this.dispersionTension = surfaceTensionOverDensity
     this.dispersionVersion++
     this.bands.forEach((band, cascadeIndex) => {
       const frequencies = this.frequencies[cascadeIndex]!
       const step = (2 * Math.PI) / this.cascades[cascadeIndex]!.lengthMeters
+
       for (let index = 0; index < band.cells.length; index++) {
         const wavenumber = band.wavenumbers[index]!
         const frequency = angularFrequency(wavenumber, surfaceTensionOverDensity)
+
         band.angularFrequencies[index] = frequency
         band.groupVelocities[index] = groupVelocity(wavenumber, surfaceTensionOverDensity)
         band.inverseFifthPowers[index] = frequency > 0 ? frequency ** -5 : 0
         band.frequencyAreas[index] = (band.groupVelocities[index]! / wavenumber) * step * step
         const cycles = Math.max(1, Math.round((frequency * WAVE_REPEAT_PERIOD_SECONDS) / (2 * Math.PI)))
+
         frequencies[band.cells[index]!] = (2 * Math.PI * cycles) / WAVE_REPEAT_PERIOD_SECONDS
       }
     })
@@ -301,6 +331,7 @@ export class WaveField {
   /** Wavenumber of grid index `index` along one axis of a cascade, rad/m (FFT order: negative ones in the upper half). */
   protected wavenumber(index: number, lengthMeters: number): number {
     const signed = index < this.gridSize / 2 ? index : index - this.gridSize
+
     return (2 * Math.PI * signed) / lengthMeters
   }
 
@@ -312,6 +343,7 @@ export class WaveField {
   /** Draws another sea: new random phases from `seed`, shaped by the same sea state. The same seed draws the same sea. */
   setSeed(seed: number): void {
     if (seed === this.seedValue) return
+
     this.seedValue = seed
     this.gaussians = this.drawGaussians(seed)
     if (this.lastSeaState !== null) this.setSeaState(this.lastSeaState)
@@ -325,9 +357,11 @@ export class WaveField {
     const size = this.gridSize
     const cells = size * size
     const seedHash = mix32(seed >>> 0)
+
     return this.cascades.map((_, cascadeIndex) => {
       const values = new Float64Array(cells * 2)
       const cascadeHash = hashStep(seedHash, cascadeIndex)
+
       // Only the cells in the band: the others never hold a wave.
       for (const index of this.bands[cascadeIndex]!.cells) {
         const column = index % size
@@ -337,9 +371,11 @@ export class WaveField {
         const waveHash = hashStep(hashStep(cascadeHash, waveX & 0xffff), waveY & 0xffff)
         const radius = Math.sqrt(-2 * Math.log(unitInterval(hashStep(waveHash, 0))))
         const angle = 2 * Math.PI * unitInterval(hashStep(waveHash, 1))
+
         values[index * 2] = radius * Math.cos(angle)
         values[index * 2 + 1] = radius * Math.sin(angle)
       }
+
       return values
     })
   }
@@ -348,6 +384,7 @@ export class WaveField {
   setSeaState(options: SeaStateOptions): void {
     this.lastSeaState = { ...options }
     const constants = seaStateConstants(options)
+
     this.setDispersion(constants.surfaceTensionOverDensity)
     const { windSpeedMetersPerSecond } = options
     const { fetchMeters, downwindRadians, peakFrequency, swellRadians } = constants
@@ -360,30 +397,39 @@ export class WaveField {
     let swellSum = 0
     const swellSpreading = directionalSpreading(0, SWELL_SPREADING_EXPONENT)
     const wind = windSpeedMetersPerSecond > 0 && peakFrequency > 0
+
     if (wind) this.prepareWindSpectrum(windSpeedMetersPerSecond, fetchMeters, peakFrequency)
+
     if (swell !== null) this.prepareSwellSpectrum(swell)
+
     for (const band of this.bands) {
       const { directions, windVariances, swellVariances, windFrequencyVariances, spreadingBetas, spreadingScales, swellFrequencyVariances } = band
       const count = directions.length
+
       if (wind) {
         for (let index = 0; index < count; index++) {
           const variance = windFrequencyVariances[index]!
           const beta = spreadingBetas[index]!
+
           windVariances[index] = variance === 0 ? 0 : variance * spreadingScales[index]! * sechSquared(beta * wrapAngle(directions[index]! - downwindRadians))
         }
       } else windVariances.fill(0)
+
       if (swell !== null) {
         for (let index = 0; index < count; index++) {
           const variance = swellFrequencyVariances[index]!
           // directionalSpreading(Δθ, SWELL_SPREADING_EXPONENT), its power by squaring.
           const swellVariance = variance === 0 ? 0 : variance * swellSpreading * cosinePower(Math.cos((directions[index]! - swellRadians) / 2))
+
           swellVariances[index] = swellVariance
           swellSum += swellVariance
         }
       } else swellVariances.fill(0)
     }
+
     const swellHeight = swell?.heightMeters ?? 0
     const swellScale = swellSum > 0 ? Math.min((swellHeight / 4) ** 2 / swellSum, MAXIMUM_SWELL_SCALE) : 0
+
     this.cascades.forEach((cascade, cascadeIndex) => {
       const amplitudes = this.amplitudes[cascadeIndex]!
       const gaussians = this.gaussians[cascadeIndex]!
@@ -393,25 +439,30 @@ export class WaveField {
       let swellVariance = 0
       let windWavenumberSum = 0
       let swellWavenumberSum = 0
+
       for (let index = 0; index < cells.length; index++) {
         const cell = cells[index]!
         const wavenumber = wavenumbers[index]!
         const wind = windVariances[index]!
         const swellPart = swellVariances[index]! * swellScale
         const variance = wind + swellPart
+
         windVariance += wind
         swellVariance += swellPart
         windWavenumberSum += wind * wavenumber
         swellWavenumberSum += swellPart * wavenumber
         // h0 = (ξ1 + iξ2) √(S Δk² / 4), so E|h0|² = S Δk² / 2: h(k) and h(-k) then hold S(k) Δk² between them, once.
         const scale = Math.sqrt(variance / 4)
+
         amplitudes[cell * 2] = gaussians[cell * 2]! * scale
         amplitudes[cell * 2 + 1] = gaussians[cell * 2 + 1]! * scale
         meanSquareSlope += wavenumber * wavenumber * variance
       }
+
       cascade.meanSquareSlope = meanSquareSlope
       // Where the depth response is taken: each part's energy-weighted mean wavenumber, the band's middle without energy.
       const middle = bandMiddle(cascade.minimumWavenumber, cascade.maximumWavenumber)
+
       cascade.heightVariance = windVariance + swellVariance
       cascade.windMeanWavenumber = windVariance > 0 ? windWavenumberSum / windVariance : middle
       cascade.swellMeanWavenumber = swellVariance > 0 ? swellWavenumberSum / swellVariance : middle
@@ -427,7 +478,9 @@ export class WaveField {
    */
   protected prepareWindSpectrum(windSpeedMetersPerSecond: number, fetchMeters: number, peakFrequency: number): void {
     const key = this.windSpectrumKey
+
     if (key[0] === windSpeedMetersPerSecond && key[1] === fetchMeters && key[2] === this.dispersionTension) return
+
     key[0] = windSpeedMetersPerSecond
     key[1] = fetchMeters
     key[2] = this.dispersionTension
@@ -437,20 +490,27 @@ export class WaveField {
     // exp(-Δω² / (2 σ² ωp²)) below and above the peak.
     const belowPeak = -1 / (2 * 0.07 * 0.07 * peakSquared)
     const abovePeak = -1 / (2 * 0.09 * 0.09 * peakSquared)
+
     for (const band of this.bands) {
       const { angularFrequencies, inverseFifthPowers, frequencyAreas, windFrequencyVariances, spreadingBetas, spreadingScales } = band
+
       for (let index = 0; index < angularFrequencies.length; index++) {
         const frequency = angularFrequencies[index]!
+
         if (!(frequency > 0)) {
           windFrequencyVariances[index] = 0
           continue
         }
+
         const ratio = peakFrequency / frequency
         const ratioSquared = ratio * ratio
         const offset = frequency - peakFrequency
         const peakEnhancement = Math.exp(LOG_PEAK_ENHANCEMENT * Math.exp(offset * offset * (frequency <= peakFrequency ? belowPeak : abovePeak)))
-        windFrequencyVariances[index] = scale * inverseFifthPowers[index]! * Math.exp(-1.25 * ratioSquared * ratioSquared) * peakEnhancement * frequencyAreas[index]!
+
+        windFrequencyVariances[index] =
+          scale * inverseFifthPowers[index]! * Math.exp(-1.25 * ratioSquared * ratioSquared) * peakEnhancement * frequencyAreas[index]!
         const beta = donelanBannerBeta(1 / ratio)
+
         spreadingBetas[index] = beta
         spreadingScales[index] = donelanBannerScale(beta)
       }
@@ -460,7 +520,9 @@ export class WaveField {
   /** Fills the bands' swell before its spreading, for this swell's height and period, unless they hold it already. */
   protected prepareSwellSpectrum(swell: SwellOptions): void {
     const key = this.swellSpectrumKey
+
     if (key[0] === swell.heightMeters && key[1] === swell.periodSeconds && key[2] === this.dispersionTension) return
+
     key[0] = swell.heightMeters
     key[1] = swell.periodSeconds
     key[2] = this.dispersionTension
@@ -479,16 +541,19 @@ export class WaveField {
   writeSpectrum(spectrum: Float32Array): void {
     const size = this.gridSize
     const cells = size * size
+
     this.cascades.forEach((_, cascadeIndex) => {
       const amplitudes = this.amplitudes[cascadeIndex]!
       const bandCells = this.bands[cascadeIndex]!.cells
       const cascadeOffset = cascadeIndex * cells
+
       for (let bandIndex = 0; bandIndex < bandCells.length; bandIndex++) {
         const index = bandCells[bandIndex]!
         const row = (index / size) | 0
         const column = index - row * size
         const mirror = ((size - row) % size) * size + ((size - column) % size)
         const offset = (cascadeOffset + index) * 4
+
         spectrum[offset] = amplitudes[index * 2]!
         spectrum[offset + 1] = amplitudes[index * 2 + 1]!
         spectrum[offset + 2] = amplitudes[mirror * 2]!
@@ -504,10 +569,12 @@ export class WaveField {
   writeWaves(waves: Float32Array): void {
     const size = this.gridSize
     const cells = size * size
+
     this.cascades.forEach((_, cascadeIndex) => {
       const frequencies = this.frequencies[cascadeIndex]!
       const wavenumbersX = this.wavenumbersX[cascadeIndex]!
       const wavenumbersY = this.wavenumbersY[cascadeIndex]!
+
       for (let index = 0; index < cells; index++) {
         const row = (index / size) | 0
         const column = index - row * size
@@ -515,6 +582,7 @@ export class WaveField {
         const kx = wavenumbersX[column]!
         const ky = wavenumbersY[row]!
         const wavenumber = Math.hypot(kx, ky)
+
         waves[offset] = kx
         waves[offset + 1] = ky
         waves[offset + 2] = Math.round((frequencies[index]! * WAVE_REPEAT_PERIOD_SECONDS) / (2 * Math.PI))
@@ -529,13 +597,15 @@ export class WaveField {
     const work = this.work
     // Every wave repeats over the period: reducing the time keeps the phases exact.
     const time = timeSeconds % WAVE_REPEAT_PERIOD_SECONDS
+
     this.cascades.forEach((cascade, cascadeIndex) => {
       const amplitudes = this.amplitudes[cascadeIndex]!
       const frequencies = this.frequencies[cascadeIndex]!
       const wavenumbersX = this.wavenumbersX[cascadeIndex]!
       const wavenumbersY = this.wavenumbersY[cascadeIndex]!
+
       work.fill(0)
-    // Only the cells in the cascade's band: about a fifth of the grid.
+      // Only the cells in the cascade's band: about a fifth of the grid.
       for (const index of this.activeCells[cascadeIndex]!) {
         const row = (index / size) | 0
         const column = index - row * size
@@ -553,13 +623,16 @@ export class WaveField {
         const backwardImaginary = -amplitudes[mirror * 2 + 1]!
         const heightReal = forwardReal * cos + forwardImaginary * sin + backwardReal * cos - backwardImaginary * sin
         const heightImaginary = forwardImaginary * cos - forwardReal * sin + backwardReal * sin + backwardImaginary * cos
+
         // Both slopes in one transform: i kx h + i (i ky h) = h (-ky + i kx); real part east, imaginary part north.
         work[index * 2] = -ky * heightReal - kx * heightImaginary
         work[index * 2 + 1] = kx * heightReal - ky * heightImaginary
       }
+
       // The band leaves about half the rows empty: their transforms are skipped.
       inverseTransform2D(work, this.plan, this.nonzeroRows[cascadeIndex])
       const slopes = cascade.slopes
+
       for (let index = 0; index < size * size * 2; index++) slopes[index] = DataUtils.toHalfFloat(work[index]!)
     })
     this.texture.needsUpdate = true

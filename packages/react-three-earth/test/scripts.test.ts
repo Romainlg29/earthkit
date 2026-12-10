@@ -11,6 +11,7 @@ const hex = (text: string) => codePoints(text).map(codePoint => codePoint.toStri
 /** Visual order of a string, as text: what a reader sees left to right. */
 const visual = (text: string): string => {
   const points = codePoints(text)
+
   return String.fromCodePoint(...visualOrder(resolveLevels(points)).map(index => points[index]!))
 }
 
@@ -59,6 +60,7 @@ describe('Arabic shaping', () => {
       { text: 'ب', fontStack: 'a', scale: 1 },
       { text: 'ت', fontStack: 'b', scale: 1 },
     ])
+
     expect(sections.map(section => hex(section.text))).toEqual([['fe91'], ['fe96']])
     expect(sections.map(section => section.fontStack)).toEqual(['a', 'b'])
   })
@@ -111,7 +113,9 @@ describe('shaping labels with right-to-left text', () => {
   it('breaks lines in reading order, then reorders each line', () => {
     const shaped = shapeText([{ text: 'אבג דהו זחט', fontStack: 'f', scale: 1 }], { ...options, maximumWidthEms: 2, anchor: 'top' }, lookup)!
     const rows = new Map<number, number[]>()
+
     for (const glyph of shaped.glyphs) rows.set(glyph.y, [...(rows.get(glyph.y) ?? []), glyph.codePoint])
+
     // The first word read stays on the first line.
     expect([...rows.values()].map(row => String.fromCodePoint(...row))).toEqual(['גבא', 'והד', 'טחז'])
   })
@@ -120,16 +124,20 @@ describe('shaping labels with right-to-left text', () => {
     const spaced = { ...options, letterSpacingEms: 0.5 }
     const width = (text: string) => {
       const shaped = shapeText([{ text, fontStack: 'f', scale: 1 }], spaced, lookup)!
+
       return shaped.right - shaped.left
     }
+
     expect(width(shapeArabic('سلام'))).toBeCloseTo(36)
     expect(width('abc')).toBeCloseTo(3 * 12 + 2 * 12)
   })
 
   it('keeps advances: a right-to-left label is as wide as it would be left to right', () => {
     const shaped = shapeText([{ text: 'שלום', fontStack: 'f', scale: 1 }], options, lookup)!
+
     expect(shaped.right - shaped.left).toBeCloseTo(48)
     const xs = shaped.glyphs.map(glyph => glyph.x)
+
     expect(xs).toEqual([...xs].sort((a, b) => a - b))
   })
 })
@@ -138,6 +146,7 @@ describe('complex scripts', () => {
   const clusters = (text: string, registry = new ClusterRegistry()) =>
     Array.from(substituteClusters(text, registry), character => {
       const codePoint = character.codePointAt(0)!
+
       return isClusterCodePoint(codePoint) ? registry.clusterOf(codePoint)! : character === '​' ? '|' : character
     })
 
@@ -149,6 +158,7 @@ describe('complex scripts', () => {
   it('gives one cluster one code point, reused', () => {
     const registry = new ClusterRegistry()
     const first = substituteClusters('दिल्ली', registry)
+
     expect(substituteClusters('दिल्ली', registry)).toBe(first)
     expect([...first].every(character => isClusterCodePoint(character.codePointAt(0)!))).toBe(true)
   })
@@ -156,6 +166,7 @@ describe('complex scripts', () => {
   it('lets Thai lines break between words', () => {
     // ถนนสุขุมวิท (Sukhumvit Road): marks above and below stay on their consonant; a break between the two words.
     const pieces = clusters('ถนนสุขุมวิท')
+
     expect(pieces).toEqual(['ถ', 'น', 'น', '|', 'สุ', 'ขุ', 'ม', 'วิ', 'ท'])
   })
 
@@ -170,6 +181,7 @@ describe('complex scripts', () => {
   it('shapes a label with clusters as single glyphs', () => {
     const sections = shapeSectionsForScripts([{ text: 'दिल्ली', fontStack: 'f', scale: 1 }])
     const shaped = shapeText(sections, options, lookup)!
+
     expect(shaped.glyphs).toHaveLength(2)
     expect(shaped.glyphs.every(glyph => isClusterCodePoint(glyph.codePoint))).toBe(true)
   })
@@ -181,8 +193,10 @@ describe('vertical text', () => {
 
   it('stacks Japanese characters upright, top to bottom, one em each', () => {
     const shaped = shape('東京都')
+
     expect(shaped.glyphs.map(glyph => glyph.rotated ?? false)).toEqual([false, false, false])
     const ys = shaped.glyphs.map(glyph => glyph.y)
+
     expect(ys[1]! - ys[0]!).toBeCloseTo(24)
     expect(ys[2]! - ys[1]!).toBeCloseTo(24)
     // One column, centred on the anchor: as wide as the line height, as tall as three ems.
@@ -193,6 +207,7 @@ describe('vertical text', () => {
 
   it('turns Latin runs clockwise inside the column', () => {
     const shaped = shape('東京Tower')
+
     expect(shaped.glyphs.map(glyph => glyph.rotated ?? false)).toEqual([false, false, true, true, true, true, true])
     // The Latin run goes on down the column after the two ems.
     expect(shaped.glyphs[2]!.y).toBeGreaterThan(shaped.glyphs[1]!.y)
@@ -202,6 +217,7 @@ describe('vertical text', () => {
   it('puts the second line in a column to the left of the first', () => {
     const shaped = shape('東京\n大阪')
     const [tokyo, , osaka] = shaped.glyphs
+
     expect(osaka!.x).toBeLessThan(tokyo!.x)
     expect(osaka!.y).toBeCloseTo(tokyo!.y)
   })
@@ -216,6 +232,7 @@ describe('vertical text', () => {
 
   it('keeps text with no CJK character horizontal', () => {
     const shaped = shape('Tokyo')
+
     expect(shaped.glyphs.some(glyph => glyph.rotated)).toBe(false)
     expect(shaped.right - shaped.left).toBeCloseTo(60)
   })
@@ -223,6 +240,7 @@ describe('vertical text', () => {
   it('turns the quads of rotated glyphs when placing the label', () => {
     const { quads } = layoutPointLabel(shape('東A'), { x: 0, y: 0 }, 1, { x: 0, y: 0 }, 0, 0)
     const [upright, turned] = quads
+
     // Upright: the bitmap's top edge runs right. Turned: it runs down.
     expect(upright!.corners[1].x).toBeGreaterThan(upright!.corners[0].x)
     expect(turned!.corners[1].x).toBeCloseTo(turned!.corners[0].x)

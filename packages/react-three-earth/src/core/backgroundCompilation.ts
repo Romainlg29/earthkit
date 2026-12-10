@@ -74,18 +74,25 @@ export class BackgroundCompilationGroup {
  */
 export const waitingForFirstDraw = (group: BackgroundCompilationGroup, object: Object3D): boolean => {
   if (group.drawn) return false
+
   let current: Object3D | null = object
   let root: Object3D = object
+
   while (current !== null) {
     if (!current.visible) return false
+
     root = current
     current = current.parent
   }
+
   if ((root as Object3D & { isScene?: boolean }).isScene !== true) return false
+
   let shown = false
+
   object.traverseVisible(child => {
     if ((child as Object3D & { isMesh?: boolean }).isMesh === true) shown = true
   })
+
   return shown
 }
 
@@ -143,6 +150,7 @@ let skippedDraws = 0
 export const compileInBackground = (material: Material, options: BackgroundCompilationOptions = {}): void => {
   const { onReady = null, onlyBeforeFirstDraw = false } = options
   const group = onlyBeforeFirstDraw === false ? null : onlyBeforeFirstDraw === true ? new BackgroundCompilationGroup() : onlyBeforeFirstDraw
+
   backgroundMaterials.set(material, { onReady, group })
 }
 
@@ -195,11 +203,13 @@ export const backgroundCompilationsPending = (): number => {
  *
  * @internal
  */
-export const holdBackgroundCompilation = (): () => void => {
+export const holdBackgroundCompilation = (): (() => void) => {
   pendingCompilations++
   let held = true
+
   return () => {
     if (!held) return
+
     held = false
     pendingCompilations--
   }
@@ -219,8 +229,9 @@ export const holdBackgroundCompilation = (): () => void => {
  * stopListening()
  * ```
  */
-export const onBackgroundCompilationSettled = (listener: () => void): () => void => {
+export const onBackgroundCompilationSettled = (listener: () => void): (() => void) => {
   settledListeners.add(listener)
+
   return () => void settledListeners.delete(listener)
 }
 
@@ -256,18 +267,26 @@ export const enableBackgroundCompilation = (renderer: WebGPURenderer): boolean =
   const internals = renderer as unknown as { _pipelines?: RenderPipelines | null; backend?: PipelineBackend | null }
   const pipelines = internals._pipelines
   const backend = internals.backend
+
   if (pipelines === undefined || pipelines === null || backend === undefined || backend === null) return false
+
   if (wrappedPipelines.has(pipelines)) return true
+
   wrappedPipelines.add(pipelines)
   const getForRender = pipelines.getForRender
+
   pipelines.getForRender = function (renderObject, promises = null) {
     const material = renderObject.material
     const marked = promises === null && material !== null ? backgroundMaterials.get(material) : undefined
+
     if (marked === undefined || marked.group?.drawn === true) return getForRender.call(this, renderObject, promises)
+
     startedCompilations.length = 0
     const pipeline = getForRender.call(this, renderObject, startedCompilations)
+
     if (startedCompilations.length > 0) {
       const done = Promise.all(startedCompilations)
+
       startedCompilations.length = 0
       compilingPipelines.set(pipeline, done)
       pendingCompilations++
@@ -277,8 +296,10 @@ export const enableBackgroundCompilation = (renderer: WebGPURenderer): boolean =
         // Only for the pipeline the object draws with now, compiled: one replaced meanwhile (a change of shader) or a failed
         // compile leaves `onReady` to the draw that finds the current one ready.
         if (this.get(renderObject).pipeline === pipeline && this.isReady(renderObject)) notifyReady(marked)
+
         for (const listener of settledListeners) listener()
       }
+
       // Three settles its own promises on a failed compile; a throw in its completion settles here too, so the count drops.
       void done.then(settle, settle)
       skippedDraws++
@@ -287,17 +308,22 @@ export const enableBackgroundCompilation = (renderer: WebGPURenderer): boolean =
     } else if (this.isReady(renderObject)) {
       // Drawn this frame (`_renderObjectDirect` draws when ready).
       if (marked.group !== null) marked.group.drawn = true
+
       notifyReady(marked)
     }
+
     return pipeline
   }
   retainReleasedPipelines(pipelines)
   const destroyPipeline = backend.destroyPipeline
+
   backend.destroyPipeline = function (pipeline) {
     const compiling = compilingPipelines.get(pipeline)
+
     if (compiling === undefined) destroyPipeline.call(this, pipeline)
     else void compiling.then(() => destroyPipeline.call(this, pipeline))
   }
+
   return true
 }
 
@@ -314,6 +340,7 @@ const retainReleasedPipelines = (pipelines: RenderPipelines): void => {
     releasePipeline: pipelines._releasePipeline,
     releaseProgram: pipelines._releaseProgram,
   }
+
   retainedPipelines.set(pipelines, retained)
   // Deleted first, so that the maps stay in order of release, oldest first.
   pipelines._releasePipeline = pipeline => {
@@ -327,6 +354,7 @@ const retainReleasedPipelines = (pipelines: RenderPipelines): void => {
     retained.programs.set(program, performance.now())
   }
   const dispose = pipelines.dispose
+
   pipelines.dispose = function () {
     // Three drops its caches: what they held is gone with the renderer.
     retained.pipelines.clear()
@@ -350,7 +378,9 @@ export const releaseUnusedPipelines = (
 ): void => {
   const pipelines = (renderer as unknown as { _pipelines?: RenderPipelines | null })._pipelines
   const retained = pipelines == null ? undefined : retainedPipelines.get(pipelines)
+
   if (pipelines == null || retained === undefined || (retained.pipelines.size === 0 && retained.programs.size === 0)) return
+
   releaseRetained(pipelines, retained, now - retentionMilliseconds, maximumRetained)
 }
 
@@ -358,21 +388,28 @@ export const releaseUnusedPipelines = (
 const releaseRetained = (pipelines: RenderPipelines, retained: RetainedPipelines, releasedBy: number, maximumRetained: number): void => {
   // Those used again first, so that they do not count against the most kept.
   for (const pipeline of retained.pipelines.keys()) if (pipeline.usedTimes > 0) retained.pipelines.delete(pipeline)
+
   // Oldest first (in order of release), so the overflow goes from the front.
   let excess = retained.pipelines.size - maximumRetained
+
   for (const [pipeline, since] of retained.pipelines) {
     if (excess <= 0 && since > releasedBy) break
+
     retained.pipelines.delete(pipeline)
     excess--
     retained.releasePipeline.call(pipelines, pipeline)
   }
+
   if (retained.programs.size === 0) return
+
   // A stage a kept pipeline holds stays with it; the others, unused, belonged to pipelines released (by three only with
   // theirs): they go with them.
   const held = new Set<UsedProgram>()
+
   for (const pipeline of retained.pipelines.keys()) {
     for (const program of [pipeline.vertexProgram, pipeline.fragmentProgram, pipeline.computeProgram]) if (program !== undefined) held.add(program)
   }
+
   for (const program of retained.programs.keys()) {
     if (program.usedTimes > 0) retained.programs.delete(program)
     else if (!held.has(program)) {
@@ -389,12 +426,15 @@ const releaseRetained = (pipelines: RenderPipelines, retained: RetainedPipelines
  */
 export const retainedPipelineCount = (renderer: WebGPURenderer): number => {
   const pipelines = (renderer as unknown as { _pipelines?: RenderPipelines | null })._pipelines
+
   return pipelines == null ? 0 : (retainedPipelines.get(pipelines)?.pipelines.size ?? 0)
 }
 
 const notifyReady = (marked: BackgroundMaterial): void => {
   const onReady = marked.onReady
+
   if (onReady === null) return
+
   marked.onReady = null
   onReady()
 }

@@ -1,6 +1,6 @@
 import earcut from 'earcut'
 
-import { geodeticToEarthCentered, WGS84_FIRST_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_METERS } from '../../core/geodesy.js'
+import { eastNorthUpAxes, geodeticToEarthCentered, WGS84_FIRST_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_METERS } from '../../core/geodesy.js'
 import { latitudeToMercatorY, longitudeToMercatorX, mercatorScaleFactor } from '../../view/webMercator.js'
 import { mercatorRowToLatitude } from '../../view/webMercatorShared.js'
 import { Growable } from './Growable.js'
@@ -84,17 +84,16 @@ export class ExtrusionBuilder {
   constructor(tile: { x: number; y: number; z: number }) {
     this.tile = tile
     const { longitude, latitude } = tileToGeographic(tile, TILE_EXTENT / 2, TILE_EXTENT / 2)
+
     this.originLongitudeRadians = longitude
     this.originLatitudeRadians = latitude
     geodeticToEarthCentered(longitude, latitude, 0, scratchEarthCentered)
     this.origin = [scratchEarthCentered[0]!, scratchEarthCentered[1]!, scratchEarthCentered[2]!]
-    const sinLongitude = Math.sin(longitude)
-    const cosLongitude = Math.cos(longitude)
-    const sinLatitude = Math.sin(latitude)
-    const cosLatitude = Math.cos(latitude)
-    this.east = [-sinLongitude, cosLongitude, 0]
-    this.north = [-sinLatitude * cosLongitude, -sinLatitude * sinLongitude, cosLatitude]
-    this.up = [cosLatitude * cosLongitude, cosLatitude * sinLongitude, sinLatitude]
+    const axes = eastNorthUpAxes(longitude, latitude)
+
+    this.east = axes.east
+    this.north = axes.north
+    this.up = axes.up
     this.originMercatorXMeters = longitudeToMercatorX(longitude)
     this.originMercatorYMeters = latitudeToMercatorY(latitude)
   }
@@ -121,27 +120,36 @@ export class ExtrusionBuilder {
     let maximumX = -Infinity
     let maximumY = -Infinity
     const clipped: ExtrusionPoint[][][] = []
+
     for (const polygon of polygons) {
       const rings: ExtrusionPoint[][] = []
+
       for (const [ringIndex, ring] of polygon.entries()) {
         const open = openRing(ring)
         // An outer ring outside the tile (or with no area) drops its holes with it: a hole never stands in for it.
         const inside = open.length < 3 ? open : clipRingToSquare(open, 0, TILE_EXTENT)
+
         if (inside.length < 3) {
           if (ringIndex === 0) break
+
           continue
         }
+
         for (const point of inside) {
           minimumX = Math.min(minimumX, point.x)
           minimumY = Math.min(minimumY, point.y)
           maximumX = Math.max(maximumX, point.x)
           maximumY = Math.max(maximumY, point.y)
         }
+
         rings.push(inside)
       }
+
       if (rings.length > 0) clipped.push(rings)
     }
+
     if (clipped.length === 0) return false
+
     this.buildingVertexStarts.push1(this.positions.length / 3)
     this.buildingBounds.push4(minimumX, minimumY, maximumX, maximumY)
     const { baseMeters, heightMeters, nextZoomBaseMeters, nextZoomHeightMeters, color, verticalGradient } = style
@@ -159,27 +167,36 @@ export class ExtrusionBuilder {
     const topRed = Math.round(red * topShade)
     const topGreen = Math.round(green * topShade)
     const topBlue = Math.round(blue * topShade)
+
     for (const rings of clipped) {
       this.preparePoints(rings, baseMeters, heightMeters)
       // Roof: one vertex per ring point, triangulated with its holes.
       const coordinates: number[] = []
       const holes: number[] = []
       const first = this.positions.length / 3
+
       for (const ring of rings) {
         if (coordinates.length > 0) holes.push(coordinates.length / 2)
+
         for (const point of ring) {
           this.addVertex(coordinates.length / 2, true, heightMeters, 0, 0, NORMAL_SCALE, roofRed, roofGreen, roofBlue, alpha, topDelta)
           coordinates.push(point.x, point.y)
         }
       }
+
       const triangles = earcut(coordinates, holes)
+
       for (let index = 0; index < triangles.length; index += 3) {
         const a = triangles[index]!
         let b = triangles[index + 1]!
         let c = triangles[index + 2]!
         // Facing up: counter-clockwise in east and north, so clockwise in tile units (y down).
-        const cross = (coordinates[b * 2]! - coordinates[a * 2]!) * (coordinates[c * 2 + 1]! - coordinates[a * 2 + 1]!) - (coordinates[b * 2 + 1]! - coordinates[a * 2 + 1]!) * (coordinates[c * 2]! - coordinates[a * 2]!)
+        const cross =
+          (coordinates[b * 2]! - coordinates[a * 2]!) * (coordinates[c * 2 + 1]! - coordinates[a * 2 + 1]!) -
+          (coordinates[b * 2 + 1]! - coordinates[a * 2 + 1]!) * (coordinates[c * 2]! - coordinates[a * 2]!)
+
         if (cross > 0) [b, c] = [c, b]
+
         this.indices.push3(first + a, first + b, first + c)
       }
 
@@ -187,23 +204,30 @@ export class ExtrusionBuilder {
       const outerArea = signedArea(rings[0]!)
       const orientation = outerArea >= 0 ? 1 : -1
       let ringStart = 0
+
       for (const ring of rings) {
         const count = ring.length
+
         for (let index = 0; index < count; index++) {
           const next = index + 1 === count ? 0 : index + 1
           const a = ring[index]!
           const b = ring[next]!
+
           if (isTileEdge(a, b)) continue
+
           const dx = b.x - a.x
           const dy = b.y - a.y
           const length = Math.hypot(dx, dy)
+
           if (length === 0) continue
+
           // Outward in tile units (y down), then east and north.
           const normalEast = Math.round(((orientation * dy) / length) * NORMAL_SCALE)
           const normalNorth = Math.round(((orientation * dx) / length) * NORMAL_SCALE)
           const corner = this.positions.length / 3
           const pointA = ringStart + index
           const pointB = ringStart + next
+
           this.addVertex(pointA, false, baseMeters, normalEast, normalNorth, 0, bottomRed, bottomGreen, bottomBlue, alpha, baseDelta)
           this.addVertex(pointB, false, baseMeters, normalEast, normalNorth, 0, bottomRed, bottomGreen, bottomBlue, alpha, baseDelta)
           this.addVertex(pointA, true, heightMeters, normalEast, normalNorth, 0, topRed, topGreen, topBlue, alpha, topDelta)
@@ -217,9 +241,11 @@ export class ExtrusionBuilder {
             this.indices.push3(corner, corner + 3, corner + 2)
           }
         }
+
         ringStart += count
       }
     }
+
     return true
   }
 
@@ -227,11 +253,14 @@ export class ExtrusionBuilder {
   build(): ExtrusionMesh | null {
     this.closeLayer()
     if (this.indices.length === 0) return null
+
     const vertexCount = this.positions.length / 3
     // One start per building, then the end of the last.
     const buildingVertexStarts = new Uint32Array(this.buildingVertexStarts.length + 1)
+
     buildingVertexStarts.set(this.buildingVertexStarts.array.subarray(0, this.buildingVertexStarts.length))
     buildingVertexStarts[this.buildingVertexStarts.length] = vertexCount
+
     return {
       originLongitudeRadians: this.originLongitudeRadians,
       originLatitudeRadians: this.originLatitudeRadians,
@@ -251,25 +280,33 @@ export class ExtrusionBuilder {
 
   protected closeLayer(): void {
     const layer = this.layers.pop()
+
     if (layer === undefined) return
+
     const count = this.indices.length - layer.start
+
     if (count > 0) this.ranges.push({ ...layer, count })
   }
 
   /** Fills the per-point arrays for the rings of one polygon (`topPositions` and the others). */
   protected preparePoints(rings: readonly (readonly ExtrusionPoint[])[], baseMeters: number, heightMeters: number): void {
     let count = 0
+
     for (const ring of rings) count += ring.length
+
     if (this.heightScales.length < count) {
       const capacity = Math.max(count, this.heightScales.length * 2)
+
       this.topPositions = new Float64Array(capacity * 3)
       this.basePositions = new Float64Array(capacity * 3)
       this.flatPositionsXY = new Float64Array(capacity * 2)
       this.heightScales = new Float64Array(capacity)
     }
+
     const { topPositions, basePositions, flatPositionsXY, heightScales, origin, east, north, up } = this
     const tileCount = 2 ** this.tile.z
     let point = 0
+
     for (const ring of rings) {
       for (const { x, y } of ring) {
         // `tileToGeographic` and `geodeticToEarthCentered`, unrolled for the two heights.
@@ -281,16 +318,19 @@ export class ExtrusionBuilder {
         const cosLongitude = Math.cos(longitude)
         const radius = WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
         const polarRadius = radius * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED)
+
         for (let level = 0; level < 2; level++) {
           const target = level === 0 ? topPositions : basePositions
           const height = level === 0 ? heightMeters : baseMeters
           const dx = (radius + height) * cosLatitude * cosLongitude - origin[0]
           const dy = (radius + height) * cosLatitude * sinLongitude - origin[1]
           const dz = (polarRadius + height) * sinLatitude - origin[2]
+
           target[point * 3] = dot(east, dx, dy, dz)
           target[point * 3 + 1] = dot(north, dx, dy, dz)
           target[point * 3 + 2] = dot(up, dx, dy, dz)
         }
+
         flatPositionsXY[point * 2] = longitudeToMercatorX(longitude) - this.originMercatorXMeters
         flatPositionsXY[point * 2 + 1] = latitudeToMercatorY(latitude) - this.originMercatorYMeters
         heightScales[point] = mercatorScaleFactor(latitude)
@@ -300,8 +340,21 @@ export class ExtrusionBuilder {
   }
 
   /** Adds a vertex at a point prepared by `preparePoints`, at the roof's height (`top`) or the base's. */
-  protected addVertex(point: number, top: boolean, heightMeters: number, normalEast: number, normalNorth: number, normalUp: number, red: number, green: number, blue: number, alpha: number, heightDeltaMeters: number): void {
+  protected addVertex(
+    point: number,
+    top: boolean,
+    heightMeters: number,
+    normalEast: number,
+    normalNorth: number,
+    normalUp: number,
+    red: number,
+    green: number,
+    blue: number,
+    alpha: number,
+    heightDeltaMeters: number,
+  ): void {
     const positions = top ? this.topPositions : this.basePositions
+
     this.positions.push3(positions[point * 3]!, positions[point * 3 + 1]!, positions[point * 3 + 2]!)
     this.flatPositions.push3(this.flatPositionsXY[point * 2]!, this.flatPositionsXY[point * 2 + 1]!, heightMeters * this.heightScales[point]!)
     this.normals.push3(normalEast, normalNorth, normalUp)
@@ -316,6 +369,7 @@ export class ExtrusionBuilder {
  */
 export const wallShade = (top: 0 | 1, baseMeters: number, heightMeters: number): number => {
   const minimum = 0.7 + (0.98 - 0.7) * 0.5
+
   return Math.min(1, Math.max(minimum, (top + baseMeters) * Math.sqrt(Math.max(0, heightMeters) / 150)))
 }
 
@@ -323,6 +377,7 @@ export const wallShade = (top: 0 | 1, baseMeters: number, heightMeters: number):
 const openRing = (ring: readonly ExtrusionPoint[]): ExtrusionPoint[] => {
   const last = ring.at(-1)
   const first = ring[0]
+
   return ring.length > 1 && first !== undefined && last !== undefined && first.x === last.x && first.y === last.y ? ring.slice(0, -1) : [...ring]
 }
 
@@ -335,24 +390,32 @@ export const clipRingToSquare = (ring: readonly ExtrusionPoint[], minimum: numbe
     ['y', minimum, true],
     ['y', maximum, false],
   ]
+
   for (const [axis, bound, keepAbove] of planes) {
     // Nothing outside this side: keep the ring as it is (most rings).
     if (output.every(point => (keepAbove ? point[axis] >= bound : point[axis] <= bound))) continue
+
     const input = output
+
     output = []
     for (let index = 0; index < input.length; index++) {
       const current = input[index]!
       const previous = input[(index + input.length - 1) % input.length]!
       const currentInside = keepAbove ? current[axis] >= bound : current[axis] <= bound
       const previousInside = keepAbove ? previous[axis] >= bound : previous[axis] <= bound
+
       if (currentInside !== previousInside) {
         const t = (bound - previous[axis]) / (current[axis] - previous[axis])
+
         output.push(axis === 'x' ? { x: bound, y: previous.y + (current.y - previous.y) * t } : { x: previous.x + (current.x - previous.x) * t, y: bound })
       }
+
       if (currentInside) output.push(current)
     }
+
     if (output.length < 3) return []
   }
+
   return output
 }
 
@@ -364,11 +427,14 @@ const isTileEdge = (a: ExtrusionPoint, b: ExtrusionPoint): boolean => {
 /** Shoelace sum in tile units (y down): positive for rings clockwise on the screen. */
 const signedArea = (ring: readonly ExtrusionPoint[]): number => {
   let sum = 0
+
   for (let index = 0; index < ring.length; index++) {
     const a = ring[index]!
     const b = ring[(index + 1) % ring.length]!
+
     sum += a.x * b.y - b.x * a.y
   }
+
   return sum
 }
 
@@ -381,17 +447,22 @@ const tileToGeographic = (tile: { x: number; y: number; z: number }, unitsX: num
   const count = 2 ** tile.z
   const longitude = ((tile.x + unitsX / TILE_EXTENT) / count) * 2 * Math.PI - Math.PI
   const latitude = mercatorRowToLatitude((tile.y + unitsY / TILE_EXTENT) / count)
+
   return { longitude, latitude }
 }
 
 /** Bytes held by the mesh's arrays. */
 export const extrusionMeshByteLength = (mesh: ExtrusionMesh | null | undefined): number => {
   if (mesh == null) return 0
+
   return extrusionMeshBuffers(mesh).reduce((sum, buffer) => sum + buffer.byteLength, 0)
 }
 
 /** The mesh's array buffers, to transfer. */
 export const extrusionMeshBuffers = (mesh: ExtrusionMesh | null | undefined): ArrayBufferLike[] => {
   if (mesh == null) return []
-  return [mesh.positions, mesh.flatPositions, mesh.normals, mesh.colors, mesh.heightDeltas, mesh.indices, mesh.buildingVertexStarts, mesh.buildingBounds].map(array => array.buffer)
+
+  return [mesh.positions, mesh.flatPositions, mesh.normals, mesh.colors, mesh.heightDeltas, mesh.indices, mesh.buildingVertexStarts, mesh.buildingBounds].map(
+    array => array.buffer,
+  )
 }

@@ -42,15 +42,29 @@ export const BOAT_WATERLINE_STATIONS = 64
  */
 export const createWaterline = (sternForwardMeters: number, stemForwardMeters: number, halfWidthMeters: Float32Array): HullWaterline => {
   if (halfWidthMeters.length < 2) throw new Error(`createWaterline: pass at least two half-widths, got ${halfWidthMeters.length}.`)
-  if (!(stemForwardMeters > sternForwardMeters)) throw new Error(`createWaterline: the stem (${stemForwardMeters} m) must lie ahead of the stern's end (${sternForwardMeters} m).`)
+
+  if (!(stemForwardMeters > sternForwardMeters)) {
+    throw new Error(`createWaterline: the stem (${stemForwardMeters} m) must lie ahead of the stern's end (${sternForwardMeters} m).`)
+  }
+
   let maximum = 0
+
   for (let index = 0; index < halfWidthMeters.length; index++) maximum = Math.max(maximum, halfWidthMeters[index]!)
+
   const last = halfWidthMeters.length - 1
   const spacing = (stemForwardMeters - sternForwardMeters) / last
   const longest = (stemForwardMeters - sternForwardMeters) * BOAT_WATERLINE_MAXIMUM_ENTRANCE_SHARE
   let shoulder = last - 1
+
   while (shoulder > 0 && halfWidthMeters[shoulder]! < maximum * BOAT_WATERLINE_SHOULDER_SHARE && (last - shoulder) * spacing < longest) shoulder--
-  return { sternForwardMeters, stemForwardMeters, halfWidthMeters, maximumHalfWidthMeters: maximum, shoulderForwardMeters: sternForwardMeters + shoulder * spacing }
+
+  return {
+    sternForwardMeters,
+    stemForwardMeters,
+    halfWidthMeters,
+    maximumHalfWidthMeters: maximum,
+    shoulderForwardMeters: sternForwardMeters + shoulder * spacing,
+  }
 }
 
 /**
@@ -66,11 +80,14 @@ export const waterlineFromShape = (shape: Pick<HullShape, 'lengthMeters' | 'beam
   const { lengthMeters, beamMeters } = shape
   const halfWidths = new Float32Array(stations)
   const entrance = lengthMeters * BOAT_BOW_ENTRANCE_SHARE
+
   for (let index = 0; index < stations; index++) {
     const forward = -lengthMeters / 2 + (index / (stations - 1)) * lengthMeters
     const into = Math.max(forward - (lengthMeters / 2 - entrance), 0) / entrance
+
     halfWidths[index] = (beamMeters / 2) * (1 - into * into)
   }
+
   return createWaterline(-lengthMeters / 2, lengthMeters / 2, halfWidths)
 }
 
@@ -85,10 +102,13 @@ export const waterlineFromShape = (shape: Pick<HullShape, 'lengthMeters' | 'beam
  */
 export const waterlineHalfWidthAt = (waterline: HullWaterline, forwardMeters: number): number => {
   const { sternForwardMeters, stemForwardMeters, halfWidthMeters } = waterline
+
   if (forwardMeters < sternForwardMeters || forwardMeters > stemForwardMeters) return 0
+
   const position = ((forwardMeters - sternForwardMeters) / (stemForwardMeters - sternForwardMeters)) * (halfWidthMeters.length - 1)
   const index = Math.min(Math.floor(position), halfWidthMeters.length - 2)
   const share = position - index
+
   return halfWidthMeters[index]! * (1 - share) + halfWidthMeters[index + 1]! * share
 }
 
@@ -112,20 +132,28 @@ const scratchMatrix = new Matrix4()
  */
 export const measureWaterline = (root: Object3D, heightMeters: number, stations = BOAT_WATERLINE_STATIONS): HullWaterline | null => {
   if (!Number.isInteger(stations) || stations < 2) throw new Error(`measureWaterline: stations must be a whole number of at least 2, got ${stations}.`)
+
   // Every crossing as segments in the plane (x0, y0, x1, y1), first only their extent along y.
   const segments: number[] = []
+
   for (const child of root.children) collectSegments(child, new Matrix4(), heightMeters, segments)
+
   if (segments.length === 0) return null
+
   let stern = Infinity
   let stem = -Infinity
+
   for (let index = 0; index < segments.length; index += 4) {
     stern = Math.min(stern, segments[index + 1]!, segments[index + 3]!)
     stem = Math.max(stem, segments[index + 1]!, segments[index + 3]!)
   }
+
   if (!(stem - stern > 1e-6)) return null
+
   const halfWidths = new Float32Array(stations)
   const last = stations - 1
   const spacing = (stem - stern) / last
+
   for (let index = 0; index < segments.length; index += 4) {
     const x0 = segments[index]!
     const y0 = segments[index + 1]!
@@ -134,49 +162,63 @@ export const measureWaterline = (root: Object3D, heightMeters: number, stations 
     const from = Math.max(Math.ceil((Math.min(y0, y1) - stern) / spacing - 1e-6), 0)
     const to = Math.min(Math.floor((Math.max(y0, y1) - stern) / spacing + 1e-6), last)
     const across = y1 - y0
+
     for (let station = from; station <= to; station++) {
       // Where the segment crosses the station; a segment across the hull at a station (a flat bow) gives its wider end.
       const share = Math.abs(across) < 1e-9 ? 0 : Math.min(Math.max((stern + station * spacing - y0) / across, 0), 1)
       const halfWidth = Math.abs(across) < 1e-9 ? Math.max(Math.abs(x0), Math.abs(x1)) : Math.abs(x0 + (x1 - x0) * share)
+
       if (halfWidth > halfWidths[station]!) halfWidths[station] = halfWidth
     }
   }
+
   return createWaterline(stern, stem, halfWidths)
 }
 
 /** Adds the segments where `object`'s mesh and its children's cut the plane, `parent` taking them into the measured frame. */
 const collectSegments = (object: Object3D, parent: Matrix4, heightMeters: number, segments: number[]): void => {
   if (!object.visible) return
+
   if (object.matrixAutoUpdate) object.updateMatrix()
+
   const matrix = new Matrix4().multiplyMatrices(parent, object.matrix)
+
   if (object instanceof Mesh && object.geometry instanceof BufferGeometry) cutGeometry(object.geometry, matrix, heightMeters, segments)
+
   for (const child of object.children) collectSegments(child, matrix, heightMeters, segments)
 }
 
 /** Adds the segments where a geometry's triangles, placed by `matrix`, cut the plane z = `heightMeters`. */
 const cutGeometry = (geometry: BufferGeometry, matrix: Matrix4, heightMeters: number, segments: number[]): void => {
   const position = geometry.getAttribute('position')
+
   if (position === undefined || position.itemSize < 3) return
+
   const vertices = position.count
   const placed = new Float32Array(vertices * 3)
   const e = scratchMatrix.copy(matrix).elements
+
   // Each vertex placed once, then the triangles only compare heights.
   for (let vertex = 0; vertex < vertices; vertex++) {
     const x = position.getX(vertex)
     const y = position.getY(vertex)
     const z = position.getZ(vertex)
+
     placed[vertex * 3] = e[0]! * x + e[4]! * y + e[8]! * z + e[12]!
     placed[vertex * 3 + 1] = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!
     placed[vertex * 3 + 2] = e[2]! * x + e[6]! * y + e[10]! * z + e[14]! - heightMeters
   }
+
   const index = geometry.getIndex()
   const corners = index === null ? vertices : index.count
   const start = Math.max(geometry.drawRange.start, 0)
   const end = Math.min(start + geometry.drawRange.count, corners)
+
   for (let corner = start; corner + 2 < end; corner += 3) {
     const a = index === null ? corner : index.getX(corner)
     const b = index === null ? corner + 1 : index.getX(corner + 1)
     const c = index === null ? corner + 2 : index.getX(corner + 2)
+
     cutTriangle(placed, a * 3, b * 3, c * 3, segments)
   }
 }
@@ -187,11 +229,14 @@ const cutTriangle = (placed: Float32Array, a: number, b: number, c: number, segm
   const zb = placed[b + 2]!
   const zc = placed[c + 2]!
   const above = (za > 0 ? 1 : 0) + (zb > 0 ? 1 : 0) + (zc > 0 ? 1 : 0)
+
   if (above === 0 || above === 3) return
+
   // The lone corner on its side of the plane, and the two edges from it that cross.
   const lone = (za > 0 ? 1 : 0) === (above === 1 ? 1 : 0) ? a : (zb > 0 ? 1 : 0) === (above === 1 ? 1 : 0) ? b : c
   const first = lone === a ? b : a
   const second = lone === c ? b : c
+
   pushCrossing(placed, lone, first, segments)
   pushCrossing(placed, lone, second, segments)
 }
@@ -200,5 +245,6 @@ const pushCrossing = (placed: Float32Array, from: number, to: number, segments: 
   const zFrom = placed[from + 2]!
   const zTo = placed[to + 2]!
   const share = zFrom / (zFrom - zTo)
+
   segments.push(placed[from]! + (placed[to]! - placed[from]!) * share, placed[from + 1]! + (placed[to + 1]! - placed[from + 1]!) * share)
 }

@@ -9,7 +9,24 @@ import { createFlatMapEmissionNode, createLocalCameraPositionNode, depthFromView
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
 import { type Anchor, type ElevatedTuple } from '@earthkit/globe'
 import { BackSide, BoxGeometry, Color, MathUtils, Mesh, Vector2, Vector3, type PerspectiveCamera } from 'three'
-import { Break, Discard, float, Fn, If, Loop, max, min, modelViewMatrix, normalize, positionLocal, positionView, transformNormalToView, uniform, vec3, vec4 } from 'three/tsl'
+import {
+  Break,
+  Discard,
+  float,
+  Fn,
+  If,
+  Loop,
+  max,
+  min,
+  modelViewMatrix,
+  normalize,
+  positionLocal,
+  positionView,
+  transformNormalToView,
+  uniform,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 
 import type { DistanceFunction } from './distance'
@@ -55,7 +72,10 @@ export class SdfShape extends Mesh<BoxGeometry, MeshStandardNodeMaterial> {
  * Builds the material for one distance function. Size, colour and step count are per-object uniforms, so
  * every shape using the same function shares one pipeline.
  */
-const createSdfMaterial = (distanceFunction: DistanceFunction, { view }: { view: Parameters<typeof createFlatMapEmissionNode>[1] }): MeshStandardNodeMaterial => {
+const createSdfMaterial = (
+  distanceFunction: DistanceFunction,
+  { view }: { view: Parameters<typeof createFlatMapEmissionNode>[1] },
+): MeshStandardNodeMaterial => {
   const material = new MeshStandardNodeMaterial({ side: BackSide, roughness: 0.6, metalness: 0 })
   const halfSize = uniform(new Vector3()).onObjectUpdate(({ object }) => (object as SdfShape).halfSize)
   const maximumSteps = uniform(64).onObjectUpdate(({ object }) => (object as SdfShape).maximumMarchSteps)
@@ -63,6 +83,7 @@ const createSdfMaterial = (distanceFunction: DistanceFunction, { view }: { view:
   const pixelAngleRadians = uniform(0).onRenderUpdate(({ renderer, camera }) => {
     const fov = (camera as PerspectiveCamera | undefined)?.fov ?? 60
     const height = renderer === null || renderer === undefined ? 1 : renderer.getDrawingBufferSize(drawingBufferSize).y
+
     return MathUtils.degToRad(fov) / Math.max(height, 1)
   })
   // The camera in the unit box's frame, computed in 64-bit on the CPU; in metres below.
@@ -85,14 +106,18 @@ const createSdfMaterial = (distanceFunction: DistanceFunction, { view }: { view:
     const second = halfSize.sub(exitPoint).div(safeBackwards)
     const far = max(first, second)
     // The camera may be inside the box: then the march starts at the camera.
-    const entryDistance = min(min(far.x, min(far.y, far.z)), cameraToExitMeters).max(0).toVar()
+    const entryDistance = min(min(far.x, min(far.y, far.z)), cameraToExitMeters)
+      .max(0)
+      .toVar()
     const travelled = float(0).toVar()
     const hit = float(0).toVar()
     const range = cameraToExitMeters.sub(entryDistance).toVar() // camera to the march start
+
     Loop(STEP_LIMIT, ({ i }: { i: Node<'int'> }) => {
       If(float(i).greaterThanEqual(maximumSteps), () => Break())
       const point = exitPoint.sub(direction.mul(entryDistance.sub(travelled)))
       const step = distanceFunction(point)
+
       If(step.lessThan(pixelAngleRadians.mul(range.add(travelled)).max(1e-3)), () => {
         hit.assign(1)
         Break()
@@ -103,11 +128,13 @@ const createSdfMaterial = (distanceFunction: DistanceFunction, { view }: { view:
     // The camera inside the solid: nothing sensible to draw.
     If(hit.equal(1).and(travelled.lessThanEqual(0)).and(entryDistance.greaterThanEqual(cameraToExitMeters)), () => Discard())
     If(hit.equal(0), () => Discard())
+
     return exitPoint.sub(direction.mul(entryDistance.sub(travelled)))
   })().toVar()
 
   // View-space hit from small numbers only: the box fragment plus the local offset, through the model-view rotation.
   const viewHit = positionView.add(modelViewMatrix.mul(vec4(surface.sub(exitPoint).div(halfSize), 0)).xyz)
+
   material.depthNode = depthFromViewZ(viewHit.z)
   // Tetrahedron gradient, in metres; into the unit box's frame (times the half size), then view space.
   const epsilon = float(0.01).max(pixelAngleRadians.mul(viewHit.z.negate()))
@@ -120,11 +147,14 @@ const createSdfMaterial = (distanceFunction: DistanceFunction, { view }: { view:
     .add(b.mul(distanceFunction(surface.add(b.mul(epsilon)))))
     .add(c.mul(distanceFunction(surface.add(c.mul(epsilon)))))
     .add(d.mul(distanceFunction(surface.add(d.mul(epsilon)))))
+
   material.normalNode = normalize(transformNormalToView(normalize(gradient.mul(halfSize))))
   const color = uniform(new Color()).onObjectUpdate(({ object }) => (object as SdfShape).baseColor)
+
   material.colorNode = color
   // On the flat map the sun fades out: emit the colour there, as flat terrain does.
   material.emissiveNode = createFlatMapEmissionNode(color, view)
+
   return material
 }
 
@@ -144,24 +174,29 @@ export const sdfShapes = (): SdfShapesPlugin => {
   const acquireMaterial = (shape: SdfShape, active: PluginContext) => {
     const key = shape.options.distanceFunction
     let entry = materials.get(key)
+
     if (entry === undefined) {
       entry = { material: createSdfMaterial(key, { view: active.earth.view }), users: 0 }
       // A new shape shows once its shader has compiled, rather than stall the frame it appears in.
       compileInBackground(entry.material, { onlyBeforeFirstDraw: true })
       materials.set(key, entry)
     }
+
     entry.users++
+
     return entry.material
   }
   // Kept unused until uninstall: a shape built again (a new colour or size) or a function shown again draws with the
   // compiled material at once.
   const releaseMaterial = (shape: SdfShape) => {
     const entry = materials.get(shape.options.distanceFunction)
+
     if (entry !== undefined) entry.users--
   }
   const attach = (shape: SdfShape, active: PluginContext) => {
     const { position, headingDegrees } = shape.options
     const anchor = active.earth.createAnchor(position, { headingDegrees })
+
     anchor.add(shape)
     shape.material = acquireMaterial(shape, active)
     shape.visible = true
@@ -169,7 +204,9 @@ export const sdfShapes = (): SdfShapesPlugin => {
   }
   const detach = (shape: SdfShape) => {
     const entry = shapes.get(shape)
+
     if (entry === null || entry === undefined) return
+
     entry.removeObject()
     entry.anchor.dispose()
     entry.anchor.remove(shape)
@@ -184,16 +221,20 @@ export const sdfShapes = (): SdfShapesPlugin => {
     install(installed) {
       context = installed
       for (const shape of shapes.keys()) attach(shape, installed)
+
       installed.earth.requestFrame()
     },
     uninstall() {
       for (const shape of shapes.keys()) detach(shape)
+
       for (const { material } of materials.values()) material.dispose()
+
       materials.clear()
       context = null
     },
     add(shape) {
       if (shapes.has(shape)) return
+
       shapes.set(shape, null)
       if (context !== null) {
         attach(shape, context)

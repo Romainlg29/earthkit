@@ -45,11 +45,15 @@ export interface SunShadowDefinition {
 /** Checks a definition, throwing an error that states the fix. */
 const validateSunShadow = (definition: SunShadowDefinition): void => {
   const { name } = definition
+
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerSunShadow: give the shadow a non-empty `name`.')
+
   const top = definition.topAltitudeMeters
+
   if (top !== undefined && typeof top !== 'function' && !(typeof top === 'number' && Number.isFinite(top))) {
     throw new Error(`registerSunShadow("${name}"): \`topAltitudeMeters\` must be a finite number of metres or a function returning one.`)
   }
+
   if (typeof definition.transmittance !== 'function') {
     throw new Error(`registerSunShadow("${name}"): \`transmittance\` must be a function returning a float node (0 shadowed, 1 in the sun).`)
   }
@@ -96,10 +100,13 @@ export class SunShadowRegistry {
     if (this.definitions.has(definition.name)) {
       throw new Error(`registerSunShadow: the sun shadow "${definition.name}" is already registered by another plugin; remove that plugin first.`)
     }
+
     this.definitions.set(definition.name, definition)
     this.notify()
+
     return () => {
       if (this.definitions.get(definition.name) !== definition) return
+
       this.definitions.delete(definition.name)
       this.notify()
     }
@@ -121,8 +128,10 @@ export class SunShadowRegistry {
   /** The product of every shadow's transmittance at `inputs`, or null when none is registered (the light skips it). */
   transmittance(inputs: SunShadowInputs): Node<'float'> | null {
     let product: Node<'float'> | null = null
+
     for (const definition of this.definitions.values()) {
       let transmittance: Node<'float'>
+
       try {
         transmittance = definition.transmittance(inputs)
       } catch (error) {
@@ -130,20 +139,27 @@ export class SunShadowRegistry {
         console.error(`registerSunShadow("${definition.name}"): \`transmittance\` threw, so the shadow is left out; fix it or remove its plugin.`, error)
         continue
       }
+
       product = product === null ? transmittance : (product.mul(transmittance) as unknown as Node<'float'>)
     }
+
     return product
   }
 
   /** The highest `topAltitudeMeters` of the shadows, in kilometres, or null when any has no limit (or none is registered). */
   topAltitudeKilometers(): number | null {
     let highest = -Infinity
+
     for (const { topAltitudeMeters } of this.definitions.values()) {
       if (topAltitudeMeters === undefined) return null
+
       const meters = typeof topAltitudeMeters === 'function' ? topAltitudeMeters() : topAltitudeMeters
+
       if (!Number.isFinite(meters)) return null
+
       highest = Math.max(highest, meters)
     }
+
     return highest === -Infinity ? null : highest / 1000
   }
 

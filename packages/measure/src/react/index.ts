@@ -37,7 +37,12 @@ export type MeasureStoreState = PluginState<Measure, ReturnType<typeof createMea
  */
 export type MeasureProviderProps = MeasureOptions & { children?: ReactNode }
 
-const measureStore = createPluginStore({ name: 'Measure', hookName: 'useMeasure', create: (options: MeasureOptions) => new Measure(options), actions: createMeasureActions })
+const measureStore = createPluginStore({
+  name: 'Measure',
+  hookName: 'useMeasure',
+  create: (options: MeasureOptions) => new Measure(options),
+  actions: createMeasureActions,
+})
 
 /**
  * Makes a `Measure`, installs it on the nearest `<EarthProvider>` and disposes it at unmount. Its props are the
@@ -81,8 +86,10 @@ export const useMeasure: {
   <Selected>(selector: (state: MeasureStoreState) => Selected): Selected
 } = measureStore.usePluginStore
 
-const selectMeasurementById = (id: string | null | undefined) => (state: MeasureStoreState): Measurement | null =>
-  id === null || id === undefined ? null : id === state.live?.id ? state.live : (state.measurements.find(each => each.id === id) ?? null)
+const selectMeasurementById =
+  (id: string | null | undefined) =>
+  (state: MeasureStoreState): Measurement | null =>
+    id === null || id === undefined ? null : id === state.live?.id ? state.live : (state.measurements.find(each => each.id === id) ?? null)
 
 /**
  * The terrain's elevation profile along a measurement (by id) of the nearest `<MeasureProvider>`, or null without one (no
@@ -103,19 +110,26 @@ export const useElevationProfile = (id: string | null | undefined, { sampleCount
   // The measurement itself: a new object whenever it changes, so the profile follows edits.
   const measurement = useMeasure(selectMeasurementById(id))
   const [terrainVersion, setTerrainVersion] = useState(0)
+
   useEffect(() => {
     const onTerrain = () => setTerrainVersion(version => version + 1)
+
     measure.addEventListener('terrainchange', onTerrain)
+
     return () => measure.removeEventListener('terrainchange', onTerrain)
   }, [measure])
   const [profile, setProfile] = useState<ElevationProfile | null>(null)
+
   useEffect(() => {
     if (measurement === null) {
       setProfile(null)
+
       return
     }
+
     // Not installed yet: install fires terrainchange, which samples it then.
     setProfile(measure.installed ? measure.elevationProfile(measurement.id, { sampleCount }) : null)
   }, [measure, measurement, sampleCount, terrainVersion])
+
   return profile
 }

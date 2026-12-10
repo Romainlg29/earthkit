@@ -19,6 +19,7 @@ describe('boundsAroundPositions', () => {
       [12, 44],
       [11, 46.5],
     ])
+
     expect(bounds).toEqual({ westDegrees: 10, southDegrees: 44, eastDegrees: 12, northDegrees: 46.5 })
   })
 
@@ -28,6 +29,7 @@ describe('boundsAroundPositions', () => {
       [-179, -16],
       [178, -18],
     ])!
+
     expect(bounds.westDegrees).toBeCloseTo(178)
     expect(bounds.eastDegrees).toBeCloseTo(-179)
     expect(bounds.southDegrees).toBe(-18)
@@ -50,6 +52,7 @@ describe('boxZoomLevels', () => {
 describe('boxSamplePoints', () => {
   it('gives the centre first, then the corners and edge middles', () => {
     const points = boxSamplePoints({ xPixels: 100, yPixels: 50 }, { xPixels: 0, yPixels: 150 })
+
     expect(points).toHaveLength(9)
     expect(points[0]).toEqual({ xPixels: 50, yPixels: 100 })
     expect(points).toContainEqual({ xPixels: 0, yPixels: 50 })
@@ -63,20 +66,24 @@ const createFakeEarth = () => {
   const fits: GeographicBounds[] = []
   const camera = {
     ready: true,
-    unproject: (point: ScreenPosition) => ([point.xPixels * 0.01, -point.yPixels * 0.01, 0]),
+    unproject: (point: ScreenPosition) => [point.xPixels * 0.01, -point.yPixels * 0.01, 0],
     fitBounds: (bounds: GeographicBounds) => {
       fits.push(bounds)
+
       return Promise.resolve(true)
     },
     stop: vi.fn(),
   }
   const earth = { camera, view: { transitioning: false }, requestFrame: vi.fn() }
+
   return { earth: earth as unknown as Earth, raw: earth, fits }
 }
 
 const pointer = (type: string, target: EventTarget, init: PointerEventInit): PointerEvent => {
   const event = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, ...init })
+
   target.dispatchEvent(event)
+
   return event
 }
 
@@ -85,22 +92,28 @@ describe('BoxZoom', () => {
     const fake = createFakeEarth()
     const element = document.createElement('div')
     const canvas = document.createElement('canvas')
+
     element.append(canvas)
     document.body.append(element)
     // The pointer controls' listener, on the element like 3DTilesRenderer's
     const controlsSaw = vi.fn()
+
     element.addEventListener('pointerdown', controlsSaw)
     const boxZoom = new BoxZoom(fake.earth)
+
     boxZoom.attach(element)
+
     return { ...fake, element, canvas, boxZoom, controlsSaw }
   }
 
   it('zooms to the ground inside a Shift + drag box, and keeps the drag from the pointer controls', () => {
     const { canvas, controlsSaw, fits, element } = setUp()
+
     pointer('pointerdown', canvas, { shiftKey: true, clientX: 100, clientY: 100 })
     expect(controlsSaw).not.toHaveBeenCalled()
     pointer('pointermove', canvas, { shiftKey: true, clientX: 200, clientY: 150 })
     const box = element.querySelector<HTMLElement>('.earthkit-box-zoom')!
+
     expect(box.style.width).toBe('100px')
     expect(box.style.height).toBe('50px')
     pointer('pointerup', canvas, { clientX: 300, clientY: 200 })
@@ -115,6 +128,7 @@ describe('BoxZoom', () => {
   it('swallows the click that the release of a box fires, but not a plain Shift + click', async () => {
     const { canvas } = setUp()
     const clicks = vi.fn()
+
     canvas.addEventListener('click', clicks)
     pointer('pointerdown', canvas, { shiftKey: true, clientX: 100, clientY: 100 })
     pointer('pointerup', canvas, { clientX: 300, clientY: 200 })
@@ -130,6 +144,7 @@ describe('BoxZoom', () => {
   it('leaves Shift + drag on a marker or control to it', () => {
     const { element, controlsSaw, boxZoom } = setUp()
     const marker = document.createElement('button')
+
     marker.setAttribute('data-earthkit-anchor', '')
     element.append(marker)
     pointer('pointerdown', marker, { shiftKey: true })
@@ -139,6 +154,7 @@ describe('BoxZoom', () => {
 
   it('cancels when the window loses focus', () => {
     const { canvas, boxZoom } = setUp()
+
     pointer('pointerdown', canvas, { shiftKey: true, clientX: 100, clientY: 100 })
     window.dispatchEvent(new Event('blur'))
     expect(boxZoom.active).toBe(false)
@@ -146,6 +162,7 @@ describe('BoxZoom', () => {
 
   it('leaves drags without Shift, right drags and touches to the pointer controls', () => {
     const { canvas, controlsSaw, boxZoom } = setUp()
+
     pointer('pointerdown', canvas, { clientX: 0, clientY: 0 })
     pointer('pointerdown', canvas, { shiftKey: true, button: 2, pointerId: 2 })
     pointer('pointerdown', canvas, { shiftKey: true, pointerType: 'touch', pointerId: 3 })
@@ -155,6 +172,7 @@ describe('BoxZoom', () => {
 
   it('does nothing for a tiny box, on Escape, or while disabled', () => {
     const { canvas, fits, boxZoom, controlsSaw } = setUp()
+
     pointer('pointerdown', canvas, { shiftKey: true, clientX: 100, clientY: 100 })
     pointer('pointerup', canvas, { clientX: 102, clientY: 101 })
     pointer('pointerdown', canvas, { shiftKey: true, clientX: 100, clientY: 100 })
@@ -170,6 +188,7 @@ describe('BoxZoom', () => {
 
   it('leaves the drag to the pointer controls during a morph', () => {
     const { canvas, raw, controlsSaw } = setUp()
+
     raw.view.transitioning = true
     pointer('pointerdown', canvas, { shiftKey: true })
     expect(controlsSaw).toHaveBeenCalledOnce()
@@ -188,15 +207,19 @@ describe('cooperative gestures', () => {
   const setUp = (enabled = true) => {
     const element = document.createElement('div')
     const canvas = document.createElement('canvas')
+
     element.append(canvas)
     document.body.append(element)
     element.style.touchAction = 'none'
     const controlsSaw = { wheel: vi.fn(), pointerdown: vi.fn() }
+
     element.addEventListener('wheel', controlsSaw.wheel)
     element.addEventListener('pointerdown', controlsSaw.pointerdown)
     const cooperative = new CooperativeGestures({ locale: { touch: 'Deux doigts' } })
+
     cooperative.attach(element)
     cooperative.enabled = enabled
+
     return { element, canvas, controlsSaw, cooperative }
   }
 
@@ -204,10 +227,12 @@ describe('cooperative gestures', () => {
     vi.useFakeTimers()
     const { canvas, controlsSaw, element } = setUp()
     const plain = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 })
+
     canvas.dispatchEvent(plain)
     expect(plain.defaultPrevented).toBe(false)
     expect(controlsSaw.wheel).not.toHaveBeenCalled()
     const hint = element.querySelector<HTMLElement>('.earthkit-cooperative-hint')!
+
     expect(hint.getAttribute('role')).toBe('status')
     expect(hint.textContent).toMatch(/scroll to zoom the map/)
     expect(hint.style.opacity).toBe('1')
@@ -216,6 +241,7 @@ describe('cooperative gestures', () => {
     // Emptied, so it is not read stale and the next hint is announced
     expect(hint.textContent).toBe('')
     const withControl = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 })
+
     // happy-dom's WheelEvent drops the modifier keys of its init
     Object.defineProperty(withControl, 'ctrlKey', { value: true })
     canvas.dispatchEvent(withControl)
@@ -224,6 +250,7 @@ describe('cooperative gestures', () => {
 
   it('keeps touches from the pointer controls, lets one finger pan the page and keeps two fingers on the map', () => {
     const { canvas, controlsSaw, element } = setUp()
+
     expect(element.style.touchAction).toBe('pan-x pan-y')
     pointer('pointerdown', canvas, { pointerType: 'touch' })
     expect(controlsSaw.pointerdown).not.toHaveBeenCalled()
@@ -231,6 +258,7 @@ describe('cooperative gestures', () => {
     expect(controlsSaw.pointerdown).toHaveBeenCalledOnce()
     // A plain marker is stopped like the map; a draggable one keeps its touches
     const marker = document.createElement('div')
+
     marker.setAttribute('data-earthkit-anchor', '')
     element.append(marker)
     pointer('pointerdown', marker, { pointerType: 'touch', pointerId: 3 })
@@ -241,10 +269,13 @@ describe('cooperative gestures', () => {
 
     const touch = (count: number) => {
       const event = new Event('touchmove', { bubbles: true, cancelable: true }) as TouchEvent
+
       Object.defineProperty(event, 'touches', { value: { length: count } })
       canvas.dispatchEvent(event)
+
       return event
     }
+
     expect(touch(1).defaultPrevented).toBe(false)
     expect(element.querySelector('.earthkit-cooperative-hint')!.textContent).toBe('Deux doigts')
     expect(touch(2).defaultPrevented).toBe(true)
@@ -252,12 +283,14 @@ describe('cooperative gestures', () => {
 
   it('changes nothing while off, and puts everything back when turned off', () => {
     const off = setUp(false)
+
     expect(off.element.style.touchAction).toBe('none')
     expect(off.element.querySelector('.earthkit-cooperative-hint')).toBeNull()
     off.canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true }))
     expect(off.controlsSaw.wheel).toHaveBeenCalledOnce()
 
     const on = setUp(true)
+
     on.cooperative.enabled = false
     expect(on.element.style.touchAction).toBe('none')
     expect(on.element.querySelector('.earthkit-cooperative-hint')).toBeNull()

@@ -34,13 +34,16 @@ export interface CloudsProps extends Omit<CloudOptions, 'shadows'> {
  */
 export const Clouds = ({ ref, name, quality, createNoiseWorker, children, ...settings }: CloudsProps) => {
   const clouds = useInstance(() => new CloudsImpl({ name, quality, createNoiseWorker, shadows: false, ...settings }), [])
+
   useInstallPlugin(clouds)
   const key = JSON.stringify(settings)
+
   useLayoutEffect(() => {
     // `shadows` belongs to <CloudShadows>, which mounted first.
     clouds.setSettings({ ...settings, shadows: clouds.state.shadows })
   }, [clouds, key])
   useImperativeHandle(ref, () => clouds, [clouds])
+
   return <CloudsContext value={clouds}>{children}</CloudsContext>
 }
 
@@ -63,16 +66,23 @@ export type CloudCoverageSourceProps = CloudCoverageMapOptions
  */
 export const CloudCoverageSource = (props: CloudCoverageSourceProps) => {
   const clouds = use(CloudsContext)
+
   if (clouds === null) throw new Error('<CloudCoverageSource> must sit inside <Clouds>.')
+
   const key = JSON.stringify(props)
+
   useLayoutEffect(() => {
     const map = new CloudCoverageMap(props)
+
     clouds.setCoverageMap(map)
+
     return () => {
       if (clouds.coverageMap === map) clouds.setCoverageMap(null)
+
       map.dispose()
     }
   }, [clouds, key])
+
   return null
 }
 
@@ -93,6 +103,8 @@ export { CloudShadows } from './CloudShadows.js'
  */
 export const useCloudsInstance = (): CloudsImpl => {
   const clouds = use(CloudsContext)
+
   if (clouds === null) throw new Error('useCloudsInstance: call it inside <Clouds>.')
+
   return clouds
 }

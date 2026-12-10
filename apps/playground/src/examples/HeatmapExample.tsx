@@ -20,6 +20,7 @@ const RAMPS: Record<'ember' | 'ice', ExpressionSpecification> = {
 export const HeatmapExample = () => {
   const [ramp, setRamp] = useState<keyof typeof RAMPS>('ember')
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -1, 'raster-brightness-max': 0.35, 'raster-contrast': 0.1 }), [])
+
   return (
     <ExampleShell
       title="Heatmap"

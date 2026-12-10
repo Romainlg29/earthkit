@@ -5,11 +5,15 @@ import { ScatterContext } from './context.js'
 
 const useScatterPart = (part: string, on: Partial<ScatterSettings>, off: Partial<ScatterSettings>): void => {
   const scatter = use(ScatterContext)
+
   if (scatter === null) throw new Error(`<${part}> must sit inside <Scatter>.`)
+
   const key = JSON.stringify(on)
+
   useLayoutEffect(() => {
     // `setSettings` replaces: keep everything else, siblings included.
     scatter.setSettings({ ...scatter.settings, ...on })
+
     return () => scatter.setSettings({ ...scatter.settings, ...off })
     // The settings by value, so an inline object never re-applies.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -41,6 +45,7 @@ export interface ScatterGroundTintProps {
  */
 export const ScatterGroundTint = ({ color, opacity = 0.6 }: ScatterGroundTintProps): null => {
   useScatterPart('ScatterGroundTint', { groundTint: color, groundTintOpacity: opacity }, { groundTint: null, groundTintOpacity: 0.6 })
+
   return null
 }
 
@@ -75,6 +80,7 @@ export const ScatterContactShadow = ({ opacity = 0.6, radius = 1, distanceMeters
     { contactShadowOpacity: opacity, contactShadowRadius: radius, contactShadowDistanceMeters: distanceMeters },
     { contactShadowOpacity: 0, contactShadowRadius: 1, contactShadowDistanceMeters: 300 },
   )
+
   return null
 }
 
@@ -109,5 +115,6 @@ export const ScatterWindSway = ({ degrees = 3, directionDegrees = 90, frequencyH
     { windSwayDegrees: degrees, windDirectionDegrees: directionDegrees, windSwayFrequencyHertz: frequencyHertz },
     { windSwayDegrees: 0, windDirectionDegrees: 90, windSwayFrequencyHertz: 0.4 },
   )
+
   return null
 }

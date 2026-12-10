@@ -59,20 +59,28 @@ export const tracksGpuTimestamps = (renderer: WebGPURenderer): boolean => {
  */
 export const computeGroupMilliseconds = (renderer: WebGPURenderer, nodes: ComputeNode | readonly ComputeNode[]): number | null => {
   const timestamps = (renderer as unknown as TimestampPools).backend?.timestampQueryPool?.compute?.timestamps
+
   if (timestamps === undefined) return null
+
   const ids = Array.isArray(nodes) ? (nodes as readonly ComputeNode[]).map(node => node.id).join(',') : String((nodes as ComputeNode).id)
   const marker = `:${ids}:f`
   let lastFrame = -1
   let milliseconds = 0
+
   for (const [uid, duration] of timestamps) {
     const at = uid.lastIndexOf(marker)
+
     if (at < 0 || !uid.startsWith('c:') || uid.indexOf(':', 2) !== at) continue
+
     const frame = Number(uid.slice(at + marker.length))
+
     if (frame > lastFrame) {
       lastFrame = frame
       milliseconds = 0
     }
+
     if (frame === lastFrame) milliseconds += duration
   }
+
   return lastFrame < 0 ? null : milliseconds
 }

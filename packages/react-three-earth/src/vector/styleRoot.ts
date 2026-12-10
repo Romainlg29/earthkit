@@ -41,81 +41,136 @@ const ENCODINGS: readonly DemEncoding[] = ['terrarium', 'mapbox', 'custom']
 export const readStyleRoot = (style: StyleDocument, baseUrl: string, { customRequests = false }: { customRequests?: boolean } = {}): StyleRoot => {
   const warnings: string[] = []
   const terrain = readTerrain(style, baseUrl, warnings)
+
   if (terrain !== null && customRequests) {
-    warnings.push(`MapStyleSource: the style's terrain tiles load without its requestHeaders and transformRequest (terrain sources take none). If "${terrain.sourceId}" needs them, put a <RasterDemSource> in the <Terrain> with a URL that works without them.`)
+    warnings.push(
+      `MapStyleSource: the style's terrain tiles load without its requestHeaders and transformRequest (terrain sources take none). If "${terrain.sourceId}" needs them, put a <RasterDemSource> in the <Terrain> with a URL that works without them.`,
+    )
   }
+
   return { initialView: readInitialView(style), view: readProjection(style, warnings), terrain, warnings }
 }
 
 const readInitialView = (style: StyleDocument): MapViewChange | null => {
   const view: MapViewChange = {}
   const { center, zoom, bearing, pitch } = style
+
   if (Array.isArray(center) && center.length >= 2 && center.slice(0, 2).every(isFiniteNumber)) {
     view.center = [center[0] as number, center[1] as number]
   }
+
   if (isFiniteNumber(zoom)) view.zoom = zoom
+
   if (isFiniteNumber(bearing)) view.headingDegrees = bearing
+
   if (isFiniteNumber(pitch)) view.pitchDegrees = pitch - 90
+
   return Object.keys(view).length === 0 ? null : view
 }
 
 const readProjection = (style: StyleDocument, warnings: string[]): ViewMode | null => {
   const projection = style.projection as { type?: unknown } | undefined
+
   if (projection === undefined || projection === null) return null
+
   const type = projection.type
+
   if (type === 'mercator') return '2d'
+
   if (type === 'globe' || type === 'vertical-perspective' || Array.isArray(type)) return '3d'
-  warnings.push(`MapStyleSource: the style's projection type ${JSON.stringify(type)} is not one of 'mercator', 'globe' or 'vertical-perspective'; it is ignored. Pass <EarthProvider view> to choose the view.`)
+
+  warnings.push(
+    `MapStyleSource: the style's projection type ${JSON.stringify(type)} is not one of 'mercator', 'globe' or 'vertical-perspective'; it is ignored. Pass <EarthProvider view> to choose the view.`,
+  )
+
   return null
+}
+
+const readExaggeration = (value: unknown, warnings: string[]): number => {
+  if (value === undefined) return 1
+
+  if (isFiniteNumber(value) && value >= 0) return value
+
+  warnings.push(`MapStyleSource: the style's terrain exaggeration must be a number of 0 or more, got ${JSON.stringify(value)}; 1 is used.`)
+
+  return 1
 }
 
 const readTerrain = (style: StyleDocument, baseUrl: string, warnings: string[]): StyleTerrain | null => {
   const terrain = style.terrain as { source?: unknown; exaggeration?: unknown } | undefined
+
   if (terrain === undefined || terrain === null) return null
+
   const sourceId = terrain.source
   const fix = 'or put a <RasterDemSource> in the <Terrain> yourself'
+
   if (typeof sourceId !== 'string') {
     warnings.push(`MapStyleSource: the style's terrain needs a \`source\` naming a raster-dem source; it is ignored. Add one, ${fix}.`)
+
     return null
   }
+
   const source = style.sources[sourceId] as Record<string, unknown> | undefined
+
   if (source === undefined || source.type !== 'raster-dem') {
-    warnings.push(`MapStyleSource: the style's terrain names "${sourceId}", which is ${source === undefined ? 'not a source of the style' : `a ${String(source.type)} source`}; it is ignored. Name a raster-dem source, ${fix}.`)
+    warnings.push(
+      `MapStyleSource: the style's terrain names "${sourceId}", which is ${source === undefined ? 'not a source of the style' : `a ${String(source.type)} source`}; it is ignored. Name a raster-dem source, ${fix}.`,
+    )
+
     return null
   }
-  let exaggeration = 1
-  if (terrain.exaggeration !== undefined) {
-    if (isFiniteNumber(terrain.exaggeration) && terrain.exaggeration >= 0) exaggeration = terrain.exaggeration
-    else warnings.push(`MapStyleSource: the style's terrain exaggeration must be a number of 0 or more, got ${JSON.stringify(terrain.exaggeration)}; 1 is used.`)
-  }
+
+  const exaggeration = readExaggeration(terrain.exaggeration, warnings)
 
   const options: RasterDemSourceOptions = {}
   const tiles = source.tiles
   const url = source.url
   const tms = source.scheme === 'tms'
+
   if (Array.isArray(tiles) && typeof tiles[0] === 'string') {
     const template = resolveTemplate(tiles[0], baseUrl)
+
     options.url = tms ? template.replace('{y}', '{-y}') : template
   } else if (typeof url === 'string') {
     options.tileJsonUrl = resolveUrl(url, baseUrl)
   } else {
     warnings.push(`MapStyleSource: the terrain source "${sourceId}" has neither \`tiles\` nor a TileJSON \`url\`; the terrain is ignored. Give it one, ${fix}.`)
+
     return null
   }
+
   if (options.url !== undefined && !(['{z}', '{x}'].every(part => options.url!.includes(part)) && /{-?y}/.test(options.url))) {
-    warnings.push(`MapStyleSource: the terrain source "${sourceId}" tiles ${options.url} need {z}, {x} and {y} placeholders (terrain reads no {quadkey} or {bbox-epsg-3857}); the terrain is ignored. Use a {z}/{x}/{y} URL, ${fix}.`)
+    warnings.push(
+      `MapStyleSource: the terrain source "${sourceId}" tiles ${options.url} need {z}, {x} and {y} placeholders (terrain reads no {quadkey} or {bbox-epsg-3857}); the terrain is ignored. Use a {z}/{x}/{y} URL, ${fix}.`,
+    )
+
     return null
   }
+
   const location = options.url ?? options.tileJsonUrl!
+
   if (!/^(https?|blob|data|file):/i.test(location)) {
-    warnings.push(`MapStyleSource: the terrain source "${sourceId}" loads from ${location}, a scheme terrain cannot load (protocols, transformRequest and pmtiles:// serve the drape only); the terrain is ignored. Use an http(s) URL, ${fix}.`)
+    warnings.push(
+      `MapStyleSource: the terrain source "${sourceId}" loads from ${location}, a scheme terrain cannot load (protocols, transformRequest and pmtiles:// serve the drape only); the terrain is ignored. Use an http(s) URL, ${fix}.`,
+    )
+
     return null
   }
+
   if (typeof source.encoding === 'string' && (ENCODINGS as readonly string[]).includes(source.encoding)) options.encoding = source.encoding as DemEncoding
-  for (const [from, to] of [['redFactor', 'redFactor'], ['greenFactor', 'greenFactor'], ['blueFactor', 'blueFactor'], ['baseShift', 'baseShift'], ['maxzoom', 'maximumZoom']] as const) {
+
+  for (const [from, to] of [
+    ['redFactor', 'redFactor'],
+    ['greenFactor', 'greenFactor'],
+    ['blueFactor', 'blueFactor'],
+    ['baseShift', 'baseShift'],
+    ['maxzoom', 'maximumZoom'],
+  ] as const) {
     if (isFiniteNumber(source[from])) options[to] = source[from]
   }
+
   if (typeof source.attribution === 'string') options.attribution = source.attribution
+
   return { sourceId, source: options, exaggeration }
 }
 

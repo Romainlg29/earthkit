@@ -156,23 +156,31 @@ export class EarthEventTracker {
   /** The events to dispatch for this frame, in order. The array is reused by the next call. */
   update({ cameraMoved, busy, view }: EarthFrameState): readonly EarthEventType[] {
     const events = this.events
+
     events.length = 0
     const changed = this.compareView(view, cameraMoved)
+
     if (cameraMoved) {
       if (!this.moving) events.push('movestart')
+
       this.moving = true
       for (const quantity of VIEW_QUANTITIES) if (changed[quantity] && !this.changing[quantity]) events.push(`${quantity}start`)
+
       events.push('move')
       for (const quantity of VIEW_QUANTITIES) if (changed[quantity]) events.push(quantity)
     }
+
     for (const quantity of VIEW_QUANTITIES) {
       if (this.changing[quantity] && !changed[quantity]) events.push(`${quantity}end`)
+
       this.changing[quantity] = changed[quantity]
     }
+
     if (!cameraMoved && this.moving) {
       this.moving = false
       events.push('moveend')
     }
+
     if (cameraMoved || busy) {
       this.idle = false
     } else if (!this.idle) {
@@ -181,8 +189,10 @@ export class EarthEventTracker {
         this.loaded = true
         events.push('load')
       }
+
       events.push('idle')
     }
+
     return events
   }
 
@@ -192,16 +202,21 @@ export class EarthEventTracker {
   protected compareView(view: ViewSample | undefined, cameraMoved: boolean): Readonly<Record<ViewQuantity, boolean>> {
     const changed = this.changed
     const last = this.lastView
+
     changed.zoom = changed.rotate = changed.pitch = false
     if (view === undefined) return changed
+
     if (last !== null && cameraMoved) {
       changed.zoom = Math.abs(Math.log2(view.groundMetersPerPixel / last.groundMetersPerPixel)) > ZOOM_CHANGE_THRESHOLD
       const heading = wrapLongitudeDegrees(view.headingDegrees - last.headingDegrees)
+
       changed.rotate = Math.abs(heading) > ANGLE_CHANGE_THRESHOLD_DEGREES
       changed.pitch = Math.abs(view.pitchDegrees - last.pitchDegrees) > ANGLE_CHANGE_THRESHOLD_DEGREES
     }
+
     if (last === null) this.lastView = { ...view }
     else Object.assign(last, view)
+
     return changed
   }
 
@@ -240,12 +255,11 @@ export class CameraMotionDetector {
     const elements = camera.matrixWorld.elements
     const fieldOfView = (camera as { getEffectiveFOV?: () => number }).getEffectiveFOV?.() ?? 0
     const first = this.lastCamera !== camera
-    let moved =
-      fieldOfView !== this.lastFieldOfView ||
-      viewportWidthPixels !== this.lastWidthPixels ||
-      viewportHeightPixels !== this.lastHeightPixels
+    let moved = fieldOfView !== this.lastFieldOfView || viewportWidthPixels !== this.lastWidthPixels || viewportHeightPixels !== this.lastHeightPixels
+
     for (let index = 0; index < 16; index++) {
       const value = elements[index]!
+
       // A few units in the last place is float noise, not motion: a controller can re-derive the same pose
       // every frame with the last bits flipping, which would hold `idle` back forever.
       if (first || Math.abs(value - this.lastMatrix[index]!) > MATRIX_NOISE_RELATIVE * Math.max(1, Math.abs(value))) {
@@ -254,10 +268,12 @@ export class CameraMotionDetector {
         this.lastMatrix[index] = value
       }
     }
+
     this.lastCamera = camera
     this.lastFieldOfView = fieldOfView
     this.lastWidthPixels = viewportWidthPixels
     this.lastHeightPixels = viewportHeightPixels
+
     return moved && !first
   }
 }

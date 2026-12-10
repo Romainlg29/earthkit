@@ -20,12 +20,14 @@ const holders = new WeakMap<HTMLElement, number>()
 export const holdContainerPosition = (container: HTMLElement): void => {
   const count = holders.get(container) ?? 0
   const position = count === 0 ? container.ownerDocument.defaultView?.getComputedStyle(container).position : undefined
+
   // A detached container computes '' in browsers: its style is unknown, so it is left alone. Some DOM
   // implementations report an attached, unset position as '' too.
   if (position === 'static' || (position === '' && container.isConnected)) {
     container.style.position = 'relative'
     container.setAttribute(POSITIONED_ATTRIBUTE, '')
   }
+
   holders.set(container, count + 1)
 }
 
@@ -44,10 +46,13 @@ export const holdContainerPosition = (container: HTMLElement): void => {
  */
 export const releaseContainerPosition = (container: HTMLElement): void => {
   const count = (holders.get(container) ?? 1) - 1
+
   if (count > 0) {
     holders.set(container, count)
+
     return
   }
+
   holders.delete(container)
   if (container.hasAttribute(POSITIONED_ATTRIBUTE)) {
     container.removeAttribute(POSITIONED_ATTRIBUTE)

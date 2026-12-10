@@ -6,6 +6,7 @@ import { EarthViewControls } from '../src/core/EarthViewControls.js'
 /** Marks the controls attached without a DOM: the store mirrors what `attach` and `detach` set. */
 const attachedWithoutDom = (controls: EarthViewControls) => {
   const internals = controls as unknown as { domElement: object | null; syncStore(): void }
+
   return {
     attach: () => {
       internals.domElement = {}
@@ -23,12 +24,19 @@ describe('Earth.controlsStore', () => {
     const earth = new Earth()
     const controls = new EarthViewControls(earth)
     const fake = attachedWithoutDom(controls)
+
     expect(earth.controlsStore.getState()).toMatchObject({ instance: null, keyboard: false })
     controls.cooperativeGestures.enabled = false
     expect(earth.controlsStore.getState().instance).toBeNull()
 
     fake.attach()
-    expect(earth.controlsStore.getState()).toMatchObject({ instance: controls, keyboard: true, boxZoom: true, doubleClickZoom: true, cooperativeGestures: false })
+    expect(earth.controlsStore.getState()).toMatchObject({
+      instance: controls,
+      keyboard: true,
+      boxZoom: true,
+      doubleClickZoom: true,
+      cooperativeGestures: false,
+    })
 
     controls.keyboard.enabled = false
     controls.boxZoom.enabled = false
@@ -46,6 +54,7 @@ describe('Earth.controlsStore', () => {
     const second = new EarthViewControls(earth)
     const firstFake = attachedWithoutDom(first)
     const secondFake = attachedWithoutDom(second)
+
     firstFake.attach()
     secondFake.attach()
     firstFake.detach()

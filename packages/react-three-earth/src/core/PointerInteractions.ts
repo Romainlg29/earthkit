@@ -91,13 +91,16 @@ export class PointerInteractions {
   /** Adds an interaction, offered presses before the ones added earlier. Returns a function that removes it. */
   add(interaction: PointerInteraction): () => void {
     this.interactions.push(interaction)
+
     return () => this.remove(interaction)
   }
 
   /** Removes an interaction, cancelling its press if it holds one. */
   remove(interaction: PointerInteraction): void {
     const index = this.interactions.indexOf(interaction)
+
     if (index < 0) return
+
     this.interactions.splice(index, 1)
     if (this.taken?.interaction === interaction) this.cancel()
   }
@@ -109,8 +112,10 @@ export class PointerInteractions {
   holdDoubleClickZoom(): () => void {
     this.doubleClickZoomHolds++
     let released = false
+
     return () => {
       if (released) return
+
       released = true
       this.doubleClickZoomHolds--
     }
@@ -137,7 +142,9 @@ export class PointerInteractions {
     this.element = element
     this.canvas = canvas
     const view = windowOf(element)
+
     if (view === null) return
+
     view.addEventListener('pointerdown', this.onPointerDown, { capture: true })
     view.addEventListener('pointermove', this.onPointerMove, { capture: true })
     view.addEventListener('pointerup', this.onPointerUp, { capture: true })
@@ -148,9 +155,12 @@ export class PointerInteractions {
 
   detach(): void {
     const element = this.element
+
     if (element === null) return
+
     this.cancel()
     const view = windowOf(element)
+
     view?.removeEventListener('pointerdown', this.onPointerDown, { capture: true })
     view?.removeEventListener('pointermove', this.onPointerMove, { capture: true })
     view?.removeEventListener('pointerup', this.onPointerUp, { capture: true })
@@ -165,7 +175,9 @@ export class PointerInteractions {
   /** Cancels the press an interaction holds, if any. */
   cancel(): void {
     const taken = this.taken
+
     if (taken === null) return
+
     this.taken = null
     callSafely(() => taken.interaction.pointerCancel?.())
   }
@@ -180,6 +192,7 @@ export class PointerInteractions {
     const screen = { xPixels: event.clientX - rectangle.left, yPixels: event.clientY - rectangle.top }
     const camera = this.camera
     let geographic: PointerInteractionEvent['geographic'] | undefined
+
     return {
       pointerId: event.pointerId,
       pointerType: event.pointerType,
@@ -187,6 +200,7 @@ export class PointerInteractions {
       originalEvent: event,
       get geographic() {
         if (geographic === undefined) geographic = camera.ready ? camera.unproject(screen) : null
+
         return geographic
       },
     }
@@ -195,7 +209,9 @@ export class PointerInteractions {
   /** A press on the map's own surface (the element or its canvas), not on an overlay such as an anchored element or a control. */
   protected onMapSurface(target: EventTarget | null): boolean {
     const element = this.element
+
     if (element === null || !(target instanceof Node) || !element.contains(target)) return false
+
     return target === element || target === this.canvas || (typeof HTMLCanvasElement !== 'undefined' && target instanceof HTMLCanvasElement)
   }
 
@@ -204,51 +220,70 @@ export class PointerInteractions {
     this.swallowClickUntil = 0
     // The first finger of a new touch: fingers whose lift other listeners hid (after a pinch) no longer count.
     if (event.pointerType === 'touch' && event.isPrimary) this.touches.clear()
+
     if (!this.onMapSurface(event.target)) return
+
     if (event.pointerType === 'touch') {
       this.touches.add(event.pointerId)
       // A second finger: the press becomes a pinch, which belongs to the map.
       if (this.taken !== null) {
         if (this.taken.pointerType === 'touch') this.cancel()
+
         return
       }
+
       if (this.touches.size > 1) return
     }
+
     if (this.taken !== null || this.interactions.length === 0) return
+
     if (event.pointerType === 'mouse' && event.button !== 0) return
+
     // The finger left on the glass after a pinch, handed back to the controls: it carries on the pinch, it is no new press.
     if (SYNTHETIC_TOUCH_EVENTS.has(event)) return
+
     if (!this.camera.ready) return
+
     const interactionEvent = this.toEvent(event)
+
     for (let index = this.interactions.length - 1; index >= 0; index--) {
       const interaction = this.interactions[index]!
       let takes = false
+
       callSafely(() => (takes = Boolean(interaction.pointerDown(interactionEvent))))
       if (!takes) continue
+
       this.taken = { pointerId: event.pointerId, pointerType: event.pointerType, interaction }
       // Hidden from the element's listeners (the controls), not from other window listeners.
       event.stopPropagation()
       event.preventDefault()
+
       return
     }
   }
 
   protected onPointerMove = (event: PointerEvent): void => {
     const taken = this.taken
+
     if (taken === null || event.pointerId !== taken.pointerId) return
+
     event.stopPropagation()
     event.preventDefault()
     const interactionEvent = this.toEvent(event)
+
     callSafely(() => taken.interaction.pointerMove?.(interactionEvent))
   }
 
   protected onPointerUp = (event: PointerEvent): void => {
     this.touches.delete(event.pointerId)
     const taken = this.taken
+
     if (taken === null || event.pointerId !== taken.pointerId) return
+
     this.taken = null
     event.stopPropagation()
     const interactionEvent = this.toEvent(event)
+
     callSafely(() => taken.interaction.pointerUp?.(interactionEvent))
     // The release still fires `click` (late on touch screens): it belongs to the interaction, not to the map.
     this.swallowClickUntil = performance.now() + CLICK_AFTER_RELEASE_MILLISECONDS
@@ -257,6 +292,7 @@ export class PointerInteractions {
 
   protected onClick = (event: MouseEvent): void => {
     if (performance.now() > this.swallowClickUntil) return
+
     this.swallowClickUntil = 0
     event.stopPropagation()
     event.preventDefault()
@@ -265,6 +301,7 @@ export class PointerInteractions {
   // Two presses in a row fire `dblclick` after the second: it belongs to the interaction if it took either.
   protected onDoubleClick = (event: MouseEvent): void => {
     if (performance.now() > this.swallowDoubleClickUntil) return
+
     this.swallowDoubleClickUntil = 0
     event.stopPropagation()
     event.preventDefault()
@@ -273,6 +310,7 @@ export class PointerInteractions {
   protected onPointerCancel = (event: PointerEvent): void => {
     this.touches.delete(event.pointerId)
     if (this.taken === null || event.pointerId !== this.taken.pointerId) return
+
     event.stopPropagation()
     this.cancel()
   }

@@ -59,8 +59,10 @@ export const Imagery = ({ opacity = 1, screenClip = null, ref, children }: Image
   // opacity is applied below without rebuilding the layer
   const built = useSourcedLayer(registry, sources, [earth], sources => {
     const next = new ImageryImpl({ sources: [...sources], opacity })
+
     earth.addImagery(next)
     applyScreenClip(next)
+
     return {
       layer: next,
       release() {
@@ -82,8 +84,10 @@ export const Imagery = ({ opacity = 1, screenClip = null, ref, children }: Image
   // After a rebuild the sources state catches up one render later: hand the new layer to the ref then.
   useLayoutEffect(() => {
     const layer = built.current?.layer ?? null
+
     if (typeof ref === 'function') ref(layer)
     else if (ref) ref.current = layer
+
     return () => {
       if (typeof ref === 'function') ref(null)
       else if (ref) ref.current = null

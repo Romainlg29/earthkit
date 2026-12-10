@@ -2,7 +2,28 @@ import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
 import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
 import { Vector3 } from 'three'
-import { clamp, dot, float, floor, Fn, fract, hash, If, max, mix, rtt, screenSize, screenUV, smoothstep, sqrt, time, uint, uniform, vec2, vec4 } from 'three/tsl'
+import {
+  clamp,
+  dot,
+  float,
+  floor,
+  Fn,
+  fract,
+  hash,
+  If,
+  max,
+  mix,
+  rtt,
+  screenSize,
+  screenUV,
+  smoothstep,
+  sqrt,
+  time,
+  uint,
+  uniform,
+  vec2,
+  vec4,
+} from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 import { resolveLensDropletsSettings, type LensDropletsSettings } from '../lensDroplets.js'
@@ -34,6 +55,82 @@ const REFRACTION_AT_RIM = 0.3
 const DRY_SECONDS_BEFORE_DROP = 1
 
 const scratchPosition = new Vector3()
+
+type DropLayerInputs = {
+  point: Node<'vec2'>
+  share: number
+  layer: number
+  radius: Node<'float'>
+  wetness: Node<'float'>
+  offset: Node<'vec2'>
+  rim: Node<'float'>
+  covered: Node<'float'>
+}
+
+/** One layer of drops: the one drop of this layer under the pixel, if any, written into `offset`, `rim` and `covered`. */
+const accumulateDropLayer = ({ point, share, layer, radius: baseRadius, wetness, offset, rim, covered }: DropLayerInputs): void => {
+  const radius = baseRadius.mul(share)
+  // A cell three radii across holds at most one drop.
+  const cellSize = radius.mul(3)
+  const cell = floor(point.div(cellSize)).toConst()
+  const seed = cell.x
+    .add(4096)
+    .toUint()
+    .mul(uint(73856093))
+    .bitXor(cell.y.add(4096).toUint().mul(uint(19349663)))
+    .bitXor(uint((layer + 1) * 83492791))
+    .toConst()
+  // Each drop lives for a while, then the place stays dry for a while: its own phase and length.
+  const lifeSeconds = hash(seed.add(uint(3)))
+    .mul(DROP_LIFE_SECONDS * 0.6)
+    .add(DROP_LIFE_SECONDS * 0.4)
+  const cycles = time.div(lifeSeconds).add(hash(seed.add(uint(4))))
+  const age = fract(cycles)
+  // Each life lands somewhere else in the cell, or not at all.
+  const lifeSeed = seed.bitXor(floor(cycles).toUint().mul(uint(2654435761))).toConst()
+  // Centred so the largest drop (a third of the cell across) never overhangs its cell.
+  const centre = cell
+    .add(
+      vec2(hash(lifeSeed.add(uint(1))), hash(lifeSeed.add(uint(2))))
+        .mul(0.32)
+        .add(0.34),
+    )
+    .mul(cellSize)
+  const present = hash(lifeSeed).lessThan(wetness)
+  // Grows fast, lingers, evaporates.
+  const life = smoothstep(0, 0.05, age).mul(smoothstep(0.7, 1, age).oneMinus())
+  const size = radius.mul(life).mul(
+    hash(seed.add(uint(5)))
+      .mul(0.4)
+      .add(0.6),
+  )
+  const fromCentre = point.sub(centre).div(max(size, 1e-5)).toConst()
+  const distance = fromCentre.length()
+  const inside = present.and(distance.lessThan(1)).and(life.greaterThan(0))
+
+  If(inside, () => {
+    // A spherical cap: steeper towards the rim, where it bends the light most.
+    const height = sqrt(max(float(1).sub(dot(fromCentre, fromCentre)), 0))
+    const coverage = smoothstep(0.92, 1, distance).oneMinus()
+
+    // A drop on another hides what it covers, but its soft edge never cuts into the one beneath.
+    If(coverage.greaterThan(covered), () => {
+      offset.assign(
+        fromCentre
+          .mul(size)
+          .mul(
+            height
+              .oneMinus()
+              .mul(REFRACTION_AT_RIM)
+              .add(1 + REFRACTION),
+          )
+          .negate(),
+      )
+      rim.assign(smoothstep(0.75, 1, distance))
+      covered.assign(coverage)
+    })
+  })
+}
 
 /**
  * Raindrops on the camera's lens, as a screen effect at the end of the `radiance` stage: round drops that bend the picture
@@ -110,14 +207,19 @@ export class LensDroplets extends ScreenEffect {
     // frame that wets it.
     if (!this._active || this.settingsValue.amount === 0) {
       this.wetness.value = 0
+
       return false
     }
+
     camera.updateMatrixWorld()
     const heightMeters = getHeightAboveEllipsoidMeters(scratchPosition.setFromMatrixPosition(camera.matrixWorld))
+
     this.wetness.value = this.amount.value * (1 - morph) * shareBelowCeiling(heightMeters, this.settingsValue.ceilingMeters)
     const wasDropped = this.secondsDry >= DRY_SECONDS_BEFORE_DROP
+
     this.secondsDry = this.wetness.value > 0 ? 0 : this.secondsDry + Math.min(Math.max(deltaSeconds, 0), 0.25)
     if (wasDropped !== this.secondsDry >= DRY_SECONDS_BEFORE_DROP) this.syncPass()
+
     // While drying, keep drawing until the pass is dropped.
     return this.isDrawing && (this.wetness.value > 0 || !wasDropped)
   }
@@ -125,13 +227,16 @@ export class LensDroplets extends ScreenEffect {
   protected build({ color, disposeOnRebuild }: RenderPassInputs): Node {
     // The stage as a texture, read at the drops' offsets.
     const scene = rtt(color)
+
     disposeOnRebuild(scene)
     // Rendered once now (compiling its shader with the rebuild, not when the drops first show), then only while they draw.
     scene.textureNeedsUpdate = true
     scene.autoUpdate = this.drawing.value > 0
     this.sceneTexture = scene
+
     return Fn(() => {
       const result = vec4(scene).toVar()
+
       If(this.wetness.greaterThan(0), () => {
         const aspect = screenSize.x.div(screenSize.y)
         // Square cells over the screen, in heights of the screen.
@@ -139,46 +244,19 @@ export class LensDroplets extends ScreenEffect {
         const offset = vec2(0).toVar()
         const rim = float(0).toVar()
         const covered = float(0).toVar()
+
         DROP_LAYERS.forEach((share, layer) => {
-          const radius = this.radius.mul(share)
-          // A cell three radii across holds at most one drop.
-          const cellSize = radius.mul(3)
-          const cell = floor(point.div(cellSize)).toConst()
-          const seed = cell.x.add(4096).toUint().mul(uint(73856093)).bitXor(cell.y.add(4096).toUint().mul(uint(19349663))).bitXor(uint((layer + 1) * 83492791)).toConst()
-          // Each drop lives for a while, then the place stays dry for a while: its own phase and length.
-          const lifeSeconds = hash(seed.add(uint(3))).mul(DROP_LIFE_SECONDS * 0.6).add(DROP_LIFE_SECONDS * 0.4)
-          const cycles = time.div(lifeSeconds).add(hash(seed.add(uint(4))))
-          const age = fract(cycles)
-          // Each life lands somewhere else in the cell, or not at all.
-          const lifeSeed = seed.bitXor(floor(cycles).toUint().mul(uint(2654435761))).toConst()
-          // Centred so the largest drop (a third of the cell across) never overhangs its cell.
-          const centre = cell.add(vec2(hash(lifeSeed.add(uint(1))), hash(lifeSeed.add(uint(2)))).mul(0.32).add(0.34)).mul(cellSize)
-          const present = hash(lifeSeed).lessThan(this.wetness)
-          // Grows fast, lingers, evaporates.
-          const life = smoothstep(0, 0.05, age).mul(smoothstep(0.7, 1, age).oneMinus())
-          const size = radius.mul(life).mul(hash(seed.add(uint(5))).mul(0.4).add(0.6))
-          const fromCentre = point.sub(centre).div(max(size, 1e-5)).toConst()
-          const distance = fromCentre.length()
-          const inside = present.and(distance.lessThan(1)).and(life.greaterThan(0))
-          If(inside, () => {
-            // A spherical cap: steeper towards the rim, where it bends the light most.
-            const height = sqrt(max(float(1).sub(dot(fromCentre, fromCentre)), 0))
-            const coverage = smoothstep(0.92, 1, distance).oneMinus()
-            // A drop on another hides what it covers, but its soft edge never cuts into the one beneath.
-            If(coverage.greaterThan(covered), () => {
-              offset.assign(fromCentre.mul(size).mul(height.oneMinus().mul(REFRACTION_AT_RIM).add(1 + REFRACTION)).negate())
-              rim.assign(smoothstep(0.75, 1, distance))
-              covered.assign(coverage)
-            })
-          })
+          accumulateDropLayer({ point, share, layer, radius: this.radius, wetness: this.wetness, offset, rim, covered })
         })
         If(covered.greaterThan(0), () => {
           const sampled = scene.sample(clamp(screenUV.add(vec2(offset.x.div(aspect), offset.y)), 0, 1)).rgb
           // The rim catches less light; the drop's body shows the scene a touch dimmer, as through water.
           const through = sampled.mul(mix(float(0.92), float(0.45), rim))
+
           result.assign(vec4(mix(result.rgb, through, covered), result.a))
         })
       })
+
       return result
     })() as unknown as Node
   }

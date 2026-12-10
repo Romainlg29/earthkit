@@ -12,23 +12,29 @@ const fakeRenderer = ({ trackTimestamp = true } = {}) => {
     },
     resolveTimestampsAsync: async () => {
       calls.resolve++
+
       return 3.5
     },
   }
+
   return Object.assign(renderer as never, { calls }) as never as typeof renderer & { calls: typeof calls }
 }
 
 describe('PerformanceMonitor', () => {
   it('splits the CPU time into update and render when the render start is marked', () => {
     const monitor = new PerformanceMonitor(fakeRenderer() as never)
+
     expect(monitor.sample(0)).toMatchObject({ cpuUpdateMillisecondsAverage: null, cpuRenderMillisecondsAverage: null })
     for (let frame = 0; frame < 10; frame++) {
       const time = frame * 16
+
       monitor.beginFrame(time)
       monitor.markRenderStart(time + 6)
       monitor.endFrame(time + 8)
     }
+
     const sample = monitor.sample(160)
+
     expect(sample.cpuFrameMillisecondsAverage).toBe(8)
     expect(sample.cpuUpdateMillisecondsAverage).toBe(6)
     expect(sample.cpuRenderMillisecondsAverage).toBe(2)
@@ -38,15 +44,18 @@ describe('PerformanceMonitor', () => {
     const monitor = new PerformanceMonitor(fakeRenderer() as never)
     // 59 frames 15 ms apart, then one 100 ms stutter, all within one second
     let time = 0
+
     for (let frame = 0; frame < 59; frame++) {
       monitor.beginFrame(time)
       monitor.endFrame(time + 4)
       time += 15
     }
+
     time += 85
     monitor.beginFrame(time)
     monitor.endFrame(time + 4)
     const sample = monitor.sample(time + 1)
+
     expect(sample.framesPerSecond).toBe(60)
     expect(sample.frameIntervalMillisecondsWorst).toBe(100)
     expect(sample.cpuFrameMillisecondsAverage).toBe(4)
@@ -55,12 +64,15 @@ describe('PerformanceMonitor', () => {
 
   it('forgets frames older than the window', () => {
     const monitor = new PerformanceMonitor(fakeRenderer() as never)
+
     for (let frame = 0; frame < 10; frame++) monitor.beginFrame(frame * 16)
+
     expect(monitor.sample(5000).framesPerSecond).toBe(0)
   })
 
   it('picks up the GPU time three resolves from timestamp queries', async () => {
     const monitor = new PerformanceMonitor(fakeRenderer() as never)
+
     monitor.gpuResolveIntervalFrames = 1
     monitor.beginFrame(0)
     monitor.endFrame(1)
@@ -71,6 +83,7 @@ describe('PerformanceMonitor', () => {
   it('never asks for GPU time when the renderer does not record timestamps (three would warn)', async () => {
     const renderer = fakeRenderer({ trackTimestamp: false })
     const monitor = new PerformanceMonitor(renderer as never)
+
     monitor.gpuResolveIntervalFrames = 1
     monitor.beginFrame(0)
     monitor.endFrame(1)
@@ -81,6 +94,7 @@ describe('PerformanceMonitor', () => {
 
   it('ignores a frame end without a frame start', () => {
     const monitor = new PerformanceMonitor(fakeRenderer() as never)
+
     monitor.endFrame(5000)
     monitor.beginFrame(5000)
     monitor.endFrame(5003)

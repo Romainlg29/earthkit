@@ -7,6 +7,7 @@ import { terrainElevationMeters } from './terrainSurface.js'
 
 /** Where a terrain mesh's water comes from: nowhere, a mask texture, or its elevation. */
 const WaterMaskMode = { None: 0, Texture: 1, Elevation: 2 } as const
+
 type WaterMaskMode = (typeof WaterMaskMode)[keyof typeof WaterMaskMode]
 
 /** What the water mask node reads of the mesh being drawn. */
@@ -22,6 +23,7 @@ export interface TerrainWaterMaskState {
 }
 
 const WATER_MASK_STATE = Symbol('WATER_MASK_STATE')
+
 type WaterMaskMesh = Object3D & { [WATER_MASK_STATE]?: TerrainWaterMaskState }
 
 /**
@@ -50,6 +52,7 @@ const uvOffsetUniform = uniform(new Vector2()).onObjectUpdate(({ object }, self)
 const maskTexture = texture(emptyTexture).onObjectUpdate(({ object }, self) => {
   self.value = (object === null ? undefined : getTerrainWaterMaskState(object)?.texture) ?? emptyTexture
 })
+
 maskTexture.mergeable = false
 
 const maskUv = uv().mul(uvScaleUniform).add(uvOffsetUniform)
@@ -58,7 +61,11 @@ const textureWater = maskTexture.sample(vec2(maskUv.x, float(1).sub(maskUv.y))).
 // Heights at or below sea level, antialiased over about a pixel. A quarter metre of slack keeps a sea encoded at exactly
 // the sea level (Terrain-RGB's oceans) all water, where the heights do not change across the pixel.
 const elevationWater = clamp(
-  seaLevelUniform.add(0.25).sub(terrainElevationMeters).div(max(fwidth(terrainElevationMeters), 1e-3)).add(0.5),
+  seaLevelUniform
+    .add(0.25)
+    .sub(terrainElevationMeters)
+    .div(max(fwidth(terrainElevationMeters), 1e-3))
+    .add(0.5),
   0,
   1,
 )
@@ -93,7 +100,11 @@ export const terrainWaterMask: Node<'float'> = select(
  * `exaggeration` for the height it is drawn at. Under a mask the level is the mesh's own height, so a quantized mesh that
  * draws its seafloor under the mask (bathymetry) gives the seafloor here, not the sea.
  */
-export const terrainWaterLevelMeters: Node<'float'> = select(modeUniform.equal(WaterMaskMode.Elevation), seaLevelUniform, terrainElevationMeters) as unknown as Node<'float'>
+export const terrainWaterLevelMeters: Node<'float'> = select(
+  modeUniform.equal(WaterMaskMode.Elevation),
+  seaLevelUniform,
+  terrainElevationMeters,
+) as unknown as Node<'float'>
 
 /**
  * Options of `TerrainWaterMaskPlugin`: where the terrain is sea.
@@ -139,6 +150,7 @@ export class TerrainWaterMaskPlugin {
     if (seaLevelMeters !== null && !Number.isFinite(seaLevelMeters)) {
       throw new Error(`TerrainWaterMaskPlugin: seaLevelMeters must be a finite number or null (no water from elevation), got ${seaLevelMeters}.`)
     }
+
     this.tileMasks = tileMasks
     this.seaLevelMeters = seaLevelMeters
   }
@@ -150,6 +162,7 @@ export class TerrainWaterMaskPlugin {
 
   processTileModel(scene: Object3D, tile: Tile): void {
     const state = this.stateFor(scene, tile)
+
     this.states.set(tile, state)
     scene.traverse(object => {
       if (object instanceof Mesh) (object as WaterMaskMesh)[WATER_MASK_STATE] = state
@@ -165,41 +178,53 @@ export class TerrainWaterMaskPlugin {
   /** The tile's mask, for the terrain's memory budget: it sits on no material, so the tile renderer does not see it. */
   calculateBytesUsed(tile: Tile): number {
     const image = this.ownedTextures.get(tile)?.image as { width: number; height: number } | undefined
+
     return image === undefined ? 0 : image.width * image.height
   }
 
   /** Frees every mask: the tile renderer unregisters plugins before unloading its tiles, so `disposeTile` misses them. */
   dispose(): void {
     for (const texture of this.ownedTextures.values()) texture.dispose()
+
     this.ownedTextures.clear()
   }
 
   protected stateFor(scene: Object3D, tile: Tile): TerrainWaterMaskState {
     const fallback = this.fallbackState()
+
     if (!this.tileMasks) return fallback
 
     // A tile past the data's deepest level, cut from its parent's mesh: its `uv` spans the quadrant, so it reads the
     // quadrant of the parent's mask.
     const split = /quantized_tile_split\?bottom=(true|false)&left=(true|false)/.exec(tileUri(tile) ?? '')
+
     if (split !== null) {
       const parent = tile.parent === null ? undefined : this.states.get(tile.parent)
+
       if (parent?.texture == null) return fallback
+
       const [, bottom, left] = split
       const scale = parent.uvScale.clone().multiplyScalar(0.5)
       const offset = new Vector2(left === 'true' ? 0 : 0.5, bottom === 'true' ? 0 : 0.5).multiply(parent.uvScale).add(parent.uvOffset)
+
       return { ...parent, uvScale: scale, uvOffset: offset }
     }
 
     const map = findLoaderMask(scene)
+
     if (map !== null) {
       const texture = toMaskTexture(map)
+
       this.ownedTextures.set(tile, texture)
+
       return { mode: WaterMaskMode.Texture, texture, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: 0 }
     }
 
     // A tile the imagery split from its parent (`ImageOverlayPlugin`): same mesh, cut up, its `uv` still the parent's.
     const parent = tile.parent === null ? undefined : this.states.get(tile.parent)
+
     if (parent?.texture != null && isVirtualChild(tile)) return parent
+
     return fallback
   }
 
@@ -216,18 +241,25 @@ const tileUri = (tile: Tile): string | undefined => {
 
 const isVirtualChild = (tile: Tile): boolean => {
   const parent = tile.parent as unknown as { children: Tile[]; internal?: { virtualChildCount?: number } } | null
+
   if (parent === null) return false
+
   const virtualCount = parent.internal?.virtualChildCount ?? 0
+
   return parent.children.indexOf(tile) >= parent.children.length - virtualCount
 }
 
 const findLoaderMask = (scene: Object3D): NonNullable<ClassicMaterialWithMask['roughnessMap']> | null => {
   let found: NonNullable<ClassicMaterialWithMask['roughnessMap']> | null = null
+
   scene.traverse(object => {
     if (found !== null || !(object instanceof Mesh) || Array.isArray(object.material)) return
+
     const map = (object.material as ClassicMaterialWithMask).roughnessMap
+
     if (map?.image?.data instanceof Uint8Array) found = map
   })
+
   return found
 }
 
@@ -240,12 +272,16 @@ const findLoaderMask = (scene: Object3D): NonNullable<ClassicMaterialWithMask['r
 export const toMaskTexture = (map: { image: { data: Uint8Array; width: number } }): DataTexture => {
   const { data, width } = map.image
   const water = new Uint8Array(width * width)
+
   for (let index = 0; index < water.length; index++) water[index] = 255 - data[index * 2]!
+
   const result = new DataTexture(water, width, width, RedFormat, UnsignedByteType)
+
   result.minFilter = LinearFilter
   result.magFilter = LinearFilter
   result.generateMipmaps = false
   result.flipY = false
   result.needsUpdate = true
+
   return result
 }

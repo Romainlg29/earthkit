@@ -40,11 +40,13 @@ export interface ScatterCandidate {
  */
 export const hashIntegers = (a: number, b: number, c: number, d: number): number => {
   let hash = Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca77) ^ Math.imul(c | 0, 0xc2b2ae3d) ^ Math.imul(d | 0, 0x27d4eb2f)
+
   hash ^= hash >>> 16
   hash = Math.imul(hash, 0x85ebca6b)
   hash ^= hash >>> 13
   hash = Math.imul(hash, 0xc2b2ae35)
   hash ^= hash >>> 16
+
   return hash >>> 0
 }
 
@@ -76,11 +78,14 @@ const chosenChild = (level: number, blockColumn: number, blockRow: number, seed:
 export const chosenCell = (level: number, blockColumn: number, blockRow: number, seed: number): [number, number] => {
   let column = blockColumn
   let row = blockRow
+
   for (let current = level; current >= 1; current--) {
     const child = chosenChild(current, column, row, seed)
+
     column = column * 2 + (child & 1)
     row = row * 2 + (child >> 1)
   }
+
   return [column, row]
 }
 
@@ -94,12 +99,16 @@ export const chosenCell = (level: number, blockColumn: number, blockRow: number,
  */
 export const cellLevel = (column: number, row: number, knownLevel: number, seed: number): number => {
   let level = knownLevel
+
   for (let next = knownLevel + 1; next <= MAXIMUM_SCATTER_LEVEL; next++) {
     const shift = next - 1
     const expected = ((column >> shift) & 1) | (((row >> shift) & 1) << 1)
+
     if (chosenChild(next, column >> next, row >> next, seed) !== expected) break
+
     level = next
   }
+
   return level
 }
 
@@ -126,7 +135,9 @@ export const cellSizeRadians = (spacingMeters: number): number => {
 export const startLevelForRegion = (west: number, south: number, east: number, north: number, spacingMeters: number, maximumCount: number): number => {
   const cell = cellSizeRadians(spacingMeters)
   const cells = ((east - west) / cell) * ((north - south) / cell)
+
   if (!(cells > maximumCount)) return 0
+
   return Math.min(MAXIMUM_SCATTER_LEVEL, Math.ceil(Math.log(cells / Math.max(1, maximumCount)) / Math.log(4)))
 }
 
@@ -160,13 +171,17 @@ export function* regionCandidates(
   const firstRow = Math.floor(south / block)
   const lastRow = Math.ceil(north / block) - 1
   const candidate: ScatterCandidate = { longitudeRadians: 0, latitudeRadians: 0, column: 0, row: 0, level: 0 }
+
   for (let blockRow = firstRow; blockRow <= lastRow; blockRow++) {
     for (let blockColumn = firstColumn; blockColumn <= lastColumn; blockColumn++) {
       const [column, row] = chosenCell(level, blockColumn, blockRow, seed)
       const longitude = (column + cellRandom(column, row, seed, 1)) * cell
       const latitude = (row + cellRandom(column, row, seed, 2)) * cell
+
       if (longitude < west || longitude >= east || latitude < south || latitude >= north) continue
+
       if (Math.cos(latitude) <= cellRandom(column, row, seed, 3)) continue
+
       candidate.longitudeRadians = longitude
       candidate.latitudeRadians = latitude
       candidate.column = column
@@ -197,6 +212,7 @@ export const valueNoise = (x: number, y: number, seed: number): number => {
   const v11 = cellRandom(column + 1, row + 1, seed, 11)
   const bottom = v00 + (v10 - v00) * smoothX
   const top = v01 + (v11 - v01) * smoothX
+
   return bottom + (top - bottom) * smoothY
 }
 
@@ -212,7 +228,9 @@ export const valueNoise = (x: number, y: number, seed: number): number => {
  */
 export const patchWeight = (longitudeRadians: number, latitudeRadians: number, coverage: number, patchSizeMeters: number, seed: number): number => {
   if (coverage >= 1) return 1
+
   if (coverage <= 0) return 0
+
   // A value noise feature (a bump or a dip) is about half a cell across: cells twice the patch size.
   const metersPerNoiseCell = Math.max(1, patchSizeMeters * 2)
   const x = (longitudeRadians * Math.cos(latitudeRadians) * EARTH_MEAN_RADIUS_METERS) / metersPerNoiseCell
@@ -221,11 +239,13 @@ export const patchWeight = (longitudeRadians: number, latitudeRadians: number, c
   const noise = valueNoise(x, y, seed) * 0.7 + valueNoise(x * 2.03 + 17.1, y * 2.03 - 5.3, seed) * 0.2 + valueNoise(x * 4.11 - 3.7, y * 4.11 + 9.2, seed) * 0.1
   // Three octaves bunch around 0.5 (a spread of about ±0.25 holds most of the ground): map the coverage onto that.
   const threshold = 0.5 + (0.5 - coverage) * 0.5
+
   return smoothstep(threshold - 0.02, threshold + 0.02, noise)
 }
 
 const smoothstep = (edge0: number, edge1: number, value: number): number => {
   const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)))
+
   return t * t * (3 - 2 * t)
 }
 
@@ -241,14 +261,18 @@ const smoothstep = (edge0: number, edge1: number, value: number): number => {
  */
 export const visibleCount = (ranks: Float32Array, count: number, distanceMeters: number, fullDensityDistanceMeters: number): number => {
   if (distanceMeters <= fullDensityDistanceMeters) return count
+
   const minimumRank = Math.log2(distanceMeters / fullDensityDistanceMeters)
   // The first index whose rank falls below the minimum.
   let low = 0
   let high = count
+
   while (low < high) {
     const middle = (low + high) >>> 1
+
     if (ranks[middle]! >= minimumRank) low = middle + 1
     else high = middle
   }
+
   return low
 }

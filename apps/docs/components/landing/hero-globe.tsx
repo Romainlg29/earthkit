@@ -4,7 +4,23 @@ import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { toCartesian } from '@earthkit/globe'
 import { Clouds } from '@earthkit/clouds/react'
-import { Atmosphere, AtmosphereStandInSky, AtmosphereStars, Earth, EarthProvider, EarthControls, EarthControlsBoxZoom, EarthControlsDoubleClickZoom, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, useAtmosphereInstance, useEarth, RenderPipeline } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  AtmosphereStandInSky,
+  AtmosphereStars,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  EarthControlsBoxZoom,
+  EarthControlsDoubleClickZoom,
+  Imagery,
+  QuantizedMeshSource,
+  RasterTileSource,
+  Terrain,
+  useAtmosphereInstance,
+  useEarth,
+  RenderPipeline,
+} from '@earthkit/globe/react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
@@ -44,12 +60,20 @@ const forward = new Vector3()
 const target = new Vector3()
 
 /** Places the camera at the start, over a longitude, looking east and down so the limb sits near the top of the screen. */
-const placeCamera = (camera: { position: Vector3; up: Vector3; lookAt: (target: Vector3) => void; updateMatrixWorld: () => void }, longitudeDegrees: number) => {
+const placeCamera = (
+  camera: { position: Vector3; up: Vector3; lookAt: (target: Vector3) => void; updateMatrixWorld: () => void },
+  longitudeDegrees: number,
+) => {
   toCartesian([longitudeDegrees, LATITUDE_DEGREES, HEIGHT_METERS], camera.position)
   // Local up and east from neighbouring points, whatever the scene's axes
-  toCartesian([longitudeDegrees, LATITUDE_DEGREES, HEIGHT_METERS + 1000], up).sub(camera.position).normalize()
-  toCartesian([longitudeDegrees + 0.01, LATITUDE_DEGREES, HEIGHT_METERS], east).sub(camera.position).normalize()
+  toCartesian([longitudeDegrees, LATITUDE_DEGREES, HEIGHT_METERS + 1000], up)
+    .sub(camera.position)
+    .normalize()
+  toCartesian([longitudeDegrees + 0.01, LATITUDE_DEGREES, HEIGHT_METERS], east)
+    .sub(camera.position)
+    .normalize()
   const pitch = MathUtils.degToRad(PITCH_DEGREES)
+
   forward.copy(east).multiplyScalar(Math.cos(pitch)).addScaledVector(up, -Math.sin(pitch))
   camera.up.copy(up)
   camera.lookAt(target.copy(camera.position).add(forward))
@@ -65,15 +89,20 @@ const TimeLapse = ({ running }: { running: boolean }) => {
   const canvas = useThree(state => state.renderer.domElement)
   const elapsedMilliseconds = useRef(0)
   const [stillness] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+
   useFrame((_, deltaSeconds) => {
     if (stillness || !running) return
+
     elapsedMilliseconds.current += Math.min(deltaSeconds, 0.1) * 1000 * TIME_SCALE
     const fadeMilliseconds = FADE_SECONDS * 1000 * TIME_SCALE
+
     if (elapsedMilliseconds.current > LOOP_MILLISECONDS + fadeMilliseconds) elapsedMilliseconds.current = 0
+
     // Faded out over the loop's last seconds, back in once it starts again
     canvas.style.opacity = elapsedMilliseconds.current > LOOP_MILLISECONDS ? '0' : '1'
     earth.date = new Date(START_MILLISECONDS + elapsedMilliseconds.current)
   })
+
   return null
 }
 
@@ -88,16 +117,19 @@ const Stages = ({ onReady }: { onReady: () => void }) => {
   const atmosphere = useAtmosphereInstance()
   const [stage, setStage] = useState<'atmosphere' | 'clouds' | 'ready'>('atmosphere')
   const framesSinceClouds = useRef(0)
+
   useFrame(() => {
     // The textures are in once their generation time is known, before `ready` settles (it also reads the skylight
     // back to the CPU, which the hero does not need); a failed generation moves on too, without a sky
     const texturesDone = atmosphere.generationTimeMilliseconds !== null || (atmosphere.ready !== null && !atmosphere.generating)
+
     if (stage === 'atmosphere' && texturesDone) setStage('clouds')
     else if (stage === 'clouds' && ++framesSinceClouds.current > SETTLE_FRAMES) {
       setStage('ready')
       onReady()
     }
   })
+
   return (
     <>
       {stage !== 'atmosphere' && <Clouds coverage={0.35} />}

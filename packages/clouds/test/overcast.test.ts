@@ -18,7 +18,11 @@ interface Registrations {
 const install = (
   clouds: Clouds,
   atmosphere: FakeAtmosphere,
-  { earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }, camera = groundCamera(), registrations = { passes: new Map(), skyLayers: [] } as Registrations } = {},
+  {
+    earth = { requestFrame: () => {}, atmosphere, date: new Date(0) },
+    camera = groundCamera(),
+    registrations = { passes: new Map(), skyLayers: [] } as Registrations,
+  } = {},
 ): { update: () => void; dispose: () => void } => {
   let update = (): void => {}
   let dispose = (): void => {}
@@ -28,25 +32,31 @@ const install = (
     registerSunShadow: () => () => {},
     registerSkyLayer: ({ name }: { name: string }) => {
       registrations.skyLayers.push(name)
+
       return () => registrations.skyLayers.splice(registrations.skyLayers.indexOf(name), 1)
     },
     trackLoading: () => {},
     registerRenderPass: ({ name, order }: { name: string; order: number }) => {
       registrations.passes.set(name, order)
+
       return () => registrations.passes.delete(name)
     },
     onUpdate: (callback: (frame: { deltaSeconds: number; morph: number; camera: PerspectiveCamera }) => boolean) =>
       void (update = () => void callback({ deltaSeconds: 0, morph: 0, camera })),
     onDispose: (callback: () => void) => void (dispose = callback),
   } as unknown as PluginContext
+
   clouds.install(context)
+
   return { update: () => update(), dispose: () => dispose() }
 }
 
 /** On the ground at the equator, under the clouds. */
 const groundCamera = (): PerspectiveCamera => {
   const camera = new PerspectiveCamera()
+
   camera.position.set(6_378_237, 0, 0)
+
   return camera
 }
 
@@ -62,6 +72,7 @@ describe('Clouds overcast', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0.4, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
     const clouds = new Clouds({ coverage: 0.7, altitudeMeters: 1500, thicknessMeters: 2500 })
     const { update, dispose } = install(clouds, atmosphere)
+
     update()
     expect(atmosphere.sunOcclusion).toBeCloseTo(0.7, 3)
     expect(atmosphere.overcastTopMeters).toBe(4000)
@@ -86,6 +97,7 @@ describe('cirrus', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
     const cirrus = new Clouds({ cloudType: 'cirrus', coverage: 1, altitudeMeters: 9000, quality: 'ultra' })
     const { update } = install(cirrus, atmosphere)
+
     update()
     expect(atmosphere.sunOcclusion).toBeCloseTo(cloudSunOcclusion(1, CIRRUS_OPTICAL_DEPTH_SHARE), 3)
     expect(atmosphere.sunOcclusion).toBeLessThan(0.7)
@@ -102,6 +114,7 @@ describe('stacked cloud layers', () => {
     const high = new Clouds({ name: 'high', coverage: 0.4, altitudeMeters: 6000, thicknessMeters: 1000, cloudType: 'cumulus' })
     const first = install(low, atmosphere, { earth })
     const second = install(high, atmosphere, { earth })
+
     first.update()
     second.update()
     expect(atmosphere.sunOcclusion).toBeCloseTo(1 - 0.5 * 0.6, 3)
@@ -119,11 +132,13 @@ describe('stacked cloud layers', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
     const earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }
     const camera = groundCamera()
+
     camera.position.set(6_378_137 + 5000, 0, 0)
     const low = new Clouds({ coverage: 0.8, altitudeMeters: 1000, thicknessMeters: 300, cloudType: 'stratus' })
     const high = new Clouds({ name: 'cirrus', coverage: 1, altitudeMeters: 9000, thicknessMeters: 0, cloudType: 'cirrus' })
     const first = install(low, atmosphere, { earth, camera })
     const second = install(high, atmosphere, { earth, camera })
+
     first.update()
     second.update()
     expect(atmosphere.sunOcclusion).toBeCloseTo(cloudSunOcclusion(1, CIRRUS_OPTICAL_DEPTH_SHARE), 3)
@@ -141,10 +156,12 @@ describe('stacked cloud layers', () => {
     const earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }
     const registrations: Registrations = { passes: new Map(), skyLayers: [] }
     const first = new Clouds()
+
     install(first, atmosphere, { earth, registrations })
     const passes = registrations.passes
     const failing = new Clouds()
     const strictRegistrations = { ...registrations, passes: new Map(passes) }
+
     expect(() =>
       install(failing, atmosphere, {
         earth,
@@ -170,6 +187,7 @@ describe('stacked cloud layers', () => {
     const low = new Clouds({ altitudeMeters: 1000, thicknessMeters: 1000 })
     const a = install(high, atmosphere, { earth, camera, registrations })
     const b = install(low, atmosphere, { earth, camera, registrations })
+
     expect(registrations.skyLayers).toEqual(['clouds', 'high'])
     a.update()
     b.update()
@@ -196,6 +214,7 @@ class GridMap extends CloudCoverageMap {
 describe('coverage map on the CPU', () => {
   it('reads the cover at a place, wrapping in longitude', () => {
     const map = new GridMap()
+
     expect(map.coverageAt(45, -90)).toBeCloseTo(1, 6)
     expect(map.coverageAt(45, 90)).toBeCloseTo(0, 6)
     expect(map.coverageAt(-45, -90)).toBeCloseTo(0, 6)
@@ -210,6 +229,7 @@ describe('procedural weather coverage', () => {
     for (const coverage of [0.05, 0.1, 0.35, 0.5, 0.8, 0.95]) {
       expect(meanClampedCoverage(weatherCoverageMean(coverage))).toBeCloseTo(coverage, 4)
     }
+
     // Clear skies need a mean below the coverage (the clamp at 0 adds cloud), overcast ones above it.
     expect(weatherCoverageMean(0.1)).toBeLessThan(0.1)
     expect(weatherCoverageMean(0.9)).toBeGreaterThan(0.9)
@@ -221,6 +241,7 @@ class ObservableClouds extends Clouds {
   get settling(): number {
     return this.settleFrames
   }
+
   set settling(frames: number) {
     this.settleFrames = frames
   }
@@ -231,6 +252,7 @@ describe('Clouds.setSettings with the same settings', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 0, sunDirectionECEF: new Vector3(1, 0, 0) }
     let frames = 0
     const clouds = new ObservableClouds({ coverage: 0.4 })
+
     install(clouds, atmosphere, { earth: { requestFrame: () => void frames++, atmosphere, date: new Date(0) } })
     // The constructor's settings were applied.
     expect(clouds.settling).toBeGreaterThan(0)
@@ -249,6 +271,7 @@ describe('Clouds.setSettings with the same settings', () => {
 
   it('still applies the first settings and keeps the settings as given', () => {
     const clouds = new ObservableClouds()
+
     expect(clouds.settling).toBeGreaterThan(0)
     clouds.setSettings({ coverage: 0.5 })
     expect(clouds.settings).toEqual({ coverage: 0.5 })

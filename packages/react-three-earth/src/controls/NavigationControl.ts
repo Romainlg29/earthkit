@@ -99,10 +99,13 @@ export class NavigationControl extends MapControl<NavigationControlState> {
   /** Eases the zoom by `levels` (negative zooms out). Calls made during the ease add to its target. */
   zoomBy = (levels: number): void => {
     const earth = this.earth
+
     if (!earth.camera.ready) return
+
     const camera = earth.camera
     const base = camera.animating && this.pendingZoom !== null ? this.pendingZoom : camera.getView().zoom
     const target = base + levels
+
     this.pendingZoom = target
     void camera.zoomTo(target, { durationSeconds: this.durationSeconds }).then(() => {
       if (this.pendingZoom === target) this.pendingZoom = null
@@ -113,8 +116,11 @@ export class NavigationControl extends MapControl<NavigationControlState> {
   /** What pressing the compass does: north, and straight down with `visualizePitch`. */
   resetNorth = (): void => {
     const earth = this.earth
+
     if (!earth.camera.ready) return
+
     const options = { durationSeconds: this.durationSeconds }
+
     void (this.visualizePitch ? earth.camera.resetNorthPitch(options) : earth.camera.resetNorth(options))
     earth.requestFrame()
   }
@@ -124,6 +130,7 @@ export class NavigationControl extends MapControl<NavigationControlState> {
     const ready = this.earth.camera.ready
     const { headingDegrees, pitchDegrees } = ready ? this.earth.camera.getView() : { headingDegrees: 0, pitchDegrees: -90 }
     const { rotateDegrees, tiltDegrees } = compassRotation(headingDegrees, pitchDegrees, visualizePitch)
+
     return {
       ready,
       // Rounded so a heading that drifts in the last digits does not count as a change

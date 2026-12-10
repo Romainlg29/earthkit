@@ -19,6 +19,7 @@ const UP: PlaneVector = { x: 0, y: 0, z: 1 }
 
 const unit = (x: number, y: number, z: number): PlaneVector => {
   const length = Math.hypot(x, y, z)
+
   return { x: x / length, y: y / length, z: z / length }
 }
 
@@ -27,6 +28,7 @@ describe('refraction into the water', () => {
     for (const degrees of [0, 20, 45, 70, 89]) {
       const angle = (degrees * Math.PI) / 180
       const refracted = refractIntoWater({ x: Math.sin(angle), y: 0, z: -Math.cos(angle) }, UP)
+
       expect(Math.hypot(refracted.x, refracted.y, refracted.z)).toBeCloseTo(1, 10)
       expect(refracted.x).toBeCloseTo(Math.sin(angle) / WATER_INDEX_OF_REFRACTION, 10)
       expect(refracted.z).toBeLessThan(0)
@@ -35,6 +37,7 @@ describe('refraction into the water', () => {
 
   it('finds the seafloor straight below when looking straight down at a level surface', () => {
     const offset = refractedSeafloorOffset(UP, UP, 5)
+
     expect(offset.x).toBeCloseTo(0, 10)
     expect(offset.y).toBeCloseTo(0, 10)
   })
@@ -45,6 +48,7 @@ describe('refraction into the water', () => {
     const offset = refractedSeafloorOffset(toCamera, UP, 4)
     const refractedSine = Math.sin(Math.PI / 4) / WATER_INDEX_OF_REFRACTION
     const tangent = refractedSine / Math.sqrt(1 - refractedSine * refractedSine)
+
     expect(Math.hypot(offset.x, offset.y)).toBeCloseTo(4 * tangent, 6)
     expect(offset.x).toBeGreaterThan(0)
     expect(offset.y).toBeCloseTo(offset.x, 10)
@@ -56,15 +60,19 @@ describe('refraction into the water', () => {
     const toCamera = unit(-1, 0, 1)
     const level = refractedSeafloorOffset(toCamera, UP, 3)
     const tilted = refractedSeafloorOffset(toCamera, unit(-0.3, 0, 1), 3)
+
     expect(tilted.x).not.toBeCloseTo(level.x, 2)
   })
 
   it('bounds the offset at grazing angles and great depths', () => {
     const grazing = refractedSeafloorOffset(unit(-1, 0, 0.01), unit(0.6, 0, 1), 2)
+
     expect(Math.hypot(grazing.x, grazing.y)).toBeLessThanOrEqual(2 * REFRACTION_MAXIMUM_TANGENT + 1e-9)
     const deep = refractedSeafloorOffset(unit(-1, 0, 1), UP, 500)
+
     expect(Math.hypot(deep.x, deep.y)).toBeCloseTo(REFRACTION_MAXIMUM_OFFSET_METERS, 6)
     const none = refractedSeafloorOffset(unit(-1, 0, 1), UP, 0)
+
     expect(none).toEqual({ x: 0, y: 0 })
   })
 })
@@ -73,6 +81,7 @@ describe('caustics', () => {
   it('refracts the sun towards the vertical', () => {
     expect(refractedSunDirection(UP)).toEqual({ x: 0, y: 0, z: 1 })
     const low = refractedSunDirection(unit(1, 0, 0.1))
+
     expect(low.z).toBeGreaterThan(0.6)
     expect(Math.hypot(low.x, low.y, low.z)).toBeCloseTo(1, 10)
   })
@@ -85,6 +94,7 @@ describe('caustics', () => {
 
   it('brightens under crests, darkens under troughs, and is 1 under a flat sea or at the surface', () => {
     const focusing = causticFocusingPerMeter(UP)
+
     expect(causticIntensity(0, 5, focusing)).toBe(1)
     expect(causticIntensity(-0.5, 0, focusing)).toBe(1)
     expect(causticIntensity(-0.2, 3, focusing)).toBeGreaterThan(1)
@@ -103,12 +113,15 @@ describe('caustics', () => {
     const land = (x: number): number => {
       const slope = -amplitude * wavenumber * Math.sin(wavenumber * x)
       const refracted = refractIntoWater({ x: 0, y: 0, z: -1 }, unit(-slope, 0, 1))
+
       return x + (refracted.x / -refracted.z) * depth
     }
     const step = 1e-4
+
     for (const x of [0, 0.2, 0.4, 0.75, 1.1]) {
       const traced = (2 * step) / (land(x + step) - land(x - step))
       const laplacian = -amplitude * wavenumber * wavenumber * Math.cos(wavenumber * x)
+
       expect(Math.abs(causticIntensity(laplacian, depth, focusing) / traced - 1)).toBeLessThan(0.02)
     }
   })
@@ -123,13 +136,17 @@ describe('caustics', () => {
     const samples = 4096
     let above = 0
     let traced = 0
+
     for (let index = 0; index < samples; index++) {
       const x = ((index + 0.5) / samples) * ((2 * Math.PI) / wavenumber)
       const laplacianAt = (point: number) => -amplitude * wavenumber * wavenumber * Math.cos(wavenumber * point)
+
       above += causticIntensity(laplacianAt(x), depth, focusing)
       const source = x + causticSourceOffset({ x: -amplitude * wavenumber * Math.sin(wavenumber * x), y: 0 }, depth, focusing).x
+
       traced += causticIntensity(laplacianAt(source), depth, focusing)
     }
+
     expect(above / samples).toBeGreaterThan(1.1)
     expect(Math.abs(traced / samples - 1)).toBeLessThan(0.05)
   })

@@ -23,11 +23,17 @@ export const LIGHTNING_DEFAULTS: Readonly<Required<LightningSettings>> = { flash
  */
 export const resolveLightningSettings = (settings: LightningSettings = {}): Required<LightningSettings> => {
   const resolved = { ...LIGHTNING_DEFAULTS, ...withoutUndefined(settings) }
+
   if (!(Number.isFinite(resolved.flashesPerMinute) && resolved.flashesPerMinute >= 0 && resolved.flashesPerMinute <= 60)) {
     throw new Error(`Lightning: flashesPerMinute must be between 0 (none) and 60, got ${String(resolved.flashesPerMinute)}.`)
   }
-  if (!(Number.isFinite(resolved.intensity) && resolved.intensity >= 0)) throw new Error(`Lightning: intensity must be 0 or more (1 is the default), got ${String(resolved.intensity)}.`)
+
+  if (!(Number.isFinite(resolved.intensity) && resolved.intensity >= 0)) {
+    throw new Error(`Lightning: intensity must be 0 or more (1 is the default), got ${String(resolved.intensity)}.`)
+  }
+
   if (!Number.isInteger(resolved.seed)) throw new Error(`Lightning: seed must be a whole number, got ${String(resolved.seed)}.`)
+
   return resolved
 }
 
@@ -69,9 +75,13 @@ export class LightningSchedule {
     const startSeconds = this.nextStart
     const strokes = 2 + Math.floor(this.random() * 3)
     const strokeSeconds = [0]
+
     for (let stroke = 1; stroke < strokes; stroke++) strokeSeconds.push(strokeSeconds[stroke - 1]! + 0.05 + this.random() * 0.15)
+
     const azimuthDegrees = this.random() * 360
+
     this.nextStart = startSeconds + this.interval()
+
     return { startSeconds, strokeSeconds, azimuthDegrees }
   }
 
@@ -81,6 +91,7 @@ export class LightningSchedule {
    */
   protected interval(): number {
     if (this.flashesPerMinute <= 0) return Infinity
+
     return MINIMUM_FLASH_GAP_SECONDS - Math.log(1 - this.random()) * (60 / this.flashesPerMinute - MINIMUM_FLASH_GAP_SECONDS)
   }
 
@@ -88,8 +99,10 @@ export class LightningSchedule {
   protected random(): number {
     this.state = (this.state + 0x6d2b79f5) >>> 0
     let t = this.state
+
     t = Math.imul(t ^ (t >>> 15), t | 1)
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
@@ -105,9 +118,12 @@ export class LightningSchedule {
  */
 export const lightningBrightness = (flash: LightningFlash, secondsSinceStart: number): number => {
   let brightness = 0
+
   for (const stroke of flash.strokeSeconds) {
     const since = secondsSinceStart - stroke
+
     if (since >= 0) brightness = Math.max(brightness, Math.exp(-since / 0.06))
   }
+
   return brightness
 }

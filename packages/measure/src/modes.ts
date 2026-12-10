@@ -34,14 +34,20 @@ export const isMeasureDrawMode = (mode: unknown): mode is MeasureDrawMode => {
 /** The context with `changed` also telling the mode's listener; everything else read through, lazily. */
 const relayChanges = (context: DrawModeContext, mode: MeasureDrawMode): DrawModeContext => {
   const relayed = Object.create(context) as DrawModeContext & { changed: () => void }
+
   Object.defineProperty(relayed, 'changed', {
     value: () => {
       context.changed()
       mode.onLiveChange?.()
     },
   })
+
   return relayed
 }
+
+/** The placed vertices and, while the pointer hovers, the one it would place. */
+const withHover = (vertices: readonly LongitudeLatitude[], hover: LongitudeLatitude | null): LongitudeLatitude[] =>
+  vertices.length === 0 ? [] : hover === null ? [...vertices] : [...vertices, hover]
 
 /**
  * Measures a path: a tap per vertex, a tap on the last vertex (or Enter, a double click, `finish()`) completes it as a
@@ -68,8 +74,7 @@ export class DistanceMode extends LineStringMode implements MeasureDrawMode {
   }
 
   livePositions(): LongitudeLatitude[] {
-    if (this.vertices.length === 0) return []
-    return this.hoverPosition === null ? [...this.vertices] : [...this.vertices, this.hoverPosition]
+    return withHover(this.vertices, this.hoverPosition)
   }
 }
 
@@ -98,7 +103,6 @@ export class AreaMode extends PolygonMode implements MeasureDrawMode {
   }
 
   livePositions(): LongitudeLatitude[] {
-    if (this.vertices.length === 0) return []
-    return this.hoverPosition === null ? [...this.vertices] : [...this.vertices, this.hoverPosition]
+    return withHover(this.vertices, this.hoverPosition)
   }
 }

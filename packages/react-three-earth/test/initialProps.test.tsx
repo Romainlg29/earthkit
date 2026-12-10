@@ -9,6 +9,7 @@ import { useWarnWhenInitialPropChanges } from '../src/react/initialProps.js'
 
 const Probe = ({ value }: { value: unknown }) => {
   useWarnWhenInitialPropChanges('Earth', 'initialView', value)
+
   return null
 }
 
@@ -18,6 +19,7 @@ describe('useWarnWhenInitialPropChanges', () => {
   it('stays quiet while the value is the same by value, and warns once, naming the fix, when it changes', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const root = createRoot(document.createElement('div'))
+
     act(() => root.render(createElement(Probe, { value: { zoom: 3 } })))
     act(() => root.render(createElement(Probe, { value: { zoom: 3 } })))
     expect(warn).not.toHaveBeenCalled()

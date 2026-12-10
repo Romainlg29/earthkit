@@ -19,17 +19,34 @@ const INPUT_NODES: Record<TerrainInput, Node> = {
 
 const interpolationFactorNode = (x: AnyNode, low: number, high: number, exponentialBase: number): AnyNode => {
   const difference = high - low
+
   if (exponentialBase === 1) return clamp(x.sub(low).div(difference), 0, 1) as unknown as AnyNode
+
   if (exponentialBase > 1) {
     // As `interpolationFactor`: divided through by b^difference, which would overflow a float literal.
     const inverse = exponentialBase ** -difference
-    return clamp(pow(float(exponentialBase), x.sub(high)).sub(inverse).div(1 - inverse), 0, 1) as unknown as AnyNode
+
+    return clamp(
+      pow(float(exponentialBase), x.sub(high))
+        .sub(inverse)
+        .div(1 - inverse),
+      0,
+      1,
+    ) as unknown as AnyNode
   }
-  return clamp(pow(float(exponentialBase), x.sub(low)).sub(1).div(exponentialBase ** difference - 1), 0, 1) as unknown as AnyNode
+
+  return clamp(
+    pow(float(exponentialBase), x.sub(low))
+      .sub(1)
+      .div(exponentialBase ** difference - 1),
+    0,
+    1,
+  ) as unknown as AnyNode
 }
 
 const toNode = (node: TerrainExpressionNode): AnyNode => {
   const any = (value: unknown) => value as AnyNode
+
   switch (node.kind) {
     case 'number':
       return any(float(node.value))
@@ -42,6 +59,7 @@ const toNode = (node: TerrainExpressionNode): AnyNode => {
     case 'math': {
       const operands = node.operands.map(toNode)
       const [first, second] = operands as [AnyNode, AnyNode]
+
       switch (node.operator) {
         case '+':
           return operands.slice(1).reduce((sum, value) => sum.add(value), first)
@@ -69,18 +87,23 @@ const toNode = (node: TerrainExpressionNode): AnyNode => {
         case 'cos':
           return any(cos(first))
       }
+
       break
     }
     case 'compare': {
       const left = toNode(node.left)
       const right = toNode(node.right)
       const method = { '<': 'lessThan', '<=': 'lessThanEqual', '>': 'greaterThan', '>=': 'greaterThanEqual', '==': 'equal', '!=': 'notEqual' }[node.operator]
+
       return left[method]!(right)
     }
     case 'logic': {
       const operands = node.operands.map(toNode)
+
       if (node.operator === '!') return operands[0]!.not()
+
       const method = node.operator === 'all' ? 'and' : 'or'
+
       return operands.slice(1).reduce((result, value) => result[method]!(value), operands[0]!)
     }
     case 'rgb':
@@ -88,16 +111,21 @@ const toNode = (node: TerrainExpressionNode): AnyNode => {
     case 'case': {
       // From the fallback back to the first branch, so the first true condition wins.
       let result = toNode(node.fallback)
+
       for (let index = node.branches.length - 1; index >= 0; index--) {
         const [condition, output] = node.branches[index]!
+
         result = any(select(toNode(condition), toNode(output), result))
       }
+
       return result
     }
     case 'step': {
       const x = toNode(node.input)
       let result = toNode(node.base)
+
       for (const [stop, output] of node.stops) result = any(select(x.greaterThanEqual(stop), toNode(output), result))
+
       return result
     }
     case 'interpolate': {
@@ -105,13 +133,17 @@ const toNode = (node: TerrainExpressionNode): AnyNode => {
       const x = toNode(node.input)
       const { stops } = node
       let result = toNode(stops[0]![1])
+
       for (let index = 0; index < stops.length - 1; index++) {
         const factor = interpolationFactorNode(x, stops[index]![0], stops[index + 1]![0], node.exponentialBase)
+
         result = any(mix(result, toNode(stops[index + 1]![1]), factor))
       }
+
       return result
     }
   }
+
   throw new Error('TerrainStyle: unreachable expression node.')
 }
 
@@ -129,7 +161,9 @@ const toNode = (node: TerrainExpressionNode): AnyNode => {
  */
 export const compileTerrainColor = (expression: TerrainExpression | TerrainExpressionNode): Node<'vec3'> => {
   const parsed = isParsedTerrainExpression(expression) ? expression : parseTerrainExpression(expression, 'color')
+
   if (parsed.type !== 'color') throw new Error(`TerrainStyle: the colour expression gives a ${parsed.type}; give colours as outputs, for example "#4f7f45".`)
+
   return sRGBTransferEOTF(toNode(parsed)) as unknown as Node<'vec3'>
 }
 
@@ -146,6 +180,8 @@ export const compileTerrainColor = (expression: TerrainExpression | TerrainExpre
  */
 export const compileTerrainNumber = (expression: TerrainExpression | TerrainExpressionNode): Node<'float'> => {
   const parsed = isParsedTerrainExpression(expression) ? expression : parseTerrainExpression(expression, 'number')
+
   if (parsed.type !== 'number') throw new Error(`TerrainStyle: the number expression gives a ${parsed.type}; give numbers as outputs.`)
+
   return toNode(parsed) as unknown as Node<'float'>
 }

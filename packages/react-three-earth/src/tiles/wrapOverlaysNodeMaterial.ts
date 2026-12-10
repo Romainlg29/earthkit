@@ -5,20 +5,7 @@
 // Ported to TSL from: https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/v0.4.24/src/three/plugins/images/overlays/wrapOverlaysMaterial.js
 
 import { Color, Texture, Vector3 } from 'three'
-import {
-  attribute,
-  Fn,
-  fwidth,
-  If,
-  materialColor,
-  modelViewProjection,
-  smoothstep,
-  texture,
-  uniform,
-  varying,
-  vec2,
-  vec4
-} from 'three/tsl'
+import { attribute, Fn, fwidth, If, materialColor, modelViewProjection, smoothstep, texture, uniform, varying, vec2, vec4 } from 'three/tsl'
 import type { Node, NodeMaterial } from 'three/webgpu'
 
 import { screenClipFactor, screenClipPlane } from '../core/screenClip.js'
@@ -44,6 +31,7 @@ const unclippedPlane = screenClipPlane(null)
  */
 export const detachOverlayTextures = (material: NodeMaterial): void => {
   const overlay = material as OverlayNodeMaterial
+
   if (overlay[OVERLAY_PARAMS] != null) overlay[OVERLAY_PARAMS] = { layerMaps: { value: [] }, layerInfo: { value: [] } }
 }
 
@@ -60,9 +48,12 @@ const MAX_LAYER_COUNT = MAXIMUM_TERRAIN_LAYERS
 const layerMap = Array.from({ length: MAX_LAYER_COUNT }, (_, index) => {
   const node = texture(emptyTexture).onObjectUpdate(({ material }, self) => {
     const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
+
     self.value = params?.layerMaps.value[index] ?? emptyTexture
   })
+
   node.mergeable = false
+
   return node
 })
 
@@ -74,8 +65,9 @@ const layerMapFlipY = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
   uniform('bool').onObjectUpdate(({ material }, self) => {
     const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
     const map = params?.layerMaps.value[index]
+
     self.value = map?.image instanceof ImageBitmap || map?.isRenderTargetTexture === true
-  })
+  }),
 )
 
 // Whether the slot holds a layer with a texture for this tile (upstream's `LAYER_i_EXISTS`): a shader keeps the slots
@@ -83,57 +75,62 @@ const layerMapFlipY = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
 const layerPresent = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
   uniform('bool').onObjectUpdate(({ material }, self) => {
     const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
+
     self.value = params?.layerMaps.value[index] != null && params.layerInfo.value[index] != null
-  })
+  }),
 )
 
 const layerColor = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
   uniform('color').onObjectUpdate(({ material }, { value }) => {
     const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
+
     value.copy(params?.layerInfo.value[index]?.color ?? emptyColor)
-  })
+  }),
 )
 
 const layerOpacity = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
   uniform('float').onObjectUpdate(({ material }, self) => {
     const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
+
     self.value = params?.layerInfo.value[index]?.opacity ?? 0
-  })
+  }),
 )
 
 const layerAlphaMask = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
   uniform('bool').onObjectUpdate(({ material }, self) => {
     const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
+
     self.value = params?.layerInfo.value[index]?.alphaMask ?? false
-  })
+  }),
 )
 
 const layerAlphaInvert = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
   uniform('bool').onObjectUpdate(({ material }, self) => {
     const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
+
     self.value = params?.layerInfo.value[index]?.alphaInvert ?? false
-  })
+  }),
 )
 
 // Layers drawn with premultiplied alpha (a draped layer that asks for it): their colour is already multiplied.
 const layerPremultipliedAlpha = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
   uniform('bool').onObjectUpdate(({ material }, self) => {
     const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
+
     self.value = params?.layerInfo.value[index]?.premultipliedAlpha ?? false
-  })
+  }),
 )
 
 // The part of the canvas each layer keeps (`Imagery.screenClip`), as a half-plane over the screen's UV.
 const layerScreenClip = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
   uniform(new Vector3()).onObjectUpdate(({ material }, { value }) => {
     const { [OVERLAY_PARAMS]: params } = material as OverlayNodeMaterial
+
     value.copy(params?.layerInfo.value[index]?.screenClipPlane ?? unclippedPlane)
-  })
+  }),
 )
 
-const layerUV = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
-  attribute(`layer_uv_${index}`, 'vec3').toVarying(`layerUV${index}`)
-)
+const layerUV = Array.from({ length: MAX_LAYER_COUNT }, (_, index) => attribute(`layer_uv_${index}`, 'vec3').toVarying(`layerUV${index}`))
 
 // By the base colour node (the material's own `colorNode`, or none for `material.color`), then by layer count.
 // Weak: a factory that builds its colour node per tile must not keep every one alive.
@@ -143,10 +140,12 @@ const MATERIAL_COLOR_KEY = {}
 const getColorNode = (layerCount: number, baseColorNode: Node | null): Node => {
   const key = baseColorNode ?? MATERIAL_COLOR_KEY
   let byLayerCount = colorNodeCache.get(key)
+
   if (byLayerCount === undefined) {
     byLayerCount = new Map()
     colorNodeCache.set(key, byLayerCount)
   }
+
   if (byLayerCount.has(layerCount)) {
     return byLayerCount.get(layerCount)!
   }
@@ -164,13 +163,7 @@ const getColorNode = (layerCount: number, baseColorNode: Node | null): Node => {
 
     for (let i = 0; i < layerCount; ++i) {
       If(layerPresent[i], () => {
-        const tint = layerMap[i]
-          .sample(
-            layerMapFlipY[i]
-              .select(layerUV[i].xy.flipY(), layerUV[i].xy)
-              .uniformFlow()
-          )
-          .toVar()
+        const tint = layerMap[i].sample(layerMapFlipY[i].select(layerUV[i].xy.flipY(), layerUV[i].xy).uniformFlow()).toVar()
 
         // Discard texture outside 0, 1 on w - offset the stepped value by an
         // epsilon to avoid cases where wDelta is near 0 (eg a flat surface) at
@@ -185,6 +178,7 @@ const getColorNode = (layerCount: number, baseColorNode: Node | null): Node => {
         // blend drew a layer at opacity 0.5 at a quarter of its colour over half of what is below).
         tint.rgb.mulAssign(layerColor[i])
         const fade = layerOpacity[i].mul(wOpacity).mul(screenClipFactor(layerScreenClip[i], canvasUV))
+
         If(layerPremultipliedAlpha[i], () => {
           tint.mulAssign(fade)
         }).Else(() => {
@@ -212,6 +206,7 @@ const getColorNode = (layerCount: number, baseColorNode: Node | null): Node => {
   })()
 
   byLayerCount.set(layerCount, colorNode)
+
   return colorNode
 }
 
@@ -229,21 +224,20 @@ export interface OverlayShaderLayers {
 /** Builds a copy's imagery blend for `layerCount` layers (a stand-in compiled before the tiles take that count). */
 export const setOverlayShaderLayers = (material: NodeMaterial, layerCount: number): void => {
   if ((material as OverlayNodeMaterial)[OVERLAY_PARAMS] == null) return
+
   setTerrainMaterialOverlay(material, `overlayLayers${layerCount}`, baseColorNode => getColorNode(layerCount, baseColorNode))
 }
 
 /** Builds the material's imagery blend again for the count its terrain's shaders take now (`OverlayShaderLayers`). */
 export const refreshOverlayShaderLayers = (material: NodeMaterial): void => {
   const overlay = material as OverlayNodeMaterial
+
   // Assigning it to itself runs the defines' setter, which marks the material for recompilation
   // oxlint-disable-next-line no-self-assign
   if (overlay[OVERLAY_PARAMS] != null) overlay.defines.LAYER_COUNT = overlay.defines.LAYER_COUNT
 }
 
-export const wrapOverlaysNodeMaterial = (
-  material: NodeMaterial,
-  shaderLayers: OverlayShaderLayers | null = null
-): OverlayParams => {
+export const wrapOverlaysNodeMaterial = (material: NodeMaterial, shaderLayers: OverlayShaderLayers | null = null): OverlayParams => {
   reinterpretType<OverlayNodeMaterial>(material)
 
   if (material[OVERLAY_PARAMS] != null) {
@@ -252,8 +246,9 @@ export const wrapOverlaysNodeMaterial = (
 
   const params: OverlayParams = {
     layerMaps: { value: [] },
-    layerInfo: { value: [] }
+    layerInfo: { value: [] },
   }
+
   material[OVERLAY_PARAMS] = params
 
   let layerCount = 0
@@ -278,7 +273,9 @@ export const wrapOverlaysNodeMaterial = (
     set(value: number) {
       layerCount = value
       const count = shaderLayers?.shaderLayerCount(value) ?? value
+
       if (count === shaderLayerCount) return
+
       shaderLayerCount = count
       setTerrainMaterialOverlay(material, `overlayLayers${count}`, baseColorNode => getColorNode(count, baseColorNode))
     },

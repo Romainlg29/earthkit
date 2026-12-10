@@ -15,16 +15,49 @@ declare global {
 /** A magenta area west of Mount Fuji, `offset` degrees east of its start. */
 const area = (offsetDegrees: number): FeatureCollection => {
   const [west, south, east, north] = [138.58 + offsetDegrees, 35.29, 138.66 + offsetDegrees, 35.35]
+
   return {
     type: 'FeatureCollection',
-    features: [{ type: 'Feature', id: 'area', properties: { name: 'Area' }, geometry: { type: 'Polygon', coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]] } }],
+    features: [
+      {
+        type: 'Feature',
+        id: 'area',
+        properties: { name: 'Area' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [west, south],
+              [east, south],
+              [east, north],
+              [west, north],
+              [west, south],
+            ],
+          ],
+        },
+      },
+    ],
   }
 }
 
 /** A route across the map, coloured red to cyan along its length (`line-gradient`). */
 const route: FeatureCollection = {
   type: 'FeatureCollection',
-  features: [{ type: 'Feature', id: 'route', properties: {}, geometry: { type: 'LineString', coordinates: [[138.5, 35.22], [138.75, 35.45], [139.0, 35.58]] } }],
+  features: [
+    {
+      type: 'Feature',
+      id: 'route',
+      properties: {},
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [138.5, 35.22],
+          [138.75, 35.45],
+          [139.0, 35.58],
+        ],
+      },
+    },
+  ],
 }
 
 /** Twelve stations close together south-east of Fuji (one cluster), and three far apart (single points). */
@@ -51,9 +84,12 @@ const stations: FeatureCollection = {
 export const GeoJsonExample = () => {
   const [offsetDegrees, setOffsetDegrees] = useState(0)
   const sources = (window.geoJsonSources ??= {})
+
   window.moveGeoJsonArea = setOffsetDegrees
   const [areaData] = useState(() => new Map<number, FeatureCollection>())
+
   if (!areaData.has(offsetDegrees)) areaData.set(offsetDegrees, area(offsetDegrees)) // memoised: one object per position
+
   return (
     <>
       <GeoJsonSource id="area" data={areaData.get(offsetDegrees)!} ref={source => void (sources.area = source)}>
@@ -67,9 +103,27 @@ export const GeoJsonExample = () => {
           paint={{ 'line-width': 8, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, '#ff0000', 1, '#00e0ff'] }}
         />
       </GeoJsonSource>
-      <GeoJsonSource id="stations" data={stations} cluster clusterRadiusPixels={40} clusterProperties={{ seats: ['+', ['get', 'seats']] }} ref={source => void (sources.stations = source)}>
-        <StyleLayer id="station-clusters" type="circle" filter={['has', 'point_count']} paint={{ 'circle-color': '#20c040', 'circle-radius': 16, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 }} />
-        <StyleLayer id="station-counts" type="symbol" filter={['has', 'point_count']} layout={{ 'text-field': '{point_count_abbreviated}', 'text-size': 14 }} paint={{ 'text-color': '#ffffff' }} />
+      <GeoJsonSource
+        id="stations"
+        data={stations}
+        cluster
+        clusterRadiusPixels={40}
+        clusterProperties={{ seats: ['+', ['get', 'seats']] }}
+        ref={source => void (sources.stations = source)}
+      >
+        <StyleLayer
+          id="station-clusters"
+          type="circle"
+          filter={['has', 'point_count']}
+          paint={{ 'circle-color': '#20c040', 'circle-radius': 16, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 }}
+        />
+        <StyleLayer
+          id="station-counts"
+          type="symbol"
+          filter={['has', 'point_count']}
+          layout={{ 'text-field': '{point_count_abbreviated}', 'text-size': 14 }}
+          paint={{ 'text-color': '#ffffff' }}
+        />
         <StyleLayer id="station-points" type="circle" filter={['!', ['has', 'point_count']]} paint={{ 'circle-color': '#202040', 'circle-radius': 5 }} />
       </GeoJsonSource>
     </>

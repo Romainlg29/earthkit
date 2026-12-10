@@ -18,6 +18,7 @@ const TOOLS = [
 /** The figure a measurement's label shows. */
 const describe = (measurement: Measurement, unitSystem: UnitSystem): string => {
   if (measurement.kind === 'distance') return formatLength(measurement.lengthMeters, { unitSystem })
+
   return `${formatArea(measurement.areaSquareMeters, { unitSystem })} · ${formatLength(measurement.perimeterMeters, { unitSystem })}`
 }
 
@@ -25,6 +26,7 @@ const describe = (measurement: Measurement, unitSystem: UnitSystem): string => {
 export const MeasurementLabels = ({ unitSystem }: { unitSystem: UnitSystem }) => {
   const [measurements, live] = useMeasure(state => [state.measurements, state.live] as const)
   const shown = live === null ? measurements : [...measurements, live]
+
   return (
     <>
       {shown.map(measurement => (
@@ -51,14 +53,22 @@ const formatHeight = (heightMeters: number, unitSystem: UnitSystem): string => {
 /** The profile as an SVG line: distance across, height up. */
 const ProfileChart = ({ profile, unitSystem }: { profile: ElevationProfile; unitSystem: UnitSystem }) => {
   const { samples, lengthMeters, minimumHeightMeters, maximumHeightMeters } = profile
-  if (minimumHeightMeters === null || maximumHeightMeters === null || lengthMeters === 0) return <ControlStatus>Terrain along the line is still loading.</ControlStatus>
+
+  if (minimumHeightMeters === null || maximumHeightMeters === null || lengthMeters === 0) {
+    return <ControlStatus>Terrain along the line is still loading.</ControlStatus>
+  }
+
   const width = 300
   const height = 80
   const span = Math.max(maximumHeightMeters - minimumHeightMeters, 1)
   const points = samples
     .filter(sample => sample.heightMeters !== null)
-    .map(sample => `${((sample.distanceMeters / lengthMeters) * width).toFixed(1)},${(height - ((sample.heightMeters! - minimumHeightMeters) / span) * height).toFixed(1)}`)
+    .map(
+      sample =>
+        `${((sample.distanceMeters / lengthMeters) * width).toFixed(1)},${(height - ((sample.heightMeters! - minimumHeightMeters) / span) * height).toFixed(1)}`,
+    )
     .join(' ')
+
   return (
     <figure className="measure-profile" data-testid="measure-profile">
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Elevation profile along the line">
@@ -66,7 +76,8 @@ const ProfileChart = ({ profile, unitSystem }: { profile: ElevationProfile; unit
         <polyline points={points} fill="none" stroke="#facc15" strokeWidth={2} vectorEffect="non-scaling-stroke" />
       </svg>
       <figcaption>
-        {formatHeight(minimumHeightMeters, unitSystem)} to {formatHeight(maximumHeightMeters, unitSystem)}, up {formatHeight(profile.ascentMeters, unitSystem)}, down {formatHeight(profile.descentMeters, unitSystem)}
+        {formatHeight(minimumHeightMeters, unitSystem)} to {formatHeight(maximumHeightMeters, unitSystem)}, up {formatHeight(profile.ascentMeters, unitSystem)},
+        down {formatHeight(profile.descentMeters, unitSystem)}
         {profile.complete ? '' : ' (part of the line has no terrain loaded)'}
       </figcaption>
     </figure>
@@ -82,9 +93,15 @@ export const MeasurePanel = ({ unitSystem, setUnitSystem }: { unitSystem: UnitSy
   const selected = state.measurements.find(measurement => state.selectedIds.includes(measurement.id))
   const profileTarget = selected?.kind === 'distance' ? selected : state.measurements.findLast(measurement => measurement.kind === 'distance')
   const profile = useElevationProfile(profileTarget?.id ?? null, { sampleCount: 128 })
+
   return (
     <>
-      <SegmentedControl label="Tool" value={state.mode as (typeof TOOLS)[number]['mode']} options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))} onValueChange={setMode} />
+      <SegmentedControl
+        label="Tool"
+        value={state.mode as (typeof TOOLS)[number]['mode']}
+        options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))}
+        onValueChange={setMode}
+      />
       <SwitchControl label="Imperial" checked={unitSystem === 'imperial'} onCheckedChange={imperial => setUnitSystem(imperial ? 'imperial' : 'metric')} />
       <ActionButtons>
         <ActionButton disabled={!state.canFinish} onClick={() => finish()}>
@@ -119,9 +136,11 @@ const MeasuringProvider = ({ children }: { children?: ReactNode }) => <MeasurePr
 /** `window.measure` lets the browser checks drive the plugin. */
 const ExposeMeasure = () => {
   const measure = useMeasure()
+
   useEffect(() => {
     ;(window as unknown as { measure: Measure }).measure = measure
   }, [measure])
+
   return null
 }
 
@@ -132,6 +151,7 @@ const ExposeMeasure = () => {
 export const MeasureExample = () => {
   const [unitSystem, setUnitSystem] = useState<UnitSystem>('metric')
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])
+
   return (
     <ExampleShell
       title="Measure distances, areas and elevation"

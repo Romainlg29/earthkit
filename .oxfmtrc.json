@@ -1,0 +1,32 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 160,
+  "semi": false,
+  "singleQuote": true,
+  "arrowParens": "avoid",
+  "trailingComma": "all",
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/out/**",
+    "**/test-results/**",
+    "**/public/**",
+    "apps/docs/.source/**",
+    "apps/docs/content/**",
+    "**/*.md",
+    "**/*.mdx",
+    "pnpm-lock.yaml",
+    "**/CHANGELOG.md",
+    ".changeset/**",
+    "tools/oxlint-earthkit/test/fixtures/**",
+    "**/*.bin.gz",
+    ".oxlint-allowlist.json",
+    ".jscpd-baseline.json",
+    ".knip-baseline.json",
+    "**/allowlist.json",
+    "package.json",
+    "**/package.json",
+    "**/tsconfig*.json"
+  ]
+}

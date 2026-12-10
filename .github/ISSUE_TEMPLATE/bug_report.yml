@@ -11,7 +11,7 @@ body:
     attributes:
       label: Packages and versions
       description: The `@earthkit/*` packages you use and their versions, plus three and React Three Fiber if you use them.
-      placeholder: "@earthkit/globe 0.1.0-alpha.0, @earthkit/water 0.1.0-alpha.0, three 0.187.0"
+      placeholder: '@earthkit/globe 0.1.0-alpha.0, @earthkit/water 0.1.0-alpha.0, three 0.187.0'
     validations:
       required: true
   - type: textarea

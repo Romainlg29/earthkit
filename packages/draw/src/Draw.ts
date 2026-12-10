@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection } from 'geojson'
 import { PLUGIN_API_VERSION, type DrapedLayerHandle, type PluginContext, type PluginFrame, type StatefulPlugin } from '@earthkit/globe/plugin'
-import { type Earth, type EarthPointerEvent, type GeographicBounds, type PointerInteractionEvent } from '@earthkit/globe'
+import { shallowEqual, type Earth, type EarthPointerEvent, type GeographicBounds, type PointerInteractionEvent } from '@earthkit/globe'
 import { type GeoJsonFeatureId, type GeoJsonSource } from '@earthkit/globe/vector'
 import { EventDispatcher, Matrix4 } from 'three'
 
@@ -186,21 +186,37 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
     this.styleInput = style
     this.keyboard = keyboard
     this.makeId = createId
-    for (const each of modes ?? [new StaticMode(), new SelectMode(), new PointMode(), new LineStringMode(), new PolygonMode(), new CircleMode(), new RectangleMode(), new SphereMode()]) {
+    for (const each of modes ?? [
+      new StaticMode(),
+      new SelectMode(),
+      new PointMode(),
+      new LineStringMode(),
+      new PolygonMode(),
+      new CircleMode(),
+      new RectangleMode(),
+      new SphereMode(),
+    ]) {
       if (this.modes.has(each.name)) throw new Error(`Draw: two modes are named "${each.name}"; give each mode a unique name.`)
+
       this.modes.set(each.name, each)
     }
+
     const first = this.modes.get(mode)
+
     if (first === undefined) throw new Error(`Draw: no mode named "${mode}"; pick one of ${[...this.modes.keys()].join(', ')}, or add it to \`modes\`.`)
+
     this.mode = first
     // The gizmo settings start as the first select mode's.
     const select = [...this.modes.values()].find((each): each is SelectMode => each instanceof SelectMode)
+
     if (select !== undefined) {
       this.gizmoTool = select.gizmoTool
       this.gizmoSpace = select.gizmoSpace
     }
+
     this.modeContext = this.createModeContext()
     if (features !== undefined) this.store.replace(this.withIds(features))
+
     this.store.subscribe(this.onStoreChange)
     this.state = this.computeState()
     if (source !== undefined) this.setSource(source)
@@ -214,6 +230,7 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   /** Calls `listener` on each change of state, and returns the function that stops it. */
   subscribe = (listener: DrawStateListener): (() => void) => {
     this.listeners.add(listener)
+
     return () => this.listeners.delete(listener)
   }
 
@@ -222,12 +239,18 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   /** Switches to a mode by name, dropping whatever the old mode had in progress. */
   setMode(name: string): void {
     const next = this.modes.get(name)
+
     if (next === undefined) throw new Error(`Draw.setMode: no mode named "${name}"; pick one of ${[...this.modes.keys()].join(', ')}, or add it to \`modes\`.`)
+
     if (next === this.mode) return
+
     const previous = this.mode
+
     if (this.earth !== null) this.exitMode()
+
     this.mode = next
     if (this.earth !== null) next.enter(this.modeContext)
+
     this.refresh()
     this.dispatchEvent({ type: 'modechange', mode: next.name, previousMode: previous.name })
   }
@@ -260,16 +283,20 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
    */
   setGizmoTool(tool: GizmoTool): void {
     if (!GIZMO_TOOLS.includes(tool)) throw new Error(`Draw.setGizmoTool: "${String(tool)}" is no gizmo tool; pick one of ${GIZMO_TOOLS.join(', ')}.`)
+
     this.gizmoTool = tool
     for (const mode of this.modes.values()) if (mode instanceof SelectMode) mode.setGizmoTool(tool)
+
     this.refresh()
   }
 
   /** The gizmo's axes: east, north and up (`'world'`), or the selected feature's own (`'local'`, see `featureAxes`). */
   setGizmoSpace(space: GizmoSpace): void {
     if (!GIZMO_SPACES.includes(space)) throw new Error(`Draw.setGizmoSpace: "${String(space)}" is no gizmo space; pick 'world' or 'local'.`)
+
     this.gizmoSpace = space
     for (const mode of this.modes.values()) if (mode instanceof SelectMode) mode.setGizmoSpace(space)
+
     this.refresh()
   }
 
@@ -281,7 +308,9 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
    */
   setElementMode(mode: ElementMode): void {
     if (!ELEMENT_MODES.includes(mode)) throw new Error(`Draw.setElementMode: "${String(mode)}" is no element mode; pick 'vertex', 'edge' or 'face'.`)
+
     for (const each of this.modes.values()) if (each instanceof SelectMode) each.setElementMode(mode)
+
     this.refresh()
   }
 
@@ -302,14 +331,18 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
    */
   selectAllElements(): boolean {
     const done = this.mode instanceof SelectMode && this.mode.selectAllElements()
+
     this.refresh()
+
     return done
   }
 
   /** Drops what is picked in edit mode, as Alt+A does with `keyboard`. Returns false when nothing was picked. */
   clearElementSelection(): boolean {
     const done = this.mode instanceof SelectMode && this.mode.clearElementSelection()
+
     this.refresh()
+
     return done
   }
 
@@ -327,9 +360,12 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   select(ids: readonly string[]): void {
     if (this.mode.setSelection(ids)) {
       this.refresh()
+
       return
     }
+
     if (!this.modes.has('select')) throw new Error('Draw.select: no mode selects features; add a SelectMode to `modes`.')
+
     this.setMode('select')
     this.mode.setSelection(ids)
     // Before install the mode has no context to refresh through.
@@ -360,17 +396,23 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
     const withIds = this.withIds(features)
     const added = withIds.filter(feature => !this.store.has(feature.id))
     const updated = withIds.filter(feature => this.store.has(feature.id))
+
     this.store.set(withIds)
     if (added.length > 0) this.dispatchEvent({ type: 'create', features: added })
+
     if (updated.length > 0) this.dispatchEvent({ type: 'update', features: updated })
+
     this.dispatchChange()
+
     return withIds.map(feature => feature.id)
   }
 
   /** Removes features by id. Fires `delete`. */
   removeFeatures(ids: readonly string[]): void {
     const removed = ids.map(id => this.store.get(id)).filter((feature): feature is DrawFeature => feature !== undefined)
+
     if (removed.length === 0) return
+
     this.store.remove(ids)
     this.dispatchEvent({ type: 'delete', features: removed })
     this.dispatchChange()
@@ -398,13 +440,17 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
    */
   setSource(source: GeoJsonSource | null): void {
     if (source === null && this.source === null) return
+
     if (source === null) this.sourceKeys.clear()
+
     const features = source === null ? [] : this.featuresOfSource(source)
+
     if (source !== this.source) {
       this.source?.setHiddenFeatureIds([])
       // Another data set: what was selected there must not select a feature of the same id here.
       for (const mode of this.modes.values()) mode.setSelection([])
     }
+
     this.source = source
     this.fillingFromSource = true
     try {
@@ -413,6 +459,7 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
     } finally {
       this.fillingFromSource = false
     }
+
     this.refreshDraped(null, true)
     this.dispatchChange()
   }
@@ -439,11 +486,14 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
 
   install(context: PluginContext): void {
     const earth = context.earth
+
     this.earth = earth
     const overlay = new LiveOverlay(earth)
+
     this.overlay = overlay
     context.addObject(overlay.object)
     const solids = new SolidFeatures(earth)
+
     this.solids = solids
     context.addObject(solids.object)
     this.drapedLayer = context.registerDrapedLayer({
@@ -451,6 +501,7 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
       premultipliedAlpha: true,
       bounds: () => {
         const bounds = this.draped.bounds()
+
         return bounds === null ? null : padBounds(bounds, INVALIDATE_PADDING_FRACTION, INVALIDATE_PADDING_DEGREES)
       },
       draw: inputs => this.draped.draw(inputs),
@@ -459,12 +510,15 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
     context.addPointerInteraction({
       pointerDown: event => {
         const taken = this.mode.pointerDown(this.fromInteraction(event))
+
         if (taken) this.pressMode = this.mode
+
         return taken
       },
       pointerMove: event => this.pressMode?.pointerMove(this.fromInteraction(event)),
       pointerUp: event => {
         const mode = this.pressMode
+
         this.pressMode = null
         mode?.pointerUp(this.fromInteraction(event))
       },
@@ -473,7 +527,9 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
     context.addEventListener('click', event => this.mode.click(this.fromEarthEvent(event)))
     context.addEventListener('doubleclick', event => this.mode.doubleClick(this.fromEarthEvent(event)))
     context.addEventListener('pointermove', event => {
-      if ((event.originalEvent as PointerEvent).pointerType !== 'touch' && (event.originalEvent as PointerEvent).buttons === 0) this.mode.hover(this.fromEarthEvent(event))
+      if ((event.originalEvent as PointerEvent).pointerType !== 'touch' && (event.originalEvent as PointerEvent).buttons === 0) {
+        this.mode.hover(this.fromEarthEvent(event))
+      }
     })
     if (this.keyboard && typeof window !== 'undefined') {
       window.addEventListener('keydown', this.onKeyDown)
@@ -492,6 +548,7 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
         window.removeEventListener('focusout', this.onFocusOut, true)
       })
     }
+
     context.onUpdate(frame => {
       solids.update()
       this.updateOverlay(frame)
@@ -525,6 +582,7 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   protected createModeContext(): DrawModeContext {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the getters below read the installed earth lazily
     const draw = this
+
     return {
       get earth() {
         return draw.requireEarth()
@@ -535,7 +593,8 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
       },
       style: (feature, state) => this.styleOf(feature, state),
       createId: () => this.makeId(),
-      project: (position, fallbackHeightMeters = 0) => this.overlay?.project(position[0], position[1], this.overlay.heights.heightAt(position[0], position[1], fallbackHeightMeters), { x: 0, y: 0 }) ?? null,
+      project: (position, fallbackHeightMeters = 0) =>
+        this.overlay?.project(position[0], position[1], this.overlay.heights.heightAt(position[0], position[1], fallbackHeightMeters), { x: 0, y: 0 }) ?? null,
       projectAtHeight: (position, heightMeters) => this.overlay?.project(position[0], position[1], heightMeters, { x: 0, y: 0 }) ?? null,
       depthAtHeight: (position, heightMeters) => this.overlay?.depth(position[0], position[1], heightMeters) ?? null,
       viewVersion: () => this.viewVersionNumber,
@@ -564,6 +623,7 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
 
   protected requireEarth(): Earth {
     if (this.earth === null) throw new Error(`Draw "${this.name}": not installed. Add it with earth.addPlugin(draw) or mount <DrawProvider>.`)
+
     return this.earth
   }
 
@@ -574,20 +634,25 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
     const promoteId = this.source === null ? undefined : this.sourcePromoteId
     const idOf = (feature: (typeof list)[number]): string => {
       if (feature.id !== undefined && feature.id !== null) return String(feature.id)
+
       const promoted: unknown = promoteId === undefined ? undefined : feature.properties?.[promoteId]
+
       return typeof promoted === 'string' || typeof promoted === 'number' ? String(promoted) : this.makeId()
     }
+
     return list.map(feature => ({ ...feature, id: idOf(feature), properties: feature.properties ?? {} }) as DrawFeature)
   }
 
   protected requireOverlay(): LiveOverlay {
     if (this.overlay === null) throw new Error(`Draw "${this.name}": not installed. Add it with earth.addPlugin(draw) or mount <DrawProvider>.`)
+
     return this.overlay
   }
 
   /** Ends the press a mode took, telling it (`pointerCancel`). Its remaining moves and release go nowhere. */
   protected cancelPress(): void {
     const mode = this.pressMode
+
     this.pressMode = null
     mode?.pointerCancel()
   }
@@ -602,22 +667,30 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
 
   protected applyCursor(cursor: string | null): void {
     const element = this.earth?.pointerEventsElement
+
     if (element === null || element === undefined) {
       this.cursor = cursor
+
       return
     }
+
     // Only undo a cursor this Draw set, so another tool's (or the layer events') stays.
     if (cursor === null) {
       if (this.cursor !== null && element.style.cursor === this.cursor) element.style.cursor = ''
     } else element.style.cursor = cursor
+
     this.cursor = cursor
   }
 
   protected onKeyDown = (event: KeyboardEvent): void => {
     const element = this.earth?.pointerEventsElement
+
     if (element === null || element === undefined || event.defaultPrevented) return
+
     const active = element.ownerDocument.activeElement
+
     if (active === null || !(active === element || element.contains(active))) return
+
     if (this.mode.keyDown(event)) event.preventDefault()
   }
 
@@ -626,8 +699,11 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
     // Any new press ends the swallowing of an earlier one's release and menu (which may never have come).
     this.swallowContextMenu = false
     const element = this.earth?.pointerEventsElement
+
     if (event.button !== 2 || element === null || element === undefined || !(event.target instanceof Node) || !element.contains(event.target)) return
+
     if (!this.mode.secondaryPress()) return
+
     // Its release and its context menu are the mode's too: the camera, the earth's events and the browser never see them.
     this.swallowContextMenu = true
     this.swallowContextMenuUntil = performance.now() + 1000
@@ -637,18 +713,23 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
 
   protected onSecondaryRelease = (event: PointerEvent): void => {
     if (!this.swallowContextMenu || event.button !== 2) return
+
     if (performance.now() > this.swallowContextMenuUntil) {
       this.swallowContextMenu = false
+
       return
     }
+
     event.stopPropagation()
     event.preventDefault()
   }
 
   protected onContextMenu = (event: MouseEvent): void => {
     if (!this.swallowContextMenu) return
+
     this.swallowContextMenu = false
     if (performance.now() > this.swallowContextMenuUntil) return
+
     event.stopPropagation()
     event.preventDefault()
   }
@@ -658,22 +739,40 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   /** Focus leaving the map for something outside it. */
   protected onFocusOut = (event: FocusEvent): void => {
     const element = this.earth?.pointerEventsElement
+
     if (element === null || element === undefined || !(event.target instanceof Node) || !element.contains(event.target)) return
+
     if (event.relatedTarget instanceof Node && element.contains(event.relatedTarget)) return
+
     this.mode.focusLost()
   }
 
   protected fromEarthEvent(event: EarthPointerEvent): DrawPointerEvent {
-    return { screen: event.screen, get geographic() { return event.geographic }, pointerType: (event.originalEvent as PointerEvent).pointerType ?? 'mouse', originalEvent: event.originalEvent }
+    return {
+      screen: event.screen,
+      get geographic() {
+        return event.geographic
+      },
+      pointerType: (event.originalEvent as PointerEvent).pointerType ?? 'mouse',
+      originalEvent: event.originalEvent,
+    }
   }
 
   protected fromInteraction(event: PointerInteractionEvent): DrawPointerEvent {
-    return { screen: event.screen, get geographic() { return event.geographic }, pointerType: event.pointerType, originalEvent: event.originalEvent }
+    return {
+      screen: event.screen,
+      get geographic() {
+        return event.geographic
+      },
+      pointerType: event.pointerType,
+      originalEvent: event.originalEvent,
+    }
   }
 
   protected onStoreChange = (change: FeatureStoreChange): void => {
     this.writeToSource(change)
     const changed = new Set<string>([...change.added, ...change.updated, ...change.removed.map(feature => feature.id)])
+
     this.refreshDraped(changed, false)
     this.refresh()
   }
@@ -684,49 +783,71 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
    */
   protected featuresOfSource(source: GeoJsonSource): DrawFeature[] {
     const data = source.data
+
     if (typeof data === 'string') {
-      throw new Error(`Draw.setSource: GeoJsonSource "${source.id}" loads its data from a URL; fetch the GeoJSON in the app and pass the object as its \`data\`, then edit it.`)
+      throw new Error(
+        `Draw.setSource: GeoJsonSource "${source.id}" loads its data from a URL; fetch the GeoJSON in the app and pass the object as its \`data\`, then edit it.`,
+      )
     }
+
     const promoteId = source.toSpecification().promoteId
     let list: readonly Feature[] = data.type === 'FeatureCollection' ? data.features : data.type === 'Feature' ? [data] : []
+
     if (data.type !== 'FeatureCollection' && data.type !== 'Feature') {
       throw new Error(`Draw.setSource: GeoJsonSource "${source.id}" holds a bare ${data.type} geometry; give it a Feature or a FeatureCollection to edit.`)
     }
+
     const keyOf = (feature: Feature): unknown => (promoteId === undefined ? feature.id : feature.properties?.[promoteId])
     const hasKey = (feature: Feature) => {
       const key = keyOf(feature)
+
       return typeof key === 'string' || typeof key === 'number'
     }
+
     if (!list.every(hasKey)) {
       // Ids already taken are not made again.
       const taken = new Set(list.map(keyOf))
+
       // Once, so every feature can be updated by id from now on.
       list = list.map(feature => {
         if (hasKey(feature)) return feature
+
         let id = this.makeId()
+
         while (taken.has(id)) id = this.makeId()
+
         taken.add(id)
+
         return promoteId === undefined ? { ...feature, id } : { ...feature, properties: { ...feature.properties, [promoteId]: id } }
       })
       source.setData({ type: 'FeatureCollection', features: [...list] })
     }
+
     this.sourcePromoteId = promoteId
     this.sourceKeys.clear()
     const seen = new Set<string>()
     const features: DrawFeature[] = []
+
     for (const feature of list) {
       const key = keyOf(feature) as GeoJsonFeatureId
       const id = String(key)
       const own = promoteId === undefined && typeof key === 'string' && feature.properties !== null && feature.properties !== undefined
       const drawFeature = (own ? feature : { ...feature, id, properties: feature.properties ?? {} }) as DrawFeature
+
       if (!isDrawableFeature(drawFeature)) continue
+
       if (seen.has(id)) {
-        throw new Error(`Draw.setSource: GeoJsonSource "${source.id}" has two features whose id reads ${JSON.stringify(id)} (the same id, or 1 and "1"); give each feature a distinct id.`)
+        throw new Error(
+          `Draw.setSource: GeoJsonSource "${source.id}" has two features whose id reads ${JSON.stringify(id)} (the same id, or 1 and "1"); give each feature a distinct id.`,
+        )
       }
+
       seen.add(id)
       if (!own) this.sourceKeys.set(id, { key, featureId: feature.id })
+
       features.push(drawFeature)
     }
+
     return features
   }
 
@@ -738,33 +859,45 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   /** A Draw feature as the source holds it: its own id (a number, or none with `promoteId`) and the promoted property. */
   protected toSourceFeature(feature: DrawFeature): Feature {
     const promoteId = this.sourcePromoteId
+
     if (promoteId === undefined) {
       const entry = this.sourceKeys.get(feature.id)
+
       return entry === undefined ? feature : { ...feature, id: entry.key }
     }
+
     let entry = this.sourceKeys.get(feature.id)
+
     if (entry === undefined) {
       // New: the source finds it by the promoted property, kept as the app gave it (a number stays a number).
       const given: unknown = feature.properties?.[promoteId]
+
       entry = { key: (typeof given === 'number' || typeof given === 'string') && String(given) === feature.id ? given : feature.id, featureId: undefined }
       this.sourceKeys.set(feature.id, entry)
     }
+
     const { id: _drawId, ...rest } = feature
     const properties = rest.properties?.[promoteId] === entry.key ? rest.properties : { ...rest.properties, [promoteId]: entry.key }
+
     return entry.featureId === undefined ? { ...rest, properties } : { ...rest, id: entry.featureId, properties }
   }
 
   /** Writes a store change to the edited source, as one `updateData`. */
   protected writeToSource(change: FeatureStoreChange): void {
     const source = this.source
+
     if (source === null || this.fillingFromSource) return
+
     // Removed features keep their keys: an undo adds them back under the id the source knew.
     const remove = change.removed.map(feature => this.sourceKey(feature.id))
     const add: Feature[] = []
+
     for (const id of [...change.added, ...change.updated]) {
       const feature = this.store.get(id)
+
       if (feature !== undefined) add.push(this.toSourceFeature(feature))
     }
+
     if (remove.length > 0 || add.length > 0) source.updateData({ ...(remove.length > 0 ? { remove } : {}), ...(add.length > 0 ? { add } : {}) })
   }
 
@@ -779,11 +912,15 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   protected refreshDraped(changed: Set<string> | null, all: boolean): void {
     const live = new Set(this.mode.liveFeatureIds())
     const touched = new Set(changed ?? [])
+
     // Features entering or leaving the live overlay redraw where they are.
     for (const id of live) if (!this.liveIds.has(id)) touched.add(id)
+
     for (const id of this.liveIds) if (!live.has(id)) touched.add(id)
+
     this.liveIds = live
     const source = this.source
+
     if (source !== null) {
       // The source's layers draw its features; the ones edited live are drawn by the overlay, hidden from its tiles.
       source.setHiddenFeatureIds([...live].filter(id => this.store.has(id)).map(id => this.sourceKey(id)))
@@ -793,25 +930,34 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
         this.drapedBounds = new Map()
         this.drapedLayer?.invalidate()
       }
+
       return
     }
+
     const entries: Array<{ feature: DrawFeature; style: DrawStyle }> = []
     const solidEntries: Array<{ feature: DrawFeature; style: DrawStyle }> = []
     const bounds = new Map<string, GeographicBounds>()
+
     for (const feature of this.store.values()) {
       if (live.has(feature.id)) continue
+
       const style = this.styleOf(feature, { selected: false, drawing: false })
+
       // 3D features stand in the scene; the rest drape on the terrain.
       if (isSolidFeature(feature)) {
         solidEntries.push({ feature, style })
         continue
       }
+
       entries.push({ feature, style })
       bounds.set(feature.id, geometryBounds(feature.geometry))
     }
+
     this.solids?.setFeatures(solidEntries)
     let dirty: GeographicBounds | null = null
+
     for (const id of touched) dirty = unionBounds(unionBounds(dirty, this.drapedBounds.get(id) ?? null), bounds.get(id) ?? null)
+
     this.drapedBounds = bounds
     this.draped.setFeatures(entries)
     if (all) this.drapedLayer?.invalidate()
@@ -822,17 +968,22 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   protected refresh(): void {
     // The mode may have taken features live or let them go.
     const live = this.mode.liveFeatureIds()
+
     if (live.length !== this.liveIds.size || live.some(id => !this.liveIds.has(id))) this.refreshDraped(null, false)
+
     this.overlayDirty = true
     this.earth?.requestFrame()
     const next = this.computeState()
+
     if (shallowEqual(next, this.state)) return
+
     this.state = next
     for (const listener of [...this.listeners]) listener(next)
   }
 
   protected computeState(): DrawState {
     const status = this.mode.status()
+
     return {
       mode: this.mode.name,
       modes: this.modeNames(),
@@ -852,7 +1003,9 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
 
   protected modeNames(): readonly string[] {
     const names = [...this.modes.keys()]
+
     if (names.length !== this.cachedModeNames.length || names.some((name, index) => name !== this.cachedModeNames[index])) this.cachedModeNames = names
+
     return this.cachedModeNames
   }
 
@@ -860,16 +1013,21 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
   protected updateOverlay({ camera, morph }: PluginFrame): boolean {
     this.draped.startFrame()
     const overlay = this.overlay
+
     if (overlay === null) return false
+
     camera.updateMatrixWorld()
     const moved = !this.lastCameraMatrix.equals(camera.matrixWorld) || !this.lastProjectionMatrix.equals(camera.projectionMatrix) || morph !== this.lastMorph
+
     if (!moved && !this.overlayDirty) return false
+
     this.lastCameraMatrix.copy(camera.matrixWorld)
     this.lastProjectionMatrix.copy(camera.projectionMatrix)
     this.lastMorph = morph
     this.viewVersionNumber++
     this.overlayDirty = false
     const content: OverlayContent = { features: [], lines: [], handles: [], polygons: [] }
+
     // The mode measures the screen with this frame's camera (the gizmo's size in metres).
     overlay.prepare(camera)
     // The mode samples terrain too (a shape's base on the ground): with this frame's budget, and drawn again until
@@ -879,17 +1037,14 @@ export class Draw extends EventDispatcher<DrawEventMap> implements StatefulPlugi
     const modePending = overlay.heights.pending
     // Solids the mode draws live (dragged, transformed) stay 3D: previews in the scene rather than flat in the overlay.
     const previews = content.features.filter(entry => isSolidFeature(entry.feature))
+
     if (previews.length > 0) content.features = content.features.filter(entry => !isSolidFeature(entry.feature))
+
     this.solids?.setPreviews(previews)
     const pending = overlay.draw(camera, content) || modePending
+
     if (pending) this.overlayDirty = true
+
     return pending
   }
-}
-
-const shallowEqual = (a: object, b: object): boolean => {
-  const aKeys = Object.keys(a)
-  if (aKeys.length !== Object.keys(b).length) return false
-  for (const key of aKeys) if (!Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false
-  return true
 }

@@ -1,6 +1,23 @@
 import { Matrix4, type Camera, type PerspectiveCamera } from 'three'
-import { float, Fn, fract, getViewPosition, logarithmicDepthToViewZ, perspectiveDepthToViewZ, pow, max, screenCoordinate, uniform, vec2, vec4 } from 'three/tsl'
-import type { Node, UniformNode } from 'three/webgpu'
+import {
+  float,
+  Fn,
+  fract,
+  If,
+  int,
+  isBackgroundDepth,
+  uv,
+  getViewPosition,
+  logarithmicDepthToViewZ,
+  perspectiveDepthToViewZ,
+  pow,
+  max,
+  screenCoordinate,
+  uniform,
+  vec2,
+  vec4,
+} from 'three/tsl'
+import type { Node, TextureNode, UniformNode } from 'three/webgpu'
 
 /**
  * Shader helpers for screen-space passes (render passes, fullscreen effects): the ray through a pixel, the distance in
@@ -32,6 +49,7 @@ export interface ScreenCameraNodes {
  */
 export const createScreenCameraNodes = (camera: Camera): ScreenCameraNodes => {
   const perspective = camera as PerspectiveCamera
+
   return {
     projectionMatrixInverse: uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.projectionMatrixInverse)),
     worldMatrix: uniform(new Matrix4()).onRenderUpdate((_, self) => void self.value.copy(camera.matrixWorld)),
@@ -86,8 +104,12 @@ export const viewToWorldDirection = (viewDirection: Node<'vec3'>, worldMatrix: N
  * created: logarithmic, or standard and reversed perspective. The counterpart of `depthFromViewZ`.
  */
 export const viewZFromDepth = Fn(
-  ([depth, near, far]: [Node<'float'>, Node<'float'>, Node<'float'>], builder: { renderer: { reversedDepthBuffer?: boolean; logarithmicDepthBuffer?: boolean } }) => {
+  (
+    [depth, near, far]: [Node<'float'>, Node<'float'>, Node<'float'>],
+    builder: { renderer: { reversedDepthBuffer?: boolean; logarithmicDepthBuffer?: boolean } },
+  ) => {
     const { reversedDepthBuffer = false, logarithmicDepthBuffer = false } = builder.renderer
+
     return logarithmicDepthBuffer && !reversedDepthBuffer ? logarithmicDepthToViewZ(depth, near, far) : perspectiveDepthToViewZ(depth, near, far)
   },
 ) as unknown as (depth: Node<'float'>, near: Node<'float'>, far: Node<'float'>) => Node<'float'>
@@ -110,6 +132,7 @@ export const viewZFromDepth = Fn(
  */
 export const interleavedGradientNoise = (offset?: Node<'float'>): Node<'float'> => {
   const noise = fract(screenCoordinate.xy.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189)
+
   return fract(offset === undefined ? noise : noise.add(offset)) as Node<'float'>
 }
 
@@ -130,5 +153,29 @@ export const interleavedGradientNoise = (offset?: Node<'float'>): Node<'float'> 
  */
 export const henyeyGreenstein = (cosine: Node<'float'>, asymmetry: number): Node<'float'> => {
   const g = asymmetry
+
   return float((1 - g * g) / (4 * Math.PI)).div(pow(max(float(1 + g * g).sub(cosine.mul(2 * g)), 1e-4), 1.5)) as Node<'float'>
+}
+
+/**
+ * Calls `visit` with the depth of each of the four pixels beside this one that holds geometry (not the background),
+ * inside the shader's `If` for it. Only for a depth that is a texture to sample.
+ *
+ * @internal
+ */
+export const forEachNeighbouringDepth = (depthTexture: TextureNode, visit: (depth: Node<'float'>) => void): void => {
+  const texel = vec2(1)
+    .div(vec2(depthTexture.size(int(0)) as Node<'ivec2'>))
+    .toConst()
+
+  for (const [x, y] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ] as const) {
+    const depth = depthTexture.sample(uv().add(texel.mul(vec2(x, y)))).x.toConst()
+
+    If(isBackgroundDepth(depth).not(), () => visit(depth as Node<'float'>))
+  }
 }

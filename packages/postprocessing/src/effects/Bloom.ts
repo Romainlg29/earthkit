@@ -58,8 +58,11 @@ export class Bloom extends ScreenEffect {
   /** Changes the settings given, leaving the others. */
   setSettings({ strength, radius, threshold }: BloomSettings): void {
     if (strength !== undefined) this.strength.value = strength
+
     if (radius !== undefined) this.radius.value = radius
+
     if (threshold !== undefined) this.threshold.value = threshold
+
     this.changed()
   }
 
@@ -67,11 +70,14 @@ export class Bloom extends ScreenEffect {
     // One texture for both the glow and the picture, so the stage before (the atmosphere) runs once per pixel, not once
     // per read. Its half-float target (rtt's default) keeps the HDR highlights the glow comes from.
     const scene = rtt(color)
+
     disposeOnRebuild(scene)
     // In exposed units, so the threshold means the same at every exposure; back to scene units after.
     const exposure = toneMappingExposure as unknown as Node<'float'>
     const glow = bloom(scene.mul(exposure), this.strength, this.radius, this.threshold)
+
     disposeOnRebuild(glow)
+
     return vec4(scene.rgb.add(glow.rgb.div(exposure)), scene.a) as unknown as Node
   }
 }

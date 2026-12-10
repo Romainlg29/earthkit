@@ -29,8 +29,10 @@ export class QuantizedMeshVersionPlugin {
 
   init(tiles: TilesRendererWithPreprocess): void {
     const preprocessTileset = tiles.preprocessTileset.bind(tiles)
+
     tiles.preprocessTileset = (json, url, parent = null) => {
       if (parent === null && json.asset.version === '1.1') json.asset.version = '1.0'
+
       preprocessTileset(json, url, parent)
     }
   }

@@ -16,11 +16,13 @@ const CompareSideLayer = ({ side, ...props }: CompareSideProps & { side: Compare
   const ref = useCallback(
     (imagery: ImageryImpl | null) => {
       if (current.current !== null) compare.removeImagery(current.current)
+
       current.current = imagery
       if (imagery !== null) compare.addImagery(imagery, side)
     },
     [compare, side],
   )
+
   return <Imagery {...props} ref={ref} />
 }
 
@@ -75,6 +77,10 @@ export interface CompareHandleProps extends Omit<ComponentProps<'div'>, 'ref'> {
  */
 export const CompareHandle = ({ label, ...rest }: CompareHandleProps): ReactNode => {
   const compare = useCompare()
-  const ref = useCallback((element: HTMLDivElement | null) => (element === null ? undefined : compare.attachHandle(element, label === undefined ? {} : { label })), [compare, label])
+  const ref = useCallback(
+    (element: HTMLDivElement | null) => (element === null ? undefined : compare.attachHandle(element, label === undefined ? {} : { label })),
+    [compare, label],
+  )
+
   return <div {...rest} ref={ref} />
 }

@@ -34,16 +34,19 @@ export interface AtmosphereStarsProps {
 export const AtmosphereStars = ({ starIntensity = 1, airglowIntensity = 1 }: AtmosphereStarsProps) => {
   const atmosphere = useAtmospherePart('AtmosphereStars')
   const invalidate = useThree(state => state.invalidate)
+
   useLayoutEffect(() => {
     atmosphere.starIntensity = starIntensity
     atmosphere.airglowIntensity = airglowIntensity
     invalidate()
+
     return () => {
       atmosphere.starIntensity = 0
       atmosphere.airglowIntensity = 0
       invalidate()
     }
   }, [atmosphere, starIntensity, airglowIntensity, invalidate])
+
   return null
 }
 
@@ -65,6 +68,7 @@ export const AtmosphereStars = ({ starIntensity = 1, airglowIntensity = 1 }: Atm
 export const AtmosphereHeightFog = ({ visibilityMeters = DEFAULT_FOG_VISIBILITY_METERS, altitudeMeters, scaleHeightMeters }: HeightFogOptions) => {
   const atmosphere = useAtmospherePart('AtmosphereHeightFog')
   const invalidate = useThree(state => state.invalidate)
+
   useLayoutEffect(() => {
     atmosphere.heightFog.set({ visibilityMeters, altitudeMeters, scaleHeightMeters })
     invalidate()
@@ -75,6 +79,7 @@ export const AtmosphereHeightFog = ({ visibilityMeters = DEFAULT_FOG_VISIBILITY_
       invalidate()
     }
   }, [atmosphere, invalidate])
+
   return null
 }
 
@@ -98,12 +103,15 @@ export const AtmosphereHeightFog = ({ visibilityMeters = DEFAULT_FOG_VISIBILITY_
  */
 export const AtmosphereLightShafts = () => {
   const atmosphere = useAtmospherePart('AtmosphereLightShafts')
+
   useLayoutEffect(() => {
     atmosphere.lightShafts = true
+
     return () => {
       atmosphere.lightShafts = false
     }
   }, [atmosphere])
+
   return null
 }
 
@@ -125,12 +133,15 @@ export const AtmosphereLightShafts = () => {
  */
 export const AtmosphereAerialPerspectiveVolume = () => {
   const atmosphere = useAtmospherePart('AtmosphereAerialPerspectiveVolume')
+
   useLayoutEffect(() => {
     atmosphere.aerialPerspectiveVolume = true
+
     return () => {
       atmosphere.aerialPerspectiveVolume = false
     }
   }, [atmosphere])
+
   return null
 }
 
@@ -153,13 +164,16 @@ export const AtmosphereAerialPerspectiveVolume = () => {
 export const AtmosphereStandInSky = () => {
   const atmosphere = useAtmospherePart('AtmosphereStandInSky')
   const invalidate = useThree(state => state.invalidate)
+
   useLayoutEffect(() => {
     atmosphere.standInSky = true
     invalidate()
+
     return () => {
       atmosphere.standInSky = false
       invalidate()
     }
   }, [atmosphere, invalidate])
+
   return null
 }

@@ -25,6 +25,7 @@ const SWIRL_PERIOD = 3
  */
 export const createFoamTexture = (size = FOAM_TEXTURE_SIZE): DataTexture => {
   const texture = new DataTexture(createFoamTextureData(size), size, size, RGBAFormat, UnsignedByteType)
+
   texture.wrapS = RepeatWrapping
   texture.wrapT = RepeatWrapping
   texture.magFilter = LinearFilter
@@ -32,6 +33,7 @@ export const createFoamTexture = (size = FOAM_TEXTURE_SIZE): DataTexture => {
   texture.generateMipmaps = true
   texture.needsUpdate = true
   texture.name = 'WaveFoamPattern'
+
   return texture
 }
 
@@ -45,9 +47,12 @@ const foamTextureData = new Map<number, Uint8Array>()
  */
 export const createFoamTextureData = (size = FOAM_TEXTURE_SIZE): Uint8Array => {
   const cached = foamTextureData.get(size)
+
   if (cached !== undefined) return cached
+
   const data = new Uint8Array(size * size * 4)
   const points = cellPoints(FOAM_TEXTURE_CELLS, 1)
+
   for (let row = 0; row < size; row++) {
     for (let column = 0; column < size; column++) {
       const u = column / size
@@ -58,13 +63,16 @@ export const createFoamTextureData = (size = FOAM_TEXTURE_SIZE): Uint8Array => {
       const pattern = (1 - cells) * 0.75 + swirl * 0.2 + 0.1
       const streak = fractalNoise(u, v, 2, 2, 13)
       const offset = (row * size + column) * 4
+
       data[offset] = toByte(pattern)
       data[offset + 1] = toByte(streak * 0.5 + 0.5)
       data[offset + 2] = 0
       data[offset + 3] = 255
     }
   }
+
   foamTextureData.set(size, data)
+
   return data
 }
 
@@ -75,20 +83,24 @@ const toByte = (value: number): number => {
 /** A seeded random number from 0 to 1 for integer coordinates (a hash, so the texture is the same everywhere). */
 const hash = (x: number, y: number, seed: number): number => {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2147483647)
+
   h = Math.imul(h ^ (h >>> 13), 1274126177)
   h ^= h >>> 16
+
   return (h >>> 0) / 4294967296
 }
 
 /** One feature point per cell of a `cells`-wide grid, within the cell. */
 const cellPoints = (cells: number, seed: number): Float32Array => {
   const points = new Float32Array(cells * cells * 2)
+
   for (let y = 0; y < cells; y++) {
     for (let x = 0; x < cells; x++) {
       points[(y * cells + x) * 2] = x + hash(x, y, seed)
       points[(y * cells + x) * 2 + 1] = y + hash(x, y, seed + 1)
     }
   }
+
   return points
 }
 
@@ -97,6 +109,7 @@ const worley = (x: number, y: number, cells: number, points: Float32Array): numb
   const cellX = Math.floor(x)
   const cellY = Math.floor(y)
   let nearest = Infinity
+
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const neighbourX = cellX + dx
@@ -106,9 +119,11 @@ const worley = (x: number, y: number, cells: number, points: Float32Array): numb
       const index = (wrappedY * cells + wrappedX) * 2
       const pointX = points[index]! + (neighbourX - wrappedX)
       const pointY = points[index + 1]! + (neighbourY - wrappedY)
+
       nearest = Math.min(nearest, Math.hypot(pointX - x, pointY - y))
     }
   }
+
   return Math.min(nearest, 1)
 }
 
@@ -124,6 +139,7 @@ const gradientNoise = (u: number, v: number, period: number, seed: number): numb
     const wx = ((cx % period) + period) % period
     const wy = ((cy % period) + period) % period
     const angle = hash(wx, wy, seed) * 2 * Math.PI
+
     return Math.cos(angle) * (x - cx) + Math.sin(angle) * (y - cy)
   }
   const fade = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10)
@@ -131,6 +147,7 @@ const gradientNoise = (u: number, v: number, period: number, seed: number): numb
   const sy = fade(fy)
   const bottom = corner(x0, y0) + (corner(x0 + 1, y0) - corner(x0, y0)) * sx
   const top = corner(x0, y0 + 1) + (corner(x0 + 1, y0 + 1) - corner(x0, y0 + 1)) * sx
+
   return (bottom + (top - bottom) * sy) * Math.SQRT2
 }
 
@@ -139,10 +156,12 @@ const fractalNoise = (u: number, v: number, period: number, octaves: number, see
   let sum = 0
   let amplitude = 1
   let total = 0
+
   for (let octave = 0; octave < octaves; octave++) {
     sum += gradientNoise(u, v, period * 2 ** octave, seed + octave) * amplitude
     total += amplitude
     amplitude /= 2
   }
+
   return sum / total
 }

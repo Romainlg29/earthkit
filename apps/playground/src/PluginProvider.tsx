@@ -22,5 +22,6 @@ export const pluginProvider = (plugins: readonly EarthPlugin[]): ComponentType<{
 /** Installs without disposing: the app owns these plugins and reuses them after the example is left and entered again. */
 const InstallPlugin = ({ plugin }: { plugin: EarthPlugin }) => {
   useInstallPlugin(plugin)
+
   return null
 }

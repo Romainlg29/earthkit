@@ -40,11 +40,15 @@ export const intersectCloudShell = (origin: Vector3, direction: Vector3, radii: 
   const b = ox * dx + oy * dy + oz * dz
   const scaledOffset = ox * ox + oy * oy + oz * oz - 1
   const discriminant = b * b - a * scaledOffset
+
   if (discriminant < 0) return null
+
   const root = Math.sqrt(discriminant)
   const outside = scaledOffset > 0
   const distance = outside ? (-b - root) / a : (-b + root) / a
+
   if (!(distance > 0)) return null
+
   return { distance, outside }
 }
 
@@ -82,11 +86,14 @@ export const weatherCoverageMean = (coverage: number): number => {
   const target = Math.min(Math.max(coverage, 0), 1)
   let low = -1
   let high = 2
+
   for (let iteration = 0; iteration < 40; iteration++) {
     const middle = (low + high) / 2
+
     if (meanClampedCoverage(middle) < target) low = middle
     else high = middle
   }
+
   return (low + high) / 2
 }
 
@@ -101,7 +108,9 @@ export const weatherCoverageMean = (coverage: number): number => {
 export const meanClampedCoverage = (mean: number): number => {
   const steps = 64
   let sum = 0
+
   for (let step = 0; step < steps; step++) sum += normalDistribution((mean - (step + 0.5) / steps) / WEATHER_COVERAGE_DEVIATION)
+
   return sum / steps
 }
 
@@ -110,6 +119,7 @@ const normalDistribution = (x: number): number => {
   const z = Math.abs(x) / Math.SQRT2
   const t = 1 / (1 + 0.3275911 * z)
   const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z)
+
   return x >= 0 ? (1 + erf) / 2 : (1 - erf) / 2
 }
 
@@ -145,6 +155,7 @@ export const CLOUD_ASYMMETRY = 0.85
  */
 export const cloudNearFade = (metersFromShell: number): number => {
   const t = Math.min(Math.max((Math.abs(metersFromShell) - CLOUD_FADE_START_METERS) / (CLOUD_FADE_END_METERS - CLOUD_FADE_START_METERS), 0), 1)
+
   return t * t * (3 - 2 * t)
 }
 
@@ -167,5 +178,6 @@ export const CLOUD_FADE_END_METERS = 1500
 export const noisePointForWind = (point: Vector3, angleRadians: number, target: Vector3): Vector3 => {
   const cosine = Math.cos(angleRadians)
   const sine = Math.sin(angleRadians)
+
   return target.set(point.x * cosine + point.y * sine, point.y * cosine - point.x * sine, point.z)
 }

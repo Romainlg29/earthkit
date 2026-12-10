@@ -18,7 +18,9 @@ export type GeocoderInputProps = Omit<ComponentProps<'input'>, 'value' | 'defaul
  */
 export const GeocoderInput = ({ onChange, onKeyDown, onFocus, onBlur, ...rest }: GeocoderInputProps): ReactNode => {
   const geocoder = useGeocoder()
-  const [query, activeIndex, open, hasResults, status] = useGeocoder(state => [state.query, state.activeIndex, state.open, state.results.length > 0, state.status] as const)
+  const [query, activeIndex, open, hasResults, status] = useGeocoder(
+    state => [state.query, state.activeIndex, state.open, state.results.length > 0, state.status] as const,
+  )
   const { inputId, listboxId, optionId } = useGeocoderIds('GeocoderInput')
   const listShown = open && hasResults
   const handleChange = useCallback(
@@ -49,6 +51,7 @@ export const GeocoderInput = ({ onChange, onKeyDown, onFocus, onBlur, ...rest }:
     },
     [geocoder, onBlur],
   )
+
   return (
     <input
       id={inputId}
@@ -100,6 +103,7 @@ export interface GeocoderResultsProps extends Omit<ComponentProps<'ul'>, 'childr
 export const GeocoderResults = ({ children, ...rest }: GeocoderResultsProps): ReactNode => {
   const [results, activeIndex, open] = useGeocoder(state => [state.results, state.activeIndex, state.open] as const)
   const { listboxId } = useGeocoderIds('GeocoderResults')
+
   // A listbox is the WAI-ARIA combobox pattern's popup; the rule does not know a <ul> can be one.
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role
@@ -127,6 +131,7 @@ const GeocoderOption = ({ result, index, active, render }: GeocoderOptionProps):
     if (geocoder.getState().activeIndex !== index) geocoder.setActiveIndex(index)
   }, [geocoder, index])
   const choose = useCallback(() => void geocoder.select(index), [geocoder, index])
+
   // The keyboard lives on the combobox input (aria-activedescendant), as in the WAI-ARIA pattern, so options take no key events.
   /* oxlint-disable jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-to-interactive-role */
   return (

@@ -35,6 +35,7 @@ export const featureKey = (source: string, sourceLayer: string | undefined, id: 
  */
 export const parseFeatureKey = (key: string): { source: string; sourceLayer: string; id: string } => {
   const [source = '', sourceLayer = '', ...id] = key.split(SEPARATOR)
+
   return { source, sourceLayer, id: id.join(SEPARATOR) }
 }
 
@@ -71,17 +72,23 @@ export class FeatureColorTable {
   /** Allocates (or reuses) the slot of `slotKey`, evaluated now for `state`. Returns 0 when the table is full. */
   allocate(featureKey: string, slotKey: string, evaluate: Slot['evaluate'], state: FeatureState): number {
     let slot = this.byKey.get(slotKey)
+
     if (slot === undefined) {
       if (this.slots.length >= MAXIMUM_TABLE_WIDTH * MAXIMUM_TABLE_ROWS) return 0
+
       slot = this.slots.length
       this.slots.push({ featureKey, evaluate })
       this.byKey.set(slotKey, slot)
       let list = this.byFeature.get(featureKey)
+
       if (list === undefined) this.byFeature.set(featureKey, (list = []))
+
       list.push(slot)
       this.ensureRows(Math.floor(slot / MAXIMUM_TABLE_WIDTH) + 1)
     } else this.slots[slot]!.evaluate = evaluate
+
     this.write(slot, evaluate(state))
+
     return slot
   }
 
@@ -93,25 +100,32 @@ export class FeatureColorTable {
   /** Colours changed since the last call, for the main thread's copy of the table. */
   takeUpdate(): FeatureColorUpdate | null {
     if (this.changed.size === 0) return null
+
     const slots = Uint32Array.from(this.changed)
     const colors = new Uint8Array(slots.length * 4)
+
     slots.forEach((slot, index) => colors.set(this.colors.subarray(slot * 4, slot * 4 + 4), index * 4))
     this.changed.clear()
+
     return { width: MAXIMUM_TABLE_WIDTH, height: this.rows, slots, colors }
   }
 
   protected write(slot: number, color: Rgba): void {
     const offset = slot * 4
     const colors = this.colors
+
     if (colors[offset] === color[0] && colors[offset + 1] === color[1] && colors[offset + 2] === color[2] && colors[offset + 3] === color[3]) return // the main thread's copy starts transparent too
+
     colors.set(color, offset)
     this.changed.add(slot)
   }
 
   protected ensureRows(rows: number): void {
     if (rows <= this.rows) return
+
     const next = Math.min(Math.max(rows, this.rows * 2), MAXIMUM_TABLE_ROWS)
     const colors = new Uint8Array(next * MAXIMUM_TABLE_WIDTH * 4)
+
     colors.set(this.colors)
     this.colors = colors
     this.rows = next

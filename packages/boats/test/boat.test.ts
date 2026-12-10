@@ -21,6 +21,7 @@ describe('hull patches', () => {
 
   it('presses with the weight of the water the hull displaces', () => {
     const patch = hullPressurePatch(shape, 0)
+
     expect(carriedWeight(patch) / displacedWeight).toBeCloseTo(1, 6)
     expect(patch.forwardMeters).toBe(0)
     expect(patch.lengthMeters).toBe(12)
@@ -29,6 +30,7 @@ describe('hull patches', () => {
   it('rides on its aft part when planing, the weight unchanged', () => {
     const fast = 1.5 * Math.sqrt(WAVE_INTERACTION_GRAVITY * 12)
     const patch = hullPressurePatch(shape, fast)
+
     expect(patch.lengthMeters).toBeCloseTo(12 * 0.45, 6)
     expect(patch.forwardMeters).toBeLessThan(0)
     // The stern stays where it was.
@@ -40,6 +42,7 @@ describe('hull patches', () => {
     expect(sternFoamPatch(shape, 0).foamPerSecond).toBe(0)
     expect(sternFoamPatch(shape, 5).foamPerSecond).toBeGreaterThan(0)
     const slow = 0.2 * Math.sqrt(WAVE_INTERACTION_GRAVITY * 12)
+
     expect(bowFoamPatch(shape, slow).foamPerSecond).toBe(0)
     expect(bowFoamPatch(shape, 2 * slow).foamPerSecond).toBeGreaterThan(0)
     expect(sternFoamPatch(shape, 5).forwardMeters).toBeLessThan(-6)
@@ -48,6 +51,7 @@ describe('hull patches', () => {
 
   it('weighs a point by the ellipse under it', () => {
     const patch = hullPressurePatch(shape, 0)
+
     expect(patchWeightAt(patch, 0, 0)).toBeCloseTo(1, 6)
     expect(patchWeightAt(patch, 6, 0)).toBeCloseTo(0, 6)
     expect(patchWeightAt(patch, 0, 1)).toBeCloseTo((1 - 0.25) ** 2, 6)
@@ -57,10 +61,12 @@ describe('hull patches', () => {
 describe('offsetGeographic', () => {
   it('goes forward along the heading and starboard to its right', () => {
     const north = offsetGeographic(0, 0, 0, 1000)
+
     expect(north.longitudeDegrees).toBeCloseTo(0, 9)
     expect(north.latitudeDegrees * METERS_PER_DEGREE_LATITUDE).toBeCloseTo(1000, 0)
     // Heading east, starboard is south.
     const starboard = offsetGeographic(0, 0, 90, 0, 1000)
+
     expect(starboard.latitudeDegrees * METERS_PER_DEGREE_LATITUDE).toBeCloseTo(-1000, 0)
   })
 })
@@ -99,12 +105,15 @@ const fakeWater = () => {
         },
         dispose: vi.fn(),
       }
+
       pressures.push(pressure)
+
       return pressure
     },
     createBuoyancy: vi.fn(() => buoyancy),
     state: { windDirectionDegrees: 270, windSpeedMetersPerSecond: 5, cloudCover: 0 },
   } as unknown as Water
+
   return { water, pressures, buoyancy }
 }
 
@@ -125,6 +134,7 @@ const fakeContext = () => {
   const step = (deltaSeconds: number, count = 1) => {
     for (let index = 0; index < count; index++) for (const update of updates) update({ deltaSeconds })
   }
+
   return { context, earth, anchor, step, dispose: () => disposers.forEach(dispose => dispose()) }
 }
 
@@ -133,6 +143,7 @@ describe('Boat', () => {
     const { water } = fakeWater()
     const boat = new Boat({ water, ...shape, position: [0, 0], headingDegrees: 0, speedMetersPerSecond: 5 })
     const { context, step } = fakeContext()
+
     boat.install(context)
     step(0.05, 200)
     expect(boat.state.latitudeDegrees * METERS_PER_DEGREE_LATITUDE).toBeCloseTo(50, 0)
@@ -142,6 +153,7 @@ describe('Boat', () => {
     // A slow frame moves it as far as the waves step (50 ms), so it never outruns its wake.
     boat.setCourse({ speedMetersPerSecond: 10, rateOfTurnDegreesPerSecond: 0, headingDegrees: 0 })
     const before = boat.state.latitudeDegrees
+
     step(0.5)
     expect((boat.state.latitudeDegrees - before) * METERS_PER_DEGREE_LATITUDE).toBeCloseTo(0.5, 2)
   })
@@ -151,9 +163,11 @@ describe('Boat', () => {
     const speed = 0.4 * Math.sqrt(WAVE_INTERACTION_GRAVITY * 12)
     const boat = new Boat({ water, ...shape, position: [0, 0], headingDegrees: 0, speedMetersPerSecond: speed })
     const { context, step } = fakeContext()
+
     boat.install(context)
     step(1 / 60)
     const [hull, stern, bow] = pressures
+
     expect(hull!.options.pressurePascals).toBeGreaterThan(0)
     expect(stern!.options.foamPerSecond).toBeGreaterThan(0)
     expect(bow!.options.foamPerSecond).toBeGreaterThan(0)
@@ -173,6 +187,7 @@ describe('Boat', () => {
     const { water, buoyancy } = fakeWater()
     const boat = new Boat({ water, ...shape, position: [0, 0] })
     const { context, anchor, step } = fakeContext()
+
     boat.install(context)
     step(1 / 60)
     expect(boat.state.floating).toBe(false)
@@ -190,6 +205,7 @@ describe('Boat', () => {
   it('remakes its buoyancy only when the draft or the response changes', () => {
     const { water } = fakeWater()
     const boat = new Boat({ water, ...shape, position: [0, 0] })
+
     boat.install(fakeContext().context)
     expect(water.createBuoyancy).toHaveBeenCalledTimes(1)
     boat.setShape({ lengthMeters: 14 })
@@ -203,9 +219,12 @@ describe('Boat', () => {
     const boat = new Boat({ water, ...shape, position: [0, 0] })
     const removers: Array<ReturnType<typeof vi.fn>> = []
     const { context } = fakeContext()
+
     context.addObject = vi.fn(() => {
       const remove = vi.fn()
+
       removers.push(remove)
+
       return remove
     }) as unknown as typeof context.addObject
     boat.install(context)
@@ -221,6 +240,7 @@ describe('Boat', () => {
     const { water, pressures, buoyancy } = fakeWater()
     const boat = new Boat({ water, ...shape, position: [0, 0] })
     const { context, anchor, dispose } = fakeContext()
+
     boat.install(context)
     dispose()
     expect(pressures.every(pressure => pressure.dispose.mock.calls.length === 1)).toBe(true)
@@ -234,10 +254,12 @@ describe('Boat', () => {
     const { water } = fakeWater()
     const boat = new Boat({ water, ...shape, position: [0, 0] })
     const { context, earth, step } = fakeContext()
+
     boat.install(context)
     boat.setCourse({ speedMetersPerSecond: 3 })
     expect(earth.requestFrame).toHaveBeenCalled()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
     step(0.5, 30)
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]![0]).toMatch(/Install its `water`/)
@@ -246,6 +268,7 @@ describe('Boat', () => {
 
   it('states the fix for a bad hull', () => {
     const { water } = fakeWater()
+
     expect(() => new Boat({ water, ...shape, responseSeconds: -1, position: [0, 0] })).toThrow(/responseSeconds must be a finite number of 0 or more/)
     expect(() => new Boat({ water, ...shape, beamMeters: 0, position: [0, 0] })).toThrow(/beamMeters must be a finite number above 0/)
     expect(() => new Boat({ water, ...shape, blockCoefficient: 1.5, position: [0, 0] })).toThrow(/blockCoefficient/)
@@ -256,13 +279,16 @@ describe('Boat waterline', () => {
   it('measures the model put in its hull, ignores lights, and falls back to a pointed bow without one', () => {
     const { water } = fakeWater()
     const boat = new Boat({ water, ...shape, position: [0, 0] })
+
     expect(boat.waterline.stemForwardMeters).toBeCloseTo(6, 5)
     const model = new Mesh(new BoxGeometry(3, 16, 2))
+
     model.position.set(0, 1, 1)
     boat.hull.add(model)
     expect(boat.waterline.stemForwardMeters).toBeCloseTo(9, 4)
     expect(boat.waterline.maximumHalfWidthMeters).toBeCloseTo(1.5, 4)
     const measured = boat.waterline
+
     boat.hull.add(new PointLight(), new Group())
     expect(boat.waterline).toBe(measured)
     boat.hull.remove(model)

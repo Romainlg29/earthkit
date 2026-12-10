@@ -51,25 +51,34 @@ export class FlyController extends LookController {
 
   protected move(camera: Camera, deltaSeconds: number): void {
     const keys = this.keys
+
     localFrameAt(camera.position, east, north, up)
     const { headingRadians, pitchRadians } = this.view
     const horizontal = Math.cos(pitchRadians)
-    forward.copy(north).multiplyScalar(Math.cos(headingRadians) * horizontal).addScaledVector(east, Math.sin(headingRadians) * horizontal).addScaledVector(up, Math.sin(pitchRadians))
+
+    forward
+      .copy(north)
+      .multiplyScalar(Math.cos(headingRadians) * horizontal)
+      .addScaledVector(east, Math.sin(headingRadians) * horizontal)
+      .addScaledVector(up, Math.sin(pitchRadians))
     right.copy(east).multiplyScalar(Math.cos(headingRadians)).addScaledVector(north, -Math.sin(headingRadians))
     geodeticFromCartesian(camera.position, here)
     const ground = this.earth.terrain?.sampleElevation(here.longitudeRadians, here.latitudeRadians) ?? 0
     const heightAboveGround = Math.max(here.heightMeters - ground, 0)
     const boost = keys.isHeld('ShiftLeft') || keys.isHeld('ShiftRight') ? this.boostMultiplier : 1
     const speed = Math.max(this.minimumSpeedMetersPerSecond, heightAboveGround * this.speedPerHeightPerSecond) * boost
+
     target
       .copy(forward)
       .multiplyScalar(keys.axis('KeyW', 'KeyS'))
       .addScaledVector(right, keys.axis('KeyD', 'KeyA'))
       .addScaledVector(up, Math.sign((keys.isHeld('KeyE') || keys.isHeld('Space') ? 1 : 0) - (keys.isHeld('KeyQ') || keys.isHeld('KeyC') ? 1 : 0)))
     if (target.lengthSq() > 0) target.setLength(speed)
+
     this.velocity.lerp(target, 1 - Math.exp(-this.accelerationPerSecond * deltaSeconds))
     // Too slow to see: at rest, so a still camera reads still.
     if (this.velocity.lengthSq() < 1e-6) this.velocity.set(0, 0, 0)
+
     camera.position.addScaledVector(this.velocity, deltaSeconds)
     camera.updateMatrixWorld()
     clampAboveTerrain(this.earth, camera, this.minimumHeightMeters)

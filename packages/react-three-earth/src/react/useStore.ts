@@ -47,18 +47,25 @@ export const useStore = <State extends object, Selected>(
   const getSnapshot = (): Selected => {
     const state = store.getState()
     const previous = last.current
+
     // The same state and selector give the same answer; a new inline selector on the same state reuses the old
     // answer when it is equal, so React sees a stable snapshot.
     if (previous?.state === state && previous.selector === selector) return previous.selected
+
     const selected = selector(state)
+
     if (previous !== null && equality(previous.selected, selected)) {
       last.current = { state, selector, selected: previous.selected }
+
       return previous.selected
     }
+
     last.current = { state, selector, selected }
+
     return selected
   }
   // Bound here so a class-based store keeps its `this`, and stable per store so React does not resubscribe each render
   const subscribe = useCallback((listener: () => void) => store.subscribe(listener), [store])
+
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }

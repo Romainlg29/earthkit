@@ -1,5 +1,5 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
-import type { StyleSpecification, LayerSpecification, RasterDEMSourceSpecification } from '@earthkit/globe/vector'
+import type { ExpressionSpecification, StyleSpecification, LayerSpecification, RasterDEMSourceSpecification } from '@earthkit/globe/vector'
 import { Imagery, MapStyleSource, RasterDemSource } from '@earthkit/globe/react'
 import { TERRAIN_STYLE_PRESETS, type TerrainStylePreset } from '@earthkit/terrain-style'
 import { useTerrainStyle } from '@earthkit/terrain-style/react'
@@ -22,6 +22,31 @@ const MOUNTAINS = placesFor<Place>(
 
 type Look = 'relief' | 'map' | 'stylized'
 
+/** Elevation in metres to colour: sea floor blues, then lowland greens, rock browns and snow. */
+const RELIEF_RAMP: ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['elevation'],
+  -6000,
+  '#284b6e',
+  -1,
+  '#9cc3df',
+  0,
+  '#5d9a5a',
+  600,
+  '#a3c27a',
+  1500,
+  '#e3d595',
+  2500,
+  '#c09468',
+  3500,
+  '#8f7464',
+  4500,
+  '#e8e8ee',
+  6500,
+  '#ffffff',
+]
+
 /**
  * Colour relief and hillshade from the same Terrarium tiles the terrain is built from (`raster-dem`), or
  * OpenStreetMap with a softer hillshade on top. The stylised look has no style: the terrain material colours the
@@ -29,8 +54,22 @@ type Look = 'relief' | 'map' | 'stylized'
  */
 const terrainStyle = (look: Look): StyleSpecification | null => {
   if (look === 'stylized') return null
-  const demSource: RasterDEMSourceSpecification = { type: 'raster-dem', tiles: [elevationTilesUrl], tileSize: 256, maxzoom: useFixtures ? 12 : 15, encoding: 'terrarium', attribution: elevationAttribution }
-  const hillshade = (exaggeration: number): LayerSpecification => ({ id: 'hillshade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': exaggeration, 'hillshade-shadow-color': '#2b2140' } })
+
+  const demSource: RasterDEMSourceSpecification = {
+    type: 'raster-dem',
+    tiles: [elevationTilesUrl],
+    tileSize: 256,
+    maxzoom: useFixtures ? 12 : 15,
+    encoding: 'terrarium',
+    attribution: elevationAttribution,
+  }
+  const hillshade = (exaggeration: number): LayerSpecification => ({
+    id: 'hillshade',
+    type: 'hillshade',
+    source: 'dem',
+    paint: { 'hillshade-exaggeration': exaggeration, 'hillshade-shadow-color': '#2b2140' },
+  })
+
   if (look === 'map') {
     return {
       version: 8,
@@ -38,35 +77,29 @@ const terrainStyle = (look: Look): StyleSpecification | null => {
       layers: [{ id: 'basemap', type: 'raster', source: 'basemap' }, hillshade(0.35)],
     }
   }
+
   return {
     version: 8,
     sources: { dem: demSource },
     layers: [
-            {
+      {
         id: 'relief',
         type: 'color-relief',
         source: 'dem',
         paint: {
-          'color-relief-color': [
-            'interpolate',
-            ['linear'],
-            ['elevation'],
-            -6000, '#284b6e',
-            -1, '#9cc3df',
-            0, '#5d9a5a',
-            600, '#a3c27a',
-            1500, '#e3d595',
-            2500, '#c09468',
-            3500, '#8f7464',
-            4500, '#e8e8ee',
-            6500, '#ffffff',
-          ],
+          'color-relief-color': RELIEF_RAMP,
         },
       },
       hillshade(0.6),
     ],
   }
 }
+
+const SHADING_OPTIONS: { value: Look; label: string; name: string }[] = [
+  { value: 'relief', label: 'Relief', name: 'Colour relief' },
+  { value: 'map', label: 'Hillshade', name: 'Map and hillshade' },
+  { value: 'stylized', label: 'Stylised', name: 'Stylised, no layers' },
+]
 
 /**
  * `?example=terrain`: terrain from Terrarium elevation tiles (`<RasterDemSource>`), shaded with colour relief and
@@ -82,6 +115,7 @@ export const TerrainExample = () => {
   const style = useMemo(() => terrainStyle(look), [look])
   // A new preset is a new material factory: the terrain reloads its tiles with it.
   const createTerrainMaterial = useTerrainStyle({ color: preset })
+
   return (
     <ExampleShell
       title="Terrain and relief"
@@ -100,24 +134,29 @@ export const TerrainExample = () => {
             options={MOUNTAINS.map(place => ({ value: place.name, label: place.name }))}
             onValueChange={name => {
               const place = MOUNTAINS.find(candidate => candidate.name === name)!
+
               setMountain(place)
               flyToPlace(earth, place)
             }}
           />
-          <SegmentedControl
-            label="Shading"
-            value={look}
-            options={[
-              { value: 'relief', label: 'Relief', name: 'Colour relief' },
-              { value: 'map', label: 'Hillshade', name: 'Map and hillshade' },
-              { value: 'stylized', label: 'Stylised', name: 'Stylised, no layers' },
-            ]}
-            onValueChange={setLook}
-          />
+          <SegmentedControl label="Shading" value={look} options={SHADING_OPTIONS} onValueChange={setLook} />
           {look === 'stylized' ? (
-            <SegmentedControl label="Style" value={preset} options={(Object.keys(TERRAIN_STYLE_PRESETS) as TerrainStylePreset[]).map(name => ({ value: name, label: name }))} onValueChange={setPreset} />
+            <SegmentedControl
+              label="Style"
+              value={preset}
+              options={(Object.keys(TERRAIN_STYLE_PRESETS) as TerrainStylePreset[]).map(name => ({ value: name, label: name }))}
+              onValueChange={setPreset}
+            />
           ) : null}
-          <SliderControl label="Exaggeration" value={exaggeration} min={1} max={3} step={0.1} onValueChange={setExaggeration} format={value => `${value.toFixed(1)}×`} />
+          <SliderControl
+            label="Exaggeration"
+            value={exaggeration}
+            min={1}
+            max={3}
+            step={0.1}
+            onValueChange={setExaggeration}
+            format={value => `${value.toFixed(1)}×`}
+          />
         </>
       }
     >

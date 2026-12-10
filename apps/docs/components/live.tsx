@@ -33,5 +33,6 @@ export type ExampleName = keyof typeof EXAMPLES
 /** One live example. */
 export const Live: FC<{ name: ExampleName }> = ({ name }) => {
   const Example = EXAMPLES[name]
+
   return <Example />
 }

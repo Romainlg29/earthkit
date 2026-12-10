@@ -1,13 +1,27 @@
 import { PhotonProvider } from '@earthkit/geocoder'
 import { GeocoderInput, GeocoderProvider, GeocoderResults, useGeocoder } from '@earthkit/geocoder/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { AnchorHtml, Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, Terrain, RenderPipeline } from '@earthkit/globe/react'
+import {
+  AnchorHtml,
+  Atmosphere,
+  AttributionControl,
+  Controls,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  QuantizedMeshSource,
+  RasterTileSource,
+  Terrain,
+  RenderPipeline,
+} from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
 /** A combobox: the input and the list wire the keyboard, the focus and the ARIA roles; the markup and styles are yours. */
 const SearchBox = () => {
   const status = useGeocoder(state => state.status)
+
   return (
     <Controls className="example-panel example-search">
       <GeocoderInput placeholder="Search places" aria-label="Search places" />
@@ -26,10 +40,23 @@ const SearchBox = () => {
 /** The selected place, drawn by the app: the geocoder only holds it in its state. */
 const SelectedPlace = () => {
   const selected = useGeocoder(state => state.selected)
+
   if (selected === null) return null
+
   return (
     <AnchorHtml position={selected.position} anchor="bottom">
-      <div role="img" aria-label={selected.name} style={{ width: 18, height: 18, border: '2px solid #fff', borderRadius: '50% 50% 50% 0', background: '#171717', transform: 'translateY(-9px) rotate(-45deg)' }} />
+      <div
+        role="img"
+        aria-label={selected.name}
+        style={{
+          width: 18,
+          height: 18,
+          border: '2px solid #fff',
+          borderRadius: '50% 50% 50% 0',
+          background: '#171717',
+          transform: 'translateY(-9px) rotate(-45deg)',
+        }}
+      />
     </AnchorHtml>
   )
 }
@@ -37,6 +64,7 @@ const SelectedPlace = () => {
 /** Search as you type with Photon (OpenStreetMap data); picking a place flies there and pins it. */
 export default function SearchPlaces() {
   const [photon] = useState(() => new PhotonProvider({ url: 'https://photon.komoot.io' }))
+
   return (
     <EarthProvider initialView={{ center: [10, 30], zoom: 1.6, headingDegrees: 0, pitchDegrees: -90 }}>
       <GeocoderProvider provider={photon}>

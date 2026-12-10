@@ -50,12 +50,18 @@ export const geodeticFromCartesian = (position: Vector3, target: Geodetic = { lo
   const theta = Math.atan2(z * EQUATORIAL_RADIUS_METERS, horizontal * POLAR_RADIUS_METERS)
   const sine = Math.sin(theta)
   const cosine = Math.cos(theta)
-  const latitude = Math.atan2(z + SECOND_ECCENTRICITY_SQUARED * POLAR_RADIUS_METERS * sine * sine * sine, horizontal - ECCENTRICITY_SQUARED * EQUATORIAL_RADIUS_METERS * cosine * cosine * cosine)
+  const latitude = Math.atan2(
+    z + SECOND_ECCENTRICITY_SQUARED * POLAR_RADIUS_METERS * sine * sine * sine,
+    horizontal - ECCENTRICITY_SQUARED * EQUATORIAL_RADIUS_METERS * cosine * cosine * cosine,
+  )
   const latitudeSine = Math.sin(latitude)
+
   target.longitudeRadians = Math.atan2(y, x)
   target.latitudeRadians = latitude
   // Stable at the poles, unlike horizontal / cos(latitude) - N.
-  target.heightMeters = horizontal * Math.cos(latitude) + z * latitudeSine - EQUATORIAL_RADIUS_METERS * Math.sqrt(1 - ECCENTRICITY_SQUARED * latitudeSine * latitudeSine)
+  target.heightMeters =
+    horizontal * Math.cos(latitude) + z * latitudeSine - EQUATORIAL_RADIUS_METERS * Math.sqrt(1 - ECCENTRICITY_SQUARED * latitudeSine * latitudeSine)
+
   return target
 }
 
@@ -74,8 +80,11 @@ export const geodeticFromCartesian = (position: Vector3, target: Geodetic = { lo
  */
 export const groundHeightMeters = (earth: Earth, position: Vector3): number | null => {
   const terrain = earth.terrain
+
   if (terrain === null) return null
+
   geodeticFromCartesian(position, scratch)
+
   return terrain.sampleElevation(scratch.longitudeRadians, scratch.latitudeRadians)
 }
 
@@ -96,9 +105,12 @@ export const clampAboveTerrain = (earth: Earth, camera: Camera, minimumHeightMet
   geodeticFromCartesian(camera.position, scratch)
   const ground = earth.terrain?.sampleElevation(scratch.longitudeRadians, scratch.latitudeRadians) ?? null
   const lowest = (ground ?? 0) + minimumHeightMeters
+
   if (scratch.heightMeters >= lowest) return false
+
   getEastNorthUpAxes(camera.position, east, north, up)
   camera.position.addScaledVector(up, lowest - scratch.heightMeters)
   camera.updateMatrixWorld()
+
   return true
 }

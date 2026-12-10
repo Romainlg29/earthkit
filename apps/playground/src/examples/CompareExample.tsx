@@ -32,6 +32,7 @@ type Pair = 'map-satellite' | 'years'
 /** A light street map with names and 3D buildings: everything a map style draws is clipped to its side. */
 const streetStyle = (): StyleSpecification => {
   const { source, water, roads, majorRoadClasses, places, buildings, buildingHeight, buildingBase } = vectorSchema
+
   return {
     version: 8,
     sources: { map: source },
@@ -44,7 +45,10 @@ const streetStyle = (): StyleSpecification => {
         source: 'map',
         'source-layer': roads,
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': ['match', ['get', 'class'], majorRoadClasses, '#f3c56d', '#ffffff'], 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 8, 0.5, 18, 20] },
+        paint: {
+          'line-color': ['match', ['get', 'class'], majorRoadClasses, '#f3c56d', '#ffffff'],
+          'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 8, 0.5, 18, 20],
+        },
       },
       {
         id: 'buildings-3d',
@@ -52,14 +56,23 @@ const streetStyle = (): StyleSpecification => {
         source: 'map',
         'source-layer': buildings,
         minzoom: 13,
-        paint: { 'fill-extrusion-color': '#d8cbb6', 'fill-extrusion-height': buildingHeight, 'fill-extrusion-base': buildingBase, 'fill-extrusion-opacity': 0.95 },
+        paint: {
+          'fill-extrusion-color': '#d8cbb6',
+          'fill-extrusion-height': buildingHeight,
+          'fill-extrusion-base': buildingBase,
+          'fill-extrusion-opacity': 0.95,
+        },
       },
       {
         id: 'places',
         type: 'symbol',
         source: 'map',
         'source-layer': places,
-        layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-size': ['match', ['get', 'class'], 'city', 18, 'town', 15, 13], 'symbol-sort-key': ['coalesce', ['get', 'rank'], 99] },
+        layout: {
+          'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']],
+          'text-size': ['match', ['get', 'class'], 'city', 18, 'town', 15, 13],
+          'symbol-sort-key': ['coalesce', ['get', 'rank'], 99],
+        },
         paint: { 'text-color': '#2b2b33', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
       },
     ],
@@ -71,7 +84,10 @@ const streetStyle = (): StyleSpecification => {
  * slider (`@earthkit/compare`). Both sides share the terrain and the camera: one render.
  */
 const SplitControls = ({ pair, onPair }: { pair: Pair; onPair: (pair: Pair) => void }) => {
-  const [orientation, setOrientation, followPointer, setFollowPointer] = useCompare(state => [state.orientation, state.setOrientation, state.followPointer, state.setFollowPointer] as const)
+  const [orientation, setOrientation, followPointer, setFollowPointer] = useCompare(
+    state => [state.orientation, state.setOrientation, state.followPointer, state.setFollowPointer] as const,
+  )
+
   return (
     <>
       <SegmentedControl
@@ -130,6 +146,7 @@ export const CompareExample = () => {
             options={PLACES.map(entry => ({ value: entry.name, label: entry.name }))}
             onValueChange={name => {
               const entry = PLACES.find(candidate => candidate.name === name)!
+
               setPlace(entry)
               flyToPlace(earth, entry)
             }}

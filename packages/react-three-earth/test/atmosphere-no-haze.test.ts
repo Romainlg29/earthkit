@@ -17,6 +17,7 @@ const numbersIn = (value: unknown, seen = new Set<unknown>(), found: number[] = 
     seen.add(value)
     for (const key of Object.keys(value)) if (key !== 'parent') numbersIn((value as Record<string, unknown>)[key], seen, found)
   }
+
   return found
 }
 
@@ -27,11 +28,13 @@ describe('atmosphere without haze', () => {
 
   it('builds the Mie extrapolation without a non-finite constant', () => {
     const model = new ProbeModel(AtmosphereParameters.fromVisibility(300_000))
+
     expect(numbersIn(model.mieScattering()).every(Number.isFinite)).toBe(true)
   })
 
   it('still builds a finite ratio with haze', () => {
     const model = new ProbeModel(AtmosphereParameters.fromVisibility(20_000))
+
     expect(numbersIn(model.mieScattering()).every(Number.isFinite)).toBe(true)
   })
 })

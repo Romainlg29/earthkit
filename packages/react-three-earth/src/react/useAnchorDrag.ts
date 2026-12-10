@@ -94,7 +94,9 @@ interface Grab {
  */
 export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false }: UseAnchorDragOptions = {}): UseAnchorDragResult => {
   const placement = use(AnchorContext)
+
   if (placement === null) throw new Error('useAnchorDrag: call it inside <Anchor> or <AnchorHtml>, whose element or mesh it drags.')
+
   const earth = useEarth()
   const container = useControlsContainer(null)
   const [dragging, setDragging] = useState(false)
@@ -104,10 +106,13 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
 
   useLayoutEffect(() => {
     const element = placement.element
+
     if (element === null || disabled) return
+
     element.setAttribute('data-draggable', '')
     // Without it a touch drag scrolls the page and the browser cancels the pointer.
     element.style.touchAction = 'none'
+
     return () => {
       element.removeAttribute('data-draggable')
       element.style.touchAction = ''
@@ -117,10 +122,12 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
   // Plain closures over this render's props: the handlers run in events, after the render that made them.
   const onPointerDown = (event: AnchorPointerEvent) => {
     if (disabled || event.button !== 0 || container === null) return
+
     position.current = placement.position()
     suppressClick.current = false
     const rectangle = container.getBoundingClientRect()
     const screen = placement.screenPosition
+
     grab.current = {
       pointerId: event.pointerId,
       clientX: event.clientX,
@@ -142,18 +149,24 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
 
   const onPointerMove = (event: AnchorPointerEvent) => {
     const current = grab.current
+
     if (disabled || current === null || current.pointerId !== event.pointerId) return
+
     if (!current.dragging) {
       if (Math.hypot(event.clientX - current.clientX, event.clientY - current.clientY) <= CLICK_TOLERANCE_PIXELS) return
+
       current.dragging = true
       setDragging(true)
       onDragStart?.(position.current)
     }
+
     const ground = earth.camera.unproject({
       xPixels: event.clientX - current.containerLeft - current.grabXPixels,
       yPixels: event.clientY - current.containerTop - current.grabYPixels,
     })
+
     if (ground === null) return // over the sky: stay at the last place on the ground
+
     position.current = [ground[0], ground[1]]
     placement.moveTo(ground[0], ground[1], ground[2])
     onDrag?.(position.current)
@@ -161,10 +174,13 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
 
   const onPointerUp = (event: AnchorPointerEvent) => {
     const current = grab.current
+
     if (current === null || current.pointerId !== event.pointerId) return
+
     grab.current = null
     ;(event.currentTarget as Element | undefined)?.releasePointerCapture?.(event.pointerId)
     if (!current.dragging) return
+
     setDragging(false)
     // The browser clicks the element after a drag: that click is not the user's.
     suppressClick.current = true
@@ -173,11 +189,13 @@ export const useAnchorDrag = ({ onDragStart, onDrag, onDragEnd, disabled = false
 
   const onClickCapture = (event: { stopPropagation(): void; preventDefault?(): void }) => {
     if (!suppressClick.current) return
+
     suppressClick.current = false
     event.stopPropagation()
     event.preventDefault?.()
   }
 
   const handlers: AnchorDragHandlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onClickCapture }
+
   return { dragging, handlers }
 }

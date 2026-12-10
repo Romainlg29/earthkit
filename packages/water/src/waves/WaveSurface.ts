@@ -1,7 +1,47 @@
-import { DataArrayTexture, type DataTexture, HalfFloatType, LinearFilter, Matrix4, RepeatWrapping, RGBAFormat, Vector2, Vector3, Vector4, type Camera, type Object3D } from 'three'
-import { cameraWorldMatrix, dFdx, dFdy, float, Fn, fwidth, If, int, max, min, mix, positionView, smoothstep, sqrt, struct, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import {
+  DataArrayTexture,
+  type DataTexture,
+  HalfFloatType,
+  LinearFilter,
+  Matrix4,
+  RepeatWrapping,
+  RGBAFormat,
+  Vector2,
+  Vector3,
+  Vector4,
+  type Camera,
+  type Object3D,
+} from 'three'
+import {
+  cameraWorldMatrix,
+  dFdx,
+  dFdy,
+  float,
+  Fn,
+  fwidth,
+  If,
+  int,
+  max,
+  min,
+  mix,
+  positionView,
+  smoothstep,
+  sqrt,
+  struct,
+  texture,
+  uniform,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import type { Node, TextureNode, UniformNode, WebGPURenderer } from 'three/webgpu'
-import { earthCenteredToGeodetic, geodeticToEarthCentered, meridianRadiusOfCurvatureMeters, primeVerticalRadiusOfCurvatureMeters, type GeodeticRadians } from '@earthkit/globe/geodesy'
+import {
+  earthCenteredToGeodetic,
+  geodeticToEarthCentered,
+  meridianRadiusOfCurvatureMeters,
+  primeVerticalRadiusOfCurvatureMeters,
+  type GeodeticRadians,
+} from '@earthkit/globe/geodesy'
 
 import { cascadeDepthWeightNode } from './depth.js'
 import { choppinessForWind, inverseStandardNormal, WAVE_BREAKING_SHARE, WAVE_CHOPPINESS, WAVE_FOAM_WIND_DRIFT_SHARE } from './foam.js'
@@ -21,6 +61,7 @@ const POLAR_RADIUS_METERS = 6356752.314245
  * The plane is flat, and its coordinates lose precision far from the anchor; laying it again shifts the waves once.
  */
 const REANCHOR_DISTANCE_METERS = 20_000
+
 /**
  * Above this height the longest cascade has faded out everywhere (a pixel spans more than two of its 12.5 m texels even
  * straight down; on the GPU path, whose filtered waves reach farther, they fade out from 60 % of it), so `update` skips
@@ -123,6 +164,7 @@ export class WaveSurface {
   get field(): WaveField {
     return this.cpuField
   }
+
   protected cpuField: WaveField
   /** Whether `WaveFieldOptions.gridSize` fixed the CPU's size, so `setLevel` leaves it. */
   protected readonly cpuGridSizeFixed: boolean
@@ -232,6 +274,7 @@ export class WaveSurface {
   get detail(): boolean {
     return this.detailWeight.value > 0.5
   }
+
   /** 1 while `detail` holds: the shaders branch on it, so turning it on or off needs no new ones. */
   readonly detailWeight = uniform(1)
   /** The GPU simulation steps every this many updates. */
@@ -251,11 +294,14 @@ export class WaveSurface {
     this.cpuField = new WaveField({ ...options, gridSize: options.gridSize ?? cpuGridSizeFor(computeGridSize) })
     this.meanSquareSlopes = this.field.cascades.map(() => uniform(0) as UniformNode<'float', number>)
     // Deep water's response until a sea state comes: no cascade feels the bottom.
-    this.cascadeDepthSpectra = this.field.cascades.map(cascade => uniform(new Vector4(cascade.windMeanWavenumber, cascade.swellMeanWavenumber, 0, 0)) as UniformNode<'vec4', Vector4>)
+    this.cascadeDepthSpectra = this.field.cascades.map(
+      cascade => uniform(new Vector4(cascade.windMeanWavenumber, cascade.swellMeanWavenumber, 0, 0)) as UniformNode<'vec4', Vector4>,
+    )
     this.texelSizes = this.field.cascades.map(cascade => uniform(cascade.lengthMeters / this.field.gridSize) as UniformNode<'float', number>)
     this.surfaceSampler = texture(this.field.texture)
     // Until the GPU writes them, no fold: zeros, one texel per cascade.
     const layers = this.field.cascades.length
+
     this.foamPatternTexture = createFoamTexture()
     this.foamPatternSampler = texture(this.foamPatternTexture)
     this.emptyFold = new DataArrayTexture(new Uint16Array(4 * layers), 1, 1, layers)
@@ -296,7 +342,9 @@ export class WaveSurface {
   setWind(windSpeedMetersPerSecond: number, windDirectionDegrees: number): void {
     this.choppiness.value = choppinessForWind(windSpeedMetersPerSecond)
     if (this.computeField !== null) this.computeField.choppiness.value = this.choppiness.value
+
     const towards = ((windDirectionDegrees + 180) * Math.PI) / 180
+
     this.downwind.value.set(Math.sin(towards), Math.cos(towards))
     this.foamDriftMetersPerSecond.copy(this.downwind.value).multiplyScalar(windSpeedMetersPerSecond * WAVE_FOAM_WIND_DRIFT_SHARE)
     this.computeField?.foamDriftMetersPerSecond.copy(this.foamDriftMetersPerSecond)
@@ -309,14 +357,20 @@ export class WaveSurface {
    * next update and resizes the CPU's (`cpuGridSizeFor`), `framesPerSimulationStep` applies at once on either, and
    * `detail` to the shaders built from now on (those built keep theirs).
    */
-  setLevel({ computeGridSize = this.computeGridSize, framesPerSimulationStep = this.framesPerSimulationStep, detail = this.detail }: Pick<WaveSurfaceOptions, 'computeGridSize' | 'framesPerSimulationStep' | 'detail'>): void {
+  setLevel({
+    computeGridSize = this.computeGridSize,
+    framesPerSimulationStep = this.framesPerSimulationStep,
+    detail = this.detail,
+  }: Pick<WaveSurfaceOptions, 'computeGridSize' | 'framesPerSimulationStep' | 'detail'>): void {
     checkComputeGridSize(computeGridSize)
     checkFramesPerSimulationStep(framesPerSimulationStep)
     if (computeGridSize !== this.computeGridSize) {
       this.computeGridSize = computeGridSize
       if (this.computeField !== null || this.pendingCompute !== null) this.stopCompute()
+
       if (!this.cpuGridSizeFixed) this.resizeCpuField(cpuGridSizeFor(computeGridSize))
     }
+
     this.framesPerSimulationStep = framesPerSimulationStep
     this.detailWeight.value = detail ? 1 : 0
   }
@@ -324,14 +378,18 @@ export class WaveSurface {
   /** A new CPU simulation of `gridSize` texels a side: the same seed and sea state, so its long waves stay as they were. */
   protected resizeCpuField(gridSize: number): void {
     if (gridSize === this.cpuField.gridSize) return
+
     const previous = this.cpuField
+
     this.cpuField = new WaveField({ ...this.fieldOptions, seed: previous.seed, gridSize })
     if (this.seaState !== null) this.cpuField.setSeaState(this.seaState)
+
     previous.dispose()
     if (this.computeField === null) {
       this.surfaceSampler.value = this.cpuField.texture
       this.useField(this.cpuField)
     }
+
     // The next update steps the new field at once: its texture starts empty.
     this.cpuStepped = false
   }
@@ -356,6 +414,7 @@ export class WaveSurface {
 
   set timeSeconds(value: number) {
     if (!Number.isFinite(value)) throw new Error(`WaveSurface: timeSeconds must be a finite number, got ${value}.`)
+
     this.timeSecondsValue = value
   }
 
@@ -367,6 +426,7 @@ export class WaveSurface {
   /** Draws another sea from `seed` (any integer), in the same sea state. */
   setSeed(seed: number): void {
     if (seed === this.field.seed) return
+
     this.cpuStepped = false
     this.field.setSeed(seed)
     this.computeSpectrum?.setSeed(seed)
@@ -377,12 +437,15 @@ export class WaveSurface {
   setSeaState(options: SeaStateOptions): void {
     // The same sea (a setting that left the waves as they were): nothing to compute again.
     if (this.seaState !== null && sameSeaState(this.seaState, options)) return
+
     this.seaState = { ...options, swell: options.swell === undefined || options.swell === null ? options.swell : { ...options.swell } }
     // The CPU's texture shows the new sea on the next update, with the roughness that already follows it.
     this.cpuStepped = false
     this.field.setSeaState(options)
     if (this.computeSpectrum === null) this.useField(this.field)
+
     if (this.computeSpectrum === null && this.pendingCompute === null) return
+
     // The GPU's larger spectrum follows on the next update (`followSeaState`).
     this.computeSeaStateStale = true
   }
@@ -393,8 +456,10 @@ export class WaveSurface {
    */
   followSeaState(): void {
     if (!this.computeSeaStateStale) return
+
     this.computeSeaStateStale = false
     if (this.seaState === null) return
+
     this.computeSpectrum?.setSeaState(this.seaState)
     this.pendingCompute?.spectrum.setSeaState(this.seaState)
     this.useField(this.computeSpectrum ?? this.field)
@@ -404,10 +469,12 @@ export class WaveSurface {
   protected useField(field: WaveField): void {
     let drawn = 0
     const heightVariance = field.cascades.reduce((sum, cascade) => sum + cascade.heightVariance, 0)
+
     field.cascades.forEach((cascade, index) => {
       this.meanSquareSlopes[index]!.value = cascade.meanSquareSlope
       this.texelSizes[index]!.value = cascade.lengthMeters / field.gridSize
       const heightShare = heightVariance > 0 ? cascade.heightVariance / heightVariance : 0
+
       this.cascadeDepthSpectra[index]!.value.set(cascade.windMeanWavenumber, cascade.swellMeanWavenumber, cascade.swellShare, heightShare)
       drawn += cascade.meanSquareSlope
     })
@@ -426,18 +493,23 @@ export class WaveSurface {
     const cameraWorld = scratchCamera.setFromMatrixPosition(camera.matrixWorld)
     const cameraEarth = scratchCameraEarth.copy(cameraWorld).applyMatrix4(scratchMatrix.copy(earth.matrixWorld).invert())
     const { latitude, height } = geodeticLatitudeAndHeight(cameraEarth)
+
     this.cameraHeightAboveSeaMeters = height - this.seaLevelMeters
     this.cameraHeightMeters = height
     this.cameraLatitudeRadians = latitude
     this.cameraLongitudeRadians = Math.atan2(cameraEarth.y, cameraEarth.x)
     const climb = Math.min(Math.max((this.cameraHeightAboveSeaMeters / WAVE_MAXIMUM_CAMERA_HEIGHT_METERS - 0.6) / 0.3, 0), 1)
+
     this.farWeight.value = this.weight.value * (1 - climb * climb * (3 - 2 * climb))
     if (height > WAVE_MAXIMUM_CAMERA_HEIGHT_METERS) return false
+
     const webgpu = renderer !== undefined && isWebGPUBackend(renderer)
     let starting = false
+
     if (webgpu && this.computeField === null) {
       // Built at once, drawn once its shaders compiled in the background: the CPU's waves stand in meanwhile.
       const pending = (this.pendingCompute ??= this.createCompute())
+
       if (this.computeCompilation.ready(renderer, pending.field.computeNodes)) {
         this.pendingCompute = null
         this.startCompute(pending.spectrum, pending.field)
@@ -447,6 +519,7 @@ export class WaveSurface {
       // No WebGPU (or another renderer took over): back to the CPU, stepping as often as the GPU would.
       this.stopCompute()
     }
+
     if (webgpu && this.computeField !== null) {
       // Every `framesPerSimulationStep` updates: the textures hold the sea meanwhile, as fixed on the plane as ever.
       if (starting || ++this.framesSinceStep >= this.framesPerSimulationStep) {
@@ -458,16 +531,21 @@ export class WaveSurface {
       this.cpuStepped = true
       this.cpuField.update(this.timeSecondsValue)
     }
+
     this.followCamera(cameraWorld, cameraEarth, earth)
     const forward = camera.getWorldDirection(scratchForward).transformDirection(scratchMatrix)
+
     this.directionToPlane(forward, this.cameraForward)
+
     return true
   }
 
   /** The GPU simulation at `computeGridSize`, for the seed and sea state drawn now, not drawn yet (`startCompute`). */
   protected createCompute(): { spectrum: WaveField; field: WaveComputeField } {
     const spectrum = new WaveField({ ...this.fieldOptions, seed: this.field.seed, gridSize: this.computeGridSize })
+
     if (this.seaState !== null) spectrum.setSeaState(this.seaState)
+
     return { spectrum, field: new WaveComputeField(spectrum) }
   }
 
@@ -498,12 +576,14 @@ export class WaveSurface {
     this.computeSpectrum?.dispose()
     this.computeSpectrum = null
     const pending = this.pendingCompute
+
     if (pending !== null) {
       this.computeCompilation.afterCompile(() => {
         pending.field.dispose()
         pending.spectrum.dispose()
       })
     }
+
     this.pendingCompute = null
     this.computeCompilation.reset()
     this.cpuStepped = false
@@ -512,9 +592,11 @@ export class WaveSurface {
 
   protected followCamera(cameraWorld: Vector3, cameraEarth: Vector3, earth: Object3D): void {
     const anchor = this.anchorEarthCenteredMeters
+
     if (anchor === null || horizontalDistance(cameraEarth, anchor, this.anchorUp) > REANCHOR_DISTANCE_METERS) {
       this.anchorEarthCenteredMeters = cameraEarth.clone()
       const { east, north, up } = eastNorthAt(cameraEarth)
+
       this.anchorEast.copy(east)
       this.anchorNorth.copy(north)
       this.anchorUp.copy(up)
@@ -522,11 +604,13 @@ export class WaveSurface {
     } else if (this.laidSeaLevelMeters !== this.seaLevelMeters) {
       this.layPlaneFrame(anchor)
     }
+
     this.east.value.copy(this.anchorEast).transformDirection(earth.matrixWorld)
     this.north.value.copy(this.anchorNorth).transformDirection(earth.matrixWorld)
     // Both in 64-bit: the difference is small near the anchor, so it survives the shader's 32-bit floats.
     this.cameraFromAnchor.value.copy(cameraWorld).sub(scratchAnchor.copy(this.anchorEarthCenteredMeters!).applyMatrix4(earth.matrixWorld))
     const fromAnchor = scratchOffset.copy(cameraEarth).sub(this.anchorEarthCenteredMeters!)
+
     this.cameraPlane.value.set(fromAnchor.dot(this.anchorEast), fromAnchor.dot(this.anchorNorth))
     this.cameraPlaneHeight.value = scratchOffset.copy(cameraEarth).sub(scratchOrigin.setFromMatrixPosition(this.planeFrame)).dot(this.anchorUp)
   }
@@ -535,6 +619,7 @@ export class WaveSurface {
   protected layPlaneFrame(anchor: Vector3): void {
     const { latitude, height } = geodeticLatitudeAndHeight(anchor)
     const origin = scratchOrigin.copy(anchor).addScaledVector(this.anchorUp, this.seaLevelMeters - height)
+
     this.planeFrame.makeBasis(this.anchorEast, this.anchorNorth, this.anchorUp).setPosition(origin)
     this.curvatureRadiusMeters = Math.sqrt(meridianRadiusOfCurvatureMeters(latitude) * primeVerticalRadiusOfCurvatureMeters(latitude))
     this.laidSeaLevelMeters = this.seaLevelMeters
@@ -548,12 +633,14 @@ export class WaveSurface {
    */
   createNodes(where?: (plane: Node<'vec2'>) => Node<'bool'>): WaveSurfaceNodes {
     const plane = this.fragmentPlane()
+
     return this.sampleWaves(plane, where?.(plane))
   }
 
   /** Where the fragment of a surface lying on the sea (the terrain) lies on the plane, from its camera-relative position. */
   fragmentPlane(): Node<'vec2'> {
     const offset = cameraWorldMatrix.mul(vec4(positionView, 0)).xyz.add(this.cameraFromAnchor)
+
     return vec2(offset.dot(this.east), offset.dot(this.north)) as unknown as Node<'vec2'>
   }
 
@@ -588,17 +675,21 @@ export class WaveSurface {
       // The footprint the mip levels follow, as the hardware takes it (the longer of the pixel's two steps on the
       // plane): declared before the branch, so every pixel of a quad takes it.
       const mipFootprint = max(gradients.x.length(), gradients.y.length()).toVar() as unknown as Node<'float'>
+
       If(condition, () => {
         const waves = this.computeWaves(plane, footprint, mipFootprint, gradients, depthMeters)
+
         result.assign(waves.packed)
         bubbles.assign(waves.bubbles)
       }).ElseIf(farCondition, () => {
         result.assign(this.computeFarWaves(plane, footprint, mipFootprint, depthMeters))
       })
+
       return WaveSamplesStruct(result, bubbles)
     })() as unknown as { toVar(): { get(member: 'packed'): Node<'vec4'>; get(member: 'bubbles'): Node<'float'> } }
     const samples = sampled.toVar()
     const packed = samples.get('packed')
+
     return {
       plane,
       slope: packed.xy as unknown as Node<'vec2'>,
@@ -618,11 +709,14 @@ export class WaveSurface {
   patternFoam(plane: Node<'vec2'>, density: Node<'float'>): Node<'float'> {
     const footprint = max(fwidth(plane.x), fwidth(plane.y)) as unknown as Node<'float'>
     const gradients: PlaneGradients = { x: dFdx(plane) as unknown as Node<'vec2'>, y: dFdy(plane) as unknown as Node<'vec2'> }
+
     return Fn(() => {
       const foam = float(density).toVar()
+
       If(this.detailWeight.greaterThan(0.5), () => {
         foam.assign(this.foamPattern(plane, footprint, density, gradients))
       })
+
       return foam
     })() as unknown as Node<'float'>
   }
@@ -632,7 +726,13 @@ export class WaveSurface {
    * under the surface, inside a branch: textures read at an explicit level (each cascade's from `mipFootprint`, metres),
    * or by the gradients taken before it.
    */
-  protected computeWaves(plane: Node<'vec2'>, footprint: Node<'float'>, mipFootprint: Node<'float'>, gradients: PlaneGradients, depthMeters?: Node<'float'>): { packed: Node<'vec4'>; bubbles: Node<'float'> } {
+  protected computeWaves(
+    plane: Node<'vec2'>,
+    footprint: Node<'float'>,
+    mipFootprint: Node<'float'>,
+    gradients: PlaneGradients,
+    depthMeters?: Node<'float'>,
+  ): { packed: Node<'vec4'>; bubbles: Node<'float'> } {
     const depthWeights = depthMeters === undefined ? undefined : this.depthWeights(depthMeters).map(weight => min(weight, 1) as unknown as Node<'float'>)
     // With the textures filtered, every cascade stays to the edge of this branch (the largest cascade's fade), its
     // variance moving to the roughness texel by texel; the largest carries on past it (`computeFarWaves`).
@@ -648,6 +748,7 @@ export class WaveSurface {
     let present: Node = float(0)
     let resolved: Node = float(0)
     let total: Node = float(0)
+
     this.field.cascades.forEach((cascade, index) => {
       // The foam's fade, and the slopes': the same but for the largest cascade's, which filtered goes on past this branch.
       const fade = mix(this.cascadeFade(index, footprint), edgeFade, this.slopeFiltering).toVar() as unknown as Node<'float'>
@@ -658,11 +759,13 @@ export class WaveSurface {
       const depthWeight = depthWeights?.[index]
       const shaped = this.weighted(slopeFade, depthWeight)
       const { surface, foamAndShear, drawnMeanSquareSlope } = this.sampleFilteredCascade(index, plane, mipFootprint, slopeFade, depthWeight)
+
       slope = (slope as Node<'vec2'>).add(surface.xy.mul(shaped))
       stretch = (stretch as Node<'vec2'>).add(surface.zw.mul(shaped))
       shear = (shear as Node<'float'>).add(foamAndShear.y.mul(shaped))
       resolved = (resolved as Node<'float'>).add(drawnMeanSquareSlope)
       const brought = this.meanSquareSlopes[index]!.mul(fade.mul(fade))
+
       present = (present as Node<'float'>).add(brought)
       left = (left as Node<'float'>).add(foamAndShear.x.mul(brought))
       bubbles = (bubbles as Node<'float'>).add(foamAndShear.z.mul(brought))
@@ -682,12 +785,17 @@ export class WaveSurface {
     const breaking = float(1).sub(smoothstep(threshold.sub(edge), threshold.add(edge), jacobian))
     // Spume: in a strong gale the wind tears the breaking crests into spray, whitening the steep faces around them too.
     const spumeThreshold = float(1).add(spread.mul(this.whitecapScore.add(WAVE_SPUME_REACH)))
-    const spume = float(1).sub(smoothstep(threshold, spumeThreshold.add(edge), jacobian)).mul(this.spume).mul(WAVE_SPUME_OPACITY)
+    const spume = float(1)
+      .sub(smoothstep(threshold, spumeThreshold.add(edge), jacobian))
+      .mul(this.spume)
+      .mul(WAVE_SPUME_OPACITY)
     // The close-up ripples and the foam's cells only with `detail`: skipped, not just weighted away, without it.
     const detailSlope = vec2(0).toVar()
     const detailMeanSquareSlope = float(0).toVar()
+
     If(this.detailWeight.greaterThan(0.5), () => {
       const ripples = this.sampleDetail(plane, footprint)
+
       detailSlope.assign(ripples.slope)
       detailMeanSquareSlope.assign(ripples.meanSquareSlope)
     })
@@ -698,6 +806,7 @@ export class WaveSurface {
     // Where the waves fade out, their foam gives way to the whitecap share spread evenly.
     const drawnShare = (present as Node<'float'>).div(max(total as Node<'float'>, 1e-8)).mul(this.foamFromWaves)
     const patterned = float(density as Node<'float'>).toVar()
+
     If(this.detailWeight.greaterThan(0.5), () => {
       patterned.assign(this.foamPattern(plane, footprint, density as Node<'float'>, gradients))
     })
@@ -705,6 +814,7 @@ export class WaveSurface {
     // The bubbles only where the waves are drawn: a close-up glow, faded out with them.
     const bubbleCloud = (bubbles as Node<'float'>).div(max(present as Node<'float'>, 1e-8)).mul(drawnShare)
     const totalSlope = (slope as Node<'vec2'>).add(detailSlope)
+
     return {
       packed: vec4(totalSlope, (resolved as Node<'float'>).add(detailMeanSquareSlope), foam) as unknown as Node<'vec4'>,
       bubbles: bubbleCloud as unknown as Node<'float'>,
@@ -730,6 +840,7 @@ export class WaveSurface {
       // The foam, the shear ∂Dx/∂y and the slopes' mean square share a texture: two reads a copy, not three.
       const surface = this.surfaceSampler.sample(uv).depth(int(index)).level(level) as unknown as Node<'vec4'>
       const foam = this.foamSampler.sample(uv).depth(int(index)).level(level) as unknown as Node<'vec4'>
+
       return { surface, foam, level }
     })
     const a = weights.x
@@ -749,11 +860,13 @@ export class WaveSurface {
       first.foam.z.mul(firstShare).add(second.foam.z.mul(secondShare)),
       first.foam.w.mul(aa).add(second.foam.w.mul(bb)),
     ) as unknown as Node<'vec4'>
-    const hiddenOf = (copy: { surface: Node<'vec4'>; foam: Node<'vec4'>; level: Node<'float'> }) => filteredSlopeVarianceNode(copy.foam.w as unknown as Node<'float'>, copy.surface.xy as unknown as Node<'vec2'>, copy.level)
+    const hiddenOf = (copy: { surface: Node<'vec4'>; foam: Node<'vec4'>; level: Node<'float'> }) =>
+      filteredSlopeVarianceNode(copy.foam.w as unknown as Node<'float'>, copy.surface.xy as unknown as Node<'vec2'>, copy.level)
     const hidden = hiddenOf(first).mul(aa).add(hiddenOf(second).mul(bb))
     const hiddenShaped = depthWeight === undefined ? hidden : hidden.mul(depthWeight.mul(depthWeight))
     // What the mix leaves out of the cascade's slopes is not drawn either: the roughness takes it, as what filtering hides.
     const drawn = this.meanSquareSlopes[index]!.mul(kept).sub(hiddenShaped).mul(fade.mul(fade))
+
     return { surface, foamAndShear, drawnMeanSquareSlope: drawn as unknown as Node<'float'> }
   }
 
@@ -768,8 +881,12 @@ export class WaveSurface {
     const fade = float(1)
       .sub(smoothstep(texelMeters.mul(2 ** WAVE_FILTERED_FADE_LEVELS[0]), texelMeters.mul(2 ** WAVE_FILTERED_FADE_LEVELS[1]), footprint))
       .mul(this.farWeight) as unknown as Node<'float'>
-    const depthWeight = depthMeters === undefined ? undefined : (min(cascadeDepthWeightNode(this.cascadeDepthSpectra[0] as unknown as Node<'vec4'>, depthMeters), 1) as unknown as Node<'float'>)
+    const depthWeight =
+      depthMeters === undefined
+        ? undefined
+        : (min(cascadeDepthWeightNode(this.cascadeDepthSpectra[0] as unknown as Node<'vec4'>, depthMeters), 1) as unknown as Node<'float'>)
     const { surface, drawnMeanSquareSlope } = this.sampleFilteredCascade(0, plane, mipFootprint, fade, depthWeight)
+
     return vec4(surface.xy.mul(this.weighted(fade, depthWeight)), drawnMeanSquareSlope, this.whitecapCoverage) as unknown as Node<'vec4'>
   }
 
@@ -785,19 +902,27 @@ export class WaveSurface {
     const gain = sqrt(share.div(max(this.meanSquareSlopes[last]!, 1e-8)))
     let slope: Node = vec2(0)
     let drawn: Node = float(0)
+
     WAVE_DETAIL_SCALES.forEach((scale, index) => {
       const angle = WAVE_DETAIL_ANGLES_RADIANS[index]!
       const cosine = Math.cos(angle)
       const sine = Math.sin(angle)
       const turned = vec2(plane.x.mul(cosine).sub(plane.y.mul(sine)), plane.x.mul(sine).add(plane.y.mul(cosine)))
       const texelMeters = this.texelSizes[last]!.div(scale)
-      const fade = float(1).sub(smoothstep(texelMeters.mul(0.75), texelMeters.mul(2), footprint)).mul(this.weight)
-      const sampled = this.surfaceSampler.sample(turned.mul(scale / lengthMeters)).depth(int(last)).level(float(0)).xy
+      const fade = float(1)
+        .sub(smoothstep(texelMeters.mul(0.75), texelMeters.mul(2), footprint))
+        .mul(this.weight)
+      const sampled = this.surfaceSampler
+        .sample(turned.mul(scale / lengthMeters))
+        .depth(int(last))
+        .level(float(0)).xy
       // The slope found in the turned frame, turned back.
       const back = vec2(sampled.x.mul(cosine).add(sampled.y.mul(sine)), sampled.y.mul(cosine).sub(sampled.x.mul(sine)))
+
       slope = (slope as Node<'vec2'>).add(back.mul(gain.mul(fade)))
       drawn = (drawn as Node<'float'>).add(share.mul(fade.mul(fade)))
     })
+
     return { slope: slope as Node<'vec2'>, meanSquareSlope: drawn as Node<'float'> }
   }
 
@@ -814,9 +939,11 @@ export class WaveSurface {
   /** The share of the sea's significant wave height left by the cascades' `depthWeights`: `√(Σ wᵢ² vᵢ)`, vᵢ their shares of its variance. */
   depthShapedHeightRatio(weights: readonly Node<'float'>[]): Node<'float'> {
     let variance: Node = float(0)
+
     weights.forEach((weight, index) => {
       variance = (variance as Node<'float'>).add(weight.mul(weight).mul(this.cascadeDepthSpectra[index]!.w))
     })
+
     return sqrt(variance as Node<'float'>) as unknown as Node<'float'>
   }
 
@@ -828,13 +955,16 @@ export class WaveSurface {
    */
   sampleDisplacement(plane: Node<'vec2'>, spacingMeters: Node<'float'>, depthWeights?: readonly Node<'float'>[]): Node<'vec3'> {
     let displacement: Node = vec3(0)
+
     this.field.cascades.forEach((_, index) => {
       const fade = this.weighted(this.cascadeFade(index, spacingMeters), depthWeights?.[index])
       // The second copy is the same sea scaled up: its displacements scale with it (`tileVariation.ts`).
       const { first, second, weights } = this.cascadeCopies(index, plane, uv => this.foldSampler.sample(uv).depth(int(index)).level(float(0)))
       const fold = first.mul(weights.x).add(second.mul(weights.y.mul(WAVE_TILE_VARIATION_SCALE)))
+
       displacement = (displacement as Node<'vec3'>).add(vec3(fold.z.mul(this.choppiness.negate()), fold.w.mul(this.choppiness.negate()), fold.y).mul(fade))
     })
+
     return (displacement as Node<'vec3'>).mul(this.foamFromWaves) as unknown as Node<'vec3'>
   }
 
@@ -844,10 +974,13 @@ export class WaveSurface {
    */
   sampleSlope(plane: Node<'vec2'>, spacingMeters: Node<'float'>, depthWeights?: readonly Node<'float'>[]): Node<'vec2'> {
     let slope: Node = vec2(0)
+
     this.field.cascades.forEach((_, index) => {
       const fade = this.weighted(this.cascadeFade(index, spacingMeters), depthWeights?.[index])
+
       slope = (slope as Node<'vec2'>).add(this.sampleCascadeSlope(index, plane).mul(fade))
     })
+
     return slope as Node<'vec2'>
   }
 
@@ -876,16 +1009,20 @@ export class WaveSurface {
       const north = sample(source.add(vec2(0, step)) as unknown as Node<'vec2'>)
       const laplacian = east.x.sub(here.x).add(north.y.sub(here.y)).div(step)
       const fade = float(1).sub(smoothstep(lengthMeters / 16, lengthMeters / 4, step))
+
       return laplacian.mul(fade) as unknown as Node<'float'>
     }
     const last = cascades.length - 1
+
     return Fn(() => {
       const curvature = float(curvatureOf(last)).toVar()
+
       if (last > 0) {
         If(this.detailWeight.greaterThan(0.5).and(baselineMeters.lessThan(cascades[last - 1]!.lengthMeters / 4)), () => {
           curvature.addAssign(curvatureOf(last - 1))
         })
       }
+
       return curvature.mul(this.weight)
     })() as unknown as Node<'float'>
   }
@@ -904,8 +1041,11 @@ export class WaveSurface {
    */
   planePosition(earthCentered: Vector3, target: Vector2): Vector2 | null {
     const anchor = this.anchorEarthCenteredMeters
+
     if (anchor === null) return null
+
     const offset = scratchOffset.copy(earthCentered).sub(anchor)
+
     return target.set(offset.dot(this.anchorEast), offset.dot(this.anchorNorth))
   }
 
@@ -917,6 +1057,7 @@ export class WaveSurface {
   /** Turns a direction from the plane's frame (x east, y north, z up, at the anchor) into ECEF, in place. */
   planeDirectionToEarth(direction: Vector3): Vector3 {
     const { x, y, z } = direction
+
     return direction.copy(this.anchorEast).multiplyScalar(x).addScaledVector(this.anchorNorth, y).addScaledVector(this.anchorUp, z)
   }
 
@@ -932,6 +1073,7 @@ export class WaveSurface {
     const toStreaks = (offset: Node<'vec2'>) => vec2(offset.dot(across), offset.dot(downwind).div(this.streakStretch)).div(FOAM_STREAK_WIDTH_METERS * 2)
     const bands = this.foamPatternSampler.sample(toStreaks(plane)).grad(toStreaks(gradients.x), toStreaks(gradients.y)).y.mul(2).sub(1)
     const strength = smoothstep(1, 3, this.streakStretch).mul(float(1).sub(smoothstep(FOAM_STREAK_WIDTH_METERS * 0.25, FOAM_STREAK_WIDTH_METERS, footprint)))
+
     return float(1).add(bands.mul(2.2).mul(strength)).max(0) as unknown as Node<'float'>
   }
 
@@ -942,6 +1084,7 @@ export class WaveSurface {
   protected foamPattern(plane: Node<'vec2'>, footprint: Node<'float'>, density: Node<'float'>, gradients: PlaneGradients): Node<'float'> {
     const pattern = this.foamPatternSampler.sample(plane.div(FOAM_TILE_METERS)).grad(gradients.x.div(FOAM_TILE_METERS), gradients.y.div(FOAM_TILE_METERS)).x
     const patches = smoothstep(pattern.sub(0.1), pattern.add(0.1), density)
+
     return mix(patches, density, smoothstep(FOAM_CELL_METERS * 0.5, FOAM_CELL_METERS * 2, footprint)) as unknown as Node<'float'>
   }
 
@@ -953,18 +1096,23 @@ export class WaveSurface {
   protected cascadeCopies<T>(index: number, plane: Node<'vec2'>, read: (uv: Node<'vec2'>, copy: 0 | 1) => T): { first: T; second: T; weights: Node<'vec2'> } {
     const lengthMeters = this.field.cascades[index]!.lengthMeters
     const tile = plane.div(lengthMeters) as unknown as Node<'vec2'>
+
     // The smallest cascade alone, read once (`tileVariation.ts`): weights (1, 0), its read standing for both copies.
     if (index === this.field.cascades.length - 1) {
       const only = read(tile, 0)
+
       return { first: only, second: only, weights: vec2(1, 0) as unknown as Node<'vec2'> }
     }
+
     const secondTile = plane.div(lengthMeters * WAVE_TILE_VARIATION_SCALE).add(vec2(...WAVE_TILE_VARIATION_OFFSET)) as unknown as Node<'vec2'>
+
     return { first: read(tile, 0), second: read(secondTile, 1), weights: tileVariationWeightsNode(index, tile) }
   }
 
   /** Cascade `index`'s slopes (east, north) at a point of the plane, its two copies mixed, at level 0. */
   protected sampleCascadeSlope(index: number, plane: Node<'vec2'>): Node<'vec2'> {
     const { first, second, weights } = this.cascadeCopies(index, plane, uv => this.surfaceSampler.sample(uv).depth(int(index)).level(float(0)).xy)
+
     return first.mul(weights.x).add(second.mul(weights.y)) as unknown as Node<'vec2'>
   }
 
@@ -979,7 +1127,10 @@ export class WaveSurface {
    */
   protected cascadeFade(index: number, footprint: Node<'float'>): Node<'float'> {
     const texelMeters = this.texelSizes[index]!
-    return float(1).sub(smoothstep(texelMeters.mul(0.75), texelMeters.mul(2), footprint)).mul(this.weight) as unknown as Node<'float'>
+
+    return float(1)
+      .sub(smoothstep(texelMeters.mul(0.75), texelMeters.mul(2), footprint))
+      .mul(this.weight) as unknown as Node<'float'>
   }
 
   dispose(): void {
@@ -1048,12 +1199,15 @@ export const eastNorthAt = (
   target: { east: Vector3; north: Vector3; up: Vector3 } = { east: new Vector3(), north: new Vector3(), up: new Vector3() },
 ): { east: Vector3; north: Vector3; up: Vector3 } => {
   const { east, north, up } = target
+
   up.set(point.x / EQUATORIAL_RADIUS_METERS ** 2, point.y / EQUATORIAL_RADIUS_METERS ** 2, point.z / POLAR_RADIUS_METERS ** 2).normalize()
   east.set(-point.y, point.x, 0)
   // At a pole every direction is south: pick one.
   if (east.lengthSq() < 1e-6) east.set(0, 1, 0)
+
   east.normalize()
   north.crossVectors(up, east).normalize()
+
   return target
 }
 
@@ -1068,6 +1222,7 @@ const scratchForward = new Vector3()
 const horizontalDistance = (point: Vector3, anchor: Vector3, up: Vector3): number => {
   const offset = scratchOffset.copy(point).sub(anchor)
   const vertical = offset.dot(up)
+
   return Math.sqrt(Math.max(offset.lengthSq() - vertical * vertical, 0))
 }
 
@@ -1084,6 +1239,7 @@ const scratchGeodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMete
  */
 export const earthCenteredFromGeographic = (longitudeDegrees: number, latitudeDegrees: number, heightMeters: number, target: Vector3): Vector3 => {
   geodeticToEarthCentered((longitudeDegrees * Math.PI) / 180, (latitudeDegrees * Math.PI) / 180, heightMeters, scratchEarthCentered)
+
   return target.set(scratchEarthCentered[0]!, scratchEarthCentered[1]!, scratchEarthCentered[2]!)
 }
 
@@ -1095,6 +1251,7 @@ export const earthCenteredFromGeographic = (longitudeDegrees: number, latitudeDe
  */
 export const geodeticLatitudeAndHeight = (point: Vector3): { latitude: number; height: number } => {
   const { latitude, heightMeters } = earthCenteredToGeodetic(point.x, point.y, point.z, scratchGeodetic)
+
   return { latitude, height: heightMeters }
 }
 
@@ -1109,8 +1266,11 @@ const sameSeaState = (a: SeaStateOptions, b: SeaStateOptions): boolean => {
   ) {
     return false
   }
+
   const swellA = a.swell ?? null
   const swellB = b.swell ?? null
+
   if (swellA === null || swellB === null) return swellA === swellB
+
   return swellA.heightMeters === swellB.heightMeters && swellA.periodSeconds === swellB.periodSeconds && swellA.directionDegrees === swellB.directionDegrees
 }

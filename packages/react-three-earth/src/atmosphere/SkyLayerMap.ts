@@ -78,12 +78,14 @@ export class SkyLayerMap {
     this.radiiKilometers = ellipsoidRadiiMeters.clone().divideScalar(LENGTH_UNIT_METERS)
     this.target = new RenderTarget(SKY_LAYER_MAP_SIZE, SKY_LAYER_MAP_SIZE, { depthBuffer: false, format: RGBAFormat, type: HalfFloatType })
     const map = this.target.texture
+
     map.name = 'skyLayerMap'
     map.minFilter = LinearFilter
     map.magFilter = LinearFilter
     map.colorSpace = NoColorSpace
     map.generateMipmaps = false
     const material = new NodeMaterial()
+
     material.name = 'SkyLayerMap'
     material.fragmentNode = vec4(0, 0, 0, 1)
     // Drawn with the scene's camera (`update`), so the layers' nodes that follow the rendered camera see that one: the
@@ -107,14 +109,18 @@ export class SkyLayerMap {
   update(renderer: Renderer, camera: Camera, registry: SkyLayerRegistry | null, cameraPositionMeters: Vector3, altitudeKilometers: number): void {
     if (registry === null || registry.size === 0) {
       this.active.value = 0
+
       return
     }
+
     if (registry !== this.builtFor || registry.version !== this.builtVersion) this.build(registry)
+
     this.place(cameraPositionMeters, altitudeKilometers)
     const previousTarget = renderer.getRenderTarget()
     const previousCubeFace = renderer.getActiveCubeFace()
     const previousMipmapLevel = renderer.getActiveMipmapLevel()
     const previousAutoClear = renderer.autoClear
+
     // Every texel is written: no clear needed. While the pass compiles, the draw is skipped and the map keeps its content.
     renderer.autoClear = false
     try {
@@ -125,6 +131,7 @@ export class SkyLayerMap {
       renderer.autoClear = previousAutoClear
       renderer.setRenderTarget(previousTarget, previousCubeFace, previousMipmapLevel)
     }
+
     // Shown once the pass for the current layers has drawn; a change keeps the last ones shown, as they were, until then.
     if (this.built) {
       this.east.value.copy(this.passEast.value)
@@ -132,11 +139,14 @@ export class SkyLayerMap {
       this.up.value.copy(this.passUp.value)
       this.origin.value.copy(this.passOrigin.value)
       const layerKilometers = registry.altitudeKilometers()
+
       this.parallax.value = layerKilometers === null ? 0 : 1
       if (layerKilometers !== null) {
         const radii = this.radiiKilometers
+
         this.inverseLayerRadii.value.set(1 / (radii.x + layerKilometers), 1 / (radii.y + layerKilometers), 1 / (radii.z + layerKilometers))
       }
+
       this.active.value = 1
     }
   }
@@ -155,10 +165,17 @@ export class SkyLayerMap {
       const directionSquared = dot(scaledDirection, scaledDirection).toConst()
       const alongRay = dot(scaledOrigin, scaledDirection).toConst()
       const discriminant = alongRay.mul(alongRay).sub(directionSquared.mul(dot(scaledOrigin, scaledOrigin).sub(1)))
-      const distanceKilometers = max(alongRay.negate().add(sqrt(max(discriminant, 0))).div(directionSquared), 0)
+      const distanceKilometers = max(
+        alongRay
+          .negate()
+          .add(sqrt(max(discriminant, 0)))
+          .div(directionSquared),
+        0,
+      )
       const towardsLayer = positionKilometers.add(direction.mul(distanceKilometers)).sub(this.origin).normalize()
       const seen = select(this.parallax.greaterThan(0.5), towardsLayer, direction).toConst()
       const local = vec3(seen.dot(this.east), seen.dot(this.north), seen.dot(this.up))
+
       return texture(this.target.texture, hemiOctahedralCoordinate(local)).level(float(0))
     })() as unknown as Node<'vec4'>
   }
@@ -177,9 +194,11 @@ export class SkyLayerMap {
     const fragment = Fn(() => {
       const local = hemiOctahedralDirection(uv())
       const direction = normalize(passEast.mul(local.x).add(passNorth.mul(local.y)).add(passUp.mul(local.z))) as unknown as Node<'vec3'>
+
       return registry.radiance({ positionKilometers: passOrigin as unknown as Node<'vec3'>, direction }) ?? vec4(0, 0, 0, 1)
     })()
     const material = this.material
+
     material.fragmentNode = fragment
     material.needsUpdate = true
     // Marked again for each build: until it has compiled, the draw is skipped and the last layers stay shown.
@@ -191,10 +210,13 @@ export class SkyLayerMap {
     const camera = scratchProbe.copy(cameraPositionMeters).divideScalar(LENGTH_UNIT_METERS)
     const distance = Math.max(camera.length(), 1e-6)
     const up = this.passUp.value.copy(camera).divideScalar(distance)
+
     this.passOrigin.value.copy(up).multiplyScalar(Math.max(distance - Math.max(altitudeKilometers, 0), 1))
     scratchReference.set(0, 0, 1)
     if (Math.abs(up.z) > 0.99) scratchReference.set(0, 1, 0)
+
     const east = this.passEast.value.crossVectors(scratchReference, up).normalize()
+
     this.passNorth.value.crossVectors(up, east)
   }
 }
@@ -203,6 +225,7 @@ export class SkyLayerMap {
 const hemiOctahedralCoordinate = (direction: Node<'vec3'>): Node<'vec2'> => {
   const z = max(direction.z, 0)
   const folded = direction.xy.div(abs(direction.x).add(abs(direction.y)).add(z).max(1e-6)).toConst()
+
   return vec2(folded.x.add(folded.y), folded.x.sub(folded.y)).mul(0.5).add(0.5) as unknown as Node<'vec2'>
 }
 
@@ -214,5 +237,6 @@ const hemiOctahedralDirection = (coordinate: Node<'vec2'>): Node<'vec3'> => {
   const square = coordinate.mul(2).sub(1).toConst()
   const folded = vec2(square.x.add(square.y), square.x.sub(square.y)).mul(0.5).toConst()
   const z = float(1).sub(abs(folded.x)).sub(abs(folded.y))
+
   return vec3(folded, max(z, LOWEST_ELEVATION_SINE)) as unknown as Node<'vec3'>
 }

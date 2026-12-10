@@ -101,18 +101,37 @@ interface WeightedPolygon {
  */
 export const validateScatterFeatureMapOptions = (options: ScatterFeatureMapOptions): void => {
   const { data, source, weight = 1, outsideWeight = 0 } = options
-  if ((data === undefined) === (source === undefined)) throw new Error('ScatterFeatureMap: pass either `data` (the app\'s GeoJSON) or `source` (a map style\'s source), not both or neither.')
+
+  if ((data === undefined) === (source === undefined)) {
+    throw new Error("ScatterFeatureMap: pass either `data` (the app's GeoJSON) or `source` (a map style's source), not both or neither.")
+  }
+
   if (data !== undefined && (typeof data !== 'object' || data === null || typeof (data as { type?: unknown }).type !== 'string')) {
     throw new Error('ScatterFeatureMap: `data` must be GeoJSON: a FeatureCollection, a Feature or a geometry, in longitude and latitude degrees.')
   }
+
   if (source !== undefined) {
-    if (typeof source.mapStyleSource?.querySourceFeatures !== 'function') throw new Error('ScatterFeatureMap: `source.mapStyleSource` must be a MapStyleSource from @earthkit/globe.')
-    if (typeof source.sourceId !== 'string' || source.sourceId.length === 0) throw new Error('ScatterFeatureMap: `source.sourceId` must name one of the style\'s sources.')
+    if (typeof source.mapStyleSource?.querySourceFeatures !== 'function') {
+      throw new Error('ScatterFeatureMap: `source.mapStyleSource` must be a MapStyleSource from @earthkit/globe.')
+    }
+
+    if (typeof source.sourceId !== 'string' || source.sourceId.length === 0) {
+      throw new Error("ScatterFeatureMap: `source.sourceId` must name one of the style's sources.")
+    }
+
     const maximumZoom = source.maximumZoom ?? DEFAULT_MAXIMUM_ZOOM
-    if (!Number.isInteger(maximumZoom) || maximumZoom < 0 || maximumZoom > 24) throw new Error(`ScatterFeatureMap: \`source.maximumZoom\` must be an integer from 0 to 24, got ${String(source.maximumZoom)}.`)
+
+    if (!Number.isInteger(maximumZoom) || maximumZoom < 0 || maximumZoom > 24) {
+      throw new Error(`ScatterFeatureMap: \`source.maximumZoom\` must be an integer from 0 to 24, got ${String(source.maximumZoom)}.`)
+    }
   }
-  if (typeof weight !== 'function' && !(weight >= 0 && weight <= 1)) throw new Error(`ScatterFeatureMap: \`weight\` must be from 0 to 1, or a function of the feature, got ${String(weight)}.`)
+
+  if (typeof weight !== 'function' && !(weight >= 0 && weight <= 1)) {
+    throw new Error(`ScatterFeatureMap: \`weight\` must be from 0 to 1, or a function of the feature, got ${String(weight)}.`)
+  }
+
   if (!(outsideWeight >= 0 && outsideWeight <= 1)) throw new Error(`ScatterFeatureMap: \`outsideWeight\` must be from 0 to 1, got ${String(outsideWeight)}.`)
+
   for (const [name, property] of Object.entries(options.properties ?? {})) {
     if (typeof property !== 'string' && typeof property !== 'function') {
       throw new Error(`ScatterFeatureMap: \`properties.${name}\` must be a feature property's name or a function of the feature, got ${String(property)}.`)
@@ -163,18 +182,34 @@ export class ScatterFeatureMap {
    */
   async sample(region: readonly [number, number, number, number], size: number): Promise<ScatterDensitySample> {
     if (this.disposed) throw new Error('ScatterFeatureMap: sample() after dispose(); call scatter.setDensityMap(null) before featureMap.dispose().')
+
     const [west, south, east, north] = region.map(radians => radians * TO_DEGREES) as [number, number, number, number]
     const polygons = this.polygons ?? (await this.read(region))
     // Cells no polygon covers stay below 0 until they take the weight outside.
     const grid = new Float32Array(size * size).fill(-1)
     const names = Object.keys(this.options.properties ?? {})
     const properties = names.map(() => new Float32Array(size * size))
+
     for (const polygon of polygons) {
       if (polygon.east < west || polygon.west > east || polygon.north < south || polygon.south > north) continue
-      fillPolygon(grid, size, polygon.rings, polygon.weight, west, south, east, north, names.length === 0 ? undefined : { grids: properties, values: polygon.values })
+
+      fillPolygon(
+        grid,
+        size,
+        polygon.rings,
+        polygon.weight,
+        west,
+        south,
+        east,
+        north,
+        names.length === 0 ? undefined : { grids: properties, values: polygon.values },
+      )
     }
+
     const outside = this.options.outsideWeight ?? 0
+
     for (let index = 0; index < grid.length; index++) if (grid[index]! < 0) grid[index] = outside
+
     return { weights: grid, properties: Object.fromEntries(names.map((name, index) => [name, properties[index]!])) }
   }
 
@@ -196,14 +231,17 @@ export class ScatterFeatureMap {
       zoom,
     })
     let features: readonly ScatterFeature[]
+
     try {
       features = (await settleWithin(query, READ_TIMEOUT_MILLISECONDS, this.abort.signal, sourceId)) as ScatterFeature[]
     } catch (error) {
       // A source whose minimum zoom covers this wide region far away with too many tiles holds nothing to place here.
       if (error instanceof Error && error.message.includes('pass a lower `zoom`')) return []
+
       // Other failures may pass (a style still loading, a source being added): the scatter reads the tile again later.
       throw new Error(`ScatterFeatureMap: could not read "${sourceId}": ${error instanceof Error ? error.message : String(error)}`, { cause: error })
     }
+
     // The worker applied the filter (at the tile's zoom): only the weights are left to give.
     return this.pick(features, false)
   }
@@ -213,19 +251,25 @@ export class ScatterFeatureMap {
     const polygons: WeightedPolygon[] = []
     const { weight = 1 } = this.options
     const properties = Object.values(this.options.properties ?? {})
+
     for (const feature of features) {
       if (feature.geometry === null) continue
+
       if (filter && this.test !== null && !this.test(feature)) continue
+
       const value = typeof weight === 'function' ? Math.min(1, Math.max(0, Number(weight(feature)) || 0)) : weight
       const values = properties.map(property => {
         const number = Number(typeof property === 'function' ? property(feature) : feature.properties?.[property])
+
         return Number.isFinite(number) ? number : 0
       })
+
       for (const rings of polygonsOf(feature.geometry)) {
         let polygonWest = Infinity
         let polygonSouth = Infinity
         let polygonEast = -Infinity
         let polygonNorth = -Infinity
+
         for (const ring of rings) {
           for (const [longitude = 0, latitude = 0] of ring) {
             polygonWest = Math.min(polygonWest, longitude)
@@ -234,9 +278,13 @@ export class ScatterFeatureMap {
             polygonNorth = Math.max(polygonNorth, latitude)
           }
         }
-        if (polygonWest <= polygonEast) polygons.push({ rings, weight: value, values, west: polygonWest, south: polygonSouth, east: polygonEast, north: polygonNorth })
+
+        if (polygonWest <= polygonEast) {
+          polygons.push({ rings, weight: value, values, west: polygonWest, south: polygonSouth, east: polygonEast, north: polygonNorth })
+        }
       }
     }
+
     return polygons
   }
 }
@@ -245,11 +293,18 @@ export class ScatterFeatureMap {
 const settleWithin = <T>(promise: Promise<T>, milliseconds: number, signal: AbortSignal, sourceId: string): Promise<T> => {
   return new Promise<T>((resolve, reject) => {
     if (signal.aborted) return reject(new Error('the map was disposed'))
+
     const timer = setTimeout(
-      () => reject(new Error(`no answer within ${milliseconds / 1000} s; put the MapStyleSource holding "${sourceId}" in an <Imagery> (its worker reads the tiles) and check that its style loads`)),
+      () =>
+        reject(
+          new Error(
+            `no answer within ${milliseconds / 1000} s; put the MapStyleSource holding "${sourceId}" in an <Imagery> (its worker reads the tiles) and check that its style loads`,
+          ),
+        ),
       milliseconds,
     )
     const onAbort = () => reject(new Error('the map was disposed'))
+
     signal.addEventListener('abort', onAbort, { once: true })
     promise.then(resolve, reject).finally(() => {
       clearTimeout(timer)
@@ -268,7 +323,9 @@ const settleWithin = <T>(promise: Promise<T>, milliseconds: number, signal: Abor
  */
 export const toFeatures = (data: ScatterFeatureData): readonly ScatterFeature[] => {
   if (data.type === 'FeatureCollection') return (data as { features: readonly ScatterFeature[] }).features
+
   if (data.type === 'Feature') return [data as ScatterFeature]
+
   return [{ type: 'Feature', properties: {}, geometry: data as ScatterFeatureGeometry }]
 }
 
@@ -324,47 +381,61 @@ export const fillPolygon = (
   // The rows the polygon reaches.
   let lowest = Infinity
   let highest = -Infinity
+
   for (const ring of rings) {
     const rowsOfRing = new Float64Array(ring.length)
     const columnsOfRing = new Float64Array(ring.length)
+
     for (let index = 0; index < ring.length; index++) {
       const point = ring[index]!
       const row = (point[1]! - south) * rowsPerDegree
+
       rowsOfRing[index] = row
       columnsOfRing[index] = (point[0]! - west) * columnsPerDegree
       lowest = Math.min(lowest, row)
       highest = Math.max(highest, row)
     }
+
     rowsOfRings.push(rowsOfRing)
     columnsOfRings.push(columnsOfRing)
   }
+
   const firstRow = Math.max(0, Math.ceil(lowest - 0.5))
   const lastRow = Math.min(size - 1, Math.floor(highest - 0.5))
+
   for (let row = firstRow; row <= lastRow; row++) {
     const y = row + 0.5
+
     crossings.length = 0
     for (let ringIndex = 0; ringIndex < rowsOfRings.length; ringIndex++) {
       const rowsOfRing = rowsOfRings[ringIndex]!
       const columnsOfRing = columnsOfRings[ringIndex]!
       let fromY = rowsOfRing.at(-1)!
       let fromX = columnsOfRing[rowsOfRing.length - 1]!
+
       for (let index = 0; index < rowsOfRing.length; index++) {
         const toY = rowsOfRing[index]!
         const toX = columnsOfRing[index]!
+
         // Half-open, so a vertex on the scanline counts once.
         if (fromY <= y !== toY <= y) crossings.push(fromX + ((y - fromY) / (toY - fromY)) * (toX - fromX))
+
         fromY = toY
         fromX = toX
       }
     }
+
     crossings.sort((a, b) => a - b)
     for (let pair = 0; pair + 1 < crossings.length; pair += 2) {
       // Cells whose centre (column + 0.5) lies between the two crossings.
       const firstColumn = Math.max(0, Math.ceil(crossings[pair]! - 0.5))
       const lastColumn = Math.min(size - 1, Math.ceil(crossings[pair + 1]! - 0.5) - 1)
+
       for (let column = firstColumn; column <= lastColumn; column++) {
         const at = row * size + column
+
         if (grid[at]! > weight) continue
+
         grid[at] = weight
         // The feature weighing most there (the last at an equal weight) gives the numbers.
         if (values !== undefined) for (let index = 0; index < values.grids.length; index++) values.grids[index]![at] = values.values[index]!

@@ -1,6 +1,16 @@
 import { Vector2, Vector3 } from 'three'
 
-import { AEROSOL_PHASE_ASYMMETRY, AEROSOL_TYPES, getAirExtinction, getCornetteShanksAsymmetry, getHazeForVisibility, getVisibilityMeters, type AerosolType, type AirExtinction, type HazeOptions } from './air.js'
+import {
+  AEROSOL_PHASE_ASYMMETRY,
+  AEROSOL_TYPES,
+  getAirExtinction,
+  getCornetteShanksAsymmetry,
+  getHazeForVisibility,
+  getVisibilityMeters,
+  type AerosolType,
+  type AirExtinction,
+  type HazeOptions,
+} from './air.js'
 
 /** Rec. 709 relative luminance of linear RGB. */
 const LUMINANCE_COEFFICIENTS = /*#__PURE__*/ new Vector3(0.2126, 0.7152, 0.0722)
@@ -86,8 +96,10 @@ export class AtmosphereParameters {
   ): Instance {
     const parameters = Object.assign(new this(), { miePhaseAsymmetry: AEROSOL_PHASE_ASYMMETRY }, overrides)
     const haze = getHazeForVisibility(visibilityMeters, parameters, hazeOptions)
+
     parameters.mieExtinctionPerMeter = haze.mieExtinctionPerMeter
     parameters.mieScatteringPerMeter = haze.mieScatteringPerMeter
+
     return parameters
   }
 
@@ -108,7 +120,9 @@ export class AtmosphereParameters {
     if (!Object.hasOwn(AEROSOL_TYPES, type)) {
       throw new TypeError(`AtmosphereParameters.fromAerosol: unknown aerosol type '${String(type)}'; use one of ${Object.keys(AEROSOL_TYPES).join(', ')}.`)
     }
+
     const aerosol = AEROSOL_TYPES[type]
+
     return (this as unknown as typeof AtmosphereParameters).fromVisibility(
       visibilityMeters ?? aerosol.typicalVisibilityMeters,
       { miePhaseAsymmetry: getCornetteShanksAsymmetry(aerosol.meanScatteringCosine), mieScaleHeightMeters: aerosol.scaleHeightMeters, ...overrides },
@@ -240,6 +254,7 @@ export class AtmosphereParameters {
   /** Width, height and depth of the 3D scattering texture, in texels. */
   getScatteringTextureSizeTexels(target = new Vector3()): Vector3 {
     const sizes = this.textureSizesTexels
+
     return target.set(sizes.scatteringViewSunAngle * sizes.scatteringSunZenith, sizes.scatteringViewZenith, sizes.scatteringAltitude)
   }
 

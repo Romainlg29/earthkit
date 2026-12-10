@@ -56,10 +56,13 @@ export const readHeadingPitch = (camera: Camera, target: HeadingPitch = { headin
   getEastNorthUpAxes(camera.position, east, north, up)
   forward.set(0, 0, -1).transformDirection(camera.matrixWorld)
   const vertical = MathUtils.clamp(forward.dot(up), -1, 1)
+
   target.pitchRadians = Math.asin(vertical)
   // Nearly straight down or up, where the view points along the screen's top instead.
   const along = Math.abs(vertical) > 0.999 ? cameraUp.set(0, 1, 0).transformDirection(camera.matrixWorld).multiplyScalar(-Math.sign(vertical)) : forward
+
   target.headingRadians = Math.atan2(along.dot(east), along.dot(north))
+
   return target
 }
 

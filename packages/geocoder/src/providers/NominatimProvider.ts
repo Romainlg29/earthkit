@@ -49,7 +49,11 @@ export class NominatimProvider implements GeocoderService {
   async search(query: string, { signal, limit, language, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
     const { url, email, countryCodes, parameters } = this.options
     // Nominatim has no proximity bias: a box around the view only ranks places inside it first (`bounded=0`).
-    const viewbox = bounds ?? (proximity === null || proximity === undefined ? null : { westDegrees: proximity[0] - 1, southDegrees: proximity[1] - 1, eastDegrees: proximity[0] + 1, northDegrees: proximity[1] + 1 })
+    const viewbox =
+      bounds ??
+      (proximity === null || proximity === undefined
+        ? null
+        : { westDegrees: proximity[0] - 1, southDegrees: proximity[1] - 1, eastDegrees: proximity[0] + 1, northDegrees: proximity[1] + 1 })
     const json = await this.fetch(
       buildUrl(url, 'search', {
         q: query,
@@ -65,6 +69,7 @@ export class NominatimProvider implements GeocoderService {
       }),
       signal,
     )
+
     return Array.isArray(json) ? json.flatMap(item => this.toResult(item)) : []
   }
 
@@ -83,6 +88,7 @@ export class NominatimProvider implements GeocoderService {
       }),
       signal,
     )
+
     // Nothing there (the sea): `{ "error": "Unable to geocode" }`.
     return this.toResult(json)
   }
@@ -94,9 +100,12 @@ export class NominatimProvider implements GeocoderService {
   /** A Nominatim place as a result: none when it has no position. */
   protected toResult(item: unknown): GeocoderResult[] {
     if (!isRecord(item)) return []
+
     const longitudeDegrees = asNumber(item.lon)
     const latitudeDegrees = asNumber(item.lat)
+
     if (longitudeDegrees === null || latitudeDegrees === null) return []
+
     const displayName = asString(item.display_name) ?? ''
     const parts = displayName.split(', ')
     // An address has an empty `name`: its number and road name it, not the number alone.
@@ -109,6 +118,7 @@ export class NominatimProvider implements GeocoderService {
     const box = Array.isArray(item.boundingbox) ? item.boundingbox : []
     const osmType = asString(item.osm_type)
     const osmId = asString(item.osm_id)
+
     return [
       {
         id: `${this.name}:${osmType !== null && osmId !== null ? `${osmType}/${osmId}` : (asString(item.place_id) ?? displayName)}`,

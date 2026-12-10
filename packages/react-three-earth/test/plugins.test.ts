@@ -13,9 +13,11 @@ const renderer = { getSize: (target: { set(x: number, y: number): void }) => tar
 
 const createCamera = (): PerspectiveCamera => {
   const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
+
   camera.position.set(0, 0, 2e7)
   camera.lookAt(0, 0, 0)
   camera.updateMatrixWorld()
+
   return camera
 }
 
@@ -42,6 +44,7 @@ describe('earth.addPlugin / removePlugin', () => {
       },
       { uninstall },
     )
+
     earth.addPlugin(spinner)
     expect(earth.plugins.has('spinner')).toBe(true)
     expect(earth.plugins.get('spinner')).toBe(spinner)
@@ -63,6 +66,7 @@ describe('earth.addPlugin / removePlugin', () => {
     const earth = new Earth()
     const install = vi.fn()
     const first = plugin('same', install)
+
     earth.addPlugin(first)
     earth.addPlugin(first)
     expect(install).toHaveBeenCalledTimes(1)
@@ -71,6 +75,7 @@ describe('earth.addPlugin / removePlugin', () => {
 
   it('refuses a plugin built for another API version, stating the fix', () => {
     const earth = new Earth()
+
     expect(() => earth.addPlugin({ name: 'future', apiVersion: PLUGIN_API_VERSION + 1, install() {} })).toThrow(
       /targets plugin API 2, this @earthkit\/globe implements 1: upgrade @earthkit\/globe/,
     )
@@ -80,10 +85,12 @@ describe('earth.addPlugin / removePlugin', () => {
   it('undoes a partial install when install throws, and rethrows with the plugin name', () => {
     const earth = new Earth()
     const object = new Mesh()
+
     expect(() =>
       earth.addPlugin(
         plugin('broken', context => {
           context.addObject(object)
+
           throw new Error('no WebGPU device')
         }),
       ),
@@ -96,6 +103,7 @@ describe('earth.addPlugin / removePlugin', () => {
     const earth = new Earth()
     let saved: PluginContext | null = null
     const keeper = plugin('keeper', context => void (saved = context))
+
     earth.addPlugin(keeper)
     earth.removePlugin('keeper')
     expect(() => saved!.onUpdate(() => {})).toThrow(/called context.onUpdate after it was removed/)
@@ -105,6 +113,7 @@ describe('earth.addPlugin / removePlugin', () => {
     const earth = new Earth()
     const object = new Mesh()
     let remove = () => {}
+
     earth.addPlugin(plugin('early', context => void (remove = context.addObject(object))))
     remove()
     expect(object.parent).toBeNull()
@@ -116,14 +125,17 @@ describe('earth.addPlugin / removePlugin', () => {
     const earth = new Earth()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const errors: string[] = []
+
     earth.addEventListener('pluginerror', event => errors.push(event.pluginName))
     const objects: Mesh[] = []
     const waiter = plugin('waiter', async context => {
       await Promise.resolve()
       const object = new Mesh()
+
       objects.push(object)
       context.addObject(object) // throws on the first, removed, installation
     })
+
     earth.addPlugin(waiter)
     earth.removePlugin(waiter)
     earth.addPlugin(waiter) // StrictMode's mount, unmount, mount
@@ -138,6 +150,7 @@ describe('earth.addPlugin / removePlugin', () => {
   it("stops a plugin's other callbacks once one of them removed it", () => {
     const earth = new Earth()
     const second = vi.fn()
+
     earth.addPlugin(
       plugin('quitter', context => {
         context.onUpdate(() => void earth.removePlugin('quitter'))
@@ -152,6 +165,7 @@ describe('earth.addPlugin / removePlugin', () => {
   it('lets a plugin install another plugin from its install', () => {
     const earth = new Earth()
     const inner = plugin('inner', () => {})
+
     earth.addPlugin(plugin('outer', () => earth.addPlugin(inner)))
     expect([...earth.plugins].map(installed => installed.name)).toEqual(['outer', 'inner'])
   })
@@ -159,6 +173,7 @@ describe('earth.addPlugin / removePlugin', () => {
   it('removes every plugin, last installed first, on dispose', () => {
     const earth = new Earth()
     const order: string[] = []
+
     earth.addPlugin(plugin('a', () => {}, { uninstall: () => order.push('a') }))
     earth.addPlugin(plugin('b', () => {}, { uninstall: () => order.push('b') }))
     earth.dispose()
@@ -173,12 +188,14 @@ describe('plugin frames, loading and inspection', () => {
     const camera = createCamera()
     const frames: number[] = []
     let animate = true
+
     earth.addPlugin(
       plugin('animator', context =>
         context.onUpdate(frame => {
           frames.push(frame.deltaSeconds)
           expect(frame.earth).toBe(earth)
           expect(frame.camera).toBe(camera)
+
           return animate
         }),
       ),
@@ -193,7 +210,14 @@ describe('plugin frames, loading and inspection', () => {
   it('reports an onUpdate error without breaking the frame', () => {
     const earth = new Earth()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    earth.addPlugin(plugin('thrower', context => context.onUpdate(() => { throw new Error('boom') })))
+
+    earth.addPlugin(
+      plugin('thrower', context =>
+        context.onUpdate(() => {
+          throw new Error('boom')
+        }),
+      ),
+    )
     expect(() => earth.update(createCamera(), renderer, 0.016)).not.toThrow()
     expect(error.mock.calls[0]?.[0]).toMatch(/Plugin "thrower": an onUpdate callback threw/)
   })
@@ -202,6 +226,7 @@ describe('plugin frames, loading and inspection', () => {
     const earth = new Earth()
     let finishInstall = () => {}
     let finishLoad = () => {}
+
     earth.addPlugin(
       plugin('loader', async context => {
         context.trackLoading(new Promise<void>(resolve => (finishLoad = resolve)))
@@ -222,13 +247,16 @@ describe('plugin frames, loading and inspection', () => {
 
   it('removes a plugin whose asynchronous install rejects, and fires pluginerror', async () => {
     const earth = new Earth()
+
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const object = new Mesh()
     const errors: string[] = []
+
     earth.addEventListener('pluginerror', event => errors.push(event.pluginName))
     earth.addPlugin(
       plugin('rejecter', async context => {
         context.addObject(object)
+
         throw new Error('module failed to load')
       }),
     )
@@ -240,8 +268,10 @@ describe('plugin frames, loading and inspection', () => {
 
   it('reports each plugin in earth.inspect() as plain JSON', () => {
     const earth = new Earth()
+
     earth.addPlugin(plugin('reporter', () => {}, { inspect: () => ({ shapes: 3 }) }))
     const inspection = earth.inspect().plugins
+
     expect(inspection).toEqual({ reporter: { apiVersion: 1, ready: true, updateMilliseconds: 0, details: { shapes: 3 } } })
     // The browser checks read the inspection as JSON, so it must survive that round trip
     // oxlint-disable-next-line unicorn/prefer-structured-clone
@@ -255,35 +285,43 @@ describe('Anchor', () => {
 
   it('sits at the position, east-north-up, on the globe', () => {
     const anchor = new Anchor(position)
+
     anchor.update(null)
     expect(anchor.position.distanceTo(toCartesian(place))).toBeLessThan(1e-6)
     const up = new Vector3(0, 0, 1).applyQuaternion(anchor.quaternion)
+
     expect(up.dot(toCartesian(place).normalize())).toBeGreaterThan(0.99)
     const north = new Vector3(0, 1, 0).applyQuaternion(anchor.quaternion)
+
     expect(north.z).toBeGreaterThan(0) // north points towards the North Pole
   })
 
   it('turns clockwise with the heading', () => {
     const plain = new Anchor(position)
     const turned = new Anchor(position, { headingDegrees: 90 })
+
     plain.update(null)
     turned.update(null)
     // Heading 90°: the anchor's y axis points east.
     const east = new Vector3(1, 0, 0).applyQuaternion(plain.quaternion)
     const turnedY = new Vector3(0, 1, 0).applyQuaternion(turned.quaternion)
+
     expect(turnedY.dot(east)).toBeCloseTo(1, 6)
   })
 
   it('follows the flat map: same place as camera.toScenePosition, flat-frame axes, map scale', () => {
     const earth = new Earth({ view: '2d' })
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
+
     setCameraView(camera, { center: [10, 45], distanceMeters: 100_000, headingDegrees: 0, pitchDegrees: -90 })
     earth.update(camera, renderer, 0.016)
     const anchor = earth.createAnchor(position)
+
     earth.update(camera, renderer, 0.016)
     expect(earth.view.morph).toBe(1)
     expect(anchor.position.distanceTo(earth.camera.toScenePosition(place))).toBeLessThan(1e-3)
     const up = new Vector3(0, 0, 1).applyQuaternion(anchor.quaternion)
+
     expect(up.dot(earth.view.anchorUp)).toBeCloseTo(1, 6)
     expect(anchor.scale.x).toBeCloseTo(earth.view.scale * mercatorScaleFactor((45 * Math.PI) / 180), 9)
   })
@@ -291,6 +329,7 @@ describe('Anchor', () => {
   it('is disposed with the plugin that added it, and stops updating', () => {
     const earth = new Earth()
     let anchor: Anchor | null = null
+
     earth.addPlugin(
       plugin('anchored', context => {
         anchor = context.earth.createAnchor(position)
@@ -309,22 +348,26 @@ describe('Anchor', () => {
   it("keeps the flat map's distances away from the map's reference point", () => {
     const earth = new Earth({ view: '2d' })
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
+
     setCameraView(camera, { center: [10, 45], distanceMeters: 100_000, headingDegrees: 0, pitchDegrees: -90 })
     earth.update(camera, renderer, 0.016)
     // 2° north of the reference, and a point about 1 km further north (1 km of meridian is about 0.009°).
     const south = earth.createAnchor([10.3, 47, 0])
     const north = earth.createAnchor([10.3, 47 + 1000 / 111_170, 0])
+
     earth.update(camera, renderer, 0.016)
     expect(south.position.distanceTo(earth.camera.toScenePosition([10.3, 47]))).toBeLessThan(1e-3)
     // 1 km of ground, times the anchor's scale, is what separates them on the map.
     expect(south.position.distanceTo(north.position) / (1000 * south.scale.x)).toBeCloseTo(1, 2)
     const up = new Vector3(0, 0, 1).applyQuaternion(south.quaternion)
+
     expect(up.dot(earth.view.anchorUp)).toBeCloseTo(1, 6)
   })
 
   it('stops updating once disposed', () => {
     const earth = new Earth()
     const anchor = earth.createAnchor(position)
+
     earth.add(anchor)
     anchor.dispose()
     expect(anchor.parent).toBeNull()
@@ -337,13 +380,16 @@ describe('Anchor', () => {
 describe('getLocalCameraPosition', () => {
   it('is small and exact near an object placed at planet scale', () => {
     const anchor = new Anchor([138.73, 35.36, 3776])
+
     anchor.update(null)
     anchor.updateMatrixWorld()
     const camera = new PerspectiveCamera()
+
     // 100 m above the anchor, along its up axis.
     camera.position.copy(new Vector3(0, 0, 100).applyMatrix4(anchor.matrixWorld))
     camera.updateMatrixWorld()
     const local = getLocalCameraPosition(anchor, camera)
+
     expect(local.x).toBeCloseTo(0, 6)
     expect(local.y).toBeCloseTo(0, 6)
     expect(local.z).toBeCloseTo(100, 6)

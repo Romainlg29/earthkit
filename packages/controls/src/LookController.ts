@@ -48,6 +48,7 @@ export abstract class LookController implements CameraController {
     const start = () => {
       if (this.enabledValue) this.onStart?.()
     }
+
     this.keys.onKeyDown = start
     this.look.onStart = start
   }
@@ -62,6 +63,7 @@ export abstract class LookController implements CameraController {
 
   set enabled(value: boolean) {
     if (value === this.enabledValue) return
+
     this.enabledValue = value
     this.look.enabled = value
     if (!value) {
@@ -85,6 +87,7 @@ export abstract class LookController implements CameraController {
 
   attach(domElement: HTMLElement): void {
     if (this.element !== null) this.detach()
+
     this.element = domElement
     this.keys.attach(domElement)
     this.look.attach(domElement)
@@ -101,11 +104,16 @@ export abstract class LookController implements CameraController {
 
   update(deltaSeconds = 1 / 60): void {
     const camera = this.camera
+
     if (!this.enabledValue || camera === null) return
+
     readHeadingPitch(camera, this.view)
     this.look.take(look)
     this.view.headingRadians += look.xPixels * this.lookRadiansPerPixel
-    this.view.pitchRadians = Math.min(Math.max(this.view.pitchRadians - look.yPixels * this.lookRadiansPerPixel, -MAXIMUM_LOOK_PITCH_RADIANS), MAXIMUM_LOOK_PITCH_RADIANS)
+    this.view.pitchRadians = Math.min(
+      Math.max(this.view.pitchRadians - look.yPixels * this.lookRadiansPerPixel, -MAXIMUM_LOOK_PITCH_RADIANS),
+      MAXIMUM_LOOK_PITCH_RADIANS,
+    )
     this.move(camera, Math.min(deltaSeconds, 0.1))
     orientCamera(camera, this.view.headingRadians, this.view.pitchRadians)
   }

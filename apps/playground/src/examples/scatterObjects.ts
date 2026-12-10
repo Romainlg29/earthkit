@@ -31,6 +31,7 @@ const createConiferGeometry = (): BufferGeometry => {
   const trunk = new CylinderGeometry(0.18, 0.3, 2.4, 5, 1).translate(0, 1.2, 0)
   const lower = new ConeGeometry(2.2, 4.6, 7, 1).translate(0, 4.1, 0)
   const upper = new ConeGeometry(1.5, 3.8, 7, 1).translate(0, 6.9, 0)
+
   return mergeColored([
     [trunk, TRUNK_COLOR],
     [lower, new Color(0x1f4a2a)],
@@ -42,6 +43,7 @@ const createConiferGeometry = (): BufferGeometry => {
 const createFarConiferGeometry = (): BufferGeometry => {
   const trunk = new CylinderGeometry(0.3, 0.3, 2.4, 3, 1, true).translate(0, 1.2, 0)
   const crown = new ConeGeometry(2.1, 7.6, 4, 1, true).translate(0, 5.6, 0)
+
   return mergeColored([
     [trunk, TRUNK_COLOR],
     [crown, new Color(0x244f2d)],
@@ -52,8 +54,10 @@ const createFarConiferGeometry = (): BufferGeometry => {
 const createBroadleafGeometry = (): BufferGeometry => {
   const trunk = new CylinderGeometry(0.22, 0.35, 3.2, 5, 1).translate(0, 1.6, 0)
   const crown = new IcosahedronGeometry(2.6, 1)
+
   displace(crown, 0.35, 7)
   crown.scale(1, 0.85, 1).translate(0, 5.4, 0)
+
   return mergeColored([
     [trunk, TRUNK_COLOR],
     [crown, new Color(0x3d6b2a)],
@@ -63,14 +67,17 @@ const createBroadleafGeometry = (): BufferGeometry => {
 /** A boulder about 1.5 m across, sunk a little into the ground so it sits on slopes. */
 const createRockGeometry = (): BufferGeometry => {
   const rock = new IcosahedronGeometry(0.8, 1)
+
   displace(rock, 0.3, 3)
   rock.scale(1.1, 0.65, 0.9).translate(0, 0.2, 0)
+
   return mergeColored([[rock, new Color(0x77736b)]])
 }
 
 /** Moves each vertex along its direction from the centre by a hashed amount, the same for vertices at one place. */
 const displace = (geometry: BufferGeometry, amount: number, seed: number): void => {
   const positions = geometry.getAttribute('position') as BufferAttribute
+
   for (let index = 0; index < positions.count; index++) {
     const x = positions.getX(index)
     const y = positions.getY(index)
@@ -78,6 +85,7 @@ const displace = (geometry: BufferGeometry, amount: number, seed: number): void 
     // Keyed on the rounded position, so the vertices a non-indexed polyhedron repeats move together and it stays closed.
     const random = hashIntegers(Math.round(x * 1000), Math.round(y * 1000), Math.round(z * 1000), seed) / 4_294_967_296
     const factor = 1 + (random - 0.5) * 2 * amount
+
     positions.setXYZ(index, x * factor, y * factor, z * factor)
   }
 }
@@ -86,19 +94,28 @@ const displace = (geometry: BufferGeometry, amount: number, seed: number): void 
 const mergeColored = (parts: [BufferGeometry, Color][]): BufferGeometry => {
   const prepared = parts.map(([part, color]) => {
     const flat = part.index === null ? part : part.toNonIndexed()
+
     flat.deleteAttribute('uv')
     flat.deleteAttribute('normal')
     const count = flat.getAttribute('position').count
     const colors = new Float32Array(count * 3)
+
     for (let index = 0; index < count; index++) color.toArray(colors, index * 3)
+
     flat.setAttribute('color', new BufferAttribute(colors, 3))
+
     return flat
   })
   const merged = mergeGeometries(prepared)
+
   for (const [part] of parts) part.dispose()
+
   for (const part of prepared) part.dispose()
+
   if (merged === null) throw new Error('ScatterExample: could not merge the object parts.')
+
   merged.computeVertexNormals()
   merged.computeBoundingSphere()
+
   return merged
 }

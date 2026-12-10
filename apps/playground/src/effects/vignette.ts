@@ -12,6 +12,7 @@ export interface VignetteOptions {
 export const vignette = ({ strength = 0.6 }: VignetteOptions = {}): EarthPlugin & { strength: { value: number } } => {
   // A uniform: changing it needs no rebuild of the pipeline.
   const strengthUniform = uniform(strength)
+
   return {
     name: 'vignette',
     apiVersion: PLUGIN_API_VERSION,
@@ -23,6 +24,7 @@ export const vignette = ({ strength = 0.6 }: VignetteOptions = {}): EarthPlugin 
         build: ({ color }) => {
           const distance = screenUV.sub(0.5).length().mul(Math.SQRT2) // 0 at the centre, 1 in the corners
           const darkening = smoothstep(0.35, 1, distance).mul(strengthUniform).oneMinus()
+
           return vec4(color.rgb.mul(darkening), color.a)
         },
       })
@@ -32,6 +34,7 @@ export const vignette = ({ strength = 0.6 }: VignetteOptions = {}): EarthPlugin 
         stage: 'radiance',
         build: ({ color }) => {
           const excess = max(color.rgb.sub(vec3(1)), vec3(0)) as Node<'vec3'>
+
           return vec4(color.rgb.add(excess.mul(0.25)), color.a)
         },
       })

@@ -55,6 +55,7 @@ export class Imagery implements AttributionProvider {
     this._opacity = opacity
     this.overlays = sources.map(source => source.createOverlay({ opacity }) as OverlayLike)
     for (const overlay of this.overlays) overlay.screenClipPlane = this.screenClipPlane
+
     this.screenClip = screenClip
   }
 
@@ -92,6 +93,7 @@ export class Imagery implements AttributionProvider {
   /** Calls `listener` when `getAttributions()` changes. Returns a function that removes it. */
   addAttributionListener(listener: () => void): () => void {
     const removers = this.sources.map(source => source.addAttributionListener?.(listener))
+
     return () => {
       for (const remove of removers) remove?.()
     }

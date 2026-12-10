@@ -22,7 +22,6 @@ declare global {
   }
 }
 
-
 /**
  * Over the water and looking down on it: the wakes run on a 384 m square around the camera (a little ahead of it), so
  * the boats circle within 90 m of the view's centre. The fixture's water lies at about -700 m.
@@ -43,7 +42,10 @@ const TRAWLER_TURN = -3
 const nearHarbour = (eastMeters: number, northMeters: number) => {
   const [longitudeDegrees, latitudeDegrees] = HARBOUR!.view.center
   const metersPerDegreeLongitude = METERS_PER_DEGREE_LATITUDE * Math.cos((latitudeDegrees * Math.PI) / 180)
-  return { position: [longitudeDegrees + eastMeters / metersPerDegreeLongitude, latitudeDegrees + northMeters / METERS_PER_DEGREE_LATITUDE] as [number, number] }
+
+  return {
+    position: [longitudeDegrees + eastMeters / metersPerDegreeLongitude, latitudeDegrees + northMeters / METERS_PER_DEGREE_LATITUDE] as [number, number],
+  }
 }
 
 /**
@@ -53,8 +55,10 @@ const nearHarbour = (eastMeters: number, northMeters: number) => {
 const createModel = (lengthMeters: number, beamMeters: number, depthMeters: number, hullColor: string) => {
   const hullMaterial = new MeshStandardNodeMaterial({ color: hullColor, roughness: 0.5 })
   const white = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
+
   // Compiled in the background: the boat shows a few frames late instead of freezing the page as it appears.
   for (const material of [hullMaterial, white]) compileInBackground(material, { onlyBeforeFirstDraw: true })
+
   const halfLength = lengthMeters / 2
   const halfBeam = beamMeters / 2
   const shoulder = halfLength - lengthMeters * 0.3
@@ -68,14 +72,18 @@ const createModel = (lengthMeters: number, beamMeters: number, depthMeters: numb
   // Extruded up from the keel.
   const body = new Mesh(new ExtrudeGeometry(outline, { depth: depthMeters, bevelEnabled: false, curveSegments: 8 }), hullMaterial)
   const cabin = new Mesh(new BoxGeometry(beamMeters * 0.6, lengthMeters * 0.25, depthMeters), white)
+
   cabin.position.set(0, -lengthMeters * 0.05, depthMeters * 1.5)
   const model = new Group()
+
   model.add(body, cabin)
   const dispose = () => {
     for (const mesh of [body, cabin]) mesh.geometry.dispose()
+
     hullMaterial.dispose()
     white.dispose()
   }
+
   return { model, dispose }
 }
 
@@ -90,12 +98,15 @@ const BoatsWater = ({ children }: { children?: ReactNode }) => (
 /** The browser checks read the sea from `window.boatsWater`. */
 const ExposeWater = () => {
   const water = useWater()
+
   useEffect(() => {
     window.boatsWater = water
+
     return () => {
       window.boatsWater = null
     }
   }, [water])
+
   return null
 }
 
@@ -115,6 +126,7 @@ export const BoatsExample = () => {
   const [round, setRound] = useState(0)
   const style = useMemo(() => rasterBasemapStyle(), [])
   const models = useMemo(() => ({ motorboat: createModel(11, 3.6, 1.2, '#b8202f'), trawler: createModel(22, 6.5, 2.4, '#1d3557') }), [])
+
   useEffect(() => () => Object.values(models).forEach(({ dispose }) => dispose()), [models])
   useEffect(() => {
     window.boats = { motorboat, trawler }
@@ -129,7 +141,15 @@ export const BoatsExample = () => {
       terrain={seaTerrain}
       panel={
         <>
-          <SliderControl label="Motorboat speed" value={speed} min={0} max={16} step={0.5} onValueChange={setSpeed} format={value => `${value.toFixed(1)} m/s`} />
+          <SliderControl
+            label="Motorboat speed"
+            value={speed}
+            min={0}
+            max={16}
+            step={0.5}
+            onValueChange={setSpeed}
+            format={value => `${value.toFixed(1)} m/s`}
+          />
           <SliderControl label="Turning" value={turn} min={-8} max={8} step={0.5} onValueChange={setTurn} format={value => `${value.toFixed(1)}°/s`} />
           <SwitchControl label="Wakes" checked={wake} onCheckedChange={setWake} />
           <ActionButtons>

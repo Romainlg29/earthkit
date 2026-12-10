@@ -19,12 +19,20 @@ declare global {
 }
 
 const disposeCalls = new Map<object, { kind: string; calls: number }>()
-for (const [kind, prototype] of [['Earth', EarthImpl.prototype], ['Terrain', TerrainImpl.prototype], ['Imagery', ImageryImpl.prototype]] as const) {
+
+for (const [kind, prototype] of [
+  ['Earth', EarthImpl.prototype],
+  ['Terrain', TerrainImpl.prototype],
+  ['Imagery', ImageryImpl.prototype],
+] as const) {
   const dispose = prototype.dispose
+
   prototype.dispose = function (this: object) {
     const entry = disposeCalls.get(this) ?? { kind, calls: 0 }
+
     entry.calls++
     disposeCalls.set(this, entry)
+
     return dispose.call(this)
   }
 }
@@ -34,14 +42,17 @@ const base = import.meta.env.BASE_URL
 
 const Expose = () => {
   const earth = useEarth()
+
   useLayoutEffect(() => {
     window.earth = earth
   }, [earth])
+
   return null
 }
 
 export const LifecycleTest = () => {
   const [mounted, setMounted] = useState(true)
+
   window.lifecycle = {
     setMounted,
     disposals: () => [...disposeCalls.values()],
@@ -49,6 +60,7 @@ export const LifecycleTest = () => {
   }
   // The provider owns the Earth, so unmounting it (not only <Earth>) is what disposes the instance.
   if (!mounted) return null
+
   return (
     <EarthProvider initialView={{ center: [-90, 0, 3900], distanceMeters: 40_000, headingDegrees: -40, pitchDegrees: -30 }}>
       <Canvas renderer={{ forceWebGL: new URLSearchParams(location.search).has('webgl') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={1}>

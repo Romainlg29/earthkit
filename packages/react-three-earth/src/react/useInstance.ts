@@ -13,6 +13,7 @@ const sameDependencies = (a: DependencyList, b: DependencyList): boolean => a.le
 
 const disposeIfPossible = (instance: unknown): void => {
   const disposable = instance as { dispose?: () => void } | null
+
   if (typeof disposable?.dispose === 'function') disposable.dispose()
 }
 
@@ -48,26 +49,34 @@ const disposeIfPossible = (instance: unknown): void => {
 export const useInstance = <T>(create: () => T, dependencies: DependencyList, dispose: (instance: T) => void = disposeIfPossible): T => {
   const slotRef = useRef<InstanceSlot<T> | null>(null)
   const [, revive] = useReducer((count: number) => count + 1, 0)
+
   if (slotRef.current === null || !sameDependencies(slotRef.current.dependencies, dependencies)) {
     slotRef.current = { instance: create(), dependencies, dispose, disposeRequested: false, disposed: false }
   }
+
   const slot = slotRef.current
+
   useLayoutEffect(() => {
     if (slot.disposed) {
       // The subtree came back from being hidden after the instance was disposed: make a new one and render again.
       slotRef.current = null
       revive()
+
       return
     }
+
     slot.disposeRequested = false
+
     return () => {
       slot.disposeRequested = true
       queueMicrotask(() => {
         if (!slot.disposeRequested || slot.disposed) return
+
         slot.disposed = true
         slot.dispose(slot.instance)
       })
     }
   }, [slot])
+
   return slot.instance
 }

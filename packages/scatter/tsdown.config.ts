@@ -5,6 +5,7 @@ const workerUrl = {
   name: 'earthkit-scatter:worker-url',
   transform(code: string, id: string) {
     if (id.endsWith('Scatter.ts')) return code.replace("new URL('./scatterWorker.ts', import.meta.url)", "new URL('./scatter-worker.js', import.meta.url)")
+
     return null
   },
 }

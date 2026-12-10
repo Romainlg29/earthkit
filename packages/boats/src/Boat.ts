@@ -5,7 +5,17 @@ import { type Water, type WaveBuoyancy, type WavePressure } from '@earthkit/wate
 import { Group, Mesh, type Object3D } from 'three'
 
 import { BoatSpray, type BoatSprayInput } from './BoatSpray.js'
-import { BOAT_BLOCK_COEFFICIENT, boatResponseSeconds, bowFoamPatch, froudeNumber, hullPressurePatch, offsetGeographic, sternFoamPatch, type HullPatch, type HullShape } from './hull/hullModel.js'
+import {
+  BOAT_BLOCK_COEFFICIENT,
+  boatResponseSeconds,
+  bowFoamPatch,
+  froudeNumber,
+  hullPressurePatch,
+  offsetGeographic,
+  sternFoamPatch,
+  type HullPatch,
+  type HullShape,
+} from './hull/hullModel.js'
 import { measureWaterline, waterlineFromShape, type HullWaterline } from './waterline.js'
 
 /**
@@ -121,16 +131,32 @@ export class Boat implements EarthPlugin {
   protected readonly markWaterlineStale = ({ child }: { child: Object3D }) => {
     // A light, a helper or an empty group changes nothing the waterline is measured from.
     let holdsMesh = false
+
     child.traverse(object => {
       if (object instanceof Mesh) holdsMesh = true
     })
     if (!holdsMesh) return
+
     this.waterlineStale = true
     this.earth?.requestFrame()
   }
 
-  constructor({ water, name, position: [longitudeDegrees, latitudeDegrees], headingDegrees = 0, speedMetersPerSecond = 0, rateOfTurnDegreesPerSecond = 0, responseSeconds, wake = true, spray = true, ...shape }: BoatOptions) {
-    if (water === undefined || water === null) throw new Error('Boat: pass the `water` it floats on (a `Water` plugin from @earthkit/water, installed on the same earth).')
+  constructor({
+    water,
+    name,
+    position: [longitudeDegrees, latitudeDegrees],
+    headingDegrees = 0,
+    speedMetersPerSecond = 0,
+    rateOfTurnDegreesPerSecond = 0,
+    responseSeconds,
+    wake = true,
+    spray = true,
+    ...shape
+  }: BoatOptions) {
+    if (water === undefined || water === null) {
+      throw new Error('Boat: pass the `water` it floats on (a `Water` plugin from @earthkit/water, installed on the same earth).')
+    }
+
     this.water = water
     this.name = name ?? `boat-${++boatCount}`
     this.shape = checkShape({ blockCoefficient: BOAT_BLOCK_COEFFICIENT, ...shape })
@@ -187,6 +213,7 @@ export class Boat implements EarthPlugin {
    */
   get waterline(): HullWaterline {
     if (this.waterlineStale) this.measureWaterline()
+
     return this.waterlineValue
   }
 
@@ -197,15 +224,28 @@ export class Boat implements EarthPlugin {
   measureWaterline(): HullWaterline {
     this.waterlineStale = false
     this.waterlineValue = measureWaterline(this.hull, this.shape.draftMeters) ?? waterlineFromShape(this.shape)
+
     return this.waterlineValue
   }
 
   /** Changes its speed and rate of turn (and its heading, at once): it carries on at them on its own. */
-  setCourse({ speedMetersPerSecond, rateOfTurnDegreesPerSecond, headingDegrees }: { speedMetersPerSecond?: number; rateOfTurnDegreesPerSecond?: number; headingDegrees?: number }): void {
+  setCourse({
+    speedMetersPerSecond,
+    rateOfTurnDegreesPerSecond,
+    headingDegrees,
+  }: {
+    speedMetersPerSecond?: number
+    rateOfTurnDegreesPerSecond?: number
+    headingDegrees?: number
+  }): void {
     const { state } = this
+
     if (speedMetersPerSecond !== undefined) state.speedMetersPerSecond = speedMetersPerSecond
+
     if (rateOfTurnDegreesPerSecond !== undefined) state.rateOfTurnDegreesPerSecond = rateOfTurnDegreesPerSecond
+
     if (headingDegrees !== undefined) state.headingDegrees = headingDegrees
+
     checkFinite(state)
     this.earth?.requestFrame()
   }
@@ -213,9 +253,11 @@ export class Boat implements EarthPlugin {
   /** Puts it somewhere (and turns it), as a ship's track or a network update does. It still moves at its speed after. */
   setPosition({ position: [longitudeDegrees, latitudeDegrees], headingDegrees }: { position: readonly [number, number]; headingDegrees?: number }): void {
     const { state } = this
+
     state.longitudeDegrees = longitudeDegrees
     state.latitudeDegrees = latitudeDegrees
     if (headingDegrees !== undefined) state.headingDegrees = headingDegrees
+
     checkFinite(state)
     // Put there, not moved there: its bow did not slam down on the way.
     this.sprayValue?.forgetBow()
@@ -227,30 +269,41 @@ export class Boat implements EarthPlugin {
     const { responseSeconds, wake, spray, ...hull } = shape
     const previous = this.shape
     const previousResponse = this.responseSeconds
+
     this.shape = checkShape({ ...previous, ...hull })
-    if (this.shape.draftMeters !== previous.draftMeters || this.shape.lengthMeters !== previous.lengthMeters || this.shape.beamMeters !== previous.beamMeters) this.waterlineStale = true
+    if (this.shape.draftMeters !== previous.draftMeters || this.shape.lengthMeters !== previous.lengthMeters || this.shape.beamMeters !== previous.beamMeters) {
+      this.waterlineStale = true
+    }
+
     if (responseSeconds !== undefined) this.responseSeconds = checkResponse(responseSeconds)
+
     if (wake !== undefined) this.wake = wake
+
     if (spray !== undefined) this.sprayEnabled = spray
+
     // The buoyancy reads the size every frame; only the draft and the response are set when it is made.
     if (this.buoyancy !== null && (this.shape.draftMeters !== previous.draftMeters || this.responseSeconds !== previousResponse)) {
       this.recreateBuoyancy()
       // The new buoyancy's first reading jumps the keel: no slam.
       this.sprayValue?.forgetBow()
     }
+
     if (this.earth !== null) {
       this.syncPressures()
       this.syncSpray()
     }
+
     this.earth?.requestFrame()
   }
 
   install(context: PluginContext): void {
     const { earth } = context
     const { state } = this
+
     // The buoyancy first: it checks the options, before anything is made that would need undoing.
     this.recreateBuoyancy()
     const anchor = earth.createAnchor([state.longitudeDegrees, state.latitudeDegrees, 0], { headingDegrees: state.headingDegrees })
+
     anchor.name = `Boat ${this.name}`
     anchor.add(this.hull)
     this.anchorValue = anchor
@@ -284,18 +337,26 @@ export class Boat implements EarthPlugin {
     const { state, shape } = this
     // In the waves' own time: a slow frame steps them at most 50 ms, and a boat outrunning its waves would leave no wake.
     const step = Math.min(Math.max(deltaSeconds, 0), WAVE_INTERACTION_MAXIMUM_STEP_SECONDS)
+
     state.headingDegrees = (((state.headingDegrees + state.rateOfTurnDegreesPerSecond * step) % 360) + 360) % 360
-    if (state.speedMetersPerSecond !== 0) Object.assign(state, offsetGeographic(state.longitudeDegrees, state.latitudeDegrees, state.headingDegrees, state.speedMetersPerSecond * step))
+    if (state.speedMetersPerSecond !== 0) {
+      Object.assign(state, offsetGeographic(state.longitudeDegrees, state.latitudeDegrees, state.headingDegrees, state.speedMetersPerSecond * step))
+    }
+
     state.froudeNumber = froudeNumber(state.speedMetersPerSecond, shape.lengthMeters)
     // Measured once the model is in, ahead of the frame (not when the bow first breaks).
     if (this.waterlineStale && (this.pressures !== null || this.sprayValue !== null)) this.measureWaterline()
+
     if (this.pressures !== null) {
       const { hull, stern, bow } = this.pressures
+
       this.placePatch(hull, hullPressurePatch(shape, state.speedMetersPerSecond))
       this.placePatch(stern, sternFoamPatch(shape, state.speedMetersPerSecond))
       this.placePatch(bow, bowFoamPatch(shape, state.speedMetersPerSecond, this.waterlineValue.stemForwardMeters))
     }
+
     const buoyancy = this.buoyancy
+
     if (buoyancy !== null) {
       scratchHull.position[0] = state.longitudeDegrees
       scratchHull.position[1] = state.latitudeDegrees
@@ -304,11 +365,15 @@ export class Boat implements EarthPlugin {
       scratchHull.beamMeters = shape.beamMeters
       buoyancy.setHull(scratchHull)
       const floated = buoyancy.state
+
       this.secondsUnread = floated.ready ? 0 : this.secondsUnread + Math.max(deltaSeconds, 0)
       if (this.secondsUnread > BOAT_UNREAD_WARNING_SECONDS && !this.warnedUnread) {
         this.warnedUnread = true
-        console.warn(`Boat "${this.name}": the sea has not been read in ${BOAT_UNREAD_WARNING_SECONDS} s. Install its \`water\` (the Water plugin) on the same earth as the boat; in React put the <Boat> inside the <Water>.`)
+        console.warn(
+          `Boat "${this.name}": the sea has not been read in ${BOAT_UNREAD_WARNING_SECONDS} s. Install its \`water\` (the Water plugin) on the same earth as the boat; in React put the <Boat> inside the <Water>.`,
+        )
       }
+
       if (floated.ready) {
         // The corners lie off the pressed ellipse, where a hull at rest leaves the water level (the static sink,
         // p / ρ g, is pointwise): they feel only its waves under way, as the hull rides its own bow and stern waves.
@@ -318,19 +383,25 @@ export class Boat implements EarthPlugin {
         state.floating = true
       }
     }
+
     const anchor = this.anchorValue
+
     if (anchor !== null) {
       const position = this.anchorPosition
+
       position[0] = state.longitudeDegrees
       position[1] = state.latitudeDegrees
       position[2] = state.heightMeters
       anchor.setPosition(position, state.headingDegrees)
       // The earth placed its anchors before the plugins ran: placed again, the hull shows this frame with its wake.
       if (this.earth !== null) anchor.update(this.earth.view)
+
       // In the anchor's frame turned to the heading: x starboard, y forward, z up.
       this.hull.rotation.set(state.pitchRadians, -state.rollRadians, 0)
     }
+
     if (this.sprayValue !== null) this.sprayValue.update(step, this.readSprayInput(), this.earth, Math.max(deltaSeconds, 0))
+
     return state.speedMetersPerSecond !== 0 || state.rateOfTurnDegreesPerSecond !== 0 || (this.sprayValue?.particles.count ?? 0) > 0
   }
 
@@ -338,10 +409,23 @@ export class Boat implements EarthPlugin {
   protected placePatch(pressure: WavePressure, patch: HullPatch): void {
     const { state } = this
     const { options } = pressure
-    if (options.lengthMeters !== patch.lengthMeters || options.widthMeters !== patch.widthMeters || options.pressurePascals !== patch.pressurePascals || options.foamPerSecond !== patch.foamPerSecond) {
-      pressure.setOptions({ lengthMeters: patch.lengthMeters, widthMeters: patch.widthMeters, pressurePascals: patch.pressurePascals, foamPerSecond: patch.foamPerSecond })
+
+    if (
+      options.lengthMeters !== patch.lengthMeters ||
+      options.widthMeters !== patch.widthMeters ||
+      options.pressurePascals !== patch.pressurePascals ||
+      options.foamPerSecond !== patch.foamPerSecond
+    ) {
+      pressure.setOptions({
+        lengthMeters: patch.lengthMeters,
+        widthMeters: patch.widthMeters,
+        pressurePascals: patch.pressurePascals,
+        foamPerSecond: patch.foamPerSecond,
+      })
     }
+
     const { longitudeDegrees, latitudeDegrees } = offsetGeographic(state.longitudeDegrees, state.latitudeDegrees, state.headingDegrees, patch.forwardMeters)
+
     scratchPose.position[0] = longitudeDegrees
     scratchPose.position[1] = latitudeDegrees
     scratchPose.headingDegrees = state.headingDegrees
@@ -351,13 +435,16 @@ export class Boat implements EarthPlugin {
   /** Makes its spray while installed with `spray`, and lets it go otherwise. */
   protected syncSpray(): void {
     const wanted = this.context !== null && this.sprayEnabled
+
     if (wanted && this.sprayValue === null) {
       const spray = new BoatSpray()
+
       this.removeSprayFrame = this.context!.addObject(spray.install(this.context!.earth, this.readSprayInput()))
       this.sprayValue = spray
     } else if (!wanted && this.sprayValue !== null) {
       // While installed, take its frame off now; on removal, the earth already did.
       if (this.context !== null) this.removeSprayFrame?.()
+
       this.removeSprayFrame = null
       this.sprayValue.dispose()
       this.sprayValue = null
@@ -369,6 +456,7 @@ export class Boat implements EarthPlugin {
     const input = this.sprayInput
     const { state } = this
     const water = this.water.state
+
     input.longitudeDegrees = state.longitudeDegrees
     input.latitudeDegrees = state.latitudeDegrees
     input.headingDegrees = state.headingDegrees
@@ -381,17 +469,21 @@ export class Boat implements EarthPlugin {
     input.windDirectionDegrees = water.windDirectionDegrees
     input.windSpeedMetersPerSecond = water.windSpeedMetersPerSecond
     input.cloudCover = water.cloudCover
+
     return input
   }
 
   /** Holds the sea's three pressures while installed with `wake`, and none otherwise (each presses in anew). */
   protected syncPressures(): void {
     const wanted = this.earth !== null && this.wake
+
     if (wanted && this.pressures === null) {
       const create = () => this.water.createWavePressure({ lengthMeters: this.shape.lengthMeters, widthMeters: this.shape.beamMeters })
+
       this.pressures = { hull: create(), stern: create(), bow: create() }
     } else if (!wanted && this.pressures !== null) {
       for (const pressure of Object.values(this.pressures)) pressure.dispose()
+
       this.pressures = null
     }
   }
@@ -400,8 +492,14 @@ export class Boat implements EarthPlugin {
   protected recreateBuoyancy(): void {
     this.buoyancy?.dispose()
     const { state, shape } = this
+
     this.buoyancy = this.water.createBuoyancy(
-      { position: [state.longitudeDegrees, state.latitudeDegrees], headingDegrees: state.headingDegrees, lengthMeters: shape.lengthMeters, beamMeters: shape.beamMeters },
+      {
+        position: [state.longitudeDegrees, state.latitudeDegrees],
+        headingDegrees: state.headingDegrees,
+        lengthMeters: shape.lengthMeters,
+        beamMeters: shape.beamMeters,
+      },
       { draftMeters: shape.draftMeters, responseSeconds: this.responseSeconds },
     )
   }
@@ -409,20 +507,29 @@ export class Boat implements EarthPlugin {
 
 const checkShape = (shape: Required<HullShape>): Required<HullShape> => {
   const { lengthMeters, beamMeters, draftMeters, blockCoefficient } = shape
+
   for (const [name, value] of Object.entries({ lengthMeters, beamMeters, draftMeters })) {
     if (!(value > 0) || !Number.isFinite(value)) throw new Error(`Boat: ${name} must be a finite number above 0, got ${value}.`)
   }
-  if (!(blockCoefficient > 0 && blockCoefficient <= 1)) throw new Error(`Boat: blockCoefficient must be above 0 and at most 1 (0.4 a motorboat, 0.8 a tanker), got ${blockCoefficient}.`)
+
+  if (!(blockCoefficient > 0 && blockCoefficient <= 1)) {
+    throw new Error(`Boat: blockCoefficient must be above 0 and at most 1 (0.4 a motorboat, 0.8 a tanker), got ${blockCoefficient}.`)
+  }
+
   return { ...shape }
 }
 
 const checkResponse = (responseSeconds: number): number => {
-  if (!(responseSeconds >= 0) || !Number.isFinite(responseSeconds)) throw new Error(`Boat: responseSeconds must be a finite number of 0 or more (0.35 for an 11 m boat, more for a heavier one), got ${responseSeconds}.`)
+  if (!(responseSeconds >= 0) || !Number.isFinite(responseSeconds)) {
+    throw new Error(`Boat: responseSeconds must be a finite number of 0 or more (0.35 for an 11 m boat, more for a heavier one), got ${responseSeconds}.`)
+  }
+
   return responseSeconds
 }
 
 const checkFinite = (state: BoatState): void => {
   const { longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond } = state
+
   if (![longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond].every(Number.isFinite)) {
     throw new Error(
       `Boat: longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond and rateOfTurnDegreesPerSecond must be finite, got ${longitudeDegrees}, ${latitudeDegrees}, ${headingDegrees}, ${speedMetersPerSecond}, ${rateOfTurnDegreesPerSecond}.`,

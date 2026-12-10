@@ -19,11 +19,13 @@ describe('collecting attribution', () => {
 
   it('collects from any provider in the order given', () => {
     const providers = [{ getAttributions: () => ['x', 'y'] }, { getAttributions: () => ['y', 'z'] }]
+
     expect(collectAttributions(providers)).toEqual(['x', 'y', 'z'])
   })
 
   it('returns terrain first, then imagery layers in the order added, without repeats', () => {
     const earth = new Earth()
+
     earth.addImagery(new Imagery({ sources: [new RasterTileSource({ url: 'https://a.test/{z}/{x}/{y}.png', attribution: 'Imagery one' })] }))
     earth.setTerrain(new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://t.test/', attribution: 'Terrain' })] }))
     earth.addImagery(
@@ -40,12 +42,14 @@ describe('collecting attribution', () => {
   it('works with any source that offers getAttributions (the plugin seam)', () => {
     const custom: ImagerySource = { kind: 'imagery', createOverlay: () => ({ opacity: 1 }), getAttributions: () => ['Custom data'] }
     const earth = new Earth()
+
     earth.addImagery(new Imagery({ sources: [custom, new RasterTileSource({ url: 'https://a.test/{z}/{x}/{y}.png' })] }))
     expect(earth.getAttributions()).toEqual(['Custom data'])
   })
 
   it('sources without attribution add nothing', () => {
     const earth = new Earth()
+
     earth.setTerrain(new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://t.test/' })] }))
     expect(earth.getAttributions()).toEqual([])
   })
@@ -55,8 +59,10 @@ describe('attributionchange', () => {
   it('fires when terrain or imagery is added or removed', () => {
     const earth = new Earth()
     let count = 0
+
     earth.addEventListener('attributionchange', () => count++)
     const imagery = new Imagery({ sources: [new RasterTileSource({ url: 'https://a.test/{z}/{x}/{y}.png', attribution: 'A' })] })
+
     earth.addImagery(imagery)
     expect(count).toBe(1)
     earth.removeImagery(imagery)
@@ -70,8 +76,10 @@ describe('attributionchange', () => {
     const earth = new Earth()
     const source = new RasterTileSource({ url: 'https://a.test/{z}/{x}/{y}.png', attribution: 'A' })
     const imagery = new Imagery({ sources: [source] })
+
     earth.addImagery(imagery)
     let count = 0
+
     earth.addEventListener('attributionchange', () => count++)
     source.setAttribution('B')
     expect(count).toBe(1)
@@ -90,10 +98,13 @@ describe('attributionchange', () => {
         this.setLoadedAttributions(attribution)
       }
     }
+
     const source = new Probe({ style: { version: 8, sources: {}, layers: [] }, attribution: 'Mine' })
     const earth = new Earth()
+
     earth.addImagery(new Imagery({ sources: [source] }))
     let count = 0
+
     earth.addEventListener('attributionchange', () => count++)
     source.load(['© Style', 'Mine'])
     expect(count).toBe(1)
@@ -102,6 +113,7 @@ describe('attributionchange', () => {
 
   it('AttributionTracker keeps provided and loaded credits apart', () => {
     const tracker = new AttributionTracker('A')
+
     expect(tracker.getAttributions()).toEqual(['A'])
   })
 })
@@ -133,21 +145,39 @@ describe('parseAttribution', () => {
   })
 
   it('refuses javascript:, data: and relative hrefs, keeping the text', () => {
-    for (const href of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' javascript:alert(1)', 'java\tscript:alert(1)', 'java&#9;script:alert(1)', 'java&#x0A;script:alert(1)', 'data:text/html,<b>x</b>', 'vbscript:x', '//evil.test/', '/relative', 'mailto:a@b.test', 'ftp://a.test/']) {
+    for (const href of [
+      'javascript:alert(1)',
+      'JaVaScRiPt:alert(1)',
+      ' javascript:alert(1)',
+      'java\tscript:alert(1)',
+      'java&#9;script:alert(1)',
+      'java&#x0A;script:alert(1)',
+      'data:text/html,<b>x</b>',
+      'vbscript:x',
+      '//evil.test/',
+      '/relative',
+      'mailto:a@b.test',
+      'ftp://a.test/',
+    ]) {
       expect(parseAttribution(`<a href="${href}">label</a>`), href).toEqual([{ text: 'label' }])
     }
+
     expect(parseAttribution('<a>no href</a>')).toEqual([{ text: 'no href' }])
   })
 
   it('strips every attribute except a safe href', () => {
     const segments = parseAttribution('<a href="https://a.test/" onclick="alert(1)" style="x" target="_self" onmouseover=alert(2)>go</a>')
+
     expect(segments).toEqual([{ text: 'go', href: 'https://a.test/' }])
     expect(parseAttribution('<b onclick="x">bold</b> <img src=x onerror=alert(1)>text')).toEqual([{ text: 'bold text' }])
   })
 
   it('flattens other tags to their text, nested or not', () => {
     expect(parseAttribution('<div><p>one <b>two <i>three</i></b></p></div>')).toEqual([{ text: 'one two three' }])
-    expect(parseAttribution('<b><a href="https://a.test/">link <em>inside</em></a></b> out')).toEqual([{ text: 'link inside', href: 'https://a.test/' }, { text: ' out' }])
+    expect(parseAttribution('<b><a href="https://a.test/">link <em>inside</em></a></b> out')).toEqual([
+      { text: 'link inside', href: 'https://a.test/' },
+      { text: ' out' },
+    ])
   })
 
   it('does not nest links: a new <a> ends the previous one', () => {
@@ -188,9 +218,19 @@ describe('parseAttribution', () => {
 
 describe('pathological input', () => {
   it('parses 100 KB of unclosed or nested tags in linear time', () => {
-    const inputs = ['<a'.repeat(50_000), '<a href="'.repeat(11_000), "<a x='".repeat(16_000), '<a '.repeat(33_000), '<'.repeat(100_000), '<a href=x>'.repeat(10_000), '&#'.repeat(50_000)]
+    const inputs = [
+      '<a'.repeat(50_000),
+      '<a href="'.repeat(11_000),
+      "<a x='".repeat(16_000),
+      '<a '.repeat(33_000),
+      '<'.repeat(100_000),
+      '<a href=x>'.repeat(10_000),
+      '&#'.repeat(50_000),
+    ]
+
     for (const input of inputs) {
       const start = performance.now()
+
       parseAttribution(input)
       expect(performance.now() - start, input.slice(0, 12)).toBeLessThan(100)
     }
@@ -198,6 +238,7 @@ describe('pathological input', () => {
 
   it('caps each attribution entry', () => {
     const [entry] = normalizeAttributions('x'.repeat(10_000))
+
     expect(entry!.length).toBe(2048)
   })
 })

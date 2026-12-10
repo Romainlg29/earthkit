@@ -102,12 +102,14 @@ export class CollisionGrid {
   reset(widthPixels: number, heightPixels: number): void {
     const columns = Math.max(1, Math.ceil(widthPixels / this.cellSizePixels))
     const rows = Math.max(1, Math.ceil(heightPixels / this.cellSizePixels))
+
     if (columns !== this.columns || rows !== this.rows) {
       this.columns = columns
       this.rows = rows
       this.cells = Array.from({ length: columns * rows }, () => [])
       this.cellCounts = new Int32Array(columns * rows)
     } else this.cellCounts.fill(0)
+
     this.boxCount = 0
   }
 
@@ -121,23 +123,29 @@ export class CollisionGrid {
     const fromRow = Math.min(lastRow, Math.max(0, Math.floor(minimumY / cellSizePixels)))
     const toRow = Math.min(lastRow, Math.max(0, Math.floor(maximumY / cellSizePixels)))
     const boxes = this.boxes
+
     for (let row = fromRow; row <= toRow; row++) {
       for (let column = fromColumn; column <= toColumn; column++) {
         const cell = row * this.columns + column
         const indices = this.cells[cell]!
+
         for (let slot = 0, count = this.cellCounts[cell]!; slot < count; slot++) {
           const index = indices[slot]!
+
           if (minimumX < boxes[index + 2]! && boxes[index]! < maximumX && minimumY < boxes[index + 3]! && boxes[index + 1]! < maximumY) return true
         }
       }
     }
+
     return false
   }
 
   insert(minimumX: number, minimumY: number, maximumX: number, maximumY: number): void {
     const index = this.boxCount * 4
+
     this.boxCount++
     const boxes = this.boxes
+
     boxes[index] = minimumX
     boxes[index + 1] = minimumY
     boxes[index + 2] = maximumX
@@ -149,9 +157,11 @@ export class CollisionGrid {
     const toColumn = Math.min(lastColumn, Math.max(0, Math.floor(maximumX / cellSizePixels)))
     const fromRow = Math.min(lastRow, Math.max(0, Math.floor(minimumY / cellSizePixels)))
     const toRow = Math.min(lastRow, Math.max(0, Math.floor(maximumY / cellSizePixels)))
+
     for (let row = fromRow; row <= toRow; row++) {
       for (let column = fromColumn; column <= toColumn; column++) {
         const cell = row * this.columns + column
+
         this.cells[cell]![this.cellCounts[cell]!++] = index
       }
     }
@@ -180,7 +190,9 @@ export class SymbolPlacement {
   /** Fade states held, for inspection and tests. */
   get fadeCount(): number {
     let count = 0
+
     for (const list of this.fades.values()) count += list.length
+
     return count
   }
 
@@ -193,26 +205,34 @@ export class SymbolPlacement {
    */
   place(candidates: PlacementCandidate[], widthPixels: number, heightPixels: number): void {
     const placement = ++this.placementCount
+
     this.grid.reset(widthPixels, heightPixels)
     for (const candidate of candidates) candidate.match = this.findFade(candidate)
+
     sortInPlace(candidates, compareCandidates)
     this.fades.forEach(this.clearTargets)
     for (const candidate of candidates) {
       let fade = candidate.match
+
       // A match taken by a label placed earlier in this pass: look for a free one, else this label repeats it.
       if (fade?.claimedBy === placement) fade = this.findFade(candidate, placement)
+
       if (fade === null && this.hasClaimedMatch(candidate, placement)) {
         candidate.fade = null
         candidate.placed = false
         continue
       }
+
       fade ??= this.createFade(candidate)
       fade.claimedBy = placement
       fade.xPixels = candidate.xPixels
       fade.yPixels = candidate.yPixels
       candidate.fade = fade
-      const placed = candidate.anchorShifts === null ? this.fits(candidate, widthPixels, heightPixels) : this.placeAnchors(candidate, fade, widthPixels, heightPixels)
+      const placed =
+        candidate.anchorShifts === null ? this.fits(candidate, widthPixels, heightPixels) : this.placeAnchors(candidate, fade, widthPixels, heightPixels)
+
       if (placed && !candidate.ignorePlacement) this.insertBoxes(candidate)
+
       candidate.placed = placed
       fade.target = placed ? 1 : 0
     }
@@ -226,6 +246,7 @@ export class SymbolPlacement {
     this.fadeStep[0] = this.fadeDurationSeconds > 0 ? (deltaSeconds > 0 ? deltaSeconds : 0) / this.fadeDurationSeconds : Infinity
     this.fadeChanging = false
     this.fades.forEach(this.advanceFades)
+
     return this.fadeChanging
   }
 
@@ -240,13 +261,17 @@ export class SymbolPlacement {
 
   protected readonly advanceFades = (list: SymbolFade[], key: string): void => {
     const step = this.fadeStep[0]!
+
     for (let index = list.length - 1; index >= 0; index--) {
       const fade = list[index]!
+
       if (fade.target === 1) fade.opacity = Math.min(1, fade.opacity + step)
       else fade.opacity = Math.max(0, fade.opacity - step)
+
       if (fade.opacity !== fade.target) this.fadeChanging = true
       else if (fade.opacity === 0 && fade.claimedBy !== this.placementCount) list.splice(index, 1)
     }
+
     if (list.length === 0) this.fades.delete(key)
   }
 
@@ -256,7 +281,9 @@ export class SymbolPlacement {
   }
 
   protected fits(candidate: PlacementCandidate, widthPixels: number, heightPixels: number): boolean {
-    const onScreen = candidate.maximumXPixels > 0 && candidate.minimumXPixels < widthPixels && candidate.maximumYPixels > 0 && candidate.minimumYPixels < heightPixels
+    const onScreen =
+      candidate.maximumXPixels > 0 && candidate.minimumXPixels < widthPixels && candidate.maximumYPixels > 0 && candidate.minimumYPixels < heightPixels
+
     return onScreen && !candidate.hidden && (candidate.allowOverlap || !this.hitsPlaced(candidate))
   }
 
@@ -264,28 +291,40 @@ export class SymbolPlacement {
   protected placeAnchors(candidate: PlacementCandidate, fade: SymbolFade, widthPixels: number, heightPixels: number): boolean {
     const count = candidate.anchorShifts!.length / 2
     const preferred = fade.opacity > 0 && fade.anchorIndex < count ? fade.anchorIndex : 0
+
     for (let attempt = -1; attempt < count; attempt++) {
       if (attempt === preferred) continue
+
       const anchor = attempt === -1 ? preferred : attempt
+
       moveToAnchor(candidate, anchor)
       if (this.fits(candidate, widthPixels, heightPixels)) {
         fade.anchorIndex = anchor
+
         return true
       }
     }
+
     moveToAnchor(candidate, preferred)
+
     return false
   }
 
   protected hitsPlaced(candidate: PlacementCandidate): boolean {
     const boxes = candidate.boxes
+
     if (boxes === null) return this.grid.hits(candidate.minimumXPixels, candidate.minimumYPixels, candidate.maximumXPixels, candidate.maximumYPixels)
-    for (let index = 0; index < boxes.length; index += 4) if (this.grid.hits(boxes[index]!, boxes[index + 1]!, boxes[index + 2]!, boxes[index + 3]!)) return true
+
+    for (let index = 0; index < boxes.length; index += 4) {
+      if (this.grid.hits(boxes[index]!, boxes[index + 1]!, boxes[index + 2]!, boxes[index + 3]!)) return true
+    }
+
     return false
   }
 
   protected insertBoxes(candidate: PlacementCandidate): void {
     const boxes = candidate.boxes
+
     if (boxes === null) this.grid.insert(candidate.minimumXPixels, candidate.minimumYPixels, candidate.maximumXPixels, candidate.maximumYPixels)
     else for (let index = 0; index < boxes.length; index += 4) this.grid.insert(boxes[index]!, boxes[index + 1]!, boxes[index + 2]!, boxes[index + 3]!)
   }
@@ -293,35 +332,56 @@ export class SymbolPlacement {
   /** The nearest fade state of the same key within the tolerance, skipping those claimed in `placement`. */
   protected findFade(candidate: PlacementCandidate, placement = -1): SymbolFade | null {
     const list = this.fades.get(candidate.key)
+
     if (list === undefined) return null
+
     let best: SymbolFade | null = null
     let bestDistance = this.matchTolerancePixels
+
     for (const fade of list) {
       if (fade.claimedBy === placement) continue
+
       const distance = distanceBetween(fade, candidate)
+
       if (distance <= bestDistance) {
         best = fade
         bestDistance = distance
       }
     }
+
     return best
   }
 
   protected hasClaimedMatch(candidate: PlacementCandidate, placement: number): boolean {
     const list = this.fades.get(candidate.key)
+
     if (list === undefined) return false
+
     for (let index = 0; index < list.length; index++) {
       const fade = list[index]!
+
       if (fade.claimedBy === placement && distanceBetween(fade, candidate) <= this.matchTolerancePixels) return true
     }
+
     return false
   }
 
   protected createFade(candidate: PlacementCandidate): SymbolFade {
-    const fade: SymbolFade = { key: candidate.key, xPixels: candidate.xPixels, yPixels: candidate.yPixels, opacity: 0, target: 0, claimedBy: -1, anchorIndex: candidate.anchorIndex }
+    const fade: SymbolFade = {
+      key: candidate.key,
+      xPixels: candidate.xPixels,
+      yPixels: candidate.yPixels,
+      opacity: 0,
+      target: 0,
+      claimedBy: -1,
+      anchorIndex: candidate.anchorIndex,
+    }
     let list = this.fades.get(candidate.key)
+
     if (list === undefined) this.fades.set(candidate.key, (list = []))
+
     list.push(fade)
+
     return fade
   }
 }
@@ -330,24 +390,31 @@ export class SymbolPlacement {
 export const moveToAnchor = (candidate: PlacementCandidate, anchor: number): void => {
   const shifts = candidate.anchorShifts!
   const from = candidate.anchorIndex
+
   if (anchor === from) return
+
   const dx = (shifts[anchor * 2]! - shifts[from * 2]!) * candidate.anchorScale
   const dy = (shifts[anchor * 2 + 1]! - shifts[from * 2 + 1]!) * candidate.anchorScale
+
   candidate.anchorIndex = anchor
   const boxes = candidate.boxes
+
   if (boxes === null) {
     candidate.minimumXPixels += dx
     candidate.minimumYPixels += dy
     candidate.maximumXPixels += dx
     candidate.maximumYPixels += dy
+
     return
   }
+
   for (let index = candidate.anchorBoxStart; index < boxes.length; index += 4) {
     boxes[index] = boxes[index]! + dx
     boxes[index + 1] = boxes[index + 1]! + dy
     boxes[index + 2] = boxes[index + 2]! + dx
     boxes[index + 3] = boxes[index + 3]! + dy
   }
+
   boundBoxes(candidate)
 }
 
@@ -358,12 +425,14 @@ export const boundBoxes = (candidate: PlacementCandidate): void => {
   let minimumY = Infinity
   let maximumX = -Infinity
   let maximumY = -Infinity
+
   for (let index = 0; index < boxes.length; index += 4) {
     minimumX = Math.min(minimumX, boxes[index]!)
     minimumY = Math.min(minimumY, boxes[index + 1]!)
     maximumX = Math.max(maximumX, boxes[index + 2]!)
     maximumY = Math.max(maximumY, boxes[index + 3]!)
   }
+
   candidate.minimumXPixels = minimumX
   candidate.minimumYPixels = minimumY
   candidate.maximumXPixels = maximumX
@@ -374,12 +443,22 @@ export const boundBoxes = (candidate: PlacementCandidate): void => {
 const distanceBetween = (a: { xPixels: number; yPixels: number }, b: { xPixels: number; yPixels: number }): number => {
   const dx = a.xPixels - b.xPixels
   const dy = a.yPixels - b.yPixels
+
   return Math.sqrt(dx * dx + dy * dy)
 }
 
 /** Placement order: see `place`. A hidden label (fading out) goes after the rest, so the same label from another tile that fits takes its fade. */
 const compareCandidates = (a: PlacementCandidate, b: PlacementCandidate): number => {
-  return b.layerIndex - a.layerIndex || a.sortKey - b.sortKey || Number(a.hidden) - Number(b.hidden) || visibleRank(b.match) - visibleRank(a.match) || a.order - b.order || a.xPixels - b.xPixels || a.yPixels - b.yPixels || compareKeys(a.key, b.key)
+  return (
+    b.layerIndex - a.layerIndex ||
+    a.sortKey - b.sortKey ||
+    Number(a.hidden) - Number(b.hidden) ||
+    visibleRank(b.match) - visibleRank(a.match) ||
+    a.order - b.order ||
+    a.xPixels - b.xPixels ||
+    a.yPixels - b.yPixels ||
+    compareKeys(a.key, b.key)
+  )
 }
 
 /** Last tie-break: `order` repeats for a tile with 1,024 labels or more, and a heapsort, unlike `Array.sort`, does not keep ties in input order. */

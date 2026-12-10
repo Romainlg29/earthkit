@@ -9,12 +9,17 @@ import { type ExpressionSpecification, type StyleLayerPaint, type StyleSpecifica
  * no tile host). Override the live hosts in apps/playground/.env.
  */
 const params = new URLSearchParams(location.search)
+
 export const useFixtures = params.has('fixtures')
 const base = import.meta.env.BASE_URL
 
-export const terrainUrl = useFixtures ? `${base}fixtures/terrain/` : (import.meta.env.VITE_TERRAIN_URL ?? 'https://terrain.reearth.land/cesium-mesh/ellipsoid/')
+export const terrainUrl = useFixtures
+  ? `${base}fixtures/terrain/`
+  : ((import.meta.env.VITE_TERRAIN_URL as string | undefined) ?? 'https://terrain.reearth.land/cesium-mesh/ellipsoid/')
 export const terrainAttribution = useFixtures ? 'Synthetic test terrain' : 'Terrain: Re:Earth Terrain, Mapterhorn'
-export const rasterTilesUrl = useFixtures ? `${base}fixtures/imagery/{z}/{x}/{y}.png` : (import.meta.env.VITE_IMAGERY_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
+export const rasterTilesUrl = useFixtures
+  ? `${base}fixtures/imagery/{z}/{x}/{y}.png`
+  : (import.meta.env.VITE_IMAGERY_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
 export const rasterAttribution = useFixtures ? 'Fixture imagery' : '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 export const elevationTilesUrl = useFixtures
   ? `${base}fixtures/dem/{z}/{x}/{y}.png`
@@ -83,11 +88,18 @@ export const cameraFromParams = (fallback: CameraView): CameraView => {
   const numbers = given.map(text => Number.parseFloat(text))
   const [longitudeDegrees, latitudeDegrees, heightMeters, distanceMeters, headingDegrees, pitchDegrees] = numbers
   const view = { ...fallback, center: [...fallback.center] as [number, number, number?] }
+
   if (Number.isFinite(longitudeDegrees)) view.center[0] = longitudeDegrees!
+
   if (Number.isFinite(latitudeDegrees)) view.center[1] = latitudeDegrees!
+
   if (Number.isFinite(heightMeters)) view.center[2] = heightMeters
+
   if (Number.isFinite(distanceMeters)) view.distanceMeters = distanceMeters!
+
   if (Number.isFinite(headingDegrees)) view.headingDegrees = headingDegrees
+
   if (Number.isFinite(pitchDegrees)) view.pitchDegrees = pitchDegrees
+
   return view
 }

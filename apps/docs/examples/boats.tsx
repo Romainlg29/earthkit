@@ -1,6 +1,18 @@
 import { compileInBackground, prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { Boat, BoatSpray, BoatWake } from '@earthkit/boats/react'
-import { Atmosphere, AttributionControl, Controls, Earth, EarthProvider, EarthControls, Imagery, RasterDemSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
+import {
+  Atmosphere,
+  AttributionControl,
+  Controls,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  RasterDemSource,
+  RasterTileSource,
+  RenderPipeline,
+  Terrain,
+} from '@earthkit/globe/react'
 import { Water, WaterSeafloor, WaterWaveMesh, WaterWaves } from '@earthkit/water/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
@@ -14,6 +26,7 @@ const METERS_PER_DEGREE_LATITUDE = 111_132
 /** A point some metres east and north of the centre. */
 const offset = (eastMeters: number, northMeters: number) => {
   const metersPerDegreeLongitude = METERS_PER_DEGREE_LATITUDE * Math.cos((LATITUDE * Math.PI) / 180)
+
   return { position: [LONGITUDE + eastMeters / metersPerDegreeLongitude, LATITUDE + northMeters / METERS_PER_DEGREE_LATITUDE] as [number, number] }
 }
 
@@ -30,11 +43,22 @@ const rateOfTurn = (speedMetersPerSecond: number, radiusMeters: number) => {
 const motorboatPaint = new MeshStandardNodeMaterial({ color: '#b8202f', roughness: 0.5 })
 const trawlerPaint = new MeshStandardNodeMaterial({ color: '#1d3557', roughness: 0.5 })
 const wheelhousePaint = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
+
 // Compiled in the background: the boats show a few frames late instead of freezing the page as they appear.
 for (const paint of [motorboatPaint, trawlerPaint, wheelhousePaint]) compileInBackground(paint, { onlyBeforeFirstDraw: true })
 
 /** A plain hull and wheelhouse in the boat's frame: x starboard, y forward, z up, the keel at 0. */
-const Hull = ({ lengthMeters, beamMeters, depthMeters, paint }: { lengthMeters: number; beamMeters: number; depthMeters: number; paint: MeshStandardNodeMaterial }) => {
+const Hull = ({
+  lengthMeters,
+  beamMeters,
+  depthMeters,
+  paint,
+}: {
+  lengthMeters: number
+  beamMeters: number
+  depthMeters: number
+  paint: MeshStandardNodeMaterial
+}) => {
   return (
     <group>
       <mesh position={[0, 0, depthMeters / 2]} material={paint}>
@@ -54,6 +78,7 @@ const Hull = ({ lengthMeters, beamMeters, depthMeters, paint }: { lengthMeters: 
 export default function Boats() {
   const [speed, setSpeed] = useState(9)
   const froude = speed / Math.sqrt(9.81 * 11)
+
   return (
     <EarthProvider initialView={{ center: [LONGITUDE, LATITUDE, 0], distanceMeters: 350, headingDegrees: 20, pitchDegrees: -55 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
@@ -123,7 +148,9 @@ export default function Boats() {
               Motorboat {speed.toFixed(1)} m/s
               <input type="range" min={0} max={16} step={0.5} value={speed} onChange={event => setSpeed(Number(event.target.value))} />
             </label>
-            <span>Froude {froude.toFixed(2)}: {froude < 0.5 ? 'a displacement wake' : 'planing, its wake narrows'}</span>
+            <span>
+              Froude {froude.toFixed(2)}: {froude < 0.5 ? 'a displacement wake' : 'planing, its wake narrows'}
+            </span>
           </Controls>
           <AttributionControl className="example-credits" />
         </Earth>

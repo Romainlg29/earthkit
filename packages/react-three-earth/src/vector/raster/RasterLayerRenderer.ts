@@ -59,7 +59,14 @@ import { MeshBasicNodeMaterial, type Node, type WebGPURenderer } from 'three/web
 
 import { compileInBackground } from '../../core/backgroundCompilation.js'
 import type { RasterLayerSummary, RasterLayerType, RasterTileData, TileRequest } from '../worker/types.js'
-import { HILLSHADE_METHODS, MAXIMUM_COLOR_RELIEF_STOPS, MAXIMUM_HILLSHADE_LIGHTS, type ColorReliefPaint, type HillshadePaint, type RasterPaint } from './rasterLayers.js'
+import {
+  HILLSHADE_METHODS,
+  MAXIMUM_COLOR_RELIEF_STOPS,
+  MAXIMUM_HILLSHADE_LIGHTS,
+  type ColorReliefPaint,
+  type HillshadePaint,
+  type RasterPaint,
+} from './rasterLayers.js'
 
 /** Earth's equatorial circumference in meters (WGS84), for Web Mercator distances. */
 const EQUATORIAL_CIRCUMFERENCE_METERS = 2 * Math.PI * 6378137
@@ -129,7 +136,11 @@ const emptyTexture = new Texture()
 /** A colour in premultiplied sRGB (MapLibre's shader space) to the region pass's linear, straight alpha. */
 const toLinearStraight = (premultipliedColor: Node<'vec4'>, alpha: Node<'float'>): Node<'vec4'> => {
   const straight = premultipliedColor.rgb.div(max(premultipliedColor.a, float(1e-6)))
-  return vec4(sRGBTransferEOTF(clamp(straight, 0, 1) as unknown as Node<'vec3'>) as unknown as Node<'vec3'>, premultipliedColor.a.mul(alpha)) as unknown as Node<'vec4'>
+
+  return vec4(
+    sRGBTransferEOTF(clamp(straight, 0, 1) as unknown as Node<'vec3'>) as unknown as Node<'vec3'>,
+    premultipliedColor.a.mul(alpha),
+  ) as unknown as Node<'vec4'>
 }
 
 /** Texture coordinates of the nearest texel's centre, for `*-resampling: nearest`. */
@@ -159,6 +170,7 @@ const createRasterMaterial = (): MeshBasicNodeMaterial => {
   const contrast = uniform(1).onObjectUpdate(({ object }) => paint(object)?.contrastFactor ?? 1)
   const nearest = uniform(0).onObjectUpdate(({ object }) => (paint(object)?.nearest === true ? 1 : 0))
   const material = createLayerMaterial()
+
   material.colorNode = Fn(() => {
     // Quad uv has v = 1 at the north edge; decoded tiles have v = 0 at the image top (the imagery compositor's convention).
     const coordinate = uv().flipY() as unknown as Node<'vec2'>
@@ -170,8 +182,10 @@ const createRasterMaterial = (): MeshBasicNodeMaterial => {
     const saturated = spun.add(average.sub(spun).mul(saturation))
     const contrasted = saturated.sub(0.5).mul(contrast).add(0.5)
     const bright = mix(vec3(brightnessMinimum), vec3(brightnessMaximum), contrasted)
+
     return vec4(sRGBTransferEOTF(clamp(bright, 0, 1) as unknown as Node<'vec3'>) as unknown as Node<'vec3'>, color.a.mul(opacity))
   })()
+
   return material
 }
 
@@ -180,15 +194,19 @@ const sampleElevationField = (object: (object: Object3D | null | undefined) => R
   const field = texture(emptyTexture).onObjectUpdate(({ object: mesh }, self) => {
     self.value = object(mesh).elevation?.texture ?? emptyTexture
   })
+
   // Not mergeable: `color-relief` samples it beside its ramp, and both start on the same placeholder texture, which
   // three would merge into one when it builds the shader (see `wrapOverlaysNodeMaterial`).
   field.mergeable = false
-  const mapping = uniform(new Vector4()).onObjectUpdate(({ object: mesh }, self) => self.value.copy(object(mesh).elevation?.mapping ?? self.value.set(0, 0, 0, 0)))
+  const mapping = uniform(new Vector4()).onObjectUpdate(({ object: mesh }, self) =>
+    self.value.copy(object(mesh).elevation?.mapping ?? self.value.set(0, 0, 0, 0)),
+  )
   const size = uniform(1).onObjectUpdate(({ object: mesh }) => object(mesh).elevation?.size ?? 1)
   // The region quad's uv is the region coordinate (y up, north).
   const region = uv()
   const coordinate = vec2(region.x.mul(mapping.x).add(mapping.y), region.y.mul(mapping.z).add(mapping.w)) as unknown as Node<'vec2'>
   const texelSize = vec2(size, size) as unknown as Node<'vec2'>
+
   return field.sample(mix(coordinate, snapToTexel(coordinate, texelSize), nearest)) as unknown as Node<'vec4'>
 }
 
@@ -216,6 +234,7 @@ const createHillshadeMaterial = (): MeshBasicNodeMaterial => {
     highlight: uniform(new Vector4()).onObjectUpdate(({ object }, self) => self.value.fromArray(paint(object)?.highlightColors[index] ?? [0, 0, 0, 0])),
   }))
   const material = createLayerMaterial()
+
   material.colorNode = Fn(() => {
     const field = sampleElevationField(valuesOf, nearest as unknown as Node<'float'>)
     const deriv = field.xy.mul(slopeScale)
@@ -229,11 +248,27 @@ const createHillshadeMaterial = (): MeshBasicNodeMaterial => {
       const base = float(1.875).sub(exaggeration.mul(1.75))
       const maximum = 0.5 * PI
       const slope = atan(length(deriv).mul(1.25))
-      const scaledSlope = select(exaggeration.notEqual(0.5), pow(base, slope).sub(1).div(pow(base, float(maximum)).sub(1)).mul(maximum), slope)
+      const scaledSlope = select(
+        exaggeration.notEqual(0.5),
+        pow(base, slope)
+          .sub(1)
+          .div(pow(base, float(maximum)).sub(1))
+          .mul(maximum),
+        slope,
+      )
       const intensity = clamp(exaggeration.mul(2), 0, 1)
       const accentColor = float(1).sub(cos(scaledSlope)).mul(accent).mul(intensity)
-      const shade = abs(positiveModulo(aspectOf(deriv as unknown as Node<'vec2'>).add(azimuth).div(PI).add(0.5), 2).sub(1))
+      const shade = abs(
+        positiveModulo(
+          aspectOf(deriv as unknown as Node<'vec2'>)
+            .add(azimuth)
+            .div(PI)
+            .add(0.5),
+          2,
+        ).sub(1),
+      )
       const shadeColor = mix(first.shadow, first.highlight, shade).mul(sin(scaledSlope)).mul(intensity)
+
       return accentColor.mul(float(1).sub(shadeColor.a)).add(shadeColor)
     })()
 
@@ -241,29 +276,71 @@ const createHillshadeMaterial = (): MeshBasicNodeMaterial => {
     const scaled = deriv.mul(exaggeration).mul(2)
     const normalLength = sqrt(float(1).add(dot(scaled, scaled)))
     const incidence = (cosineAzimuth: Node<'float'>, sineAzimuth: Node<'float'>, altitude: Node<'float'>) =>
-      sin(altitude).sub(scaled.y.mul(cosineAzimuth).mul(cos(altitude)).sub(scaled.x.mul(sineAzimuth).mul(cos(altitude)))).div(normalLength)
+      sin(altitude)
+        .sub(
+          scaled.y
+            .mul(cosineAzimuth)
+            .mul(cos(altitude))
+            .sub(scaled.x.mul(sineAzimuth).mul(cos(altitude))),
+        )
+        .div(normalLength)
     const basicLight = (light: (typeof lights)[number], cosineAzimuth: Node<'float'>, sineAzimuth: Node<'float'>) => {
       const shade = clamp(incidence(cosineAzimuth, sineAzimuth, light.altitude as unknown as Node<'float'>), 0, 1)
+
       return select(shade.greaterThan(0.5), light.highlight.mul(shade.mul(2).sub(1)), light.shadow.mul(float(1).sub(shade.mul(2))))
     }
     const firstAzimuth = first.direction.add(PI)
     const basic = basicLight(first, cos(firstAzimuth) as unknown as Node<'float'>, sin(firstAzimuth) as unknown as Node<'float'>)
 
     let multidirectional: Node<'vec4'> = vec4(0) as unknown as Node<'vec4'>
+
     lights.forEach((light, index) => {
-      const contribution = basicLight(light, cos(light.direction).negate() as unknown as Node<'float'>, sin(light.direction).negate() as unknown as Node<'float'>)
+      const contribution = basicLight(
+        light,
+        cos(light.direction).negate() as unknown as Node<'float'>,
+        sin(light.direction).negate() as unknown as Node<'float'>,
+      )
+
       multidirectional = multidirectional.add(select(lightCount.greaterThan(index), contribution.div(lightCount), vec4(0))) as unknown as Node<'vec4'>
     })
 
     const combined = (() => {
-      const angle = clamp(acos(clamp(incidence(cos(firstAzimuth) as unknown as Node<'float'>, sin(firstAzimuth) as unknown as Node<'float'>, first.altitude as unknown as Node<'float'>), -1, 1)), 0, PI / 2)
+      const angle = clamp(
+        acos(
+          clamp(
+            incidence(cos(firstAzimuth) as unknown as Node<'float'>, sin(firstAzimuth) as unknown as Node<'float'>, first.altitude as unknown as Node<'float'>),
+            -1,
+            1,
+          ),
+        ),
+        0,
+        PI / 2,
+      )
       const steepness = atan(length(scaled)).mul(4 / PI / PI)
-      return first.shadow.mul(angle.mul(steepness)).add(first.highlight.mul(float(PI / 2).sub(angle).mul(steepness)))
+
+      return first.shadow.mul(angle.mul(steepness)).add(
+        first.highlight.mul(
+          float(PI / 2)
+            .sub(angle)
+            .mul(steepness),
+        ),
+      )
     })()
 
     const igor = (() => {
       const slopeStrength = atan(length(scaled)).mul(2 / PI)
-      const aspectStrength = float(1).sub(abs(positiveModulo(aspectOf(scaled as unknown as Node<'vec2'>).add(firstAzimuth).div(PI).add(0.5), 2).sub(1)))
+      const aspectStrength = float(1).sub(
+        abs(
+          positiveModulo(
+            aspectOf(scaled as unknown as Node<'vec2'>)
+              .add(firstAzimuth)
+              .div(PI)
+              .add(0.5),
+            2,
+          ).sub(1),
+        ),
+      )
+
       return first.shadow.mul(slopeStrength.mul(aspectStrength)).add(first.highlight.mul(slopeStrength.mul(float(1).sub(aspectStrength))))
     })()
 
@@ -271,10 +348,16 @@ const createHillshadeMaterial = (): MeshBasicNodeMaterial => {
     const color = select(
       method.equal(index('basic')),
       basic,
-      select(method.equal(index('combined')), combined, select(method.equal(index('igor')), igor, select(method.equal(index('multidirectional')), multidirectional, standard))),
+      select(
+        method.equal(index('combined')),
+        combined,
+        select(method.equal(index('igor')), igor, select(method.equal(index('multidirectional')), multidirectional, standard)),
+      ),
     ) as unknown as Node<'vec4'>
+
     return toLinearStraight(color, field.w as unknown as Node<'float'>)
   })()
+
   return material
 }
 
@@ -286,19 +369,23 @@ const createColorReliefMaterial = (): MeshBasicNodeMaterial => {
   const ramp = texture(emptyTexture).onObjectUpdate(({ object }, self) => {
     self.value = valuesOf(object).ramp?.texture ?? emptyTexture
   })
+
   ramp.mergeable = false
   const count = uniform(1, 'int').onObjectUpdate(({ object }) => valuesOf(object).ramp?.count ?? 1)
   const material = createLayerMaterial()
+
   material.colorNode = Fn(() => {
     const field = sampleElevationField(valuesOf, nearest as unknown as Node<'float'>)
     const elevation = field.z
     const stopElevation = (stop: Node<'int'>) => ramp.load(ivec2(stop, int(0))).x
     const low = int(0).toVar()
     const high = count.sub(1).toVar()
+
     // 2^8 = MAXIMUM_COLOR_RELIEF_STOPS: eight halvings find any stop.
     Loop(Math.ceil(Math.log2(MAXIMUM_COLOR_RELIEF_STOPS)), () => {
       If(high.sub(low).greaterThan(1), () => {
         const middle = low.add(high).div(2)
+
         If(elevation.lessThan(stopElevation(middle as unknown as Node<'int'>)), () => {
           high.assign(middle)
         }).Else(() => {
@@ -310,8 +397,10 @@ const createColorReliefMaterial = (): MeshBasicNodeMaterial => {
     const highElevation = stopElevation(high as unknown as Node<'int'>)
     const blend = clamp(elevation.sub(lowElevation).div(max(highElevation.sub(lowElevation), float(1e-6))), 0, 1)
     const color = mix(ramp.load(ivec2(low, int(1))), ramp.load(ivec2(high, int(1))), blend) as unknown as Node<'vec4'>
+
     return toLinearStraight(color, opacity.mul(field.w) as unknown as Node<'float'>)
   })()
+
   return material
 }
 
@@ -322,12 +411,15 @@ const createElevationCopyMaterial = (): MeshBasicNodeMaterial => {
   })
   const size = uniform(new Vector2(1, 1)).onObjectUpdate(({ object }, self) => self.value.copy(valuesOf(object).textureSize ?? self.value.set(1, 1)))
   const material = new MeshBasicNodeMaterial({ blending: NoBlending, depthTest: false, depthWrite: false, side: DoubleSide })
+
   material.fragmentNode = Fn(() => {
     // Rows from the north: v from the top of the tile.
     const coordinate = uv().flipY()
     const texel = clamp(floor(coordinate.mul(size)), vec2(0), size.sub(1))
+
     return vec4(elevations.load(ivec2(texel)).x, 0, 0, 1)
   })()
+
   return material
 }
 
@@ -344,6 +436,7 @@ const createSlopeMaterial = () => {
   const step = uniform(0)
   const meters = uniform(1)
   const material = new MeshBasicNodeMaterial({ blending: NoBlending, depthTest: false, depthWrite: false, side: DoubleSide })
+
   material.fragmentNode = Fn(() => {
     // The texel's centre, counted from the left and from the top; the elevation grid has a one-texel border.
     const texel = vec2(uv().x.mul(size), float(1).sub(uv().y).mul(size))
@@ -351,6 +444,7 @@ const createSlopeMaterial = () => {
     const center = at(0, 0)
     const sample = (dx: number, dy: number) => {
       const value = at(dx, dy)
+
       return select(value.lessThan(NO_DATA_THRESHOLD), center, value)
     }
     const [a, b, c, d, f, g, h, i] = [sample(-1, -1), sample(0, -1), sample(1, -1), sample(-1, 0), sample(1, 0), sample(-1, 1), sample(0, 1), sample(1, 1)]
@@ -358,11 +452,21 @@ const createSlopeMaterial = () => {
     const row = texel.y.sub(0.5)
     const fromTop = top.add(row.mul(step))
     const groundStep = meters.div(cosh(float(Math.PI).mul(float(1).sub(fromTop.mul(2)))))
-    const east = c.add(f.mul(2)).add(i).sub(a.add(d.mul(2)).add(g)).div(groundStep.mul(8))
-    const south = g.add(h.mul(2)).add(i).sub(a.add(b.mul(2)).add(c)).div(groundStep.mul(8))
+    const east = c
+      .add(f.mul(2))
+      .add(i)
+      .sub(a.add(d.mul(2)).add(g))
+      .div(groundStep.mul(8))
+    const south = g
+      .add(h.mul(2))
+      .add(i)
+      .sub(a.add(b.mul(2)).add(c))
+      .div(groundStep.mul(8))
     const covered = select(center.lessThan(NO_DATA_THRESHOLD), float(0), float(1))
+
     return vec4(east.mul(covered), south.mul(covered), center.mul(covered), covered)
   })()
+
   return { material, elevationGrid, size, top, step, meters }
 }
 
@@ -370,14 +474,18 @@ const createSlopeMaterial = () => {
 const createNoDataMaterial = (): MeshBasicNodeMaterial => {
   // Data passes write `fragmentNode`: the colour path (lighting, opacity) would clamp negative values.
   const material = new MeshBasicNodeMaterial({ blending: NoBlending, depthTest: false, depthWrite: false, side: DoubleSide })
+
   material.fragmentNode = vec4(NO_DATA_ELEVATION, 0, 0, 1)
+
   return material
 }
 
 /** A quad spanning [0, 1] × [−1, 0]: a tile placed by its north-west corner. */
 const createTileGeometry = (): PlaneGeometry => {
   const geometry = new PlaneGeometry(1, 1)
+
   geometry.translate(0.5, -0.5, 0)
+
   return geometry
 }
 
@@ -429,42 +537,64 @@ export class RasterLayerRenderer {
     const placed: PlacedRasterMesh[] = []
     const zoom = Math.min(Math.max(region.level, 0), 24)
     const fields = new Map<string, ElevationField | null>()
+
     for (const layer of region.layers) {
       const paint = layer.paintByZoom[zoom]
+
       if (paint == null) continue
+
       const material = this.renderers.get(layer.type)?.material
+
       if (material === undefined) continue
+
       const tiles = region.tiles.filter(tile => tile.request.sourceId === layer.source)
+
       if (layer.type === 'raster') {
         for (const tile of tiles) {
           if (tile.textOnly || tile.raster.kind !== 'image') continue
+
           const mesh = this.placeTile(this.nextMesh(material), tile, region.range)
-          mesh.userData.raster = { texture: this.textureFor(tile.raster), textureSize: new Vector2(tile.raster.width, tile.raster.height), paint } satisfies RasterMeshValues
+
+          mesh.userData.raster = {
+            texture: this.textureFor(tile.raster),
+            textureSize: new Vector2(tile.raster.width, tile.raster.height),
+            paint,
+          } satisfies RasterMeshValues
           placed.push({ mesh, renderOrder: layer.group * 10_000 + tile.order })
         }
+
         continue
       }
+
       let field = fields.get(layer.source)
+
       if (field === undefined) {
         field = this.drawElevationField(renderer, region, tiles, fields.size)
         fields.set(layer.source, field)
       }
+
       if (field === null) continue
+
       const mesh = this.nextMesh(material)
+
       mesh.geometry = this.regionGeometry
       mesh.position.set(0, 0, 0)
       mesh.scale.set(1, 1, 1)
       const values: RasterMeshValues = { paint, elevation: field }
+
       if (layer.type === 'color-relief') values.ramp = this.rampFor(layer.id, paint as unknown as ColorReliefPaint)
+
       mesh.userData.raster = values
       placed.push({ mesh, renderOrder: layer.group * 10_000 })
     }
+
     return placed
   }
 
   /** Frees a raster tile's GPU copy and its decoded image, when its bucket leaves the cache. */
   releaseTile(raster: RasterTileData | null | undefined): void {
     if (raster == null) return
+
     this.textures.get(raster)?.dispose()
     this.textures.delete(raster)
     if (raster.kind === 'image') raster.image.close?.()
@@ -474,6 +604,7 @@ export class RasterLayerRenderer {
   pruneLayers(layerIds: ReadonlySet<string>): void {
     for (const [id, ramp] of this.ramps) {
       if (layerIds.has(id)) continue
+
       ramp.texture.dispose()
       this.ramps.delete(id)
     }
@@ -481,10 +612,13 @@ export class RasterLayerRenderer {
 
   dispose(): void {
     for (const texture of this.textures.values()) texture.dispose()
+
     this.textures.clear()
     for (const ramp of this.ramps.values()) ramp.texture.dispose()
+
     this.ramps.clear()
     for (const { material } of this.renderers.values()) material.dispose()
+
     this.elevationCopyMaterial.dispose()
     this.noDataMaterial.dispose()
     this.slopes.material.dispose()
@@ -496,14 +630,17 @@ export class RasterLayerRenderer {
 
   protected nextMesh(material: MeshBasicNodeMaterial): Mesh {
     let mesh = this.meshPool[this.meshesUsed]
+
     if (mesh === undefined) {
       mesh = new Mesh(this.tileGeometry, material)
       mesh.frustumCulled = false
       this.meshPool.push(mesh)
     }
+
     this.meshesUsed++
     mesh.material = material
     mesh.geometry = this.tileGeometry
+
     return mesh
   }
 
@@ -513,14 +650,18 @@ export class RasterLayerRenderer {
     const width = maximumX - minimumX
     const height = maximumY - minimumY
     const tileSize = 1 / 2 ** tile.request.z
+
     mesh.position.set((tile.column * tileSize - minimumX) / width, (1 - tile.request.y * tileSize - minimumY) / height, 0)
     mesh.scale.set(tileSize / width, tileSize / height, 1)
+
     return mesh
   }
 
   protected textureFor(raster: RasterTileData): Texture {
     let texture = this.textures.get(raster)
+
     if (texture !== undefined) return texture
+
     if (raster.kind === 'image') {
       texture = new Texture(raster.image as unknown as HTMLImageElement)
       texture.colorSpace = NoColorSpace // MapLibre's raster maths run on the sRGB values
@@ -531,9 +672,11 @@ export class RasterLayerRenderer {
       texture.minFilter = NearestFilter
       texture.magFilter = NearestFilter
     }
+
     texture.generateMipmaps = false
     texture.needsUpdate = true
     this.textures.set(raster, texture)
+
     return texture
   }
 
@@ -541,20 +684,26 @@ export class RasterLayerRenderer {
   protected rampFor(layerId: string, paint: ColorReliefPaint): { texture: DataTexture; count: number } {
     const key = JSON.stringify([paint.elevations, paint.colors])
     const existing = this.ramps.get(layerId)
+
     if (existing?.key === key) return existing
+
     existing?.texture.dispose()
     const count = paint.elevations.length
     const data = new Float32Array(count * 2 * 4)
+
     paint.elevations.forEach((elevation, index) => {
       data[index * 4] = elevation
       data.set(paint.colors.slice(index * 4, index * 4 + 4), (count + index) * 4)
     })
     const texture = new DataTexture(data, count, 2, RGBAFormat, FloatType)
+
     texture.minFilter = NearestFilter
     texture.magFilter = NearestFilter
     texture.needsUpdate = true
     const ramp = { key, texture, count }
+
     this.ramps.set(layerId, ramp)
+
     return ramp
   }
 
@@ -566,12 +715,20 @@ export class RasterLayerRenderer {
   protected drawElevationField(renderer: WebGPURenderer, region: RasterRegion, tiles: readonly RasterRegionTile[], index: number): ElevationField | null {
     const elevationTiles = tiles.filter(tile => tile.raster.kind === 'dem')
     const first = elevationTiles[0]
+
     if (first === undefined) return null
+
     const [minimumX = 0, minimumY = 0, maximumX = 0, maximumY = 0] = region.range
     const width = maximumX - minimumX
     const height = maximumY - minimumY
     const size = region.resolution + 4
-    const { step, offset, firstColumn, lastColumn, firstRow, lastRow } = elevationFieldGrid(region.range, region.resolution, first.request.z, first.raster.width)
+    const { step, offset, firstColumn, lastColumn, firstRow, lastRow } = elevationFieldGrid(
+      region.range,
+      region.resolution,
+      first.request.z,
+      first.raster.width,
+    )
+
     if (lastColumn - firstColumn + 3 > size || lastRow - firstRow + 3 > size) return null
 
     // 1. Elevations on the grid, with a one-texel border, from the DEM tiles (ring included).
@@ -579,12 +736,14 @@ export class RasterLayerRenderer {
     const left = ((firstColumn - 1) * step + offset - minimumX) / width - step / width / 2
     const top = (1 - ((firstRow - 1) * step + offset) - minimumY) / height + step / height / 2
     const camera = this.elevationCamera
+
     camera.left = left
     camera.right = left + (size * step) / width
     camera.top = top
     camera.bottom = top - (size * step) / height
     camera.updateProjectionMatrix()
     const noData = this.nextMesh(this.noDataMaterial)
+
     noData.geometry = this.regionGeometry
     noData.position.set(camera.left, camera.bottom, 0)
     noData.scale.set(camera.right - camera.left, camera.top - camera.bottom, 1)
@@ -592,11 +751,17 @@ export class RasterLayerRenderer {
     this.elevationScene.add(noData)
     for (const tile of elevationTiles) {
       if (tile.raster.kind !== 'dem') continue
+
       const mesh = this.placeTile(this.nextMesh(this.elevationCopyMaterial), tile, region.range)
-      mesh.userData.raster = { texture: this.textureFor(tile.raster), textureSize: new Vector2(tile.raster.width, tile.raster.height) } satisfies RasterMeshValues
+
+      mesh.userData.raster = {
+        texture: this.textureFor(tile.raster),
+        textureSize: new Vector2(tile.raster.width, tile.raster.height),
+      } satisfies RasterMeshValues
       mesh.renderOrder = 0
       this.elevationScene.add(mesh)
     }
+
     try {
       renderer.setRenderTarget(elevationTarget)
       renderer.render(this.elevationScene, camera)
@@ -606,6 +771,7 @@ export class RasterLayerRenderer {
 
     // 2. Slopes, elevation and coverage at each grid point of the field.
     const field = this.getFieldTarget(index, size)
+
     this.slopes.elevationGrid.value = elevationTarget.texture
     this.slopes.size.value = size
     this.slopes.top.value = firstRow * step + offset
@@ -626,26 +792,48 @@ export class RasterLayerRenderer {
       -height / (step * size),
       ((1 - minimumY - offset) / step - firstRow + 0.5) / size,
     )
+
     return { texture: field.texture, mapping, size }
   }
 
   /** The elevation grid: 32-bit float (slopes need centimetres at any height), sampled at texel centres only. */
   protected getElevationTarget(size: number): RenderTarget {
     if (this.elevationTarget?.width === size) return this.elevationTarget
+
     this.elevationTarget?.dispose()
-    this.elevationTarget = new RenderTarget(size, size, { type: FloatType, format: RedFormat, colorSpace: LinearSRGBColorSpace, depthBuffer: false, generateMipmaps: false, minFilter: NearestFilter, magFilter: NearestFilter })
+    this.elevationTarget = new RenderTarget(size, size, {
+      type: FloatType,
+      format: RedFormat,
+      colorSpace: LinearSRGBColorSpace,
+      depthBuffer: false,
+      generateMipmaps: false,
+      minFilter: NearestFilter,
+      magFilter: NearestFilter,
+    })
     this.elevationTarget.texture.name = 'MapStyleElevationGrid'
+
     return this.elevationTarget
   }
 
   /** A field target per elevation source of the region (usually one): half float, filtered (slopes and elevation). */
   protected getFieldTarget(index: number, size: number): RenderTarget {
     const existing = this.fieldTargets[index]
+
     if (existing?.width === size) return existing
+
     existing?.dispose()
-    const target = new RenderTarget(size, size, { type: HalfFloatType, colorSpace: LinearSRGBColorSpace, depthBuffer: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter })
+    const target = new RenderTarget(size, size, {
+      type: HalfFloatType,
+      colorSpace: LinearSRGBColorSpace,
+      depthBuffer: false,
+      generateMipmaps: false,
+      minFilter: LinearFilter,
+      magFilter: LinearFilter,
+    })
+
     target.texture.name = 'MapStyleElevationField'
     this.fieldTargets[index] = target
+
     return target
   }
 }
@@ -662,6 +850,7 @@ export const elevationFieldGrid = (range: readonly number[], resolution: number,
   const stride = 2 ** Math.max(0, Math.ceil(Math.log2(pixelsAcross / resolution) - 1e-9))
   const step = stride * pixel
   const offset = pixel / 2
+
   return {
     stride,
     step,

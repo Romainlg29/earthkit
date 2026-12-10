@@ -11,9 +11,11 @@ import { ExampleShell } from './ExampleShell'
 /** `window.draw` lets the browser checks drive the plugin. */
 export const ExposeDraw = () => {
   const draw = useDraw()
+
   useEffect(() => {
     ;(window as unknown as { draw: Draw }).draw = draw
   }, [draw])
+
   return null
 }
 
@@ -29,9 +31,15 @@ const TOOLS = [
 export const DrawToolbar = () => {
   const state = useDraw(state => state)
   const { setMode, finish, undo, cancel, deleteSelected, clear } = state
+
   return (
     <>
-      <SegmentedControl label="Tool" value={state.mode as (typeof TOOLS)[number]['mode']} options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))} onValueChange={setMode} />
+      <SegmentedControl
+        label="Tool"
+        value={state.mode as (typeof TOOLS)[number]['mode']}
+        options={TOOLS.map(tool => ({ value: tool.mode, label: tool.label }))}
+        onValueChange={setMode}
+      />
       {state.mode === 'select' && <DrawGizmoToolbar />}
       <ActionButtons>
         <ActionButton disabled={!state.canFinish} onClick={() => finish()}>
@@ -88,6 +96,7 @@ const DrawingProvider = ({ children }: { children?: ReactNode }) => (
  */
 export const DrawExample = () => {
   const style = useMemo(() => rasterBasemapStyle({ 'raster-saturation': -0.3 }), [])
+
   return (
     <ExampleShell
       title="Draw and edit points, lines and polygons"

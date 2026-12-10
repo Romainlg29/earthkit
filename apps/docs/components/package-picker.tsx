@@ -30,7 +30,9 @@ const shortDescription = (description: ReactNode) => (typeof description === 'st
 const groupOptions = (options: PackageOption[]) => {
   const grouped = GROUPS.map(group => ({ title: group.title, options: group.slugs.flatMap(slug => options.filter(option => option.slug === slug)) }))
   const listed = new Set(GROUPS.flatMap(group => group.slugs))
+
   grouped.at(-1)!.options.push(...options.filter(option => !listed.has(option.slug)))
+
   return grouped.filter(group => group.options.length > 0)
 }
 
@@ -43,7 +45,9 @@ export const PackagePicker = ({ options }: { options: PackageOption[] }) => {
   const [open, setOpen] = useState(false)
   const pathname = usePathname()
   const selected = options.find(option => pathname === `/docs/${option.slug}` || pathname.startsWith(`/docs/${option.slug}/`))
+
   if (selected === undefined) return null
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -60,6 +64,7 @@ export const PackagePicker = ({ options }: { options: PackageOption[] }) => {
             <p className="px-2 pt-1.5 pb-1 text-xs font-medium text-fd-muted-foreground">{group.title}</p>
             {group.options.map(option => {
               const active = option.slug === selected.slug
+
               return (
                 <Link
                   key={option.slug}

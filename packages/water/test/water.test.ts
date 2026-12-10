@@ -14,6 +14,7 @@ describe('water optics', () => {
   it('make clear ocean deep blue and dark, about 2 % reflectance in the blue', () => {
     const { deepAlbedo } = computeWaterOptics(ocean)
     const [red, green, blue] = deepAlbedo
+
     expect(blue).toBeGreaterThan(green)
     expect(green).toBeGreaterThan(red)
     expect(blue).toBeGreaterThan(0.015)
@@ -23,6 +24,7 @@ describe('water optics', () => {
   it('turn green-blue with chlorophyll, and murkier', () => {
     const clear = computeWaterOptics({ ...ocean, chlorophyllMilligramsPerCubicMeter: 0.03 })
     const productive = computeWaterOptics({ ...ocean, chlorophyllMilligramsPerCubicMeter: 5 })
+
     expect(productive.deepAlbedo[1]).toBeGreaterThan(productive.deepAlbedo[2])
     expect(clear.deepAlbedo[2]).toBeGreaterThan(clear.deepAlbedo[1])
     expect(productive.diffuseAttenuationPerMeter[2]).toBeGreaterThan(clear.diffuseAttenuationPerMeter[2] * 3)
@@ -30,6 +32,7 @@ describe('water optics', () => {
 
   it('let blue light reach farthest in clear water and red the least', () => {
     const [red, green, blue] = computeWaterOptics({ ...ocean, chlorophyllMilligramsPerCubicMeter: 0.03 }).diffuseAttenuationPerMeter
+
     expect(blue).toBeLessThan(green)
     expect(green).toBeLessThan(red)
     // Pure water's red absorption: light at 650 nm halves in about 2 m.
@@ -38,12 +41,17 @@ describe('water optics', () => {
 
   it('glow turquoise through a crest: red absorbed, blue scattered away, greener with chlorophyll', () => {
     const [red, green, blue] = computeWaterOptics({ ...ocean, chlorophyllMilligramsPerCubicMeter: 0.2 }).crestTransmittance
+
     expect(green).toBeGreaterThan(red * 2)
     expect(blue).toBeGreaterThan(red * 2)
     expect(blue).toBeLessThan(1)
     const productive = computeWaterOptics({ ...ocean, chlorophyllMilligramsPerCubicMeter: 5 }).crestTransmittance
+
     expect(productive[1]).toBeGreaterThan(productive[2])
-    expect(resolveState({}).crestTransmittance).toEqual(computeWaterOptics({ chlorophyllMilligramsPerCubicMeter: resolveState({}).chlorophyllMilligramsPerCubicMeter, salinityPartsPerThousand: 35 }).crestTransmittance)
+    expect(resolveState({}).crestTransmittance).toEqual(
+      computeWaterOptics({ chlorophyllMilligramsPerCubicMeter: resolveState({}).chlorophyllMilligramsPerCubicMeter, salinityPartsPerThousand: 35 })
+        .crestTransmittance,
+    )
     // A fixed colour draws the sea as given: no glow.
     expect(resolveState({ color: '#123456' }).crestTransmittance).toEqual([0, 0, 0])
   })
@@ -51,6 +59,7 @@ describe('water optics', () => {
   it('scatter more in salt water than in fresh', () => {
     const salt = inherentOpticalProperties(450, ocean).backscatteringPerMeter
     const fresh = inherentOpticalProperties(450, { ...ocean, salinityPartsPerThousand: 0 }).backscatteringPerMeter
+
     expect(salt).toBeGreaterThan(fresh)
   })
 })
@@ -73,20 +82,24 @@ describe('surface from the wind', () => {
 describe('resolveState', () => {
   it('starts from the breeze preset and lets settings override it', () => {
     const breeze = resolveState({})
+
     expect(breeze.preset).toBe('breeze')
     expect(breeze.windSpeedMetersPerSecond).toBe(WATER_PRESETS.breeze.windSpeedMetersPerSecond)
     const windy = resolveState({ windSpeedMetersPerSecond: 15 })
+
     expect(windy.roughness).toBeGreaterThan(breeze.roughness)
     expect(windy.whitecapCoverage).toBeGreaterThan(0)
   })
 
   it('draws the map preset as a fixed matte colour, without foam', () => {
     const map = resolveState({ preset: 'map', windSpeedMetersPerSecond: 20 })
+
     expect(map.roughness).toBe(1)
     expect(map.whitecapCoverage).toBe(0)
     expect(map.albedo).toEqual(new Color('#a0c8f0').toArray())
     // Back to the optics with `color: null`, to the wind's roughness with `roughness: null`.
     const physical = resolveState({ preset: 'map', color: null, roughness: null })
+
     expect(physical.roughness).toBeCloseTo(surfaceRoughness(0))
   })
 
@@ -108,6 +121,7 @@ describe('Water', () => {
   it('registers its terrain shading while installed, and removes it with the plugin', () => {
     const earth = new Earth()
     const water = new Water({ preset: 'storm' })
+
     earth.addPlugin(water)
     expect(earth.terrainShadings.has('water')).toBe(true)
     expect(earth.inspect().plugins.water).toBeDefined()
@@ -118,9 +132,11 @@ describe('Water', () => {
   it('updates its state without a new shading, and asks for a frame', () => {
     const earth = new Earth()
     const water = new Water()
+
     earth.addPlugin(water)
     const shading = earth.terrainShadings.get('water')
     const requestFrame = vi.spyOn(earth, 'requestFrame')
+
     water.setSettings({ ...water.settings, windSpeedMetersPerSecond: 12 })
     expect(water.state.windSpeedMetersPerSecond).toBe(12)
     expect(earth.terrainShadings.get('water')).toBe(shading)
@@ -130,13 +146,17 @@ describe('Water', () => {
   it('loads the bathymetry apart from the terrain, never drawn by the frame, and rebuilds it only when its options change', () => {
     const earth = new Earth()
     const water = new Water({ bathymetry: { url: 'https://bathymetry.test/{z}/{x}/{y}.png', encoding: 'terrarium', createWorker: null } })
-    const internals = water as unknown as { bathymetry: { object: Group; terrain: { tiles: { dispatchEvent(event: object): void }; exaggeration: number } } | null }
+    const internals = water as unknown as {
+      bathymetry: { object: Group; terrain: { tiles: { dispatchEvent(event: object): void }; exaggeration: number } } | null
+    }
     const first = internals.bathymetry!
+
     expect(first.terrain.exaggeration).toBe(0)
     earth.addPlugin(water)
     expect(first.object.parent).not.toBeNull()
     // Its tiles leave the frame's layer.
     const tile = new Mesh()
+
     first.terrain.tiles.dispatchEvent({ type: 'load-model', scene: tile, tile: {} })
     expect(tile.layers.isEnabled(0)).toBe(false)
     expect(water.state.bathymetryUrl).toBe('https://bathymetry.test/{z}/{x}/{y}.png')
@@ -144,12 +164,16 @@ describe('Water', () => {
     water.setSettings({ ...water.settings, windSpeedMetersPerSecond: 9 })
     expect(internals.bathymetry).toBe(first)
     // A new worker factory alone replaces it too (functions have no JSON).
-    water.setSettings({ ...water.settings, bathymetry: { url: 'https://bathymetry.test/{z}/{x}/{y}.png', encoding: 'terrarium', createWorker: () => ({ terminate() {} }) as Worker } })
+    water.setSettings({
+      ...water.settings,
+      bathymetry: { url: 'https://bathymetry.test/{z}/{x}/{y}.png', encoding: 'terrarium', createWorker: () => ({ terminate() {} }) as Worker },
+    })
     expect(internals.bathymetry).not.toBe(first)
     water.setSettings({ ...water.settings, bathymetry: { url: 'https://other.test/{z}/{x}/{y}.png', createWorker: null } })
     expect(internals.bathymetry).not.toBe(first)
     expect(first.object.parent).toBeNull()
     const second = internals.bathymetry!
+
     water.setSettings({ ...water.settings, bathymetry: null })
     expect(internals.bathymetry).toBeNull()
     expect(second.object.parent).toBeNull()
@@ -160,11 +184,13 @@ describe('Water', () => {
 
   it('shows a fixed colour on the flat map too, unless told otherwise', () => {
     const water = new Water({ color: '#1b4f8a' }) as unknown as { flatMapColor: { value: Color } }
+
     expect(water.flatMapColor.value.getHexString()).toBe('1b4f8a')
   })
 
   it('keeps its settings when new ones are refused', () => {
     const water = new Water({ preset: 'calm' })
+
     expect(() => water.setSettings({ windSpeedMetersPerSecond: -3 })).toThrow()
     expect(water.state.preset).toBe('calm')
     expect(water.settings).toEqual({ preset: 'calm' })
@@ -173,9 +199,18 @@ describe('Water', () => {
   it('builds a shading that changes colour, roughness and metalness', () => {
     const earth = new Earth()
     const water = new Water({ name: 'sea' })
+
     earth.addPlugin(water)
     const definition = earth.terrainShadings.get('sea')!
-    const outputs = definition.shade({ color: vec4(1), roughness: float(1), metalness: float(0), normal: vec3(0, 0, 1), emissive: vec3(0), mask: bool(true) } as never)
+    const outputs = definition.shade({
+      color: vec4(1),
+      roughness: float(1),
+      metalness: float(0),
+      normal: vec3(0, 0, 1),
+      emissive: vec3(0),
+      mask: bool(true),
+    } as never)
+
     expect(Object.keys(outputs).sort()).toEqual(['color', 'mask', 'metalness', 'normal', 'roughness'])
   })
 })
@@ -183,15 +218,18 @@ describe('Water', () => {
 describe('water quality', () => {
   it('draws a lighter sea at low quality, picks it on a touch screen, and refuses an unknown level', () => {
     const low = new Water({ quality: 'low' })
+
     expect(low.quality).toBe('low')
     expect(low.waveSurface.computeGridSize).toBe(WATER_QUALITY_LEVELS.low.computeGridSize)
     expect(low.waveSurface.framesPerSimulationStep).toBe(2)
     expect(low.waveSurface.detail).toBe(false)
     expect(low.waveMesh.resolution).toBe(WATER_QUALITY_LEVELS.low.meshResolution)
     const high = new Water({ quality: 'high' })
+
     expect(high.waveSurface.computeGridSize).toBe(256)
     expect(high.waveMesh.resolution).toBe(48)
     const matchMedia = vi.fn((query: string) => ({ matches: query === '(pointer: coarse)' }))
+
     vi.stubGlobal('matchMedia', matchMedia)
     expect(detectWaterQuality()).toBe('low')
     expect(new Water().quality).toBe('low')
@@ -206,7 +244,15 @@ describe('water quality', () => {
 describe('adapting the quality', () => {
   const fakeRenderer = (adapterInfo: object) => ({ backend: { device: { adapterInfo } } }) as never
   const webglRenderer = (name: string) =>
-    ({ backend: { gl: { RENDERER: 1, getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 2 }), getParameter: (parameter: number) => (parameter === 2 ? name : 'WebKit WebGL') } } }) as never
+    ({
+      backend: {
+        gl: {
+          RENDERER: 1,
+          getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 2 }),
+          getParameter: (parameter: number) => (parameter === 2 ? name : 'WebKit WebGL'),
+        },
+      },
+    }) as never
 
   it('tells a software renderer from a GPU', () => {
     expect(isSoftwareRenderer(fakeRenderer({ vendor: 'google', architecture: 'swiftshader' }))).toBe(true)
@@ -220,6 +266,7 @@ describe('adapting the quality', () => {
 
   it('draws the minimal sea without its mesh, and changes level at run time', () => {
     const water = new Water({ quality: 'high' })
+
     water.setQuality('minimal')
     expect(water.quality).toBe('minimal')
     expect(water.waveSurface.computeGridSize).toBe(WATER_QUALITY_LEVELS.minimal.computeGridSize)
@@ -229,6 +276,7 @@ describe('adapting the quality', () => {
     // Everything follows at run time: the mesh's rings, and the detail the shaders branch on.
     expect(water.waveMesh.resolution).toBe(WATER_QUALITY_LEVELS.minimal.meshResolution)
     const rings = water.waveMesh.mesh.geometry
+
     water.setQuality('high')
     expect(water.waveMesh.resolution).toBe(WATER_QUALITY_LEVELS.high.meshResolution)
     expect(water.waveMesh.mesh.geometry).not.toBe(rings)
@@ -242,12 +290,16 @@ describe('adapting the quality', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     let meshDrawn = true
     const run = (water: Water, frameSeconds: number, seconds: number, renderer?: never) => {
-      for (let time = 0; time < seconds; time += frameSeconds) (water as unknown as { adaptQuality(delta: number, renderer: undefined, meshDrawn: boolean): void }).adaptQuality(frameSeconds, renderer, meshDrawn)
+      for (let time = 0; time < seconds; time += frameSeconds) {
+        ;(water as unknown as { adaptQuality(delta: number, renderer: undefined, meshDrawn: boolean): void }).adaptQuality(frameSeconds, renderer, meshDrawn)
+      }
     }
     const fast = new Water({ quality: 'high' })
+
     run(fast, 1 / 60, 20)
     expect(fast.quality).toBe('high')
     const slow = new Water({ quality: 'high' })
+
     // Ten seconds to settle, then five slow ones.
     run(slow, WATER_SLOW_FRAME_SECONDS * 2, 14)
     expect(slow.quality).toBe('high')
@@ -259,24 +311,30 @@ describe('adapting the quality', () => {
     // Slow frames while the mesh is not drawn (over land, high up) are not the sea's.
     meshDrawn = false
     const overLand = new Water({ quality: 'high' })
+
     run(overLand, WATER_SLOW_FRAME_SECONDS * 2, 60)
     expect(overLand.quality).toBe('high')
     meshDrawn = true
     expect(info).toHaveBeenCalledWith(expect.stringContaining('adaptiveQuality: false'))
     // Pauses (a hidden tab) do not count, and the option turns it off.
     const paused = new Water({ quality: 'high' })
+
     run(paused, 2, 60)
     expect(paused.quality).toBe('high')
     const fixed = new Water({ quality: 'high', adaptiveQuality: false })
+
     run(fixed, WATER_SLOW_FRAME_SECONDS * 2, 20)
     expect(fixed.quality).toBe('high')
     const auto = new Water()
+
     run(auto, 1 / 60, 0.1, fakeRenderer({ vendor: 'google', architecture: 'swiftshader' }))
     expect(auto.quality).toBe('minimal')
     const chosen = new Water({ quality: 'high', adaptiveQuality: false })
+
     run(chosen, 1 / 60, 0.1, fakeRenderer({ vendor: 'google', architecture: 'swiftshader' }))
     expect(chosen.quality).toBe('high')
     for (const water of [fast, slow, overLand, paused, fixed, auto, chosen]) water.dispose()
+
     info.mockRestore()
   })
 })

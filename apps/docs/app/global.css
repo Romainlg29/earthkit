@@ -205,9 +205,7 @@ html {
   /* The whole screen under the top bar: the landing does not scroll unless the screen is too short for its content */
   min-height: calc(100svh - 3.5rem);
   overflow: hidden;
-  background:
-    radial-gradient(120% 60% at 50% -18%, rgb(255 190 140 / 0.22), transparent 60%),
-    #000;
+  background: radial-gradient(120% 60% at 50% -18%, rgb(255 190 140 / 0.22), transparent 60%), #000;
   color: #f5f5f5;
 }
 

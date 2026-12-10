@@ -25,7 +25,10 @@ export function validateCorners(corners: unknown, componentName: string): assert
   const valid =
     Array.isArray(corners) &&
     corners.length === 4 &&
-    corners.every(corner => Array.isArray(corner) && corner.length >= 2 && Number.isFinite(corner[0]) && Number.isFinite(corner[1]) && Math.abs(corner[1]) <= 90)
+    corners.every(
+      corner => Array.isArray(corner) && corner.length >= 2 && Number.isFinite(corner[0]) && Number.isFinite(corner[1]) && Math.abs(corner[1]) <= 90,
+    )
+
   if (valid) {
     // Convex, as a picture's corners are: a concave or bow-tie quad would smear the picture over its whole box.
     const unwrapped = unwrapCorners(corners as unknown as GeoreferencedCorners).longitudes
@@ -33,8 +36,10 @@ export function validateCorners(corners: unknown, componentName: string): assert
     const signs = points.map(([x, y], index) => {
       const [nextX, nextY] = points[(index + 1) % 4]!
       const [lastX, lastY] = points[(index + 2) % 4]!
+
       return Math.sign((nextX - x) * (lastY - nextY) - (nextY - y) * (lastX - nextX))
     })
+
     if (!(signs.every(sign => sign >= 0) || signs.every(sign => sign <= 0)) || signs.every(sign => sign === 0)) {
       throw new Error(
         `${componentName}: \`coordinates\` must form a convex quadrilateral listed in order around it (top-left, top-right, bottom-right, bottom-left); ` +
@@ -62,9 +67,15 @@ export const unwrapCorners = (corners: GeoreferencedCorners): { longitudes: numb
   const west = Math.min(...longitudes)
   const east = Math.max(...longitudes)
   const latitudes = corners.map(([, latitude]) => latitude)
+
   return {
     longitudes,
-    bounds: { westDegrees: wrapLongitudeDegrees(west), southDegrees: Math.min(...latitudes), eastDegrees: east - west >= 360 ? wrapLongitudeDegrees(west) + 360 : wrapLongitudeDegrees(east), northDegrees: Math.max(...latitudes) },
+    bounds: {
+      westDegrees: wrapLongitudeDegrees(west),
+      southDegrees: Math.min(...latitudes),
+      eastDegrees: east - west >= 360 ? wrapLongitudeDegrees(west) + 360 : wrapLongitudeDegrees(east),
+      northDegrees: Math.max(...latitudes),
+    },
   }
 }
 
@@ -83,14 +94,20 @@ export const squareToQuad = (points: ReadonlyArray<{ x: number; y: number }>): n
   const dy1 = p1.y - p2.y
   const dy2 = p3.y - p2.y
   const dy3 = p0.y - p1.y + p2.y - p3.y
+
   if (Math.abs(dx3) < 1e-15 && Math.abs(dy3) < 1e-15) {
     const matrix = [p1.x - p0.x, p2.x - p1.x, p0.x, p1.y - p0.y, p2.y - p1.y, p0.y, 0, 0, 1]
+
     return Math.abs(matrix[0]! * matrix[4]! - matrix[1]! * matrix[3]!) < 1e-30 ? null : matrix
   }
+
   const denominator = dx1 * dy2 - dy1 * dx2
+
   if (Math.abs(denominator) < 1e-30) return null
+
   const g = (dx3 * dy2 - dy3 * dx2) / denominator
   const h = (dx1 * dy3 - dy1 * dx3) / denominator
+
   return [p1.x - p0.x + g * p1.x, p3.x - p0.x + h * p3.x, p0.x, p1.y - p0.y + g * p1.y, p3.y - p0.y + h * p3.y, p0.y, g, h, 1]
 }
 
@@ -151,6 +168,7 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
       { id: `${label}-${++overlayCount}`, bounds: () => overlay?.unwrapped.bounds ?? null, draw: inputs => overlay?.drawPicture(inputs) },
       0,
     )
+
     super(layer)
     // The material callbacks made before `super` returns read the overlay through this variable
     // oxlint-disable-next-line typescript/no-this-alias
@@ -173,15 +191,19 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
     const inside = step(0, uv.x).mul(step(uv.x, 1)).mul(step(0, uv.y)).mul(step(uv.y, 1))
     const picture = this.textureReader.sample(uv)
     const material = new MeshBasicNodeMaterial({ blending: NoBlending, depthTest: false, depthWrite: false, side: DoubleSide })
+
     material.colorNode = vec4(picture.rgb, picture.a.mul(inside))
+
     return material
   }
 
   /** The texture drawn, or null while there is none (nothing is drawn). Redraws the covered regions. */
   setTexture(picture: Texture | null): void {
     if (this.pictureTexture === picture) return
+
     this.pictureTexture = picture
     if (picture !== null) picture.colorSpace = SRGBColorSpace
+
     this.invalidate()
   }
 
@@ -196,7 +218,9 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
   /** Draws the picture into one region. */
   protected drawPicture({ renderer, region }: DrapedLayerDrawInputs): void {
     const picture = this.pictureTexture
+
     if (picture === null) return
+
     const [minimumX, , maximumX] = region.mercatorRange
     const width = maximumX - minimumX
     const centreX = (minimumX + maximumX) / 2
@@ -207,14 +231,19 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
     const point = (index: number) => {
       const longitude = this.unwrapped.longitudes[index] ?? 0
       const { y } = region.project([0, this.corners[index]?.[1] ?? 0])
+
       return { x: ((longitude + 180) / 360 - shift - minimumX) / width, y }
     }
     // Unit square corners bottom-left, bottom-right, top-right, top-left ↔ corners 3, 2, 1, 0.
     const forward = squareToQuad([point(3), point(2), point(1), point(0)])
+
     if (forward === null) return
+
     const matrix = this.homography.value as Matrix3
+
     matrix.set(...(forward as [number, number, number, number, number, number, number, number, number]))
     if (Math.abs(matrix.determinant()) < 1e-300) return
+
     matrix.invert()
     this.homography.value = matrix
     this.textureReader.value = picture
@@ -227,7 +256,9 @@ export class GeoreferencedImageOverlay extends DrapedLayerOverlay {
 
   override dispose(): void {
     if (this.disposed) return
+
     for (const dispose of this.disposers.splice(0)) dispose()
+
     super.dispose()
     this.material.dispose()
     this.quad.geometry.dispose()

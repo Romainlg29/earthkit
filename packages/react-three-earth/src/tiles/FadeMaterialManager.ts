@@ -21,16 +21,19 @@ export class FadeMaterialManager extends FadeMaterialManagerBase {
   // HACK: Override "wrapFadeMaterial" to support NodeMaterial:
   override prepareMaterial(material: Material): void {
     const fadeParams = this._fadeParams
+
     if (fadeParams.has(material)) {
       return
     }
 
     let params
+
     if (material instanceof NodeMaterial) {
       params = wrapFadeNodeMaterial(material)
     } else {
       params = wrapFadeMaterial(material, material.onBeforeCompile)
     }
+
     fadeParams.set(material, params)
   }
 }

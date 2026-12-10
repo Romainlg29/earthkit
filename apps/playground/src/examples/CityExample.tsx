@@ -24,6 +24,7 @@ const CITIES = placesFor(
  */
 const cityStyle = (): StyleSpecification => {
   const { source, water, roads, majorRoadClasses, buildings, buildingHeight, buildingBase } = vectorSchema
+
   return {
     version: 8,
     sources: { map: source },
@@ -63,6 +64,7 @@ export const CityExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [city, setCity] = useState<Place>(CITIES[0]!)
   const style = useMemo(cityStyle, [])
+
   return (
     <ExampleShell
       title="3D buildings"
@@ -77,6 +79,7 @@ export const CityExample = () => {
             options={CITIES.map(place => ({ value: place.name, label: place.name }))}
             onValueChange={name => {
               const place = CITIES.find(candidate => candidate.name === name)!
+
               setCity(place)
               flyToPlace(earth, place)
             }}

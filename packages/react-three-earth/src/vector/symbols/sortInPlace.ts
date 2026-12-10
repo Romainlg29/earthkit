@@ -10,9 +10,12 @@
  */
 export const sortInPlace = <T>(items: T[], compare: (a: T, b: T) => number): void => {
   const count = items.length
+
   for (let root = (count >> 1) - 1; root >= 0; root--) siftDown(items, root, count, compare)
+
   for (let end = count - 1; end > 0; end--) {
     const largest = items[0]!
+
     items[0] = items[end]!
     items[end] = largest
     siftDown(items, 0, end, compare)
@@ -22,13 +25,19 @@ export const sortInPlace = <T>(items: T[], compare: (a: T, b: T) => number): voi
 const siftDown = <T>(items: T[], from: number, count: number, compare: (a: T, b: T) => number): void => {
   const moving = items[from]!
   let root = from
+
   for (;;) {
     let child = 2 * root + 1
+
     if (child >= count) break
+
     if (child + 1 < count && compare(items[child]!, items[child + 1]!) < 0) child++
+
     if (compare(moving, items[child]!) >= 0) break
+
     items[root] = items[child]!
     root = child
   }
+
   items[root] = moving
 }

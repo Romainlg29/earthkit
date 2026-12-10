@@ -102,6 +102,7 @@ interface FeatureSending {
 const yieldToMainThread = (): Promise<void> => {
   return new Promise(resolve => {
     const channel = new MessageChannel()
+
     channel.port1.onmessage = () => {
       channel.port1.close()
       resolve()
@@ -136,27 +137,33 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
   ) {
     this.worker = worker
     let fail: (reason: unknown) => void = () => {}
+
     this.failed = new Promise<never>((_, reject) => (fail = reject))
     this.failed.catch(() => {})
     worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => this.receive(data)
     worker.onerror = event => {
       event.preventDefault()
       const error = new Error(`MapStyleSource worker failed: ${event.message || 'the script could not load'}`)
+
       this.failure = error
       fail(error)
       for (const pending of this.pending.values()) pending.reject(error)
+
       this.pending.clear()
     }
   }
 
   init(options: MapStyleProcessorOptions): Promise<MapStyleSummary> {
     const { options: split, sending } = this.splitOptions(options)
+
     return Promise.race([this.call<MapStyleSummary>({ type: 'init', id: this.nextId++, options: split }, [], sending), this.failed])
   }
 
   reload(options: MapStyleProcessorOptions): Promise<MapStyleSummary> {
     if (this.failure !== null) return Promise.reject(this.failure)
+
     const { options: split, sending } = this.splitOptions(options)
+
     return this.call<MapStyleSummary>({ type: 'reload', id: this.nextId++, options: split }, [], sending)
   }
 
@@ -164,12 +171,15 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
     signal?.throwIfAborted()
     const id = this.nextId++
     const result = this.call<TileBucket>({ type: 'tile', id, request })
+
     if (signal === undefined) return result
+
     return new Promise((resolve, reject) => {
       const onAbort = () => {
         this.send({ type: 'cancel', id } satisfies WorkerRequest)
         reject(signal.reason)
       }
+
       signal.addEventListener('abort', onAbort, { once: true })
       result.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
     })
@@ -181,8 +191,10 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
 
   updateStyle(commands: StyleCommand[]): Promise<StyleUpdateResult> {
     if (this.failure !== null) return Promise.reject(this.failure)
+
     const split = splitLargeCollections(commands, mapCommandGeoJsonData, () => this.nextTransfer++)
     const sending = this.sendFeatures(split.transfers)
+
     return this.call<StyleUpdateResult>({ type: 'style', id: this.nextId++, commands: split.value }, [], sending)
   }
 
@@ -209,29 +221,39 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
   setImage(imageId: string, image: StyleImage | null): Promise<ImageChange> {
     // A copy: the caller keeps its pixels for overlays created later.
     const copy = image === null ? null : { ...image, data: image.data.slice() }
+
     return this.call<ImageChange>({ type: 'image', id: this.nextId++, imageId, image: copy }, copy === null ? [] : [copy.data.buffer as ArrayBuffer])
   }
 
   dispose(): void {
     this.worker.terminate()
     const error = new DOMException('MapStyleSource: disposed', 'AbortError')
+
     this.failure = error as Error
     for (const pending of this.pending.values()) pending.reject(error)
+
     this.pending.clear()
     for (const controller of this.resources.values()) controller.abort(error)
+
     this.resources.clear()
   }
 
   /** Sends a request and waits for its answer; with `sending`, it fails instead when a piece of its features could not be sent. */
   protected call<T>(message: Extract<WorkerRequest, { id: number }>, transfer: Transferable[] = [], sending: FeatureSending | null = null): Promise<T> {
     if (this.failure !== null) return Promise.reject(this.failure)
+
     return new Promise<T>((resolve, reject) => {
       this.pending.set(message.id, { resolve: resolve as (value: never) => void, reject })
-      this.send(message, transfer, error => {
-        // A message that cannot be cloned (a function in a feature's properties): the caller hears it, nothing waits on it.
-        this.pending.delete(message.id)
-        reject(error)
-      }, sending)
+      this.send(
+        message,
+        transfer,
+        error => {
+          // A message that cannot be cloned (a function in a feature's properties): the caller hears it, nothing waits on it.
+          this.pending.delete(message.id)
+          reject(error)
+        },
+        sending,
+      )
     })
   }
 
@@ -242,16 +264,21 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
         this.worker.postMessage(message, transfer)
       } catch (error) {
         if (onError === undefined) throw error
+
         onError(error)
       }
+
       return
     }
+
     this.sendLater(() => {
       try {
         if (sending?.error != null) throw sending.error
+
         this.worker.postMessage(message, transfer)
       } catch (error) {
         if (onError === undefined) throw error
+
         onError(error)
       }
     })
@@ -269,6 +296,7 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
   protected splitOptions(options: MapStyleProcessorOptions): { options: MapStyleProcessorOptions; sending: FeatureSending | null } {
     const split = splitLargeCollections(options.style, mapStyleGeoJsonData, () => this.nextTransfer++)
     const sending = this.sendFeatures(split.transfers)
+
     return { options: split.value === options.style ? options : { ...options, style: split.value }, sending }
   }
 
@@ -278,29 +306,39 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
    */
   protected sendFeatures(transfers: readonly FeatureTransfer[]): FeatureSending | null {
     if (transfers.length === 0) return null
+
     const sending: FeatureSending = { error: null }
+
     this.sendLater(async () => {
       // Not in the caller's task, which has its own work; then pieces sized to take about a millisecond to copy each
       // (features vary from a point to a country's outline), a few per task.
       await yieldToMainThread()
       let taskStart = performance.now()
       let pieceSize = FIRST_PIECE_FEATURES
+
       try {
         for (const { transfer, features } of transfers) {
-          for (let start = 0; start < features.length; ) {
+          for (let start = 0; start < features.length;) {
             if (this.failure !== null) return
+
             const pieceStart = performance.now()
+
             if (pieceStart - taskStart > PIECES_MILLISECONDS_PER_TASK) {
               await yieldToMainThread()
               taskStart = performance.now()
               continue
             }
+
             const end = Math.min(features.length, start + pieceSize)
+
             this.worker.postMessage({ type: 'features', transfer, features: features.slice(start, end) } satisfies WorkerRequest)
             start = end
             const milliseconds = performance.now() - pieceStart
+
             // At most twice as large per piece: cheap points may come before a country's outline.
-            pieceSize = Math.round(Math.min(MAXIMUM_PIECE_FEATURES, pieceSize * 2, Math.max(MINIMUM_PIECE_FEATURES, milliseconds > 0 ? pieceSize / milliseconds : pieceSize * 2)))
+            pieceSize = Math.round(
+              Math.min(MAXIMUM_PIECE_FEATURES, pieceSize * 2, Math.max(MINIMUM_PIECE_FEATURES, milliseconds > 0 ? pieceSize / milliseconds : pieceSize * 2)),
+            )
           }
         }
       } catch (error) {
@@ -309,28 +347,39 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
         this.worker.postMessage({ type: 'discardFeatures', transfers: transfers.map(({ transfer }) => transfer) } satisfies WorkerRequest)
       }
     })
+
     return sending
   }
 
   protected receive(response: WorkerResponse): void {
     if (response.type === 'resource') {
       this.resolveResource(response.id, response.request)
+
       return
     }
+
     if (response.type === 'resource-cancel') {
       this.resources.get(response.id)?.abort(new DOMException('cancelled', 'AbortError'))
       this.resources.delete(response.id)
+
       return
     }
+
     // Glyphs, images and slot colours first, even for a request that was cancelled meanwhile: later buckets rely on them.
     if (response.featureColors !== undefined && response.featureColors !== null) this.host.onFeatureColorUpdate(response.featureColors)
+
     if (response.type === 'result') {
       const atlas = (response.value as Partial<TileBucket> | null)?.atlas
+
       if (atlas !== undefined && atlas !== null) this.host.onAtlasUpdate(atlas)
+
       if (response.imageAtlas != null) this.host.onImageAtlasUpdate?.(response.imageAtlas)
     }
+
     const pending = this.pending.get(response.id)
+
     if (pending === undefined) return
+
     this.pending.delete(response.id)
     if (response.type === 'result') pending.resolve(response.value as never)
     else pending.reject(response.name === 'AbortError' ? new DOMException(response.message, 'AbortError') : new Error(response.message))
@@ -338,17 +387,22 @@ export class WorkerMapStyleBackend implements MapStyleBackend {
 
   protected resolveResource(id: number, request: ResourceRequest): void {
     const controller = new AbortController()
+
     this.resources.set(id, controller)
     const resolve = this.host.resolveResource ?? (async ({ url, headers }: ResourceRequest) => ({ url, headers }))
+
     resolve(request, controller.signal).then(
       answer => {
         if (this.resources.get(id) !== controller) return
+
         this.resources.delete(id)
         const transfer = 'data' in answer && answer.data !== null ? [answer.data.buffer as ArrayBuffer] : []
+
         this.worker.postMessage({ type: 'resource', id, answer } satisfies WorkerRequest, transfer)
       },
       (error: unknown) => {
         if (this.resources.get(id) !== controller) return
+
         this.resources.delete(id)
         this.worker.postMessage({ type: 'resource', id, answer: null, error: (error as Error)?.message ?? String(error) } satisfies WorkerRequest)
       },
@@ -375,21 +429,27 @@ export class InlineMapStyleBackend implements MapStyleBackend {
   async reload(options: MapStyleProcessorOptions): Promise<MapStyleSummary> {
     const previous = this.processor?.catch(() => this.loaded) ?? this.loaded
     const resolveResource = this.host.resolveResource
+
     this.processor = (async () => {
       const [{ MapStyleProcessor }, old] = await Promise.all([import('./worker/MapStyleProcessor.js'), previous])
+
       return MapStyleProcessor.create(options, resolveResource === undefined ? {} : { resolveResource }, old)
     })()
     const next = this.processor
     let processor: MapStyleProcessor
+
     try {
       processor = await next
     } catch (error) {
       // A failed reload leaves the last style drawing: later requests go to it.
       if (this.processor === next && this.loaded !== undefined) this.processor = Promise.resolve(this.loaded)
+
       throw error
     }
+
     this.loaded = processor
     this.flushUpdates(processor)
+
     return processor.summary
   }
 
@@ -397,8 +457,11 @@ export class InlineMapStyleBackend implements MapStyleBackend {
     const processor = await this.requireProcessor()
     const bucket = await processor.processTile(request, signal)
     const atlas = processor.takeAtlasUpdate()
+
     if (atlas !== null) this.host.onAtlasUpdate(atlas)
+
     this.flushUpdates(processor)
+
     return bucket
   }
 
@@ -409,12 +472,15 @@ export class InlineMapStyleBackend implements MapStyleBackend {
   async updateStyle(commands: StyleCommand[]): Promise<StyleUpdateResult> {
     const processor = await this.requireProcessor()
     const result = await processor.applyCommands(commands)
+
     this.flushUpdates(processor)
+
     return result
   }
 
   async updateFeatureStates(changes: FeatureStateChange[]): Promise<void> {
     const processor = await this.requireProcessor()
+
     processor.applyFeatureStates(changes)
     this.flushUpdates(processor)
   }
@@ -422,19 +488,24 @@ export class InlineMapStyleBackend implements MapStyleBackend {
   async setImage(id: string, image: StyleImage | null): Promise<ImageChange> {
     const processor = await this.requireProcessor()
     const change = processor.setImage(id, image === null ? null : { ...image, data: image.data.slice() })
+
     this.flushUpdates(processor)
+
     return change
   }
 
   async setLayerTypes(layerTypes: WorkerLayerTypeDescriptor[]): Promise<StyleUpdateResult> {
     const processor = await this.requireProcessor()
     const result = await processor.setLayerTypes(layerTypes)
+
     this.flushUpdates(processor)
+
     return result
   }
 
   async querySource(sourceId: string, query: GeoJsonSourceQuery): Promise<unknown> {
     const processor = await this.requireProcessor()
+
     return processor.querySource(sourceId, query)
   }
 
@@ -442,14 +513,18 @@ export class InlineMapStyleBackend implements MapStyleBackend {
     const processor = await this.requireProcessor()
     // Copies, as a worker's answer would be: the caller may change them.
     const features = structuredClone(await processor.queryRenderedFeatures(query))
+
     this.flushQueryUpdates(processor)
+
     return features
   }
 
   async querySourceFeatures(query: SourceFeatureQuery): Promise<SourceFeature[]> {
     const processor = await this.requireProcessor()
     const features = await processor.querySourceFeatures(query)
+
     this.flushQueryUpdates(processor)
+
     return features
   }
 
@@ -459,21 +534,27 @@ export class InlineMapStyleBackend implements MapStyleBackend {
 
   protected requireProcessor(): Promise<MapStyleProcessor> {
     if (this.processor === null) return Promise.reject(new DOMException('MapStyleSource: disposed, or tile requested before init', 'AbortError'))
+
     return this.processor
   }
 
   /** A query may lay out a tile's labels again: hand over the glyphs, slot colours and images it added. */
   protected flushQueryUpdates(processor: MapStyleProcessor): void {
     const atlas = processor.takeAtlasUpdate()
+
     if (atlas !== null) this.host.onAtlasUpdate(atlas)
+
     this.flushUpdates(processor)
   }
 
   /** Hands slot colour and image atlas changes to the host. */
   protected flushUpdates(processor: MapStyleProcessor): void {
     const colors = processor.takeFeatureColorUpdate()
+
     if (colors !== null) this.host.onFeatureColorUpdate(colors)
+
     const images = processor.takeImageAtlasUpdate()
+
     if (images !== null) this.host.onImageAtlasUpdate?.(images)
   }
 }

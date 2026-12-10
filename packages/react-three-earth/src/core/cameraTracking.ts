@@ -14,10 +14,7 @@ import type { FlyToOptions } from './cameraAnimation.js'
  * earth.camera.follow([138.73, 35.36], { zoom: 12 })
  * ```
  */
-export type CameraTarget =
-  | GroundedTuple
-  | { readonly geographicPosition: GroundedTuple }
-  | (() => GroundedTuple | null | undefined)
+export type CameraTarget = GroundedTuple | { readonly geographicPosition: GroundedTuple } | (() => GroundedTuple | null | undefined)
 
 /**
  * `follow`'s options. The camera first flies to the target (`flyTo`, which these options steer); the view
@@ -51,6 +48,8 @@ export const DEFAULT_ORBIT_DEGREES_PER_SECOND = 6
  */
 export const readCameraTarget = (target: CameraTarget): GroundedTuple | null => {
   if (typeof target === 'function') return target() ?? null
+
   if (!Array.isArray(target)) return (target as { readonly geographicPosition: GroundedTuple }).geographicPosition
+
   return target as GroundedTuple
 }

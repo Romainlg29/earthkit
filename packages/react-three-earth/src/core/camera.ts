@@ -90,6 +90,7 @@ export const placeCameraAround = (
 ): void => {
   // The heading on the ground, then tipped down by the pitch.
   const horizontal = right.copy(north).multiplyScalar(Math.cos(headingRadians)).addScaledVector(east, Math.sin(headingRadians))
+
   forward.copy(horizontal).multiplyScalar(Math.cos(pitchRadians)).addScaledVector(up, Math.sin(pitchRadians))
   cameraUp.copy(horizontal).multiplyScalar(-Math.sin(pitchRadians)).addScaledVector(up, Math.cos(pitchRadians))
   right.crossVectors(forward, cameraUp)
@@ -111,14 +112,6 @@ export const placeCameraAround = (
  * console.log(summit.length())
  * ```
  */
-export const toCartesian = (
-  [longitudeDegrees, latitudeDegrees, heightMeters = 0]: GeographicTuple,
-  result = new Vector3(),
-): Vector3 => {
-  return WGS84_ELLIPSOID.getCartographicToPosition(
-    MathUtils.degToRad(latitudeDegrees),
-    MathUtils.degToRad(longitudeDegrees),
-    heightMeters,
-    result,
-  )
+export const toCartesian = ([longitudeDegrees, latitudeDegrees, heightMeters = 0]: GeographicTuple, result = new Vector3()): Vector3 => {
+  return WGS84_ELLIPSOID.getCartographicToPosition(MathUtils.degToRad(latitudeDegrees), MathUtils.degToRad(longitudeDegrees), heightMeters, result)
 }

@@ -1,6 +1,26 @@
 import type { GeographicTuple } from '@earthkit/globe'
 import { ClampToEdgeWrapping, DataTexture, HalfFloatType, LinearFilter, RGBAFormat, Vector2, Vector3 } from 'three'
-import { cos, exp, float, floor, instancedArray, int, ivec2, Loop, max, min, select, sin, smoothstep, sqrt, storageTexture, texture, uniform, vec2, vec4 } from 'three/tsl'
+import {
+  cos,
+  exp,
+  float,
+  floor,
+  instancedArray,
+  int,
+  ivec2,
+  Loop,
+  max,
+  min,
+  select,
+  sin,
+  smoothstep,
+  sqrt,
+  storageTexture,
+  texture,
+  uniform,
+  vec2,
+  vec4,
+} from 'three/tsl'
 import { StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type TextureNode, type WebGPURenderer } from 'three/webgpu'
 
 import { ComputeCompilation } from './computeCompilation.js'
@@ -85,16 +105,22 @@ export class WavePressure {
    * floated by buoyancy sits in this dip already (its draft), so add it back to what the buoyancy reads under it.
    */
   get staticDepthMeters(): number {
-    return (this.placed ? pressureRamp(this.ageSeconds) : 0) * this.options.pressurePascals / (WAVE_INTERACTION_WATER_DENSITY * WAVE_INTERACTION_GRAVITY)
+    return ((this.placed ? pressureRamp(this.ageSeconds) : 0) * this.options.pressurePascals) / (WAVE_INTERACTION_WATER_DENSITY * WAVE_INTERACTION_GRAVITY)
   }
 
   /** Moves it: call it every frame for a moving hull. */
   setPose(pose: WavePressurePose): void {
     if (this.disposed) throw new Error('WavePressure: it was disposed; create another with `water.createWavePressure()`.')
-    const { position: [longitudeDegrees, latitudeDegrees], headingDegrees } = pose
+
+    const {
+      position: [longitudeDegrees, latitudeDegrees],
+      headingDegrees,
+    } = pose
+
     if (![longitudeDegrees, latitudeDegrees, headingDegrees].every(Number.isFinite)) {
       throw new Error(`WavePressure: setPose needs a finite position and headingDegrees, got [${longitudeDegrees}, ${latitudeDegrees}] and ${headingDegrees}.`)
     }
+
     this.pose.position[0] = longitudeDegrees
     this.pose.position[1] = latitudeDegrees
     this.pose.headingDegrees = headingDegrees
@@ -105,6 +131,7 @@ export class WavePressure {
   /** Changes its size, pressure or foam, from now on. */
   setOptions(options: Partial<WavePressureOptions>): void {
     const next = { ...this.options, ...options }
+
     checkPressureOptions(next)
     Object.assign(this.options, next)
   }
@@ -112,6 +139,7 @@ export class WavePressure {
   /** Stops it pressing: the waves it made run on. */
   dispose(): void {
     if (this.disposed) return
+
     this.disposed = true
     this.onDispose(this)
   }
@@ -205,6 +233,7 @@ export class WaveInteraction {
   setGridSize(gridSize: number): void {
     checkGridSize(gridSize)
     if (gridSize === this.gridSizeValue) return
+
     this.gridSizeValue = gridSize
     this.texelMeters.value = this.lengthMeters / gridSize
     this.releaseResources()
@@ -214,9 +243,12 @@ export class WaveInteraction {
   createPressure(options: WavePressureOptions): WavePressure {
     const pressure = new WavePressure(options, disposed => {
       const index = this.pressures.indexOf(disposed)
+
       if (index >= 0) this.pressures.splice(index, 1)
     })
+
     this.pressures.push(pressure)
+
     return pressure
   }
 
@@ -231,6 +263,7 @@ export class WaveInteraction {
    */
   compileAsync(renderer: WebGPURenderer): Promise<void> {
     this.resources ??= this.createResources()
+
     return this.compilation.whenReady(renderer, this.resources.kernels)
   }
 
@@ -240,11 +273,15 @@ export class WaveInteraction {
    */
   update(deltaSeconds: number, renderer: WebGPURenderer | undefined, visible: boolean, centre: Vector2): void {
     const surface = this.surface
+
     for (const pressure of this.pressures) if (pressure.placed) pressure.ageSeconds += deltaSeconds
+
     if (!visible || renderer === undefined || (this.pressures.length === 0 && !this.awake)) {
       this.sleep()
+
       return
     }
+
     const step = Math.min(Math.max(deltaSeconds, 0), WAVE_INTERACTION_MAXIMUM_STEP_SECONDS)
     const size = this.gridSizeValue
     const texel = this.lengthMeters / size
@@ -252,42 +289,61 @@ export class WaveInteraction {
     const camera = surface.cameraPlane.value
     const lean = scratchLean.copy(centre).sub(camera)
     const leanLength = lean.length()
+
     if (leanLength > this.lengthMeters / 4) lean.multiplyScalar(this.lengthMeters / 4 / leanLength)
-    const wanted = scratchWanted.copy(camera).add(lean).subScalar(this.lengthMeters / 2)
+
+    const wanted = scratchWanted
+      .copy(camera)
+      .add(lean)
+      .subScalar(this.lengthMeters / 2)
     const origin = this.origin.value
+
     // The plane laid again: the corner stays where it was on Earth, the grid takes the new plane's axes (turned by the
     // angle between the two frames, a fraction of a texel across the square for the plane's 20 km).
     if (this.awake && this.laidAnchorVersion !== surface.anchorVersion) surface.planePosition(this.originEarthCentered, origin)
+
     this.laidAnchorVersion = surface.anchorVersion
     const shift = this.shift.set(0, 0)
     const offset = scratchOffset.copy(wanted).sub(origin)
     let fresh = !this.awake
+
     if (!fresh && Math.max(Math.abs(offset.x), Math.abs(offset.y)) > this.lengthMeters / 2) fresh = true
+
     if (fresh) {
       origin.copy(wanted)
     } else if (Math.max(Math.abs(offset.x), Math.abs(offset.y)) > this.lengthMeters / 8) {
       shift.set(Math.round(offset.x / texel), Math.round(offset.y / texel))
       origin.addScaledVector(shift, texel)
     }
+
     if (fresh || shift.x !== 0 || shift.y !== 0) this.rememberOrigin()
+
     this.shiftColumns.value = shift.x
     this.shiftRows.value = shift.y
     const anyOver = this.writePressures(step)
+
     this.secondsWithoutPressure = anyOver ? 0 : this.secondsWithoutPressure + Math.max(deltaSeconds, 0)
     if (!fresh && this.secondsWithoutPressure > WAVE_INTERACTION_SLEEP_SECONDS) {
       this.sleep()
+
       return
     }
+
     if (fresh && !anyOver) {
       // Nothing to press on still water: stay asleep.
       this.sleep()
+
       return
     }
+
     const resources = (this.resources ??= this.createResources())
+
     if (!this.compilation.ready(renderer, resources.kernels)) {
       this.sleep()
+
       return
     }
+
     this.sampler.value = resources.texture
     this.keep.value = fresh ? 0 : 1
     this.stepSeconds.value = step
@@ -307,6 +363,7 @@ export class WaveInteraction {
     // Vertices spaced wider than a couple of texels would alias the waves: they fade out there, as the wind's cascades do.
     const texel = this.texelMeters as unknown as Node<'float'>
     const resolved = spacingMeters === undefined ? float(1) : float(1).sub(smoothstep(texel.mul(2), texel.mul(4), spacingMeters))
+
     return this.sampleSmooth(uv).mul(inside.mul(this.weight).mul(resolved)) as unknown as Node<'vec4'>
   }
 
@@ -334,6 +391,7 @@ export class WaveInteraction {
     const tap = (x: Node<'float'>, y: Node<'float'>) => this.sampler.sample(vec2(x, y)).level(float(0))
     const south = tap(first.x, first.y).mul(before.x).add(tap(second.x, first.y).mul(after.x))
     const north = tap(first.x, second.y).mul(before.x).add(tap(second.x, second.y).mul(after.x))
+
     return south.mul(before.y).add(north.mul(after.y)) as unknown as Node<'vec4'>
   }
 
@@ -356,8 +414,11 @@ export class WaveInteraction {
 
   protected rememberOrigin(): void {
     const surface = this.surface
+
     if (surface.planeOrigin(this.originEarthCentered) === null) return
+
     const origin = this.origin.value
+
     this.originEarthCentered.add(surface.planeDirectionToEarth(scratchDirection.set(origin.x, origin.y, 0)))
   }
 
@@ -369,14 +430,25 @@ export class WaveInteraction {
     const origin = this.origin.value
     let count = 0
     let anyOver = false
+
     for (const pressure of this.pressures) {
       if (count >= WAVE_INTERACTION_PRESSURE_CAPACITY) break
+
       // One that neither presses nor whitens (a slow hull's bow) takes no slot and keeps nothing awake.
-      if (!pressure.placed || (pressure.options.pressurePascals === 0 && pressure.options.foamPerSecond === 0) || surface.planePosition(pressure.earthCentered, scratchPlane) === null) continue
+      if (
+        !pressure.placed ||
+        (pressure.options.pressurePascals === 0 && pressure.options.foamPerSecond === 0) ||
+        surface.planePosition(pressure.earthCentered, scratchPlane) === null
+      ) {
+        continue
+      }
+
       const x = scratchPlane.x - origin.x
       const y = scratchPlane.y - origin.y
       const reach = Math.max(pressure.options.lengthMeters, pressure.options.widthMeters)
+
       if (x < -reach || y < -reach || x > this.lengthMeters + reach || y > this.lengthMeters + reach) continue
+
       anyOver = true
       // The heading in the plane's frame: clockwise from north there, as in the pressure's own (a turn of a fraction of
       // a degree within the plane's 20 km).
@@ -388,6 +460,7 @@ export class WaveInteraction {
       const halfWidth = Math.max(pressure.options.widthMeters / 2, 1.5 * texel)
       const spread = (pressure.options.lengthMeters * pressure.options.widthMeters) / (4 * halfLength * halfWidth)
       const offset = count * 8
+
       data[offset] = x
       data[offset + 1] = y
       data[offset + 2] = Math.cos(heading)
@@ -399,23 +472,30 @@ export class WaveInteraction {
       data[offset + 7] = step * ramp * spread * pressure.options.foamPerSecond
       count++
     }
+
     this.pressureCount.value = count
     // Only the placed pressures' floats go up (an empty range list uploads all); with none, the step ignores the buffer.
     if (resources !== null && count > 0) {
       const attribute = resources.pressures.value
+
       attribute.clearUpdateRanges()
       attribute.addUpdateRange(0, count * 8)
       attribute.needsUpdate = true
     }
+
     return anyOver
   }
 
   protected releaseResources(): void {
     const resources = this.resources
+
     if (resources === null) return
+
     this.compilation.afterCompile(() => {
       for (const kernel of resources.kernels) kernel.dispose()
+
       for (const buffer of resources.buffers) buffer.value.dispose()
+
       resources.texture.dispose()
     })
     this.resources = null
@@ -428,6 +508,7 @@ export class WaveInteraction {
     const cells = size * size
     const texel = this.lengthMeters / size
     const result = new StorageTexture(size, size)
+
     result.type = HalfFloatType
     result.minFilter = LinearFilter
     result.magFilter = LinearFilter
@@ -458,12 +539,18 @@ export class WaveInteraction {
         const sourceColumn = column.add(this.shiftColumns).toVar()
         const sourceRow = row.add(this.shiftRows).toVar()
         const inside = sourceColumn.greaterThanEqual(0).and(sourceColumn.lessThan(size)).and(sourceRow.greaterThanEqual(0)).and(sourceRow.lessThan(size))
-        const clampIndex = (value: Node<'int'>) => select(value.lessThan(0), int(0), select(value.greaterThan(last), int(last), value)) as unknown as Node<'int'>
-        const source = state.element(clampIndex(sourceRow as unknown as Node<'int'>).mul(size).add(clampIndex(sourceColumn as unknown as Node<'int'>)))
+        const clampIndex = (value: Node<'int'>) =>
+          select(value.lessThan(0), int(0), select(value.greaterThan(last), int(last), value)) as unknown as Node<'int'>
+        const source = state.element(
+          clampIndex(sourceRow as unknown as Node<'int'>)
+            .mul(size)
+            .add(clampIndex(sourceColumn as unknown as Node<'int'>)),
+        )
         const previous = select(inside, source, vec4(0)).mul(this.keep).toVar()
         const x = float(column).add(0.5).mul(texel)
         const y = float(row).add(0.5).mul(texel)
         const forcing = vec2(0).toVar()
+
         Loop({ start: int(0), end: this.pressureCount, type: 'int', condition: '<' }, ({ i }: { i: Node<'int'> }) => {
           const placement = pressures.element(i.mul(2))
           const shape = pressures.element(i.mul(2).add(1))
@@ -472,13 +559,16 @@ export class WaveInteraction {
           const along = dx.mul(placement.z).add(dy.mul(placement.w))
           const across = dx.mul(placement.w).sub(dy.mul(placement.z))
           const weight = pressureWeight(along as Node<'float'>, across as Node<'float'>, shape.x as Node<'float'>, shape.y as Node<'float'>, nodeArithmetic)
+
           forcing.addAssign(shape.zw.mul(weight))
         })
         const distance = min(min(float(column), float(row)), min(float(last).sub(float(column)), float(last).sub(float(row)))).add(0.5)
         const kept = spongeKept(distance as Node<'float'>, size, step, nodeArithmetic)
         const height = previous.x.mul(kept)
         const potential = previous.y.sub(forcing.x).mul(kept)
+
         foam.element(line.element(column)).assign(min(previous.z.mul(this.foamKept).add(forcing.y), 1).mul(kept))
+
         return [vec4(height, potential.negate(), 0, 0) as unknown as Node<'vec4'>]
       },
       store: (position, [value], line) => {
@@ -499,7 +589,8 @@ export class WaveInteraction {
     // Back by rows: per wavenumber, H and Φ split from Z and its mirror, stepped, packed as H' + iΦ' with the slopes'
     // transform (i kx H' + i · i ky H') beside it.
     const wavenumberStep = (2 * Math.PI) / this.lengthMeters
-    const signed = (index: Node<'int'>): Node<'float'> => float(select(index.lessThan(size / 2), index, index.sub(size))).mul(wavenumberStep) as unknown as Node<'float'>
+    const signed = (index: Node<'int'>): Node<'float'> =>
+      float(select(index.lessThan(size / 2), index, index.sub(size))).mul(wavenumberStep) as unknown as Node<'float'>
     const inverseRows = fourierPass({
       size,
       horizontal: true,
@@ -510,13 +601,17 @@ export class WaveInteraction {
         const z = spectrum.element(row.mul(size).add(column)).xy.toVar()
         const mirror = spectrum.element(int(size).sub(row).bitAnd(last).mul(size).add(int(size).sub(column).bitAnd(last))).xy.toVar()
         const normalisation = 1 / cells
-        const height = vec2(z.x.add(mirror.x), z.y.sub(mirror.y)).mul(0.5 * normalisation).toVar()
-        const potential = vec2(z.y.add(mirror.y), z.x.sub(mirror.x).negate()).mul(0.5 * normalisation).toVar()
+        const height = vec2(z.x.add(mirror.x), z.y.sub(mirror.y))
+          .mul(0.5 * normalisation)
+          .toVar()
+        const potential = vec2(z.y.add(mirror.y), z.x.sub(mirror.x).negate())
+          .mul(0.5 * normalisation)
+          .toVar()
         const kx = signed(column)
         const ky = signed(row)
         const k = sqrt(kx.mul(kx).add(ky.mul(ky)))
         const { cosine, heightFromPotential, potentialFromHeight } = interactionStepCoefficients(k as Node<'float'>, step, nodeArithmetic)
-        const kept = shortWaveKept(k as Node<'float'>, size / 2 * wavenumberStep, step, nodeArithmetic)
+        const kept = shortWaveKept(k as Node<'float'>, (size / 2) * wavenumberStep, step, nodeArithmetic)
         const nextHeight = height.mul(cosine).add(potential.mul(heightFromPotential)).mul(kept).toVar()
         const nextPotential = potential.mul(cosine).sub(height.mul(potentialFromHeight)).mul(kept).toVar()
         // No mean level, and no slope from the Nyquist rows (their derivative is not real).
@@ -525,6 +620,7 @@ export class WaveInteraction {
         const slopeY = select(row.equal(size / 2), float(0), ky)
         const packed = vec2(nextHeight.x.sub(nextPotential.y), nextHeight.y.add(nextPotential.x))
         const slopes = vec2(slopeX.mul(nextHeight.y).add(slopeY.mul(nextHeight.x)).negate(), slopeX.mul(nextHeight.x).sub(slopeY.mul(nextHeight.y)))
+
         return [select(zero, vec4(0), vec4(packed, slopes)) as unknown as Node<'vec4'>]
       },
       store: (position, [value], line) => {
@@ -543,10 +639,12 @@ export class WaveInteraction {
         const at = line.element(row)
         const breaking = smoothstep(breakStart, breakEnd, value!.zw.length())
         const foamHere = max(foam.element(at), breaking)
+
         state.element(at).assign(vec4(value!.x, value!.y, foamHere, 0))
         storageTexture(result, ivec2(line.across, row), vec4(value!.x, value!.z, value!.w, foamHere)).toStack()
       },
     })
+
     return {
       texture: result,
       kernels: [forwardRows, forwardColumns, inverseRows, inverseColumns],
@@ -573,8 +671,12 @@ const checkPressureOptions = ({ lengthMeters, widthMeters, pressurePascals, foam
   if (!(lengthMeters > 0) || !(widthMeters > 0) || !Number.isFinite(lengthMeters) || !Number.isFinite(widthMeters)) {
     throw new Error(`WavePressure: lengthMeters and widthMeters must be finite and above 0, got ${lengthMeters} and ${widthMeters}.`)
   }
+
   if (!Number.isFinite(pressurePascals)) throw new Error(`WavePressure: pressurePascals must be finite, got ${pressurePascals}.`)
-  if (!(foamPerSecond >= 0) || !Number.isFinite(foamPerSecond)) throw new Error(`WavePressure: foamPerSecond must be finite and at least 0, got ${foamPerSecond}.`)
+
+  if (!(foamPerSecond >= 0) || !Number.isFinite(foamPerSecond)) {
+    throw new Error(`WavePressure: foamPerSecond must be finite and at least 0, got ${foamPerSecond}.`)
+  }
 }
 
 /**
@@ -587,6 +689,7 @@ const checkPressureOptions = ({ lengthMeters, widthMeters, pressurePascals, foam
  */
 export const pressureRamp = (ageSeconds: number): number => {
   const t = Math.min(Math.max(ageSeconds / WAVE_INTERACTION_RAMP_SECONDS, 0), 1)
+
   return t * t * t * (t * (t * 6 - 15) + 10)
 }
 

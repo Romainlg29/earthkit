@@ -5,7 +5,10 @@ import { cloudNoiseSlices, detailNoise, periodicPerlin, periodicWorley, shapeNoi
 
 describe('volumetric noise', () => {
   it('repeats seamlessly across the unit cube', () => {
-    for (const [x, y, z] of [[0.13, 0.57, 0.91], [0.5, 0.02, 0.33]] as const) {
+    for (const [x, y, z] of [
+      [0.13, 0.57, 0.91],
+      [0.5, 0.02, 0.33],
+    ] as const) {
       expect(periodicPerlin(x + 1, y, z - 1, 8)).toBeCloseTo(periodicPerlin(x, y, z, 8), 9)
       expect(periodicWorley(x, y + 1, z, 4)).toBeCloseTo(periodicWorley(x, y, z, 4), 9)
       expect(shapeNoise(x, y, z + 1)).toBeCloseTo(shapeNoise(x, y, z), 9)
@@ -17,13 +20,17 @@ describe('volumetric noise', () => {
     const size = 16
     const voxels = new Uint8Array(size ** 3)
     const slices = cloudNoiseSlices(voxels, size, detailNoise)
+
     expect(slices).toHaveLength(size)
     for (const slice of slices) slice()
+
     stretchVoxels(voxels)
     const sorted = [...voxels].sort((a, b) => a - b)
+
     expect(sorted[Math.floor(voxels.length * 0.02)]).toBeLessThan(20)
     expect(sorted[Math.floor(voxels.length * 0.98)]).toBeGreaterThan(235)
     const mean = voxels.reduce((sum, value) => sum + value, 0) / voxels.length / 255
+
     expect(mean).toBeGreaterThan(0.3)
     expect(mean).toBeLessThan(0.7)
   })
@@ -45,6 +52,7 @@ describe('cloud noise generation', () => {
     const textures = await generateCloudNoise(6, null)
     const shape = new Uint8Array(CLOUD_SHAPE_NOISE_SIZE ** 3)
     const detail = new Uint8Array(CLOUD_DETAIL_NOISE_SIZE ** 3)
+
     fillCloudNoise(shape, detail)
     expect(textures.shape.image.data).toEqual(shape)
     expect(textures.detail.image.data).toEqual(detail)

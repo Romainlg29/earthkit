@@ -54,13 +54,18 @@ interface BoatProps {
 const Boat = ({ longitudeDegrees, latitudeDegrees, headingDegrees }: BoatProps) => {
   const earth = useEarth()
   const [boat, setBoat] = useState<ReturnType<typeof createBoat> | null>(null)
-  const buoyancy = useWaveBuoyancy({ position: [longitudeDegrees, latitudeDegrees], headingDegrees, lengthMeters: HULL_LENGTH_METERS, beamMeters: HULL_BEAM_METERS }, { draftMeters: 0.4 })
+  const buoyancy = useWaveBuoyancy(
+    { position: [longitudeDegrees, latitudeDegrees], headingDegrees, lengthMeters: HULL_LENGTH_METERS, beamMeters: HULL_BEAM_METERS },
+    { draftMeters: 0.4 },
+  )
 
   // Made in the effect, not in state: a disposed anchor is no longer placed, and StrictMode runs effects twice.
   useLayoutEffect(() => {
     const created = createBoat(earth, longitudeDegrees, latitudeDegrees)
+
     earth.add(created.anchor)
     setBoat(created)
+
     return () => {
       earth.remove(created.anchor)
       created.anchor.dispose()
@@ -70,11 +75,14 @@ const Boat = ({ longitudeDegrees, latitudeDegrees, headingDegrees }: BoatProps) 
 
   useFrame(() => {
     const state = buoyancy?.state
+
     if (boat === null || state === undefined || !state.ready) return
+
     boat.anchor.setPosition([longitudeDegrees, latitudeDegrees, state.heightMeters], headingDegrees)
     // The hull's frame: x starboard, y forward, z up. Bow up turns about x, starboard up about y (the other way).
     boat.hull.rotation.set(state.pitchRadians, -state.rollRadians, 0)
   })
+
   return null
 }
 
@@ -85,21 +93,27 @@ const createBoat = (earth: EarthImpl, longitudeDegrees: number, latitudeDegrees:
   const white = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
   const blue = new MeshStandardNodeMaterial({ color: '#1d3557', roughness: 0.5 })
   const body = new Mesh(new BoxGeometry(3.6, 11, 1.4), blue)
+
   body.position.z = 0.2
   const deck = new Mesh(new BoxGeometry(3.4, 10.6, 0.2), white)
+
   deck.position.z = 1
   const cabin = new Mesh(new BoxGeometry(2.4, 3.5, 1.4), white)
+
   cabin.position.set(0, -1, 1.8)
   const mast = new Mesh(new CylinderGeometry(0.08, 0.1, 9), white)
+
   mast.rotation.x = Math.PI / 2
   mast.position.set(0, 1.5, 5.5)
   hull.add(body, deck, cabin, mast)
   anchor.add(hull)
   const dispose = () => {
     for (const mesh of [body, deck, cabin, mast]) mesh.geometry.dispose()
+
     white.dispose()
     blue.dispose()
   }
+
   return { anchor, hull, dispose }
 }
 
@@ -120,7 +134,10 @@ export const SeaExample = () => {
   const [seed, setSeed] = useState(1)
   const style = useMemo(() => rasterBasemapStyle(), [])
   const seaSettings = useMemo<SeaSettings>(
-    () => ({ settings: { quality: requestedQuality, preset, windSpeedMetersPerSecond: wind ?? undefined, windDirectionDegrees: windDirection, waveSeed: seed }, elevationSeafloor: seafloor && !useFixtures }),
+    () => ({
+      settings: { quality: requestedQuality, preset, windSpeedMetersPerSecond: wind ?? undefined, windDirectionDegrees: windDirection, waveSeed: seed },
+      elevationSeafloor: seafloor && !useFixtures,
+    }),
     [preset, wind, windDirection, seed, seafloor],
   )
   const windShown = wind ?? WATER_PRESETS[preset].windSpeedMetersPerSecond
@@ -133,48 +150,48 @@ export const SeaExample = () => {
 
   return (
     <SeaSettingsContext value={seaSettings}>
-    <ExampleShell
-      provider={SeaWater}
-      title="Sea"
-      description="A physically based sea: its colour from the water's optics, its gloss, waves and whitecaps from the wind. Fly low over the water to see the waves."
-      camera={COASTS[0]!.view}
-      atmosphereExposure={preset === 'storm' ? STORM_EXPOSURE : undefined}
-      onEarth={setEarth}
-      terrain={seaTerrain}
-      panel={
-        <>
-          <SelectControl
-            label="Coast"
-            value={coast.name}
-            options={COASTS.map(place => ({ value: place.name, label: place.name }))}
-            onValueChange={name => goTo(COASTS.find(candidate => candidate.name === name)!)}
-          />
-          <SelectControl
-            label="Preset"
-            value={preset}
-            options={PRESETS.map(name => ({ value: name, label: name }))}
-            onValueChange={name => {
-              setPreset(name)
-              setWind(null)
-            }}
-          />
-          <SwitchControl label="Seafloor in shallow water" checked={seafloor} onCheckedChange={setSeafloor} disabled={useFixtures} />
-          <SliderControl label="Wind" value={windShown} min={0} max={25} step={0.5} onValueChange={setWind} format={value => `${value.toFixed(0)} m/s`} />
-          <SliderControl label="From" value={windDirection} min={0} max={359} step={1} onValueChange={setWindDirection} format={value => `${value}°`} />
-          <ActionButtons>
-            <ActionButton onClick={() => setSeed(seed + 1)}>Another sea (seed {seed})</ActionButton>
-          </ActionButtons>
-          <QualityPicker />
-          {trackTimestamp ? <GpuTimes /> : null}
-          <SeaState />
-        </>
-      }
-    >
-      <Imagery>
-        <MapStyleSource style={style} />
-      </Imagery>
-      <Boat key={coast.name} longitudeDegrees={coast.view.center[0]} latitudeDegrees={coast.view.center[1]} headingDegrees={windDirection} />
-    </ExampleShell>
+      <ExampleShell
+        provider={SeaWater}
+        title="Sea"
+        description="A physically based sea: its colour from the water's optics, its gloss, waves and whitecaps from the wind. Fly low over the water to see the waves."
+        camera={COASTS[0]!.view}
+        atmosphereExposure={preset === 'storm' ? STORM_EXPOSURE : undefined}
+        onEarth={setEarth}
+        terrain={seaTerrain}
+        panel={
+          <>
+            <SelectControl
+              label="Coast"
+              value={coast.name}
+              options={COASTS.map(place => ({ value: place.name, label: place.name }))}
+              onValueChange={name => goTo(COASTS.find(candidate => candidate.name === name)!)}
+            />
+            <SelectControl
+              label="Preset"
+              value={preset}
+              options={PRESETS.map(name => ({ value: name, label: name }))}
+              onValueChange={name => {
+                setPreset(name)
+                setWind(null)
+              }}
+            />
+            <SwitchControl label="Seafloor in shallow water" checked={seafloor} onCheckedChange={setSeafloor} disabled={useFixtures} />
+            <SliderControl label="Wind" value={windShown} min={0} max={25} step={0.5} onValueChange={setWind} format={value => `${value.toFixed(0)} m/s`} />
+            <SliderControl label="From" value={windDirection} min={0} max={359} step={1} onValueChange={setWindDirection} format={value => `${value}°`} />
+            <ActionButtons>
+              <ActionButton onClick={() => setSeed(seed + 1)}>Another sea (seed {seed})</ActionButton>
+            </ActionButtons>
+            <QualityPicker />
+            {trackTimestamp ? <GpuTimes /> : null}
+            <SeaState />
+          </>
+        }
+      >
+        <Imagery>
+          <MapStyleSource style={style} />
+        </Imagery>
+        <Boat key={coast.name} longitudeDegrees={coast.view.center[0]} latitudeDegrees={coast.view.center[1]} headingDegrees={windDirection} />
+      </ExampleShell>
     </SeaSettingsContext>
   )
 }
@@ -185,6 +202,7 @@ export const SeaExample = () => {
  */
 const QualityPicker = () => {
   const [quality, setQuality] = useWater(state => [state.quality, state.setQuality] as const)
+
   return (
     <SegmentedControl
       label="Quality"
@@ -206,20 +224,27 @@ const QualityPicker = () => {
 const GpuTimes = () => {
   const water = useWater()
   const [text, setText] = useState('GPU times: waiting')
+
   useEffect(() => {
     const format = (milliseconds: number | null) => (milliseconds === null ? 'n/a' : `${milliseconds.toFixed(2)} ms`)
     const timer = setInterval(() => {
       const { waveFieldMilliseconds, depthCacheMilliseconds, probesMilliseconds } = water.gpuTimes
+
       setText(`GPU: waves ${format(waveFieldMilliseconds)}, depth cache ${format(depthCacheMilliseconds)}, probes ${format(probesMilliseconds)}`)
     }, 500)
+
     return () => clearInterval(timer)
   }, [water])
+
   return <ControlStatus>{text}</ControlStatus>
 }
 
 /** What the sea resolved to, from the store: it follows the settings above. */
 const SeaState = () => {
-  const [significantWaveHeightMeters, whitecapCoverage, waves] = useWater(state => [state.significantWaveHeightMeters, state.whitecapCoverage, state.waves] as const)
+  const [significantWaveHeightMeters, whitecapCoverage, waves] = useWater(
+    state => [state.significantWaveHeightMeters, state.whitecapCoverage, state.waves] as const,
+  )
+
   return (
     <ControlStatus>
       {waves ? `Waves of ${significantWaveHeightMeters.toFixed(1)} m (significant height)` : 'No waves'}, {(whitecapCoverage * 100).toFixed(1)} % whitecaps.
@@ -238,6 +263,7 @@ const SeaSettingsContext = createContext<SeaSettings | null>(null)
 /** The sea the example's panel and map share: its settings come from the example's state. */
 const SeaWater = ({ children }: { children?: ReactNode }) => {
   const { settings, elevationSeafloor } = use(SeaSettingsContext)!
+
   return (
     <Water {...settings}>
       <SeaParts elevationSeafloor={elevationSeafloor} />

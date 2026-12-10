@@ -3,7 +3,16 @@
  * The library draws no buttons and ships no CSS; the look lives in `mapControls.css`.
  */
 import type { ViewMode } from '@earthkit/globe'
-import { AttributionControl, AnchorHtml, Controls, useFullscreenControl, useGeolocateControl, useNavigationControl, useScaleControl, useViewControl } from '@earthkit/globe/react'
+import {
+  AttributionControl,
+  AnchorHtml,
+  Controls,
+  useFullscreenControl,
+  useGeolocateControl,
+  useNavigationControl,
+  useScaleControl,
+  useViewControl,
+} from '@earthkit/globe/react'
 
 import './mapControls.css'
 
@@ -11,7 +20,8 @@ const PLUS = 'M9 3h2v6h6v2h-6v6H9v-6H3V9h6z'
 const MINUS = 'M3 9h14v2H3z'
 const NEEDLE_NORTH = 'M10 1.5 14 10H6z'
 const NEEDLE_SOUTH = 'M10 18.5 6 10h8z'
-const CROSSHAIR = 'M9 1h2v2.07A7 7 0 0 1 16.93 9H19v2h-2.07A7 7 0 0 1 11 16.93V19H9v-2.07A7 7 0 0 1 3.07 11H1V9h2.07A7 7 0 0 1 9 3.07zM10 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4z'
+const CROSSHAIR =
+  'M9 1h2v2.07A7 7 0 0 1 16.93 9H19v2h-2.07A7 7 0 0 1 11 16.93V19H9v-2.07A7 7 0 0 1 3.07 11H1V9h2.07A7 7 0 0 1 9 3.07zM10 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4z'
 const ENTER_FULLSCREEN = 'M3 3h5v2H5v3H3zM12 3h5v5h-2V5h-3zM3 12h2v3h3v2H3zM15 12h2v5h-5v-2h3z'
 const EXIT_FULLSCREEN = 'M7 3h2v5H4V6h3zM11 3h2v3h3v2h-5zM4 12h5v5H7v-3H4zM11 12h5v2h-3v3h-2z'
 
@@ -25,6 +35,7 @@ const Icon = ({ path, className }: { path: string; className?: string }) => {
 
 const Navigation = () => {
   const navigation = useNavigationControl({ visualizePitch: true })
+
   return (
     <div className="map-control-group" {...navigation.groupProps}>
       <button className="map-control-button" {...navigation.zoomInButtonProps}>
@@ -45,6 +56,7 @@ const Navigation = () => {
 
 const ViewSwitch = ({ onViewChange }: { onViewChange?: (mode: ViewMode) => void }) => {
   const view = useViewControl({ onViewChange })
+
   return (
     <div className="map-control-group">
       <button className="map-control-button" {...view.buttonProps}>
@@ -59,6 +71,7 @@ const Geolocate = () => {
   const geolocate = useGeolocateControl({ trackUser: true })
   const location = geolocate.userLocation
   const diameter = geolocate.accuracyDiameterPixels
+
   return (
     <div className="map-control-group">
       <button className="map-control-button" data-status={geolocate.permissionDenied ? 'error' : geolocate.status} {...geolocate.buttonProps}>
@@ -67,7 +80,11 @@ const Geolocate = () => {
       {location === null ? null : (
         <>
           <AnchorHtml position={location.position} pitchAlignment="map" rotationAlignment="map">
-            <div className="map-accuracy-circle" aria-hidden="true" style={{ width: diameter, height: diameter, visibility: diameter < 16 ? 'hidden' : 'visible' }} />
+            <div
+              className="map-accuracy-circle"
+              aria-hidden="true"
+              style={{ width: diameter, height: diameter, visibility: diameter < 16 ? 'hidden' : 'visible' }}
+            />
           </AnchorHtml>
           <AnchorHtml position={location.position} occludedOpacity={1}>
             <div className="map-user-dot" role="img" aria-label={geolocate.userLocationLabel} data-stale={geolocate.stale} />
@@ -80,6 +97,7 @@ const Geolocate = () => {
 
 const Fullscreen = () => {
   const fullscreen = useFullscreenControl()
+
   return (
     <div className="map-control-group">
       <button className="map-control-button" {...fullscreen.buttonProps}>
@@ -91,6 +109,7 @@ const Fullscreen = () => {
 
 const Scale = () => {
   const scale = useScaleControl()
+
   return (
     <div className="map-scale" {...scale.scaleProps} style={{ width: scale.widthPixels }}>
       {scale.label}

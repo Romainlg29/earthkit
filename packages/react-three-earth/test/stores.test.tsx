@@ -17,6 +17,7 @@ class TestEarth extends Earth {
 }
 
 let root: Root | null = null
+
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
@@ -35,6 +36,7 @@ describe('createStore', () => {
     const store = createStore({ a: 1, b: 2 })
     const calls: number[] = []
     const stop = store.subscribe(state => calls.push(state.a))
+
     store.setState({ a: 1 })
     store.setState(state => ({ b: state.b }))
     expect(calls).toEqual([])
@@ -63,8 +65,10 @@ describe('useStore render counts', () => {
     const Count = () => {
       renders++
       shown = useStore(store, state => state.count)
+
       return null
     }
+
     mount(createElement(Count))
     expect(renders).toBe(1)
     act(() => store.setState({ label: 'b' }))
@@ -82,11 +86,15 @@ describe('useStore render counts', () => {
       renders++
       const [mode] = useStore(store, state => [state.mode, state.setMode] as const)
       const { mode: sameMode } = useStore(store, state => ({ mode: state.mode }))
+
       seen = mode + sameMode
+
       return null
     }
+
     mount(createElement(StrictMode, null, createElement(Mode)))
     const rendersAfterMount = renders
+
     act(() => store.setState({ other: 1 }))
     expect(renders).toBe(rendersAfterMount)
     act(() => store.setState({ mode: 'line' }))
@@ -104,30 +112,37 @@ describe('useEarth and useEarthView', () => {
     const Probe = () => {
       counts.state++
       useEarth(state => state.loaded)
+
       return null
     }
     const Zoom = () => {
       counts.zoom++
       useEarthView(view => view.zoom)
+
       return null
     }
     const Instance = () => {
       counts.instance++
       instance = useEarth()
+
       return null
     }
+
     mount(createElement(EarthContext.Provider, { value: earth }, createElement(Probe), createElement(Zoom), createElement(Instance)))
+
     return { earth, counts, instance: () => instance }
   }
 
   it('returns the instance without a selector', () => {
     const { earth, instance } = setup()
+
     expect(instance()).toBe(earth)
   })
 
   it('renders nothing on idle frames', () => {
     const { earth, counts } = setup()
     const before = { ...counts }
+
     act(() => {
       for (let frame = 0; frame < 20; frame++) earth.syncForTest(false)
     })
@@ -137,6 +152,7 @@ describe('useEarth and useEarthView', () => {
   it('renders only the components whose picked field changed', () => {
     const { earth, counts } = setup()
     const before = { ...counts }
+
     act(() => earth.viewStore.setState({ center: [5, 0, 0], ready: true }))
     expect(counts).toEqual(before)
     act(() => earth.viewStore.setState({ zoom: 3 }))
@@ -152,6 +168,7 @@ describe('useEarth and useEarthView', () => {
   it('does not render useEarth() callers when the store changes', () => {
     const { earth, counts } = setup()
     const before = counts.instance
+
     act(() => earth.store.setState({ loaded: true, idle: true, viewMorph: 0.5 }))
     expect(counts.instance).toBe(before)
   })
@@ -161,6 +178,7 @@ describe('the view store on a placed camera', () => {
   const placed = () => {
     const earth = new TestEarth()
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
+
     earth.camera.setCamera(camera)
     earth.camera.setViewportSize(800, 600)
     earth.camera.jumpTo({ center: [10, 45], zoom: 8, headingDegrees: 0, pitchDegrees: -90 })
@@ -169,17 +187,22 @@ describe('the view store on a placed camera', () => {
     const Zoom = () => {
       renders++
       useEarthView(view => Math.round(view.zoom))
+
       return null
     }
+
     mount(createElement(EarthContext.Provider, { value: earth }, createElement(Zoom)))
+
     return { earth, camera, renders: () => renders }
   }
 
   it('writes once when the camera moves, and renders the zoom probe', () => {
     const { earth, renders } = placed()
     let writes = 0
+
     earth.viewStore.subscribe(() => writes++)
     const before = renders()
+
     act(() => earth.syncForTest(true))
     expect(writes).toBe(1)
     expect(earth.viewStore.getState().ready).toBe(true)
@@ -191,8 +214,10 @@ describe('the view store on a placed camera', () => {
 
   it('writes nothing on still frames', () => {
     const { earth } = placed()
+
     act(() => earth.syncForTest(true))
     let writes = 0
+
     earth.viewStore.subscribe(() => writes++)
     act(() => {
       for (let frame = 0; frame < 20; frame++) earth.syncForTest(false)
@@ -203,6 +228,7 @@ describe('the view store on a placed camera', () => {
   it('reads no view while nobody listens, and catches up when someone does', () => {
     const earth = new TestEarth()
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
+
     earth.camera.setCamera(camera)
     earth.camera.setViewportSize(800, 600)
     earth.camera.jumpTo({ center: [10, 45], zoom: 8, headingDegrees: 0, pitchDegrees: -90 })
@@ -210,6 +236,7 @@ describe('the view store on a placed camera', () => {
     earth.syncForTest(true)
     expect(earth.viewStore.getState().ready).toBe(false)
     const stop = earth.viewStore.subscribe(() => {})
+
     earth.syncForTest(false)
     expect(earth.viewStore.getState().ready).toBe(true)
     stop()

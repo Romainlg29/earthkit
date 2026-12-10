@@ -14,8 +14,10 @@ const PARIS: [number, number] = [2.35, 48.86]
 /** An earth whose terrain stands `groundMeters` high everywhere. */
 const createEarth = (groundMeters: number | null = 100) => {
   const earth = new Earth()
+
   ;(earth as unknown as { terrain: object }).terrain = { sampleElevation: () => groundMeters }
   const camera = new PerspectiveCamera(60, 4 / 3, 0.1, 1e8)
+
   return { earth, camera }
 }
 
@@ -40,6 +42,7 @@ describe('geodesy and orientation', () => {
     ] satisfies [number, number, number][]) {
       const [longitudeDegrees, latitudeDegrees, heightMeters] = position
       const geodetic = geodeticFromCartesian(toCartesian(position))
+
       expect(MathUtils.radToDeg(geodetic.longitudeRadians)).toBeCloseTo(longitudeDegrees, 9)
       expect(MathUtils.radToDeg(geodetic.latitudeRadians)).toBeCloseTo(latitudeDegrees, 9)
       expect(geodetic.heightMeters).toBeCloseTo(heightMeters, 3)
@@ -48,9 +51,11 @@ describe('geodesy and orientation', () => {
 
   it('orients a camera level at a heading and pitch, and reads them back, straight down included', () => {
     const camera = new PerspectiveCamera()
+
     camera.position.copy(toCartesian([...PARIS, 500]))
     orientCamera(camera, MathUtils.degToRad(30), MathUtils.degToRad(-20))
     const view = readHeadingPitch(camera)
+
     expect(MathUtils.radToDeg(view.headingRadians)).toBeCloseTo(30, 6)
     expect(MathUtils.radToDeg(view.pitchRadians)).toBeCloseTo(-20, 6)
     orientCamera(camera, MathUtils.degToRad(-60), -Math.PI / 2)
@@ -59,6 +64,7 @@ describe('geodesy and orientation', () => {
 
   it('lifts a camera under the terrain to the minimum height above it', () => {
     const { earth, camera } = createEarth(300)
+
     camera.position.copy(toCartesian([...PARIS, 250]))
     expect(clampAboveTerrain(earth, camera, 2)).toBe(true)
     expect(heightOf(camera.position)).toBeCloseTo(302, 3)
@@ -69,15 +75,19 @@ describe('geodesy and orientation', () => {
 describe('FirstPersonController', () => {
   it('walks where it looks at walking speed, eyes above the ground', () => {
     const { earth, camera } = createEarth(100)
+
     camera.position.copy(toCartesian([...PARIS, 101.7]))
     orientCamera(camera, 0, MathUtils.degToRad(-10))
     const walker = new FirstPersonController(earth)
     const element = document.createElement('div')
+
     walker.setCamera(camera)
     walker.attach(element)
     let starts = 0
+
     walker.onStart = () => starts++
     const start = camera.position.clone()
+
     press(element, 'KeyW')
     expect(starts).toBe(1)
     frames(walker, 60)
@@ -91,9 +101,11 @@ describe('FirstPersonController', () => {
 
   it('comes down from the sky to the ground, and never goes under it', () => {
     const { earth, camera } = createEarth(100)
+
     camera.position.copy(toCartesian([...PARIS, 5000]))
     orientCamera(camera, 0, 0)
     const walker = new FirstPersonController(earth)
+
     walker.setCamera(camera)
     frames(walker, 120)
     expect(heightOf(camera.position)).toBeCloseTo(101.7, 0)
@@ -106,15 +118,18 @@ describe('FirstPersonController', () => {
 describe('FlyController', () => {
   it('climbs with E, faster the higher it is, and slows to a stop when let go', () => {
     const { earth, camera } = createEarth(0)
+
     camera.position.copy(toCartesian([...PARIS, 100]))
     orientCamera(camera, 0, 0)
     const drone = new FlyController(earth)
     const element = document.createElement('div')
+
     drone.setCamera(camera)
     drone.attach(element)
     press(element, 'KeyE')
     frames(drone, 60)
     const climbed = heightOf(camera.position) - 100
+
     // Speed 0.5 × height, eased in: more than at 100 m alone over a second's ease, less than unbounded.
     expect(climbed).toBeGreaterThan(20)
     expect(climbed).toBeLessThan(200)
@@ -126,10 +141,12 @@ describe('FlyController', () => {
 
   it('stays above the terrain when flying down into it', () => {
     const { earth, camera } = createEarth(100)
+
     camera.position.copy(toCartesian([...PARIS, 110]))
     orientCamera(camera, 0, 0)
     const drone = new FlyController(earth)
     const element = document.createElement('div')
+
     drone.setCamera(camera)
     drone.attach(element)
     press(element, 'KeyQ')
@@ -144,16 +161,19 @@ describe('OrbitTargetController', () => {
     const { earth, camera } = createEarth(0)
     let target: [number, number, number] = [...PARIS, 0]
     const orbit = new OrbitTargetController(earth, { target: () => target, distanceMeters: 300, headingDegrees: 20, pitchDegrees: -30 })
+
     orbit.setCamera(camera)
     orbit.update(1 / 60)
     expect(camera.position.distanceTo(toCartesian(target))).toBeCloseTo(300, 3)
     const view = readHeadingPitch(camera)
+
     expect(MathUtils.radToDeg(view.pitchRadians)).toBeCloseTo(-30, 0)
     target = [target[0] + 0.001, target[1], target[2]]
     frames(orbit, 120)
     expect(camera.position.distanceTo(toCartesian(target))).toBeCloseTo(300, 0)
     orbit.autoRotateRadiansPerSecond = Math.PI / 2
     const heading = orbit.headingRadians
+
     frames(orbit, 60)
     expect(orbit.headingRadians - heading).toBeCloseTo(Math.PI / 2, 6)
   })
@@ -162,10 +182,12 @@ describe('OrbitTargetController', () => {
 describe('input', () => {
   it('ignores the pointer while turned off, so a drag on the flat map does not turn the view on return', () => {
     const { earth, camera } = createEarth()
+
     camera.position.copy(toCartesian([...PARIS, 500]))
     orientCamera(camera, 0, MathUtils.degToRad(-10))
     const controller = new FlyController(earth)
     const element = document.createElement('div')
+
     controller.setCamera(camera)
     controller.attach(element)
     controller.enabled = false
@@ -179,9 +201,11 @@ describe('input', () => {
 
   it('keeps held keys through stopMotion, drops the velocity, and keeps Space from scrolling', () => {
     const { earth, camera } = createEarth()
+
     camera.position.copy(toCartesian([...PARIS, 500]))
     const controller = new FlyController(earth)
     const element = document.createElement('div')
+
     controller.setCamera(camera)
     controller.attach(element)
     press(element, 'KeyW')
@@ -190,9 +214,11 @@ describe('input', () => {
     expect(controller.velocity.lengthSq()).toBe(0)
     expect(controller.keys.isHeld('KeyW')).toBe(true)
     const space = new KeyboardEvent('keydown', { code: 'Space', cancelable: true })
+
     element.dispatchEvent(space)
     expect(space.defaultPrevented).toBe(true)
     const input = document.createElement('input')
+
     element.append(input)
     input.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', bubbles: true }))
     expect(controller.keys.isHeld('KeyD')).toBe(false)

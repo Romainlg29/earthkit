@@ -5,7 +5,12 @@ import type { WebGPURenderer } from 'three/webgpu'
 
 import { Controls as ControlsImpl, type MapControl } from '../controls/Controls.js'
 import { FullscreenControl as FullscreenControlImpl, type FullscreenControlOptions, type FullscreenControlState } from '../controls/FullscreenControl.js'
-import { GeolocateControl as GeolocateControlImpl, type GeolocateControlOptions, type GeolocateControlState, type GeolocateEventMap } from '../controls/GeolocateControl.js'
+import {
+  GeolocateControl as GeolocateControlImpl,
+  type GeolocateControlOptions,
+  type GeolocateControlState,
+  type GeolocateEventMap,
+} from '../controls/GeolocateControl.js'
 import type { ControlsLocale } from '../controls/locale.js'
 import { NavigationControl as NavigationControlImpl, type NavigationControlOptions, type NavigationControlState } from '../controls/NavigationControl.js'
 import { ScaleControl as ScaleControlImpl, type ScaleControlOptions, type ScaleControlState } from '../controls/ScaleControl.js'
@@ -69,8 +74,11 @@ const ControlsContent = ({ className, style, container, children }: ControlsProp
 
   useLayoutEffect(() => {
     if (parent === null) return
+
     const created = new ControlsImpl({ container: parent })
+
     setControls(created)
+
     return () => {
       setControls(null)
       created.dispose()
@@ -79,39 +87,62 @@ const ControlsContent = ({ className, style, container, children }: ControlsProp
 
   useLayoutEffect(() => {
     if (controls === null) return
+
     controls.element.className = className ?? ''
   }, [controls, className])
 
   const appliedStyle = useRef<string[]>([])
+
   useLayoutEffect(() => {
     if (controls === null) return
+
     const elementStyle = controls.element.style
+
     for (const property of appliedStyle.current) elementStyle.removeProperty(property)
+
     appliedStyle.current = []
     for (const [key, value] of Object.entries(style ?? {}) as Array<[string, unknown]>) {
       if (value === undefined || value === null || value === false) continue
+
       const property = cssPropertyName(key)
+
       elementStyle.setProperty(property, cssValue(key, value))
       appliedStyle.current.push(property)
     }
   })
 
   useDomRoot(controls?.element ?? null, <ControlsContext value={controls}>{children}</ControlsContext>)
+
   return null
 }
 
 /** Properties whose numbers take no unit, as React treats them. */
-const UNITLESS_PROPERTIES = new Set(['opacity', 'zIndex', 'flex', 'flexGrow', 'flexShrink', 'order', 'fontWeight', 'lineHeight', 'zoom', 'gridRow', 'gridColumn', 'aspectRatio'])
+const UNITLESS_PROPERTIES = new Set([
+  'opacity',
+  'zIndex',
+  'flex',
+  'flexGrow',
+  'flexShrink',
+  'order',
+  'fontWeight',
+  'lineHeight',
+  'zoom',
+  'gridRow',
+  'gridColumn',
+  'aspectRatio',
+])
 
 /** `marginTop` → `margin-top`, `WebkitBackdropFilter` → `-webkit-backdrop-filter`; custom properties stay as they are. */
 const cssPropertyName = (key: string): string => {
   if (key.startsWith('--')) return key
+
   return key.replace(/^(Webkit|Moz|ms)(?=[A-Z])/, prefix => `-${prefix.toLowerCase()}`).replaceAll(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)
 }
 
 /** A style value as React writes it: numbers get `px` unless the property is unitless or custom. */
 const cssValue = (key: string, value: unknown): string => {
   if (typeof value === 'number' && value !== 0 && !key.startsWith('--') && !UNITLESS_PROPERTIES.has(key)) return `${value}px`
+
   return String(value)
 }
 
@@ -139,6 +170,7 @@ export const useControls = (): ControlsImpl | null => {
  */
 export const useControlsContainer = (container: HTMLElement | null | undefined): HTMLElement | null => {
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
+
   return container ?? renderer.domElement.parentElement
 }
 
@@ -217,8 +249,12 @@ export const useNavigationControl = (options: UseNavigationControlOptions = {}):
   const earth = useEarth()
   const { visualizePitch, zoomStep, durationSeconds, locale } = options
   // `locale` is compared by content, so an inline object never rebuilds the control
-  const control = useInstance(() => new NavigationControlImpl({ earth, visualizePitch, zoomStep, durationSeconds, locale }), [earth, visualizePitch, zoomStep, durationSeconds, localeKey(locale)])
+  const control = useInstance(
+    () => new NavigationControlImpl({ earth, visualizePitch, zoomStep, durationSeconds, locale }),
+    [earth, visualizePitch, zoomStep, durationSeconds, localeKey(locale)],
+  )
   const state = useControlState(control)
+
   return {
     ...state,
     control,
@@ -269,6 +305,7 @@ export const useScaleControl = (options: UseScaleControlOptions = {}): ScaleCont
   const { unit, maximumWidthPixels, locale } = options
   const control = useInstance(() => new ScaleControlImpl({ earth, unit, maximumWidthPixels, locale }), [earth, unit, maximumWidthPixels, localeKey(locale)])
   const state = useControlState(control)
+
   return { ...state, control, scaleProps: { role: 'img', 'aria-label': state.accessibleLabel, hidden: !state.visible } }
 }
 
@@ -330,11 +367,13 @@ export const useGeolocateControl = (options: UseGeolocateControlOptions = {}): G
   const error = useEffectEvent((event: GeolocateEventMap['error']) => onError?.(event))
   const start = useEffectEvent(() => onTrackUserLocationStart?.())
   const end = useEffectEvent(() => onTrackUserLocationEnd?.())
+
   useLayoutEffect(() => {
     control.events.addEventListener('geolocate', geolocate)
     control.events.addEventListener('error', error)
     control.events.addEventListener('trackuserlocationstart', start)
     control.events.addEventListener('trackuserlocationend', end)
+
     return () => {
       // Stopped first, so the end of following still reaches the handler
       control.stop()
@@ -345,12 +384,18 @@ export const useGeolocateControl = (options: UseGeolocateControlOptions = {}): G
     }
   }, [control])
   const state = useControlState(control)
+
   return {
     ...state,
     control,
     trigger: control.trigger,
     stop: control.stop,
-    buttonProps: buttonProps(state.label, control.trigger, { disabled: state.disabled, hidden: !state.available, 'aria-pressed': state.pressed, 'aria-busy': state.busy }),
+    buttonProps: buttonProps(state.label, control.trigger, {
+      disabled: state.disabled,
+      hidden: !state.available,
+      'aria-pressed': state.pressed,
+      'aria-busy': state.busy,
+    }),
   }
 }
 
@@ -399,9 +444,14 @@ export const useFullscreenControl = (options: UseFullscreenControlOptions = {}):
     () => (parent === null ? null : new FullscreenControlImpl({ earth, container: parent, unsupported, locale })),
     [earth, parent, unsupported, localeKey(locale)],
   )
-  const state = useSyncExternalStore(control?.subscribe ?? noSubscription, control?.getState ?? (() => NO_FULLSCREEN), control?.getState ?? (() => NO_FULLSCREEN))
+  const state = useSyncExternalStore(
+    control?.subscribe ?? noSubscription,
+    control?.getState ?? (() => NO_FULLSCREEN),
+    control?.getState ?? (() => NO_FULLSCREEN),
+  )
   const enter = control === null ? NOTHING : () => void control.enter()
   const toggle = control?.toggle ?? NOTHING
+
   return {
     ...state,
     control,
@@ -449,12 +499,18 @@ export interface ViewControlResult extends ViewControlState {
 export const useViewControl = (options: UseViewControlOptions = {}): ViewControlResult => {
   const earth = useEarth()
   const { transition, locale, onViewChange } = options
-  const control = useInstance(() => new ViewControlImpl({ earth, transition, locale }), [earth, transition?.durationSeconds, transition?.essential, localeKey(locale)])
+  const control = useInstance(
+    () => new ViewControlImpl({ earth, transition, locale }),
+    [earth, transition?.durationSeconds, transition?.essential, localeKey(locale)],
+  )
   const listener = useEffectEvent((event: { mode: ViewMode }) => onViewChange?.(event.mode))
+
   useLayoutEffect(() => {
     control.events.addEventListener('viewchange', listener)
+
     return () => control.events.removeEventListener('viewchange', listener)
   }, [control])
   const state = useControlState(control)
+
   return { ...state, control, toggle: control.toggle, buttonProps: buttonProps(state.accessibleLabel, control.toggle) }
 }

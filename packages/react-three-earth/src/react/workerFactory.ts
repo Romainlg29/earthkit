@@ -8,6 +8,8 @@ type WorkerFactory = (() => Worker) | null | undefined
  */
 export const useWorkerFactory = (createWorker: WorkerFactory): { factory: WorkerFactory; way: 'default' | 'none' | 'custom' } => {
   const latest = useStableCallback((): Worker => createWorker!())
+
   if (createWorker === undefined) return { factory: undefined, way: 'default' }
+
   return { factory: createWorker === null ? null : latest, way: createWorker === null ? 'none' : 'custom' }
 }

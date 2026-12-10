@@ -90,10 +90,13 @@ export class GeoJSONProvider implements GeocoderService {
   setFeatures(features: FeatureCollection | readonly Feature[]): void {
     const list = 'features' in features ? features.features : features
     const entries: IndexEntry[] = []
+
     for (let order = 0; order < list.length; order++) {
       const entry = this.createEntry(list[order]!, order)
+
       if (entry !== null) entries.push(entry)
     }
+
     this.entries = entries
   }
 
@@ -104,18 +107,30 @@ export class GeoJSONProvider implements GeocoderService {
 
   search(query: string, { limit, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
     const normalized = normalizeText(query)
+
     if (normalized === '') return Promise.resolve([])
+
     const queryWords = normalized.split(' ')
     const matches: { entry: IndexEntry; score: number; distance: number }[] = []
+
     for (const entry of this.entries) {
       if (bounds !== null && bounds !== undefined && !containsPoint(bounds, entry.result.position)) continue
+
       let score = Number.POSITIVE_INFINITY
+
       for (const text of entry.texts) score = Math.min(score, matchScore(text, normalized, queryWords))
+
       if (score === Number.POSITIVE_INFINITY) continue
+
       const distance = proximity === null || proximity === undefined ? 0 : distanceMeters(proximity, entry.result.position)
+
       matches.push({ entry, score, distance })
     }
-    matches.sort((a, b) => a.score - b.score || a.distance - b.distance || a.entry.result.name.length - b.entry.result.name.length || a.entry.order - b.entry.order)
+
+    matches.sort(
+      (a, b) => a.score - b.score || a.distance - b.distance || a.entry.result.name.length - b.entry.result.name.length || a.entry.order - b.entry.order,
+    )
+
     return Promise.resolve(matches.slice(0, limit).map(match => match.entry.result))
   }
 
@@ -123,31 +138,46 @@ export class GeoJSONProvider implements GeocoderService {
     const tolerance = this.options.reverseToleranceMeters ?? 500
     const containing: { result: GeocoderResult; area: number }[] = []
     const near: { result: GeocoderResult; distance: number }[] = []
+
     for (const { feature, result } of this.entries) {
       const geometry = feature.geometry
+
       if (geometry === null) continue
+
       const polygons = polygonsOf(geometry)
+
       if (polygons.length > 0 && result.bounds !== null && containsPoint(result.bounds, position) && polygonContains(polygons, position)) {
         containing.push({ result, area: boundsArea(result.bounds) })
         continue
       }
+
       if (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon') continue
+
       const distance = geometryDistanceMeters(geometry, position)
+
       if (distance <= tolerance) near.push({ result, distance })
     }
+
     // The closest point or line first, then the smallest polygon around (the building before the district).
     near.sort((a, b) => a.distance - b.distance)
     containing.sort((a, b) => a.area - b.area)
+
     return Promise.resolve([...near.map(each => each.result), ...containing.map(each => each.result)].slice(0, limit))
   }
 
   protected createEntry(feature: Feature, order: number): IndexEntry | null {
     const geometry = feature.geometry
+
     if (geometry === null || geometry === undefined) return null
+
     const name = readText(feature, this.options.nameProperty ?? 'name')
+
     if (name === null) return null
+
     const bounds = geometryBounds(geometry)
+
     if (bounds === null) return null
+
     const point = geometry.type === 'Point' ? geometry.coordinates : null
     const longitudeDegrees = point === null ? (bounds.westDegrees + bounds.eastDegrees) / 2 : (point[0] ?? 0)
     const latitudeDegrees = point === null ? (bounds.southDegrees + bounds.northDegrees) / 2 : (point[1] ?? 0)
@@ -155,6 +185,7 @@ export class GeoJSONProvider implements GeocoderService {
       .filter((text): text is string => text !== null)
       .map(normalizeText)
     const isPoint = bounds.westDegrees === bounds.eastDegrees && bounds.southDegrees === bounds.northDegrees
+
     return {
       feature,
       order,
@@ -175,7 +206,9 @@ export class GeoJSONProvider implements GeocoderService {
 
 const readText = (feature: Feature, text: FeatureText): string | null => {
   const value = typeof text === 'function' ? text(feature) : feature.properties?.[text]
+
   if (typeof value === 'number') return String(value)
+
   return typeof value === 'string' && value.trim() !== '' ? value : null
 }
 
@@ -212,18 +245,22 @@ export const geometryBounds = (geometry: Geometry): GeographicBounds | null => {
   let southDegrees = Number.POSITIVE_INFINITY
   let eastDegrees = Number.NEGATIVE_INFINITY
   let northDegrees = Number.NEGATIVE_INFINITY
+
   for (const [longitude, latitude] of positionsOf(geometry)) {
     if (longitude === undefined || latitude === undefined) continue
+
     westDegrees = Math.min(westDegrees, longitude)
     eastDegrees = Math.max(eastDegrees, longitude)
     southDegrees = Math.min(southDegrees, latitude)
     northDegrees = Math.max(northDegrees, latitude)
   }
+
   return westDegrees === Number.POSITIVE_INFINITY ? null : { westDegrees, southDegrees, eastDegrees, northDegrees }
 }
 
 const containsPoint = (bounds: GeographicBounds, [longitudeDegrees, latitudeDegrees]: GeographicTuple): boolean => {
   if (latitudeDegrees < bounds.southDegrees || latitudeDegrees > bounds.northDegrees) return false
+
   return bounds.westDegrees <= bounds.eastDegrees
     ? longitudeDegrees >= bounds.westDegrees && longitudeDegrees <= bounds.eastDegrees
     : longitudeDegrees >= bounds.westDegrees || longitudeDegrees <= bounds.eastDegrees
@@ -236,26 +273,35 @@ const boundsArea = (bounds: GeographicBounds): number => {
 /** Whether a ring holds a position, by the even-odd rule on longitude and latitude. */
 const ringContains = (ring: Position[], [x, y]: GeographicTuple): boolean => {
   let inside = false
+
   if (ring.length === 0) return false
+
   const last = ring.at(-1)
   let xj = last?.[0] ?? 0
   let yj = last?.[1] ?? 0
+
   for (let index = 0; index < ring.length; index++) {
     const vertex = ring[index]
     const xi = vertex?.[0] ?? 0
     const yi = vertex?.[1] ?? 0
+
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+
     xj = xi
     yj = yi
   }
+
   return inside
 }
 
 /** The polygons of a geometry, those inside a collection too. */
 const polygonsOf = (geometry: Geometry): Position[][][] => {
   if (geometry.type === 'Polygon') return [geometry.coordinates]
+
   if (geometry.type === 'MultiPolygon') return geometry.coordinates
+
   if (geometry.type === 'GeometryCollection') return geometry.geometries.flatMap(polygonsOf)
+
   return []
 }
 
@@ -282,33 +328,49 @@ const geometryDistanceMeters = (geometry: Geometry, position: GeographicTuple): 
   const longitudeScale = RADIANS * EARTH_MEAN_RADIUS_METERS * Math.cos(position[1] * RADIANS)
   const latitudeScale = RADIANS * EARTH_MEAN_RADIUS_METERS
   const lines: Position[][] =
-    geometry.type === 'LineString' ? [geometry.coordinates] : geometry.type === 'MultiLineString' ? geometry.coordinates : geometry.type === 'GeometryCollection' ? [] : [positionsOf(geometry)]
+    geometry.type === 'LineString'
+      ? [geometry.coordinates]
+      : geometry.type === 'MultiLineString'
+        ? geometry.coordinates
+        : geometry.type === 'GeometryCollection'
+          ? []
+          : [positionsOf(geometry)]
   let best = Number.POSITIVE_INFINITY
+
   if (geometry.type === 'GeometryCollection') {
     for (const each of geometry.geometries) best = Math.min(best, geometryDistanceMeters(each, position))
+
     return best
   }
+
   const isLine = geometry.type === 'LineString' || geometry.type === 'MultiLineString'
+
   for (const line of lines) {
     let bx = 0
     let by = 0
+
     for (let index = 0; index < line.length; index++) {
       const vertex = line[index]
       const ax = ((((vertex?.[0] ?? 0) - position[0] + 540) % 360) - 180) * longitudeScale
       const ay = ((vertex?.[1] ?? 0) - position[1]) * latitudeScale
+
       best = Math.min(best, Math.hypot(ax, ay))
       if (isLine && index > 0) {
         const dx = ax - bx
         const dy = ay - by
         const lengthSquared = dx * dx + dy * dy
+
         if (lengthSquared !== 0) {
           const t = Math.max(0, Math.min(1, -(bx * dx + by * dy) / lengthSquared))
+
           best = Math.min(best, Math.hypot(bx + t * dx, by + t * dy))
         }
       }
+
       bx = ax
       by = ay
     }
   }
+
   return best
 }

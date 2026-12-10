@@ -18,11 +18,36 @@ const fixtureView: CameraView = { center: [138.58, 35.35, 0], distanceMeters: 45
 
 const CITIES: City[] = placesFor<City>(
   [
-    { name: 'Cairo', language: 'ar', script: 'Arabic, right to left', view: { center: [31.2357, 30.0444, 30], distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -60 } },
-    { name: 'Tel Aviv', language: 'he', script: 'Hebrew, right to left', view: { center: [34.7818, 32.0853, 20], distanceMeters: 25_000, headingDegrees: 0, pitchDegrees: -60 } },
-    { name: 'Delhi', language: 'hi', script: 'Hindi, Devanagari clusters', view: { center: [77.209, 28.6139, 220], distanceMeters: 35_000, headingDegrees: 0, pitchDegrees: -60 } },
-    { name: 'Bangkok', language: 'th', script: 'Thai, no spaces between words', view: { center: [100.5018, 13.7563, 5], distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -60 } },
-    { name: 'Tokyo', language: 'ja', script: 'Japanese, vertical or horizontal', view: { center: [139.7454, 35.6586, 30], distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -60 } },
+    {
+      name: 'Cairo',
+      language: 'ar',
+      script: 'Arabic, right to left',
+      view: { center: [31.2357, 30.0444, 30], distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -60 },
+    },
+    {
+      name: 'Tel Aviv',
+      language: 'he',
+      script: 'Hebrew, right to left',
+      view: { center: [34.7818, 32.0853, 20], distanceMeters: 25_000, headingDegrees: 0, pitchDegrees: -60 },
+    },
+    {
+      name: 'Delhi',
+      language: 'hi',
+      script: 'Hindi, Devanagari clusters',
+      view: { center: [77.209, 28.6139, 220], distanceMeters: 35_000, headingDegrees: 0, pitchDegrees: -60 },
+    },
+    {
+      name: 'Bangkok',
+      language: 'th',
+      script: 'Thai, no spaces between words',
+      view: { center: [100.5018, 13.7563, 5], distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -60 },
+    },
+    {
+      name: 'Tokyo',
+      language: 'ja',
+      script: 'Japanese, vertical or horizontal',
+      view: { center: [139.7454, 35.6586, 30], distanceMeters: 30_000, headingDegrees: 0, pitchDegrees: -60 },
+    },
   ],
   [{ name: 'Fixture names', language: 'local', script: 'Arabic, Hebrew, Hindi, Thai and Japanese', view: fixtureView }],
 )
@@ -31,6 +56,7 @@ const CITIES: City[] = placesFor<City>(
 const labelStyle = (language: string, vertical: boolean): StyleSpecification => {
   const { source, water, roads, roadNames, majorRoadClasses, places } = vectorSchema
   const name: ExpressionSpecification = ['coalesce', ['get', `name:${language}`], ['get', 'name']]
+
   return {
     version: 8,
     sources: { map: source },
@@ -82,6 +108,7 @@ export const WorldLabelsExample = () => {
   const [city, setCity] = useState<City>(CITIES[0]!)
   const [vertical, setVertical] = useState(false)
   const style = useMemo(() => labelStyle(city.language, vertical), [city.language, vertical])
+
   return (
     <ExampleShell
       title="Labels in every script"
@@ -100,6 +127,7 @@ export const WorldLabelsExample = () => {
             options={CITIES.map(place => ({ value: place.name, label: place.name }))}
             onValueChange={name => {
               const place = CITIES.find(candidate => candidate.name === name)!
+
               setCity(place)
               flyToPlace(earth, place)
             }}

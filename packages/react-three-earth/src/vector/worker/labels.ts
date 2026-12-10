@@ -77,37 +77,49 @@ export const shapeText = (sections: readonly TextSection[], options: ShapingOpti
   // Letter spacing would open gaps between joined Arabic letters, or break the headstroke of Devanagari clusters:
   // such labels take none, as MapLibre does for Arabic.
   let joinedScript = false
+
   search: for (const section of sections) {
     for (const character of section.text) {
       const codePoint = character.codePointAt(0)!
+
       if (isArabicScript(codePoint) || isClusterCodePoint(codePoint)) {
         joinedScript = true
         break search
       }
     }
   }
+
   const spacing = joinedScript ? 0 : options.letterSpacingEms * GLYPH_FONT_SIZE
   const characters: Character[] = []
+
   for (const section of sections) {
     for (const character of section.text) {
       const codePoint = character.codePointAt(0)!
       const glyph = getGlyph(section.fontStack, codePoint)
+
       characters.push({ codePoint, section, glyph, advance: glyph === null ? 0 : glyph.advance * section.scale + spacing, level: 0 })
     }
   }
+
   const bidirectional = hasRightToLeft(characters.map(character => character.codePoint))
+
   if (bidirectional) resolveParagraphLevels(characters)
+
   const vertical = options.vertical === true && !bidirectional && characters.some(character => isUprightInVerticalText(character.codePoint))
+
   if (vertical) {
     // Upright characters take their vertical form (punctuation) and advance one em down the column.
     for (const character of characters) {
       if (!isUprightInVerticalText(character.codePoint)) continue
+
       const verticalForm = VERTICAL_FORMS.get(character.codePoint)
       const glyph = verticalForm === undefined ? null : getGlyph(character.section.fontStack, verticalForm)
+
       if (glyph !== null) {
         character.codePoint = verticalForm!
         character.glyph = glyph
       }
+
       character.advance = character.glyph === null ? 0 : GLYPH_FONT_SIZE * character.section.scale + spacing
     }
   }
@@ -118,6 +130,7 @@ export const shapeText = (sections: readonly TextSection[], options: ShapingOpti
   let line: Character[] = []
   let lineWidth = 0
   let lastBreak = -1
+
   for (const character of characters) {
     if (character.codePoint === 0x0a) {
       lines.push(line)
@@ -126,11 +139,14 @@ export const shapeText = (sections: readonly TextSection[], options: ShapingOpti
       lastBreak = -1
       continue
     }
+
     line.push(character)
     lineWidth += character.advance
     if (BREAKABLE.has(character.codePoint)) lastBreak = line.length - 1
+
     if (lineWidth > maximumWidth && lastBreak > 0) {
       const rest = line.splice(lastBreak + 1)
+
       line.pop() // the space itself
       lines.push(line)
       line = rest
@@ -138,20 +154,28 @@ export const shapeText = (sections: readonly TextSection[], options: ShapingOpti
       lastBreak = -1
     }
   }
+
   lines.push(line)
   // Lines break in logical order, then each is drawn in visual order with brackets mirrored on right-to-left runs.
   const trimmed = lines.map(items => {
     const line = trimSpaces(items)
+
     if (!bidirectional) return line
+
     return visualOrder(line.map(item => item.level)).map(index => {
       const item = line[index]!
       const mirrored = item.level % 2 === 1 ? mirrorCodePoint(item.codePoint) : item.codePoint
+
       if (mirrored === item.codePoint) return item
+
       const glyph = getGlyph(item.section.fontStack, mirrored) ?? item.glyph
+
       return { ...item, codePoint: mirrored, glyph, advance: glyph === null ? 0 : glyph.advance * item.section.scale + spacing }
     })
   })
+
   if (trimmed.every(items => items.length === 0)) return null
+
   if (vertical) return layoutColumns(trimmed, options, spacing)
 
   const lineHeight = options.lineHeightEms * GLYPH_FONT_SIZE
@@ -163,9 +187,11 @@ export const shapeText = (sections: readonly TextSection[], options: ShapingOpti
   const shiftY = (-verticalAlign * trimmed.length + 0.5) * lineHeight
 
   const glyphs: ShapedGlyph[] = []
+
   trimmed.forEach((items, lineIndex) => {
     let penX = shiftX + (blockWidth - widths[lineIndex]!) * justify
     const baseline = lineIndex * lineHeight + shiftY + BASELINE_OFFSET
+
     for (const { glyph, section, advance, codePoint } of items) {
       if (glyph !== null && glyph.width > 0) {
         glyphs.push({
@@ -177,9 +203,11 @@ export const shapeText = (sections: readonly TextSection[], options: ShapingOpti
           centerX: penX + (advance - spacing) / 2,
         })
       }
+
       penX += advance
     }
   })
+
   return {
     glyphs,
     left: shiftX,
@@ -208,14 +236,17 @@ const layoutColumns = (
   const shiftX = -horizontalAlign * blockWidth
   const shiftY = -verticalAlign * blockHeight
   const glyphs: ShapedGlyph[] = []
+
   columns.forEach((items, columnIndex) => {
     const centerX = shiftX + blockWidth - (columnIndex + 0.5) * columnWidth
     let penY = shiftY + (blockHeight - lengths[columnIndex]!) * justify
+
     for (const { glyph, section, advance, codePoint } of items) {
       if (glyph !== null && glyph.width > 0) {
         if (isUprightInVerticalText(codePoint)) {
           // A horizontal glyph in an em square centred on the column (the baseline as horizontal text puts it).
           const centerY = penY + (GLYPH_FONT_SIZE * section.scale) / 2
+
           glyphs.push({
             glyph,
             codePoint,
@@ -227,6 +258,7 @@ const layoutColumns = (
         } else {
           // Laid out as horizontal text with its baseline row centred on y = 0, then turned clockwise onto the column.
           const unrotatedY = BASELINE_OFFSET + (-glyph.top - GLYPH_BUFFER) * section.scale
+
           glyphs.push({
             glyph,
             codePoint,
@@ -238,9 +270,11 @@ const layoutColumns = (
           })
         }
       }
+
       penY += advance
     }
   })
+
   return { glyphs, left: shiftX, right: shiftX + blockWidth, top: shiftY, bottom: shiftY + blockHeight }
 }
 
@@ -266,12 +300,16 @@ const UPRIGHT_RANGES: ReadonlyArray<readonly [number, number]> = [
 ]
 
 /** Characters inside the upright ranges that turn instead (UAX #50 Tr or R): dashes, tildes, angle brackets. */
-const TURNED_IN_VERTICAL_TEXT = new Set([0x301c, 0x301d, 0x301e, 0x301f, 0x3030, 0xff0d, 0xff1c, 0xff1d, 0xff1e, 0xff3f, 0xff5c, 0xff5e, 0xff5f, 0xff60, 0xffe3])
+const TURNED_IN_VERTICAL_TEXT = new Set([
+  0x301c, 0x301d, 0x301e, 0x301f, 0x3030, 0xff0d, 0xff1c, 0xff1d, 0xff1e, 0xff3f, 0xff5c, 0xff5e, 0xff5f, 0xff60, 0xffe3,
+])
 
 /** Whether a character stands upright in a vertical column; others turn 90° clockwise. */
 const isUprightInVerticalText = (codePoint: number): boolean => {
   if (codePoint < 0x1100 || TURNED_IN_VERTICAL_TEXT.has(codePoint)) return false
+
   for (const [start, end] of UPRIGHT_RANGES) if (codePoint >= start && codePoint <= end) return true
+
   return false
 }
 
@@ -309,20 +347,26 @@ const VERTICAL_FORMS = new Map<number, number>([
 /** Code points to load glyphs for in vertical text besides a text's own: the vertical forms of its punctuation. */
 export const verticalFormCodePoints = (text: string): number[] => {
   const extra: number[] = []
+
   for (const character of text) {
     const verticalForm = VERTICAL_FORMS.get(character.codePointAt(0)!)
+
     if (verticalForm !== undefined) extra.push(verticalForm)
   }
+
   return extra
 }
 
 /** Resolves bidi levels paragraph by paragraph (between explicit newlines), in place. */
 const resolveParagraphLevels = (characters: Array<{ codePoint: number; level: number }>): void => {
   let start = 0
+
   for (let index = 0; index <= characters.length; index++) {
     if (index < characters.length && characters[index]!.codePoint !== 0x0a) continue
+
     const paragraph = characters.slice(start, index)
     const levels = resolveLevels(paragraph.map(character => character.codePoint))
+
     paragraph.forEach((character, offset) => (character.level = levels[offset]!))
     start = index + 1
   }
@@ -335,15 +379,19 @@ const resolveParagraphLevels = (characters: Array<{ codePoint: number; level: nu
  */
 export const shapeSectionsForScripts = (sections: readonly TextSection[], { clusters = true }: { clusters?: boolean } = {}): TextSection[] => {
   const joined = shapeArabicSections(sections)
+
   // Without a local font to draw clusters with, complex scripts keep their code points (the glyph server's, unshaped).
   if (!clusters || !joined.some(section => needsClusters(section.text))) return joined
+
   return joined.map(section => ({ ...section, text: substituteClusters(section.text) }))
 }
 
 const shapeArabicSections = (sections: readonly TextSection[]): TextSection[] => {
   if (!sections.some(section => needsArabicShaping(section.text))) return [...sections]
+
   const codePoints: number[] = []
   const owners: number[] = []
+
   sections.forEach((section, sectionIndex) => {
     for (const character of section.text) {
       codePoints.push(character.codePointAt(0)!)
@@ -352,26 +400,34 @@ const shapeArabicSections = (sections: readonly TextSection[]): TextSection[] =>
   })
   const shaped = shapeArabicCodePoints(codePoints)
   const texts = sections.map(() => '')
+
   shaped.codePoints.forEach((codePoint, index) => (texts[owners[shaped.sources[index]!]!] += String.fromCodePoint(codePoint)))
+
   return sections.map((section, index) => ({ ...section, text: texts[index]! })).filter(section => section.text.length > 0)
 }
 
 /** Code points to load glyphs for besides a text's own: the mirrored brackets right-to-left runs draw. */
 export const mirroredCodePoints = (text: string): number[] => {
   const extra: number[] = []
+
   for (const character of text) {
     const codePoint = character.codePointAt(0)!
     const mirrored = mirrorCodePoint(codePoint)
+
     if (mirrored !== codePoint) extra.push(mirrored)
   }
+
   return extra
 }
 
 const trimSpaces = <T extends { codePoint: number }>(items: T[]): T[] => {
   let start = 0
   let end = items.length
+
   while (start < end && BREAKABLE.has(items[start]!.codePoint)) start++
+
   while (end > start && BREAKABLE.has(items[end - 1]!.codePoint)) end--
+
   return items.slice(start, end)
 }
 
@@ -379,6 +435,7 @@ const trimSpaces = <T extends { codePoint: number }>(items: T[]): T[] => {
 const anchorAlignment = (anchor: TextAnchor): [number, number] => {
   const horizontal = anchor.includes('left') ? 0 : anchor.includes('right') ? 1 : 0.5
   const vertical = anchor.startsWith('top') ? 0 : anchor.startsWith('bottom') ? 1 : 0.5
+
   return [horizontal, vertical]
 }
 
@@ -401,33 +458,41 @@ export class CollisionGrid {
 
   overlaps(boxes: readonly Box[]): boolean {
     const { cells, cellSize } = this
+
     for (const box of boxes) {
       const fromX = Math.floor(box.minimumX / cellSize)
       const toX = Math.floor(box.maximumX / cellSize)
       const fromY = Math.floor(box.minimumY / cellSize)
       const toY = Math.floor(box.maximumY / cellSize)
+
       for (let x = fromX; x <= toX; x++) {
         for (let y = fromY; y <= toY; y++) {
           const cell = cells.get(cellKey(x, y))
+
           if (cell === undefined) continue
+
           for (const other of cell) if (intersects(box, other)) return true
         }
       }
     }
+
     return false
   }
 
   insert(boxes: readonly Box[]): void {
     const { cells, cellSize } = this
+
     for (const box of boxes) {
       const fromX = Math.floor(box.minimumX / cellSize)
       const toX = Math.floor(box.maximumX / cellSize)
       const fromY = Math.floor(box.minimumY / cellSize)
       const toY = Math.floor(box.maximumY / cellSize)
+
       for (let x = fromX; x <= toX; x++) {
         for (let y = fromY; y <= toY; y++) {
           const key = cellKey(x, y)
           const cell = cells.get(key)
+
           if (cell === undefined) cells.set(key, [box])
           else cell.push(box)
         }
@@ -476,6 +541,7 @@ export const layoutPointLabel = (
   const transform = (x: number, y: number): Point => {
     const px = (x + offset.x) * pixelsToUnits
     const py = (y + offset.y) * pixelsToUnits
+
     return { x: anchor.x + px * cosine - py * sine, y: anchor.y + px * sine + py * cosine }
   }
   const quads = shaped.glyphs.map(({ glyph, x, y, scale, rotated }) => {
@@ -485,10 +551,17 @@ export const layoutPointLabel = (
     const corners: GlyphQuad['corners'] = rotated
       ? [transform(x, y), transform(x, y + width), transform(x - height, y + width), transform(x - height, y)]
       : [transform(x, y), transform(x + width, y), transform(x + width, y + height), transform(x, y + height)]
+
     return { glyph, corners }
   })
-  const corners = [transform(shaped.left, shaped.top), transform(shaped.right, shaped.top), transform(shaped.right, shaped.bottom), transform(shaped.left, shaped.bottom)]
+  const corners = [
+    transform(shaped.left, shaped.top),
+    transform(shaped.right, shaped.top),
+    transform(shaped.right, shaped.bottom),
+    transform(shaped.left, shaped.bottom),
+  ]
   const box = boundsOf(corners, paddingUnits)
+
   return { quads, boxes: [box] }
 }
 
@@ -501,27 +574,34 @@ class Polyline {
     for (let index = 1; index < points.length; index++) {
       const a = points[index - 1]!
       const b = points[index]!
+
       this.distances.push(this.distances[index - 1]! + Math.hypot(b.x - a.x, b.y - a.y))
     }
   }
+
   get length(): number {
     return this.distances.at(-1)!
   }
+
   /** Point and direction (radians) at a distance along the line. */
   at(distance: number): { point: Point; angle: number } {
     // The first segment ending at or past the distance (the last one past the end): a lower bound on the distances.
     const { distances } = this
     let index = 1
     let end = distances.length - 1
+
     while (index < end) {
       const middle = (index + end) >>> 1
+
       if (distances[middle]! < distance) index = middle + 1
       else end = middle
     }
+
     const a = this.points[index - 1]!
     const b = this.points[index]!
     const segment = this.distances[index]! - this.distances[index - 1]!
     const t = segment > 0 ? (distance - this.distances[index - 1]!) / segment : 0
+
     return { point: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, angle: Math.atan2(b.y - a.y, b.x - a.x) }
   }
 }
@@ -561,30 +641,44 @@ export interface LineLabelPathOptions {
 export const lineLabelPaths = (line: readonly Point[], labelLengthUnits: number, options: LineLabelPathOptions): LineLabelPath[] => {
   const path = new Polyline(line)
   const total = path.length
+
   if (labelLengthUnits <= 0 || total < labelLengthUnits) return []
+
   const count = options.center ? 1 : Math.max(1, Math.floor(total / Math.max(options.spacingUnits, labelLengthUnits)))
   const paths: LineLabelPath[] = []
+
   for (let index = 0; index < count; index++) {
     const anchorDistance = ((index + 0.5) * total) / count
+
     if (anchorDistance - labelLengthUnits / 2 < 0 || anchorDistance + labelLengthUnits / 2 > total) continue
+
     const anchor = path.at(anchorDistance).point
+
     if (anchor.x < 0 || anchor.y < 0 || anchor.x >= options.extent || anchor.y >= options.extent) continue
+
     const from = Math.max(0, anchorDistance - options.windowUnits)
     const to = Math.min(total, anchorDistance + options.windowUnits)
     const points: Point[] = [path.at(from).point]
+
     for (let vertex = 1; vertex < line.length - 1; vertex++) {
       const distance = path.distances[vertex]!
+
       if (distance > from && distance < anchorDistance) points.push(line[vertex]!)
     }
+
     const anchorIndex = points.length
+
     points.push(anchor)
     for (let vertex = 1; vertex < line.length - 1; vertex++) {
       const distance = path.distances[vertex]!
+
       if (distance > anchorDistance && distance < to) points.push(line[vertex]!)
     }
+
     points.push(path.at(to).point)
     paths.push({ points, anchorIndex })
   }
+
   return paths
 }
 
@@ -594,39 +688,59 @@ export const layoutLineLabels = (shaped: ShapedText, line: readonly Point[], opt
   const total = forward.length
   const { pixelsToUnits } = options
   const labelLength = (shaped.right - shaped.left) * pixelsToUnits
+
   if (labelLength <= 0 || total < labelLength) return []
+
   const count = options.center ? 1 : Math.max(1, Math.floor(total / Math.max(options.spacingUnits, labelLength)))
   const results: Array<{ quads: GlyphQuad[]; boxes: Box[] }> = []
   // Built on the first label that would read upside down.
   let backward: Polyline | null = null
   const middle = (shaped.left + shaped.right) / 2
+
   for (let index = 0; index < count; index++) {
     const anchorDistance = ((index + 0.5) * total) / count
+
     if (anchorDistance - labelLength / 2 < 0 || anchorDistance + labelLength / 2 > total) continue
+
     const { point: anchor, angle: anchorAngle } = forward.at(anchorDistance)
+
     if (anchor.x < 0 || anchor.y < 0 || anchor.x >= options.extent || anchor.y >= options.extent) continue
+
     const upsideDown = options.keepUpright && Math.cos(anchorAngle) < 0
     const path = upsideDown ? (backward ??= new Polyline([...line].reverse())) : forward
     const center = upsideDown ? total - anchorDistance : anchorDistance
     const placed = placeAlong(shaped, path, center, middle, options)
+
     if (placed !== null) results.push(placed)
   }
+
   return results
 }
 
-const placeAlong = (shaped: ShapedText, path: Polyline, center: number, middle: number, options: LineLabelOptions): { quads: GlyphQuad[]; boxes: Box[] } | null => {
+const placeAlong = (
+  shaped: ShapedText,
+  path: Polyline,
+  center: number,
+  middle: number,
+  options: LineLabelOptions,
+): { quads: GlyphQuad[]; boxes: Box[] } | null => {
   const { pixelsToUnits } = options
   const quads: GlyphQuad[] = []
   const boxes: Box[] = []
   let previousAngle: number | null = null
+
   for (const shapedGlyph of shaped.glyphs) {
     const { glyph, x, y, scale, centerX } = shapedGlyph
     const { point, angle } = path.at(center + (centerX - middle) * pixelsToUnits)
+
     if (previousAngle !== null) {
       let turn = Math.abs(angle - previousAngle)
+
       if (turn > Math.PI) turn = Math.PI * 2 - turn
+
       if (turn > options.maximumAngleRadians) return null
     }
+
     previousAngle = angle
     const cosine = Math.cos(angle)
     const sine = Math.sin(angle)
@@ -636,12 +750,15 @@ const placeAlong = (shaped: ShapedText, path: Polyline, center: number, middle: 
     const transform = (gx: number, gy: number): Point => {
       const px = (gx - centerX) * pixelsToUnits
       const py = gy * pixelsToUnits
+
       return { x: point.x + px * cosine - py * sine, y: point.y + px * sine + py * cosine }
     }
     const corners: GlyphQuad['corners'] = [transform(x, y), transform(x + width, y), transform(x + width, y + height), transform(x, y + height)]
+
     quads.push({ glyph, corners })
     boxes.push(boundsOf(corners, options.paddingUnits))
   }
+
   return quads.length > 0 ? { quads, boxes } : null
 }
 
@@ -650,12 +767,14 @@ const boundsOf = (points: readonly Point[], padding: number): Box => {
   let minimumY = Infinity
   let maximumX = -Infinity
   let maximumY = -Infinity
+
   for (const { x, y } of points) {
     minimumX = Math.min(minimumX, x)
     minimumY = Math.min(minimumY, y)
     maximumX = Math.max(maximumX, x)
     maximumY = Math.max(maximumY, y)
   }
+
   return { minimumX: minimumX - padding, minimumY: minimumY - padding, maximumX: maximumX + padding, maximumY: maximumY + padding }
 }
 
@@ -673,6 +792,7 @@ export class TextBuilder {
     const { positions, uvs, colors, haloColors, haloEdges } = this
     const [red, green, blue, alpha] = paint.color
     const [haloRed, haloGreen, haloBlue, haloAlpha] = paint.haloColor
+
     for (const { corners, glyph } of quads) {
       const first = positions.length / 2
       const left = glyph.x
@@ -680,6 +800,7 @@ export class TextBuilder {
       const right = left + (glyph.width + GLYPH_BUFFER * 2)
       const bottom = top + (glyph.height + GLYPH_BUFFER * 2)
       const [a, b, c, d] = corners
+
       positions.push(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y)
       uvs.push(left, top, right, top, right, bottom, left, bottom)
       for (let corner = 0; corner < 4; corner++) {
@@ -687,12 +808,14 @@ export class TextBuilder {
         haloColors.push(haloRed, haloGreen, haloBlue, haloAlpha)
         haloEdges.push(haloEdge)
       }
+
       this.indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
     }
   }
 
   build(): TextMesh | null {
     if (this.indices.length === 0) return null
+
     return {
       positions: new Float32Array(this.positions),
       uvs: new Float32Array(this.uvs),
@@ -711,12 +834,15 @@ export class TextBuilder {
  */
 export const variableAnchorShifts = (box: Box, anchors: readonly TextAnchor[], offsetFor: (anchor: TextAnchor) => Point): number[] => {
   const shifts: number[] = []
+
   for (const anchor of anchors) {
     const x = anchor.endsWith('left') ? -box.minimumX : anchor.endsWith('right') ? -box.maximumX : -(box.minimumX + box.maximumX) / 2
     const y = anchor.startsWith('top') ? -box.minimumY : anchor.startsWith('bottom') ? -box.maximumY : -(box.minimumY + box.maximumY) / 2
     const offset = offsetFor(anchor)
+
     shifts.push(x + offset.x, y + offset.y)
   }
+
   return shifts
 }
 
@@ -725,14 +851,17 @@ export const radialAnchorOffset = (anchor: TextAnchor, radius: number): Point =>
   const diagonal = radius / Math.SQRT2
   let x = 0
   let y = 0
+
   if (anchor === 'top-left' || anchor === 'top-right') y = diagonal
   else if (anchor === 'bottom-left' || anchor === 'bottom-right') y = -diagonal
   else if (anchor === 'top') y = radius
   else if (anchor === 'bottom') y = -radius
+
   if (anchor === 'top-left' || anchor === 'bottom-left') x = diagonal
   else if (anchor === 'top-right' || anchor === 'bottom-right') x = -diagonal
   else if (anchor === 'left') x = radius
   else if (anchor === 'right') x = -radius
+
   return { x, y }
 }
 
@@ -740,6 +869,7 @@ export const radialAnchorOffset = (anchor: TextAnchor, radius: number): Point =>
 export const textOffsetForAnchor = (anchor: TextAnchor, offset: Point): Point => {
   const x = Math.abs(offset.x)
   const y = Math.abs(offset.y)
+
   return {
     x: anchor.endsWith('left') ? x : anchor.endsWith('right') ? -x : 0,
     y: anchor.startsWith('top') ? y : anchor.startsWith('bottom') ? -y : 0,

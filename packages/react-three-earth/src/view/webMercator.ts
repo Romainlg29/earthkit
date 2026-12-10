@@ -42,6 +42,7 @@ export const clampLatitudeToWebMercator = (latitudeRadians: number): number => {
  */
 export const latitudeToMercatorY = (latitudeRadians: number): number => {
   const latitude = clampLatitudeToWebMercator(latitudeRadians)
+
   return WEB_MERCATOR_RADIUS_METERS * Math.log(Math.tan(Math.PI / 4 + latitude / 2))
 }
 
@@ -115,8 +116,11 @@ export const mercatorScaleFactor = (latitudeRadians: number): number => {
  */
 export const unwrapLongitude = (longitudeRadians: number, referenceRadians: number): number => {
   let longitude = longitudeRadians
+
   while (longitude - referenceRadians > Math.PI) longitude -= 2 * Math.PI
+
   while (longitude - referenceRadians < -Math.PI) longitude += 2 * Math.PI
+
   return longitude
 }
 

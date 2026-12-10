@@ -37,6 +37,7 @@ export const WAVE_UNKNOWN_DEPTH_METERS = 10_000
  */
 export const kitaigorodskiiDepthFunction = (depthFrequency: number): number => {
   const frequency = Math.min(Math.max(depthFrequency, 0), 2)
+
   return frequency <= 1 ? 0.5 * frequency * frequency : 1 - 0.5 * (2 - frequency) ** 2
 }
 
@@ -76,8 +77,11 @@ export const windSeaDepthFactor = (deepWavenumber: number, depthMeters: number):
 export const swellDepthFactor = (deepWavenumber: number, depthMeters: number): number => {
   const depth = Math.max(depthMeters, 0)
   const kh = shallowWavenumber(deepWavenumber, depth) * depth
+
   if (kh >= DEEP_WATER_KH) return 1
+
   const coefficient = shoalingCoefficient(kh)
+
   return coefficient * coefficient
 }
 
@@ -107,7 +111,10 @@ export interface CascadeDepthSpectrum {
  */
 export const cascadeDepthWeight = (cascade: CascadeDepthSpectrum, depthMeters: number): number => {
   const swell = cascade.swellShare
-  return Math.sqrt((1 - swell) * windSeaDepthFactor(cascade.windMeanWavenumber, depthMeters) + swell * swellDepthFactor(cascade.swellMeanWavenumber, depthMeters))
+
+  return Math.sqrt(
+    (1 - swell) * windSeaDepthFactor(cascade.windMeanWavenumber, depthMeters) + swell * swellDepthFactor(cascade.swellMeanWavenumber, depthMeters),
+  )
 }
 
 /**
@@ -121,7 +128,9 @@ export const cascadeDepthWeight = (cascade: CascadeDepthSpectrum, depthMeters: n
  */
 export const depthShapedHeightRatio = (weights: readonly number[], heightShares: readonly number[]): number => {
   let variance = 0
+
   weights.forEach((weight, index) => (variance += weight * weight * (heightShares[index] ?? 0)))
+
   return Math.sqrt(variance)
 }
 
@@ -143,6 +152,7 @@ export const breakingFactor = (depthMeters: number, significantWaveHeightMeters:
 const kitaigorodskiiDepthFunctionNode = (depthFrequency: Node<'float'>): Node<'float'> => {
   const frequency = depthFrequency.clamp(0, 2)
   const rest = float(2).sub(frequency)
+
   return select(frequency.lessThanEqual(1), frequency.mul(frequency).mul(0.5), float(1).sub(rest.mul(rest).mul(0.5))) as unknown as Node<'float'>
 }
 
@@ -160,6 +170,7 @@ export const cascadeDepthWeightNode = (spectrum: Node<'vec4'>, depthMeters: Node
   const coefficient = shoalingCoefficientNode(kh)
   const shoaled = select(kh.greaterThanEqual(DEEP_WATER_KH), float(1), coefficient.mul(coefficient))
   const swell = spectrum.z
+
   return sqrt(float(1).sub(swell).mul(wind).add(swell.mul(shoaled))) as unknown as Node<'float'>
 }
 

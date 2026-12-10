@@ -29,6 +29,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      # oxfmt: the one formatter; run `pnpm format` to fix
+      - run: pnpm format:check
       # oxlint, type-aware, zero warnings (.oxlintrc.json)
       - run: pnpm lint
       # The earthkit lint plugin's own tests, and its allowlist (only shrinks: a fixed file must leave it)

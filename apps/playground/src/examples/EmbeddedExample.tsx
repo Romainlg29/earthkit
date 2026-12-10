@@ -16,12 +16,12 @@ export const EmbeddedExample = () => {
       </a>
       <h1>A map in a scrolling page</h1>
       <p>
-        Maps in articles have a classic problem: the reader scrolls down the page, the finger lands on the map, and the map pans instead of the page
-        scrolling. Cooperative gestures fix it. On this page, scroll with one finger or a mouse wheel and the page moves; the map shows a hint instead.
+        Maps in articles have a classic problem: the reader scrolls down the page, the finger lands on the map, and the map pans instead of the page scrolling.
+        Cooperative gestures fix it. On this page, scroll with one finger or a mouse wheel and the page moves; the map shows a hint instead.
       </p>
       <p>
-        To move the map, use <strong>two fingers</strong> on a phone, or hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) while scrolling. Click or tab into the map to
-        use the keyboard: arrows pan, <kbd>+</kbd> and <kbd>-</kbd> zoom, <kbd>Shift</kbd> with the arrows rotates and tilts.
+        To move the map, use <strong>two fingers</strong> on a phone, or hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) while scrolling. Click or tab into the map
+        to use the keyboard: arrows pan, <kbd>+</kbd> and <kbd>-</kbd> zoom, <kbd>Shift</kbd> with the arrows rotates and tilts.
       </p>
       <ExampleShell
         title="Mount Fuji"
@@ -36,12 +36,12 @@ export const EmbeddedExample = () => {
         </Imagery>
       </ExampleShell>
       <p>
-        Mount Fuji rises 3,776 metres above the Pacific coast of Honshu, the highest mountain in Japan. Its near-symmetrical cone last erupted in 1707, during the
-        Hōei eruption, which spread ash as far as Edo, a hundred kilometres away.
+        Mount Fuji rises 3,776 metres above the Pacific coast of Honshu, the highest mountain in Japan. Its near-symmetrical cone last erupted in 1707, during
+        the Hōei eruption, which spread ash as far as Edo, a hundred kilometres away.
       </p>
       <p>
-        The five lakes on its northern side, Kawaguchi, Yamanaka, Sai, Shōji and Motosu, formed when lava flows dammed the rivers. Scroll back up over the map: the
-        page keeps scrolling.
+        The five lakes on its northern side, Kawaguchi, Yamanaka, Sai, Shōji and Motosu, formed when lava flows dammed the rivers. Scroll back up over the map:
+        the page keeps scrolling.
       </p>
       <p className="example-article-spacer">Keep scrolling: the map stays put until you ask it to move.</p>
     </main>

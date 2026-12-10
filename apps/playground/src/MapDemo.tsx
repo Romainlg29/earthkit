@@ -1,7 +1,15 @@
 import { Canvas } from '@react-three/fiber'
 import { AtmosphereParameters, type AerosolType } from '@earthkit/globe/atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { setCameraView, type CameraView, type ElevatedTuple, type Earth as EarthImpl, type MapStyleSource as MapStyleSourceImpl, type RenderedFeature, type ViewMode } from '@earthkit/globe'
+import {
+  setCameraView,
+  type CameraView,
+  type ElevatedTuple,
+  type Earth as EarthImpl,
+  type MapStyleSource as MapStyleSourceImpl,
+  type RenderedFeature,
+  type ViewMode,
+} from '@earthkit/globe'
 import { type StyleSpecification } from '@earthkit/globe/vector'
 import {
   Atmosphere,
@@ -9,7 +17,8 @@ import {
   AtmosphereHeightFog,
   AtmosphereStandInSky,
   AtmosphereStars,
-  Earth, EarthProvider,
+  Earth,
+  EarthProvider,
   EarthControls,
   EarthControlsCooperativeGestures,
   EarthControlsDefaults,
@@ -48,8 +57,12 @@ const OPENSTREETMAP_ATTRIBUTION = '© <a href="https://www.openstreetmap.org/cop
 
 const params = new URLSearchParams(location.search)
 const useFixtures = params.has('fixtures')
-const terrainUrl = useFixtures ? `${import.meta.env.BASE_URL}fixtures/terrain/` : (import.meta.env.VITE_TERRAIN_URL ?? 'https://terrain.reearth.land/cesium-mesh/ellipsoid/')
-const imageryUrl = useFixtures ? `${import.meta.env.BASE_URL}fixtures/imagery/{z}/{x}/{y}.png` : (import.meta.env.VITE_IMAGERY_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
+const terrainUrl = useFixtures
+  ? `${import.meta.env.BASE_URL}fixtures/terrain/`
+  : (import.meta.env.VITE_TERRAIN_URL ?? 'https://terrain.reearth.land/cesium-mesh/ellipsoid/')
+const imageryUrl = useFixtures
+  ? `${import.meta.env.BASE_URL}fixtures/imagery/{z}/{x}/{y}.png`
+  : (import.meta.env.VITE_IMAGERY_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
 // `?terrain=dem` builds the terrain from Terrarium elevation tiles (`<RasterDemSource>`): with `?fixtures`, the
 // quantized-mesh fixture's heights; `?terrain=dem-hills` adds the relief fixture's round hills.
 const terrainKind = params.get('terrain') ?? 'quantized-mesh'
@@ -58,21 +71,22 @@ const demUrl = useFixtures
   : (import.meta.env.VITE_DEM_URL ?? 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png')
 // `?terrain=style` leaves <Terrain> empty and draws a style whose root `terrain`, `center`, `zoom`, `bearing` and
 // `pitch` the earth follows: terrain from the DEM tiles above, exaggerated 1.5 times, seen from over (-90°, 0°).
-const rootStyle: StyleSpecification | undefined = terrainKind === 'style'
-  ? {
-      version: 8,
-      center: [-90, 0],
-      zoom: 9,
-      bearing: 30,
-      pitch: 20,
-      terrain: { source: 'dem', exaggeration: 1.5 },
-      sources: {
-        dem: { type: 'raster-dem', tiles: [demUrl], encoding: 'terrarium', maxzoom: useFixtures ? 12 : 15, attribution: 'Synthetic test elevation' },
-        imagery: { type: 'raster', tiles: [imageryUrl], tileSize: 256, maxzoom: useFixtures ? 17 : 19 },
-      },
-      layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }],
-    }
-  : undefined
+const rootStyle: StyleSpecification | undefined =
+  terrainKind === 'style'
+    ? {
+        version: 8,
+        center: [-90, 0],
+        zoom: 9,
+        bearing: 30,
+        pitch: 20,
+        terrain: { source: 'dem', exaggeration: 1.5 },
+        sources: {
+          dem: { type: 'raster-dem', tiles: [demUrl], encoding: 'terrarium', maxzoom: useFixtures ? 12 : 15, attribution: 'Synthetic test elevation' },
+          imagery: { type: 'raster', tiles: [imageryUrl], tileSize: 256, maxzoom: useFixtures ? 17 : 19 },
+        },
+        layers: [{ id: 'imagery', type: 'raster', source: 'imagery' }],
+      }
+    : undefined
 // `?exaggeration=2` scales the terrain's heights (`<Terrain exaggeration>`); tests change it with `window.setExaggeration`.
 const initialExaggeration = Number(params.get('exaggeration') ?? 1)
 const withAtmosphere = params.get('atmosphere') !== '0'
@@ -90,7 +104,9 @@ const initialView: ViewMode = params.get('view') === '2d' ? '2d' : '3d'
 // and removes it at runtime (window.neonLabelsPlugin).
 const showNeonLabels = params.has('neon')
 const neonLabelsPlugin = neonLabels()
+
 if (showNeonLabels) Object.assign(window, { neonLabelsPlugin })
+
 const liveFixtures = useFixtures && params.get('test') === 'invalidate'
 // `?map=relief` (with `?fixtures`) adds a raster layer, colour relief and hillshade from Terrarium elevation tiles;
 // `?map=hillshade` the hillshade alone on mid-grey, for the seam check. `?map=labels` adds a dense grid of towns.
@@ -101,20 +117,29 @@ const fixtureStyleUrl =
       ? `/fixtures/style-labels.json${showNeonLabels ? '?effect=neon' : ''}`
       : params.get('map') === 'scripts'
         ? '/fixtures/style-scripts.json'
-      : params.get('map') === 'buildings'
-        ? '/fixtures/style-buildings.json'
-      : params.get('map') === 'relief'
-        ? '/fixtures/style-relief.json'
-        : params.get('map') === 'hillshade'
-          ? '/fixtures/style-relief.json?only=hillshade'
-          : `/fixtures/style.json${liveFixtures ? '?live' : ''}`
+        : params.get('map') === 'buildings'
+          ? '/fixtures/style-buildings.json'
+          : params.get('map') === 'relief'
+            ? '/fixtures/style-relief.json'
+            : params.get('map') === 'hillshade'
+              ? '/fixtures/style-relief.json?only=hillshade'
+              : `/fixtures/style.json${liveFixtures ? '?live' : ''}`
 const fixtureOnlyStyles = ['patterns', 'labels', 'scripts', 'buildings', 'relief', 'hillshade']
-const mapStyleUrl = params.get('map') === 'vector' || (useFixtures && fixtureOnlyStyles.includes(params.get('map') ?? '')) ? (useFixtures ? fixtureStyleUrl : import.meta.env.VITE_MAP_STYLE_URL) : undefined
+const mapStyleUrl =
+  params.get('map') === 'vector' || (useFixtures && fixtureOnlyStyles.includes(params.get('map') ?? ''))
+    ? useFixtures
+      ? fixtureStyleUrl
+      : import.meta.env.VITE_MAP_STYLE_URL
+    : undefined
 const symbolPlacement = params.get('symbols') === 'draped' ? 'draped' : 'screen'
 // `?map=buildings` (with `?fixtures`) adds 3D buildings on the fixture peak (-90°, 0°, 3900 m); `?extrusions=draped`
 // draws their footprints flat instead.
 const extrusionMode = params.get('extrusions') === 'draped' ? 'draped' : '3d'
-if (params.get('map') === 'vector' && mapStyleUrl === undefined) console.warn('Set VITE_MAP_STYLE_URL in apps/playground/.env for ?map=vector; showing raster imagery.')
+
+if (params.get('map') === 'vector' && mapStyleUrl === undefined) {
+  console.warn('Set VITE_MAP_STYLE_URL in apps/playground/.env for ?map=vector; showing raster imagery.')
+}
+
 // The atmosphere's lookup textures are cached between page loads, in dev too: the cache key holds
 // ATMOSPHERE_PRECOMPUTE_VERSION, which a unit test makes you bump when the generating shaders change.
 // `?nocache` always generates them, for timing generation on a device.
@@ -136,8 +161,12 @@ const aerialPerspectiveVolume = params.has('volume')
 // `?exposure=<value>` overrides the atmosphere's exposure (default 10): a low one shows the sun's disk unsaturated.
 const atmosphereExposure = params.has('exposure') ? Number(params.get('exposure')) : undefined
 // `?fog=<visibility meters>,<altitude meters>,<scale height meters>` adds height fog (`?fog=300,0,150`).
-const [fogVisibilityMeters, fogAltitudeMeters, fogScaleHeightMeters] = (params.get('fog') ?? '').split(',').map(value => (value === '' ? undefined : Number(value)))
-const heightFog = params.has('fog') ? { visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters } : undefined
+const [fogVisibilityMeters, fogAltitudeMeters, fogScaleHeightMeters] = (params.get('fog') ?? '')
+  .split(',')
+  .map(value => (value === '' ? undefined : Number(value)))
+const heightFog = params.has('fog')
+  ? { visibilityMeters: fogVisibilityMeters, altitudeMeters: fogAltitudeMeters, scaleHeightMeters: fogScaleHeightMeters }
+  : undefined
 // `?overcast=<0 to 1>` sets how much of the sky clouds cover (`sunOcclusion`), without drawing clouds.
 const sunOcclusion = params.has('overcast') ? Number(params.get('overcast')) : undefined
 // `?airglow=<brightness>` sets the airglow's brightness (1 by default, 0 off).
@@ -181,15 +210,20 @@ const georefCorners = [
   [-89.985, -0.005],
   [-90.025, -0.01],
 ] as const
+
 if (georef !== null) Object.assign(window, { georefCorners })
+
 const PluginProvider = pluginProvider([
   ...(showSdfShapes ? [sdfShapesPlugin] : []),
   ...(showStyleLayerTypes && params.get('glow') !== 'late' ? styleLayerTypePlugins : []),
   ...(showEffects && params.get('effects') !== 'late' ? [effectPlugins.vignette, effectPlugins.selectionGlow] : []),
   ...(showNeonLabels && params.get('neon') !== 'late' ? [neonLabelsPlugin] : []),
 ])
+
 if (showStyleLayerTypes) Object.assign(window, { styleLayerTypePlugins })
+
 if (showEffects) Object.assign(window, { effectPlugins })
+
 // `?geojson` (with `?fixtures&map=vector`) adds app data through <GeoJsonSource>: an area, a route with a gradient and
 // clustered stations (src/geojson/). The browser check moves the area (`window.moveGeoJsonArea`) and queries clusters.
 const showGeoJson = params.has('geojson')
@@ -216,8 +250,10 @@ const readCameraView = (): CameraView => {
   // Empty or non-numeric fields keep their default
   const [longitudeDegrees, latitudeDegrees, heightMeters, distanceMeters, headingDegrees, pitchDegrees] = defaults.map((fallback, index) => {
     const value = Number.parseFloat(given[index] ?? '')
+
     return Number.isFinite(value) ? value : fallback
   }) as [number, number, number, number, number, number]
+
   return { center: [longitudeDegrees, latitudeDegrees, heightMeters], distanceMeters, headingDegrees, pitchDegrees }
 }
 
@@ -241,13 +277,16 @@ const InitialView = () => {
   const camera = useThree(state => state.camera)
   const renderer = useThree(state => state.renderer) as unknown as import('three/webgpu').WebGPURenderer
   const earth = useEarth()
+
   useLayoutEffect(() => {
     window.renderer = renderer
     // `?terrain=style` without `?camera`: the style's root view places the camera.
     if (rootStyle === undefined || params.has('camera')) setCameraView(camera, readCameraView())
+
     window.earth = earth // agents and tests read earth.inspect()
     window.camera = camera
   }, [camera, earth, renderer])
+
   return null
 }
 
@@ -255,7 +294,14 @@ const InitialView = () => {
 const StyleLayerTypeExamples = () => {
   return (
     <>
-      <StyleLayer<'striped-fill'> id="lake-stripes" type="striped-fill" source="fixture" sourceLayer="water" paint={{ 'striped-fill-color': '#2f7fd8', 'striped-fill-stripe-color': '#9fd0ff', 'striped-fill-stripe-width-pixels': 5 }} beforeId="road-casing" />
+      <StyleLayer<'striped-fill'>
+        id="lake-stripes"
+        type="striped-fill"
+        source="fixture"
+        sourceLayer="water"
+        paint={{ 'striped-fill-color': '#2f7fd8', 'striped-fill-stripe-color': '#9fd0ff', 'striped-fill-stripe-width-pixels': 5 }}
+        beforeId="road-casing"
+      />
       <StyleLayer<'sdf-glow'>
         id="road-glow"
         type="sdf-glow"
@@ -286,18 +332,23 @@ const HoverLayer = () => {
 /** The `?hover` interactions: hover state on lakes, a pointer over lakes and roads, clicks logged. */
 const FeatureInteractions = () => {
   const earth = useEarth()
+
   // Layers of the style document have no <StyleLayer> to carry props, so they use the vanilla layer events.
   useEffect(() => {
     const { layerEvents } = earth
     const removals = [
       layerEvents.addHoverState(['water']),
       layerEvents.addCursor(['water', 'road']),
-      layerEvents.addEventListener('click', event => (window.layerClicks ??= []).push(event.features), { layers: ['water', 'road', 'road-label', 'place-label'] }),
+      layerEvents.addEventListener('click', event => (window.layerClicks ??= []).push(event.features), {
+        layers: ['water', 'road', 'road-label', 'place-label'],
+      }),
       layerEvents.addEventListener('pointerenter', event => void (window.hoveredFeatures = event.features), { layers: ['water'] }),
       layerEvents.addEventListener('pointerleave', () => void (window.hoveredFeatures = []), { layers: ['water'] }),
     ]
+
     return () => removals.forEach(remove => remove())
   }, [earth])
+
   return null
 }
 
@@ -307,17 +358,22 @@ const FeatureInteractions = () => {
  */
 const SdfShapes = () => {
   const peak: ElevatedTuple = useFixtures ? [-90, 0, 3900] : [138.7274, 35.3606, 3776]
+
   return <SdfShape plugin={sdfShapesPlugin} position={peak} halfSizeMeters={[480, 480, 1000]} distanceFunction={beacon} color="#ff5a1f" />
 }
 
 /** Plain lights for the atmosphere-off check, faded out on the flat map like the atmosphere's sun. */
 const PlainLights = () => {
   const [lights] = useState(() => ({ ambient: { current: null as { intensity: number } | null }, sun: { current: null as { intensity: number } | null } }))
+
   useEarthFrame(earth => {
     const lit = 1 - earth.view.morph
+
     if (lights.ambient.current) lights.ambient.current.intensity = 0.6 * lit
+
     if (lights.sun.current) lights.sun.current.intensity = 2 * lit
   })
+
   return (
     <>
       <ambientLight ref={lights.ambient as never} intensity={0.6} />
@@ -329,88 +385,129 @@ const PlainLights = () => {
 /** How the atmosphere's lookup textures were made, for reading timings off a phone. */
 const AtmosphereStatus = () => {
   const [text, setText] = useState('')
+
   useEffect(() => {
     const startMilliseconds = performance.now()
     const interval = setInterval(() => {
       const atmosphere = window.earth?.inspect().atmosphere
+
       if (atmosphere == null) return setText('')
+
       if (!atmosphere.ready) return setText(`Atmosphere: generating… ${((performance.now() - startMilliseconds) / 1000).toFixed(0)} s`)
+
       const seconds = ((atmosphere.generationTimeMilliseconds ?? 0) / 1000).toFixed(2)
+
       setText(`Atmosphere: ${atmosphere.loadedFromCache ? 'loaded from cache' : 'generated'} in ${seconds} s, ${atmosphere.generationFrames} frames`)
       clearInterval(interval)
     }, 250)
+
     return () => clearInterval(interval)
   }, [])
+
   return text === '' ? null : <div style={{ position: 'absolute', bottom: 8, left: 8, opacity: 0.8 }}>{text}</div>
 }
 
 export const MapDemo = () => {
   const [view, setView] = useState<ViewMode>(initialView)
+
   window.setView = setView // tests switch the view like the button does
   const [exaggeration, setExaggeration] = useState(initialExaggeration)
+
   window.setExaggeration = setExaggeration
+
   return (
     <>
       <EarthProvider date={date} view={view}>
         <PluginProvider>
-        <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: showStatistics || params.has('timestamps') }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
-          <Earth>
-            <InitialView />
-            {showStatistics ? <PerformanceStats /> : null}
-            <Terrain exaggeration={exaggeration}>
-              {rootStyle !== undefined ? null : terrainKind.startsWith('dem') ? (
-                <RasterDemSource url={demUrl} encoding="terrarium" maximumZoom={useFixtures ? 12 : 15} attribution={useFixtures ? 'Synthetic test elevation' : 'Terrain: Mapzen, AWS Terrain Tiles'} />
-              ) : (
-                <QuantizedMeshSource url={terrainUrl} attribution={useFixtures ? 'Synthetic test terrain' : 'Terrain: Re:Earth Terrain, Mapterhorn'} />
-              )}
-            </Terrain>
-            <Imagery>
-              {rootStyle !== undefined ? (
-                <MapStyleSource style={rootStyle} ref={source => void (window.mapStyleSource = source)} />
-              ) : mapStyleUrl !== undefined ? (
-                <MapStyleSource url={mapStyleUrl} symbols={symbolPlacement} extrusions={extrusionMode} ref={source => void (window.mapStyleSource = source)} onStyleImageMissing={imageId => (window.styleImagesMissing ??= []).push(imageId)}>
-                  {showStyleLayerTypes ? <StyleLayerTypeExamples /> : null}
-                  {showGeoJson ? <GeoJsonExample /> : null}
-                  {showHeatmap ? <HeatmapExample /> : null}
-                  {showHover ? <HoverLayer /> : null}
-                </MapStyleSource>
-              ) : <RasterTileSource url={imageryUrl} levels={useFixtures ? 18 : 19} attribution={OPENSTREETMAP_ATTRIBUTION} />}
-            </Imagery>
-            {georef === 'image' ? (
+          <Canvas
+            renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL, trackTimestamp: showStatistics || params.has('timestamps') }}
+            camera={{ fov: 60, near: 1, far: 1e8 }}
+            dpr={[1, 2]}
+          >
+            <Earth>
+              <InitialView />
+              {showStatistics ? <PerformanceStats /> : null}
+              <Terrain exaggeration={exaggeration}>
+                {rootStyle !== undefined ? null : terrainKind.startsWith('dem') ? (
+                  <RasterDemSource
+                    url={demUrl}
+                    encoding="terrarium"
+                    maximumZoom={useFixtures ? 12 : 15}
+                    attribution={useFixtures ? 'Synthetic test elevation' : 'Terrain: Mapzen, AWS Terrain Tiles'}
+                  />
+                ) : (
+                  <QuantizedMeshSource url={terrainUrl} attribution={useFixtures ? 'Synthetic test terrain' : 'Terrain: Re:Earth Terrain, Mapterhorn'} />
+                )}
+              </Terrain>
               <Imagery>
-                <ImageSource url={`${import.meta.env.BASE_URL}georef/quadrants.png`} coordinates={georefCorners} />
+                {rootStyle !== undefined ? (
+                  <MapStyleSource style={rootStyle} ref={source => void (window.mapStyleSource = source)} />
+                ) : mapStyleUrl !== undefined ? (
+                  <MapStyleSource
+                    url={mapStyleUrl}
+                    symbols={symbolPlacement}
+                    extrusions={extrusionMode}
+                    ref={source => void (window.mapStyleSource = source)}
+                    onStyleImageMissing={imageId => (window.styleImagesMissing ??= []).push(imageId)}
+                  >
+                    {showStyleLayerTypes ? <StyleLayerTypeExamples /> : null}
+                    {showGeoJson ? <GeoJsonExample /> : null}
+                    {showHeatmap ? <HeatmapExample /> : null}
+                    {showHover ? <HoverLayer /> : null}
+                  </MapStyleSource>
+                ) : (
+                  <RasterTileSource url={imageryUrl} levels={useFixtures ? 18 : 19} attribution={OPENSTREETMAP_ATTRIBUTION} />
+                )}
               </Imagery>
-            ) : null}
-            {georef === 'video' ? (
-              <Imagery>
-                <VideoSource urls={[`${import.meta.env.BASE_URL}georef/hue.webm`]} coordinates={georefCorners} ref={source => void (window.videoSource = source)} />
-              </Imagery>
-            ) : null}
-            <RenderPipeline antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering}>
-            {withAtmosphere ? (
-              <Atmosphere initialCache={atmosphereCache} initialPrecomputedTextures={precomputedAtmosphere} generationBudgetMillisecondsPerFrame={atmosphereBudget} moonlightIntensity={moonlightIntensity} exposure={atmosphereExposure} initialParameters={atmosphereParameters} sunOcclusion={sunOcclusion}>
-                <AtmosphereStars airglowIntensity={airglowIntensity} />
-                {standInSky ? <AtmosphereStandInSky /> : null}
-                {aerialPerspectiveVolume ? <AtmosphereAerialPerspectiveVolume /> : null}
-                {heightFog ? <AtmosphereHeightFog {...heightFog} /> : null}
-              </Atmosphere>
-            ) : (
-              <PlainLights />
-            )}
-            </RenderPipeline>
-            <EarthControls>
-              <EarthControlsDefaults />
-              {cooperativeGestures ? <EarthControlsCooperativeGestures /> : null}
-            </EarthControls>
-            <MapControls onViewChange={setView} geolocate />
-            {showAnchors ? <AnchorsDemo fixtures={useFixtures} /> : null}
-            {showSdfShapes ? <SdfShapes /> : null}
-            {showHover && mapStyleUrl !== undefined ? <FeatureInteractions /> : null}
-          </Earth>
-        </Canvas>
+              {georef === 'image' ? (
+                <Imagery>
+                  <ImageSource url={`${import.meta.env.BASE_URL}georef/quadrants.png`} coordinates={georefCorners} />
+                </Imagery>
+              ) : null}
+              {georef === 'video' ? (
+                <Imagery>
+                  <VideoSource
+                    urls={[`${import.meta.env.BASE_URL}georef/hue.webm`]}
+                    coordinates={georefCorners}
+                    ref={source => void (window.videoSource = source)}
+                  />
+                </Imagery>
+              ) : null}
+              <RenderPipeline antialiasing={atmosphereAntialiasing} dithering={atmosphereDithering}>
+                {withAtmosphere ? (
+                  <Atmosphere
+                    initialCache={atmosphereCache}
+                    initialPrecomputedTextures={precomputedAtmosphere}
+                    generationBudgetMillisecondsPerFrame={atmosphereBudget}
+                    moonlightIntensity={moonlightIntensity}
+                    exposure={atmosphereExposure}
+                    initialParameters={atmosphereParameters}
+                    sunOcclusion={sunOcclusion}
+                  >
+                    <AtmosphereStars airglowIntensity={airglowIntensity} />
+                    {standInSky ? <AtmosphereStandInSky /> : null}
+                    {aerialPerspectiveVolume ? <AtmosphereAerialPerspectiveVolume /> : null}
+                    {heightFog ? <AtmosphereHeightFog {...heightFog} /> : null}
+                  </Atmosphere>
+                ) : (
+                  <PlainLights />
+                )}
+              </RenderPipeline>
+              <EarthControls>
+                <EarthControlsDefaults />
+                {cooperativeGestures ? <EarthControlsCooperativeGestures /> : null}
+              </EarthControls>
+              <MapControls onViewChange={setView} geolocate />
+              {showAnchors ? <AnchorsDemo fixtures={useFixtures} /> : null}
+              {showSdfShapes ? <SdfShapes /> : null}
+              {showHover && mapStyleUrl !== undefined ? <FeatureInteractions /> : null}
+            </Earth>
+          </Canvas>
         </PluginProvider>
       </EarthProvider>
-      <a href={`${import.meta.env.BASE_URL}examples.html`} style={{ position: 'absolute', top: 8, left: 8, color: '#fff', opacity: 0.85 }}>Examples</a>
+      <a href={`${import.meta.env.BASE_URL}examples.html`} style={{ position: 'absolute', top: 8, left: 8, color: '#fff', opacity: 0.85 }}>
+        Examples
+      </a>
       {withAtmosphere && <AtmosphereStatus />}
     </>
   )

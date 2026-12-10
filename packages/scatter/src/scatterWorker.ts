@@ -9,6 +9,7 @@ const scope = self as unknown as {
 scope.onmessage = ({ data }) => {
   try {
     const result = runPlacement(data)
+
     scope.postMessage({ id: data.id, result }, placementTransferables(result))
   } catch (error) {
     scope.postMessage({ id: data.id, error: error instanceof Error ? error.message : String(error) })

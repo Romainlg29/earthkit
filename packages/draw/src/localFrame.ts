@@ -34,11 +34,13 @@ export class LocalFrame {
     this.longitudeDegrees = longitudeDegrees
     const longitude = longitudeDegrees * DEGREES
     const latitude = latitudeDegrees * DEGREES
+
     this.origin = earthCentered(longitude, latitude, heightMeters)
     const sinLongitude = Math.sin(longitude)
     const cosLongitude = Math.cos(longitude)
     const sinLatitude = Math.sin(latitude)
     const cosLatitude = Math.cos(latitude)
+
     this.east = [-sinLongitude, cosLongitude, 0]
     this.north = [-sinLatitude * cosLongitude, -sinLatitude * sinLongitude, cosLatitude]
     this.up = [cosLatitude * cosLongitude, cosLatitude * sinLongitude, sinLatitude]
@@ -52,6 +54,7 @@ export class LocalFrame {
     const dy = point[1] - this.origin[1]
     const dz = point[2] - this.origin[2]
     const { east, north, up } = this
+
     return [dx * east[0] + dy * east[1] + dz * east[2], dx * north[0] + dy * north[1] + dz * north[2], dx * up[0] + dy * up[1] + dz * up[2]]
   }
 
@@ -64,6 +67,7 @@ export class LocalFrame {
     const y = this.origin[1] + east * this.east[1] + north * this.north[1] + up * this.up[1]
     const z = this.origin[2] + east * this.east[2] + north * this.north[2] + up * this.up[2]
     const [longitude, latitude, height] = geodetic(x, y, z)
+
     return [unwrapLongitudeNear(longitude / DEGREES, this.longitudeDegrees), latitude / DEGREES, height]
   }
 }
@@ -72,6 +76,7 @@ const scratchEarthCentered = new Float64Array(3)
 
 const earthCentered = (longitude: number, latitude: number, heightMeters: number): [number, number, number] => {
   geodeticToEarthCentered(longitude, latitude, heightMeters, scratchEarthCentered)
+
   return [scratchEarthCentered[0]!, scratchEarthCentered[1]!, scratchEarthCentered[2]!]
 }
 
@@ -81,12 +86,15 @@ const geodetic = (x: number, y: number, z: number): [number, number, number] => 
   const p = Math.hypot(x, y)
   let latitude = Math.atan2(z, p * (1 - WGS84_ECCENTRICITY_SQUARED))
   let height = 0
+
   for (let iteration = 0; iteration < 6; iteration++) {
     const sinLatitude = Math.sin(latitude)
     const radius = WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
+
     // Stable at the poles too, unlike p / cos(latitude).
     height = p * Math.cos(latitude) + (z + WGS84_ECCENTRICITY_SQUARED * radius * sinLatitude) * sinLatitude - radius
     latitude = Math.atan2(z, p * (1 - (WGS84_ECCENTRICITY_SQUARED * radius) / (radius + height)))
   }
+
   return [longitude, latitude, height]
 }

@@ -171,6 +171,7 @@ export class ImageryCompositor {
    */
   configureSampling(texture: Texture): void {
     if (texture.generateMipmaps && texture.minFilter === LinearMipmapLinearFilter && texture.anisotropy === this.anisotropy) return
+
     texture.generateMipmaps = true
     texture.minFilter = LinearMipmapLinearFilter
     texture.anisotropy = this.anisotropy
@@ -191,7 +192,9 @@ export class ImageryCompositor {
       magFilter: LinearFilter,
       anisotropy: this.anisotropy,
     })
+
     target.texture.name = 'ImageryComposite'
+
     return target
   }
 
@@ -203,11 +206,15 @@ export class ImageryCompositor {
     return new Promise((resolve, reject) => {
       if (signal?.aborted === true) {
         reject(signal.reason)
+
         return
       }
+
       const job: CompositionJob = { target, draws, render: null, priority, resolve, reject, signal, onAbort: () => this.cancel(job) }
+
       signal?.addEventListener('abort', job.onAbort, { once: true })
       for (const draw of draws) this.retainTexture(draw.texture)
+
       this.queueOf(priority).push(job)
       this.onQueued?.()
     })
@@ -221,9 +228,12 @@ export class ImageryCompositor {
     return new Promise((resolve, reject) => {
       if (signal?.aborted === true) {
         reject(signal.reason)
+
         return
       }
+
       const job: CompositionJob = { target, draws: [], render, priority, resolve, reject, signal, onAbort: () => this.cancel(job) }
+
       signal?.addEventListener('abort', job.onAbort, { once: true })
       this.queueOf(priority).push(job)
       this.onQueued?.()
@@ -250,6 +260,7 @@ export class ImageryCompositor {
    */
   runBeforeNextRender(task: () => void): void {
     for (let index = 0; index < this.frameTaskCount; index++) if (this.frameTasks[index] === task) return
+
     this.frameTasks[this.frameTaskCount++] = task
     this.onQueued?.()
   }
@@ -258,10 +269,14 @@ export class ImageryCompositor {
   prioritize(target: RenderTarget): void {
     const queue = this.preloadQueue
     let index = 0
+
     // A loop, not `findIndex`: no closure per call, as terrain tiles ask for this every frame.
     while (index < queue.length && queue[index]!.target !== target) index++
+
     if (index === queue.length) return
+
     const job = this.preloadQueue.splice(index, 1)[0]!
+
     job.priority = 'waited' // where it goes back to when its renderer defers it
     this.waitedQueue.push(job)
   }
@@ -274,10 +289,13 @@ export class ImageryCompositor {
   /** Ends a use counted by `retainTexture`. The last one frees the GPU copy; the image stays for re-upload. */
   releaseTexture(texture: Texture): void {
     const count = (this.textureUseCounts.get(texture) ?? 0) - 1
+
     if (count > 0) {
       this.textureUseCounts.set(texture, count)
+
       return
     }
+
     this.textureUseCounts.delete(texture)
     texture.dispose()
   }
@@ -289,15 +307,19 @@ export class ImageryCompositor {
   render(renderer: WebGPURenderer): number {
     this.runFrameTasks()
     if (this.pendingCount === 0) return 0
+
     const startMilliseconds = performance.now()
     const restore = this.saveRendererState(renderer)
+
     this.resetRendererState(renderer)
 
     let count = 0
     const deferred: CompositionJob[] = []
+
     try {
       while (this.pendingCount > 0 && (count === 0 || performance.now() - startMilliseconds < this.budgetMilliseconds)) {
         const job = (this.waitedQueue.shift() ?? this.recompositionQueue.shift() ?? this.preloadQueue.shift())!
+
         if (this.drawJob(renderer, job)) count++
         else deferred.push(job)
       }
@@ -306,9 +328,11 @@ export class ImageryCompositor {
       // Back at the front of their queues, in their order, for the next render.
       for (let index = deferred.length - 1; index >= 0; index--) {
         const job = deferred[index]!
+
         if (job.signal?.aborted !== true) this.queueOf(job.priority).unshift(job) // an aborted one was settled by `cancel`
       }
     }
+
     return count
   }
 
@@ -320,25 +344,31 @@ export class ImageryCompositor {
       this.settle(job)
       job.reject(new DOMException('ImageryCompositor: disposed', 'AbortError'))
     }
+
     this.geometry.dispose()
     this.material.dispose()
   }
 
   protected queueOf(priority: CompositionPriority): CompositionJob[] {
     if (priority === 'waited') return this.waitedQueue
+
     return priority === 'recomposition' ? this.recompositionQueue : this.preloadQueue
   }
 
   protected runFrameTasks(): void {
     const count = this.frameTaskCount
+
     if (count === 0) return
+
     // Swapped, so a task that asks for the next frame does not run again in this one.
     const tasks = this.frameTasks
+
     this.frameTasks = this.runningTasks
     this.runningTasks = tasks
     this.frameTaskCount = 0
     for (let index = 0; index < count; index++) {
       const task = tasks[index]!
+
       tasks[index] = undefined
       try {
         task()
@@ -363,6 +393,7 @@ export class ImageryCompositor {
         renderer.setRenderTarget(job.target)
         renderer.render(this.scene, this.camera)
       }
+
       job.resolve(job.target.texture)
     } catch (error) {
       job.reject(error) // the tile reports a load error instead of waiting forever
@@ -370,7 +401,9 @@ export class ImageryCompositor {
       // Drop texture references so released source tiles are not kept alive by the pool.
       for (const mesh of this.meshes) mesh.userData.sourceTexture = null
     }
+
     this.settle(job)
+
     return true
   }
 
@@ -395,7 +428,9 @@ export class ImageryCompositor {
     const mrt = renderer.getMRT()
     const autoClear = renderer.autoClear
     const clearAlpha = renderer.getClearAlpha()
+
     renderer.getClearColor(this.savedClearColor)
+
     return () => {
       renderer.setRenderTarget(target, cubeFace, mipmapLevel)
       renderer.setMRT(mrt)
@@ -407,10 +442,13 @@ export class ImageryCompositor {
   /** Places one quad per draw; quads are in the composite's 0 to 1 space, which the camera spans. */
   protected prepareMeshes(draws: readonly CompositeDraw[]): void {
     while (this.meshes.length < draws.length) this.meshes.push(this.createMesh())
+
     this.meshes.forEach((mesh, index) => {
       const draw = draws[index]
+
       mesh.visible = draw !== undefined
       if (draw === undefined) return
+
       mesh.userData.sourceTexture = draw.texture
       mesh.position.set((draw.minimumX + draw.maximumX) / 2, (draw.minimumY + draw.maximumY) / 2, 0)
       mesh.scale.set(draw.maximumX - draw.minimumX, draw.maximumY - draw.minimumY, 1)
@@ -419,17 +457,21 @@ export class ImageryCompositor {
 
   protected createMesh(): CompositeMesh {
     const mesh = new Mesh(this.geometry, this.material) as unknown as CompositeMesh
+
     mesh.userData = { sourceTexture: null }
     mesh.frustumCulled = false
     this.scene.add(mesh)
+
     return mesh
   }
 
   protected cancel(job: CompositionJob): void {
     for (const queue of [this.waitedQueue, this.recompositionQueue, this.preloadQueue]) {
       const index = queue.indexOf(job)
+
       if (index !== -1) queue.splice(index, 1)
     }
+
     this.settle(job)
     job.reject(job.signal?.reason)
   }

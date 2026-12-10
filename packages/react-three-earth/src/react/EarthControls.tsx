@@ -59,16 +59,19 @@ export const EarthControls = ({ enableDamping = true, maximumFlatMapTiltDegrees 
   const domElement = usePointerElement()
   const controls = useInstance(() => {
     const created = new EarthViewControls<CameraController, CameraController>(earth, { globe, flatMap })
+
     // Every feature starts off: the parts below turn theirs on while mounted.
     created.keyboard.enabled = false
     created.boxZoom.enabled = false
     created.doubleClickZoom = false
+
     return created
   }, [earth])
 
   useLayoutEffect(() => {
     controls.setCamera(camera)
     controls.attach(domElement)
+
     return () => controls.detach()
   }, [controls, camera, domElement])
 

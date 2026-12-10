@@ -43,8 +43,10 @@ export const PerformanceStats = ({ refreshesPerSecond = 4, corner = 'top-left' }
     const refresh = () => {
       element.textContent = formatStatistics(monitor.sample(), earth.inspect())
     }
+
     refresh()
     const interval = setInterval(refresh, refreshIntervalMilliseconds(refreshesPerSecond))
+
     return () => {
       clearInterval(interval)
       element.remove()
@@ -118,10 +120,13 @@ export interface UsePerformanceSampleOptions {
 export const usePerformanceSample = ({ refreshesPerSecond = 4 }: UsePerformanceSampleOptions = {}): PerformanceSample | null => {
   const monitor = usePerformanceMonitor()
   const [sample, setSample] = useState<PerformanceSample | null>(null)
+
   useEffect(() => {
     const interval = setInterval(() => setSample(monitor.sample()), refreshIntervalMilliseconds(refreshesPerSecond))
+
     return () => clearInterval(interval)
   }, [monitor, refreshesPerSecond])
+
   return sample
 }
 
@@ -132,6 +137,7 @@ const createOverlay = (canvas: HTMLCanvasElement, corner: NonNullable<Performanc
   const container = canvas.parentElement?.parentElement ?? canvas.parentElement ?? document.body
   const element = document.createElement('pre')
   const [vertical, horizontal] = corner.split('-') as ['top' | 'bottom', 'left' | 'right']
+
   Object.assign(element.style, {
     position: 'absolute',
     [vertical]: '8px',
@@ -147,6 +153,7 @@ const createOverlay = (canvas: HTMLCanvasElement, corner: NonNullable<Performanc
     zIndex: '10',
   })
   container.append(element)
+
   return element
 }
 
@@ -173,13 +180,16 @@ export const formatStatistics = (sample: PerformanceSample, inspection: EarthIns
     `${sample.framesPerSecond.toFixed(0)} fps   worst gap ${milliseconds(sample.frameIntervalMillisecondsWorst)}   long tasks ${sample.longTasks}`,
     `CPU ${milliseconds(sample.cpuFrameMillisecondsAverage)} (worst ${milliseconds(sample.cpuFrameMillisecondsWorst)})   ` +
       `GPU ${sample.gpuFrameMilliseconds === null ? 'n/a' : milliseconds(sample.gpuFrameMilliseconds)}`,
-    `${sample.cpuUpdateMillisecondsAverage === null || sample.cpuRenderMillisecondsAverage === null
-      ? ''
-      : `CPU split: update ${milliseconds(sample.cpuUpdateMillisecondsAverage)}, render ${milliseconds(sample.cpuRenderMillisecondsAverage)}   `}earth.update ${milliseconds(inspection.updateMilliseconds)}`,
+    `${
+      sample.cpuUpdateMillisecondsAverage === null || sample.cpuRenderMillisecondsAverage === null
+        ? ''
+        : `CPU split: update ${milliseconds(sample.cpuUpdateMillisecondsAverage)}, render ${milliseconds(sample.cpuRenderMillisecondsAverage)}   `
+    }earth.update ${milliseconds(inspection.updateMilliseconds)}`,
     `draws ${sample.drawCalls}   triangles ${(sample.triangles / 1000).toFixed(0)}k`,
     `GPU memory ${megabytes(sample.gpuMemoryBytes)}   textures ${sample.textures}   geometries ${sample.geometries}${sample.javascriptHeapBytes === null ? '' : `   JS heap ${megabytes(sample.javascriptHeapBytes)}`}`,
   ]
   const { terrain, atmosphere } = inspection
+
   if (terrain !== null) {
     lines.push(
       `tiles ${terrain.tilesVisible} visible / ${terrain.tilesLoaded} loaded   downloading ${terrain.tilesDownloading}   parsing ${terrain.tilesParsing}`,
@@ -187,6 +197,7 @@ export const formatStatistics = (sample: PerformanceSample, inspection: EarthIns
       `imagery ${milliseconds(terrain.imageryMainThreadMilliseconds)} (${terrain.imageryTilesComposited} composed, ${terrain.imageryCompositionsPending} pending)`,
     )
   }
+
   if (atmosphere !== null) {
     lines.push(
       atmosphere.ready
@@ -194,5 +205,6 @@ export const formatStatistics = (sample: PerformanceSample, inspection: EarthIns
         : 'atmosphere generating…',
     )
   }
+
   return lines.join('\n')
 }

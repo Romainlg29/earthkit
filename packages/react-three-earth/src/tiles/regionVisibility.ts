@@ -14,7 +14,10 @@ export const setRegionVisibleBalanced = (overlay: XYZTilesOverlay, range: number
   // A tile whose overlay info has no range yet (the overlay was added while the tile was on screen and is still loading):
   // upstream shows the region itself once the range is known.
   if (range === null) return
+
   const counts = (overlay as unknown as RegionVisibilityCounts)._visibleRegionCounts
+
   if (!visible && counts !== undefined && !counts.has(range.join('_'))) return
+
   upstreamSetRegionVisible.call(overlay, range, visible)
 }

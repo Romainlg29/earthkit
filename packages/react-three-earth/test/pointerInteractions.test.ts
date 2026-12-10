@@ -8,20 +8,26 @@ import { TouchGestures } from '../src/core/TouchGestures.js'
 const setup = () => {
   const element = document.createElement('div')
   const canvas = document.createElement('canvas')
+
   element.append(canvas)
   document.body.append(element)
-  const camera = { ready: true, unproject: vi.fn(() => ([1, 2, 3])) } as unknown as EarthCamera
+  const camera = { ready: true, unproject: vi.fn(() => [1, 2, 3]) } as unknown as EarthCamera
   const interactions = new PointerInteractions(camera)
+
   interactions.attach(element, canvas)
   // What the camera controls see: listeners on the element.
   const controls = { down: 0, move: 0 }
+
   element.addEventListener('pointerdown', () => controls.down++)
   element.addEventListener('pointermove', () => controls.move++)
   const fire = (type: string, init: PointerEventInit & { target?: Element } = {}) => {
     const event = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, clientX: 10, clientY: 20, ...init })
+
     ;(init.target ?? canvas).dispatchEvent(event)
+
     return event
   }
+
   return { element, canvas, interactions, controls, fire, camera }
 }
 
@@ -32,6 +38,7 @@ afterEach(() => {
 describe('PointerInteractions', () => {
   it('lets presses nobody takes reach the controls', () => {
     const { interactions, controls, fire } = setup()
+
     interactions.add({ pointerDown: () => false })
     fire('pointerdown')
     fire('pointermove')
@@ -44,11 +51,13 @@ describe('PointerInteractions', () => {
     const interaction: PointerInteraction = {
       pointerDown: event => {
         calls.push(`down ${event.screen.xPixels},${event.screen.yPixels} ${event.geographic?.[0]}`)
+
         return true
       },
       pointerMove: () => void calls.push('move'),
       pointerUp: () => void calls.push('up'),
     }
+
     interactions.add(interaction)
     fire('pointerdown')
     expect(interactions.active).toBe(true)
@@ -61,8 +70,10 @@ describe('PointerInteractions', () => {
 
   it('swallows the click that follows a taken press', () => {
     const { interactions, canvas, fire } = setup()
+
     interactions.add({ pointerDown: () => true })
     const clicks = vi.fn()
+
     canvas.addEventListener('click', clicks)
     fire('pointerdown')
     fire('pointerup')
@@ -75,9 +86,11 @@ describe('PointerInteractions', () => {
   it('offers presses to the interaction added last first, and only on the map surface', () => {
     const { element, interactions, fire } = setup()
     const order: string[] = []
+
     interactions.add({ pointerDown: () => (order.push('first'), true) })
     interactions.add({ pointerDown: () => (order.push('second'), false) })
     const button = document.createElement('button')
+
     element.append(button)
     fire('pointerdown', { target: button })
     expect(order).toEqual([])
@@ -88,6 +101,7 @@ describe('PointerInteractions', () => {
   it('cancels a taken touch press when a second finger lands', () => {
     const { interactions, fire } = setup()
     const cancel = vi.fn()
+
     interactions.add({ pointerDown: () => true, pointerCancel: cancel })
     fire('pointerdown', { pointerType: 'touch', pointerId: 1 })
     fire('pointerdown', { pointerType: 'touch', pointerId: 2 })
@@ -98,19 +112,26 @@ describe('PointerInteractions', () => {
   it('cancels a taken touch press when a pinch starts, with the touch gestures listening first', () => {
     const element = document.createElement('div')
     const canvas = document.createElement('canvas')
+
     element.append(canvas)
     document.body.append(element)
     const camera = { ready: true, unproject: () => null } as unknown as EarthCamera
     // The controls attach before the earth: their gestures see each touch first and hide the second finger.
     const gestures = new TouchGestures()
+
     gestures.attach(element)
     const interactions = new PointerInteractions(camera)
+
     interactions.attach(element, canvas)
     gestures.onStart = () => interactions.cancelTouch()
     const calls: string[] = []
+
     interactions.add({ pointerDown: () => (calls.push('down'), true), pointerUp: () => void calls.push('up'), pointerCancel: () => void calls.push('cancel') })
     const touch = (type: string, pointerId: number, isPrimary: boolean) =>
-      canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId, pointerType: 'touch', isPrimary, clientX: 10 * pointerId, clientY: 20 }))
+      canvas.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, cancelable: true, pointerId, pointerType: 'touch', isPrimary, clientX: 10 * pointerId, clientY: 20 }),
+      )
+
     touch('pointerdown', 1, true)
     touch('pointerdown', 2, false)
     expect(calls).toEqual(['down', 'cancel'])
@@ -127,8 +148,10 @@ describe('PointerInteractions', () => {
   it('swallows the double click that follows a taken press', () => {
     const { interactions, canvas, fire } = setup()
     let take = true
+
     interactions.add({ pointerDown: () => take })
     const doubleClicks = vi.fn()
+
     canvas.addEventListener('dblclick', doubleClicks)
     fire('pointerdown')
     fire('pointerup')
@@ -141,12 +164,15 @@ describe('PointerInteractions', () => {
 
   it('lets a click elsewhere through right after a taken release', () => {
     const { element, interactions, fire } = setup()
+
     interactions.add({ pointerDown: () => true })
     fire('pointerdown')
     fire('pointerup')
     const button = document.createElement('button')
+
     document.body.append(button)
     const clicks = vi.fn()
+
     button.addEventListener('click', clicks)
     fire('pointerdown', { target: button })
     button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -158,6 +184,7 @@ describe('PointerInteractions', () => {
     const { interactions, fire } = setup()
     const cancel = vi.fn()
     const remove = interactions.add({ pointerDown: () => true, pointerCancel: cancel })
+
     fire('pointerdown')
     remove()
     expect(cancel).toHaveBeenCalledTimes(1)
@@ -168,6 +195,7 @@ describe('PointerInteractions', () => {
     const { interactions } = setup()
     const first = interactions.holdDoubleClickZoom()
     const second = interactions.holdDoubleClickZoom()
+
     first()
     expect(interactions.doubleClickZoomAllowed).toBe(false)
     second()

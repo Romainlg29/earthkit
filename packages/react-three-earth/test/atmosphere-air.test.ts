@@ -2,7 +2,15 @@ import { PerspectiveCamera, RenderTarget, Vector3 } from 'three'
 import type { NodeFrame, Renderer, UniformNode } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
-import { AEROSOL_SINGLE_SCATTERING_ALBEDO, AEROSOL_TYPES, getCornetteShanksAsymmetry, getCornetteShanksMeanCosine, ANGSTROM_EXPONENT, getRayleighDensity, KOSCHMIEDER_CONSTANT } from '../src/atmosphere/air.js'
+import {
+  AEROSOL_SINGLE_SCATTERING_ALBEDO,
+  AEROSOL_TYPES,
+  getCornetteShanksAsymmetry,
+  getCornetteShanksMeanCosine,
+  ANGSTROM_EXPONENT,
+  getRayleighDensity,
+  KOSCHMIEDER_CONSTANT,
+} from '../src/atmosphere/air.js'
 import { AtmosphereContext } from '../src/atmosphere/AtmosphereContext.js'
 import { AtmosphereIlluminance } from '../src/atmosphere/AtmosphereIlluminance.js'
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
@@ -21,6 +29,7 @@ describe('getStandardAir', () => {
     [71_000, 214.65, 3.95642],
   ])('matches the standard tables at %d m', (altitude, temperature, pressure) => {
     const air = getStandardAir(altitude)
+
     expect(air.temperatureKelvin).toBeCloseTo(temperature, 2)
     expect(air.pressurePascals / pressure).toBeCloseTo(1, 3)
   })
@@ -29,6 +38,7 @@ describe('getStandardAir', () => {
     expect(getStandardAir(0).densityKilogramsPerCubicMeter).toBeCloseTo(1.225, 3)
     expect(getStandardAir(5000).densityRatio).toBeCloseTo(0.6012, 3)
     const warm = getStandardAir(5000, 15)
+
     expect(warm.pressurePascals).toBeCloseTo(getStandardAir(5000).pressurePascals, 6)
     expect(warm.densityRatio).toBeCloseTo((0.6012 * 255.65) / 270.65, 3)
   })
@@ -41,14 +51,17 @@ describe('getStandardAir', () => {
 describe('the shared air', () => {
   it('follows the standard atmosphere for air molecules by default, or Bruneton’s exponential', () => {
     const standard = new AtmosphereParameters()
+
     expect(getRayleighDensity(standard, 11_000)).toBeCloseTo(getStandardAir(11_000).densityRatio, 12)
     const exponential = AtmosphereParameters.create({ rayleighDensityProfile: 'exponential' })
+
     expect(getRayleighDensity(exponential, 8000)).toBeCloseTo(Math.exp(-1), 12)
   })
 
   it('reports the extinction in @aeronautic/core’s shape', () => {
     const parameters = new AtmosphereParameters()
     const air = parameters.getAirExtinction(0)
+
     expect(air.rayleigh).toEqual([5.802e-6, 13.558e-6, 33.1e-6])
     expect(air.aerosol).toEqual([4.44e-6, 4.44e-6, 4.44e-6])
     expect(air.ozone).toEqual([0, 0, 0])
@@ -63,6 +76,7 @@ describe('the shared air', () => {
     // @aeronautic/core 0.1.3: haze = 3.912 / V - rayleigh(550 nm), times (λ / 550)^-1.3
     const haze = 3.912 / 20_000 - 13.558e-6
     const expected = [680, 550, 440].map(wavelength => haze * (wavelength / 550) ** -1.3)
+
     expect(parameters.mieExtinctionPerMeter.x / expected[0]!).toBeCloseTo(1, 10)
     expect(parameters.mieExtinctionPerMeter.y / expected[1]!).toBeCloseTo(1, 10)
     expect(parameters.mieExtinctionPerMeter.z / expected[2]!).toBeCloseTo(1, 10)
@@ -74,7 +88,9 @@ describe('the shared air', () => {
 
   it('lets overrides through, and keeps the subclass', () => {
     class Mars extends AtmosphereParameters {}
+
     const parameters = Mars.fromVisibility(50_000, { scatteringOrders: 2, miePhaseAsymmetry: 0.6 })
+
     expect(parameters).toBeInstanceOf(Mars)
     expect(parameters.scatteringOrders).toBe(2)
     expect(parameters.miePhaseAsymmetry).toBe(0.6)
@@ -89,6 +105,7 @@ describe('AtmosphereIlluminance', () => {
   const zenithDepth = (parameters: AtmosphereParameters): Vector3 => {
     const illuminance = new AtmosphereIlluminance(parameters)
     const transmittance = illuminance.getTransmittanceToTopAtmosphereBoundary(parameters.bottomRadiusMeters, 1)
+
     return new Vector3(-Math.log(transmittance.x), -Math.log(transmittance.y), -Math.log(transmittance.z))
   }
 
@@ -101,6 +118,7 @@ describe('AtmosphereIlluminance', () => {
       .multiplyScalar(8000 * (1 - Math.exp(-60 / 8)))
       .addScaledVector(parameters.mieExtinctionPerMeter, 1200)
       .addScaledVector(parameters.ozoneAbsorptionPerMeter, 15_000)
+
     // The trapezoidal rule's 120 m steps against the aerosols' 1.2 km scale height: within 1e-4
     expect(depth.x / expected.x).toBeCloseTo(1, 3)
     expect(depth.z / expected.z).toBeCloseTo(1, 3)
@@ -109,6 +127,7 @@ describe('AtmosphereIlluminance', () => {
   it('integrates the standard atmosphere to its column: p₀ / (ρ₀ g), about 8.43 km of sea-level air', () => {
     const parameters = AtmosphereParameters.create({ mieExtinctionPerMeter: new Vector3(), ozoneAbsorptionPerMeter: new Vector3() })
     const column = zenithDepth(parameters).y / parameters.rayleighScatteringPerMeter.y
+
     expect(column).toBeGreaterThan(8400)
     expect(column).toBeLessThan(8440)
   })
@@ -119,17 +138,20 @@ describe('AtmosphereIlluminance', () => {
     const position = toCartesian([0, 0, 3000])
     const up = position.clone().normalize()
     const day = illuminance.getSunAndSkyIlluminance(position, up)
+
     expect(day.skyAvailable).toBe(false)
     expect(day.sky.toArray()).toEqual([0, 0, 0])
     // Sunlight at the top of the atmosphere is about 1.75 scaled units (≈ 133 klx); some is lost on the way.
     const top = parameters.solarIrradianceWattsPerSquareMeterNanometer.clone().multiply(parameters.sunRadianceToLuminanceLumensPerWatt)
     const luminance = (v: Vector3): number => v.dot(new Vector3(0.2126, 0.7152, 0.0722))
     const topLuminance = luminance(top) * parameters.getLuminanceScale()
+
     expect(luminance(day.sun) / topLuminance).toBeGreaterThan(0.85)
     expect(luminance(day.sun) / topLuminance).toBeLessThan(0.98)
     // Reddened: blue loses more than red.
     expect(day.sun.z / top.z).toBeLessThan(day.sun.x / top.x)
     const night = illuminance.getSunAndSkyIlluminance(position, up.clone().negate())
+
     expect(night.sun.toArray()).toEqual([0, 0, 0])
   })
 
@@ -138,16 +160,21 @@ describe('AtmosphereIlluminance', () => {
     const { x: width, y: height } = parameters.textureSizesTexels.irradiance
     // Rows read back in reverse order (as one backend might); each texel's value is its row index.
     const pixels = new Float32Array(width * height * 4)
+
     for (let readRow = 0; readRow < height; readRow++) {
       const textureRow = height - 1 - readRow
+
       for (let x = 0; x < width; x++) pixels.set([textureRow, textureRow, textureRow, textureRow], (readRow * width + x) * 4)
     }
+
     const illuminance = new AtmosphereIlluminance(parameters)
+
     illuminance.setIrradianceTexels(pixels)
     expect(illuminance.skyAvailable).toBe(true)
     // Half way up the atmosphere is half way between the first and last row centres.
     const radius = (parameters.bottomRadiusMeters + parameters.topRadiusMeters) / 2
     const sample = (illuminance as unknown as { sampleIrradiance(r: number, mu: number, t: Vector3): Vector3 }).sampleIrradiance(radius, 0.3, new Vector3())
+
     expect(sample.x).toBeCloseTo((height - 1) / 2, 5)
   })
 
@@ -168,15 +195,18 @@ describe('AtmosphereIlluminance', () => {
         calls.push([target, cubeFace, mipmapLevel])
       },
       render() {},
-      readRenderTargetPixelsAsync: () => new Promise<Float32Array>((resolve) => (resolvePixels = resolve)),
+      readRenderTargetPixelsAsync: () => new Promise<Float32Array>(resolve => (resolvePixels = resolve)),
     }
     const illuminance = new AtmosphereIlluminance(parameters)
     const done = illuminance.readBack(renderer as unknown as Renderer, new AtmosphereContext(parameters))
+
     expect(state).toEqual({ target: outer, cubeFace: 3, mipmapLevel: 2 })
     // The app renders elsewhere while the read-back is pending.
     renderer.setRenderTarget(later)
     const pixels = new Float32Array(width * height * 4)
+
     for (let row = 0; row < height; row++) pixels.fill(row, row * width * 4, (row + 1) * width * 4)
+
     resolvePixels(pixels)
     await done
     expect(state.target).toBe(later)
@@ -189,6 +219,7 @@ describe('AtmosphereParameters.fromAerosol', () => {
   it('uses the type’s optics, scale height and typical visibility', () => {
     const parameters = AtmosphereParameters.fromAerosol('urban')
     const urban = AEROSOL_TYPES.urban
+
     expect(parameters.getVisibilityMeters()).toBeCloseTo(urban.typicalVisibilityMeters, 6)
     expect(parameters.mieScatteringPerMeter.y / parameters.mieExtinctionPerMeter.y).toBeCloseTo(urban.singleScatteringAlbedo, 12)
     expect(getCornetteShanksMeanCosine(parameters.miePhaseAsymmetry)).toBeCloseTo(urban.meanScatteringCosine, 12)
@@ -199,6 +230,7 @@ describe('AtmosphereParameters.fromAerosol', () => {
   it('makes maritime haze nearly grey and urban haze bluer-dimming and absorbing', () => {
     const maritime = AtmosphereParameters.fromAerosol('maritimeClean', 20_000)
     const urban = AtmosphereParameters.fromAerosol('urban', 20_000)
+
     expect(maritime.mieExtinctionPerMeter.z / maritime.mieExtinctionPerMeter.x).toBeLessThan(1.06)
     expect(urban.mieExtinctionPerMeter.z / urban.mieExtinctionPerMeter.x).toBeGreaterThan(1.7)
     expect(urban.mieScatteringPerMeter.y).toBeLessThan(maritime.mieScatteringPerMeter.y)
@@ -207,7 +239,9 @@ describe('AtmosphereParameters.fromAerosol', () => {
 
   it('lets overrides win and keeps the subclass', () => {
     class Hazy extends AtmosphereParameters {}
+
     const parameters = Hazy.fromAerosol('desert', undefined, { mieScaleHeightMeters: 3000, scatteringOrders: 2 })
+
     expect(parameters).toBeInstanceOf(Hazy)
     expect(parameters.mieScaleHeightMeters).toBe(3000)
     expect(getCornetteShanksMeanCosine(parameters.miePhaseAsymmetry)).toBeCloseTo(AEROSOL_TYPES.desert.meanScatteringCosine, 12)
@@ -232,8 +266,10 @@ describe('AtmosphereContext.createCameraNodes', () => {
     const context = new AtmosphereContext(new AtmosphereParameters())
     const nodes = context.createCameraNodes()
     const first = new PerspectiveCamera()
+
     first.position.set(6_400_000, 0, 0)
     const second = new PerspectiveCamera()
+
     second.position.set(0, 6_400_000, 0)
     const spy = vi.spyOn(first, 'updateMatrixWorld')
     const frame: { camera: PerspectiveCamera; renderId: number } = { camera: first, renderId: 1 }
@@ -242,6 +278,7 @@ describe('AtmosphereContext.createCameraNodes', () => {
     const renderAll = (): void => {
       for (const node of uniforms) node.update(frame as unknown as NodeFrame)
     }
+
     renderAll()
     expect(spy).toHaveBeenCalledTimes(1)
     expect(position.x).toBeCloseTo(6400, 9)

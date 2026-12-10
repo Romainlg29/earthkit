@@ -61,7 +61,9 @@ export interface SymbolEffectDefinition {
 /** Checks a definition, throwing an error that states the fix. */
 const validateSymbolEffect = (definition: SymbolEffectDefinition): void => {
   const { name } = definition
+
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerSymbolEffect: give the effect a non-empty `name`.')
+
   if (typeof definition.shade !== 'function') throw new Error(`registerSymbolEffect("${name}"): \`shade\` must be a function returning a vec4 colour node.`)
 }
 
@@ -78,8 +80,11 @@ const validateSymbolEffect = (definition: SymbolEffectDefinition): void => {
  */
 export const getLayerSymbolEffect = (layer: object | undefined): string | null => {
   const metadata = (layer as { metadata?: unknown } | undefined)?.metadata
+
   if (metadata === null || typeof metadata !== 'object') return null
+
   const name = (metadata as Record<string, unknown>)[SYMBOL_EFFECT_METADATA_KEY]
+
   return typeof name === 'string' && name.length > 0 ? name : null
 }
 
@@ -116,10 +121,13 @@ export class SymbolEffectRegistry {
     if (this.definitions.has(definition.name)) {
       throw new Error(`registerSymbolEffect: the symbol effect "${definition.name}" is already registered by another plugin; remove that plugin first.`)
     }
+
     this.definitions.set(definition.name, definition)
     this.notify()
+
     return () => {
       if (this.definitions.get(definition.name) !== definition) return
+
       this.definitions.delete(definition.name)
       this.notify()
     }

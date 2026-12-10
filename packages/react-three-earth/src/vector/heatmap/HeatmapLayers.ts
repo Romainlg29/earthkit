@@ -35,6 +35,7 @@ export class HeatmapLayers {
   constructor() {
     const rampNode = this.rampNode
     const rampRows = this.rampRows
+
     this.definition = {
       type: HEATMAP_LAYER_TYPE,
       worker: { moduleUrl: 'built-in:heatmap', exportName: 'heatmap' },
@@ -49,6 +50,7 @@ export class HeatmapLayers {
           const u = density.mul((HEATMAP_COLOR_RAMP_SIZE - 1) / HEATMAP_COLOR_RAMP_SIZE).add(0.5 / HEATMAP_COLOR_RAMP_SIZE)
           const color = rampNode.sample(vec2(u, row.add(0.5).div(rampRows))) as unknown as Node<'vec4'>
           const straight = color.rgb.div(max(color.a, float(1e-4)))
+
           return vec4(sRGBTransferEOTF(straight) as unknown as Node<'vec3'>, color.a.mul(opacity)) as unknown as Node<'vec4'>
         },
       },
@@ -59,9 +61,14 @@ export class HeatmapLayers {
         const radiusPixels = attribute<'float'>('heatmapRadius', 'float')
         const intensity = uniform(1).onObjectUpdate(({ object }) => drawValues(object).intensity)
         const offset = tile.position.sub(center).mul(tile.pixelsPerTileUnit).div(radiusPixels)
-        const density = weight.mul(intensity).mul(HEATMAP_GAUSS_COEFFICIENT).mul(exp(dot(offset, offset).mul(-4.5)))
+        const density = weight
+          .mul(intensity)
+          .mul(HEATMAP_GAUSS_COEFFICIENT)
+          .mul(exp(dot(offset, offset).mul(-4.5)))
         const material = new MeshBasicNodeMaterial()
+
         material.colorNode = vec4(density, 0, 0, 1)
+
         return material
       },
     }
@@ -71,13 +78,17 @@ export class HeatmapLayers {
   setLayers(layers: readonly HeatmapLayerSummary[] | undefined): void {
     layers ??= []
     if (layers === this.layers) return
+
     const sameRamps = sameColorRamps(layers, this.layers)
+
     this.layers = layers
     this.rows.clear()
     layers.forEach((layer, row) => this.rows.set(layer.id, row))
     // Every summary from the worker is a new copy: keep the atlas unless a ramp changed.
     if (sameRamps) return
+
     const atlas = createRampAtlas(Math.max(layers.length, 1))
+
     layers.forEach((layer, row) => atlas.image.data!.set(layer.colorRamp, row * HEATMAP_COLOR_RAMP_SIZE * 4))
     atlas.needsUpdate = true
     this.rampAtlas.dispose()
@@ -99,7 +110,9 @@ export class HeatmapLayers {
   /** How far the heatmap layers reach past their points at `zoom`, in pixels. */
   reachPixelsAt(zoom: number): number {
     let reach = 0
+
     for (const layer of this.layers) reach = Math.max(reach, atZoom(layer.reachPixelsByZoom, zoom, 0))
+
     return reach
   }
 
@@ -110,17 +123,23 @@ export class HeatmapLayers {
   protected valuesAt(layerId: string, zoom: number): HeatmapDrawValues {
     const row = this.rows.get(layerId)
     const layer = row === undefined ? undefined : this.layers[row]
+
     if (layer === undefined) return { intensity: 0, rampRow: 0, opacity: 0 }
+
     return { intensity: atZoom(layer.intensityByZoom, zoom, 1), rampRow: row!, opacity: atZoom(layer.opacityByZoom, zoom, 1) }
   }
 }
 
 const sameColorRamps = (a: readonly HeatmapLayerSummary[], b: readonly HeatmapLayerSummary[]): boolean => {
   if (a.length !== b.length) return false
+
   return a.every((layer, index) => {
     const other = b[index]!
+
     if (layer.id !== other.id || layer.colorRamp.length !== other.colorRamp.length) return false
+
     for (let byte = 0; byte < layer.colorRamp.length; byte++) if (layer.colorRamp[byte] !== other.colorRamp[byte]) return false
+
     return true
   })
 }
@@ -131,10 +150,12 @@ const atZoom = (values: readonly number[], zoom: number, fallback: number): numb
 
 const createRampAtlas = (rows: number): DataTexture => {
   const atlas = new DataTexture(new Uint8Array(HEATMAP_COLOR_RAMP_SIZE * rows * 4), HEATMAP_COLOR_RAMP_SIZE, rows, RGBAFormat, UnsignedByteType)
+
   atlas.minFilter = LinearFilter
   atlas.magFilter = LinearFilter
   atlas.generateMipmaps = false
   atlas.name = 'HeatmapColorRamps'
   atlas.needsUpdate = true
+
   return atlas
 }

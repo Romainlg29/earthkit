@@ -118,7 +118,9 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
 
   get drawnRegionCount(): number {
     let count = 0
+
     for (const region of this.regions.values()) if (region.sized) count++
+
     return count
   }
 
@@ -132,6 +134,7 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
     const [minimumX = 0, minimumY = 0, maximumX = 0, maximumY = 0] = range
     const size = Math.max(maximumX - minimumX, maximumY - minimumY)
     const level = Math.ceil(Math.log2(this.resolution / (256 * size)) - 1e-6)
+
     return Math.min(Math.max(level, 0), TILING_LEVELS - 1)
   }
 
@@ -143,39 +146,61 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
   lockTexture(range: number[]): Promise<Texture> {
     const key = range.join('_')
     const existing = this.regions.get(key)
+
     if (existing !== undefined) {
       existing.locks++
+
       return existing.firstDraw ?? Promise.resolve(existing.target.texture)
     }
+
     const target = this.compositor?.createTarget(1) ?? new RenderTarget(1, 1)
+
     target.texture.name = 'DrapedLayer'
-    const region: DrapedRegion = { key, range: [range[0] ?? 0, range[1] ?? 0, range[2] ?? 0, range[3] ?? 0], locks: 1, target, sized: false, controller: null, firstDraw: null }
+    const region: DrapedRegion = {
+      key,
+      range: [range[0] ?? 0, range[1] ?? 0, range[2] ?? 0, range[3] ?? 0],
+      locks: 1,
+      target,
+      sized: false,
+      controller: null,
+      firstDraw: null,
+    }
+
     this.regions.set(key, region)
     if (this.isInside(region, this.readBoundsRectangles())) {
       const firstDraw = this.draw(region, 'preload').then(() => {
         if (region.firstDraw === firstDraw) region.firstDraw = null
+
         return target.texture
       })
+
       region.firstDraw = firstDraw
     }
+
     return region.firstDraw ?? Promise.resolve(target.texture)
   }
 
   // 3DTilesRenderer calls this when it starts waiting for the texture: draw it before preloads.
   getTexture(range: number[]): Promise<Texture | null> {
     const region = this.regions.get(range.join('_'))
+
     if (region === undefined) return Promise.resolve(null)
+
     if (region.firstDraw !== null) {
       this.compositor?.prioritize(region.target)
+
       return region.firstDraw
     }
+
     return Promise.resolve(region.target.texture)
   }
 
   releaseTexture(range: number[]): void {
     const key = range.join('_')
     const region = this.regions.get(key)
+
     if (region === undefined || --region.locks > 0) return
+
     this.regions.delete(key)
     this.staleRegions.delete(key)
     region.controller?.abort(new DOMException('Draped layer: region released', 'AbortError'))
@@ -198,51 +223,65 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
    */
   invalidate(bounds?: GeographicBounds): void {
     if (this.disposed) return
+
     const rectangles = bounds === undefined ? null : boundsToMercatorRectangles(bounds)
+
     for (const region of this.regions.values()) {
       if (rectangles === null || rectangles.some(rectangle => rectanglesOverlap(rangeRectangle(region.range), rectangle))) this.staleRegions.add(region.key)
     }
+
     if (this.staleRegions.size > 0) this.compositor?.runBeforeNextRender(this.startRedraws)
   }
 
   /** Frees every region. Call after removing the overlay from its plugin. */
   dispose(): void {
     if (this.disposed) return
+
     this.disposed = true
     this.removeDrawer()
     for (const region of this.regions.values()) {
       region.controller?.abort(new DOMException('Draped layer: disposed', 'AbortError'))
       region.target.dispose()
     }
+
     this.regions.clear()
     this.staleRegions.clear()
   }
 
   protected readBoundsRectangles(): MercatorRectangle[] {
     const bounds = this.layer.readBounds()
+
     if (bounds === null) return []
+
     try {
       return boundsToMercatorRectangles(bounds)
     } catch (error) {
       console.error(`Draped layer "${this.layer.id}": its bounds are invalid, so it draws nowhere. ${(error as Error).message}`)
+
       return []
     }
   }
 
   protected isInside(region: DrapedRegion, rectangles: readonly MercatorRectangle[]): boolean {
     const rectangle = rangeRectangle(region.range)
+
     return rectangles.some(bounds => rectanglesOverlap(rectangle, bounds))
   }
 
   protected redrawStaleRegions(): void {
     const keys = [...this.staleRegions]
+
     this.staleRegions.clear()
     if (this.disposed) return
+
     const rectangles = this.readBoundsRectangles()
     let resized = false
+
     for (const key of keys) {
       const region = this.regions.get(key)
+
       if (region === undefined) continue
+
       if (this.isInside(region, rectangles)) {
         resized = this.grow(region) || resized
         void this.draw(region, region.firstDraw === null ? 'recomposition' : 'waited')
@@ -250,14 +289,17 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
         resized = this.shrink(region) || resized
       }
     }
+
     if (resized) this.onTargetsResized?.()
   }
 
   /** To the full resolution. Returns whether the target was resized. */
   protected grow(region: DrapedRegion): boolean {
     if (region.sized) return false
+
     resizeTarget(region.target, this.resolution)
     region.sized = true
+
     return true
   }
 
@@ -269,33 +311,45 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
     region.controller?.abort(new DOMException('Draped layer: region left the bounds', 'AbortError'))
     region.controller = null
     if (!region.sized) return false
+
     region.sized = false
     resizeTarget(region.target, 1)
+
     return true
   }
 
   /** Queues a draw of the region (replacing one in flight). Settles when it ends, drawn or not. */
   protected async draw(region: DrapedRegion, priority: CompositionPriority): Promise<void> {
     const compositor = this.compositor
+
     if (compositor === null) return
+
     // A first draw sizes the target before 3DTilesRenderer counts the tile's bytes.
     this.grow(region)
     region.controller?.abort(new DOMException('Draped layer: redrawn', 'AbortError'))
     const controller = new AbortController()
+
     region.controller = controller
     // Every draw but a tile's first one is a recomposition the map waits on, including one replacing a first draw.
     const recomposition = priority !== 'preload'
+
     if (recomposition) this.recompositionsInFlight++
+
     try {
       await compositor.enqueueRender(region.target, (renderer, target) => this.drawRegion(renderer, target, region), controller.signal, priority)
     } catch (error) {
       if (!controller.signal.aborted && !this.warnedDraw) {
         this.warnedDraw = true
-        console.error(`Draped layer "${this.layer.id}": draw threw, so the region stays transparent until the next invalidate(). Fix the layer's draw function.`, error)
+        console.error(
+          `Draped layer "${this.layer.id}": draw threw, so the region stays transparent until the next invalidate(). Fix the layer's draw function.`,
+          error,
+        )
       }
     } finally {
       if (region.controller === controller) region.controller = null
+
       if (recomposition) this.recompositionsInFlight--
+
       // The last redraw settled after its frame: one more, so `loading` turns false (and `idle` fires) on demand-driven hosts.
       if (this.recompositionsPending === 0) compositor.onQueued?.()
     }
@@ -312,16 +366,24 @@ export class DrapedLayerOverlay extends XYZTilesOverlay implements GpuComposedOv
     const width = maximumX - minimumX
     const height = maximumY - minimumY
     const centreX = (minimumX + maximumX) / 2
+
     return {
       mercatorRange: region.range,
-      bounds: { westDegrees: minimumX * 360 - 180, southDegrees: yToLatitude(minimumY), eastDegrees: maximumX * 360 - 180, northDegrees: yToLatitude(maximumY) },
+      bounds: {
+        westDegrees: minimumX * 360 - 180,
+        southDegrees: yToLatitude(minimumY),
+        eastDegrees: maximumX * 360 - 180,
+        northDegrees: yToLatitude(maximumY),
+      },
       zoom: Math.log2(resolutionPixels / (MAP_TILE_SIZE_PIXELS * width)),
       resolutionPixels,
       camera: this.camera,
       project: ([longitudeDegrees, latitudeDegrees]: GeographicTuple) => {
         // The copy of the longitude closest to the region, so regions next to the antimeridian see both sides.
         let x = (longitudeDegrees + 180) / 360
+
         x -= Math.round(x - centreX)
+
         return { x: (x - minimumX) / width, y: (latitudeDegreesToNormalizedMercatorY(latitudeDegrees) - minimumY) / height }
       },
     }

@@ -74,7 +74,18 @@ export {
   type MeshFeature,
   type SphereMeshOptions,
 } from '../mesh.js'
-export { extrudeMeshEdges, extrudeMeshFace, extrudeMeshFaces, meshElementFrame, meshFaceArea, meshFaceNormal, meshFaceTriangles, meshFaceVertices, moveMeshVertices, pushMeshFace } from '../meshEditing.js'
+export {
+  extrudeMeshEdges,
+  extrudeMeshFace,
+  extrudeMeshFaces,
+  meshElementFrame,
+  meshFaceArea,
+  meshFaceNormal,
+  meshFaceTriangles,
+  meshFaceVertices,
+  moveMeshVertices,
+  pushMeshFace,
+} from '../meshEditing.js'
 export { LocalFrame, type LocalPoint } from '../localFrame.js'
 export {
   closeRing,

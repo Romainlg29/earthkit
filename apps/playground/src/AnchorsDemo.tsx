@@ -11,8 +11,24 @@ declare global {
   }
 }
 
-const PIN_STYLE: CSSProperties = { display: 'block', width: 22, height: 30, padding: 0, border: '2px solid #fff', borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg) scale(0.8)', cursor: 'pointer' }
-const POPUP_STYLE: CSSProperties = { padding: '8px 10px', background: '#fff', color: '#222', borderRadius: 6, font: '13px system-ui', boxShadow: '0 1px 4px rgba(0,0,0,0.3)' }
+const PIN_STYLE: CSSProperties = {
+  display: 'block',
+  width: 22,
+  height: 30,
+  padding: 0,
+  border: '2px solid #fff',
+  borderRadius: '50% 50% 50% 0',
+  transform: 'rotate(-45deg) scale(0.8)',
+  cursor: 'pointer',
+}
+const POPUP_STYLE: CSSProperties = {
+  padding: '8px 10px',
+  background: '#fff',
+  color: '#222',
+  borderRadius: 6,
+  font: '13px system-ui',
+  boxShadow: '0 1px 4px rgba(0,0,0,0.3)',
+}
 
 const Pin = ({ label, color, onClick }: { label: string; color: string; onClick?: () => void }) => {
   return <button type="button" className="demo-pin" aria-label={label} onClick={onClick} style={{ ...PIN_STYLE, background: color }} />
@@ -21,7 +37,16 @@ const Pin = ({ label, color, onClick }: { label: string; color: string; onClick?
 /** A pin the user drags; the place is kept in the app's state. */
 const DraggablePin = ({ onDragEnd }: { onDragEnd: (position: [number, number]) => void }) => {
   const { dragging, handlers } = useAnchorDrag({ onDragEnd })
-  return <button type="button" className="demo-pin" aria-label="Draggable pin" {...handlers} style={{ ...PIN_STYLE, background: '#e8590c', cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' }} />
+
+  return (
+    <button
+      type="button"
+      className="demo-pin"
+      aria-label="Draggable pin"
+      {...handlers}
+      style={{ ...PIN_STYLE, background: '#e8590c', cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' }}
+    />
+  )
 }
 
 /**
@@ -30,10 +55,13 @@ const DraggablePin = ({ onDragEnd }: { onDragEnd: (position: [number, number]) =
  * another `<AnchorHtml>` the app renders: one selected place at a time. Otherwise the same around Fuji.
  */
 export const AnchorsDemo = ({ fixtures }: { fixtures: boolean }) => {
-  const peak = fixtures ? { longitude: -90, latitude: 0, name: 'Fixture peak', heightMeters: 3900 } : { longitude: 138.7274, latitude: 35.3606, name: 'Mount Fuji', heightMeters: 3776 }
+  const peak = fixtures
+    ? { longitude: -90, latitude: 0, name: 'Fixture peak', heightMeters: 3900 }
+    : { longitude: 138.7274, latitude: 35.3606, name: 'Mount Fuji', heightMeters: 3776 }
   const [dragged, setDragged] = useState<[number, number]>([peak.longitude + 0.05, peak.latitude - 0.05])
   const anchors = (window.anchors ??= {})
   const [selected, setSelected] = useState<string | null>(null)
+
   window.selectedPlace = selected
   const places = [
     { id: 'peak', name: peak.name, position: [peak.longitude, peak.latitude] as [number, number], color: '#3fb1ce', detail: `${peak.heightMeters} m` },
@@ -41,6 +69,7 @@ export const AnchorsDemo = ({ fixtures }: { fixtures: boolean }) => {
     { id: 'west', name: 'Place west', position: [peak.longitude - 0.06, peak.latitude - 0.04] as [number, number], color: '#7048e8', detail: '' },
   ]
   const open = places.find(place => place.id === selected)
+
   return (
     <>
       {places.map(place => (

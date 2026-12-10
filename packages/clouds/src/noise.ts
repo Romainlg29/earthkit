@@ -41,6 +41,7 @@ let generating: Promise<CloudNoiseTextures> | null = null
  */
 export const cloudNoiseTextures = (): CloudNoiseTextures => {
   shared ??= { shape: createNoiseTexture(CLOUD_SHAPE_NOISE_SIZE), detail: createNoiseTexture(CLOUD_DETAIL_NOISE_SIZE) }
+
   return shared
 }
 
@@ -75,20 +76,24 @@ export const generateCloudNoise = (budgetMilliseconds = 6, createWorker: (() => 
     const shape = textures.shape.image.data as CloudNoiseVoxels
     const detail = textures.detail.image.data as CloudNoiseVoxels
     const fromWorker = createWorker === null || typeof Worker === 'undefined' ? null : await generateInWorker(createWorker)
+
     if (fromWorker !== null) {
       shape.set(fromWorker.shape)
       detail.set(fromWorker.detail)
     } else {
       await generateOnMainThread(shape, detail, budgetMilliseconds)
     }
+
     textures.shape.needsUpdate = true
     textures.detail.needsUpdate = true
+
     return textures
   })()
   // A failed generation is tried again by the next Clouds installed.
   generating.catch(() => {
     generating = null
   })
+
   return generating
 }
 
@@ -96,17 +101,23 @@ export const generateCloudNoise = (budgetMilliseconds = 6, createWorker: (() => 
 const generateInWorker = (createWorker: () => Worker): Promise<{ shape: CloudNoiseVoxels; detail: CloudNoiseVoxels } | null> => {
   return new Promise(resolve => {
     let worker: Worker
+
     try {
       worker = createWorker()
     } catch (error) {
-      console.warn(`Clouds: the noise worker could not start, so the noise is generated on the main thread. ${error instanceof Error ? error.message : String(error)}`)
+      console.warn(
+        `Clouds: the noise worker could not start, so the noise is generated on the main thread. ${error instanceof Error ? error.message : String(error)}`,
+      )
       resolve(null)
+
       return
     }
+
     const finish = (result: { shape: CloudNoiseVoxels; detail: CloudNoiseVoxels } | null): void => {
       worker.terminate()
       resolve(result)
     }
+
     worker.onmessage = ({ data }: MessageEvent<CloudNoiseResponse>) => {
       if ('error' in data) {
         console.warn(`Clouds: the noise worker failed, so the noise is generated on the main thread. ${data.error}`)
@@ -118,7 +129,9 @@ const generateInWorker = (createWorker: () => Worker): Promise<{ shape: CloudNoi
     // A module worker that cannot load (a bundler that does not follow `new URL(…, import.meta.url)`, a CSP) fails here.
     worker.onerror = event => {
       event.preventDefault()
-      console.warn(`Clouds: the noise worker did not load, so the noise is generated on the main thread; pass createNoiseWorker (a factory for your bundler's worker, or null) to the clouds. ${event.message ?? ''}`)
+      console.warn(
+        `Clouds: the noise worker did not load, so the noise is generated on the main thread; pass createNoiseWorker (a factory for your bundler's worker, or null) to the clouds. ${event.message ?? ''}`,
+      )
       finish(null)
     }
     worker.onmessageerror = () => {
@@ -133,6 +146,7 @@ const generateInWorker = (createWorker: () => Worker): Promise<{ shape: CloudNoi
 const generateOnMainThread = async (shape: CloudNoiseVoxels, detail: CloudNoiseVoxels, budgetMilliseconds: number): Promise<void> => {
   const rows = [...cloudNoiseRows(shape, CLOUD_SHAPE_NOISE_SIZE, shapeNoise), ...cloudNoiseRows(detail, CLOUD_DETAIL_NOISE_SIZE, detailNoise)]
   let start = performance.now()
+
   for (const row of rows) {
     row()
     if (performance.now() - start > budgetMilliseconds) {
@@ -140,6 +154,7 @@ const generateOnMainThread = async (shape: CloudNoiseVoxels, detail: CloudNoiseV
       start = performance.now()
     }
   }
+
   stretchVoxels(shape)
   stretchVoxels(detail)
 }
@@ -147,21 +162,25 @@ const generateOnMainThread = async (shape: CloudNoiseVoxels, detail: CloudNoiseV
 /** One function per row (a y and a z) of `voxels`: a slice is too long a task while the code is not yet optimised. */
 const cloudNoiseRows = (voxels: CloudNoiseVoxels, size: number, noise: (x: number, y: number, z: number) => number): (() => void)[] => {
   const rows: (() => void)[] = []
+
   for (let z = 0; z < size; z++) {
     for (let y = 0; y < size; y++) {
       rows.push(() => {
         for (let x = 0; x < size; x++) {
           const value = noise((x + 0.5) / size, (y + 0.5) / size, (z + 0.5) / size)
+
           voxels[x + size * (y + size * z)] = Math.round(Math.min(Math.max(value, 0), 1) * 255)
         }
       })
     }
   }
+
   return rows
 }
 
 const createNoiseTexture = (size: number): Data3DTexture => {
   const texture = new Data3DTexture(new Uint8Array(size * size * size), size, size, size)
+
   texture.format = RedFormat
   texture.type = UnsignedByteType
   texture.minFilter = LinearFilter
@@ -171,6 +190,6 @@ const createNoiseTexture = (size: number): Data3DTexture => {
   texture.wrapR = RepeatWrapping
   texture.unpackAlignment = 1
   texture.needsUpdate = true
+
   return texture
 }
-

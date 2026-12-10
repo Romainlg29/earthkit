@@ -38,7 +38,9 @@ export interface PrecipitationProps extends PrecipitationOptions {
 export const Precipitation = ({ ref, name, order, ...settings }: PrecipitationProps) => {
   const weather = useOptionalWeather()
   const followed = weather === null ? settings : { ...precipitationSettingsForWeather(weather.state), ...definedProps(settings) }
+
   useScreenEffect(() => new PrecipitationImpl({ name, order, ...followed }), PRECIPITATION_DEFAULTS, followed, ref)
+
   return null
 }
 
@@ -70,7 +72,9 @@ export interface LightningProps extends LightningOptions {
 export const Lightning = ({ ref, name, order, ...settings }: LightningProps) => {
   const weather = useOptionalWeather()
   const followed = weather === null ? settings : { ...lightningSettingsForWeather(weather.state), ...definedProps(settings) }
+
   useScreenEffect(() => new LightningImpl({ name, order, ...followed }), LIGHTNING_DEFAULTS, followed, ref)
+
   return null
 }
 
@@ -102,6 +106,8 @@ export interface LensDropletsProps extends LensDropletsOptions {
 export const LensDroplets = ({ ref, name, order, ...settings }: LensDropletsProps) => {
   const weather = useOptionalWeather()
   const followed = weather === null ? settings : { ...lensDropletsSettingsForWeather(weather.state), ...definedProps(settings) }
+
   useScreenEffect(() => new LensDropletsImpl({ name, order, ...followed }), LENS_DROPLETS_DEFAULTS, followed, ref)
+
   return null
 }

@@ -1,7 +1,17 @@
-import { Draw, SelectMode, StaticMode, type DrawFeature, type DrawFeatureInput, type DrawMode, type DrawState, type DrawStyleInput, type LongitudeLatitude } from '@earthkit/draw'
+import {
+  Draw,
+  SelectMode,
+  StaticMode,
+  type DrawFeature,
+  type DrawFeatureInput,
+  type DrawMode,
+  type DrawState,
+  type DrawStyleInput,
+  type LongitudeLatitude,
+} from '@earthkit/draw'
 import { wrapLongitude } from '@earthkit/draw/geometry'
 import { PLUGIN_API_VERSION, type PluginContext, type StatefulPlugin } from '@earthkit/globe/plugin'
-import { type Earth } from '@earthkit/globe'
+import { shallowEqual, type Earth } from '@earthkit/globe'
 import { EventDispatcher } from 'three'
 
 import { polygonAreaSquareMeters, ringLabelPosition, segmentLengthsMeters, withoutClosingPosition } from './geodesic.js'
@@ -176,7 +186,9 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
     super()
     this.name = name
     const drawModes = modes ?? [new StaticMode(), new SelectMode(), new DistanceMode(), new AreaMode()]
+
     for (const each of drawModes) if (isMeasureDrawMode(each)) each.onLiveChange = this.onLiveChange
+
     this.draw = new Draw({ name, modes: drawModes, mode, style, features, keyboard, createId })
     this.state = this.computeState(this.draw.getState())
     this.draw.subscribe(this.onDrawState)
@@ -190,6 +202,7 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
   /** Calls `listener` on each change of state, and returns the function that stops it. */
   subscribe = (listener: MeasureStateListener): (() => void) => {
     this.listeners.add(listener)
+
     return () => this.listeners.delete(listener)
   }
 
@@ -253,13 +266,24 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
    */
   elevationProfile(target: string | readonly (readonly number[])[], options?: ElevationProfileOptions): ElevationProfile {
     const earth = this.earth
-    if (earth === null) throw new Error(`Measure "${this.name}": elevationProfile needs the terrain; install it first with earth.addPlugin(measure) or mount <MeasureProvider>.`)
+
+    if (earth === null) {
+      throw new Error(`Measure "${this.name}": elevationProfile needs the terrain; install it first with earth.addPlugin(measure) or mount <MeasureProvider>.`)
+    }
+
     let positions: readonly (readonly number[])[]
+
     if (typeof target === 'string') {
       const measurement = target === LIVE_MEASUREMENT_ID ? this.live : this.getMeasurement(target)
-      if (measurement === null || measurement === undefined) throw new Error(`Measure.elevationProfile: no measurement "${target}"; pass the id of one in getState().measurements.`)
-      positions = measurement.kind === 'area' && measurement.positions.length > 0 ? [...measurement.positions, measurement.positions[0]!] : measurement.positions
+
+      if (measurement === null || measurement === undefined) {
+        throw new Error(`Measure.elevationProfile: no measurement "${target}"; pass the id of one in getState().measurements.`)
+      }
+
+      positions =
+        measurement.kind === 'area' && measurement.positions.length > 0 ? [...measurement.positions, measurement.positions[0]!] : measurement.positions
     } else positions = target
+
     return elevationProfile(positions, (longitudeDegrees, latitudeDegrees) => earth.queryTerrainElevation([longitudeDegrees, latitudeDegrees]), options)
   }
 
@@ -292,7 +316,13 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
       measurements: this.state.measurements.map(measurement =>
         measurement.kind === 'distance'
           ? { id: measurement.id, kind: measurement.kind, vertices: measurement.positions.length, lengthMeters: measurement.lengthMeters }
-          : { id: measurement.id, kind: measurement.kind, vertices: measurement.positions.length, areaSquareMeters: measurement.areaSquareMeters, perimeterMeters: measurement.perimeterMeters },
+          : {
+              id: measurement.id,
+              kind: measurement.kind,
+              vertices: measurement.positions.length,
+              areaSquareMeters: measurement.areaSquareMeters,
+              perimeterMeters: measurement.perimeterMeters,
+            },
       ),
       live: this.state.live === null ? null : { kind: this.state.live.kind, vertices: this.state.live.positions.length },
       draw: this.draw.inspect(),
@@ -313,9 +343,12 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
   protected update(drawState: DrawState): void {
     const previous = this.state
     const next = this.computeState(drawState)
+
     if (shallowEqual(next, previous)) return
+
     this.state = next
     for (const listener of [...this.listeners]) listener(next)
+
     if (next.measurements !== previous.measurements) this.dispatchEvent({ type: 'change', measurements: next.measurements })
   }
 
@@ -335,29 +368,40 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
 
   protected measureFeatures(features: DrawState['features']): readonly Measurement[] {
     if (features === this.measuredFeatures) return this.measurements
+
     this.measuredFeatures = features
     const measurements: Measurement[] = []
+
     // The store gives every feature a string id.
     for (const feature of features.features as readonly DrawFeature[]) {
       let measurement = this.measured.get(feature)
+
       if (measurement === undefined) {
         measurement = measureFeature(feature)
         this.measured.set(feature, measurement)
       }
+
       if (measurement !== null) measurements.push(measurement)
     }
+
     // The same array while the measurements are the same ones (a feature collection rebuilt around unchanged features).
-    if (measurements.length !== this.measurements.length || measurements.some((measurement, index) => measurement !== this.measurements[index])) this.measurements = measurements
+    if (measurements.length !== this.measurements.length || measurements.some((measurement, index) => measurement !== this.measurements[index])) {
+      this.measurements = measurements
+    }
+
     return this.measurements
   }
 
   protected measureLive(): Measurement | null {
     const mode = this.draw.getMode()
     const positions = isMeasureDrawMode(mode) ? mode.livePositions() : []
+
     if (samePositions(positions, this.livePositions) && (this.live === null) === (positions.length === 0)) return this.live
+
     this.livePositions = positions
     if (positions.length === 0) this.live = null
     else this.live = mode instanceof AreaMode ? measureRing(LIVE_MEASUREMENT_ID, positions, [positions]) : measurePath(LIVE_MEASUREMENT_ID, positions)
+
     return this.live
   }
 }
@@ -380,24 +424,42 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements Statefu
  */
 export const measureFeature = (feature: DrawFeature): Measurement | null => {
   const geometry = feature.geometry
-  if (geometry.type === 'LineString') return measurePath(feature.id, geometry.coordinates.map(([longitude, latitude]) => [longitude!, latitude!] as LongitudeLatitude))
+
+  if (geometry.type === 'LineString') {
+    return measurePath(
+      feature.id,
+      geometry.coordinates.map(([longitude, latitude]) => [longitude!, latitude!] as LongitudeLatitude),
+    )
+  }
+
   if (geometry.type === 'Polygon' && geometry.coordinates[0] !== undefined) {
     const rings = geometry.coordinates.map(ring => withoutClosingPosition(ring.map(([longitude, latitude]) => [longitude!, latitude!] as LongitudeLatitude)))
+
     return measureRing(feature.id, rings[0]!, rings)
   }
+
   return null
 }
 
 const measurePath = (id: string, positions: LongitudeLatitude[]): DistanceMeasurement => {
   const segmentLengths = segmentLengthsMeters(positions)
   const last = positions.at(-1) ?? [0, 0]
-  return { kind: 'distance', id, positions, segmentLengthsMeters: segmentLengths, lengthMeters: segmentLengths.reduce((sum, length) => sum + length, 0), labelPosition: [wrapLongitude(last[0]), last[1]] }
+
+  return {
+    kind: 'distance',
+    id,
+    positions,
+    segmentLengthsMeters: segmentLengths,
+    lengthMeters: segmentLengths.reduce((sum, length) => sum + length, 0),
+    labelPosition: [wrapLongitude(last[0]), last[1]],
+  }
 }
 
 const measureRing = (id: string, positions: LongitudeLatitude[], rings: LongitudeLatitude[][]): AreaMeasurement => {
   // Below three vertices (a ring being drawn), the open path: no closing side back over the same segment.
   const closed = positions.length > 2 ? [...positions, positions[0]!] : positions
   const segmentLengths = segmentLengthsMeters(closed)
+
   return {
     kind: 'area',
     id,
@@ -411,11 +473,4 @@ const measureRing = (id: string, positions: LongitudeLatitude[], rings: Longitud
 
 const samePositions = (a: readonly LongitudeLatitude[], b: readonly LongitudeLatitude[]): boolean => {
   return a.length === b.length && a.every((position, index) => position[0] === b[index]![0] && position[1] === b[index]![1])
-}
-
-const shallowEqual = (a: object, b: object): boolean => {
-  const aKeys = Object.keys(a)
-  if (aKeys.length !== Object.keys(b).length) return false
-  for (const key of aKeys) if (!Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false
-  return true
 }

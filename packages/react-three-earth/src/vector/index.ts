@@ -2,7 +2,23 @@ export { MAXIMUM_SOURCE_QUERY_TILES, MapStyleOverlay, type MapStyleOverlayOption
 export { createVectorTileWorker } from './MapStyleBackend.js'
 export { MapStyle, type MapStyleEventMap, type MapStyleOptions, type ProtocolLoader, type ProtocolRequest, type TransformRequest } from './MapStyle.js'
 export { StyleLayer, type CustomStyleLayerOptions, type StyleLayerOptions } from './StyleLayer.js'
-export type { CustomStyleProperties, CustomStyleValue, ExpressionSpecification, FilterSpecification, LayerSpecification, RasterDEMSourceSpecification, RasterSourceSpecification, SourceSpecification, StyleFilter, StyleLayerLayout, StyleLayerPaint, StyleLayerType, StylePropertyValue, StyleSpecification, VectorSourceSpecification } from './styleTypes.js'
+export type {
+  CustomStyleProperties,
+  CustomStyleValue,
+  ExpressionSpecification,
+  FilterSpecification,
+  LayerSpecification,
+  RasterDEMSourceSpecification,
+  RasterSourceSpecification,
+  SourceSpecification,
+  StyleFilter,
+  StyleLayerLayout,
+  StyleLayerPaint,
+  StyleLayerType,
+  StylePropertyValue,
+  StyleSpecification,
+  VectorSourceSpecification,
+} from './styleTypes.js'
 export { GeoJsonSource, type GeoJsonSourceOptions } from './GeoJsonSource.js'
 export { createFeatureFilter, type FeatureFilterTest, type FilterableFeature } from '../core/featureFilter.js'
 export type { GeoJsonFeatureId, GeoJsonFeatureUpdate, GeoJsonSourceDiff } from './worker/geoJsonData.js'

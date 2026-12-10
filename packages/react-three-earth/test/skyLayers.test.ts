@@ -22,8 +22,10 @@ describe('SkyLayerRegistry', () => {
   it('registers, refuses a taken name with the fix, and removes', () => {
     const registry = new SkyLayerRegistry()
     const listener = vi.fn()
+
     registry.subscribe(listener)
     const remove = registry.register(veil)
+
     expect(registry.has('veil')).toBe(true)
     expect(() => registry.register({ ...veil })).toThrow('the sky layer "veil" is already registered by another plugin; remove that plugin first')
     remove()
@@ -33,19 +35,24 @@ describe('SkyLayerRegistry', () => {
 
   it('checks definitions', () => {
     const registry = new SkyLayerRegistry()
+
     expect(() => registry.register({ name: '', radiance: veil.radiance })).toThrow('non-empty `name`')
     expect(() => registry.register({ name: 'x' } as SkyLayerDefinition)).toThrow('`radiance` must be a function')
   })
 
   it('gives no node without layers, one layer as it is, and composes several front to back', () => {
     const registry = new SkyLayerRegistry()
+
     expect(registry.radiance(inputs)).toBeNull()
     const first = vec4(0.1, 0.1, 0.1, 0.5) as unknown as Node<'vec4'>
+
     registry.register({ name: 'first', radiance: () => first })
     expect(registry.radiance(inputs)).toBe(first)
     const read = vi.fn(() => vec4(0.2, 0.2, 0.2, 0.25) as unknown as Node<'vec4'>)
+
     registry.register({ name: 'second', radiance: read })
     const composed = registry.radiance(inputs)
+
     expect(composed).not.toBe(first)
     expect(composed).not.toBeNull()
     expect(read).toHaveBeenCalledWith(inputs)
@@ -54,7 +61,13 @@ describe('SkyLayerRegistry', () => {
   it('leaves out a layer that throws, naming it', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const registry = new SkyLayerRegistry()
-    registry.register({ name: 'broken', radiance: () => { throw new Error('boom') } })
+
+    registry.register({
+      name: 'broken',
+      radiance: () => {
+        throw new Error('boom')
+      },
+    })
     registry.register(veil)
     expect(registry.radiance(inputs)).not.toBeNull()
     expect(error).toHaveBeenCalledWith(expect.stringContaining('registerSkyLayer("broken")'), expect.any(Error))
@@ -73,13 +86,33 @@ describe('Earth.skyLayers', () => {
       model: { bottomRadiusKilometers: 6360 },
       toAtmosphereFrameKilometers: (_: Vector3, target: Vector3) => target.set(6362, 0, 0),
     }
-    earth.setAtmosphere({ light: new DirectionalLight(), context, opacity: 1, update: () => {}, dispose: () => {}, store: createStore({}), canSetParameters: () => true } as unknown as Atmosphere)
-    const contextNode = { version: 0, set needsUpdate(value: boolean) { if (value) this.version++ } }
+
+    earth.setAtmosphere({
+      light: new DirectionalLight(),
+      context,
+      opacity: 1,
+      update: () => {},
+      dispose: () => {},
+      store: createStore({}),
+      canSetParameters: () => true,
+    } as unknown as Atmosphere)
+    const contextNode = {
+      version: 0,
+      set needsUpdate(value: boolean) {
+        if (value) this.version++
+      },
+    }
     // An initialised renderer, as far as background compilation goes: the earth draws the maps only on one.
     const _pipelines = { getForRender() {}, _releasePipeline() {}, _releaseProgram() {}, dispose() {} }
-    const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600), contextNode, _pipelines, backend: { destroyPipeline() {} } } as unknown as WebGPURenderer
+    const renderer = {
+      getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600),
+      contextNode,
+      _pipelines,
+      backend: { destroyPipeline() {} },
+    } as unknown as WebGPURenderer
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
     const plugin = { name: 'sky', apiVersion: PLUGIN_API_VERSION, install: (context: PluginContext) => void context.registerSkyLayer(veil) }
+
     earth.addPlugin(plugin)
     expect(earth.skyLayers.has('veil')).toBe(true)
     earth.update(camera, renderer)
@@ -93,10 +126,12 @@ describe('Earth.skyLayers', () => {
   it('counts its changes in version, and gives the lowest layer height or null', () => {
     const registry = new SkyLayerRegistry()
     const remove = registry.register(veil)
+
     remove()
     expect(registry.version).toBe(2)
     expect(registry.altitudeKilometers()).toBeNull()
     let cloudBase = 3000
+
     registry.register({ ...veil, name: 'high', altitudeMeters: 8000 })
     registry.register({ ...veil, name: 'low', altitudeMeters: () => cloudBase })
     expect(registry.altitudeKilometers()).toBe(3)
@@ -114,6 +149,7 @@ describe('skyThroughLayers', () => {
   it('leaves the sky as it is without a map, and composes the map over it with one', () => {
     expect(skyThroughLayers(sky, null, positionKilometers, direction)).toBe(sky)
     const map = new SkyLayerMap(new Vector3(6378137, 6378137, 6356752))
+
     expect(skyThroughLayers(sky, map, positionKilometers, direction)).not.toBe(sky)
     map.dispose()
   })

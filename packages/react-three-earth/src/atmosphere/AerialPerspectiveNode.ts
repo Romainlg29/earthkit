@@ -15,8 +15,6 @@ import {
   luminance as relativeLuminance,
   mix,
   min,
-  int,
-  vec2,
   smoothstep,
   uniform,
   uv,
@@ -25,7 +23,14 @@ import {
 } from 'three/tsl'
 import { Node, NodeUpdateType, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
-import { createScreenCameraNodes, interleavedGradientNoise, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '../core/screenNodes.js'
+import {
+  createScreenCameraNodes,
+  forEachNeighbouringDepth,
+  interleavedGradientNoise,
+  screenViewDirection,
+  viewToWorldDirection,
+  viewZFromDepth,
+} from '../core/screenNodes.js'
 import type { AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
 import type { SunShadowMap } from './SunShadowMap.js'
 import { AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS } from './AerialPerspectiveVolume.js'
@@ -40,6 +45,7 @@ const drawingBufferScratch = /*#__PURE__*/ new Vector2()
  */
 const limbDarkeningExponents = (wavelengthsNanometers: Vector3): Node<'vec3'> => {
   const exponent = (nanometers: number) => -0.023 + 0.292 / (nanometers / 1000)
+
   return vec3(exponent(wavelengthsNanometers.x), exponent(wavelengthsNanometers.y), exponent(wavelengthsNanometers.z))
 }
 
@@ -111,17 +117,14 @@ export class AerialPerspectiveNode extends Node {
     colorNode: Node<'vec4'>,
     depthNode: Node<'vec4'>,
     camera: Camera,
-    {
-      showSun = true,
-      volume = false,
-      lightShafts = false,
-    }: { showSun?: boolean; volume?: boolean; lightShafts?: boolean } = {},
+    { showSun = true, volume = false, lightShafts = false }: { showSun?: boolean; volume?: boolean; lightShafts?: boolean } = {},
   ) {
     super('vec4')
     this.volume = volume
     this.lightShafts = lightShafts
     // Fills the volume before the pass draws.
     if (volume) this.updateBeforeType = NodeUpdateType.FRAME
+
     this.context = context
     this.colorNode = colorNode
     this.depthNode = depthNode
@@ -131,7 +134,9 @@ export class AerialPerspectiveNode extends Node {
 
   override setup(builder: NodeBuilder): Node<'vec4'> {
     const camera = this.camera as PerspectiveCamera
+
     if (!camera.isPerspectiveCamera) throw new Error('AerialPerspectiveNode: only perspective cameras are supported.')
+
     const renderer = builder.renderer
 
     const { model, textures, sunDirection, texturesReady, opacity } = this.context
@@ -140,17 +145,21 @@ export class AerialPerspectiveNode extends Node {
     // The angle one pixel covers at the centre of the view, for the Moon's edge and the stars' size.
     const pixelAngle = uniform(1e-3).onRenderUpdate(({ renderer }) => {
       const height = renderer?.getDrawingBufferSize(drawingBufferScratch).height ?? 1
-      return (2 * Math.tan(((camera.fov * Math.PI) / 180) / 2)) / Math.max(height, 1) / camera.zoom
+
+      return (2 * Math.tan((camera.fov * Math.PI) / 180 / 2)) / Math.max(height, 1) / camera.zoom
     })
+
     this.context.prepare(renderer)
     const cameraNodes = this.context.createCameraNodes(camera)
     const skyLuminanceFactor = this.context.skyLuminanceFactor
     const volume = this.volume ? this.context.getAerialPerspectiveVolume(camera) : null
     const shadowMap = this.lightShafts ? this.context.sunShadowMap : null
+
     if (volume !== null && !this.retainsVolume) {
       this.context.retainAerialPerspectiveVolume(camera)
       this.retainsVolume = true
     }
+
     const { colorNode, depthNode } = this
 
     return Fn(() => {
@@ -172,93 +181,119 @@ export class AerialPerspectiveNode extends Node {
       // Light shafts: built once for both the sky and the geometry (the sky's ray runs past any shadow), and only run
       // while the sky is drawn.
       const litShare = float(1).toVar()
+
       if (shadowMap !== null) {
         If(texturesReady.greaterThan(0.5).and(opacity.greaterThan(0)).and(shadowMap.active.greaterThan(0.5)), () => {
           const viewZ = viewZFromDepth(depth, near, far)
           const sceneDistance = select(isBackgroundDepth(depth), float(BACKGROUND_FOG_DISTANCE_KILOMETERS), viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS))
+
           litShare.assign(this.hazeLitShare(shadowMap, cameraNodes, worldDirection, sceneDistance.toConst()))
         })
       }
+
       // Until the lookup textures are generated, and on the flat map, show the scene as it is (no sky).
       If(texturesReady.lessThan(0.5).or(opacity.lessThanEqual(0)), () => {
         luminance.assign(colorNode.rgb)
-      }).ElseIf(isBackgroundDepth(depth), () => {
-        const sky = model.getSkyRadiance(textures, cameraPosition, viewDirectionModel, sunDirectionModel, true)
-        // Under an overcast (`sunOcclusion`, as seen from the camera: clear above the deck), the deck's diffuse light
-        // instead of the sky's, and no sun, Moon or stars.
-        const seenOcclusion = this.context.getSeenOcclusion(cameraNodes).toConst()
-        const openSky = float(1).sub(seenOcclusion).toConst()
-        const sun = sky.transmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk).mul(openSky)
-        const clearSky = sky.radiance.mul(litShare).add(this.context.getMoonlitSkyRadiance(cameraPosition, viewDirectionModel, directionRotation, true)).mul(skyLuminanceFactor)
-        // The covered share shows the deck's underside (clouds drawn over it cover it anyway).
-        const skyRadiance = mix(clearSky, this.context.getOvercastRadiance(cameraNodes.positionKilometers), seenOcclusion).toConst()
-        // The Moon and the stars, seen through the air.
-        const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
-        const nightSky = this.context.nightSky
-        const moon = nightSky.getMoonRadiance(cameraNodes.positionKilometers, celestialDirection, this.context.sunDirection, sunIrradiance, pixelAngle)
-        const stars = nightSky.getStarRadiance(celestialDirection, sunIrradiance, relativeLuminance(skyRadiance), pixelAngle)
-        // The airglow, the upper air's own faint light (in front of the Moon, over the deck): a floor under the stars.
-        const airglow = nightSky.getAirglowRadiance(cameraPosition, viewDirectionModel, model.bottomRadiusKilometers, sunIrradiance, sunDirectionModel, sky.transmittance)
-        const besideMoon = float(1).sub(moon.coverage)
-        const behind = this.fogged(
-          skyRadiance.add(sun.mul(besideMoon)).add(moon.radiance.add(stars.mul(besideMoon)).mul(sky.transmittance).add(airglow).mul(openSky)),
-          cameraNodes,
-          worldDirection,
-          float(BACKGROUND_FOG_DISTANCE_KILOMETERS),
-        )
-        // Geometry that writes no depth (transparent faces, screen labels) leaves premultiplied colour over the
-        // cleared background (alpha 0), with its coverage in alpha: it goes over the sky, not under it. So do the
-        // multisampled edges of opaque geometry, such as the planet's limb: hazed as far away as the nearest
-        // neighbouring geometry, they blend into the haze beside them. A scene background colour (alpha 1) covers
-        // the sky.
-        const coverage = colorNode.a.toConst()
-        const front = colorNode.rgb.toVar()
-        const neighbourKilometers = this.nearestNeighbourKilometers(viewDirection, near, far)
-        If(coverage.greaterThan(0).and(neighbourKilometers.lessThan(NO_NEIGHBOUR_KILOMETERS)), () => {
-          const between = this.context.getAerialPerspective(cameraNodes, worldDirection, neighbourKilometers)
-          const foggedFront = this.fogged(colorNode.rgb, cameraNodes, worldDirection, neighbourKilometers, coverage)
-          front.assign(foggedFront.mul(between.transmittance).add(between.radiance.mul(coverage)))
-        })
-        luminance.assign(front.add(behind.mul(float(1).sub(coverage))))
-      }).Else(() => {
-        const viewZ = viewZFromDepth(depth, near, far)
-        const distanceKilometers = viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS).toConst()
-        // The fog sits within the scene: it covers the geometry, and the air between it and the camera covers both.
-        const scene = this.fogged(colorNode.rgb, cameraNodes, worldDirection, distanceKilometers)
-        if (volume === null) {
-          const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
-          luminance.assign(scene.mul(between.transmittance).add(between.radiance.mul(litShare)))
-        } else {
-          // Within its range, the precomputed volume; beyond it, and whenever this frame did not fill it (a camera too
-          // high for terrain to be in range), the exact lookup.
-          If(distanceKilometers.lessThan(AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS).and(volume.filled.greaterThan(0.5)), () => {
-            const between = volume.sample(uv(), distanceKilometers)
-            luminance.assign(scene.mul(between.transmittance).add(between.radiance.mul(litShare)))
-          }).Else(() => {
-            const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
-            luminance.assign(scene.mul(between.transmittance).add(between.radiance.mul(litShare)))
-          })
-        }
       })
+        .ElseIf(isBackgroundDepth(depth), () => {
+          const sky = model.getSkyRadiance(textures, cameraPosition, viewDirectionModel, sunDirectionModel, true)
+          // Under an overcast (`sunOcclusion`, as seen from the camera: clear above the deck), the deck's diffuse light
+          // instead of the sky's, and no sun, Moon or stars.
+          const seenOcclusion = this.context.getSeenOcclusion(cameraNodes).toConst()
+          const openSky = float(1).sub(seenOcclusion).toConst()
+          const sun = sky.transmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk).mul(openSky)
+          const clearSky = sky.radiance
+            .mul(litShare)
+            .add(this.context.getMoonlitSkyRadiance(cameraPosition, viewDirectionModel, directionRotation, true))
+            .mul(skyLuminanceFactor)
+          // The covered share shows the deck's underside (clouds drawn over it cover it anyway).
+          const skyRadiance = mix(clearSky, this.context.getOvercastRadiance(cameraNodes.positionKilometers), seenOcclusion).toConst()
+          // The Moon and the stars, seen through the air.
+          const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
+          const nightSky = this.context.nightSky
+          const moon = nightSky.getMoonRadiance(cameraNodes.positionKilometers, celestialDirection, this.context.sunDirection, sunIrradiance, pixelAngle)
+          const stars = nightSky.getStarRadiance(celestialDirection, sunIrradiance, relativeLuminance(skyRadiance), pixelAngle)
+          // The airglow, the upper air's own faint light (in front of the Moon, over the deck): a floor under the stars.
+          const airglow = nightSky.getAirglowRadiance(
+            cameraPosition,
+            viewDirectionModel,
+            model.bottomRadiusKilometers,
+            sunIrradiance,
+            sunDirectionModel,
+            sky.transmittance,
+          )
+          const besideMoon = float(1).sub(moon.coverage)
+          const behind = this.fogged(
+            skyRadiance.add(sun.mul(besideMoon)).add(moon.radiance.add(stars.mul(besideMoon)).mul(sky.transmittance).add(airglow).mul(openSky)),
+            cameraNodes,
+            worldDirection,
+            float(BACKGROUND_FOG_DISTANCE_KILOMETERS),
+          )
+          // Geometry that writes no depth (transparent faces, screen labels) leaves premultiplied colour over the
+          // cleared background (alpha 0), with its coverage in alpha: it goes over the sky, not under it. So do the
+          // multisampled edges of opaque geometry, such as the planet's limb: hazed as far away as the nearest
+          // neighbouring geometry, they blend into the haze beside them. A scene background colour (alpha 1) covers
+          // the sky.
+          const coverage = colorNode.a.toConst()
+          const front = colorNode.rgb.toVar()
+          const neighbourKilometers = this.nearestNeighbourKilometers(viewDirection, near, far)
+
+          If(coverage.greaterThan(0).and(neighbourKilometers.lessThan(NO_NEIGHBOUR_KILOMETERS)), () => {
+            const between = this.context.getAerialPerspective(cameraNodes, worldDirection, neighbourKilometers)
+            const foggedFront = this.fogged(colorNode.rgb, cameraNodes, worldDirection, neighbourKilometers, coverage)
+
+            front.assign(foggedFront.mul(between.transmittance).add(between.radiance.mul(coverage)))
+          })
+          luminance.assign(front.add(behind.mul(float(1).sub(coverage))))
+        })
+        .Else(() => {
+          const viewZ = viewZFromDepth(depth, near, far)
+          const distanceKilometers = viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS).toConst()
+          // The fog sits within the scene: it covers the geometry, and the air between it and the camera covers both.
+          const scene = this.fogged(colorNode.rgb, cameraNodes, worldDirection, distanceKilometers)
+
+          if (volume === null) {
+            const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
+
+            luminance.assign(scene.mul(between.transmittance).add(between.radiance.mul(litShare)))
+          } else {
+            // Within its range, the precomputed volume; beyond it, and whenever this frame did not fill it (a camera too
+            // high for terrain to be in range), the exact lookup.
+            If(distanceKilometers.lessThan(AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS).and(volume.filled.greaterThan(0.5)), () => {
+              const between = volume.sample(uv(), distanceKilometers)
+
+              luminance.assign(scene.mul(between.transmittance).add(between.radiance.mul(litShare)))
+            }).Else(() => {
+              const between = this.context.getAerialPerspective(cameraNodes, worldDirection, distanceKilometers)
+
+              luminance.assign(scene.mul(between.transmittance).add(between.radiance.mul(litShare)))
+            })
+          }
+        })
       // The stand-in sky (`AtmosphereOptions.standInSky`) while the lookup textures load, then faded into the real one.
       const standInSky = this.context.standInSky
+
       if (standInSky !== null) {
         If(standInSky.share.greaterThan(0).and(opacity.greaterThan(0)), () => {
           const ray = standInSky.sample(cameraPosition, viewDirectionModel, sunDirectionModel)
           const standIn = vec3(0).toVar()
+
           If(isBackgroundDepth(depth), () => {
             const sun = standInSky.sunTransmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk)
+
             // Premultiplied geometry that writes no depth goes over the sky, as above.
             standIn.assign(colorNode.rgb.add(ray.radiance.add(ray.ground).mul(skyLuminanceFactor).add(sun).mul(float(1).sub(colorNode.a))))
           }).Else(() => {
             const viewZ = viewZFromDepth(depth, near, far)
             const distanceKilometers = viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS)
             const between = standInSky.getAerialPerspective(cameraPosition, viewDirectionModel, distanceKilometers, ray)
+
             standIn.assign(colorNode.rgb.mul(between.transmittance).add(between.radiance.mul(skyLuminanceFactor)))
           })
           luminance.assign(mix(luminance, standIn, standInSky.share))
         })
       }
+
       // The sky covers every pixel the scene left empty, so the result is opaque. Keeping the scene's cleared
       // alpha (0) would show the page behind the canvas where the sky should be.
       return vec4(mix(colorNode.rgb, luminance, opacity), 1)
@@ -273,7 +308,12 @@ export class AerialPerspectiveNode extends Node {
    * shadowed (`LIGHT_SHAFT_SINGLE_SCATTERING_SHARE`): the light the sky scatters again still reaches the shade. Fades out
    * as the sun sets at the camera, so moonlight is never shadowed by the sun's shadows. 1 without shadows.
    */
-  protected hazeLitShare(shadowMap: SunShadowMap, cameraNodes: AtmosphereCameraNodes, worldDirection: Node<'vec3'>, distanceKilometers: Node<'float'>): Node<'float'> {
+  protected hazeLitShare(
+    shadowMap: SunShadowMap,
+    cameraNodes: AtmosphereCameraNodes,
+    worldDirection: Node<'vec3'>,
+    distanceKilometers: Node<'float'>,
+  ): Node<'float'> {
     const { model, sunDirection } = this.context
     const { parameters } = model
     // The haze's from uniforms (`AtmosphereModel.updateHaze`), so a new haze compiles nothing.
@@ -292,19 +332,24 @@ export class AerialPerspectiveNode extends Node {
     const altitudeAt = (distance: Node<'float'>) =>
       max(cameraAltitude.add(climb.mul(distance)).add(distance.mul(distance).div(2 * model.bottomRadiusKilometers)), 0)
     const scatteringAt = (altitude: Node<'float'>) =>
-      exp(altitude.negate().div(hazeScaleHeight)).mul(hazeScattering).add(exp(altitude.div(-moleculeScaleHeight)).mul(moleculeScattering))
+      exp(altitude.negate().div(hazeScaleHeight))
+        .mul(hazeScattering)
+        .add(exp(altitude.div(-moleculeScaleHeight)).mul(moleculeScattering))
     // The mean of exp(-altitude / scale height) between two altitudes, exact for an altitude linear along the way.
     const meanDensity = (from: Node<'float'>, to: Node<'float'>, scaleHeight: Node<'float'> | number) => {
       const a = from.div(scaleHeight).toConst()
       const b = to.div(scaleHeight).toConst()
+
       return select(abs(b.sub(a)).lessThan(1e-3), exp(a.add(b).mul(-0.5)), exp(a.negate()).sub(exp(b.negate())).div(b.sub(a)))
     }
     const lit = float(0).toVar()
     const total = float(0).toVar()
+
     Loop(LIGHT_SHAFT_SAMPLES, ({ i }) => {
       const distance = float(i).add(jitter).mul(step).toConst()
       const weight = scatteringAt(altitudeAt(distance)).mul(step).toConst()
       const transmittance = shadowMap.transmittance(cameraNodes.positionKilometers.add(worldDirection.mul(distance)), altitudeAt(distance))
+
       lit.addAssign(weight.mul(transmittance))
       total.addAssign(weight)
     })
@@ -321,6 +366,7 @@ export class AerialPerspectiveNode extends Node {
     const visibility = select(weights.greaterThan(1e-9), lit.add(tail).div(max(weights, 1e-9)), float(1))
     // The sun's shadows shade sunlight only: none once the sun has set at the camera.
     const sunUp = smoothstep(-0.02, 0.02, up.dot(sunDirection))
+
     return mix(float(1), visibility, sunUp.mul(LIGHT_SHAFT_SINGLE_SCATTERING_SHARE))
   }
 
@@ -338,10 +384,13 @@ export class AerialPerspectiveNode extends Node {
   ): Node<'vec3'> {
     const heightFog = this.context.heightFog
     const result = vec3(light).toVar()
+
     If(heightFog.extinctionPerKilometer.greaterThan(0), () => {
       const fog = heightFog.getFog(this.context, cameraNodes, worldDirection, distanceKilometers)
+
       result.assign(result.mul(fog.transmittance).add(fog.radiance.mul(coverage)))
     })
+
     return result
   }
 
@@ -351,13 +400,17 @@ export class AerialPerspectiveNode extends Node {
       this.retainsVolume = false
       this.context.releaseAerialPerspectiveVolume(this.camera)
     }
+
     super.dispose()
   }
 
   override updateBefore(frame: NodeFrame): boolean | undefined {
     const { renderer } = frame
+
     if (renderer === null || this.context.texturesReady.value < 0.5 || this.context.opacity.value <= 0) return undefined
+
     this.context.getAerialPerspectiveVolume(this.camera).update(renderer, frame.frameId)
+
     return undefined
   }
 
@@ -367,16 +420,17 @@ export class AerialPerspectiveNode extends Node {
    */
   protected nearestNeighbourKilometers(viewDirection: Node<'vec3'>, near: Node<'float'>, far: Node<'float'>): Node<'float'> {
     const depthTexture = this.depthNode as unknown as TextureNode
+
     if (!depthTexture.isTextureNode) return float(NO_NEIGHBOUR_KILOMETERS)
-    const texel = vec2(1).div(vec2(depthTexture.size(int(0)) as Node<'ivec2'>)).toConst()
+
     const nearest = float(NO_NEIGHBOUR_KILOMETERS).toVar()
-    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const depth = depthTexture.sample(uv().add(texel.mul(vec2(x, y)))).x.toConst()
-      If(isBackgroundDepth(depth).not(), () => {
-        const viewZ = viewZFromDepth(depth, near, far)
-        nearest.assign(min(nearest, viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS)))
-      })
-    }
+
+    forEachNeighbouringDepth(depthTexture, depth => {
+      const viewZ = viewZFromDepth(depth, near, far)
+
+      nearest.assign(min(nearest, viewZ.div(viewDirection.z).div(LENGTH_UNIT_METERS)))
+    })
+
     return nearest
   }
 
@@ -398,7 +452,7 @@ export class AerialPerspectiveNode extends Node {
     const mu = sqrt(max(float(1).sub(distanceFromCenter.div(edgeWidth.add(threshold))), 0))
     const exponents = limbDarkeningExponents(this.context.parameters.wavelengthsNanometers)
     const limb = vec3(pow(mu, exponents.x), pow(mu, exponents.y), pow(mu, exponents.z)).mul(exponents.add(2).mul(0.5))
+
     return limb.mul(mask)
   }
-
 }

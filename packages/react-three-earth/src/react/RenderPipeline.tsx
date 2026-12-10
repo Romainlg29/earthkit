@@ -26,7 +26,9 @@ export const RenderPipelineContext = createContext<EarthRenderPipeline | null>(n
  */
 export const useEarthRenderPipeline = (): EarthRenderPipeline => {
   const pipeline = use(RenderPipelineContext)
+
   if (pipeline === null) throw new Error('This component draws through the render pipeline: put it inside <RenderPipeline>, inside <Earth>.')
+
   return pipeline
 }
 
@@ -64,7 +66,11 @@ export const RenderPipeline = ({ antialiasing = 'fxaa', dithering = true, childr
   const earth = useEarth()
   // Freed one task after unmounting: `useRenderPipeline` releases the pipeline then and may render it until it does, and a render
   // after `dispose` would allocate FXAA's targets again and leak them.
-  const pipeline = useInstance(() => new EarthRenderPipeline(earth, { antialiasing, dithering }), [earth], unmounted => void setTimeout(() => unmounted.dispose()))
+  const pipeline = useInstance(
+    () => new EarthRenderPipeline(earth, { antialiasing, dithering }),
+    [earth],
+    unmounted => void setTimeout(() => unmounted.dispose()),
+  )
 
   // Runs again when the scene or the camera changes, with a new scene pass.
   const { rebuild } = useRenderPipeline(({ renderPipeline, passes, camera }) => {
@@ -79,6 +85,7 @@ export const RenderPipeline = ({ antialiasing = 'fxaa', dithering = true, childr
   useLayoutEffect(() => {
     // Under StrictMode the set-up runs again without the pipeline callback: rebuild through it.
     if (!pipeline.isAttached) rebuild()
+
     return () => pipeline.detach()
   }, [pipeline, rebuild])
 

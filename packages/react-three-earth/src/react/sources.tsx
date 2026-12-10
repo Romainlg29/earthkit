@@ -1,13 +1,9 @@
 import { use, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 
 import {
-  ImageSource as ImageSourceImpl,
   MapStyleSource as MapStyleSourceImpl,
   RasterDemSource as RasterDemSourceImpl,
   RasterTileSource as RasterTileSourceImpl,
-  VideoSource as VideoSourceImpl,
-  type ImageSourceOptions,
-  type VideoSourceOptions,
   type RasterDemSourceOptions,
   type RasterTileSourceOptions,
   type MapStyleSourceOptions,
@@ -27,6 +23,7 @@ import { useWorkerFactory } from './workerFactory.js'
  */
 export const useAttribution = (source: AttributionTracker, attribution: string | readonly string[] | undefined): void => {
   const key = typeof attribution === 'string' ? attribution : attribution?.join('\0')
+
   useLayoutEffect(() => source.setAttribution(attribution), [source, key])
 }
 
@@ -68,11 +65,27 @@ export const RasterDemSource = ({
   const { factory, way } = useWorkerFactory(createWorker)
   const source = useInstance(
     () =>
-      new RasterDemSourceImpl({ url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, createWorker: factory, seaLevelMeters, flattenBelowSeaLevel, seafloorMaximumZoom, attribution }),
+      new RasterDemSourceImpl({
+        url,
+        tileJsonUrl,
+        encoding,
+        redFactor,
+        greenFactor,
+        blueFactor,
+        baseShift,
+        maximumZoom,
+        createWorker: factory,
+        seaLevelMeters,
+        flattenBelowSeaLevel,
+        seafloorMaximumZoom,
+        attribution,
+      }),
     [url, tileJsonUrl, encoding, redFactor, greenFactor, blueFactor, baseShift, maximumZoom, way, seaLevelMeters, flattenBelowSeaLevel, seafloorMaximumZoom],
   )
+
   useAttribution(source, attribution)
   useRegisterSource(use(TerrainSourceContext), source, 'RasterDemSource', 'Terrain')
+
   return null
 }
 
@@ -100,8 +113,10 @@ export const RasterTileSource = ({ url, tileJsonUrl, levels, tileDimensionPixels
     () => new RasterTileSourceImpl({ url, tileJsonUrl, levels, tileDimensionPixels, projection, attribution }),
     [url, tileJsonUrl, levels, tileDimensionPixels, projection],
   )
+
   useAttribution(source, attribution)
   useRegisterSource(use(ImagerySourceContext), source, 'RasterTileSource', 'Imagery')
+
   return null
 }
 
@@ -157,7 +172,9 @@ export const MapStyleSource = ({
   const styleInput = url ?? style
   const [retries, setRetries] = useState(0)
   const { factory, way } = useWorkerFactory(createWorker)
-  const transform = useStableCallback<[string, Parameters<TransformRequest>[1]], ReturnType<TransformRequest>>((requestUrl, kind) => transformRequest?.(requestUrl, kind))
+  const transform = useStableCallback<[string, Parameters<TransformRequest>[1]], ReturnType<TransformRequest>>((requestUrl, kind) =>
+    transformRequest?.(requestUrl, kind),
+  )
   const hasTransform = transformRequest !== undefined
   const styleImageMissing = useStableCallback((imageId: string) => onStyleImageMissing?.(imageId))
   const source = useInstance(
@@ -181,31 +198,53 @@ export const MapStyleSource = ({
       })
     },
     // url and style are applied below with setStyle; attribution by useAttribution
-    [baseUrl, requestHeaders, localFontFamily, maximumZoom, way, hasTransform, protocols, spritePixelRatio, symbols, symbolFadeDurationSeconds, extrusions, retries],
+    [
+      baseUrl,
+      requestHeaders,
+      localFontFamily,
+      maximumZoom,
+      way,
+      hasTransform,
+      protocols,
+      spritePixelRatio,
+      symbols,
+      symbolFadeDurationSeconds,
+      extrusions,
+      retries,
+    ],
   )
   const applied = useRef<{ source: MapStyleSourceImpl; style: unknown } | null>(null)
+
   useEffect(() => {
     const previous = applied.current
+
     applied.current = { source, style: styleInput }
     if (previous === null || previous.source !== source || previous.style === styleInput || styleInput === undefined) return
+
     // The first style never loaded (a wrong URL, say): start over with the new one.
     if (source.getMapStyle().loadFailed) {
       setRetries(count => count + 1)
+
       return
     }
+
     source.setStyle(styleInput).catch((error: unknown) => {
       if (applied.current?.source !== source) return // a newer source took over meanwhile
+
       // The first style failed while this one waited for it: start over with this one.
       if (source.getMapStyle().loadFailed) {
         setRetries(count => count + 1)
+
         return
       }
+
       console.warn(`MapStyleSource: the new style could not be applied. ${(error as Error).message}`)
     })
   }, [source, styleInput])
   useAttribution(source, attribution)
   useImperativeHandle(ref, () => source, [source])
   useRegisterSource(use(ImagerySourceContext), source, 'MapStyleSource', 'Imagery')
+
   return <MapStyleSourceContext value={source}>{children}</MapStyleSourceContext>
 }
 
@@ -237,23 +276,42 @@ export type StyleLayerProps<Custom extends string = never> = StyleLayerOptions<C
  * )
  * ```
  */
-export const StyleLayer = <Custom extends string = never>({ onClick, onDoubleClick, onContextMenu, onPointerMove, onPointerEnter, onPointerLeave, cursor, hoverState, tolerancePixels, ...layerProps }: StyleLayerProps<NoInfer<Custom>>) => {
+export const StyleLayer = <Custom extends string = never>({
+  onClick,
+  onDoubleClick,
+  onContextMenu,
+  onPointerMove,
+  onPointerEnter,
+  onPointerLeave,
+  cursor,
+  hoverState,
+  tolerancePixels,
+  ...layerProps
+}: StyleLayerProps<NoInfer<Custom>>) => {
   const source = use(MapStyleSourceContext)
+
   if (source === null) throw new Error('<StyleLayer> must sit inside <MapStyleSource>.')
+
   // Inside <GeoJsonSource>, layers read it unless they name another source
   const geoJsonSourceId = use(GeoJsonSourceContext)
-  const props: AnyStyleLayerOptions = layerProps.source === undefined && geoJsonSourceId !== null && layerProps.type !== 'background' ? ({ ...layerProps, source: geoJsonSourceId } as AnyStyleLayerOptions) : layerProps
+  const props: AnyStyleLayerOptions =
+    layerProps.source === undefined && geoJsonSourceId !== null && layerProps.type !== 'background'
+      ? ({ ...layerProps, source: geoJsonSourceId } as AnyStyleLayerOptions)
+      : layerProps
+
   useStyleLayerEvents(props.id, { onClick, onDoubleClick, onContextMenu, onPointerMove, onPointerEnter, onPointerLeave, cursor, hoverState, tolerancePixels })
   const layer = useInstance(() => new StyleLayerImpl<string>(props as StyleLayerOptions<string>), [props.id])
   // A change that does not apply (a `beforeId` naming no layer, for example) is reported as an `error` event
   // on the source rather than thrown, so it cannot take the React tree down.
   const report = (error: unknown) => source.getMapStyle().reportError(error as Error)
+
   useLayoutEffect(() => {
     try {
       layer.addTo(source)
     } catch (error) {
       report(error)
     }
+
     return () => layer.remove()
   }, [layer, source])
   useLayoutEffect(() => {
@@ -263,92 +321,6 @@ export const StyleLayer = <Custom extends string = never>({ onClick, onDoubleCli
       report(error)
     }
   })
-  return null
-}
 
-/**
- * The props of `<ImageSource>`: the options of the vanilla `ImageSource`.
- */
-export type ImageSourceProps = ImageSourceOptions
-
-/**
- * A picture stretched over four geographic `coordinates` (top-left, top-right, bottom-right, bottom-left), draped
- * on the terrain. New `coordinates` move it and a new `url` swaps it, both redrawing only the terrain they touch.
- * Goes inside `<Imagery>`. Wraps the vanilla `ImageSource`.
- *
- * @example
- * ```tsx
- * import { Imagery, ImageSource } from '@earthkit/globe/react'
- *
- * export const Survey = () => (
- *   <Imagery>
- *     <ImageSource
- *       url="https://example.com/survey.png"
- *       coordinates={[
- *         [-80.425, 46.437],
- *         [-71.516, 46.437],
- *         [-71.516, 37.936],
- *         [-80.425, 37.936],
- *       ]}
- *     />
- *   </Imagery>
- * )
- * ```
- */
-export const ImageSource = ({ url, coordinates, attribution }: ImageSourceProps) => {
-  // The corners are applied below without rebuilding; the key is by value, so an inline array does not rebuild.
-  const source = useInstance(() => new ImageSourceImpl({ url, coordinates, attribution }), [])
-  const cornersKey = JSON.stringify(coordinates)
-  useLayoutEffect(() => {
-    source.setUrl(url)
-  }, [source, url])
-  useLayoutEffect(() => source.setCoordinates(coordinates), [source, cornersKey])
-  useAttribution(source, attribution)
-  useRegisterSource(use(ImagerySourceContext), source, 'ImageSource', 'Imagery')
-  return null
-}
-
-/**
- * The props of `<VideoSource>`: the options of the vanilla `VideoSource`, and a ref to it.
- */
-export interface VideoSourceProps extends VideoSourceOptions {
-  /** Receives the vanilla `VideoSource`: `play()`, `pause()` and its `video` element. */
-  ref?: Ref<VideoSourceImpl>
-}
-
-/**
- * A video stretched over four geographic `coordinates`, draped on the terrain; only the terrain it covers is
- * redrawn, per decoded frame. Goes inside `<Imagery>`. Wraps the vanilla `VideoSource`.
- *
- * @example
- * ```tsx
- * import { Imagery, VideoSource } from '@earthkit/globe/react'
- *
- * export const Loop = () => (
- *   <Imagery>
- *     <VideoSource
- *       urls={['https://example.com/loop.mp4']}
- *       coordinates={[
- *         [-122.51, 37.77],
- *         [-122.51, 37.7],
- *         [-122.38, 37.7],
- *         [-122.38, 37.77],
- *       ]}
- *     />
- *   </Imagery>
- * )
- * ```
- */
-export const VideoSource = ({ ref, urls, coordinates, autoplay, loop, attribution }: VideoSourceProps) => {
-  const urlsKey = Array.isArray(urls) ? urls.join('\0') : ''
-  const source = useInstance(
-    () => new VideoSourceImpl({ urls, coordinates, ...(autoplay !== undefined ? { autoplay } : {}), ...(loop !== undefined ? { loop } : {}), attribution }),
-    [urlsKey, autoplay, loop],
-  )
-  const cornersKey = JSON.stringify(coordinates)
-  useLayoutEffect(() => source.setCoordinates(coordinates), [source, cornersKey])
-  useAttribution(source, attribution)
-  useImperativeHandle(ref, () => source, [source])
-  useRegisterSource(use(ImagerySourceContext), source, 'VideoSource', 'Imagery')
   return null
 }

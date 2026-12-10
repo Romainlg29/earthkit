@@ -64,6 +64,7 @@ export class SprayParticles {
 
   constructor(capacity = BOAT_SPRAY_CAPACITY) {
     if (!Number.isInteger(capacity) || capacity < 1) throw new Error(`SprayParticles: capacity must be a whole number above 0, got ${capacity}.`)
+
     this.capacity = capacity
     this.positions = new Float32Array(capacity * 3)
     this.velocities = new Float32Array(capacity * 3)
@@ -75,12 +76,15 @@ export class SprayParticles {
   /** Throws one clump; when full, the oldest goes. */
   emit(launch: SprayLaunch): void {
     let index = this.count
+
     if (index >= this.capacity) {
       index = this.oldest()
     } else {
       this.count++
     }
+
     const offset = index * 3
+
     this.positions[offset] = launch.east
     this.positions[offset + 1] = launch.north
     this.positions[offset + 2] = launch.up
@@ -105,19 +109,24 @@ export class SprayParticles {
     const terminal = -WAVE_INTERACTION_GRAVITY / BOAT_SPRAY_DRAG_PER_SECOND
     const { positions, velocities, ages, sizes, seeds } = this
     let index = 0
+
     while (index < this.count) {
       const offset = index * 3
+
       for (let axis = 0; axis < 3; axis++) {
         const target = axis === 0 ? windEast : axis === 1 ? windNorth : terminal
         const velocity = velocities[offset + axis]!
+
         positions[offset + axis]! += target * step + (velocity - target) * travelled
         velocities[offset + axis] = target + (velocity - target) * kept
       }
+
       ages[index]! += step
       if (positions[offset + 2]! < waterUp && velocities[offset + 2]! < 0) {
         // Gone: the last live clump takes its place.
         this.count--
         const last = this.count
+
         positions.copyWithin(offset, last * 3, last * 3 + 3)
         velocities.copyWithin(offset, last * 3, last * 3 + 3)
         ages[index] = ages[last]!
@@ -125,6 +134,7 @@ export class SprayParticles {
         seeds[index] = seeds[last]!
         continue
       }
+
       index++
     }
   }
@@ -144,7 +154,9 @@ export class SprayParticles {
 
   protected oldest(): number {
     let oldest = 0
+
     for (let index = 1; index < this.count; index++) if (this.ages[index]! > this.ages[oldest]!) oldest = index
+
     return oldest
   }
 }
@@ -189,6 +201,7 @@ export const bowSheetSpeed = (shape: HullShape, speedMetersPerSecond: number, wa
       ? Math.atan2(shape.beamMeters / 2, shape.lengthMeters / 4)
       : // At most 45°: a blunt (box) bow's one-station entrance would otherwise throw the sheet at nearly 2 U.
         Math.min(Math.atan2(waterline.maximumHalfWidthMeters, Math.max(waterline.stemForwardMeters - waterline.shoulderForwardMeters, 1e-6)), Math.PI / 4)
+
   return 2 * Math.abs(speedMetersPerSecond) * Math.sin(halfEntrance)
 }
 
@@ -213,13 +226,16 @@ export const slamSprayRate = (shape: HullShape, descentMetersPerSecond: number):
  * const random = seededRandom(42)
  * const first = random()
  */
-export const seededRandom = (seed: number): () => number => {
+export const seededRandom = (seed: number): (() => number) => {
   let state = seed >>> 0
+
   return () => {
     state = (state + 0x6d2b79f5) >>> 0
     let value = state
+
     value = Math.imul(value ^ (value >>> 15), value | 1)
     value ^= value + Math.imul(value ^ (value >>> 7), value | 61)
+
     return ((value ^ (value >>> 14)) >>> 0) / 4294967296
   }
 }

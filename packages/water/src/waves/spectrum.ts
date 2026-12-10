@@ -43,6 +43,7 @@ export interface SwellOptions {
 export const seawaterDensity = (temperatureCelsius: number, salinityPartsPerThousand: number): number => {
   const temperature = temperatureCelsius
   const fresh = 999.842594 + 6.793952e-2 * temperature - 9.09529e-3 * temperature ** 2 + 1.001685e-4 * temperature ** 3
+
   return fresh + (0.824493 - 4.0899e-3 * temperature) * salinityPartsPerThousand
 }
 
@@ -79,6 +80,7 @@ export const angularFrequency = (wavenumber: number, surfaceTensionOverDensity: 
  */
 export const groupVelocity = (wavenumber: number, surfaceTensionOverDensity: number): number => {
   const frequency = angularFrequency(wavenumber, surfaceTensionOverDensity)
+
   return frequency === 0 ? 0 : (GRAVITY_METERS_PER_SECOND_SQUARED + 3 * surfaceTensionOverDensity * wavenumber ** 2) / (2 * frequency)
 }
 
@@ -94,6 +96,7 @@ export const groupVelocity = (wavenumber: number, surfaceTensionOverDensity: num
  */
 export const jonswapSpectrum = (frequency: number, windSpeedMetersPerSecond: number, fetchMeters: number): number => {
   if (frequency <= 0 || windSpeedMetersPerSecond <= 0) return 0
+
   return jonswapSpectrumWith(frequency, jonswapConstants(windSpeedMetersPerSecond, fetchMeters))
 }
 
@@ -113,6 +116,7 @@ export interface JonswapConstants {
  */
 export const jonswapConstants = (windSpeedMetersPerSecond: number, fetchMeters: number): JonswapConstants => {
   const gravity = GRAVITY_METERS_PER_SECOND_SQUARED
+
   return {
     peakFrequency: 22 * (gravity ** 2 / (windSpeedMetersPerSecond * fetchMeters)) ** (1 / 3),
     phillips: 0.076 * (windSpeedMetersPerSecond ** 2 / (fetchMeters * gravity)) ** 0.22,
@@ -124,6 +128,7 @@ const jonswapSpectrumWith = (frequency: number, { peakFrequency, phillips }: Jon
   const gravity = GRAVITY_METERS_PER_SECOND_SQUARED
   const width = frequency <= peakFrequency ? 0.07 : 0.09
   const peakEnhancement = 3.3 ** Math.exp(-((frequency - peakFrequency) ** 2) / (2 * width ** 2 * peakFrequency ** 2))
+
   return phillips * gravity ** 2 * frequency ** -5 * Math.exp(-1.25 * (peakFrequency / frequency) ** 4) * peakEnhancement
 }
 
@@ -138,12 +143,15 @@ const jonswapSpectrumWith = (frequency: number, { peakFrequency, phillips }: Jon
  */
 export const peakPeriodSeconds = (windSpeedMetersPerSecond: number, fetchMeters: number): number => {
   if (windSpeedMetersPerSecond <= 0) return 0
+
   const gravity = GRAVITY_METERS_PER_SECOND_SQUARED
+
   return (2 * Math.PI) / (22 * (gravity ** 2 / (windSpeedMetersPerSecond * fetchMeters)) ** (1 / 3))
 }
 
 /** Spreading exponent of `directionalSpreading`: most energy within about 40° of downwind. */
 const SPREADING_EXPONENT = 8
+
 /** Spreading exponent of a swell: long-crested, most energy within about 15° of its direction. */
 export const SWELL_SPREADING_EXPONENT = 40
 const spreadingNormalisations = new Map<number, number>()
@@ -151,16 +159,21 @@ const spreadingNormalisations = new Map<number, number>()
 /** `1 / ∫ cos^(2s)(θ/2) dθ` over a turn, by the midpoint rule, so the spreading integrates to 1. */
 const spreadingNormalisation = (exponent: number): number => {
   let normalisation = spreadingNormalisations.get(exponent)
+
   if (normalisation === undefined) {
     const steps = 4096
     let sum = 0
+
     for (let step = 0; step < steps; step++) {
       const angle = -Math.PI + ((step + 0.5) / steps) * 2 * Math.PI
+
       sum += Math.cos(angle / 2) ** (2 * exponent)
     }
+
     normalisation = 1 / (sum * ((2 * Math.PI) / steps))
     spreadingNormalisations.set(exponent, normalisation)
   }
+
   return normalisation
 }
 
@@ -190,6 +203,7 @@ export const directionalSpreading = (angleFromDownwind: number, exponent = SPREA
  */
 export const donelanBannerSpreading = (angleFromDownwind: number, frequency: number, peakFrequency: number): number => {
   const beta = donelanBannerBeta(frequency / peakFrequency)
+
   return donelanBannerScale(beta) * sechSquared(beta * wrapAngle(angleFromDownwind))
 }
 
@@ -201,7 +215,9 @@ export const donelanBannerSpreading = (angleFromDownwind: number, frequency: num
  */
 export const donelanBannerBeta = (ratio: number): number => {
   if (ratio < 0.95) return 2.61 * Math.max(ratio, 0.56) ** 1.3
+
   if (ratio < 1.6) return 2.28 * ratio ** -1.3
+
   return 10 ** (-0.4 + 0.8393 * Math.exp(-0.567 * Math.log(ratio * ratio)))
 }
 
@@ -223,6 +239,7 @@ export const donelanBannerScale = (beta: number): number => {
  */
 export const sechSquared = (x: number): number => {
   const sech = 1 / Math.cosh(x)
+
   return sech * sech
 }
 
@@ -242,8 +259,10 @@ const SWELL_PEAK_ENHANCEMENT = 7
 /** The shape of a swell's frequency spectrum, unscaled: JONSWAP's at the swell's peak, sharpened. */
 const swellShape = (frequency: number, peakFrequency: number): number => {
   if (frequency <= 0) return 0
+
   const width = frequency <= peakFrequency ? 0.07 : 0.09
   const peakEnhancement = SWELL_PEAK_ENHANCEMENT ** Math.exp(-((frequency - peakFrequency) ** 2) / (2 * width ** 2 * peakFrequency ** 2))
+
   return frequency ** -5 * Math.exp(-1.25 * (peakFrequency / frequency) ** 4) * peakEnhancement
 }
 
@@ -252,15 +271,20 @@ const swellShapeIntegrals = new Map<number, number>()
 /** `∫ swellShape dω`, by the midpoint rule from a fifth to five times the peak (where all but a trace of it lies). */
 const swellShapeIntegral = (peakFrequency: number): number => {
   let integral = swellShapeIntegrals.get(peakFrequency)
+
   if (integral === undefined) {
     const steps = 2000
     const from = peakFrequency * 0.2
     const step = (peakFrequency * 5 - from) / steps
+
     integral = 0
     for (let index = 0; index < steps; index++) integral += swellShape(from + (index + 0.5) * step, peakFrequency) * step
+
     if (swellShapeIntegrals.size > 64) swellShapeIntegrals.clear()
+
     swellShapeIntegrals.set(peakFrequency, integral)
   }
+
   return integral
 }
 
@@ -273,7 +297,9 @@ const swellShapeIntegral = (peakFrequency: number): number => {
  */
 export const swellFrequencySpectrum = (frequency: number, swell: SwellOptions): number => {
   if (!(swell.heightMeters > 0) || !(swell.periodSeconds > 0)) return 0
+
   const peakFrequency = (2 * Math.PI) / swell.periodSeconds
+
   return ((swell.heightMeters / 4) ** 2 * swellShape(frequency, peakFrequency)) / swellShapeIntegral(peakFrequency)
 }
 
@@ -305,6 +331,7 @@ export const seaStateConstants = (options: SeaStateOptions): SeaStateConstants =
   const towards = (fromDegrees: number) => Math.PI / 2 - ((fromDegrees + 180) * Math.PI) / 180
   const fetchMeters = options.fetchKilometers * 1000
   const peakPeriod = peakPeriodSeconds(options.windSpeedMetersPerSecond, fetchMeters)
+
   return {
     surfaceTensionOverDensity: tension / density,
     fetchMeters,
@@ -333,11 +360,14 @@ export const seaStateConstants = (options: SeaStateOptions): SeaStateConstants =
  */
 export const windWavenumberSpectrum = (kx: number, ky: number, options: SeaStateOptions, constants = seaStateConstants(options)): number => {
   const wavenumber = Math.hypot(kx, ky)
+
   if (wavenumber === 0 || constants.peakFrequency === 0) return 0
+
   const frequency = angularFrequency(wavenumber, constants.surfaceTensionOverDensity)
   const perFrequency = jonswapSpectrum(frequency, options.windSpeedMetersPerSecond, constants.fetchMeters)
   const perWavenumber = perFrequency * groupVelocity(wavenumber, constants.surfaceTensionOverDensity)
   const angle = Math.atan2(ky, kx) - constants.downwindRadians
+
   // Polar to Cartesian: dkx dky = k dk dθ.
   return (perWavenumber * donelanBannerSpreading(angle, frequency, constants.peakFrequency)) / wavenumber
 }
@@ -360,10 +390,13 @@ export const windWavenumberSpectrum = (kx: number, ky: number, options: SeaState
 export const swellWavenumberSpectrum = (kx: number, ky: number, options: SeaStateOptions, constants = seaStateConstants(options)): number => {
   const swell = options.swell
   const wavenumber = Math.hypot(kx, ky)
+
   if (swell === undefined || swell === null || wavenumber === 0) return 0
+
   const frequency = angularFrequency(wavenumber, constants.surfaceTensionOverDensity)
   const perWavenumber = swellFrequencySpectrum(frequency, swell) * groupVelocity(wavenumber, constants.surfaceTensionOverDensity)
   const angle = Math.atan2(ky, kx) - constants.swellRadians
+
   return (perWavenumber * directionalSpreading(angle, SWELL_SPREADING_EXPONENT)) / wavenumber
 }
 
@@ -404,11 +437,18 @@ export const significantWaveHeight = (options: SeaStateOptions, maximumWavenumbe
   const constants = seaStateConstants(options)
   const steps = 4000
   let variance = 0
+
   for (let step = 0; step < steps; step++) {
     const wavenumber = ((step + 0.5) / steps) * maximumWavenumber
     const frequency = angularFrequency(wavenumber, constants.surfaceTensionOverDensity)
-    variance += jonswapSpectrum(frequency, options.windSpeedMetersPerSecond, constants.fetchMeters) * groupVelocity(wavenumber, constants.surfaceTensionOverDensity) * (maximumWavenumber / steps)
+
+    variance +=
+      jonswapSpectrum(frequency, options.windSpeedMetersPerSecond, constants.fetchMeters) *
+      groupVelocity(wavenumber, constants.surfaceTensionOverDensity) *
+      (maximumWavenumber / steps)
   }
+
   const swellHeight = options.swell?.heightMeters ?? 0
+
   return 4 * Math.sqrt(variance + (swellHeight / 4) ** 2)
 }

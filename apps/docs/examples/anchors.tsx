@@ -1,5 +1,17 @@
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
-import { AnchorHtml, Atmosphere, AttributionControl, Earth, EarthProvider, EarthControls, Imagery, QuantizedMeshSource, RasterTileSource, RenderPipeline, Terrain } from '@earthkit/globe/react'
+import {
+  AnchorHtml,
+  Atmosphere,
+  AttributionControl,
+  Earth,
+  EarthProvider,
+  EarthControls,
+  Imagery,
+  QuantizedMeshSource,
+  RasterTileSource,
+  RenderPipeline,
+  Terrain,
+} from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 
@@ -10,13 +22,31 @@ const PEAKS = [
   { name: 'Aiguille du Midi', position: [6.8875, 45.8789], heightMeters: 3842 },
 ] satisfies { name: string; position: [number, number]; heightMeters: number }[]
 
-const PIN = { display: 'block', width: 20, height: 20, padding: 0, border: '2px solid #fff', borderRadius: '50% 50% 50% 0', background: '#171717', transform: 'translateY(-10px) rotate(-45deg)', cursor: 'pointer' } as const
-const POPUP = { padding: '8px 10px', borderRadius: 8, background: '#fff', color: '#171717', font: '13px system-ui', boxShadow: '0 1px 4px rgb(0 0 0 / 0.3)' } as const
+const PIN = {
+  display: 'block',
+  width: 20,
+  height: 20,
+  padding: 0,
+  border: '2px solid #fff',
+  borderRadius: '50% 50% 50% 0',
+  background: '#171717',
+  transform: 'translateY(-10px) rotate(-45deg)',
+  cursor: 'pointer',
+} as const
+const POPUP = {
+  padding: '8px 10px',
+  borderRadius: 8,
+  background: '#fff',
+  color: '#171717',
+  font: '13px system-ui',
+  boxShadow: '0 1px 4px rgb(0 0 0 / 0.3)',
+} as const
 
 /** Pins on the Mont Blanc massif, each opening a popup. Anchors sit on the terrain and hide behind ridges. */
 export default function Anchors() {
   const [selected, setSelected] = useState<string | null>(null)
   const open = PEAKS.find(peak => peak.name === selected)
+
   return (
     <EarthProvider initialView={{ center: [6.92, 45.86], zoom: 11.6, headingDegrees: 120, pitchDegrees: -30 }}>
       <Canvas renderer={{ antialias: true, reversedDepthBuffer: true, forceWebGL: prefersWebGLBackend() }} camera={{ fov: 60, near: 1, far: 1e8 }} dpr={[1, 2]}>
@@ -38,7 +68,13 @@ export default function Anchors() {
           {PEAKS.map(peak => (
             // Without a height, an anchor sits on the terrain, read again as finer tiles load
             <AnchorHtml key={peak.name} position={peak.position} anchor="bottom">
-              <button type="button" aria-label={peak.name} aria-expanded={selected === peak.name} style={PIN} onClick={() => setSelected(selected === peak.name ? null : peak.name)} />
+              <button
+                type="button"
+                aria-label={peak.name}
+                aria-expanded={selected === peak.name}
+                style={PIN}
+                onClick={() => setSelected(selected === peak.name ? null : peak.name)}
+              />
             </AnchorHtml>
           ))}
           {open === undefined ? null : (

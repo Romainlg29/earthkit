@@ -82,9 +82,12 @@ export class ScaleControl extends MapControl<ScaleControlState> {
 
   protected computeState(): ScaleControlState {
     const camera = this.earth.camera
-    const bar = camera.ready ? computeScaleBar(camera.getGroundResolutionMetersPerPixel(), this.maximumWidthPixels, this.unit) : computeScaleBar(0, 0, this.unit)
+    const bar = camera.ready
+      ? computeScaleBar(camera.getGroundResolutionMetersPerPixel(), this.maximumWidthPixels, this.unit)
+      : computeScaleBar(0, 0, this.unit)
     const visible = bar.widthPixels > 0
     const label = visible ? formatScaleBar(bar, this.locale) : ''
+
     return { ...bar, widthPixels: Math.round(bar.widthPixels), visible, label, accessibleLabel: `${this.locale.scale}: ${label}` }
   }
 }

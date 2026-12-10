@@ -73,10 +73,12 @@ export const createVectorTileProvider: VectorTileProviderFactory = async (source
     maximumZoom: fetcher.maximumZoom,
     loadTile: async (x, y, z, signal, revalidate) => {
       const bytes = await fetcher.fetchTile(x, y, z, signal, revalidate)
+
       return bytes === null ? null : (new VectorTile(new Pbf(bytes)) as unknown as VectorTileLike)
     },
     invalidate: () => fetcher.invalidate?.(),
   }
+
   return provider
 }
 
@@ -117,6 +119,7 @@ export const createRasterTileProvider: VectorTileProviderFactory = async (source
     fetchTile: (x, y, z, signal, revalidate) => fetcher.fetchTile(x, y, z, signal, revalidate),
     invalidate: () => fetcher.invalidate?.(),
   }
+
   return provider
 }
 
@@ -129,17 +132,24 @@ export const tileFeatureGeometry = (type: number, rings: Point[][], extent: numb
   const toLongitudeLatitude = ({ x: column, y: row }: Point): [number, number] => {
     const longitude = ((column + extent * x) * 360) / size - 180
     const mercatorY = 180 - ((row + extent * y) * 360) / size
+
     return [longitude, (360 / Math.PI) * Math.atan(Math.exp((mercatorY * Math.PI) / 180)) - 90]
   }
+
   if (type === 1) {
     const points = rings.map(ring => toLongitudeLatitude(ring[0]!))
+
     return points.length === 1 ? { type: 'Point', coordinates: points[0]! } : { type: 'MultiPoint', coordinates: points }
   }
+
   if (type === 2) {
     const lines = rings.map(line => line.map(toLongitudeLatitude))
+
     return lines.length === 1 ? { type: 'LineString', coordinates: lines[0]! } : { type: 'MultiLineString', coordinates: lines }
   }
+
   const polygons = classifyRings(rings as never, 0) as unknown as Point[][][]
   const coordinates = polygons.map(polygon => polygon.map(ring => ring.map(toLongitudeLatitude)))
+
   return coordinates.length === 1 ? { type: 'Polygon', coordinates: coordinates[0]! } : { type: 'MultiPolygon', coordinates }
 }
