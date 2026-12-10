@@ -1,6 +1,6 @@
 import type { GeographicPosition } from '@earthkit/globe'
 
-import type { GeocoderProvider, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
+import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 import { asNumber, asString, boundsParameter, buildUrl, featuresOf, fetchJson, languageParameter, pointOf, toBounds, type HttpProviderOptions } from './http.js'
 
 export interface MapTilerProviderOptions extends HttpProviderOptions {
@@ -17,7 +17,7 @@ export interface MapTilerProviderOptions extends HttpProviderOptions {
  * Mapbox's v5 geocoding API too, so the same adapter reads a Mapbox v5 endpoint given its own `url` and, through
  * `parameters`, `access_token`.
  */
-export class MapTilerProvider implements GeocoderProvider {
+export class MapTilerProvider implements GeocoderService {
   readonly name: string
   readonly autocomplete: boolean
   protected readonly options: MapTilerProviderOptions

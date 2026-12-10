@@ -52,7 +52,7 @@ export interface GeocoderReverseOptions {
  * by implementing this interface; `NominatimProvider`, `PhotonProvider`, `PeliasProvider`, `MapTilerProvider` and
  * `GeoJSONProvider` are examples.
  */
-export interface GeocoderProvider {
+export interface GeocoderService {
   /** Names the results' `provider` and the cache entries. Unique among the providers of a `Geocoder`. */
   readonly name: string
   /**

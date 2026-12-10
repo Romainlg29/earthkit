@@ -3,7 +3,7 @@ import { type GeographicBounds, type GeographicPosition } from '@earthkit/globe'
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 
 import { matchScore, normalizeText } from '../text.js'
-import type { GeocoderProvider, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
+import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 
 /** Reads a text from a feature: a property name, or a function. */
 export type FeatureText = string | ((feature: Feature) => string | null | undefined)
@@ -42,7 +42,7 @@ const RADIANS = Math.PI / 180
  * with it, then names containing it. Reverse search finds the polygons containing a position and the points and lines
  * near it. Put it first in a `Geocoder`'s providers to show your own places above a service's.
  */
-export class GeoJSONProvider implements GeocoderProvider {
+export class GeoJSONProvider implements GeocoderService {
   readonly name: string
   readonly autocomplete = true
   /** Answers at once from data that `setFeatures` changes: never cached. */

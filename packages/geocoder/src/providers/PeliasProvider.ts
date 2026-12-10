@@ -1,6 +1,6 @@
 import type { GeographicPosition } from '@earthkit/globe'
 
-import type { GeocoderProvider, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
+import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 import { asString, buildUrl, featuresOf, fetchJson, joinDescription, languageParameter, pointOf, toBounds, type HttpProviderOptions } from './http.js'
 
 export interface PeliasProviderOptions extends HttpProviderOptions {
@@ -15,7 +15,7 @@ export interface PeliasProviderOptions extends HttpProviderOptions {
  * (`'https://api.openrouteservice.org/geocode'`) or your own. Search as you type uses its `/autocomplete` endpoint,
  * a submitted search its `/search`.
  */
-export class PeliasProvider implements GeocoderProvider {
+export class PeliasProvider implements GeocoderService {
   readonly name: string
   readonly autocomplete: boolean
   protected readonly options: PeliasProviderOptions

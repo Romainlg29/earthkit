@@ -1,6 +1,6 @@
 import type { GeographicPosition } from '@earthkit/globe'
 
-import type { GeocoderProvider, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
+import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
 import { asNumber, asString, buildUrl, fetchJson, isRecord, joinDescription, languageParameter, toBounds, type HttpProviderOptions } from './http.js'
 
 export interface NominatimProviderOptions extends HttpProviderOptions {
@@ -20,7 +20,7 @@ export interface NominatimProviderOptions extends HttpProviderOptions {
  * The public server allows at most one request a second and no search as you type, which is why `autocomplete`
  * is false by default: the geocoder asks it only when the user presses Enter.
  */
-export class NominatimProvider implements GeocoderProvider {
+export class NominatimProvider implements GeocoderService {
   readonly name: string
   readonly autocomplete: boolean
   protected readonly options: NominatimProviderOptions

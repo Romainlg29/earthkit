@@ -51,7 +51,7 @@ function App() {
 Vanilla three.js: `earth.addPlugin(geocoder)`, then `geocoder.setQuery(input.value)` and `geocoder.handleKeyDown(event)`.
 
 - **Providers**: Nominatim, Photon, Pelias, MapTiler (and Mapbox v5), the app's own GeoJSON searched in memory, or
-  your own `GeocoderProvider`. Every URL comes from the app; there is no default service.
+  your own `GeocoderService`. Every URL comes from the app; there is no default service.
 - **Search as you type**: debounced, older answers dropped and their requests aborted, answers cached, the view's
   centre sent as proximity. The public Nominatim server is asked only on Enter, as its policy requires.
 - **Selection**: fits the camera to the place's extent or flies to its point.

@@ -7,7 +7,7 @@ description: >
   Pelias, MapTiler, Mapbox v5, or your own), searching the app's own GeoJSON offline, reverse geocoding a click (what
   is here?), and the public Nominatim server's no-autocomplete rule.
 metadata:
-  purpose: 'Documents @earthkit/geocoder: the Geocoder plugin (state, actions, events, flying, reverse), the React GeocoderProvider, GeocoderInput, GeocoderResults, useGeocoder(selector) and useGeocoderEvent, the bundled providers and the `GeocoderProvider` type of `@earthkit/geocoder` (the search backend interface, not the React component of the same name: import one `as` another name when both are needed).'
+  purpose: 'Documents @earthkit/geocoder: the Geocoder plugin (state, actions, events, flying, reverse), the React GeocoderProvider, GeocoderInput, GeocoderResults, useGeocoder(selector) and useGeocoderEvent, the bundled providers and the `GeocoderService` type (the search backend interface).'
   type: framework
   framework: 'react'
   library: '@earthkit/geocoder'
@@ -42,7 +42,7 @@ The app styles the search box: `GeocoderInput` and `GeocoderResults` are an acce
 | maplibre-gl-geocoder / mapbox-gl-geocoder | @earthkit/geocoder |
 | --- | --- |
 | `new MaplibreGeocoder(api, { maplibregl })`, `map.addControl(geocoder)` | `new Geocoder({ provider })`, `earth.addPlugin(geocoder)`, or in React `<GeocoderProvider provider>` |
-| `forwardGeocode(config)` in `api` | a search provider (the `GeocoderProvider` interface of `@earthkit/geocoder`: `search`, optional `reverse`), or a bundled one |
+| `forwardGeocode(config)` in `api` | a search provider (the `GeocoderService` interface of `@earthkit/geocoder`: `search`, optional `reverse`), or a bundled one |
 | `localGeocoder` | `new GeoJSONProvider({ features })`, listed first in `provider: [...]` |
 | `geocoder.query('Paris')` | `geocoder.search('Paris')` (no selection) or `geocoder.submit('Paris')` (selects the best) |
 | `geocoder.clear()` | `geocoder.clear()` |
@@ -172,9 +172,9 @@ Anything with `name`, `autocomplete` and `search` (and optionally `reverse`) wor
 a what3words lookup. Pass `options.signal` to `fetch`, so a newer query aborts the request.
 
 ```ts
-import type { GeocoderProvider, GeocoderResult } from '@earthkit/geocoder'
+import type { GeocoderResult, GeocoderService } from '@earthkit/geocoder'
 
-const assetSearch: GeocoderProvider = {
+const assetSearch: GeocoderService = {
   name: 'assets',
   autocomplete: true,
   async search(query, { signal, limit }) {
