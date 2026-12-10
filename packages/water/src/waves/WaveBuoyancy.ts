@@ -80,7 +80,7 @@ export class WaveBuoyancy {
     this.setHull(hull)
   }
 
-  get hull(): Readonly<WaveBuoyancyHull> {
+  get hull(): Readonly<Omit<WaveBuoyancyHull, 'position'>> & { readonly position: Readonly<GeographicTuple> } {
     return this.hullValue
   }
 
