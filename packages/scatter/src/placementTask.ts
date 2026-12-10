@@ -362,8 +362,9 @@ class PlacementPass implements PlacementTally, PlacementResultOptions {
     this.store(candidate, size, variantIndex)
     const start = this.attributeValues.reserve(this.attributeCount)
 
-    for (let attribute = 0; attribute < this.attributeCount; attribute++)
-      {this.attributeValues.values[start + attribute] = this.attributesOf[attribute]!(context)}
+    for (let attribute = 0; attribute < this.attributeCount; attribute++) {
+      this.attributeValues.values[start + attribute] = this.attributesOf[attribute]!(context)
+    }
   }
 
   protected pickVariant(candidate: ScatterCandidate): number {
