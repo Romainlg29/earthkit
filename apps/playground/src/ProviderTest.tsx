@@ -29,7 +29,7 @@ function Report({ map, side }: { map: number; side: Side }) {
   return null
 }
 
-function Map({ map, longitudeDegrees }: { map: number; longitudeDegrees: number }) {
+function ProviderMap({ map, longitudeDegrees }: { map: number; longitudeDegrees: number }) {
   return (
     <EarthProvider initialView={{ longitudeDegrees, latitudeDegrees: 0, heightMeters: 3900, distanceMeters: 40_000, headingDegrees: -40, pitchDegrees: -30 }}>
       <Report map={map} side="outside" />
@@ -64,8 +64,8 @@ class Catch extends Component<{ children: ReactNode }, { failed: boolean }> {
 export function ProviderTest() {
   return (
     <>
-      <Map map={0} longitudeDegrees={-90} />
-      <Map map={1} longitudeDegrees={-89.9} />
+      <ProviderMap map={0} longitudeDegrees={-90} />
+      <ProviderMap map={1} longitudeDegrees={-89.9} />
       <Catch>
         <Canvas style={{ position: 'fixed', width: 10, height: 10 }}>
           <Earth />

@@ -1730,6 +1730,7 @@ async function provider() {
       sameInstanceEachSide: first.outside === first.inside && second.outside === second.inside,
       twoInstances: first.inside !== second.inside,
       scenes: [first, second].map(map => map.inside.parent !== null),
+      scenesDiffer: first.inside.parent !== second.inside.parent,
       tilesLoaded: [first, second].map(map => map.inside.inspect().terrain?.tilesLoaded ?? 0),
       missingProviderMessage: window.providerTest.missingProviderMessage,
     }

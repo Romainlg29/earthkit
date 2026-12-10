@@ -58,7 +58,7 @@ export interface EarthProviderProps {
  * Owns the vanilla `Earth` and its stores. It sits outside `<Canvas>`, which carries it inside, so a panel next to the
  * canvas and a component in it read the same instance (`useEarth`, `useEarthView`, `useEarthEvent`). It makes the
  * instance at mount and disposes it at unmount; `<Earth>` inside the canvas connects it to the renderer and the frame
- * loop. Each provider is its own map, so several can share a page. Never touches `document` or `window` while rendering.
+ * loop. Each provider is its own map and serves one canvas: several can share a page, each with its own provider. Never touches `document` or `window` while rendering.
  * @example
  * <EarthProvider initialView={{ longitudeDegrees: 2.35, latitudeDegrees: 48.86, zoom: 11 }}>
  *   <ZoomReadout />

@@ -30,7 +30,7 @@ export interface UseEarthLoadedOptions {
  * Whether the first view of the nearest `<EarthProvider>` has finished loading (the `load` event): terrain and imagery, the
  * atmosphere, the plugins' own loading and the shaders compiling in the background. Renders once more when it has.
  * With `{ suspend: true }` the component suspends until then instead (in a `<Suspense>` inside `<Earth>`), and the hook
- * returns true. Outside the canvas, report it to the app's own state from a component inside `<Earth>`.
+ * returns true. It works outside the canvas too, anywhere under `<EarthProvider>`.
  */
 export function useEarthLoaded(options: UseEarthLoadedOptions = {}): boolean {
   const earth = useEarth()

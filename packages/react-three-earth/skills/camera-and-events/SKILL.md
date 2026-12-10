@@ -109,7 +109,7 @@ earth.addEventListener('idle', () => console.log(earth.camera.getBounds()))
 import type { GeographicBounds } from '@earthkit/globe'
 import { useEarthCamera } from '@earthkit/globe/react'
 
-/** Handlers for buttons outside the canvas get the camera through a hook inside `<Earth>`. */
+/** Buttons outside the canvas get the camera with `useEarthCamera()` under the same `<EarthProvider>`. */
 export function useTour(france: GeographicBounds) {
   const camera = useEarthCamera()
   const flyToParis = async () => {
