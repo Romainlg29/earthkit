@@ -89,6 +89,16 @@ const scratchEast = new Vector3()
 const scratchNorth = new Vector3()
 const scratchDisplacement = new Vector3()
 
+/** A hash seed for one grid cell of a shell: the same cell always gives the same drop. */
+const cellSeed = (wrapped: Node<'vec3'>, shell: number) =>
+  wrapped.x
+    .toUint()
+    .mul(uint(73856093))
+    .bitXor(wrapped.y.toUint().mul(uint(19349663)))
+    .bitXor(wrapped.z.toUint().mul(uint(83492791)))
+    .bitXor(uint((shell + 1) * 7919))
+    .toConst()
+
 /**
  * Rain or snow falling around the camera, as a screen effect in the `radiance` stage: streaks or flakes on a few shells
  * around the camera, carried by the wind, hidden behind the scene, lit by the atmosphere's sun and sky (white light without
@@ -381,13 +391,7 @@ export class Precipitation extends ScreenEffect {
     // Wrapped by the period, so the cells either side of the wrap are the same cells.
     // Half a cell over, so a float division just under a whole number cannot land on the wrong side.
     const wrapped = cell.sub(cellCount.mul(floor(cell.add(0.5).div(cellCount))))
-    const seed = wrapped.x
-      .toUint()
-      .mul(uint(73856093))
-      .bitXor(wrapped.y.toUint().mul(uint(19349663)))
-      .bitXor(wrapped.z.toUint().mul(uint(83492791)))
-      .bitXor(uint((shell + 1) * 7919))
-      .toConst()
+    const seed = cellSeed(wrapped, shell)
     const jitter = vec3(hash(seed.add(uint(1))), hash(seed.add(uint(2))), hash(seed.add(uint(3))))
     const swayPhase = hash(seed.add(uint(4))).mul(2 * Math.PI)
 

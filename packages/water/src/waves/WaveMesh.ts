@@ -800,10 +800,8 @@ export class WaveMesh {
     return breaking.mul(foam).clamp(0, 1) as unknown as Node<'float'>
   }
 
-  protected buildNodes(
-    material: MeshPhysicalNodeMaterial,
-    shade: (waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView) => WaveMeshShading,
-  ): void {
+  /** The vertex stage: the rings snapped to the camera, morphed between levels, and moved by the waves; sets `positionNode`. */
+  protected buildVertexNodes(material: MeshPhysicalNodeMaterial) {
     const { surface } = this
     const resolution = this.resolutionNode as unknown as Node<'float'>
     const camera = this.centre
@@ -838,6 +836,16 @@ export class WaveMesh {
     const moved = plane.add(displacement.xy)
 
     material.positionNode = vec3(moved, displacement.z.add(ground.surfaceMeters))
+
+    return { plane, moved, ground, shallows, surf, displacement }
+  }
+
+  protected buildNodes(
+    material: MeshPhysicalNodeMaterial,
+    shade: (waves: WaveSurfaceNodes, ground: WaveMeshGround, view: WaveMeshView) => WaveMeshShading,
+  ): void {
+    const { surface } = this
+    const { plane, moved, ground, shallows, surf, displacement } = this.buildVertexNodes(material)
 
     // Fragments: the waves sampled per pixel where this point of the plane lay before it moved.
     const fragmentPlane = varying(plane, 'wavePlane') as unknown as Node<'vec2'>
