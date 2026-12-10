@@ -142,7 +142,9 @@ describe('Water', () => {
     expect(earth.terrainShadings.get('water')).toBe(shading)
     expect(requestFrame).toHaveBeenCalled()
   })
+})
 
+describe('Water, bathymetry', () => {
   it('loads the bathymetry apart from the terrain, never drawn by the frame, and rebuilds it only when its options change', () => {
     const earth = new Earth()
     const water = new Water({ bathymetry: { url: 'https://bathymetry.test/{z}/{x}/{y}.png', encoding: 'terrarium', createWorker: null } })
@@ -181,7 +183,9 @@ describe('Water', () => {
     expect(water.state.bathymetryUrl).toBeNull()
     earth.removePlugin(water)
   })
+})
 
+describe('Water, the flat map and the shading', () => {
   it('shows a fixed colour on the flat map too, unless told otherwise', () => {
     const water = new Water({ color: '#1b4f8a' }) as unknown as { flatMapColor: { value: Color } }
 
@@ -241,19 +245,19 @@ describe('water quality', () => {
   })
 })
 
-describe('adapting the quality', () => {
-  const fakeRenderer = (adapterInfo: object) => ({ backend: { device: { adapterInfo } } }) as never
-  const webglRenderer = (name: string) =>
-    ({
-      backend: {
-        gl: {
-          RENDERER: 1,
-          getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 2 }),
-          getParameter: (parameter: number) => (parameter === 2 ? name : 'WebKit WebGL'),
-        },
+const fakeRenderer = (adapterInfo: object) => ({ backend: { device: { adapterInfo } } }) as never
+const webglRenderer = (name: string) =>
+  ({
+    backend: {
+      gl: {
+        RENDERER: 1,
+        getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 2 }),
+        getParameter: (parameter: number) => (parameter === 2 ? name : 'WebKit WebGL'),
       },
-    }) as never
+    },
+  }) as never
 
+describe('adapting the quality', () => {
   it('tells a software renderer from a GPU', () => {
     expect(isSoftwareRenderer(fakeRenderer({ vendor: 'google', architecture: 'swiftshader' }))).toBe(true)
     expect(isSoftwareRenderer(fakeRenderer({ isFallbackAdapter: true }))).toBe(true)
@@ -285,7 +289,9 @@ describe('adapting the quality', () => {
     expect(() => water.setQuality('ultra' as never)).toThrow(/'high', 'low' or 'minimal'/)
     water.dispose()
   })
+})
 
+describe('adapting the quality, lowering', () => {
   it("lowers the quality from high to low while frames stay slow, and picks 'minimal' on a software renderer for 'auto'", () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     let meshDrawn = true

@@ -207,7 +207,7 @@ describe('WaveField', () => {
     internals.amplitudes[1]!.fill(0)
     internals.amplitudes[1]![index * 2] = 1
     internals.activeCells[1] = Uint32Array.from([index, size - 4])
-    ;(field as unknown as { nonzeroRows: Uint8Array[] }).nonzeroRows[1] = Uint8Array.from({ length: size }, (_, row) => (row === 0 ? 1 : 0))
+    ;(field as unknown as { nonzeroRows: Uint8Array[] }).nonzeroRows[1] = Uint8Array.from({ length: size }, (_value, row) => (row === 0 ? 1 : 0))
     const wavenumber = (2 * Math.PI * 4) / cascade.lengthMeters
     const speed = internals.frequencies[1]![index]! / wavenumber
     const peakColumn = (time: number): number => {
@@ -237,14 +237,14 @@ describe('WaveField', () => {
   })
 
   it('draws the same sea for the same seed, and a calm one in still air', () => {
-    const a = new WaveField({ seed: 7 })
-    const b = new WaveField({ seed: 7 })
+    const firstField = new WaveField({ seed: 7 })
+    const secondField = new WaveField({ seed: 7 })
 
-    a.setSeaState(openOcean)
-    b.setSeaState(openOcean)
-    a.update(3)
-    b.update(3)
-    expect(a.cascades[1]!.slopes).toEqual(b.cascades[1]!.slopes)
+    firstField.setSeaState(openOcean)
+    secondField.setSeaState(openOcean)
+    firstField.update(3)
+    secondField.update(3)
+    expect(firstField.cascades[1]!.slopes).toEqual(secondField.cascades[1]!.slopes)
     const still = new WaveField()
 
     still.setSeaState({ ...openOcean, windSpeedMetersPerSecond: 0 })
@@ -377,7 +377,7 @@ const linePlan = (size: number) => {
 
   if (plan === undefined) {
     plan = createFourierStages(size).map((stage, stageIndex) =>
-      Array.from({ length: size / 4 }, (_, invocation) => {
+      Array.from({ length: size / 4 }, (_value, invocation) => {
         const { elements, twiddles } = fourierStageIndices(stage, size, invocation, numbers)
 
         return { reads: stageIndex === 0 ? elements.map(position => bitReversed(position, size, numbers)) : elements, writes: elements, twiddles }
@@ -410,18 +410,18 @@ const emulateGpuLine = (input: Float64Array[], size: number): Float64Array[] => 
           const twiddle = twiddleIndices[slot]!
           const wr = twiddles[twiddle * 2]!
           const wi = twiddles[twiddle * 2 + 1]!
-          const a = values[top]!
-          const b = values[bottom]!
+          const topValue = values[top]!
+          const bottomValue = values[bottom]!
 
-          for (let lane = 0; lane < a.length; lane += 2) {
-            const productReal = wr * b[lane]! - wi * b[lane + 1]!
-            const productImaginary = wr * b[lane + 1]! + wi * b[lane]!
-            const [real, imaginary] = [a[lane]!, a[lane + 1]!]
+          for (let lane = 0; lane < topValue.length; lane += 2) {
+            const productReal = wr * bottomValue[lane]! - wi * bottomValue[lane + 1]!
+            const productImaginary = wr * bottomValue[lane + 1]! + wi * bottomValue[lane]!
+            const [real, imaginary] = [topValue[lane]!, topValue[lane + 1]!]
 
-            a[lane] = real + productReal
-            a[lane + 1] = imaginary + productImaginary
-            b[lane] = real - productReal
-            b[lane + 1] = imaginary - productImaginary
+            topValue[lane] = real + productReal
+            topValue[lane + 1] = imaginary + productImaginary
+            bottomValue[lane] = real - productReal
+            bottomValue[lane + 1] = imaginary - productImaginary
           }
         }
       }
@@ -455,10 +455,10 @@ const simulateGpu = (field: WaveField, timeSeconds: number): { surface: Float64A
     const share = Math.fround((timeSeconds % WAVE_REPEAT_PERIOD_SECONDS) / WAVE_REPEAT_PERIOD_SECONDS)
     const cycles = Math.fround(omega! * share)
     const phase = (cycles - Math.floor(cycles)) * 2 * Math.PI
-    const c = Math.cos(phase)
-    const s = Math.sin(phase)
-    const hr = ar! * c + ai! * s + br! * c - bi! * s
-    const hi = ai! * c - ar! * s + br! * s + bi! * c
+    const cosine = Math.cos(phase)
+    const sine = Math.sin(phase)
+    const hr = ar! * cosine + ai! * sine + br! * cosine - bi! * sine
+    const hi = ai! * cosine - ar! * sine + br! * sine + bi! * cosine
     const xx = kx! * kx! * inverse!
     const yy = ky! * ky! * inverse!
     const xy = kx! * ky! * inverse!
@@ -475,7 +475,7 @@ const simulateGpu = (field: WaveField, timeSeconds: number): { surface: Float64A
     for (let cascade = 0; cascade < field.cascades.length; cascade++) {
       for (let across = 0; across < size; across++) {
         const at = (position: number): number => cascade * cells + (horizontal ? across * size + position : position * size + across)
-        const line = Array.from({ length: size }, (_, position) =>
+        const line = Array.from({ length: size }, (_value, position) =>
           Float64Array.from([...surface.subarray(at(position) * 4, at(position) * 4 + 4), ...fold.subarray(at(position) * 4, at(position) * 4 + 4)]),
         )
 
@@ -511,7 +511,7 @@ describe('WaveComputeField', () => {
 
       plan.forEach((invocations, stageIndex) => {
         for (const positions of [invocations.flatMap(invocation => invocation.reads), invocations.flatMap(invocation => invocation.writes)]) {
-          expect([...positions].sort((a, b) => a - b)).toEqual(Array.from({ length: size }, (_, index) => index))
+          expect([...positions].sort((left, right) => left - right)).toEqual(Array.from({ length: size }, (_value, index) => index))
         }
 
         for (const { twiddles } of invocations) for (const twiddle of twiddles) expect(twiddle).toBeLessThan(size / 2)
@@ -525,7 +525,7 @@ describe('WaveComputeField', () => {
 
   it('inverts like the CPU transform at every size the GPU runs', () => {
     for (const size of [4, 8, 16, 32, 64, 128, 256, 512]) {
-      const input = Array.from({ length: size }, (_, index) =>
+      const input = Array.from({ length: size }, (_value, index) =>
         Float64Array.from([Math.sin(index * 1.7) + index * 0.01, Math.cos(index * 0.3 + 1), (index % 7) - 3, Math.sin(index * index)]),
       )
       const output = emulateGpuLine(input, size)

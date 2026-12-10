@@ -10,6 +10,12 @@ const rendererWith = (timestamps: Map<string, number> | null, trackTimestamp = t
 
 const node = (id: number) => ({ id }) as unknown as ComputeNode
 
+/** Waits for the promises the GPU timing resolves. */
+const flush = () =>
+  new Promise(resolve => {
+    setTimeout(resolve, 0)
+  })
+
 describe('GPU times', () => {
   it('reads a compute group from the last frame that ran it, summing its runs in that frame', () => {
     const timestamps = new Map([
@@ -46,13 +52,13 @@ describe('GPU times of the depth cache', () => {
     const renderer = rendererWith(timestamps)
 
     Object.assign(renderer, {
-      resolveTimestampsAsync: async (type: string) => {
+      resolveTimestampsAsync: (type: string) => {
         expect(type).toBe('compute')
         resolves++
         timestamps.clear()
         if (resolves === 1) timestamps.set(`c:0:${depthCache}:f3`, 1.25)
 
-        return 1.25
+        return Promise.resolve(1.25)
       },
     })
     const measure = (times: number) => {
@@ -62,20 +68,26 @@ describe('GPU times of the depth cache', () => {
     measure(WATER_GPU_TIME_RESOLVE_FRAMES - 1)
     expect(resolves).toBe(0)
     measure(1)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await flush()
     expect(resolves).toBe(1)
     expect(water.gpuTimes.depthCacheMilliseconds).toBe(1.25)
     expect(water.gpuTimes.waveFieldMilliseconds).toBeNull()
     // Not redrawn since: it keeps its last time.
     measure(WATER_GPU_TIME_RESOLVE_FRAMES)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await flush()
     expect(resolves).toBe(2)
     expect(water.gpuTimes.depthCacheMilliseconds).toBe(1.25)
     // Without timestamps, it never asks (three would warn).
     const untracked = rendererWith(null, false)
     let asked = 0
 
-    Object.assign(untracked, { resolveTimestampsAsync: async () => void asked++ })
+    Object.assign(untracked, {
+      resolveTimestampsAsync: () => {
+        asked++
+
+        return Promise.resolve()
+      },
+    })
     for (let frame = 0; frame < 2 * WATER_GPU_TIME_RESOLVE_FRAMES; frame++) {
       ;(water as unknown as { measureGpuTimes(renderer: WebGPURenderer): void }).measureGpuTimes(untracked)
     }

@@ -26,11 +26,11 @@ const exactWavenumber = (periodSeconds: number, depthMeters: number): number => 
   let k = frequency / Math.sqrt(GRAVITY * depthMeters)
 
   for (let step = 0; step < 50; step++) {
-    const t = Math.tanh(k * depthMeters)
-    const f = GRAVITY * k * t - frequency ** 2
-    const df = GRAVITY * t + GRAVITY * k * depthMeters * (1 - t * t)
+    const tanhValue = Math.tanh(k * depthMeters)
+    const residual = GRAVITY * k * tanhValue - frequency ** 2
+    const df = GRAVITY * tanhValue + GRAVITY * k * depthMeters * (1 - tanhValue * tanhValue)
 
-    k -= f / df
+    k -= residual / df
   }
 
   return k
@@ -57,7 +57,9 @@ describe('surf', () => {
     expect(shallowWavenumber(deep, 1000)).toBeCloseTo(deep, 6)
     expect(shallowWavenumber(deep, 2)).toBeGreaterThan(shallowWavenumber(deep, 10))
   })
+})
 
+describe('surf, shoaling', () => {
   it('shoals: about 1 in deep water, least near kh 1.3, taller towards the shore', () => {
     expect(shoalingCoefficient(10)).toBeCloseTo(1, 3)
     expect(shoalingCoefficient(1.3)).toBeCloseTo(0.913, 2)
@@ -78,7 +80,9 @@ describe('surf', () => {
 
     expect(surfPhase(deep, 0, slope)).toBe(0)
   })
+})
 
+describe('surf, the sea state', () => {
   it('takes the surf from the sea state, and from the settings', () => {
     const breeze = resolveState({ preset: 'breeze' })
 
@@ -103,7 +107,9 @@ describe('surf', () => {
     expect(resolveState({ surfDirectionDegrees: 45 }).surfDirectionDegrees).toBe(45)
     expect(() => resolveState({ surfDirectionDegrees: Number.NaN })).toThrow(/surfDirectionDegrees must be a finite number/)
   })
+})
 
+describe('surf, the seafloor and swell', () => {
   it('shows a seafloor sloping from the shore by default, at the slope given', () => {
     expect(resolveState({})).toMatchObject({ seafloorFromShore: true, seafloorSlope: SURF_BEACH_SLOPE })
     expect(resolveState({ seafloorFromShore: false, seafloorSlope: 0.1 })).toMatchObject({ seafloorFromShore: false, seafloorSlope: 0.1 })
@@ -132,7 +138,9 @@ describe('surf', () => {
     expect(() => resolveState({ swell: { heightMeters: 20 } })).toThrow(/swell.heightMeters must be between 0 and 15/)
     expect(() => resolveState({ swell: { heightMeters: 1, periodSeconds: 25 } })).toThrow(/swell.periodSeconds must be between 4 and 20/)
   })
+})
 
+describe('surf, the mesh shading', () => {
   it('hands the surf zone to the mesh shading, and patterns its foam only with detail', () => {
     let ground: WaveMeshGround | undefined
 
