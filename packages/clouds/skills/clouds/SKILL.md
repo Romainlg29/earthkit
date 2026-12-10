@@ -24,6 +24,7 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/react/index.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/renderPasses.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/sunShadows.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/react/CloudShadows.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/skyLayers.ts'
 requires:
   - '@earthkit/globe#getting-started'

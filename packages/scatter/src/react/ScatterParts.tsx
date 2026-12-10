@@ -8,8 +8,9 @@ const useScatterPart = (part: string, on: Partial<ScatterSettings>, off: Partial
   if (scatter === null) throw new Error(`<${part}> must sit inside <Scatter>.`)
   const key = JSON.stringify(on)
   useLayoutEffect(() => {
-    scatter.setSettings(on)
-    return () => scatter.setSettings(off)
+    // `setSettings` replaces: keep everything else, siblings included.
+    scatter.setSettings({ ...scatter.settings, ...on })
+    return () => scatter.setSettings({ ...scatter.settings, ...off })
     // The settings by value, so an inline object never re-applies.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scatter, key])

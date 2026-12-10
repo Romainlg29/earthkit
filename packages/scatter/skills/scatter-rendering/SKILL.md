@@ -18,6 +18,7 @@ sources:
   - 'Romainlg29/earthkit:packages/scatter/src/Scatter.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/impostor.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/groundTint.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/react/ScatterParts.tsx'
   - 'Romainlg29/earthkit:packages/scatter/src/foliage.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/gpuCulling.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/react/index.tsx'

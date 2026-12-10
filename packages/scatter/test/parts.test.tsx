@@ -3,16 +3,16 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { Scatter, ScatterSettings } from '../src/Scatter.js'
+import { Scatter } from '../src/Scatter.js'
 import { ScatterContext } from '../src/react/context.js'
 import { ScatterContactShadow, ScatterGroundTint, ScatterWindSway } from '../src/react/index.js'
+import { geometry } from './harness.js'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 describe('scatter parts', () => {
-  it('turn their settings on while mounted and back to the defaults when unmounted', () => {
-    const calls: Array<Partial<ScatterSettings>> = []
-    const scatter = { setSettings: vi.fn((settings: Partial<ScatterSettings>) => calls.push(settings)) } as unknown as Scatter
+  it('turn their settings on while mounted, keep each other and the rest, and restore the defaults', () => {
+    const scatter = new Scatter({ geometry, createWorker: null, spacingMeters: 40 })
     const root = createRoot(document.createElement('div'))
     act(() =>
       root.render(
@@ -23,15 +23,11 @@ describe('scatter parts', () => {
         </ScatterContext>,
       ),
     )
-    expect(calls).toEqual([
-      { groundTint: '#123456', groundTintOpacity: 0.6 },
-      { contactShadowOpacity: 0.5, contactShadowRadius: 1, contactShadowDistanceMeters: 300 },
-      { windSwayDegrees: 4, windDirectionDegrees: 90, windSwayFrequencyHertz: 0.4 },
-    ])
-    calls.length = 0
+    expect(scatter.settings).toMatchObject({ spacingMeters: 40, groundTint: '#123456', contactShadowOpacity: 0.5, windSwayDegrees: 4 })
+    act(() => root.render(<ScatterContext value={scatter}><ScatterWindSway degrees={4} /></ScatterContext>))
+    expect(scatter.settings).toMatchObject({ spacingMeters: 40, groundTint: null, contactShadowOpacity: 0, windSwayDegrees: 4 })
     act(() => root.unmount())
-    expect(calls.map(call => Object.keys(call)[0]).sort()).toEqual(['contactShadowOpacity', 'groundTint', 'windSwayDegrees'])
-    expect(calls.find(call => 'windSwayDegrees' in call)!.windSwayDegrees).toBe(0)
+    expect(scatter.settings.windSwayDegrees).toBe(0)
   })
 
   it('throws, stating the fix, outside <Scatter>', () => {

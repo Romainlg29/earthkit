@@ -50,7 +50,9 @@ export const Scatter = ({ ref, children, name, geometry, material, maximumInstan
   useInstallPlugin(scatter)
   const key = JSON.stringify(settings)
   useLayoutEffect(() => {
-    scatter.setSettings(settings)
+    // The part-owned settings belong to the children, which mounted first.
+    const { settings: current } = scatter
+    scatter.setSettings({ ...settings, groundTint: current.groundTint, groundTintOpacity: current.groundTintOpacity, contactShadowOpacity: current.contactShadowOpacity, contactShadowRadius: current.contactShadowRadius, contactShadowDistanceMeters: current.contactShadowDistanceMeters, windSwayDegrees: current.windSwayDegrees, windDirectionDegrees: current.windDirectionDegrees, windSwayFrequencyHertz: current.windSwayFrequencyHertz })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scatter, key])
   // The prop's map, set while it is passed; left alone without it, for a <ScatterDensitySource> child.

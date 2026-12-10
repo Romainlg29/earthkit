@@ -32,7 +32,8 @@ export const Clouds = ({ ref, name, quality, createNoiseWorker, children, ...set
   useInstallPlugin(clouds)
   const key = JSON.stringify(settings)
   useLayoutEffect(() => {
-    clouds.setSettings(settings)
+    // `shadows` belongs to <CloudShadows>, which mounted first.
+    clouds.setSettings({ ...settings, shadows: clouds.state.shadows })
   }, [clouds, key])
   useImperativeHandle(ref, () => clouds, [clouds])
   return <CloudsContext value={clouds}>{children}</CloudsContext>
