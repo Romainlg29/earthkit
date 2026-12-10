@@ -111,7 +111,10 @@ export const useDraw: {
  * }
  * ```
  */
-export const useDrawEvent = <EventType extends keyof DrawEventMap>(type: EventType, handler: (event: DrawEventMap[EventType] & { type: EventType; target: Draw }) => void): void => {
+export const useDrawEvent = <EventType extends keyof DrawEventMap>(
+  type: EventType,
+  handler: (event: DrawEventMap[EventType] & { type: EventType; target: Draw }) => void,
+): void => {
   const draw = useDraw()
   const onEvent = useEffectEvent(handler)
 

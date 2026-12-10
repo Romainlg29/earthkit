@@ -272,7 +272,12 @@ const anchorPosition = (feature: DrawFeature): [longitude: number, latitude: num
 }
 
 const sameSolidStyle = (left: DrawStyle, right: DrawStyle): boolean => {
-  return left.fillColor === right.fillColor && left.solidOpacity === right.solidOpacity && left.lineColor === right.lineColor && left.lineOpacity === right.lineOpacity
+  return (
+    left.fillColor === right.fillColor &&
+    left.solidOpacity === right.solidOpacity &&
+    left.lineColor === right.lineColor &&
+    left.lineOpacity === right.lineOpacity
+  )
 }
 
 /**

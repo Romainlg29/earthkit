@@ -56,7 +56,11 @@ const faceNormals = (positions: readonly number[]): FaceNormals => {
 }
 
 const sameCorner = (quantized: Float64Array, first: number, second: number): boolean => {
-  return quantized[first * 3] === quantized[second * 3] && quantized[first * 3 + 1] === quantized[second * 3 + 1] && quantized[first * 3 + 2] === quantized[second * 3 + 2]
+  return (
+    quantized[first * 3] === quantized[second * 3] &&
+    quantized[first * 3 + 1] === quantized[second * 3 + 1] &&
+    quantized[first * 3 + 2] === quantized[second * 3 + 2]
+  )
 }
 
 const findGroup = (bucket: number | number[] | undefined, groupFirst: readonly number[], quantized: Float64Array, corner: number): number => {
@@ -108,7 +112,8 @@ const writeSmoothedNormal = (shading: Shading, corner: number, triangle: number)
   let z = 0
 
   for (const neighbour of members) {
-    const alignment = unit[triangle * 3]! * unit[neighbour * 3]! + unit[triangle * 3 + 1]! * unit[neighbour * 3 + 1]! + unit[triangle * 3 + 2]! * unit[neighbour * 3 + 2]!
+    const alignment =
+      unit[triangle * 3]! * unit[neighbour * 3]! + unit[triangle * 3 + 1]! * unit[neighbour * 3 + 1]! + unit[triangle * 3 + 2]! * unit[neighbour * 3 + 2]!
 
     if (neighbour !== triangle && alignment < cosine) continue
 

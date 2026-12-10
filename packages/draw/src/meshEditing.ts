@@ -313,7 +313,9 @@ export const moveMeshVertices = (
 }
 
 const checkMove = (mesh: IndexedMesh, vertexIndices: readonly number[], offset: readonly number[]): void => {
-  if (!offset.every(value => Number.isFinite(value))) throw new Error(`moveMeshVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
+  if (!offset.every(value => Number.isFinite(value))) {
+    throw new Error(`moveMeshVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
+  }
 
   for (const index of vertexIndices) {
     if (mesh.vertices[index] === undefined) throw new Error(`moveMeshVertices: the mesh has no vertex ${index}; give indices below ${mesh.vertices.length}.`)

@@ -435,7 +435,9 @@ const LEVEL_TOLERANCE_METERS = 1e-6
 export const meshTop = (geometry: MultiPolygon): { topMeters: number; belowMeters: number } | null => {
   const { maximumMeters } = meshAltitudeRange(geometry)
   const atTop = (position: Position) => Math.abs((position[2] ?? 0) - maximumMeters) <= LEVEL_TOLERANCE_METERS
-  const hasTopFace = geometry.coordinates.some(polygon => openRing(polygon[0] ?? []).length >= 3 && polygon.every(ring => ring.every(position => atTop(position))))
+  const hasTopFace = geometry.coordinates.some(
+    polygon => openRing(polygon[0] ?? []).length >= 3 && polygon.every(ring => ring.every(position => atTop(position))),
+  )
 
   if (!hasTopFace) return null
 

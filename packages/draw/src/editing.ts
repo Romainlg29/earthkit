@@ -213,7 +213,9 @@ export const offsetVertices = (
   frame: LocalFrame,
   groundHeightMeters: number | GroundHeight = 0,
 ): DrawFeature => {
-  if (!offset.every(value => Number.isFinite(value))) throw new Error(`offsetVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
+  if (!offset.every(value => Number.isFinite(value))) {
+    throw new Error(`offsetVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
+  }
 
   const [east, north, up] = offset
 
