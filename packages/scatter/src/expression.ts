@@ -117,6 +117,19 @@ const interpolationFactor = (x: number, low: number, high: number, exponentialBa
  * const factor = scale({ elevation: 1200, slope: 10, aspect: 0, longitude: 10, latitude: 50, weight: 1, random: () => 0.5, get: () => 0 })
  */
 export const compileScatterExpression = (expression: ScatterExpression, setting: string, randomKey: number): CompiledScatterExpression => {
+  /** The base of an `["linear"]` (1) or `["exponential", base]` interpolation; null for anything else. */
+  const interpolationBase = (interpolation: unknown): number | null => {
+    if (!Array.isArray(interpolation)) return null
+
+    if (interpolation[0] === 'linear' && interpolation.length === 1) return 1
+
+    if (interpolation[0] === 'exponential' && interpolation.length === 2 && typeof interpolation[1] === 'number' && interpolation[1] > 0) {
+      return interpolation[1]
+    }
+
+    return null
+  }
+
   const fail = (message: string, path: string): never => {
     throw new ScatterExpressionError(setting, message, path)
   }
@@ -352,18 +365,7 @@ export const compileScatterExpression = (expression: ScatterExpression, setting:
       }
       case 'interpolate': {
         const interpolation = operands[0]
-        let exponentialBase = 1
-
-        if (Array.isArray(interpolation) && interpolation[0] === 'linear' && interpolation.length === 1) exponentialBase = 1
-        else if (
-          Array.isArray(interpolation) &&
-          interpolation[0] === 'exponential' &&
-          interpolation.length === 2 &&
-          typeof interpolation[1] === 'number' &&
-          interpolation[1] > 0
-        ) {
-          exponentialBase = interpolation[1]
-        } else fail('"interpolate" takes ["linear"] or ["exponential", base] first', `${path}[1]`)
+        const exponentialBase = interpolationBase(interpolation) ?? fail('"interpolate" takes ["linear"] or ["exponential", base] first', `${path}[1]`)
 
         if (operands.length < 4 || operands.length % 2 !== 0) {
           fail(

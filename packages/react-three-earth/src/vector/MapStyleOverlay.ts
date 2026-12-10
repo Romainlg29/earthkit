@@ -1087,11 +1087,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
 
     if (this.disposed || backend === null || this.summary === null) return []
 
-    if (this.mapStyle.getSource(sourceId) === undefined) {
-      throw new Error(
-        `MapStyleSource.querySourceFeatures: the style has no source "${sourceId}"; pass one of ${JSON.stringify(Object.keys(this.mapStyle.getStyle()?.sources ?? {}))}.`,
-      )
-    }
+    this.assertSource(sourceId)
 
     const tiles = new Map<string, { x: number; y: number; z: number }>()
 
@@ -1124,6 +1120,15 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
     return this.backendSettled
   }
 
+  /** Throws, stating the fix, when the style has no source of this id. */
+  protected assertSource(sourceId: string): void {
+    if (this.mapStyle.getSource(sourceId) !== undefined) return
+
+    throw new Error(
+      `MapStyleSource.querySourceFeatures: the style has no source "${sourceId}"; pass one of ${JSON.stringify(Object.keys(this.mapStyle.getStyle()?.sources ?? {}))}.`,
+    )
+  }
+
   /** `querySourceFeatures` over bounds: the source's tiles there at one zoom, loaded or not. */
   protected async querySourceFeaturesInBounds(sourceId: string, bounds: GeographicBounds, options: SourceFeatureQueryOptions): Promise<SourceFeature[]> {
     const tilesAt = sourceQueryTiles(bounds, options.zoom)
@@ -1133,11 +1138,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
 
     if (this.disposed || backend === null || this.summary === null) return []
 
-    if (this.mapStyle.getSource(sourceId) === undefined) {
-      throw new Error(
-        `MapStyleSource.querySourceFeatures: the style has no source "${sourceId}"; pass one of ${JSON.stringify(Object.keys(this.mapStyle.getStyle()?.sources ?? {}))}.`,
-      )
-    }
+    this.assertSource(sourceId)
 
     const source = this.summary.sources.find(candidate => candidate.id === sourceId)
     const styleType = (this.mapStyle.getSource(sourceId) as { type?: string } | undefined)?.type

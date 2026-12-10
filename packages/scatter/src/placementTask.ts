@@ -1003,14 +1003,7 @@ class ClearanceGrid {
 
           if (cell === undefined) continue
 
-          for (const at of cell) {
-            const clearance = this.objects[at + 3]! + this.objects[at + 4]! * this.unitsPerMeter + reach
-            const offsetX = this.objects[at]! - x
-            const offsetY = this.objects[at + 1]! - y
-            const offsetZ = this.objects[at + 2]! - z
-
-            if (offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ < clearance * clearance) return true
-          }
+          for (const at of cell) if (this.blocksObject(at, x, y, z, reach)) return true
         }
       }
     }
@@ -1018,15 +1011,20 @@ class ClearanceGrid {
     return false
   }
 
+  /** Whether the object stored at `at` is too close to the point, counting `reach` beyond its own radius. */
+  protected blocksObject(at: number, x: number, y: number, z: number, reach: number): boolean {
+    const clearance = this.objects[at + 3]! + this.objects[at + 4]! * this.unitsPerMeter + reach
+    const offsetX = this.objects[at]! - x
+    const offsetY = this.objects[at + 1]! - y
+    const offsetZ = this.objects[at + 2]! - z
+
+    return offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ < clearance * clearance
+  }
+
   /** Every object tested, for a candidate reaching across more cubes than there are objects. */
   protected blocksAny(x: number, y: number, z: number, reach: number): boolean {
     for (let at = 0; at < this.objects.length; at += 5) {
-      const clearance = this.objects[at + 3]! + this.objects[at + 4]! * this.unitsPerMeter + reach
-      const offsetX = this.objects[at]! - x
-      const offsetY = this.objects[at + 1]! - y
-      const offsetZ = this.objects[at + 2]! - z
-
-      if (offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ < clearance * clearance) return true
+      if (this.blocksObject(at, x, y, z, reach)) return true
     }
 
     return false

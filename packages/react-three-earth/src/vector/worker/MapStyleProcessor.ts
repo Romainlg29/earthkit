@@ -215,6 +215,13 @@ interface FeatureStateUse {
   rebuildKeys: Set<string>
 }
 
+/** Where the features of a layer take their ids and feature-state keys from. */
+const featureSourceFor = ({ sourceId, layer, singleLayer, promoteId, layerName }: FeatureSourceInputs): AcceptedFeatureSource => ({
+  sourceId,
+  stateLayer: singleLayer === undefined ? layer.sourceLayer : undefined,
+  promotedProperty: typeof promoteId === 'string' ? promoteId : promoteId?.[layerName!],
+})
+
 /** The line layer's offset (in tile units), cap, join and miter limit for a feature. */
 const lineGeometryOptions = (layer: CompiledStyleLayer, zoom: number, feature: StyleFeature, state: FeatureState, unitsPerPixel: number) => ({
   offset: layer.evaluate<number>('paint', 'line-offset', zoom, feature, state) * unitsPerPixel,
@@ -222,6 +229,14 @@ const lineGeometryOptions = (layer: CompiledStyleLayer, zoom: number, feature: S
   join: layer.evaluate<LineJoin>('layout', 'line-join', zoom, feature),
   miterLimit: layer.evaluate<number>('layout', 'line-miter-limit', zoom, feature),
 })
+
+interface FeatureSourceInputs {
+  sourceId: string
+  layer: CompiledStyleLayer
+  singleLayer: string | undefined
+  promoteId: string | Record<string, string> | undefined
+  layerName: string | undefined
+}
 
 interface AcceptedFeatureSource {
   sourceId: string
@@ -944,15 +959,13 @@ export class MapStyleProcessor {
 
       if (sourceLayer === undefined) continue
 
-      const stateLayer = singleLayer === undefined ? layer.sourceLayer : undefined
       const factor = TILE_EXTENT / sourceLayer.extent
       const customType = layer.custom === null ? undefined : this.layerTypes.get(layer.type)
       const custom = customType === undefined ? null : createCustomLayerBuilder(layer, customType, { zoom, unitsPerPixel, tile: { x, y, z } })
 
       if (custom !== null) customBuilders.push(custom)
 
-      const promotedProperty = typeof promoteId === 'string' ? promoteId : promoteId?.[layerName!]
-      const featureSource = { sourceId, stateLayer, promotedProperty }
+      const featureSource = featureSourceFor({ sourceId, layer, singleLayer, promoteId, layerName })
       const sortKeyProperty = custom === null ? shapeSortKeyProperty(layer) : null
 
       for (let index = 0; index < sourceLayer.length; index++) {
@@ -1126,10 +1139,8 @@ export class MapStyleProcessor {
       if (opacity <= 0 && nextZoomOpacity <= 0) continue
 
       builder.beginLayer(layer.id, layer.index, opacity, nextZoomOpacity)
-      const stateLayer = singleLayer === undefined ? layer.sourceLayer : undefined
       const factor = TILE_EXTENT / sourceLayer.extent
-      const promotedProperty = typeof promoteId === 'string' ? promoteId : promoteId?.[layerName!]
-      const featureSource = { sourceId, stateLayer, promotedProperty }
+      const featureSource = featureSourceFor({ sourceId, layer, singleLayer, promoteId, layerName })
 
       for (let index = 0; index < sourceLayer.length; index++) {
         const vectorFeature = sourceLayer.feature(index)
@@ -1198,10 +1209,8 @@ export class MapStyleProcessor {
 
       if (sourceLayer === undefined) continue
 
-      const stateLayer = singleLayer === undefined ? layer.sourceLayer : undefined
       const factor = TILE_EXTENT / sourceLayer.extent
-      const promotedProperty = typeof promoteId === 'string' ? promoteId : promoteId?.[layerName!]
-      const featureSource = { sourceId, stateLayer, promotedProperty }
+      const featureSource = featureSourceFor({ sourceId, layer, singleLayer, promoteId, layerName })
 
       for (let index = 0; index < sourceLayer.length; index++) {
         const vectorFeature = sourceLayer.feature(index)
