@@ -15,7 +15,6 @@ afterEach(() => vi.restoreAllMocks())
 
 const camera = new PerspectiveCamera()
 
-/** A pass that records its input and returns a fresh node, so the chain can be read back. */
 /** A pass's own output, through the pipeline's `select(present, output, input)` that skips it once removed. */
 const passOutput = (node: Node): Node => {
   const conditional = node as Node & { condNode?: unknown; ifNode?: Node }
@@ -23,6 +22,7 @@ const passOutput = (node: Node): Node => {
   return conditional.condNode !== undefined && conditional.ifNode !== undefined ? conditional.ifNode : node
 }
 
+/** A pass that records its input and returns a fresh node, so the chain can be read back. */
 const recordingPass = (
   name: string,
   stage: RenderPassDefinition['stage'],
@@ -30,27 +30,19 @@ const recordingPass = (
   order?: number,
 ): RenderPassDefinition & { output: Node } => {
   const output = vec4(0, 0, 0, 1) as unknown as Node
+  const build: RenderPassDefinition['build'] = ({ color }) => {
+    log.push({ name, input: color })
 
-  return {
-    name,
-    stage,
-    order,
-    output,
-    build: ({ color }) => {
-      log.push({ name, input: color })
-
-      return output
-    },
+    return output
   }
+
+  return { name, stage, order, output, build }
 }
 
-const fakeRenderPipeline = () => {
-  return { outputNode: null as Node | null, outputColorTransform: true, needsUpdate: false } as unknown as RenderPipeline & { outputNode: Node }
-}
+const fakeRenderPipeline = () =>
+  ({ outputNode: null as Node | null, outputColorTransform: true, needsUpdate: false }) as unknown as RenderPipeline & { outputNode: Node }
 
-const fakeScenePass = (color: Node, depth: Node): PassNode => {
-  return { getTextureNode: (name: string) => (name === 'output' ? color : depth) } as unknown as PassNode
-}
+const fakeScenePass = (color: Node, depth: Node): PassNode => ({ getTextureNode: (name: string) => (name === 'output' ? color : depth) }) as unknown as PassNode
 
 const fakeAtmosphere = () => {
   const output = vec4(1, 1, 1, 1) as unknown as Node

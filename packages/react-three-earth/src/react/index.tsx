@@ -46,18 +46,15 @@ export {
 } from './PerformanceStats.js'
 export {
   MapStyleSource,
-  ImageSource,
   RasterDemSource,
   RasterTileSource,
-  VideoSource,
   StyleLayer,
   type MapStyleSourceProps,
   type StyleLayerProps,
-  type ImageSourceProps,
   type RasterDemSourceProps,
   type RasterTileSourceProps,
-  type VideoSourceProps,
 } from './sources.js'
+export { ImageSource, VideoSource, type ImageSourceProps, type VideoSourceProps } from './mediaSources.js'
 export { QuantizedMeshSource, QuantizedMeshWaterMask, type QuantizedMeshSourceProps } from './QuantizedMeshSource.js'
 export { GeoJsonSource, type GeoJsonSourceProps } from './GeoJsonSource.js'
 export type { StyleLayerEventProps } from './styleLayerEvents.js'
