@@ -7,7 +7,7 @@ import type { WeatherPrecipitation, WeatherPresetValues, WeatherState } from './
  * Whether `value` is a finite number within the range, ends included.
  * @internal
  */
-export const inRange = (value: number, minimum: number, maximum: number): boolean => Number.isFinite(value) && value >= minimum && value <= maximum
+const inRange = (value: number, minimum: number, maximum: number): boolean => Number.isFinite(value) && value >= minimum && value <= maximum
 
 /**
  * Throws, stating the fix, when a resolved weather state has a value out of range.

@@ -1,4 +1,4 @@
-export interface EntryPoint {
+interface EntryPoint {
   /** The import path an app writes. */
   importPath: string
   /** The entry file, relative to the repository root. */

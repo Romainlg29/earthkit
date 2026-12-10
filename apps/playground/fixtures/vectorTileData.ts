@@ -85,7 +85,7 @@ export interface FixtureBuilding {
   properties: { height: number; base: number; color: string; kind: string }
 }
 
-export const rectangle = (east: number, north: number, width: number, depth: number): Array<[number, number]> => {
+const rectangle = (east: number, north: number, width: number, depth: number): Array<[number, number]> => {
   return [
     [east - width / 2, north - depth / 2],
     [east + width / 2, north - depth / 2],
