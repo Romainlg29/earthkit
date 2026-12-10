@@ -104,26 +104,32 @@ describe('ScatterImpostor', () => {
   })
 })
 
+const installImpostorScatter = () => {
+  const tile = createTile(300, 0)
+  const harness = createHarness([tile])
+  const scatter = new Scatter({
+    geometry,
+    createWorker: null,
+    name: 'trees',
+    patchCoverage: 1,
+    density: 1,
+    spacingMeters: 40,
+    maximumDistanceMeters: 20_000,
+    levelsOfDetail: [{ distanceMeters: 500, impostor: true }],
+  })
+
+  scatter.install(harness.context)
+  const at = tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(5000))
+
+  harness.settle(at)
+  const meshes = () => harness.meshes() as InstancedMesh[]
+
+  return { tile, harness, scatter, at, meshes }
+}
+
 describe('Scatter impostor levels', () => {
   it('draws the level before until the impostor is baked, then hands its far objects over', () => {
-    const tile = createTile(300, 0)
-    const harness = createHarness([tile])
-    const scatter = new Scatter({
-      geometry,
-      createWorker: null,
-      name: 'trees',
-      patchCoverage: 1,
-      density: 1,
-      spacingMeters: 40,
-      maximumDistanceMeters: 20_000,
-      levelsOfDetail: [{ distanceMeters: 500, impostor: true }],
-    })
-
-    scatter.install(harness.context)
-    const at = tile.center.clone().add(up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000).multiplyScalar(5000))
-
-    harness.settle(at)
-    const meshes = () => harness.meshes() as InstancedMesh[]
+    const { tile, harness, scatter, at, meshes } = installImpostorScatter()
 
     // Not baked (no renderer here): the object at every distance, and the impostor drawn collapsed to compile.
     expect(meshes().map(mesh => mesh.visible)).toEqual([true, true])

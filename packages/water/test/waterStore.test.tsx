@@ -25,6 +25,13 @@ const mount = (node: ReactNode) => {
 
 const rerender = (node: ReactNode) => act(() => root!.render(createElement(EarthProvider, null, node)))
 
+/** A child of `<Water>` that hands the water to `receive` on each render. */
+const probeInto = (receive: (water: WaterImpl) => void) => () => {
+  receive(useWater())
+
+  return null
+}
+
 describe('the Water provider', () => {
   it('draws no waves, mesh or seafloor until their parts mount', () => {
     let water: WaterImpl | null = null
@@ -72,11 +79,7 @@ describe('the Water provider', () => {
 
   it('keeps a part on through a change of settings', () => {
     let water: WaterImpl | null = null
-    const Probe = () => {
-      water = useWater()
-
-      return null
-    }
+    const Probe = probeInto(found => (water = found))
     const tree = (windSpeedMetersPerSecond: number) =>
       createElement(Water, { preset: 'breeze', windSpeedMetersPerSecond }, createElement(Probe), createElement(WaterWaves))
 
@@ -89,11 +92,7 @@ describe('the Water provider', () => {
   it('does not rebuild the sea when an inline settings object keeps its data', () => {
     let water: WaterImpl | null = null
     let settingsApplied = 0
-    const Probe = () => {
-      water = useWater()
-
-      return null
-    }
+    const Probe = probeInto(found => (water = found))
     const tree = () => createElement(Water, { preset: 'breeze', swell: { heightMeters: 1 } }, createElement(Probe))
 
     mount(tree())

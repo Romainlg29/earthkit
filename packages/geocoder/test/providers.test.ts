@@ -25,19 +25,19 @@ describe('buildUrl', () => {
   })
 })
 
-describe('NominatimProvider', () => {
-  const place = {
-    place_id: 1,
-    osm_type: 'relation',
-    osm_id: 79_227,
-    lat: '45.9237',
-    lon: '6.8694',
-    display_name: 'Chamonix-Mont-Blanc, Bonneville, Haute-Savoie, France',
-    name: 'Chamonix-Mont-Blanc',
-    boundingbox: ['45.8', '46.0', '6.7', '7.0'],
-    addresstype: 'town',
-  }
+const place = {
+  place_id: 1,
+  osm_type: 'relation',
+  osm_id: 79_227,
+  lat: '45.9237',
+  lon: '6.8694',
+  display_name: 'Chamonix-Mont-Blanc, Bonneville, Haute-Savoie, France',
+  name: 'Chamonix-Mont-Blanc',
+  boundingbox: ['45.8', '46.0', '6.7', '7.0'],
+  addresstype: 'town',
+}
 
+describe('NominatimProvider', () => {
   it('asks /search and reads the bounding box as south, north, west, east', async () => {
     const fetch = fakeFetch([place])
     const provider = new NominatimProvider({ url: 'https://nominatim.example', fetch, email: 'me@example.com' })
@@ -76,7 +76,9 @@ describe('NominatimProvider', () => {
 
     expect(result).toMatchObject({ name: '12 Rue de Rivoli', description: 'Paris, France', bounds: null })
   })
+})
 
+describe('NominatimProvider, reverse geocoding and failures', () => {
   it('stays out of search as you type by default, as the public server asks', () => {
     expect(new NominatimProvider({ url: 'https://nominatim.example' }).autocomplete).toBe(false)
     expect(new NominatimProvider({ url: 'https://nominatim.example', autocomplete: true }).autocomplete).toBe(true)

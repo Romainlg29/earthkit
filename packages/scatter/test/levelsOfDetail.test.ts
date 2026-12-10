@@ -75,7 +75,9 @@ describe('Scatter levels of detail', () => {
     expect((plain.meshes()[0]!.material as MeshStandardNodeMaterial).maskNode).toBeNull()
     plain.harness.dispose()
   })
+})
 
+describe('Scatter levels of detail, per geometry', () => {
   it('takes an array per geometry, null for one without', () => {
     const box = new BoxGeometry(1, 2, 1).translate(0, 1, 0)
     const { harness, meshes } = place({ geometry: [geometry, box], levelsOfDetail: [[{ distanceMeters: 300, geometry: low }], null] }, 50)
