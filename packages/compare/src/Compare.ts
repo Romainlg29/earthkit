@@ -66,16 +66,16 @@ export const COMPARE_POSITION_PROPERTY = '--compare-position'
 
 const DEFAULT_LABEL = 'Comparison position'
 
-function clampFraction(value: number): number {
+const clampFraction = (value: number): number => {
   return Math.min(1, Math.max(0, value))
 }
 
-function validateFraction(value: number, what: string): number {
+const validateFraction = (value: number, what: string): number => {
   if (!Number.isFinite(value)) throw new Error(`Compare: ${what} must be a number from 0 to 1, not ${String(value)}.`)
   return clampFraction(value)
 }
 
-function validateOrientation(value: CompareOrientation): CompareOrientation {
+const validateOrientation = (value: CompareOrientation): CompareOrientation => {
   if (value !== 'vertical' && value !== 'horizontal') throw new Error(`Compare: orientation must be 'vertical' or 'horizontal', not ${JSON.stringify(value)}.`)
   return value
 }
@@ -396,7 +396,7 @@ export class Compare extends EventDispatcher<CompareEventMap> implements EarthPl
   }
 }
 
-function restoreAttribute(element: HTMLElement, name: string, value: string | null): void {
+const restoreAttribute = (element: HTMLElement, name: string, value: string | null): void => {
   if (value === null) element.removeAttribute(name)
   else element.setAttribute(name, value)
 }

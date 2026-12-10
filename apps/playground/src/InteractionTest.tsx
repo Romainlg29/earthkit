@@ -40,7 +40,7 @@ declare global {
 }
 
 /** The pressure's centre on the plane at a step, metres east and north of the plane's anchor. */
-function pressurePlane(step: number): Vector2 {
+const pressurePlane = (step: number): Vector2 => {
   const time = step * STEP_SECONDS
   return new Vector2(80 + SPEED_METERS_PER_SECOND * time * Math.cos(HEADING_RADIANS), WAVE_INTERACTION_LENGTH_METERS / 2 + SPEED_METERS_PER_SECOND * time * Math.sin(HEADING_RADIANS))
 }
@@ -53,7 +53,7 @@ class TestInteraction extends WaveInteraction {
 }
 
 /** Scrolls the CPU grid as the GPU's square does: texel c takes what was at c + texels, still water past the old edge. */
-function scrollEast(grid: InteractionGrid, texels: number): void {
+const scrollEast = (grid: InteractionGrid, texels: number): void => {
   for (const field of [grid.height, grid.potential]) {
     const copy = field.slice()
     for (let row = 0; row < SIZE; row++) {
@@ -65,7 +65,7 @@ function scrollEast(grid: InteractionGrid, texels: number): void {
   }
 }
 
-async function run(): Promise<InteractionTestResult> {
+const run = async (): Promise<InteractionTestResult> => {
   const renderer = new WebGPURenderer()
   await renderer.init()
   const camera = new Vector2(WAVE_INTERACTION_LENGTH_METERS / 2, WAVE_INTERACTION_LENGTH_METERS / 2)
@@ -121,7 +121,7 @@ async function run(): Promise<InteractionTestResult> {
   return { steps: STEPS, scrolledTexels, maximumHeightMeters, maximumDifferenceMeters, relativeDifference: maximumDifferenceMeters / maximumHeightMeters }
 }
 
-export function InteractionTest() {
+export const InteractionTest = () => {
   const [result, setResult] = useState<InteractionTestResult | null>(null)
   useEffect(() => {
     void run()

@@ -7,7 +7,7 @@ import { TERRAIN_ELEVATION_ATTRIBUTE, TERRAIN_SURFACE_ATTRIBUTE } from '../src/t
 import { getTerrainWaterMaskState, TerrainWaterMaskPlugin, toMaskTexture } from '../src/tiles/terrainWaterMask.js'
 
 /** The quantized-mesh loader's mask: two channels, 0 water and 255 land, as 3DTilesRenderer builds it. */
-function loaderMask(water: (column: number, row: number) => boolean, size = 4): DataTexture {
+const loaderMask = (water: (column: number, row: number) => boolean, size = 4): DataTexture => {
   const data = new Uint8Array(size * size * 2)
   for (let row = 0; row < size; row++) {
     for (let column = 0; column < size; column++) {
@@ -19,19 +19,19 @@ function loaderMask(water: (column: number, row: number) => boolean, size = 4): 
   return new DataTexture(data, size, size, RGFormat, UnsignedByteType)
 }
 
-function tileScene(roughnessMap: DataTexture | null = null): Group {
+const tileScene = (roughnessMap: DataTexture | null = null): Group => {
   const scene = new Group()
   scene.add(new Mesh(new BufferGeometry(), new MeshStandardMaterial({ roughnessMap })))
   return scene
 }
 
-function meshOf(scene: Group): Mesh {
+const meshOf = (scene: Group): Mesh => {
   return scene.children[0] as Mesh
 }
 
 type FakeTile = { parent: FakeTile | null; children: FakeTile[]; content: { uri: string } | null; internal: { virtualChildCount: number } }
 
-function tile(uri: string | null, parent: FakeTile | null = null, virtual = false): FakeTile {
+const tile = (uri: string | null, parent: FakeTile | null = null, virtual = false): FakeTile => {
   const result: FakeTile = { parent, children: [], content: uri === null ? null : { uri }, internal: { virtualChildCount: 0 } }
   if (parent !== null) {
     parent.children.push(result)

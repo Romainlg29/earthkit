@@ -376,7 +376,7 @@ export class Boat implements EarthPlugin {
   }
 }
 
-function checkShape(shape: Required<HullShape>): Required<HullShape> {
+const checkShape = (shape: Required<HullShape>): Required<HullShape> => {
   const { lengthMeters, beamMeters, draftMeters, blockCoefficient } = shape
   for (const [name, value] of Object.entries({ lengthMeters, beamMeters, draftMeters })) {
     if (!(value > 0) || !Number.isFinite(value)) throw new Error(`Boat: ${name} must be a finite number above 0, got ${value}.`)
@@ -385,12 +385,12 @@ function checkShape(shape: Required<HullShape>): Required<HullShape> {
   return { ...shape }
 }
 
-function checkResponse(responseSeconds: number): number {
+const checkResponse = (responseSeconds: number): number => {
   if (!(responseSeconds >= 0) || !Number.isFinite(responseSeconds)) throw new Error(`Boat: responseSeconds must be a finite number of 0 or more (0.35 for an 11 m boat, more for a heavier one), got ${responseSeconds}.`)
   return responseSeconds
 }
 
-function checkFinite(state: BoatState): void {
+const checkFinite = (state: BoatState): void => {
   const { longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond } = state
   if (![longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond].every(Number.isFinite)) {
     throw new Error(

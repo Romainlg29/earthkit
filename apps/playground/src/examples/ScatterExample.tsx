@@ -145,7 +145,7 @@ const MODEL_TERRACES = [
   { widthMeters: 200, bottomMeters: 60, topMeters: 90 },
 ]
 
-function createModel(earth: EarthImpl): GeographicAnchor {
+const createModel = (earth: EarthImpl): GeographicAnchor => {
   const { longitudeDegrees, latitudeDegrees, heightMeters } = VIEWS[0]!.view
   const anchor = earth.createGeographicAnchor({ longitudeDegrees, latitudeDegrees, heightMeters })
   const terraces = MODEL_TERRACES.map(({ widthMeters, bottomMeters, topMeters }) =>
@@ -158,11 +158,11 @@ function createModel(earth: EarthImpl): GeographicAnchor {
 let maskUrl: Promise<string> | null = null
 
 /** The mask as an object URL, painted once off a document canvas and encoded asynchronously: no frame waits on it. */
-function createMaskUrl(): Promise<string> {
+const createMaskUrl = (): Promise<string> => {
   return (maskUrl ??= paintMask())
 }
 
-async function paintMask(): Promise<string> {
+const paintMask = async (): Promise<string> => {
   const pixelsPerSquare = 8
   const canvas = new OffscreenCanvas(MASK.squares * pixelsPerSquare, MASK.squares * pixelsPerSquare)
   // A canvas on the CPU: a GPU one takes a while to set up on its first use, in the frame.
@@ -186,7 +186,7 @@ async function paintMask(): Promise<string> {
  * use polygons tagged `landuse=forest` of a GeoJSON source of the style, picked by a MapLibre filter; "On a model" (or `&surface`) on the app's own model, stepped
  * terraces anchored at the first place, instead of the terrain.
  */
-export function ScatterExample() {
+export const ScatterExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [view, setView] = useState(VIEWS[0]!)
   const [conifers, setConifers] = useState<ScatterImpl | null>(null)

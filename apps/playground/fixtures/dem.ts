@@ -5,7 +5,7 @@ import { fixtureHeightMeters, fixtureWaterHeightMeters } from './quantizedMesh.t
  * The fixture terrain's heights with round hills every 0.1° (about 11 km) on top: the terrain alone is too smooth for
  * hillshade to show at map scales.
  */
-function demHeightMeters(longitudeDegrees: number, latitudeDegrees: number): number {
+const demHeightMeters = (longitudeDegrees: number, latitudeDegrees: number): number => {
   // Round hills 0.08° wide, centred on multiples of 0.1°.
   const dx = longitudeDegrees - Math.round(longitudeDegrees / 0.1) * 0.1
   const dy = latitudeDegrees - Math.round(latitudeDegrees / 0.1) * 0.1
@@ -18,7 +18,7 @@ function demHeightMeters(longitudeDegrees: number, latitudeDegrees: number): num
  * A Terrarium-encoded elevation tile (256 pixels, Web Mercator XYZ) of `demHeightMeters` (`fixtureHeightMeters`, the
  * quantized-mesh terrain's, without `hills`; `fixtureWaterHeightMeters` with `water`), sampled at pixel centres: `height + 32768 = R × 256 + G + B / 256`.
  */
-export function terrariumTile(z: number, x: number, y: number, { hills = true, water = false }: { hills?: boolean; water?: boolean } = {}): Uint8Array {
+export const terrariumTile = (z: number, x: number, y: number, { hills = true, water = false }: { hills?: boolean; water?: boolean } = {}): Uint8Array => {
   const height = water ? fixtureWaterHeightMeters : hills ? demHeightMeters : fixtureHeightMeters
   const size = 256
   return encodePng(size, size, (px, py) => {

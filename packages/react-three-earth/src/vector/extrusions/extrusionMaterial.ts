@@ -18,7 +18,7 @@ export interface ExtrusionMeshUserData {
   extrusionCenterMercatorYMeters: number
 }
 
-function userDataOf(object: Object3D | null): ExtrusionMeshUserData | null {
+const userDataOf = (object: Object3D | null): ExtrusionMeshUserData | null => {
   return object === null ? null : (object.userData as ExtrusionMeshUserData)
 }
 
@@ -72,7 +72,7 @@ export interface ExtrusionMaterials {
 }
 
 /** `clipPlane`: the part of the canvas the buildings keep (the imagery layer's `screenClip`, from `screenClipPlane`). */
-export function createExtrusionMaterials(clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) }, compilationGroup = new BackgroundCompilationGroup()): ExtrusionMaterials {
+export const createExtrusionMaterials = (clipPlane: { readonly value: Vector3 } = { value: screenClipPlane(null) }, compilationGroup = new BackgroundCompilationGroup()): ExtrusionMaterials => {
   // Discarded, not faded: a clipped building must not hide what is behind it in the depth buffer either.
   const kept = screenClipFactor(uniform(new Vector3()).onRenderUpdate((_, self) => void self.value.copy(clipPlane.value)) as unknown as Node<'vec3'>).greaterThan(0.5)
   const create = (transparent: boolean) => {
@@ -112,7 +112,7 @@ export interface ExtrusionAttributes {
   elevation: BufferAttribute
 }
 
-export function createExtrusionAttributes(extrusions: ExtrusionMesh): ExtrusionAttributes {
+export const createExtrusionAttributes = (extrusions: ExtrusionMesh): ExtrusionAttributes => {
   const elevation = new BufferAttribute(new Float32Array(extrusions.positions.length / 3), 1)
   return {
     attributes: {
@@ -128,7 +128,7 @@ export function createExtrusionAttributes(extrusions: ExtrusionMesh): ExtrusionA
 }
 
 /** The geometry of one layer's buildings in a tile: the tile's attributes, the layer's triangles. */
-export function createExtrusionGeometry({ attributes }: ExtrusionAttributes, indices: Uint16Array | Uint32Array): BufferGeometry {
+export const createExtrusionGeometry = ({ attributes }: ExtrusionAttributes, indices: Uint16Array | Uint32Array): BufferGeometry => {
   const geometry = new BufferGeometry()
   for (const [name, value] of Object.entries(attributes)) geometry.setAttribute(name, value)
   geometry.setIndex(new BufferAttribute(indices, 1))
@@ -136,7 +136,7 @@ export function createExtrusionGeometry({ attributes }: ExtrusionAttributes, ind
 }
 
 /** A building mesh: drawn without frustum culling (the camera's tiles are already in view) and never hit by raycasts. */
-export function createExtrusionMesh(geometry: BufferGeometry, material: MeshStandardNodeMaterial | MeshBasicNodeMaterial, name: string): Mesh {
+export const createExtrusionMesh = (geometry: BufferGeometry, material: MeshStandardNodeMaterial | MeshBasicNodeMaterial, name: string): Mesh => {
   const mesh = new Mesh(geometry, material)
   mesh.name = name
   mesh.frustumCulled = false

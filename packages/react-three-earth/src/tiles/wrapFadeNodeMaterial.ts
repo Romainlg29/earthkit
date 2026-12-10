@@ -16,7 +16,7 @@ interface FadeParamsHost {
   defines?: Record<string, unknown>
 }
 
-function getFadeParams({ material }: NodeFrame): FadeParams | undefined {
+const getFadeParams = ({ material }: NodeFrame): FadeParams | undefined => {
   return (material as FadeParamsHost)[FADE_PARAMS]
 }
 
@@ -54,7 +54,7 @@ const FADE_OUTPUT_BASE = Symbol('FADE_OUTPUT_BASE')
  * The output a material shows when it is not fading, in place of three's own (`output`): set by other
  * wrappers (the flat map's unroll), which the fade then dithers instead of replacing.
  */
-export function setBaseOutputNode(material: NodeMaterial, node: Node): void {
+export const setBaseOutputNode = (material: NodeMaterial, node: Node): void => {
   ;(material as { [FADE_OUTPUT_BASE]?: Node })[FADE_OUTPUT_BASE] = node
   const fading = (material as FadeParamsHost).defines?.FEATURE_FADE === 1
   material.outputNode = fading ? getFadeOutputNode(node) : node
@@ -62,7 +62,7 @@ export function setBaseOutputNode(material: NodeMaterial, node: Node): void {
 }
 
 const fadeOutputs = new Map<Node | null, Node>()
-function getFadeOutputNode(base: Node | null): Node {
+const getFadeOutputNode = (base: Node | null): Node => {
   let node = fadeOutputs.get(base)
   if (node === undefined) {
     node = createFadeOutputNode(base)
@@ -85,9 +85,9 @@ const createFadeOutputNode = (base: Node | null) => Fn(() => {
   return base ?? output
 })()
 
-export function wrapFadeNodeMaterial(
+export const wrapFadeNodeMaterial = (
   material: NodeMaterial & FadeParamsHost
-): FadeParams {
+): FadeParams => {
   if (material[FADE_PARAMS] != null) {
     return material[FADE_PARAMS]
   }

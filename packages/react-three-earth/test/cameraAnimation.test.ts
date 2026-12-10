@@ -13,7 +13,7 @@ const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
 const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(WIDTH_PIXELS, HEIGHT_PIXELS) } as unknown as WebGPURenderer
 
-function createEarth(view: '2d' | '3d' = '3d') {
+const createEarth = (view: '2d' | '3d' = '3d') => {
   const earth = new Earth()
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
   earth.camera.setCamera(camera)
@@ -28,7 +28,7 @@ function createEarth(view: '2d' | '3d' = '3d') {
 }
 
 /** Runs the camera animation to its end at 60 frames a second; returns the frames it took. */
-function runAnimation(earth: Earth, onFrame?: () => void): number {
+const runAnimation = (earth: Earth, onFrame?: () => void): number => {
   let frames = 0
   while (earth.camera.advanceAnimation(1 / 60)) {
     frames++
@@ -231,7 +231,7 @@ describe('cancelling animations', () => {
 })
 
 /** Screen positions of points along a box's edges. */
-function projectBoundsEdges(earth: Earth, { westDegrees, southDegrees, eastDegrees, northDegrees }: GeographicBounds) {
+const projectBoundsEdges = (earth: Earth, { westDegrees, southDegrees, eastDegrees, northDegrees }: GeographicBounds) => {
   const east = eastDegrees < westDegrees ? eastDegrees + 360 : eastDegrees
   const points: { xPixels: number; yPixels: number; visible: boolean }[] = []
   for (let index = 0; index <= 16; index++) {
@@ -466,7 +466,7 @@ describe('initialView', () => {
 })
 
 /** A minimal element: listeners by type, and a bounding box. */
-function createElement() {
+const createElement = () => {
   const listeners = new Map<string, ((event: unknown) => void)[]>()
   return {
     addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, [...(listeners.get(type) ?? []), listener]),

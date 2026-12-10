@@ -41,7 +41,7 @@ export function useCompareState<T>(compare: Compare, selector?: (state: CompareS
  * <Imagery ref={beforeRef}><MapStyleSource url={streets} /></Imagery>
  * ```
  */
-export function useCompareImagery(compare: Compare, side: CompareSide): (imagery: Imagery | null) => () => void {
+export const useCompareImagery = (compare: Compare, side: CompareSide): (imagery: Imagery | null) => () => void => {
   return useCallback(
     (imagery: Imagery | null) => {
       if (imagery !== null) compare.addImagery(imagery, side)
@@ -63,12 +63,12 @@ export function useCompareImagery(compare: Compare, side: CompareSide): (imagery
  * <div ref={handleRef} className="swiper" /> // .swiper { left: var(--compare-position) }
  * ```
  */
-export function useCompareHandle(compare: Compare, { label }: AttachHandleOptions = {}): (element: HTMLElement | null) => (() => void) | undefined {
+export const useCompareHandle = (compare: Compare, { label }: AttachHandleOptions = {}): (element: HTMLElement | null) => (() => void) | undefined => {
   return useCallback((element: HTMLElement | null) => (element === null ? undefined : compare.attachHandle(element, label === undefined ? {} : { label })), [compare, label])
 }
 
 /** Listens to a `Compare` event (`change`, `slidestart`, `slide`, `slideend`) while mounted. The latest handler is called. */
-export function useCompareEvent<T extends keyof CompareEventMap>(compare: Compare, type: T, handler: (event: CompareEventMap[T] & { type: T; target: Compare }) => void): void {
+export const useCompareEvent = <T extends keyof CompareEventMap>(compare: Compare, type: T, handler: (event: CompareEventMap[T] & { type: T; target: Compare }) => void): void => {
   const onEvent = useEffectEvent(handler)
   useEffect(() => {
     const listener = (event: CompareEventMap[T] & { type: T; target: Compare }) => onEvent(event)

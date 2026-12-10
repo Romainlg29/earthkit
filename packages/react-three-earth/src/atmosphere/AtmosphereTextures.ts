@@ -45,7 +45,7 @@ import {
  * blended, filtered by the GPU where it can filter 32-bit floats and by hand otherwise (see
  * `AtmosphereModel.sampleBilinear`).
  */
-function createPreciseTarget(name: string, width: number, height: number, hardwareFiltering: boolean): RenderTarget {
+const createPreciseTarget = (name: string, width: number, height: number, hardwareFiltering: boolean): RenderTarget => {
   const target = new RenderTarget(width, height, { depthBuffer: false, format: RGBAFormat, type: FloatType })
   configureTexture(target.texture, name, hardwareFiltering ? LinearFilter : NearestFilter)
   return target
@@ -56,13 +56,13 @@ function createPreciseTarget(name: string, width: number, height: number, hardwa
  * names, one target with a texture per name, written together by a multiple-render-target pass whose
  * outputs carry those names.
  */
-function createScatteringTarget(names: string[], width: number, height: number, depth: number, type: TextureDataType = HalfFloatType): RenderTarget3D {
+const createScatteringTarget = (names: string[], width: number, height: number, depth: number, type: TextureDataType = HalfFloatType): RenderTarget3D => {
   const target = new RenderTarget3D(width, height, depth, { depthBuffer: false, format: RGBAFormat, type, count: names.length })
   target.textures.forEach((texture, index) => configureTexture(texture, names[index]!, LinearFilter))
   return target
 }
 
-function configureTexture(result: Texture, name: string, filter: typeof LinearFilter | typeof NearestFilter): void {
+const configureTexture = (result: Texture, name: string, filter: typeof LinearFilter | typeof NearestFilter): void => {
   result.name = name
   result.minFilter = filter
   result.magFilter = filter
@@ -71,7 +71,7 @@ function configureTexture(result: Texture, name: string, filter: typeof LinearFi
 }
 
 /** Adds the pass output to what the target holds, for accumulating scattering orders. */
-function makeAdditive(material: NodeMaterial): NodeMaterial {
+const makeAdditive = (material: NodeMaterial): NodeMaterial => {
   material.transparent = true
   material.blending = CustomBlending
   material.blendEquation = AddEquation
@@ -84,7 +84,7 @@ function makeAdditive(material: NodeMaterial): NodeMaterial {
 }
 
 /** Resolves on the next animation frame (or macrotask outside a browser), so the app keeps rendering. */
-function nextFrame(): Promise<void> {
+const nextFrame = (): Promise<void> => {
   return new Promise(resolve => {
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve())
     else setTimeout(resolve, 0)
@@ -94,7 +94,7 @@ function nextFrame(): Promise<void> {
 /** Thrown inside `generate` when its signal aborts; `generate` turns it into a `null` result. */
 class GenerationAborted extends Error {}
 
-function throwIfAborted(signal: AbortSignal | undefined): void {
+const throwIfAborted = (signal: AbortSignal | undefined): void => {
   if (signal?.aborted === true) throw new GenerationAborted()
 }
 
@@ -746,7 +746,7 @@ export class AtmosphereTextures implements AtmosphereTextureSet {
 }
 
 /** A copy of row-major data with its rows in reverse order. */
-function reverseRows<Data extends Float32Array | Uint16Array>(data: Data, rowLength: number): Data {
+const reverseRows = <Data extends Float32Array | Uint16Array>(data: Data, rowLength: number): Data => {
   const result = data.slice() as Data
   const rows = data.length / rowLength
   for (let row = 0; row < rows; row++) result.set(data.subarray(row * rowLength, (row + 1) * rowLength), (rows - 1 - row) * rowLength)
@@ -758,7 +758,7 @@ function reverseRows<Data extends Float32Array | Uint16Array>(data: Data, rowLen
  * 1 somewhere (rays that leave the atmosphere at once), irradiance and scattering not negative, and
  * scattering not all zero.
  */
-export function isPlausible(data: AtmosphereTextureData): boolean {
+export const isPlausible = (data: AtmosphereTextureData): boolean => {
   const transmittance = data.transmittance
   let transmittanceMaximum = 0
   for (let index = 0; index < transmittance.length; index++) {
@@ -780,7 +780,7 @@ export function isPlausible(data: AtmosphereTextureData): boolean {
  * Half floats none negative (sign bit, -0 included), infinite or NaN (exponent bits all set), and not all zero. Two
  * at a time through a 32-bit view where aligned: millions of values, read on the main thread when a file loads.
  */
-function halfFloatsPlausible(words: Uint16Array): boolean {
+const halfFloatsPlausible = (words: Uint16Array): boolean => {
   let any = 0
   let index = 0
   if (words.byteOffset % 4 === 0) {
@@ -800,7 +800,7 @@ function halfFloatsPlausible(words: Uint16Array): boolean {
   return any !== 0
 }
 
-function floatsPlausible(values: Float32Array): boolean {
+const floatsPlausible = (values: Float32Array): boolean => {
   let nonZero = false
   for (let index = 0; index < values.length; index++) {
     const value = values[index]!

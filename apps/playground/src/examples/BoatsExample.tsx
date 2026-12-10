@@ -44,7 +44,7 @@ const TRAWLER_SPEED = 3.5
 const TRAWLER_TURN = -3
 
 /** A point some metres east and north of the harbour's centre. */
-function nearHarbour(eastMeters: number, northMeters: number) {
+const nearHarbour = (eastMeters: number, northMeters: number) => {
   const { longitudeDegrees, latitudeDegrees } = HARBOUR!.view
   const metersPerDegreeLongitude = METERS_PER_DEGREE_LATITUDE * Math.cos((latitudeDegrees * Math.PI) / 180)
   return { longitudeDegrees: longitudeDegrees + eastMeters / metersPerDegreeLongitude, latitudeDegrees: latitudeDegrees + northMeters / METERS_PER_DEGREE_LATITUDE }
@@ -54,7 +54,7 @@ function nearHarbour(eastMeters: number, northMeters: number) {
  * A plain hull with a wheelhouse, in the boat's frame (x starboard, y forward, z up, the keel at 0): its waterline the
  * full beam aft, curving to a pointed bow over the front 30 %. Its bow foam and spray follow that outline.
  */
-function createModel(lengthMeters: number, beamMeters: number, depthMeters: number, hullColor: string) {
+const createModel = (lengthMeters: number, beamMeters: number, depthMeters: number, hullColor: string) => {
   const hullMaterial = new MeshStandardNodeMaterial({ color: hullColor, roughness: 0.5 })
   const white = new MeshStandardNodeMaterial({ color: '#f2f0ea', roughness: 0.4 })
   // Compiled in the background: the boat shows a few frames late instead of freezing the page as it appears.
@@ -89,7 +89,7 @@ function createModel(lengthMeters: number, beamMeters: number, depthMeters: numb
  * the trawler's 19.5° arms, the faster motorboat's narrower ones, both whitened astern. Under WebGPU only (the wakes run
  * in compute shaders), close to the water.
  */
-export function BoatsExample() {
+export const BoatsExample = () => {
   const [water, setWater] = useState<WaterImpl | null>(null)
   const [motorboat, setMotorboat] = useState<BoatImpl | null>(null)
   const [trawler, setTrawler] = useState<BoatImpl | null>(null)

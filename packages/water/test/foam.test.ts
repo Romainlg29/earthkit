@@ -22,7 +22,7 @@ import { WAVE_COMPUTE_GRID_SIZE, WaveSurface } from '../src/waves/WaveSurface.js
 const numbers: FoamArithmetic<number> = { add: (value, other) => value + other, multiply: (value, other) => value * other }
 
 /** The weights' sum, mean position and variance about it, positions -1 to 2 from the traced texel. */
-function moments(weights: readonly number[]): { sum: number; mean: number; variance: number } {
+const moments = (weights: readonly number[]): { sum: number; mean: number; variance: number } => {
   const sum = weights.reduce((total, weight) => total + weight, 0)
   const mean = weights.reduce((total, weight, index) => total + weight * (index - 1), 0) / sum
   const variance = weights.reduce((total, weight, index) => total + weight * (index - 1 - mean) ** 2, 0) / sum
@@ -33,7 +33,7 @@ function moments(weights: readonly number[]): { sum: number; mean: number; varia
  * The column pass's foam step replayed on a periodic line of `size` texels, as the GPU does it along each axis: traced
  * back by `driftTexels`, gathered by `foamGatherWeights`, kept by `kept`. Nothing breaks.
  */
-function stepLine(foam: Float64Array<ArrayBuffer>, driftTexels: number, weight: number, kept: number): Float64Array<ArrayBuffer> {
+const stepLine = (foam: Float64Array<ArrayBuffer>, driftTexels: number, weight: number, kept: number): Float64Array<ArrayBuffer> => {
   const size = foam.length
   const next = new Float64Array(size)
   for (let texel = 0; texel < size; texel++) {
@@ -53,7 +53,7 @@ function stepLine(foam: Float64Array<ArrayBuffer>, driftTexels: number, weight: 
  * Runs the foam of a single texel for `seconds` at `framesPerSecond`, spread by `spreadTexels` over the foam's lifetime
  * as the GPU does (the resampling's spread taken off the blur): its amount, centre and spread (texels).
  */
-function carry(framesPerSecond: number, seconds: number, driftTexelsPerSecond: number, spreadTexels: number): { amount: number; centre: number; spread: number } {
+const carry = (framesPerSecond: number, seconds: number, driftTexelsPerSecond: number, spreadTexels: number): { amount: number; centre: number; spread: number } => {
   const size = 256
   let foam = new Float64Array(size)
   foam[64] = 1

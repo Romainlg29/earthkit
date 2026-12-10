@@ -43,7 +43,7 @@ export const DEFAULT_PROFILE_SAMPLE_COUNT = 256
  * The heights `heightAt` gives at `sampleCount` evenly spaced points along a path's geodesics, with the lowest,
  * highest, total ascent and descent. Pure: `Measure.elevationProfile` passes the loaded terrain as `heightAt`.
  */
-export function elevationProfile(positions: readonly (readonly number[])[], heightAt: HeightQuery, { sampleCount = DEFAULT_PROFILE_SAMPLE_COUNT }: ElevationProfileOptions = {}): ElevationProfile {
+export const elevationProfile = (positions: readonly (readonly number[])[], heightAt: HeightQuery, { sampleCount = DEFAULT_PROFILE_SAMPLE_COUNT }: ElevationProfileOptions = {}): ElevationProfile => {
   if (!Number.isInteger(sampleCount) || sampleCount < 2) throw new Error(`elevationProfile: sampleCount must be a whole number of 2 or more, got ${sampleCount}.`)
   const lengths = segmentLengthsMeters(positions)
   const lengthMeters = lengths.reduce((sum, length) => sum + length, 0)
@@ -77,7 +77,7 @@ export function elevationProfile(positions: readonly (readonly number[])[], heig
   return summarise(samples, lengthMeters)
 }
 
-function summarise(samples: ElevationSample[], lengthMeters: number): ElevationProfile {
+const summarise = (samples: ElevationSample[], lengthMeters: number): ElevationProfile => {
   let minimum: number | null = null
   let maximum: number | null = null
   let ascent = 0

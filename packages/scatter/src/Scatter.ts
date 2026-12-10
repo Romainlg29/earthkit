@@ -373,7 +373,7 @@ export { scatterAttributeName }
  * Reads the scatter's number `name` per object (`attributes`) in a material's nodes, as a float: such as
  * `material.colorNode = mix(leaves, autumn, scatterAttribute('hue'))`. Each object's value is fixed where it stands.
  */
-export function scatterAttribute(name: string): Node<'float'> {
+export const scatterAttribute = (name: string): Node<'float'> => {
   return attribute(scatterAttributeName(name), 'float') as unknown as Node<'float'>
 }
 
@@ -412,7 +412,7 @@ interface ScatterLevel {
 }
 
 /** Per object, from its instance matrix: its +y axis (unit) with its scale, and its +z and +x axes (unit). */
-function objectAxes(matrices: Float32Array): { up: InstancedBufferAttribute; forward: InstancedBufferAttribute; right: InstancedBufferAttribute } {
+const objectAxes = (matrices: Float32Array): { up: InstancedBufferAttribute; forward: InstancedBufferAttribute; right: InstancedBufferAttribute } => {
   const count = matrices.length / 16
   const up = new Float32Array(count * 4)
   const forward = new Float32Array(count * 3)
@@ -448,7 +448,7 @@ const GROUND_ATTRIBUTE = 'scatterGround'
 const GROUND_OFFSET_ATTRIBUTE = 'scatterGroundOffset'
 
 /** What a variant's culling pool holds for these levels and the app's attributes. */
-function cullingLayout(levels: readonly ScatterLevel[], attributeNames: readonly string[]): CullingLayout {
+const cullingLayout = (levels: readonly ScatterLevel[], attributeNames: readonly string[]): CullingLayout => {
   return {
     levels: levels.map(({ geometry }) => ({ count: geometry.index?.count ?? geometry.getAttribute('position').count, indexed: geometry.index !== null })),
     attributeNames: attributeNames.map(scatterAttributeName),
@@ -460,12 +460,12 @@ function cullingLayout(levels: readonly ScatterLevel[], attributeNames: readonly
 }
 
 /** A level's geometry drawing a tile's objects from its pool. */
-function poolGeometry(pool: CullingPool, handle: CullingHandle, level: ScatterLevel, levelIndex: number): BufferGeometry {
+const poolGeometry = (pool: CullingPool, handle: CullingHandle, level: ScatterLevel, levelIndex: number): BufferGeometry => {
   return pool.createGeometry(handle, levelIndex, level.geometry, level.impostor !== null, level.contactShadow === true)
 }
 
 /** A geometry's widest reach from its vertical axis (y), in metres at scale 1. */
-function horizontalRadius(geometry: BufferGeometry): number {
+const horizontalRadius = (geometry: BufferGeometry): number => {
   const positions = geometry.getAttribute('position')
   let reach = 0
   for (let index = 0; index < (positions?.count ?? 0); index++) reach = Math.max(reach, Math.hypot(positions!.getX(index), positions!.getZ(index)))
@@ -477,7 +477,7 @@ function horizontalRadius(geometry: BufferGeometry): number {
  * above it to stay in front, dark under it and soft to its edge, shrinking with the object as it fades, and
  * faded out over the last quarter of `distance`. Transparent, writing no depth.
  */
-function createContactShadowMaterial(objectRadius: number, uniforms: FadeUniforms, shadow: { opacity: Node<'float'>; radius: Node<'float'>; distance: Node<'float'> }): NodeMaterial {
+const createContactShadowMaterial = (objectRadius: number, uniforms: FadeUniforms, shadow: { opacity: Node<'float'>; radius: Node<'float'>; distance: Node<'float'> }): NodeMaterial => {
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, color: 0x000000 })
   const instance = attribute(INSTANCE_ATTRIBUTE, 'vec4')
   const ground = attribute(GROUND_ATTRIBUTE, 'vec4')
@@ -507,7 +507,7 @@ function createContactShadowMaterial(objectRadius: number, uniforms: FadeUniform
 let sharedImpostorQuad: BufferGeometry | null = null
 
 /** The quad an impostor draws per object: corners at ±1, two triangles, shared by every impostor level. */
-function impostorQuad(): BufferGeometry {
+const impostorQuad = (): BufferGeometry => {
   if (sharedImpostorQuad === null) {
     sharedImpostorQuad = new BufferGeometry()
     sharedImpostorQuad.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
@@ -620,7 +620,7 @@ class SharedPlacementWorker {
  * Starts the scatter worker shipped with the package. Bundlers that do not follow `new Worker(new URL(…, import.meta.url))`
  * can pass their own factory as `createWorker`.
  */
-export function createScatterWorker(): Worker {
+export const createScatterWorker = (): Worker => {
   // The build rewrites this path to the bundled worker (dist/scatter-worker.js).
   return new Worker(new URL('./scatterWorker.ts', import.meta.url), { type: 'module', name: 'earthkit scatter' })
 }
@@ -1760,7 +1760,7 @@ const DEFAULT_SETTINGS: Readonly<ScatterSettings> = {
 }
 
 /** The defaults overridden by `settings`, checked: errors name the setting and the fix. */
-export function resolveScatterSettings(settings: Partial<ScatterSettings>): ScatterSettings {
+export const resolveScatterSettings = (settings: Partial<ScatterSettings>): ScatterSettings => {
   const defined = Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)) as Partial<ScatterSettings>
   const resolved: ScatterSettings = { ...DEFAULT_SETTINGS, ...defined }
   const positive = (key: keyof ScatterSettings): void => {
@@ -1809,7 +1809,7 @@ const DEFAULT_VERTEX_COLOURS_KEY = {}
 /** Background compilation groups by source material (or default), then by geometry attributes: see the constructor. */
 const compilationGroups = new WeakMap<object, Map<string, BackgroundCompilationGroup>>()
 
-function compilationGroup(sourceKey: object, signature: string): BackgroundCompilationGroup {
+const compilationGroup = (sourceKey: object, signature: string): BackgroundCompilationGroup => {
   let bySignature = compilationGroups.get(sourceKey)
   if (bySignature === undefined) compilationGroups.set(sourceKey, (bySignature = new Map()))
   let group = bySignature.get(signature)
@@ -1818,7 +1818,7 @@ function compilationGroup(sourceKey: object, signature: string): BackgroundCompi
 }
 
 /** The attributes a geometry gives a pipeline: names and sizes, as three's pipeline cache tells geometries apart. */
-function attributeSignature(geometry: BufferGeometry): string {
+const attributeSignature = (geometry: BufferGeometry): string => {
   return Object.entries(geometry.attributes)
     .map(([name, value]) => `${name}${value.itemSize}${value.normalized ? 'n' : ''}`)
     .sort()
@@ -1829,7 +1829,7 @@ function attributeSignature(geometry: BufferGeometry): string {
  * The levels of detail per geometry (`levelsOfDetail`), checked: a flat array for a single geometry, or an array per
  * geometry. Errors state the fix.
  */
-function resolveLevelsOfDetail(levelsOfDetail: ScatterOptions['levelsOfDetail'], geometryCount: number): readonly (readonly ScatterLevelOfDetail[] | null)[] {
+const resolveLevelsOfDetail = (levelsOfDetail: ScatterOptions['levelsOfDetail'], geometryCount: number): readonly (readonly ScatterLevelOfDetail[] | null)[] => {
   if (levelsOfDetail == null || levelsOfDetail.length === 0) return []
   const nested = levelsOfDetail.every(each => each === null || Array.isArray(each))
   if (!nested && levelsOfDetail.some(each => each === null || Array.isArray(each))) {
@@ -1901,7 +1901,7 @@ const GUST_LENGTH_METERS = 45
  * which sways between 0.35 and 1 of the largest lean in gusts rolling downwind, each object a little out of step. With
  * `stillFrom` (where impostors take over), the lean fades out before it, impostors being drawn upright.
  */
-function windOffset(origin: Node<'vec3'>, base: Node<'vec3'>, uniforms: FadeUniforms, stillFrom: Node<'float'> | null): Node<'vec3'> {
+const windOffset = (origin: Node<'vec3'>, base: Node<'vec3'>, uniforms: FadeUniforms, stillFrom: Node<'float'> | null): Node<'vec3'> => {
   const wind = uniforms.wind
   return Fn(() => {
     const offset = vec3(0, 0, 0).toVar()
@@ -1947,7 +1947,7 @@ function windOffset(origin: Node<'vec3'>, base: Node<'vec3'>, uniforms: FadeUnif
  * farther level on the pixels whose noise is below `t` and the nearer one on the others, so the two cover each pixel
  * once. Out of its band, an object is collapsed to a point in the vertex stage, so it costs no fragments.
  */
-function objectFade(origin: Node<'vec3'>, rank: Node<'float'>, uniforms: FadeUniforms, band: LevelBand | null): { size: Node<'float'>; mask: Node<'bool'> | null } {
+const objectFade = (origin: Node<'vec3'>, rank: Node<'float'>, uniforms: FadeUniforms, band: LevelBand | null): { size: Node<'float'>; mask: Node<'bool'> | null } => {
   const { fullDensityDistance, maximumDistance, thinningCompensation, crossfade } = uniforms
   const distance = modelViewMatrix.mul(vec4(origin, 1)).xyz.length()
   const reach = min(fullDensityDistance.mul(exp2(rank)), maximumDistance)
@@ -1973,7 +1973,7 @@ function objectFade(origin: Node<'vec3'>, rank: Node<'float'>, uniforms: FadeUni
 }
 
 /** A clone of `source` (or a matte vertex-coloured material) drawn at its `objectFade`. */
-function createFadingMaterial(source: NodeMaterial | undefined, vertexColors: boolean, uniforms: FadeUniforms, band: LevelBand | null = null, stillFrom: Node<'float'> | null = null): NodeMaterial {
+const createFadingMaterial = (source: NodeMaterial | undefined, vertexColors: boolean, uniforms: FadeUniforms, band: LevelBand | null = null, stillFrom: Node<'float'> | null = null): NodeMaterial => {
   const material = source?.clone() ?? new MeshStandardNodeMaterial({ vertexColors, roughness: 0.9, metalness: 0 })
   const instance = attribute(INSTANCE_ATTRIBUTE, 'vec4')
   const origin = instance.xyz
@@ -1992,7 +1992,7 @@ function createFadingMaterial(source: NodeMaterial | undefined, vertexColors: bo
  * view reprojected onto the quad, lit like the object (a `MeshStandardNodeMaterial` with the source's roughness and
  * metalness).
  */
-function createImpostorMaterial(impostor: ScatterImpostor, source: NodeMaterial | undefined, uniforms: FadeUniforms, band: LevelBand): NodeMaterial {
+const createImpostorMaterial = (impostor: ScatterImpostor, source: NodeMaterial | undefined, uniforms: FadeUniforms, band: LevelBand): NodeMaterial => {
   const standard = source as (NodeMaterial & { roughness?: number; metalness?: number }) | undefined
   const material = new MeshStandardNodeMaterial({ roughness: standard?.roughness ?? 0.9, metalness: standard?.metalness ?? 0, side: DoubleSide })
   const frames = impostor.framesPerSide
@@ -2059,7 +2059,7 @@ function createImpostorMaterial(impostor: ScatterImpostor, source: NodeMaterial 
  * The visible meshes under a surface into `meshes`, leaving out instanced ones, the scatter's own (`own`) and terrain
  * tiles (which a surface holding the earth would reach: they are scattered on as terrain, without a surface).
  */
-function collectSurfaceMeshes(surface: Object3D, own: Object3D, meshes: Mesh[]): void {
+const collectSurfaceMeshes = (surface: Object3D, own: Object3D, meshes: Mesh[]): void => {
   meshes.length = 0
   const walk = (object: Object3D): void => {
     if (!object.visible || object === own) return
@@ -2078,26 +2078,26 @@ function collectSurfaceMeshes(surface: Object3D, own: Object3D, meshes: Mesh[]):
   walk(surface)
 }
 
-function sameElements(first: readonly number[], second: ArrayLike<number>): boolean {
+const sameElements = (first: readonly number[], second: ArrayLike<number>): boolean => {
   for (let index = 0; index < 16; index++) if (first[index] !== second[index]) return false
   return true
 }
 
 /** A mesh's bounding sphere in the world, into `target`. */
-function surfaceSphere(mesh: Mesh, target: Sphere): Sphere {
+const surfaceSphere = (mesh: Mesh, target: Sphere): Sphere => {
   const geometry = mesh.geometry
   if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
   return target.copy(geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld)
 }
 
-function distanceToSphere(target: Sphere, point: Vector3): number {
+const distanceToSphere = (target: Sphere, point: Vector3): number => {
   const centre = target.center.distanceTo(point)
   farthestMeters = centre + target.radius
   return Math.max(0, centre - target.radius)
 }
 
 /** A mesh's region, radians (west, south, east, north, lowest, highest height): about its bounding sphere. */
-function surfaceRegion(mesh: Mesh): number[] {
+const surfaceRegion = (mesh: Mesh): number[] => {
   const geometry = mesh.geometry
   if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
   mesh.updateWorldMatrix(true, false)
@@ -2112,7 +2112,7 @@ function surfaceRegion(mesh: Mesh): number[] {
   return [longitude! - halfWidth, south, longitude! + halfWidth, north, 0, 0]
 }
 
-function findMesh(scene: Object3D): Mesh | null {
+const findMesh = (scene: Object3D): Mesh | null => {
   if ((scene as Mesh).isMesh) return scene as Mesh
   for (const child of scene.children) {
     const mesh = findMesh(child)
@@ -2127,7 +2127,7 @@ const worldSpheres = new WeakMap<Mesh, Sphere>()
  * Distance from a point to a terrain mesh's bounding sphere, in metres; 0 inside it. The sphere bounds the mesh as
  * loaded; exaggeration lifts the ground by up to the tile's highest point (`maximumHeightMeters`) times its excess.
  */
-function distanceToMesh(mesh: Mesh, point: Vector3, maximumHeightMeters: number, exaggeration: number): number {
+const distanceToMesh = (mesh: Mesh, point: Vector3, maximumHeightMeters: number, exaggeration: number): number => {
   let sphere = worldSpheres.get(mesh)
   if (sphere === undefined) {
     const geometry = mesh.geometry
@@ -2143,7 +2143,7 @@ function distanceToMesh(mesh: Mesh, point: Vector3, maximumHeightMeters: number,
 }
 
 /** A copy of a vertex attribute's values as plain floats (unpacking normalised or interleaved ones), or null without it. */
-function copyAttribute(values: BufferAttribute | InterleavedBufferAttribute | undefined): Float32Array | null {
+const copyAttribute = (values: BufferAttribute | InterleavedBufferAttribute | undefined): Float32Array | null => {
   if (values === undefined) return null
   if (!(values as InterleavedBufferAttribute).isInterleavedBufferAttribute && !values.normalized && values.array instanceof Float32Array) return values.array.slice()
   const copy = new Float32Array(values.count * values.itemSize)
@@ -2151,16 +2151,16 @@ function copyAttribute(values: BufferAttribute | InterleavedBufferAttribute | un
   return copy
 }
 
-function sequence(count: number): Uint32Array {
+const sequence = (count: number): Uint32Array => {
   return Uint32Array.from({ length: count }, (_, index) => index)
 }
 
 /** Copies of a density map's numbers, which a request transfers (the tile is asked again if the worker fails). */
-function copyGrids(grids: Record<string, Float32Array> | null): Record<string, Float32Array> | null {
+const copyGrids = (grids: Record<string, Float32Array> | null): Record<string, Float32Array> | null => {
   return grids === null ? null : Object.fromEntries(Object.entries(grids).map(([name, grid]) => [name, grid.slice()]))
 }
 
-function emptyResult(exaggeration: number): PlacementResult {
+const emptyResult = (exaggeration: number): PlacementResult => {
   return { id: -1, matrices: new Float32Array(0), instances: new Float32Array(0), lifts: new Float32Array(0), ranks: new Float32Array(0), grounds: new Float32Array(0), groundOffsets: new Float32Array(0), candidates: 0, maximumScale: 1, maximumHeightOffsetMeters: 0, variantCounts: new Uint32Array(0), attributes: new Float32Array(0), exaggeration }
 }
 

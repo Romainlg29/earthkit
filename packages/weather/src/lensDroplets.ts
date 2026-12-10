@@ -17,7 +17,7 @@ export interface LensDropletsSettings {
 export const LENS_DROPLETS_DEFAULTS: Readonly<Required<LensDropletsSettings>> = { amount: 0.4, radius: 0.025, ceilingMeters: Infinity }
 
 /** Resolves settings against the defaults, throwing an error that states the fix on a value out of range. */
-export function resolveLensDropletsSettings(settings: LensDropletsSettings = {}): Required<LensDropletsSettings> {
+export const resolveLensDropletsSettings = (settings: LensDropletsSettings = {}): Required<LensDropletsSettings> => {
   const resolved = { ...LENS_DROPLETS_DEFAULTS, ...withoutUndefined(settings) }
   if (!(Number.isFinite(resolved.amount) && resolved.amount >= 0 && resolved.amount <= 1)) throw new Error(`LensDroplets: amount must be between 0 (dry) and 1, got ${String(resolved.amount)}.`)
   if (!(Number.isFinite(resolved.radius) && resolved.radius > 0 && resolved.radius <= 0.2)) throw new Error(`LensDroplets: radius must be over 0 and at most 0.2 of the screen's height, got ${String(resolved.radius)}.`)

@@ -55,7 +55,7 @@ export interface FetcherContext {
  * Resolves a style source (`pmtiles://`, TileJSON `url`, or inline `tiles`) into a tile fetcher. Vector sources
  * fetch vector tiles; `raster` and `raster-dem` sources fetch images.
  */
-export async function createVectorTileFetcher(source: VectorSourceSpecification, context: FetcherContext): Promise<VectorTileFetcher> {
+export const createVectorTileFetcher = async (source: VectorSourceSpecification, context: FetcherContext): Promise<VectorTileFetcher> => {
   const raster = source.type === 'raster' || source.type === 'raster-dem'
   if (source.url?.startsWith('pmtiles://') === true) {
     // The style's own attribution wins, so the archive's metadata is only read when the style has none
@@ -91,7 +91,7 @@ export async function createVectorTileFetcher(source: VectorSourceSpecification,
 }
 
 /** Bounds, tile size and encoding: the style's source wins over its TileJSON, as in MapLibre. */
-function copySourceMetadata(fetcher: VectorTileFetcher, source: VectorSourceSpecification, tileJson: Partial<VectorSourceSpecification>): void {
+const copySourceMetadata = (fetcher: VectorTileFetcher, source: VectorSourceSpecification, tileJson: Partial<VectorSourceSpecification>): void => {
   const bounds = source.bounds ?? tileJson.bounds
   if (Array.isArray(bounds) && bounds.length === 4 && bounds.every(Number.isFinite)) fetcher.bounds = [...bounds]
   const tileSize = source.tileSize ?? tileJson.tileSize
@@ -100,18 +100,18 @@ function copySourceMetadata(fetcher: VectorTileFetcher, source: VectorSourceSpec
   if (typeof encoding === 'string') fetcher.encoding = encoding
 }
 
-function withoutUndefined<T extends object>(value: T): Partial<T> {
+const withoutUndefined = <T extends object>(value: T): Partial<T> => {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as Partial<T>
 }
 
 /** Resolves a URL against a base, keeping `{z}`-style placeholders intact. */
-export function resolveTemplate(template: string, baseUrl: string): string {
+export const resolveTemplate = (template: string, baseUrl: string): string => {
   // `new URL` percent-encodes braces; protect them through the resolution.
   const protectedTemplate = template.replaceAll('{', '__open__').replaceAll('}', '__close__')
   return resolveUrl(protectedTemplate, baseUrl).replaceAll('__open__', '{').replaceAll('__close__', '}')
 }
 
-export function resolveUrl(url: string, baseUrl: string): string {
+export const resolveUrl = (url: string, baseUrl: string): string => {
   return new URL(url, baseUrl).href
 }
 
@@ -151,7 +151,7 @@ export class XYZFetcher implements VectorTileFetcher {
 }
 
 /** Bing's tile key: one base-4 digit per zoom level. */
-export function quadkey(x: number, y: number, z: number): string {
+export const quadkey = (x: number, y: number, z: number): string => {
   let key = ''
   for (let level = z; level > 0; level--) {
     const mask = 1 << (level - 1)
@@ -161,14 +161,14 @@ export function quadkey(x: number, y: number, z: number): string {
 }
 
 /** A tile's bounds in EPSG:3857 meters: west, south, east, north. */
-export function mercatorBoundingBox(x: number, y: number, z: number): [number, number, number, number] {
+export const mercatorBoundingBox = (x: number, y: number, z: number): [number, number, number, number] => {
   const half = 20037508.342789244
   const size = (2 * half) / 2 ** z
   return [-half + x * size, half - (y + 1) * size, -half + (x + 1) * size, half - y * size]
 }
 
 /** Some servers send gzipped tiles without a Content-Encoding header, so fetch does not unzip them. */
-async function decompressIfGzipped(bytes: Uint8Array): Promise<Uint8Array> {
+const decompressIfGzipped = async (bytes: Uint8Array): Promise<Uint8Array> => {
   if (bytes.length < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes
   const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))
   return new Uint8Array(await new Response(stream).arrayBuffer())

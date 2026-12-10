@@ -29,7 +29,7 @@ const UNCLIPPED_PLANE = new Vector3(0, 0, -1)
  * Writes `clip` as a half-plane over the canvas's normalised coordinates (0 to 1, from the top left): a pixel at
  * (u, v) is kept where `x·u + y·v >= z`. Null keeps every pixel.
  */
-export function screenClipPlane(clip: ScreenClip | null, target: Vector3 = new Vector3()): Vector3 {
+export const screenClipPlane = (clip: ScreenClip | null, target: Vector3 = new Vector3()): Vector3 => {
   if (clip === null) return target.copy(UNCLIPPED_PLANE)
   const position = Math.min(1, Math.max(0, clip.positionFraction))
   switch (clip.side) {
@@ -45,7 +45,7 @@ export function screenClipPlane(clip: ScreenClip | null, target: Vector3 = new V
 }
 
 /** Throws, stating the fix, when `clip` is not a valid `ScreenClip` (from JavaScript or untyped data). */
-export function validateScreenClip(clip: ScreenClip | null, what: string): void {
+export const validateScreenClip = (clip: ScreenClip | null, what: string): void => {
   if (clip === null) return
   if (!['left', 'right', 'top', 'bottom'].includes(clip.side)) {
     throw new Error(`${what}: screenClip.side must be 'left', 'right', 'top' or 'bottom', not ${JSON.stringify(clip.side)}.`)
@@ -59,12 +59,12 @@ export function validateScreenClip(clip: ScreenClip | null, what: string): void 
  * 1 where the pixel is kept by the half-plane `plane` (from `screenClipPlane`), 0 where it is clipped. `canvasUV` is the
  * pixel's place on the canvas, 0 to 1 from the top left: three's `screenUV` by default.
  */
-export function screenClipFactor(plane: Node<'vec3'>, canvasUV: Node<'vec2'> = screenUV as unknown as Node<'vec2'>): Node<'float'> {
+export const screenClipFactor = (plane: Node<'vec3'>, canvasUV: Node<'vec2'> = screenUV as unknown as Node<'vec2'>): Node<'float'> => {
   return step(plane.z, dot(plane.xy, canvasUV)) as unknown as Node<'float'>
 }
 
 /** Whether `clip` keeps the point at (u, v), the canvas's normalised coordinates from the top left. */
-export function screenClipKeeps(clip: ScreenClip | null, u: number, v: number): boolean {
+export const screenClipKeeps = (clip: ScreenClip | null, u: number, v: number): boolean => {
   if (clip === null) return true
   const position = Math.min(1, Math.max(0, clip.positionFraction))
   switch (clip.side) {
@@ -83,7 +83,7 @@ export function screenClipKeeps(clip: ScreenClip | null, u: number, v: number): 
 const SCREEN_CLIP_MASK = 'screenClipMask'
 
 /** Gives `material` the discard test `mask`, used only while a clip is set (`setScreenClipMask`). */
-export function prepareScreenClipMask(material: NodeMaterial, mask: Node): void {
+export const prepareScreenClipMask = (material: NodeMaterial, mask: Node): void => {
   material.userData[SCREEN_CLIP_MASK] = mask
 }
 
@@ -92,7 +92,7 @@ export function prepareScreenClipMask(material: NodeMaterial, mask: Node): void 
  * early depth rejection, so the discard is only compiled in while needed: one rebuild when a clip is set or cleared,
  * none while it moves.
  */
-export function setScreenClipMask(material: NodeMaterial, plane: Vector3): void {
+export const setScreenClipMask = (material: NodeMaterial, plane: Vector3): void => {
   const mask = (material.userData[SCREEN_CLIP_MASK] as Node | undefined) ?? null
   const wanted = plane.x === 0 && plane.y === 0 ? null : mask
   if (material.maskNode === wanted) return

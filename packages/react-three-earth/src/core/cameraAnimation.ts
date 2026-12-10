@@ -22,7 +22,7 @@ export interface ViewPadding {
 export type PaddingPixels = number | Partial<ViewPadding>
 
 /** Turns `PaddingPixels` into a full `ViewPadding`. */
-export function toViewPadding(padding: PaddingPixels | undefined): ViewPadding {
+export const toViewPadding = (padding: PaddingPixels | undefined): ViewPadding => {
   if (typeof padding === 'number') return { topPixels: padding, rightPixels: padding, bottomPixels: padding, leftPixels: padding }
   return { topPixels: padding?.topPixels ?? 0, rightPixels: padding?.rightPixels ?? 0, bottomPixels: padding?.bottomPixels ?? 0, leftPixels: padding?.leftPixels ?? 0 }
 }
@@ -78,7 +78,7 @@ export const DEFAULT_FIT_MAXIMUM_ZOOM = 22
  * A cubic Bézier easing from (0, 0) to (1, 1) with control points (x1, y1) and (x2, y2), like CSS
  * `cubic-bezier()`. x1 and x2 must lie in [0, 1].
  */
-export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (time: number) => number {
+export const cubicBezier = (x1: number, y1: number, x2: number, y2: number): (time: number) => number => {
   const cx = 3 * x1
   const bx = 3 * (x2 - x1) - cx
   const ax = 1 - cx - bx
@@ -121,17 +121,17 @@ export const defaultEasing = cubicBezier(0.25, 0.1, 0.25, 1)
 export const linearEasing = (time: number) => time
 
 /** True when the user asked the system to reduce motion. False outside a browser. */
-export function prefersReducedMotion(): boolean {
+export const prefersReducedMotion = (): boolean => {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 /** Interpolates an angle in degrees the short way round. */
-export function interpolateDegrees(fromDegrees: number, toDegrees: number, amount: number): number {
+export const interpolateDegrees = (fromDegrees: number, toDegrees: number, amount: number): number => {
   return fromDegrees + wrapLongitudeDegrees(toDegrees - fromDegrees) * amount
 }
 
 /** Web Mercator metres of a position (y up, x unwrapped as given). */
-export function toMercatorMeters(longitudeDegrees: number, latitudeDegrees: number): { xMeters: number; yMeters: number } {
+export const toMercatorMeters = (longitudeDegrees: number, latitudeDegrees: number): { xMeters: number; yMeters: number } => {
   return {
     xMeters: longitudeToMercatorX(MathUtils.degToRad(longitudeDegrees)),
     yMeters: latitudeToMercatorY(MathUtils.degToRad(latitudeDegrees)),
@@ -139,7 +139,7 @@ export function toMercatorMeters(longitudeDegrees: number, latitudeDegrees: numb
 }
 
 /** The position of Web Mercator metres; the longitude is wrapped to [-180, 180). */
-export function fromMercatorMeters(xMeters: number, yMeters: number): { longitudeDegrees: number; latitudeDegrees: number } {
+export const fromMercatorMeters = (xMeters: number, yMeters: number): { longitudeDegrees: number; latitudeDegrees: number } => {
   return {
     longitudeDegrees: wrapLongitudeDegrees(MathUtils.radToDeg(mercatorXToLongitude(xMeters))),
     latitudeDegrees: MathUtils.radToDeg(mercatorYToLatitude(yMeters)),
@@ -150,10 +150,10 @@ export function fromMercatorMeters(xMeters: number, yMeters: number): { longitud
 export type CenterPath = (amount: number) => { longitudeDegrees: number; latitudeDegrees: number }
 
 /** A straight line on the Web Mercator map, the short way round the antimeridian. */
-export function mercatorCenterPath(
+export const mercatorCenterPath = (
   from: { longitudeDegrees: number; latitudeDegrees: number },
   to: { longitudeDegrees: number; latitudeDegrees: number },
-): CenterPath {
+): CenterPath => {
   const start = toMercatorMeters(from.longitudeDegrees, from.latitudeDegrees)
   const end = toMercatorMeters(from.longitudeDegrees + wrapLongitudeDegrees(to.longitudeDegrees - from.longitudeDegrees), to.latitudeDegrees)
   return amount => {
@@ -163,10 +163,10 @@ export function mercatorCenterPath(
 }
 
 /** The great circle between two positions (on a sphere, close enough for a camera path). */
-export function greatCircleCenterPath(
+export const greatCircleCenterPath = (
   from: { longitudeDegrees: number; latitudeDegrees: number },
   to: { longitudeDegrees: number; latitudeDegrees: number },
-): CenterPath {
+): CenterPath => {
   const unit = ({ longitudeDegrees, latitudeDegrees }: { longitudeDegrees: number; latitudeDegrees: number }) => {
     const longitude = MathUtils.degToRad(longitudeDegrees)
     const latitude = MathUtils.degToRad(latitudeDegrees)
@@ -190,11 +190,11 @@ export function greatCircleCenterPath(
 }
 
 /** Distance between two centres on the Web Mercator map, in pixels at `zoom`, the short way round. */
-export function mercatorDistancePixels(
+export const mercatorDistancePixels = (
   from: { longitudeDegrees: number; latitudeDegrees: number },
   to: { longitudeDegrees: number; latitudeDegrees: number },
   zoom: number,
-): number {
+): number => {
   const start = toMercatorMeters(from.longitudeDegrees, from.latitudeDegrees)
   const end = toMercatorMeters(from.longitudeDegrees + wrapLongitudeDegrees(to.longitudeDegrees - from.longitudeDegrees), to.latitudeDegrees)
   return Math.hypot(end.xMeters - start.xMeters, end.yMeters - start.yMeters) / zoomToMercatorMetersPerPixel(zoom)
@@ -218,7 +218,7 @@ export interface FlightPath {
  * less padding), `distancePixels` the distance between the centres in pixels at the start zoom, and
  * `zoomChange` the end zoom minus the start zoom.
  */
-export function createFlightPath({
+export const createFlightPath = ({
   startWidthPixels,
   distancePixels,
   zoomChange,
@@ -231,7 +231,7 @@ export function createFlightPath({
   curve?: number
   /** The top of the curve, as a zoom change from the start (negative zooms out). Overrides `curve`. */
   minimumZoomChange?: number
-}): FlightPath {
+}): FlightPath => {
   const w0 = startWidthPixels
   const w1 = w0 / 2 ** zoomChange
   const u1 = distancePixels
@@ -269,7 +269,7 @@ export function createFlightPath({
 }
 
 /** The flight's duration in seconds, from MapLibre's `speed` and `screenSpeed` (screenfuls per second). */
-export function flightDurationSeconds(path: FlightPath, { speed = 1.2, screenSpeed }: Pick<FlyToOptions, 'speed' | 'screenSpeed'>): number {
+export const flightDurationSeconds = (path: FlightPath, { speed = 1.2, screenSpeed }: Pick<FlyToOptions, 'speed' | 'screenSpeed'>): number => {
   // Divided by the curvature actually flown, which `minimumZoom` may have replaced.
   const velocity = screenSpeed !== undefined ? screenSpeed / path.curve : speed
   return path.length / velocity
@@ -280,7 +280,7 @@ export function flightDurationSeconds(path: FlightPath, { speed = 1.2, screenSpe
  * above with this heading. `padding` is the space kept clear around the box; `viewPadding` is the part of it
  * that the camera's own padding already shifts the centre by. Null when the padding leaves no room.
  */
-export function fitBoundsOnMap(
+export const fitBoundsOnMap = (
   bounds: GeographicBounds,
   {
     widthPixels,
@@ -290,7 +290,7 @@ export function fitBoundsOnMap(
     headingDegrees,
     maximumZoom = DEFAULT_FIT_MAXIMUM_ZOOM,
   }: { widthPixels: number; heightPixels: number; padding: ViewPadding; viewPadding: ViewPadding; headingDegrees: number; maximumZoom?: number },
-): { longitudeDegrees: number; latitudeDegrees: number; zoom: number } | null {
+): { longitudeDegrees: number; latitudeDegrees: number; zoom: number } | null => {
   const availableWidth = widthPixels - padding.leftPixels - padding.rightPixels
   const availableHeight = heightPixels - padding.topPixels - padding.bottomPixels
   if (availableWidth <= 0 || availableHeight <= 0) return null

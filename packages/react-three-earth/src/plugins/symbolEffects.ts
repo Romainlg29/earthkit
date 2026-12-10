@@ -59,14 +59,14 @@ export interface SymbolEffectDefinition {
 }
 
 /** Checks a definition, throwing an error that states the fix. */
-function validateSymbolEffect(definition: SymbolEffectDefinition): void {
+const validateSymbolEffect = (definition: SymbolEffectDefinition): void => {
   const { name } = definition
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerSymbolEffect: give the effect a non-empty `name`.')
   if (typeof definition.shade !== 'function') throw new Error(`registerSymbolEffect("${name}"): \`shade\` must be a function returning a vec4 colour node.`)
 }
 
 /** The effect a style layer asks for (`metadata["react-three-earth:symbol-effect"]`), or null for none. */
-export function getLayerSymbolEffect(layer: object | undefined): string | null {
+export const getLayerSymbolEffect = (layer: object | undefined): string | null => {
   const metadata = (layer as { metadata?: unknown } | undefined)?.metadata
   if (metadata === null || typeof metadata !== 'object') return null
   const name = (metadata as Record<string, unknown>)[SYMBOL_EFFECT_METADATA_KEY]

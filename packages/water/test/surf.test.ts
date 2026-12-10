@@ -12,7 +12,7 @@ import { deepWavenumber, shallowWavenumber, shoalingCoefficient, SURF_BEACH_SLOP
 const GRAVITY = 9.81
 
 /** The dispersion relation solved exactly (Newton's method): ω² = g k tanh(k h). */
-function exactWavenumber(periodSeconds: number, depthMeters: number): number {
+const exactWavenumber = (periodSeconds: number, depthMeters: number): number => {
   const frequency = (2 * Math.PI) / periodSeconds
   let k = frequency / Math.sqrt(GRAVITY * depthMeters)
   for (let step = 0; step < 50; step++) {

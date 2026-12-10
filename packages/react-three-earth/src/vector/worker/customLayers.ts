@@ -39,7 +39,7 @@ export interface LoadedLayerType {
   readonly module: WorkerLayerType | null
 }
 
-function toSpecification(property: StyleLayerPropertyDefinition, kind: 'paint' | 'layout'): PropertySpecification {
+const toSpecification = (property: StyleLayerPropertyDefinition, kind: 'paint' | 'layout'): PropertySpecification => {
   const dataDriven = property.dataDriven ?? true
   const parameters = dataDriven ? (kind === 'paint' ? ['zoom', 'feature', 'feature-state'] : ['zoom', 'feature']) : ['zoom']
   return {
@@ -59,7 +59,7 @@ function toSpecification(property: StyleLayerPropertyDefinition, kind: 'paint' |
  * specification's own properties. Plugins cannot register MapLibre types, so these names never collide.
  */
 let builtInLayerTypes: ReadonlyMap<string, LoadedLayerType> | null = null
-function getBuiltInLayerTypes(): ReadonlyMap<string, LoadedLayerType> {
+const getBuiltInLayerTypes = (): ReadonlyMap<string, LoadedLayerType> => {
   builtInLayerTypes ??= new Map([
     [HEATMAP_DESCRIPTOR.type, { descriptor: HEATMAP_DESCRIPTOR, ...HEATMAP_SPECIFICATIONS, module: createHeatmapWorkerLayerType(createHost(HEATMAP_DESCRIPTOR)) }],
   ])
@@ -74,7 +74,7 @@ const failedRevisions = new Map<string, number>()
  * its module. A module that fails to load skips its type, with a warning naming the URL. The built-in types
  * (`getBuiltInLayerTypes`) come first, always.
  */
-export async function loadLayerTypes(descriptors: readonly WorkerLayerTypeDescriptor[], previous: ReadonlyMap<string, LoadedLayerType>): Promise<Map<string, LoadedLayerType>> {
+export const loadLayerTypes = async (descriptors: readonly WorkerLayerTypeDescriptor[], previous: ReadonlyMap<string, LoadedLayerType>): Promise<Map<string, LoadedLayerType>> => {
   const builtIns = getBuiltInLayerTypes()
   const loaded = await Promise.all(
     descriptors.filter(descriptor => !builtIns.has(descriptor.type)).map(async (descriptor): Promise<LoadedLayerType | null> => {
@@ -107,7 +107,7 @@ export async function loadLayerTypes(descriptors: readonly WorkerLayerTypeDescri
 /** A worker module that takes longer than this is skipped, so it cannot hold up the whole style. */
 const WORKER_MODULE_TIMEOUT_MILLISECONDS = 10_000
 
-async function importWithTimeout(href: string): Promise<Record<string, unknown>> {
+const importWithTimeout = async (href: string): Promise<Record<string, unknown>> => {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`it took over ${WORKER_MODULE_TIMEOUT_MILLISECONDS / 1000} s; check the URL and that the server answers. Registering the type again retries.`)), WORKER_MODULE_TIMEOUT_MILLISECONDS)
@@ -119,7 +119,7 @@ async function importWithTimeout(href: string): Promise<Record<string, unknown>>
   }
 }
 
-function createHost(descriptor: WorkerLayerTypeDescriptor): WorkerLayerTypeHost {
+const createHost = (descriptor: WorkerLayerTypeDescriptor): WorkerLayerTypeHost => {
   return {
     TILE_EXTENT,
     classifyRings: rings => classifyRings(rings as never, 500) as unknown as WorkerPoint[][][],
@@ -142,14 +142,14 @@ export interface CustomLayerBuilderOptions {
 }
 
 const warned = new Set<string>()
-function warnOnce(key: string, message: string, error?: unknown): void {
+const warnOnce = (key: string, message: string, error?: unknown): void => {
   if (warned.has(key)) return
   warned.add(key)
   console.warn(message, ...(error === undefined ? [] : [error]))
 }
 
 /** The builder of a custom layer, for its tier. */
-export function createCustomLayerBuilder(layer: CompiledStyleLayer, type: LoadedLayerType, options: CustomLayerBuilderOptions): CustomLayerBuilder {
+export const createCustomLayerBuilder = (layer: CompiledStyleLayer, type: LoadedLayerType, options: CustomLayerBuilderOptions): CustomLayerBuilder => {
   return type.module === null ? new MaterialTierBuilder(layer, type, options) : new GeometryTierBuilder(layer, type, type.module, options)
 }
 
@@ -259,7 +259,7 @@ const MAXIMUM_VERTEX_ATTRIBUTES = 8
 const ATTRIBUTE_ARRAYS = [Float32Array, Uint8Array, Uint16Array, Int16Array, Uint32Array, Int32Array] as const
 
 /** Why an attribute has no WebGPU vertex format, or null when it has one. */
-function attributeProblem(attribute: { array: unknown; itemSize: number; normalized?: boolean }): string | null {
+const attributeProblem = (attribute: { array: unknown; itemSize: number; normalized?: boolean }): string | null => {
   const { array, itemSize, normalized = false } = attribute
   if (!ATTRIBUTE_ARRAYS.some(constructor => array instanceof constructor)) return 'needs a typed array (Float32Array, Uint8Array, Uint16Array, Int16Array, Uint32Array or Int32Array)'
   if (![1, 2, 3, 4].includes(itemSize)) return `needs an itemSize of 1 to 4, not ${itemSize}`

@@ -6,7 +6,7 @@ import { Scatter } from '../src/index.js'
 import { createHarness, createTile, geometry, up } from './harness.js'
 
 /** A scatter on one tile, seen from `heightMeters` above its centre. */
-function place(settings: Record<string, number>, heightMeters: number) {
+const place = (settings: Record<string, number>, heightMeters: number) => {
   const tile = createTile(300, 0)
   const harness = createHarness([tile])
   const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 40, maximumDistanceMeters: 20_000, ...settings })

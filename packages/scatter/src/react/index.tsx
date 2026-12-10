@@ -35,7 +35,7 @@ export interface ScatterProps extends ScatterOptions {
  * </Earth>
  * ```
  */
-export function Scatter({ ref, children, name, geometry, material, maximumInstancesPerTile, createWorker, densityMap, surface, levelsOfDetail, avoid, ...settings }: ScatterProps) {
+export const Scatter = ({ ref, children, name, geometry, material, maximumInstancesPerTile, createWorker, densityMap, surface, levelsOfDetail, avoid, ...settings }: ScatterProps) => {
   const scatter = useInstance(
     () => new ScatterImpl({ name, geometry, material, maximumInstancesPerTile, createWorker, levelsOfDetail, ...settings }),
     // Settings, the density map and the surface apply below without a new plugin.
@@ -79,7 +79,7 @@ export type ScatterDensitySourceProps = ScatterDensityMapOptions
  * </Scatter>
  * ```
  */
-export function ScatterDensitySource(props: ScatterDensitySourceProps) {
+export const ScatterDensitySource = (props: ScatterDensitySourceProps) => {
   const scatter = use(ScatterContext)
   if (scatter === null) throw new Error('<ScatterDensitySource> must sit inside <Scatter>.')
   const key = JSON.stringify(props)
@@ -114,7 +114,7 @@ export type ScatterFeatureSourceProps = ScatterFeatureMapOptions
  * </Scatter>
  * ```
  */
-export function ScatterFeatureSource({ data, source, filter, weight, outsideWeight, properties }: ScatterFeatureSourceProps) {
+export const ScatterFeatureSource = ({ data, source, filter, weight, outsideWeight, properties }: ScatterFeatureSourceProps) => {
   const scatter = use(ScatterContext)
   if (scatter === null) throw new Error('<ScatterFeatureSource> must sit inside <Scatter>.')
   const options = { data, source, filter, weight, outsideWeight, properties }
@@ -146,7 +146,7 @@ export function ScatterFeatureSource({ data, source, filter, weight, outsideWeig
 /** A number per function, so that a key holds functions by identity. */
 const identities = new WeakMap<object, number>()
 let nextIdentity = 0
-function identity(value: object): number {
+const identity = (value: object): number => {
   let id = identities.get(value)
   if (id === undefined) identities.set(value, (id = nextIdentity++))
   return id

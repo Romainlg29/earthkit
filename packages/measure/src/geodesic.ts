@@ -12,24 +12,24 @@ const DISTANCE = geographiclib.Geodesic.DISTANCE
 const LONGITUDE_UNROLLED = geographiclib.Geodesic.LATITUDE | geographiclib.Geodesic.LONGITUDE | geographiclib.Geodesic.LONG_UNROLL
 
 /** The length of the shortest path between two positions on the WGS84 ellipsoid, in metres. */
-export function geodesicDistanceMeters(from: readonly number[], to: readonly number[]): number {
+export const geodesicDistanceMeters = (from: readonly number[], to: readonly number[]): number => {
   return WGS84.Inverse(from[1]!, from[0]!, to[1]!, to[0]!, DISTANCE).s12 ?? 0
 }
 
 /** The geodesic length of each segment of a path, in metres. */
-export function segmentLengthsMeters(positions: readonly (readonly number[])[]): number[] {
+export const segmentLengthsMeters = (positions: readonly (readonly number[])[]): number[] => {
   const lengths: number[] = []
   for (let index = 1; index < positions.length; index++) lengths.push(geodesicDistanceMeters(positions[index - 1]!, positions[index]!))
   return lengths
 }
 
 /** The geodesic length of a path through the positions, in metres. */
-export function pathLengthMeters(positions: readonly (readonly number[])[]): number {
+export const pathLengthMeters = (positions: readonly (readonly number[])[]): number => {
   return segmentLengthsMeters(positions).reduce((sum, length) => sum + length, 0)
 }
 
 /** The ring without its closing position (GeoJSON rings repeat the first position at the end). */
-export function withoutClosingPosition<T extends readonly number[]>(ring: readonly T[]): T[] {
+export const withoutClosingPosition = <T extends readonly number[]>(ring: readonly T[]): T[] => {
   const first = ring[0]
   const last = ring.at(-1)
   if (ring.length > 1 && first !== undefined && last !== undefined && first[0] === last[0] && first[1] === last[1]) return ring.slice(0, -1)
@@ -40,7 +40,7 @@ export function withoutClosingPosition<T extends readonly number[]>(ring: readon
  * The area enclosed by a ring whose sides are geodesics on the WGS84 ellipsoid, in square metres, whatever its
  * winding. The ring may be open or closed. Fewer than three positions enclose nothing.
  */
-export function ringAreaSquareMeters(ring: readonly (readonly number[])[]): number {
+export const ringAreaSquareMeters = (ring: readonly (readonly number[])[]): number => {
   const positions = withoutClosingPosition(ring)
   if (positions.length < 3) return 0
   const polygon = WGS84.Polygon(false)
@@ -50,7 +50,7 @@ export function ringAreaSquareMeters(ring: readonly (readonly number[])[]): numb
 }
 
 /** The area of a polygon (its outer ring less its holes), sides along geodesics, in square metres. */
-export function polygonAreaSquareMeters(rings: readonly (readonly (readonly number[])[])[]): number {
+export const polygonAreaSquareMeters = (rings: readonly (readonly (readonly number[])[])[]): number => {
   const [outer, ...holes] = rings
   if (outer === undefined) return 0
   const area = holes.reduce((sum, hole) => sum - ringAreaSquareMeters(hole), ringAreaSquareMeters(outer))
@@ -58,7 +58,7 @@ export function polygonAreaSquareMeters(rings: readonly (readonly (readonly numb
 }
 
 /** The geodesic length around a ring, closing side included, in metres. */
-export function ringPerimeterMeters(ring: readonly (readonly number[])[]): number {
+export const ringPerimeterMeters = (ring: readonly (readonly number[])[]): number => {
   const positions = withoutClosingPosition(ring)
   if (positions.length < 2) return 0
   return pathLengthMeters([...positions, positions[0]!])
@@ -68,20 +68,20 @@ export function ringPerimeterMeters(ring: readonly (readonly number[])[]): numbe
  * The position `distanceMeters` along the geodesic from `from` to `to` (beyond `to` when longer). Its longitude is
  * unrolled from `from`'s: past 180° across the antimeridian, so a path stays continuous (`wrapLongitude` brings it back).
  */
-export function geodesicPointAt(from: readonly number[], to: readonly number[], distanceMeters: number): LongitudeLatitude {
+export const geodesicPointAt = (from: readonly number[], to: readonly number[], distanceMeters: number): LongitudeLatitude => {
   return geodesicLine(from, to)(distanceMeters)
 }
 
 /** The geodesic from `from` to `to`, solved once: a function of the distance along it, as `geodesicPointAt`. */
-export function geodesicLine(from: readonly number[], to: readonly number[]): (distanceMeters: number) => LongitudeLatitude {
+export const geodesicLine = (from: readonly number[], to: readonly number[]): (distanceMeters: number) => LongitudeLatitude => {
   return positionAlong(inverseLine(from, to))
 }
 
-function inverseLine(from: readonly number[], to: readonly number[]) {
+const inverseLine = (from: readonly number[], to: readonly number[]) => {
   return WGS84.InverseLine(from[1]!, from[0]!, to[1]!, to[0]!, LONGITUDE_UNROLLED | DISTANCE | geographiclib.Geodesic.DISTANCE_IN)
 }
 
-function positionAlong(line: ReturnType<typeof inverseLine>): (distanceMeters: number) => LongitudeLatitude {
+const positionAlong = (line: ReturnType<typeof inverseLine>): (distanceMeters: number) => LongitudeLatitude => {
   return distanceMeters => {
     const point = line.Position(distanceMeters, LONGITUDE_UNROLLED)
     return [point.lon2!, point.lat2!]
@@ -89,7 +89,7 @@ function positionAlong(line: ReturnType<typeof inverseLine>): (distanceMeters: n
 }
 
 /** The point halfway along the geodesic between two positions, longitude within ±180°: where a segment's label goes. */
-export function geodesicMidpoint(from: readonly number[], to: readonly number[]): LongitudeLatitude {
+export const geodesicMidpoint = (from: readonly number[], to: readonly number[]): LongitudeLatitude => {
   // One solve: the line holds its own length (`s13`).
   const line = inverseLine(from, to)
   const [longitude, latitude] = positionAlong(line)(line.s13! / 2)
@@ -101,7 +101,7 @@ export function geodesicMidpoint(from: readonly number[], to: readonly number[])
  * measurement as the geodesic it measures, rather than a straight line on the map. Longitudes are unrolled, each within
  * 180° of the one before, so a line across the antimeridian stays continuous (past 180°, as GeoJSON lines may).
  */
-export function densifyPath(positions: readonly (readonly number[])[], spacingMeters: number): LongitudeLatitude[] {
+export const densifyPath = (positions: readonly (readonly number[])[], spacingMeters: number): LongitudeLatitude[] => {
   if (!(spacingMeters > 0)) throw new Error(`densifyPath: spacingMeters must be above 0, got ${spacingMeters}.`)
   const result: LongitudeLatitude[] = []
   for (let index = 0; index < positions.length; index++) {
@@ -130,7 +130,7 @@ export function densifyPath(positions: readonly (readonly number[])[], spacingMe
  * across the centroid's latitude. Computed in longitude and latitude, so meant for rings of up to a few hundred
  * kilometres.
  */
-export function ringLabelPosition(ring: readonly (readonly number[])[]): LongitudeLatitude {
+export const ringLabelPosition = (ring: readonly (readonly number[])[]): LongitudeLatitude => {
   const positions = withoutClosingPosition(ring)
   if (positions.length === 0) return [0, 0]
   // Longitudes unwrapped near the first, so a ring across the antimeridian stays in one piece.
@@ -174,7 +174,7 @@ export function ringLabelPosition(ring: readonly (readonly number[])[]): Longitu
   return [wrapLongitude(best[0]), best[1]]
 }
 
-function containsPoint(ring: readonly LongitudeLatitude[], [x, y]: LongitudeLatitude): boolean {
+const containsPoint = (ring: readonly LongitudeLatitude[], [x, y]: LongitudeLatitude): boolean => {
   let inside = false
   for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
     const [xi, yi] = ring[index]!

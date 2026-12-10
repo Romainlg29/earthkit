@@ -81,7 +81,7 @@ export class PhotonProvider implements GeocoderProvider {
  * The language Photon takes: the primary subtag only (`'fr-CH'` → `'fr'`). A server answers 400 for a language it was
  * not built with (the public one: `en`, `de`, `fr`), so pick one it has in the geocoder's `language`.
  */
-function photonLanguage(language: string | undefined): string | undefined {
+const photonLanguage = (language: string | undefined): string | undefined => {
   if (language === undefined || language === '') return undefined
   return language.split(/[-_]/)[0]?.toLowerCase()
 }

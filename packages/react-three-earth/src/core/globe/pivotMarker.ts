@@ -17,7 +17,7 @@ import {
 import { NodeMaterial } from 'three/webgpu'
 
 /** A ring of constant size on the screen, drawn over everything, at its mesh's position. */
-function createPivotMaterial(): Material {
+const createPivotMaterial = (): Material => {
   const size = uniform(15).mul(screenDPR)
   const thickness = uniform(2).mul(screenDPR)
   const opacity = uniform(0.5)
@@ -51,7 +51,7 @@ function createPivotMaterial(): Material {
 }
 
 /** The marker shown at the point the camera turns about: a screen-sized ring, never raycast. */
-export function createPivotMarker(): Mesh {
+export const createPivotMarker = (): Mesh => {
   const marker = new Mesh(new PlaneGeometry(0, 0), createPivotMaterial())
   marker.renderOrder = Infinity
   marker.frustumCulled = false

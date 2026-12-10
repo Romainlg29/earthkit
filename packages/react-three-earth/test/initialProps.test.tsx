@@ -7,7 +7,7 @@ import { useWarnWhenInitialPropChanges } from '../src/react/initialProps.js'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-function Probe({ value }: { value: unknown }) {
+const Probe = ({ value }: { value: unknown }) => {
   useWarnWhenInitialPropChanges('Earth', 'initialView', value)
   return null
 }

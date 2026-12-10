@@ -33,7 +33,7 @@ const disposeIfPossible = (instance: unknown): void => {
  *   return null
  * }
  */
-export function useInstance<T>(create: () => T, dependencies: DependencyList, dispose: (instance: T) => void = disposeIfPossible): T {
+export const useInstance = <T>(create: () => T, dependencies: DependencyList, dispose: (instance: T) => void = disposeIfPossible): T => {
   const slotRef = useRef<InstanceSlot<T> | null>(null)
   const [, revive] = useReducer((count: number) => count + 1, 0)
   if (slotRef.current === null || !sameDependencies(slotRef.current.dependencies, dependencies)) {

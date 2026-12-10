@@ -65,12 +65,12 @@ describe('spray rates', () => {
   })
 })
 
-function fakeEarth(atmosphere: unknown = null) {
+const fakeEarth = (atmosphere: unknown = null) => {
   const anchor = Object.assign(new Object3D(), { setPosition: vi.fn(), update: vi.fn(), dispose: vi.fn() })
   return { anchor, earth: { createGeographicAnchor: vi.fn(() => anchor), requestFrame: vi.fn(), view: {}, atmosphere } as unknown as Earth }
 }
 
-function input(overrides: Partial<BoatSprayInput> = {}): BoatSprayInput {
+const input = (overrides: Partial<BoatSprayInput> = {}): BoatSprayInput => {
   return { longitudeDegrees: 0, latitudeDegrees: 0, headingDegrees: 0, speedMetersPerSecond: 0, heightMeters: -0.5, pitchRadians: 0, floating: true, shape, windDirectionDegrees: 270, windSpeedMetersPerSecond: 0, cloudCover: 0, ...overrides }
 }
 

@@ -16,7 +16,7 @@ import {
  * Runs a boat east across a grid at `speed` and returns the wake's half angle, degrees: behind it, where each column's
  * tallest wave lies off the track (the cusps, along which the wake's arms run).
  */
-function wakeAngleDegrees(speed: number, halfLength: number, halfWidth: number, seconds: number): number {
+const wakeAngleDegrees = (speed: number, halfLength: number, halfWidth: number, seconds: number): number => {
   const size = 128
   const grid = createInteractionGrid(size, 192)
   const texel = grid.lengthMeters / size

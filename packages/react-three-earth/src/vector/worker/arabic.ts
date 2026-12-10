@@ -14,7 +14,7 @@ type Forms = readonly [number, number, number, number]
 const FORMS = new Map<number, Forms>()
 const JOINING = new Map<number, JoiningType>()
 
-function define(codePoint: number, joining: 'dual' | 'right', forms: Forms): void {
+const define = (codePoint: number, joining: 'dual' | 'right', forms: Forms): void => {
   FORMS.set(codePoint, forms)
   JOINING.set(codePoint, joining)
 }
@@ -162,7 +162,7 @@ const LAM_ALEF = new Map<number, readonly [number, number]>([
 ])
 const LAM = 0x0644
 
-function joiningOf(codePoint: number): JoiningType | null {
+const joiningOf = (codePoint: number): JoiningType | null => {
   const joining = JOINING.get(codePoint)
   if (joining !== undefined) return joining
   for (const [start, end] of TRANSPARENT_RANGES) if (codePoint >= start && codePoint <= end) return 'transparent'
@@ -171,7 +171,7 @@ function joiningOf(codePoint: number): JoiningType | null {
 }
 
 /** Whether a code point is Arabic script, base or presentation form: such labels take no letter spacing. */
-export function isArabicScript(codePoint: number): boolean {
+export const isArabicScript = (codePoint: number): boolean => {
   return (
     (codePoint >= 0x0600 && codePoint <= 0x06ff) ||
     (codePoint >= 0x0750 && codePoint <= 0x077f) ||
@@ -182,7 +182,7 @@ export function isArabicScript(codePoint: number): boolean {
 }
 
 /** Whether a string has a letter this module shapes, to skip the work for every other label. */
-export function needsArabicShaping(text: string): boolean {
+export const needsArabicShaping = (text: string): boolean => {
   for (let index = 0; index < text.length; index++) {
     const code = text.charCodeAt(index)
     if ((code >= 0x0620 && code <= 0x06ff) || (code >= 0x0750 && code <= 0x077f)) return true
@@ -194,7 +194,7 @@ export function needsArabicShaping(text: string): boolean {
  * Shapes a sequence of code points. Each output code point keeps the index of the input code point it came
  * from (a lam-alef ligature keeps the lam's), so callers can carry per-character data (a text section) along.
  */
-export function shapeArabicCodePoints(codePoints: readonly number[]): { codePoints: number[]; sources: number[] } {
+export const shapeArabicCodePoints = (codePoints: readonly number[]): { codePoints: number[]; sources: number[] } => {
   const joinings = codePoints.map(joiningOf)
   // The nearest non-transparent neighbour on each side, -1 for none.
   const previous = new Int32Array(codePoints.length).fill(-1)
@@ -246,7 +246,7 @@ export function shapeArabicCodePoints(codePoints: readonly number[]): { codePoin
 }
 
 /** Shapes the Arabic letters of a string; other text is returned unchanged. */
-export function shapeArabic(text: string): string {
+export const shapeArabic = (text: string): string => {
   if (!needsArabicShaping(text)) return text
   const codePoints = Array.from(text, character => character.codePointAt(0)!)
   return String.fromCodePoint(...shapeArabicCodePoints(codePoints).codePoints)

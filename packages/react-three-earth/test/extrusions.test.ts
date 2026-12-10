@@ -11,7 +11,7 @@ import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 const STYLE: ExtrusionStyle = { baseMeters: 0, heightMeters: 30, nextZoomBaseMeters: 0, nextZoomHeightMeters: 50, color: [200, 100, 50, 255], verticalGradient: false }
 
 /** A square ring clockwise on the screen (an MVT outer ring), in tile units. */
-function square(minimumX: number, minimumY: number, size: number) {
+const square = (minimumX: number, minimumY: number, size: number) => {
   return [
     { x: minimumX, y: minimumY },
     { x: minimumX + size, y: minimumY },
@@ -22,18 +22,18 @@ function square(minimumX: number, minimumY: number, size: number) {
 }
 
 /** Triangles as vertex triples. */
-function triangles(mesh: ExtrusionMesh): Array<[number, number, number]> {
+const triangles = (mesh: ExtrusionMesh): Array<[number, number, number]> => {
   const result: Array<[number, number, number]> = []
   for (let index = 0; index < mesh.indices.length; index += 3) result.push([mesh.indices[index]!, mesh.indices[index + 1]!, mesh.indices[index + 2]!])
   return result
 }
 
-function vertex(mesh: ExtrusionMesh, index: number): [number, number, number] {
+const vertex = (mesh: ExtrusionMesh, index: number): [number, number, number] => {
   return [mesh.positions[index * 3]!, mesh.positions[index * 3 + 1]!, mesh.positions[index * 3 + 2]!]
 }
 
 /** Face normal of a triangle (right hand: counter-clockwise faces this way), not normalised. */
-function faceNormal(mesh: ExtrusionMesh, [a, b, c]: [number, number, number]): [number, number, number] {
+const faceNormal = (mesh: ExtrusionMesh, [a, b, c]: [number, number, number]): [number, number, number] => {
   const [ax, ay, az] = vertex(mesh, a)
   const [bx, by, bz] = vertex(mesh, b)
   const [cx, cy, cz] = vertex(mesh, c)
@@ -242,7 +242,7 @@ describe('building elevations', () => {
 })
 
 describe('extrusion tiles', () => {
-  function buildingTile() {
+  const buildingTile = () => {
     return encodeVectorTile([
       {
         name: 'buildings',
@@ -254,7 +254,7 @@ describe('extrusion tiles', () => {
     ])
   }
 
-  function buildingStyle() {
+  const buildingStyle = () => {
     return {
       version: 8,
       sources: { base: { type: 'vector', tiles: ['https://maps.test/tiles/{z}/{x}/{y}.pbf'], maxzoom: 14 } },

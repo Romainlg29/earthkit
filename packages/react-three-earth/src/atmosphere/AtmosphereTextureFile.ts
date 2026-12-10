@@ -22,7 +22,7 @@ const GZIP_MAGIC = [0x1f, 0x8b] as const
  * parameters' key: it only loads for the same parameters and the same version of the precomputation. Get the textures
  * with `atmosphere.exportTextures()`.
  */
-export function encodeAtmosphereTextures(data: AtmosphereTextureData, parameters: AtmosphereParameters): ArrayBuffer {
+export const encodeAtmosphereTextures = (data: AtmosphereTextureData, parameters: AtmosphereParameters): ArrayBuffer => {
   const scattering = data.scatteringHalfFloat ? (data.scattering as Uint16Array) : toHalfFloats(data.scattering as Float32Array)
   const rowValues = scatteringRowValues(parameters, scattering.length)
   const header = new TextEncoder().encode(
@@ -61,7 +61,7 @@ export type AtmosphereTextureFileProblem = 'format' | 'parameters' | 'decompress
  * (not such a file, or a truncated one) or `'parameters'` (made for other parameters, or by another version of the
  * precomputation: bake it again). A gzipped file must be decompressed first (`readAtmosphereTextureFile` does both).
  */
-export function decodeAtmosphereTextures(buffer: ArrayBuffer, parameters: AtmosphereParameters): AtmosphereTextureData | AtmosphereTextureFileProblem {
+export const decodeAtmosphereTextures = (buffer: ArrayBuffer, parameters: AtmosphereParameters): AtmosphereTextureData | AtmosphereTextureFileProblem => {
   if (buffer.byteLength < MAGIC_BYTES + 4) return 'format'
   const magic = new TextDecoder().decode(new Uint8Array(buffer, 0, MAGIC_BYTES))
   if (magic !== MAGIC && magic !== MAGIC_VERSION_1) return 'format'
@@ -97,14 +97,14 @@ export function decodeAtmosphereTextures(buffer: ArrayBuffer, parameters: Atmosp
 }
 
 /** Whether a buffer is gzipped (a file served without `Content-Encoding`, or bytes the app read itself). */
-export function isGzipped(buffer: ArrayBuffer): boolean {
+export const isGzipped = (buffer: ArrayBuffer): boolean => {
   if (buffer.byteLength < 2) return false
   const bytes = new Uint8Array(buffer, 0, 2)
   return bytes[0] === GZIP_MAGIC[0] && bytes[1] === GZIP_MAGIC[1]
 }
 
 /** Gzips a file for serving (`CompressionStream`), as `atmosphere.exportTextures()` does. */
-export async function gzipAtmosphereTextures(buffer: ArrayBuffer): Promise<ArrayBuffer> {
+export const gzipAtmosphereTextures = async (buffer: ArrayBuffer): Promise<ArrayBuffer> => {
   if (typeof CompressionStream === 'undefined') throw new Error('gzipAtmosphereTextures needs CompressionStream: export the textures on a current browser.')
   return new Response(new Blob([buffer]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()
 }
@@ -113,7 +113,7 @@ export async function gzipAtmosphereTextures(buffer: ArrayBuffer): Promise<Array
  * `decodeAtmosphereTextures` for a file as fetched: decompressed first when gzipped (`DecompressionStream`). A server
  * that sends it with `Content-Encoding: gzip` has the browser decompress it instead.
  */
-export async function readAtmosphereTextureFile(buffer: ArrayBuffer, parameters: AtmosphereParameters): Promise<AtmosphereTextureData | AtmosphereTextureFileProblem> {
+export const readAtmosphereTextureFile = async (buffer: ArrayBuffer, parameters: AtmosphereParameters): Promise<AtmosphereTextureData | AtmosphereTextureFileProblem> => {
   if (!isGzipped(buffer)) return decodeAtmosphereTextures(buffer, parameters)
   if (typeof DecompressionStream === 'undefined') return 'decompression'
   let decompressed: ArrayBuffer
@@ -126,7 +126,7 @@ export async function readAtmosphereTextureFile(buffer: ArrayBuffer, parameters:
 }
 
 /** Values per row of the scattering texture (RGBA texels), or all of them when the sizes do not match the data. */
-function scatteringRowValues(parameters: AtmosphereParameters, count: number): number {
+const scatteringRowValues = (parameters: AtmosphereParameters, count: number): number => {
   const rowValues = parameters.getScatteringTextureSizeTexels().x * 4
   return rowValues > 0 && count % rowValues === 0 ? rowValues : Math.max(count, 1)
 }
@@ -137,7 +137,7 @@ function scatteringRowValues(parameters: AtmosphereParameters, count: number): n
  * data becomes small numbers in long runs, which gzip packs well. `decodeScattering` undoes it exactly. Internal: exported
  * for the tests.
  */
-export function encodeScattering(values: Uint16Array, rowValues: number, target: Uint8Array): void {
+export const encodeScattering = (values: Uint16Array, rowValues: number, target: Uint8Array): void => {
   const count = values.length
   for (let index = 0; index < count; index++) {
     const column = index % rowValues
@@ -151,7 +151,7 @@ export function encodeScattering(values: Uint16Array, rowValues: number, target:
 }
 
 /** The half floats `encodeScattering` wrote. About 20 ms for the default 4 million values on a desktop. */
-export function decodeScattering(bytes: Uint8Array, count: number, rowValues: number): Uint16Array {
+export const decodeScattering = (bytes: Uint8Array, count: number, rowValues: number): Uint16Array => {
   const values = new Uint16Array(count)
   // The first row: from the left only. Stores wrap modulo 2¹⁶, as the encoder's residuals did.
   for (let index = 0; index < rowValues; index++) values[index] = bytes[index]! + (bytes[count + index]! << 8) + (index >= 4 ? values[index - 4]! : 0)
@@ -166,15 +166,15 @@ export function decodeScattering(bytes: Uint8Array, count: number, rowValues: nu
   return values
 }
 
-function isCount(value: unknown): value is number {
+const isCount = (value: unknown): value is number => {
   return Number.isInteger(value) && (value as number) >= 0
 }
 
-function align4(byteOffset: number): number {
+const align4 = (byteOffset: number): number => {
   return (byteOffset + 3) & ~3
 }
 
-function toHalfFloats(values: Float32Array): Uint16Array {
+const toHalfFloats = (values: Float32Array): Uint16Array => {
   const result = new Uint16Array(values.length)
   for (let index = 0; index < values.length; index++) result[index] = DataUtils.toHalfFloat(values[index]!)
   return result

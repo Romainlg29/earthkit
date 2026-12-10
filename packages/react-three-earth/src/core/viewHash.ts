@@ -6,7 +6,7 @@ import type { MapView, MapViewChange } from './EarthCamera.js'
  * `pitchDegrees + 90`). Bearing and pitch are left out when both are 0, pitch alone when it is 0.
  * @example earth.addEventListener('moveend', () => history.replaceState(null, '', formatViewHash(earth.camera.getView())))
  */
-export function formatViewHash(view: Pick<MapView, 'zoom' | 'latitudeDegrees' | 'longitudeDegrees' | 'headingDegrees' | 'pitchDegrees'>): string {
+export const formatViewHash = (view: Pick<MapView, 'zoom' | 'latitudeDegrees' | 'longitudeDegrees' | 'headingDegrees' | 'pitchDegrees'>): string => {
   // Precision as MapLibre: enough decimals for a pixel at this zoom.
   const decimals = Math.ceil((view.zoom * Math.LN2 + Math.log(512 / 360 / 0.5)) / Math.LN10)
   const round = (value: number, places: number) => {
@@ -26,7 +26,7 @@ export function formatViewHash(view: Pick<MapView, 'zoom' | 'latitudeDegrees' | 
  * `<EarthProvider initialView>`. Null when it is not one.
  * @example const initialView = parseViewHash(location.hash) ?? { longitudeDegrees: 0, latitudeDegrees: 20, zoom: 2 }
  */
-export function parseViewHash(hash: string): MapViewChange | null {
+export const parseViewHash = (hash: string): MapViewChange | null => {
   const parts = hash.replace(/^#/, '').split('/')
   if (parts.length < 3 || parts.length > 5) return null
   const numbers = parts.map(Number)

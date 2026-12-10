@@ -91,7 +91,7 @@ interface WeightedPolygon {
 }
 
 /** Checks the options, throwing an error that states the fix. */
-export function validateScatterFeatureMapOptions(options: ScatterFeatureMapOptions): void {
+export const validateScatterFeatureMapOptions = (options: ScatterFeatureMapOptions): void => {
   const { data, source, weight = 1, outsideWeight = 0 } = options
   if ((data === undefined) === (source === undefined)) throw new Error('ScatterFeatureMap: pass either `data` (the app\'s GeoJSON) or `source` (a map style\'s source), not both or neither.')
   if (data !== undefined && (typeof data !== 'object' || data === null || typeof (data as { type?: unknown }).type !== 'string')) {
@@ -222,7 +222,7 @@ export class ScatterFeatureMap {
 }
 
 /** A promise, or a rejection once `milliseconds` pass or `signal` aborts. */
-function settleWithin<T>(promise: Promise<T>, milliseconds: number, signal: AbortSignal, sourceId: string): Promise<T> {
+const settleWithin = <T>(promise: Promise<T>, milliseconds: number, signal: AbortSignal, sourceId: string): Promise<T> => {
   return new Promise<T>((resolve, reject) => {
     if (signal.aborted) return reject(new Error('the map was disposed'))
     const timer = setTimeout(
@@ -239,14 +239,14 @@ function settleWithin<T>(promise: Promise<T>, milliseconds: number, signal: Abor
 }
 
 /** The features of GeoJSON: a collection's, a feature alone, or a geometry as a feature without properties. */
-export function toFeatures(data: ScatterFeatureData): readonly ScatterFeature[] {
+export const toFeatures = (data: ScatterFeatureData): readonly ScatterFeature[] => {
   if (data.type === 'FeatureCollection') return (data as { features: readonly ScatterFeature[] }).features
   if (data.type === 'Feature') return [data as ScatterFeature]
   return [{ type: 'Feature', properties: {}, geometry: data as ScatterFeatureGeometry }]
 }
 
 /** Each polygon of a geometry, as its rings (the outer ring, then its holes). */
-export function polygonsOf(geometry: ScatterFeatureGeometry): number[][][][] {
+export const polygonsOf = (geometry: ScatterFeatureGeometry): number[][][][] => {
   switch (geometry.type) {
     case 'Polygon':
       return [geometry.coordinates]
@@ -263,7 +263,7 @@ export function polygonsOf(geometry: ScatterFeatureGeometry): number[][][][] {
  * Raises the cells of a grid over west, south, east, north (degrees; rows from the south, columns from the west) whose
  * centres lie inside a polygon to `weight`, by scanlines with the even-odd rule (holes stay out).
  */
-export function fillPolygon(
+export const fillPolygon = (
   grid: Float32Array,
   size: number,
   rings: readonly (readonly (readonly number[])[])[],
@@ -273,7 +273,7 @@ export function fillPolygon(
   east: number,
   north: number,
   values?: { grids: readonly Float32Array[]; values: readonly number[] },
-): void {
+): void => {
   const columnsPerDegree = size / (east - west)
   const rowsPerDegree = size / (north - south)
   const crossings: number[] = []

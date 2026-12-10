@@ -245,16 +245,16 @@ export class TouchGestures {
   }
 }
 
-function copyFinger(from: Finger, to: Finger): void {
+const copyFinger = (from: Finger, to: Finger): void => {
   to.clientX = from.clientX
   to.clientY = from.clientY
 }
 
-function fingerDistance(a: Finger, b: Finger): number {
+const fingerDistance = (a: Finger, b: Finger): number => {
   return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
 }
 
-function toScreenPoint(finger: Finger, rect: DOMRect): ScreenPoint {
+const toScreenPoint = (finger: Finger, rect: DOMRect): ScreenPoint => {
   return new Vector2(((finger.clientX - rect.left) / rect.width) * 2 - 1, 1 - ((finger.clientY - rect.top) / rect.height) * 2)
 }
 
@@ -270,7 +270,7 @@ const spanPrevious = new Vector3()
 const spanCurrent = new Vector3()
 
 /** The ray from the camera through a screen point (normalized device coordinates), in world space. */
-export function getScreenRay(camera: Camera, point: ScreenPoint, target = ray): Ray {
+export const getScreenRay = (camera: Camera, point: ScreenPoint, target = ray): Ray => {
   camera.updateMatrixWorld()
   target.origin.setFromMatrixPosition(camera.matrixWorld)
   target.direction.set(point.x, point.y, 0.5).unproject(camera).sub(target.origin).normalize()
@@ -278,7 +278,7 @@ export function getScreenRay(camera: Camera, point: ScreenPoint, target = ray): 
 }
 
 /** Signed angle from `from` to `to` about `axis` (all perpendicular to it, or projected), in radians. */
-function signedAngle(from: Vector3, to: Vector3, axis: Vector3): number {
+const signedAngle = (from: Vector3, to: Vector3, axis: Vector3): number => {
   return Math.atan2(scratchVector.crossVectors(from, to).dot(axis), from.dot(to))
 }
 
@@ -288,7 +288,7 @@ function signedAngle(from: Vector3, to: Vector3, axis: Vector3): number {
  * plane) does pan, twist and pinch together. Returns false, leaving the camera, if a finger points above
  * the horizon.
  */
-export function applyTwoFingerTransformOnPlane(camera: Camera, plane: Plane, frame: TwoFingerFrame, limits: DistanceLimits = {}): boolean {
+export const applyTwoFingerTransformOnPlane = (camera: Camera, plane: Plane, frame: TwoFingerFrame, limits: DistanceLimits = {}): boolean => {
   const [previous0, previous1, current0, current1] = planeHits
   const points = [frame.previous[0], frame.previous[1], frame.current[0], frame.current[1]]
   for (let index = 0; index < 4; index++) {
@@ -319,7 +319,7 @@ export interface DistanceLimits {
   maximumHeightMeters?: number
 }
 
-function clampScale(scale: number, heightMeters: number, { minimumHeightMeters = 1, maximumHeightMeters = Infinity }: DistanceLimits): number {
+const clampScale = (scale: number, heightMeters: number, { minimumHeightMeters = 1, maximumHeightMeters = Infinity }: DistanceLimits): number => {
   if (heightMeters <= 0) return scale
   return MathUtils.clamp(scale, minimumHeightMeters / heightMeters, maximumHeightMeters / heightMeters)
 }
@@ -334,7 +334,7 @@ const upAtMiddle = new Vector3()
  * ground. When a finger misses the globe (seen from orbit), it only zooms with the spread, towards the Earth's
  * centre.
  */
-export function applyTwoFingerTransformOnGlobe(camera: Camera, frame: TwoFingerFrame, limits: DistanceLimits = {}): void {
+export const applyTwoFingerTransformOnGlobe = (camera: Camera, frame: TwoFingerFrame, limits: DistanceLimits = {}): void => {
   const [previous0, previous1, current0, current1] = globeHits
   const points = [frame.previous[0], frame.previous[1], frame.current[0], frame.current[1]]
   let allHit = true
@@ -387,7 +387,7 @@ export function applyTwoFingerTransformOnGlobe(camera: Camera, frame: TwoFingerF
 }
 
 /** Tilt of a camera away from looking straight down, in radians: 0 looks down, π/2 at the horizon. */
-export function getTiltRadians(camera: Camera, up: Vector3): number {
+export const getTiltRadians = (camera: Camera, up: Vector3): number => {
   const forward = scratchVector.set(0, 0, -1).transformDirection(camera.matrixWorld)
   return Math.acos(MathUtils.clamp(-forward.dot(up), -1, 1))
 }
@@ -399,7 +399,7 @@ const right = new Vector3()
  * screen height tilts a quarter turn, as in Apple Maps. Keeps the tilt between 0 (straight down) and
  * `maximumTiltRadians`.
  */
-export function applyTwoFingerTilt(camera: Camera, frame: TwoFingerFrame, pivot: Vector3, up: Vector3, maximumTiltRadians: number): void {
+export const applyTwoFingerTilt = (camera: Camera, frame: TwoFingerFrame, pivot: Vector3, up: Vector3, maximumTiltRadians: number): void => {
   const travel = (frame.current[0].y - frame.previous[0].y + frame.current[1].y - frame.previous[1].y) / 2
   // A screen point's y runs -1 to 1: half a screen height (travel 1) is a quarter turn.
   const requested = (travel * Math.PI) / 2

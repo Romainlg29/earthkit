@@ -36,7 +36,7 @@ export type ObjectSettingName = keyof typeof OBJECT_SETTINGS
 const VARIANT_RANDOM_KEY = 14
 
 /** Compiles `variant` (null: none, a random pick), throwing an error that names the fix. */
-export function compileVariant(variant: ScatterExpression | null): CompiledScatterExpression | null {
+export const compileVariant = (variant: ScatterExpression | null): CompiledScatterExpression | null => {
   return variant === null ? null : compileScatterExpression(variant, 'variant', VARIANT_RANDOM_KEY)
 }
 
@@ -46,7 +46,7 @@ export const MAXIMUM_SCATTER_ATTRIBUTES = 4
 const ATTRIBUTE_RANDOM_KEY = 100
 
 /** Compiles the per-object attributes in their order, throwing an error that names the attribute and the fix. */
-export function compileAttributes(attributes: Readonly<Record<string, ScatterExpression>> | undefined): CompiledScatterExpression[] {
+export const compileAttributes = (attributes: Readonly<Record<string, ScatterExpression>> | undefined): CompiledScatterExpression[] => {
   const entries = Object.entries(attributes ?? {})
   if (entries.length > MAXIMUM_SCATTER_ATTRIBUTES) {
     throw new Error(`Scatter: attributes holds ${entries.length} numbers, at most ${MAXIMUM_SCATTER_ATTRIBUTES}: each is a vertex buffer of its own. Combine some in one expression, or drop those the material does not read.`)
@@ -63,13 +63,13 @@ export function compileAttributes(attributes: Readonly<Record<string, ScatterExp
 const DENSITY_RANDOM_KEY = 13
 
 /** Compiles `density`, which a number or an expression gives, throwing an error that names the fix. */
-export function compileDensity(density: ScatterExpression): CompiledScatterExpression {
+export const compileDensity = (density: ScatterExpression): CompiledScatterExpression => {
   if (typeof density === 'number' && !(density >= 0 && density <= 1)) throw new Error(`Scatter: density must be between 0 and 1, or an expression, got ${density}.`)
   return compileScatterExpression(density, 'density', DENSITY_RANDOM_KEY)
 }
 
 /** Compiles the per-object settings, throwing an error that names the setting and the fix. */
-export function compileObjectSettings(settings: Pick<PlacementSettings, ObjectSettingName>): Record<ObjectSettingName, CompiledScatterExpression> {
+export const compileObjectSettings = (settings: Pick<PlacementSettings, ObjectSettingName>): Record<ObjectSettingName, CompiledScatterExpression> => {
   return Object.fromEntries(
     Object.entries(OBJECT_SETTINGS).map(([name, salt]) => [name, compileScatterExpression(settings[name as ObjectSettingName], name, salt)]),
   ) as Record<ObjectSettingName, CompiledScatterExpression>
@@ -163,7 +163,7 @@ const WALL_SHAPE = 1e-3
 const NEAREST_TOLERANCE = 1e-4
 
 /** Places a tile's objects. Pure: the scatter worker and the main-thread path both run it. */
-export function runPlacement(request: PlacementRequest): PlacementResult {
+export const runPlacement = (request: PlacementRequest): PlacementResult => {
   const { region, matrixWorld: m, positions, index, normals, surfaces, lifts, densityGrid, densitySize, propertyGrids, topmost, settings, exaggeration, maximumInstances } = request
   const variantCount = Math.max(1, request.variantCount ?? 1)
   const [west, south, east, north] = region
@@ -352,7 +352,7 @@ export function runPlacement(request: PlacementRequest): PlacementResult {
  * The unit vector at a compass heading (radians clockwise from north) on the plane square to `up` (unit): the ground's
  * north taken onto that plane, turned towards east.
  */
-function headingVector(up: number[], groundUp: readonly [number, number, number], northX: number, northY: number, northZ: number, heading: number): [number, number, number] {
+const headingVector = (up: number[], groundUp: readonly [number, number, number], northX: number, northY: number, northZ: number, heading: number): [number, number, number] => {
   const [upX, upY, upZ] = up as [number, number, number]
   const along = northX * upX + northY * upY + northZ * upZ
   let [x, y, z] = [northX - upX * along, northY - upY * along, northZ - upZ * along]
@@ -375,14 +375,14 @@ function headingVector(up: number[], groundUp: readonly [number, number, number]
   return [x * cosine + ex * sine, y * cosine + ey * sine, z * cosine + ez * sine]
 }
 
-function mean(values: Float32Array): number {
+const mean = (values: Float32Array): number => {
   let sum = 0
   for (const value of values) sum += value
   return values.length === 0 ? 0 : sum / values.length
 }
 
 /** A grid's value at u, v (0 to 1 from the west and the south), bilinear between cell centres. */
-export function sampleGrid(grid: Float32Array, size: number, u: number, v: number): number {
+export const sampleGrid = (grid: Float32Array, size: number, u: number, v: number): number => {
   if (size < 2) return grid[0] ?? 0
   const x = Math.min(size - 1, Math.max(0, u * size - 0.5))
   const y = Math.min(size - 1, Math.max(0, v * size - 0.5))
@@ -399,7 +399,7 @@ export function sampleGrid(grid: Float32Array, size: number, u: number, v: numbe
 const STRIDE = 21
 
 /** Sorts placed objects by rank, keeps the first `maximumInstances` and writes their matrices. */
-function writeResult(id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number, inverse: number[], maximumHeightOffset: number, variantCount: number, attributeValues: number[] = [], attributeCount = 0): PlacementResult {
+const writeResult = (id: number, placed: number[], exaggeration: number, maximumInstances: number, candidates: number, inverse: number[], maximumHeightOffset: number, variantCount: number, attributeValues: number[] = [], attributeCount = 0): PlacementResult => {
   const total = placed.length / STRIDE
   const count = Math.min(total, maximumInstances)
   const variantOf = (at: number): number => Math.min(variantCount - 1, Math.max(0, placed[at * STRIDE + 14]!)) || 0
@@ -510,7 +510,7 @@ interface TriangleGrid {
   cells: number[][]
 }
 
-export function buildGrid(positions: Float32Array, index: Uint16Array | Uint32Array, m: number[], west: number, east: number): TriangleGrid | null {
+export const buildGrid = (positions: Float32Array, index: Uint16Array | Uint32Array, m: number[], west: number, east: number): TriangleGrid | null => {
   const count = positions.length / 3
   if (count === 0 || index.length < 3) return null
   const longitudes = new Float64Array(count)
@@ -567,7 +567,7 @@ export function buildGrid(positions: Float32Array, index: Uint16Array | Uint32Ar
  * Writes the triangle under a point and its barycentric weights; false where none holds it. With `highest`, of the
  * triangles holding it, the one farthest out along the ground's up.
  */
-export function locate(
+export const locate = (
   grid: TriangleGrid,
   index: Uint16Array | Uint32Array,
   longitude: number,
@@ -575,7 +575,7 @@ export function locate(
   vertices: number[],
   weights: number[],
   highest: { positions: Float32Array; m: number[] } | null,
-): boolean {
+): boolean => {
   const column = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((longitude - grid.west) / grid.cellWidth)))
   const row = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((latitude - grid.south) / grid.cellHeight)))
   const { longitudes, latitudes } = grid
@@ -655,7 +655,7 @@ const WGS84_E2 = WGS84_F * (2 - WGS84_F)
 const WGS84_EP2 = WGS84_E2 / (1 - WGS84_E2)
 
 /** ECEF metres to longitude and latitude in radians (Bowring's formula, well under a millimetre near the surface). */
-export function toGeodetic(x: number, y: number, z: number, target: number[]): number[] {
+export const toGeodetic = (x: number, y: number, z: number, target: number[]): number[] => {
   const p = Math.hypot(x, y)
   const theta = Math.atan2(z * WGS84_A, p * WGS84_B)
   const sine = Math.sin(theta)
@@ -666,20 +666,20 @@ export function toGeodetic(x: number, y: number, z: number, target: number[]): n
 }
 
 /** Height above the ellipsoid of an ECEF point (metres) at its geodetic latitude. */
-function ellipsoidHeight(x: number, y: number, z: number, latitude: number): number {
+const ellipsoidHeight = (x: number, y: number, z: number, latitude: number): number => {
   const sine = Math.sin(latitude)
   return Math.hypot(x, y) * Math.cos(latitude) + z * sine - WGS84_A * Math.sqrt(1 - WGS84_E2 * sine * sine)
 }
 
 /** A point of a mesh's frame in ECEF, into `target`. */
-function transform(m: number[], x: number, y: number, z: number, target: number[]): void {
+const transform = (m: number[], x: number, y: number, z: number, target: number[]): void => {
   target[0] = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!
   target[1] = m[1]! * x + m[5]! * y + m[9]! * z + m[13]!
   target[2] = m[2]! * x + m[6]! * y + m[10]! * z + m[14]!
 }
 
 /** A triangle's normal in the mesh's frame (either side). */
-function faceNormal(positions: Float32Array, vertices: number[]): [number, number, number] {
+const faceNormal = (positions: Float32Array, vertices: number[]): [number, number, number] => {
   const [a, b, c] = [vertices[0]! * 3, vertices[1]! * 3, vertices[2]! * 3]
   const firstX = positions[b]! - positions[a]!
   const firstY = positions[b + 1]! - positions[a + 1]!
@@ -764,12 +764,12 @@ class ClearanceGrid {
 }
 
 /** A row-major 3 × 3's transpose times a vector. */
-function rotateTransposed(r: number[], x: number, y: number, z: number): [number, number, number] {
+const rotateTransposed = (r: number[], x: number, y: number, z: number): [number, number, number] => {
   return [r[0]! * x + r[3]! * y + r[6]! * z, r[1]! * x + r[4]! * y + r[7]! * z, r[2]! * x + r[5]! * y + r[8]! * z]
 }
 
 /** The inverse of a matrix's upper 3 × 3 (rotation and scale), row-major. */
-function invertRotation(m: number[]): number[] {
+const invertRotation = (m: number[]): number[] => {
   const [a, b, c, d, e, f, g, h, i] = [m[0]!, m[4]!, m[8]!, m[1]!, m[5]!, m[9]!, m[2]!, m[6]!, m[10]!]
   const determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
   const inverse = 1 / determinant
@@ -786,21 +786,21 @@ function invertRotation(m: number[]): number[] {
   ]
 }
 
-function rotate(r: number[], x: number, y: number, z: number): [number, number, number] {
+const rotate = (r: number[], x: number, y: number, z: number): [number, number, number] => {
   return [r[0]! * x + r[1]! * y + r[2]! * z, r[3]! * x + r[4]! * y + r[5]! * z, r[6]! * x + r[7]! * y + r[8]! * z]
 }
 
-function normalize([x, y, z]: readonly number[]): [number, number, number] {
+const normalize = ([x, y, z]: readonly number[]): [number, number, number] => {
   const length = Math.sqrt(x! * x! + y! * y! + z! * z!) || 1
   return [x! / length, y! / length, z! / length]
 }
 
 /** The buffers a request transfers (its copies of the mesh's attributes). */
-export function placementRequestTransferables(request: PlacementRequest): Transferable[] {
+export const placementRequestTransferables = (request: PlacementRequest): Transferable[] => {
   return [request.positions.buffer, request.index.buffer, request.avoid?.buffer, request.normals?.buffer, request.surfaces?.buffer, request.lifts?.buffer, request.densityGrid?.buffer, ...Object.values(request.propertyGrids ?? {}).map(grid => grid.buffer)].filter(buffer => buffer !== undefined) as Transferable[]
 }
 
 /** The buffers a result transfers. */
-export function placementTransferables(result: PlacementResult): Transferable[] {
+export const placementTransferables = (result: PlacementResult): Transferable[] => {
   return [result.matrices.buffer, result.instances.buffer, result.lifts.buffer, result.ranks.buffer, result.grounds.buffer, result.groundOffsets.buffer, result.attributes.buffer] as Transferable[]
 }

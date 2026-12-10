@@ -26,13 +26,13 @@ afterEach(() => {
 
 const glossy: TerrainShadingDefinition = { name: 'glossy', shade: () => ({ roughness: float(0.1) as unknown as Node<'float'> }) }
 
-function setOf(...definitions: TerrainShadingDefinition[]): TerrainShadingSet {
+const setOf = (...definitions: TerrainShadingDefinition[]): TerrainShadingSet => {
   const set = new TerrainShadingSet()
   set.setDefinitions(definitions)
   return set
 }
 
-function layerCount(material: MeshStandardNodeMaterial, count: number): void {
+const layerCount = (material: MeshStandardNodeMaterial, count: number): void => {
   ;(material.defines as Record<string, number>).LAYER_COUNT = count
 }
 
@@ -293,7 +293,7 @@ describe('terrain material slots', () => {
 })
 
 describe('Terrain with shadings', () => {
-  function lateMeshMaterial(replacement: TileMaterialReplacementPlugin): unknown {
+  const lateMeshMaterial = (replacement: TileMaterialReplacementPlugin): unknown => {
     const mesh = new Mesh(new BufferGeometry(), new MeshStandardMaterial())
     const scene = new Group()
     scene.add(mesh)

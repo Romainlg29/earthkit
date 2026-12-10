@@ -34,7 +34,7 @@ type ColorName = keyof typeof COLORS
  * `?example=sdf`: an example plugin that raymarches signed-distance shapes on the globe (src/sdf/). Each shape writes
  * its true depth, so the mountain hides its lower half, it hides the mountain, and the atmosphere hazes it.
  */
-export function SdfShapesExample() {
+export const SdfShapesExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [shape, setShape] = useState<ShapeName>('beacon')
   const [color, setColor] = useState<ColorName>('orange')

@@ -437,7 +437,7 @@ export class ShapeBuilder {
 }
 
 /** Inserts points so that no segment is longer than `step` (a gradient is sampled at every point). */
-function subdivideLine(line: readonly Point[], step: number): Point[] {
+const subdivideLine = (line: readonly Point[], step: number): Point[] => {
   if (!(step > 0)) return line.slice()
   const result: Point[] = [line[0]!]
   for (let index = 1; index < line.length; index++) {
@@ -450,7 +450,7 @@ function subdivideLine(line: readonly Point[], step: number): Point[] {
   return result
 }
 
-function cumulativeDistances(line: readonly Point[]): number[] {
+const cumulativeDistances = (line: readonly Point[]): number[] => {
   const distances = [0]
   for (let index = 1; index < line.length; index++) {
     distances.push(distances[index - 1]! + Math.hypot(line[index]!.x - line[index - 1]!.x, line[index]!.y - line[index - 1]!.y))
@@ -458,14 +458,14 @@ function cumulativeDistances(line: readonly Point[]): number[] {
   return distances
 }
 
-function segmentNormal(from: Point, to: Point): Point {
+const segmentNormal = (from: Point, to: Point): Point => {
   const dx = to.x - from.x
   const dy = to.y - from.y
   const length = Math.hypot(dx, dy)
   return { x: -dy / length, y: dx / length }
 }
 
-function removeDuplicatePoints(points: readonly Point[]): Point[] {
+const removeDuplicatePoints = (points: readonly Point[]): Point[] => {
   const result: Point[] = []
   for (const point of points) {
     const last = result.at(-1)
@@ -475,7 +475,7 @@ function removeDuplicatePoints(points: readonly Point[]): Point[] {
 }
 
 /** Splits a polyline into its dashes. `pattern` alternates dash and gap lengths, in tile units. */
-export function splitIntoDashes(line: readonly Point[], pattern: readonly number[]): Point[][] {
+export const splitIntoDashes = (line: readonly Point[], pattern: readonly number[]): Point[][] => {
   const total = pattern.reduce((sum, length) => sum + length, 0)
   if (!(total > 0)) return [line.slice()]
   const dashes: Point[][] = []

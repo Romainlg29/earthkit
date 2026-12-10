@@ -544,13 +544,13 @@ interface InteractionResources {
   pressures: StorageBufferNode<'vec4'>
 }
 
-function checkGridSize(gridSize: number): void {
+const checkGridSize = (gridSize: number): void => {
   if (!Number.isInteger(Math.log2(gridSize)) || gridSize < 32 || gridSize > 512) {
     throw new Error(`WaveInteraction: the grid size must be a power of two from 32 to 512, got ${gridSize}.`)
   }
 }
 
-function checkPressureOptions({ lengthMeters, widthMeters, pressurePascals, foamPerSecond }: Required<WavePressureOptions>): void {
+const checkPressureOptions = ({ lengthMeters, widthMeters, pressurePascals, foamPerSecond }: Required<WavePressureOptions>): void => {
   if (!(lengthMeters > 0) || !(widthMeters > 0) || !Number.isFinite(lengthMeters) || !Number.isFinite(widthMeters)) {
     throw new Error(`WavePressure: lengthMeters and widthMeters must be finite and above 0, got ${lengthMeters} and ${widthMeters}.`)
   }
@@ -559,7 +559,7 @@ function checkPressureOptions({ lengthMeters, widthMeters, pressurePascals, foam
 }
 
 /** How much of its pressure a pressure placed `ageSeconds` ago presses, 0 to 1: eased in over `WAVE_INTERACTION_RAMP_SECONDS` (smootherstep). */
-export function pressureRamp(ageSeconds: number): number {
+export const pressureRamp = (ageSeconds: number): number => {
   const t = Math.min(Math.max(ageSeconds / WAVE_INTERACTION_RAMP_SECONDS, 0), 1)
   return t * t * t * (t * (t * 6 - 15) + 10)
 }

@@ -14,7 +14,7 @@ const groundCamera = new Vector3(0, 0, parameters.bottomRadiusMeters + 100)
  * The texel's rgb at a share of the azimuth from the sun (0 towards it, 1 away) and of the rows (0 the zenith, 0.5 the
  * horizon, 1 the nadir).
  */
-function texel(sky: StandInSky, azimuth: number, zenith: number): [number, number, number] {
+const texel = (sky: StandInSky, azimuth: number, zenith: number): [number, number, number] => {
   const data = sky.texture.image.data as Uint16Array
   const { width, height } = sky.texture.image
   const offset = (Math.round(zenith * (height - 1)) * width + Math.round(azimuth * (width - 1))) * 4

@@ -15,13 +15,13 @@ const TOOLS = [
 ] as const
 
 /** The figure a measurement's label shows. */
-function describe(measurement: Measurement, unitSystem: UnitSystem): string {
+const describe = (measurement: Measurement, unitSystem: UnitSystem): string => {
   if (measurement.kind === 'distance') return formatLength(measurement.lengthMeters, { unitSystem })
   return `${formatArea(measurement.areaSquareMeters, { unitSystem })} · ${formatLength(measurement.perimeterMeters, { unitSystem })}`
 }
 
 /** A label on the map at each measurement, the one being drawn included. Plain markers: the measure draws no text. */
-export function MeasurementLabels({ measure, unitSystem }: { measure: Measure; unitSystem: UnitSystem }) {
+export const MeasurementLabels = ({ measure, unitSystem }: { measure: Measure; unitSystem: UnitSystem }) => {
   const { measurements, live } = useMeasureState(measure)
   const shown = live === null ? measurements : [...measurements, live]
   return (
@@ -45,12 +45,12 @@ export function MeasurementLabels({ measure, unitSystem }: { measure: Measure; u
 }
 
 /** A terrain height: whole metres or feet, whatever its size. */
-function formatHeight(heightMeters: number, unitSystem: UnitSystem): string {
+const formatHeight = (heightMeters: number, unitSystem: UnitSystem): string => {
   return unitSystem === 'metric' ? `${Math.round(heightMeters).toLocaleString()} m` : `${Math.round(heightMeters / 0.3048).toLocaleString()} ft`
 }
 
 /** The profile as an SVG line: distance across, height up. */
-function ProfileChart({ profile, unitSystem }: { profile: ElevationProfile; unitSystem: UnitSystem }) {
+const ProfileChart = ({ profile, unitSystem }: { profile: ElevationProfile; unitSystem: UnitSystem }) => {
   const { samples, lengthMeters, minimumHeightMeters, maximumHeightMeters } = profile
   if (minimumHeightMeters === null || maximumHeightMeters === null || lengthMeters === 0) return <ControlStatus>Terrain along the line is still loading.</ControlStatus>
   const width = 300
@@ -75,7 +75,7 @@ function ProfileChart({ profile, unitSystem }: { profile: ElevationProfile; unit
 }
 
 /** The toolbar, the readout and the profile: plain elements on the measure's state. The plugin ships none of this. */
-export function MeasurePanel({ measure, unitSystem, setUnitSystem }: { measure: Measure; unitSystem: UnitSystem; setUnitSystem: (system: UnitSystem) => void }) {
+export const MeasurePanel = ({ measure, unitSystem, setUnitSystem }: { measure: Measure; unitSystem: UnitSystem; setUnitSystem: (system: UnitSystem) => void }) => {
   const state = useMeasureState(measure)
   // The profile follows the selected line, else the last one drawn (not the one being drawn: it would sample the
   // terrain on every pointer move).
@@ -118,7 +118,7 @@ export function MeasurePanel({ measure, unitSystem, setUnitSystem }: { measure: 
  * `?example=measure`: distances, areas and elevation profiles with `@earthkit/measure`, a headless plugin on
  * `@earthkit/draw`. Lengths and areas are geodesic on the WGS84 ellipsoid; the profile samples the loaded terrain.
  */
-export function MeasureExample() {
+export const MeasureExample = () => {
   const [unitSystem, setUnitSystem] = useState<UnitSystem>('metric')
   const measure = useMemo(() => {
     const created = new Measure({ keyboard: true })

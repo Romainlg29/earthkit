@@ -36,7 +36,7 @@ export const HEATMAP_SPECIFICATIONS = {
  * kernel reaches, carrying the point, its weight and its radius in pixels. Points in the tile's buffer are left to
  * the neighbouring tile that owns them: densities add up, so a point drawn by two tiles would count twice.
  */
-export function createHeatmapWorkerLayerType(host: WorkerLayerTypeHost): WorkerLayerType {
+export const createHeatmapWorkerLayerType = (host: WorkerLayerTypeHost): WorkerLayerType => {
   return {
     createTileBuilder({ layer, zoom, unitsPerPixel }) {
       // The quad's size needs the intensity; the shader multiplies by the intensity at the drawn zoom.
@@ -94,7 +94,7 @@ const CORNERS = [
  * What the main thread needs of a heatmap layer to colour it: its `heatmap-color` ramp (premultiplied RGBA bytes,
  * sRGB, densities 0 to 1), and its zoom-only paint per integer zoom.
  */
-export function summarizeHeatmapLayer(layer: CompiledStyleLayer, maximumZoom: number): HeatmapLayerSummary {
+export const summarizeHeatmapLayer = (layer: CompiledStyleLayer, maximumZoom: number): HeatmapLayerSummary => {
   const colorRamp = new Uint8Array(HEATMAP_COLOR_RAMP_SIZE * 4)
   const byte = (value: number) => Math.round(Math.min(Math.max(value, 0), 1) * 255)
   for (let index = 0; index < HEATMAP_COLOR_RAMP_SIZE; index++) {

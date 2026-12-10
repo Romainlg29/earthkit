@@ -705,7 +705,7 @@ export interface WaveDepthCacheStrip {
   height: number
 }
 
-function setStrip(strip: WaveDepthCacheStrip, west: number, south: number, width: number, height: number): void {
+const setStrip = (strip: WaveDepthCacheStrip, west: number, south: number, width: number, height: number): void => {
   strip.west = west
   strip.south = south
   strip.width = width
@@ -713,12 +713,12 @@ function setStrip(strip: WaveDepthCacheStrip, west: number, south: number, width
 }
 
 /** `value` modulo `size`, from 0 to `size` - 1 for negative values too. */
-function wrap(value: number, size: number): number {
+const wrap = (value: number, size: number): number => {
   return ((value % size) + size) % size
 }
 
 /** A half float texture the shore pass writes, filtered and wrapping round the square. */
-function createWrappingTexture(size: number, name: string): StorageTexture {
+const createWrappingTexture = (size: number, name: string): StorageTexture => {
   const created = new StorageTexture(size, size)
   created.type = HalfFloatType
   created.minFilter = LinearFilter

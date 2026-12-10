@@ -33,7 +33,7 @@ export interface LimitedView {
 }
 
 /** True when at least one limit is set. */
-export function hasCameraLimits(limits: CameraLimits): boolean {
+export const hasCameraLimits = (limits: CameraLimits): boolean => {
   return (
     limits.minimumZoom !== undefined ||
     limits.maximumZoom !== undefined ||
@@ -47,7 +47,7 @@ export function hasCameraLimits(limits: CameraLimits): boolean {
  * Checks the limits and returns a copy with the fields of each pair in order. Warns, stating the fix, when a
  * minimum is above its maximum or a value is not finite, and drops that pair.
  */
-export function validateCameraLimits(limits: CameraLimits): CameraLimits {
+export const validateCameraLimits = (limits: CameraLimits): CameraLimits => {
   const valid: CameraLimits = {}
   const pair = (name: string, minimum: number | undefined, maximum: number | undefined): [number | undefined, number | undefined] => {
     for (const value of [minimum, maximum]) {
@@ -85,7 +85,7 @@ export function validateCameraLimits(limits: CameraLimits): CameraLimits {
 }
 
 /** The longitude inside the west-east range (crossing the antimeridian when west > east), else the nearer edge. */
-export function clampLongitudeDegrees(longitudeDegrees: number, westDegrees: number, eastDegrees: number): number {
+export const clampLongitudeDegrees = (longitudeDegrees: number, westDegrees: number, eastDegrees: number): number => {
   // A range of a full turn or more holds every longitude.
   if (eastDegrees - westDegrees >= 360) return longitudeDegrees
   const west = wrapLongitudeDegrees(westDegrees)
@@ -100,7 +100,7 @@ export function clampLongitudeDegrees(longitudeDegrees: number, westDegrees: num
 }
 
 /** The view moved inside the limits; the same object when it already is. */
-export function constrainView<View extends LimitedView>(view: View, limits: CameraLimits): View {
+export const constrainView = <View extends LimitedView>(view: View, limits: CameraLimits): View => {
   let { longitudeDegrees, latitudeDegrees, zoom, pitchDegrees } = view
   if (limits.minimumZoom !== undefined) zoom = Math.max(zoom, limits.minimumZoom)
   if (limits.maximumZoom !== undefined) zoom = Math.min(zoom, limits.maximumZoom)

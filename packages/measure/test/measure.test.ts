@@ -16,7 +16,7 @@ const E2 = F * (2 - F)
 const B = A * (1 - F)
 
 /** The ellipsoid's area from the equator to a latitude, per radian of longitude (the exact zone formula). */
-function zoneArea(latitudeDegrees: number): number {
+const zoneArea = (latitudeDegrees: number): number => {
   const sin = Math.sin((latitudeDegrees * Math.PI) / 180)
   const e = Math.sqrt(E2)
   return ((B * B) / 2) * (sin / (1 - E2 * sin * sin) + Math.log((1 + e * sin) / (1 - e * sin)) / (2 * e))
@@ -130,7 +130,7 @@ describe('formatting', () => {
   })
 })
 
-function createContext() {
+const createContext = () => {
   const context: DrawModeContext = {
     earth: null as never,
     store: new FeatureStore(),
@@ -150,7 +150,7 @@ function createContext() {
   return context
 }
 
-function pointer(longitude: number, latitude: number): DrawPointerEvent {
+const pointer = (longitude: number, latitude: number): DrawPointerEvent => {
   return { screen: { xPixels: longitude * 10_000, yPixels: latitude * 10_000 }, geographic: { longitudeDegrees: longitude, latitudeDegrees: latitude, heightMeters: 0 }, pointerType: 'mouse', originalEvent: {} as MouseEvent }
 }
 

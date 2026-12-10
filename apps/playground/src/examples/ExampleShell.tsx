@@ -38,12 +38,12 @@ declare global {
   }
 }
 
-function initialDate(view: CameraView): Date {
+const initialDate = (view: CameraView): Date => {
   const startView = cameraFromParams(view)
   return requestedTimeOfDay === null ? (date ?? new Date()) : dateAtLocalSolarHours(requestedTimeOfDay, startView.longitudeDegrees, date)
 }
 
-function InitialView({ view, onEarth }: { view: CameraView; onEarth?: (earth: EarthImpl) => void }) {
+const InitialView = ({ view, onEarth }: { view: CameraView; onEarth?: (earth: EarthImpl) => void }) => {
   const camera = useThree(state => state.camera)
   const earth = useEarth()
   useLayoutEffect(() => {
@@ -57,7 +57,7 @@ function InitialView({ view, onEarth }: { view: CameraView; onEarth?: (earth: Ea
 }
 
 /** `<EarthControls>`, with the globe controller `create` makes once on mount (none: the map's own). */
-function ShellControls({ create, ...props }: ComponentProps<typeof EarthControls> & { create?: (earth: EarthImpl) => CameraController }) {
+const ShellControls = ({ create, ...props }: ComponentProps<typeof EarthControls> & { create?: (earth: EarthImpl) => CameraController }) => {
   const earth = useEarth()
   const [globe] = useState(() => create?.(earth))
   return <EarthControls globe={globe} {...props} />
@@ -121,7 +121,7 @@ export interface ExampleShellProps {
  * the sidebar listing every example with this one's description and controls, and the time-of-day bar. The sidebar
  * collapses to its title on narrow screens so the map stays usable on a phone.
  */
-export function ExampleShell({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, terrainKey, panel, controls, onEarth, plugins, overlay, createGlobeController, controlsKey, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereSunOcclusion, atmosphereHeightFog, atmosphereLoading, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) {
+export const ExampleShell = ({ title, description, camera, children, terrain, exaggeration, createTerrainMaterial, terrainKey, panel, controls, onEarth, plugins, overlay, createGlobeController, controlsKey, atmosphere = withAtmosphere, atmosphereExposure, atmosphereParameters, atmosphereSunOcclusion, atmosphereHeightFog, atmosphereLoading, showCard = true, className = 'example-canvas', date: dateOverride, viewSwitch = false, gpuTimings = trackTimestamp }: ExampleShellProps) => {
   const [sunDate, setSunDate] = useState(() => initialDate(camera))
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [longitudeDegrees, setLongitudeDegrees] = useState(() => cameraFromParams(camera).longitudeDegrees)
@@ -169,7 +169,7 @@ export function ExampleShell({ title, description, camera, children, terrain, ex
 }
 
 /** Plain lights for `?atmosphere=0`. */
-function PlainLights() {
+const PlainLights = () => {
   return (
     <>
       <ambientLight intensity={0.6} />

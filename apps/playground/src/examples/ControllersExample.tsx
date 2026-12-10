@@ -42,7 +42,7 @@ declare global {
 }
 
 /** Hands the browser check the mode switch and the camera's height above the ground under it. */
-function CheckHandle({ setMode }: { setMode: Dispatch<SetStateAction<Mode>> }) {
+const CheckHandle = ({ setMode }: { setMode: Dispatch<SetStateAction<Mode>> }) => {
   const earth = useEarth()
   const camera = useThree(state => state.camera)
   useEffect(() => {
@@ -66,7 +66,7 @@ function CheckHandle({ setMode }: { setMode: Dispatch<SetStateAction<Mode>> }) {
  * `?example=controllers`: the camera controllers of `@earthkit/controls` (walk, drone, orbit) in place of the map's
  * own, switched from the panel. Each is passed to `<EarthControls globe>`, remounted with a key, keyboard off.
  */
-export function ControllersExample() {
+export const ControllersExample = () => {
   const [mode, setMode] = useState<Mode>('map')
   const style = useMemo(() => rasterBasemapStyle(), [])
 

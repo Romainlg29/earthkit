@@ -9,14 +9,14 @@ import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 
 /** A solid RGBA image. */
-function solid(width: number, height: number, [r, g, b, a]: [number, number, number, number], pixelRatio = 1): StyleImage {
+const solid = (width: number, height: number, [r, g, b, a]: [number, number, number, number], pixelRatio = 1): StyleImage => {
   const data = new Uint8Array(width * height * 4)
   for (let index = 0; index < data.length; index += 4) data.set([r, g, b, a], index)
   return { width, height, data, pixelRatio, sdf: false }
 }
 
 /** RGBA of one pixel of a padded atlas entry. */
-function pixel(data: Uint8Array, width: number, x: number, y: number): number[] {
+const pixel = (data: Uint8Array, width: number, x: number, y: number): number[] => {
   return [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)]
 }
 
@@ -148,7 +148,7 @@ describe('MapStyleProcessor sprites and patterns', () => {
     { name: 'land', features: [{ type: 'Polygon', geometry: [[[0, 0], [4096, 0], [4096, 4096], [0, 4096], [0, 0]]], properties: { pattern: 'dots' } }] },
     { name: 'roads', features: [{ type: 'LineString', geometry: [[[0, 2000], [4096, 2000]]], properties: {} }] },
   ])
-  function style(sprite: unknown, fillPattern: unknown = ['get', 'pattern']) {
+  const style = (sprite: unknown, fillPattern: unknown = ['get', 'pattern']) => {
     return {
       version: 8,
       sprite,

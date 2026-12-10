@@ -21,17 +21,17 @@ const preStatePath = join(root, '.changeset/pre.json');
 const preState = existsSync(preStatePath) ? JSON.parse(readFileSync(preStatePath, 'utf8')) : undefined;
 const distTag = preState?.mode === 'pre' ? preState.tag : 'latest';
 
-function run(command, args, cwd, quiet = false) {
+const run = (command, args, cwd, quiet = false) => {
   return execFileSync(command, args, { cwd, shell, encoding: 'utf8', stdio: ['ignore', 'pipe', quiet ? 'ignore' : 'inherit'] });
-}
+};
 
-function isOnNpm(name, version) {
+const isOnNpm = (name, version) => {
   try {
     return run('npm', ['view', `${name}@${version}`, 'version'], root, true).trim() === version;
   } catch {
     return false; // E404: the package or the version does not exist yet
   }
-}
+};
 
 const packages = readdirSync(join(root, 'packages'))
   .map((folder) => join(root, 'packages', folder))

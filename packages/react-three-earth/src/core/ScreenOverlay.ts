@@ -46,9 +46,9 @@ export interface TerrainCheckState {
 }
 
 /** A state that checks on the next frame with budget: for a new item, or one that moved. */
-export function staleTerrainCheck(): TerrainCheckState {
+export const staleTerrainCheck = (): TerrainCheckState => {
   return { lastCheckMilliseconds: -Infinity, lastCheckSceneVersion: -1 }
-}
+};
 
 /** Something drawn over the canvas at a place on the earth, updated once per frame by `ScreenOverlay`. */
 export interface ScreenOverlayItem {
@@ -216,7 +216,7 @@ export class ScreenOverlay {
  * the frame's budget has a raycast left (taken). When the check is stale but must wait, asks for a follow-up
  * frame, so the answer settles after the camera stops even with on-demand rendering.
  */
-export function startTerrainCheck(frame: ScreenOverlayFrame, state: TerrainCheckState, intervalMilliseconds = TERRAIN_CHECK_INTERVAL_MILLISECONDS): boolean {
+export const startTerrainCheck = (frame: ScreenOverlayFrame, state: TerrainCheckState, intervalMilliseconds = TERRAIN_CHECK_INTERVAL_MILLISECONDS): boolean => {
   if (state.lastCheckSceneVersion === frame.sceneVersion) return false
   const waitMilliseconds = intervalMilliseconds - (frame.timeMilliseconds - state.lastCheckMilliseconds)
   if (waitMilliseconds > 0) {
@@ -231,14 +231,14 @@ export function startTerrainCheck(frame: ScreenOverlayFrame, state: TerrainCheck
   state.lastCheckMilliseconds = frame.timeMilliseconds
   state.lastCheckSceneVersion = frame.sceneVersion
   return true
-}
+};
 
 /** Takes one terrain raycast from the frame's budget. False when the budget is spent: try next frame. */
-function takeRaycast(frame: ScreenOverlayFrame): boolean {
+const takeRaycast = (frame: ScreenOverlayFrame): boolean => {
   if (frame.raycastsLeft <= 0) return false
   frame.raycastsLeft--
   return true
-}
+};
 
 const viewPoint = new Vector3()
 
@@ -246,7 +246,7 @@ const viewPoint = new Vector3()
  * Screen position of a scene point in CSS pixels (written to `target`, not rounded), and whether it is in
  * front of the camera.
  */
-export function sceneToScreen(frame: ScreenOverlayFrame, point: Vector3, target: ScreenPosition): boolean {
+export const sceneToScreen = (frame: ScreenOverlayFrame, point: Vector3, target: ScreenPosition): boolean => {
   const camera = frame.camera
   viewPoint.copy(point).applyMatrix4(camera.matrixWorldInverse)
   const inFront = viewPoint.z < 0
@@ -254,12 +254,12 @@ export function sceneToScreen(frame: ScreenOverlayFrame, point: Vector3, target:
   target.xPixels = ((viewPoint.x + 1) / 2) * frame.widthPixels
   target.yPixels = ((1 - viewPoint.y) / 2) * frame.heightPixels
   return inFront
-}
+};
 
 /** True when the globe hides a scene point: behind the horizon. Never on the flat map. */
-export function isBehindHorizon(frame: ScreenOverlayFrame, point: Vector3): boolean {
+export const isBehindHorizon = (frame: ScreenOverlayFrame, point: Vector3): boolean => {
   return !frame.onFlatMap && isOccludedByEllipsoid(frame.cameraPosition, point)
-}
+};
 
 const raycaster = new Raycaster()
 const hits: Intersection[] = []
@@ -270,7 +270,7 @@ const toPoint = new Vector3()
  * (the point's own ground must not hide it). Only on the globe at rest: on the flat map the tiles are moved
  * on the GPU, so their meshes do not match what is drawn.
  */
-export function isBehindTerrain(frame: ScreenOverlayFrame, point: Vector3, toleranceMeters: number): boolean {
+export const isBehindTerrain = (frame: ScreenOverlayFrame, point: Vector3, toleranceMeters: number): boolean => {
   const terrain = frame.earth.terrain
   if (terrain === null || frame.earth.view.morph !== 0) return false
   toPoint.subVectors(point, frame.cameraPosition)
@@ -284,7 +284,7 @@ export function isBehindTerrain(frame: ScreenOverlayFrame, point: Vector3, toler
   const hidden = hits.length > 0
   hits.length = 0
   return hidden
-}
+};
 
 const east = new Vector3()
 const north = new Vector3()
@@ -294,7 +294,7 @@ const up = new Vector3()
  * The camera's heading and pitch, in degrees, in the local frame at a position: on the globe its east-north-up
  * axes, on the flat map the map's own.
  */
-export function localHeadingAndPitch(frame: ScreenOverlayFrame, longitudeDegrees: number, latitudeDegrees: number): { headingDegrees: number; pitchDegrees: number } {
+export const localHeadingAndPitch = (frame: ScreenOverlayFrame, longitudeDegrees: number, latitudeDegrees: number): { headingDegrees: number; pitchDegrees: number } => {
   const view = frame.earth.view
   if (frame.onFlatMap) {
     east.setFromMatrixColumn(view.anchorFrame, 0)
@@ -305,7 +305,7 @@ export function localHeadingAndPitch(frame: ScreenOverlayFrame, longitudeDegrees
   }
   const { headingRadians, pitchRadians } = headingAndPitch(frame.cameraForward, frame.cameraUp, east, north, up)
   return { headingDegrees: MathUtils.radToDeg(headingRadians), pitchDegrees: MathUtils.radToDeg(pitchRadians) }
-}
+};
 
 // --- The DOM layer over the canvas, shared by the markers and popups of a container -----------------------
 
@@ -391,13 +391,13 @@ ${THEMED} .earthkit-popup[data-anchor="bottom-left"] .earthkit-popup-content { b
 ${THEMED} .earthkit-popup[data-anchor="bottom-right"] .earthkit-popup-content { border-bottom-right-radius: 0; }
 `
 
-function ensureStyle(document: Document): void {
+const ensureStyle = (document: Document): void => {
   if (document.head.querySelector(`style[${STYLE_ELEMENT_ATTRIBUTE}]`) !== null) return
   const style = document.createElement('style')
   style.setAttribute(STYLE_ELEMENT_ATTRIBUTE, '')
   style.textContent = STYLE
   document.head.append(style)
-}
+};
 
 export interface ScreenLayerOptions {
   /**
@@ -412,7 +412,7 @@ export interface ScreenLayerOptions {
  * Shared by everything in the container; give it back with `releaseScreenLayer`. The container is made
  * `position: relative` while it is static.
  */
-export function acquireScreenLayer(container: HTMLElement, { defaultStyles = true }: ScreenLayerOptions = {}): HTMLElement {
+export const acquireScreenLayer = (container: HTMLElement, { defaultStyles = true }: ScreenLayerOptions = {}): HTMLElement => {
   const existing = layers.get(container)
   if (existing !== undefined) {
     existing.users++
@@ -428,14 +428,14 @@ export function acquireScreenLayer(container: HTMLElement, { defaultStyles = tru
   container.append(element)
   layers.set(container, { element, users: 1 })
   return element
-}
+};
 
 /** Gives back a layer from `acquireScreenLayer`; the last user removes it. */
-export function releaseScreenLayer(container: HTMLElement): void {
+export const releaseScreenLayer = (container: HTMLElement): void => {
   const layer = layers.get(container)
   if (layer === undefined) return
   if (--layer.users > 0) return
   layer.element.remove()
   layers.delete(container)
   releaseContainerPosition(container)
-}
+};

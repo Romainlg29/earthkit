@@ -43,7 +43,7 @@ const PAGE_COVER_STYLE: ReadonlyArray<readonly [string, string]> = [
 ]
 
 /** True where the document can fullscreen an element (Chrome, Firefox, desktop Safari, iPad). False on iPhone Safari. */
-export function fullscreenSupported(document: Document): boolean {
+export const fullscreenSupported = (document: Document): boolean => {
   const target = document as FullscreenDocument
   return target.fullscreenEnabled || target.webkitFullscreenEnabled === true
 }

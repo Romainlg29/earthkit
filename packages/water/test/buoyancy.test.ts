@@ -8,7 +8,7 @@ import { Vector3 } from 'three'
 const hull = { longitudeDegrees: 10, latitudeDegrees: 45, headingDegrees: 0, lengthMeters: 10, beamMeters: 4 }
 
 /** A probe whose samples the test sets: bow port, bow starboard, stern port, stern starboard. */
-function fakeProbe(): WaveProbe & { set(heights: number[]): void } {
+const fakeProbe = (): WaveProbe & { set(heights: number[]): void } => {
   const samples: WaveProbeSample[] = []
   return {
     capacity: 4,

@@ -26,7 +26,7 @@ export interface SpriteImageMetrics {
 }
 
 /** The style's sprites as `{ id, url }`; a single URL is the sprite `default`, whose images take no prefix. */
-export function normalizeSprites(sprite: unknown): Array<{ id: string; url: string }> {
+export const normalizeSprites = (sprite: unknown): Array<{ id: string; url: string }> => {
   if (sprite === undefined || sprite === null || sprite === '') return []
   if (typeof sprite === 'string') return [{ id: 'default', url: sprite }]
   if (Array.isArray(sprite)) {
@@ -40,7 +40,7 @@ export function normalizeSprites(sprite: unknown): Array<{ id: string; url: stri
  * The JSON and image URLs of a sprite at a pixel ratio: `@2x` goes before the extension, and before any query
  * string (`https://host/sprite?key=1` → `https://host/sprite@2x.json?key=1`).
  */
-export function spriteUrls(url: string, pixelRatio: number, baseUrl: string): { json: string; image: string } {
+export const spriteUrls = (url: string, pixelRatio: number, baseUrl: string): { json: string; image: string } => {
   const suffix = pixelRatio > 1 ? '@2x' : ''
   const resolved = resolveTemplate(url, baseUrl)
   const queryStart = resolved.search(/[?#]/)
@@ -50,7 +50,7 @@ export function spriteUrls(url: string, pixelRatio: number, baseUrl: string): { 
 }
 
 /** Reads a sprite index (the sprite JSON). Entries without a valid box are skipped. */
-export function parseSpriteIndex(json: unknown): Map<string, SpriteImageMetrics> {
+export const parseSpriteIndex = (json: unknown): Map<string, SpriteImageMetrics> => {
   const images = new Map<string, SpriteImageMetrics>()
   if (typeof json !== 'object' || json === null) return images
   for (const [name, value] of Object.entries(json as Record<string, Record<string, unknown>>)) {
@@ -73,7 +73,7 @@ export function parseSpriteIndex(json: unknown): Map<string, SpriteImageMetrics>
 }
 
 /** Copies a rectangle out of a decoded sheet; null when it reaches past the sheet. */
-function cropImage(sheet: DecodedImage, metrics: SpriteImageMetrics): StyleImage | null {
+const cropImage = (sheet: DecodedImage, metrics: SpriteImageMetrics): StyleImage | null => {
   const { x, y, width, height } = metrics
   if (x + width > sheet.width || y + height > sheet.height) return null
   const data = new Uint8Array(width * height * 4)
@@ -256,22 +256,22 @@ export class StyleImages {
 }
 
 /** The atlas key of an image's icon copy (no style image id starts with a control character). */
-function iconKey(id: string): string {
+const iconKey = (id: string): string => {
   return `\u0001icon\u0000${id}`
 }
 
-function prefixedId(spriteId: string, name: string): string {
+const prefixedId = (spriteId: string, name: string): string => {
   return spriteId === 'default' ? name : `${spriteId}:${name}`
 }
 
-async function loadSprite(
+const loadSprite = async (
   url: string,
   pixelRatio: number,
   baseUrl: string,
   requestHeaders: Record<string, string>,
   fetchFunction: typeof fetch,
   decodeImage: ImageDecoder,
-): Promise<{ sheet: DecodedImage; index: Map<string, SpriteImageMetrics> }> {
+): Promise<{ sheet: DecodedImage; index: Map<string, SpriteImageMetrics> }> => {
   const load = async (ratio: number) => {
     const urls = spriteUrls(url, ratio, baseUrl)
     const [jsonResponse, imageResponse] = await Promise.all([fetchFunction(urls.json, { headers: requestHeaders }), fetchFunction(urls.image, { headers: requestHeaders })])

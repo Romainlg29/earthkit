@@ -5,7 +5,7 @@ import type { DemUnpackFactors } from '../../vector/raster/rasterTiles.js'
  * Starts the terrain worker shipped with the library. Bundlers that do not follow
  * `new Worker(new URL(…, import.meta.url))` can pass their own factory as `createWorker`.
  */
-export function createRasterDemWorker(): Worker {
+export const createRasterDemWorker = (): Worker => {
   // The build rewrites this path to the bundled worker (dist/terrain-worker.js).
   return new Worker(new URL('./rasterDemWorker.ts', import.meta.url), { type: 'module', name: 'earthkit terrain' })
 }

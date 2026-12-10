@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { PerformanceMonitor } from '../src/core/PerformanceMonitor.js'
 
-function fakeRenderer({ trackTimestamp = true } = {}) {
+const fakeRenderer = ({ trackTimestamp = true } = {}) => {
   const calls = { resolve: 0 }
   const renderer = {
     backend: { trackTimestamp },

@@ -1,6 +1,6 @@
 import { zxyToTileId } from 'pmtiles'
 
-function varint(out: number[], value: number): void {
+const varint = (out: number[], value: number): void => {
   let remaining = value
   while (remaining > 0x7f) {
     out.push((remaining & 0x7f) | 0x80)
@@ -9,13 +9,13 @@ function varint(out: number[], value: number): void {
   out.push(remaining)
 }
 
-function field(out: number[], tag: number, bytes: number[]): void {
+const field = (out: number[], tag: number, bytes: number[]): void => {
   varint(out, (tag << 3) | 2)
   varint(out, bytes.length)
   out.push(...bytes)
 }
 
-function varintField(out: number[], tag: number, value: number): void {
+const varintField = (out: number[], tag: number, value: number): void => {
   varint(out, tag << 3)
   varint(out, value)
 }
@@ -30,7 +30,7 @@ export interface TestGlyph {
 }
 
 /** A glyph range PBF with solid bitmaps (every byte 255), as a glyph server would send. */
-export function encodeGlyphRange(fontStack: string, range: string, glyphs: TestGlyph[]): Uint8Array {
+export const encodeGlyphRange = (fontStack: string, range: string, glyphs: TestGlyph[]): Uint8Array => {
   const stack: number[] = []
   field(stack, 1, [...new TextEncoder().encode(fontStack)])
   field(stack, 2, [...new TextEncoder().encode(range)])
@@ -51,7 +51,7 @@ export function encodeGlyphRange(fontStack: string, range: string, glyphs: TestG
 }
 
 /** An uncompressed PMTiles v3 archive (one root directory, no leaves) of MVT tiles, or of images with `tileType` 2 (PNG). */
-export function encodePMTiles(tiles: Array<{ z: number; x: number; y: number; data: Uint8Array }>, minimumZoom: number, maximumZoom: number, metadataJson = '{}', tileType = 1): Uint8Array {
+export const encodePMTiles = (tiles: Array<{ z: number; x: number; y: number; data: Uint8Array }>, minimumZoom: number, maximumZoom: number, metadataJson = '{}', tileType = 1): Uint8Array => {
   const entries = tiles.map(tile => ({ id: zxyToTileId(tile.z, tile.x, tile.y), data: tile.data })).sort((a, b) => a.id - b.id)
   const directory: number[] = []
   varint(directory, entries.length)
@@ -107,7 +107,7 @@ export function encodePMTiles(tiles: Array<{ z: number; x: number; y: number; da
 }
 
 /** A fetch that serves a map of URL → bytes or JSON, with HTTP range support, and records requests. */
-export function createFakeFetch(files: Record<string, Uint8Array | object>) {
+export const createFakeFetch = (files: Record<string, Uint8Array | object>) => {
   const requests: Array<{ url: string; headers: Record<string, string> }> = []
   const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)

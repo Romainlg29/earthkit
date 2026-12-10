@@ -16,16 +16,16 @@ const DAYS_PER_JULIAN_CENTURY = 36_525
 const RADIANS_PER_DEGREE = Math.PI / 180
 
 /** Julian date (fractional days since noon UTC, 1 January 4713 BC) of a date. */
-export function getJulianDate(date: Date): number {
+export const getJulianDate = (date: Date): number => {
   return date.getTime() / MILLISECONDS_PER_DAY + JULIAN_DATE_UNIX_EPOCH
 }
 
 /** Days since J2000.0. */
-function getDaysSinceJ2000(date: Date): number {
+const getDaysSinceJ2000 = (date: Date): number => {
   return getJulianDate(date) - JULIAN_DATE_J2000
 }
 
-function wrapDegrees(degrees: number): number {
+const wrapDegrees = (degrees: number): number => {
   return ((degrees % 360) + 360) % 360
 }
 
@@ -37,10 +37,10 @@ export interface SunEclipticCoordinates {
 }
 
 /** The sun's ecliptic coordinates for a date. Writes into `target` (allocation-free when one is passed). */
-export function getSunEclipticCoordinates(
+export const getSunEclipticCoordinates = (
   date: Date,
   target: SunEclipticCoordinates = { eclipticLongitudeRadians: 0, obliquityRadians: 0, distanceAstronomicalUnits: 0 },
-): SunEclipticCoordinates {
+): SunEclipticCoordinates => {
   const days = getDaysSinceJ2000(date)
   const meanLongitudeDegrees = 280.46 + 0.9856474 * days
   const meanAnomaly = wrapDegrees(357.528 + 0.9856003 * days) * RADIANS_PER_DEGREE
@@ -57,13 +57,13 @@ const eclipticScratch: SunEclipticCoordinates = { eclipticLongitudeRadians: 0, o
  * Unit vector towards the sun in the Earth-centred inertial frame of date (equator and equinox of date:
  * +X to the vernal equinox, +Z to the north celestial pole).
  */
-export function getSunDirectionECI(date: Date, target = new Vector3()): Vector3 {
+export const getSunDirectionECI = (date: Date, target = new Vector3()): Vector3 => {
   const { eclipticLongitudeRadians: longitude, obliquityRadians: obliquity } = getSunEclipticCoordinates(date, eclipticScratch)
   return target.set(Math.cos(longitude), Math.cos(obliquity) * Math.sin(longitude), Math.sin(obliquity) * Math.sin(longitude))
 }
 
 /** Greenwich mean sidereal time: the angle from the vernal equinox to the Greenwich meridian, in radians. */
-export function getGreenwichMeanSiderealTime(date: Date): number {
+export const getGreenwichMeanSiderealTime = (date: Date): number => {
   const days = getDaysSinceJ2000(date)
   const centuries = days / DAYS_PER_JULIAN_CENTURY
   const degrees = 280.46061837 + 360.98564736629 * days + 0.000387933 * centuries ** 2 - centuries ** 3 / 38_710_000
@@ -71,7 +71,7 @@ export function getGreenwichMeanSiderealTime(date: Date): number {
 }
 
 /** Rotates a vector from the inertial frame of date to Earth-centred, Earth-fixed (ECEF) axes, in place. */
-export function rotateECIToECEF(vector: Vector3, date: Date): Vector3 {
+export const rotateECIToECEF = (vector: Vector3, date: Date): Vector3 => {
   const angle = getGreenwichMeanSiderealTime(date)
   const cosine = Math.cos(angle)
   const sine = Math.sin(angle)
@@ -79,12 +79,12 @@ export function rotateECIToECEF(vector: Vector3, date: Date): Vector3 {
 }
 
 /** Unit vector towards the sun in Earth-centred, Earth-fixed (ECEF) axes, for a date. */
-export function getSunDirectionECEF(date: Date, target = new Vector3()): Vector3 {
+export const getSunDirectionECEF = (date: Date, target = new Vector3()): Vector3 => {
   return rotateECIToECEF(getSunDirectionECI(date, target), date)
 }
 
 /** Geographic point where the sun is at the zenith, in degrees (geocentric latitude, which is the declination). */
-export function getSubsolarPoint(date: Date): { latitudeDegrees: number; longitudeDegrees: number } {
+export const getSubsolarPoint = (date: Date): { latitudeDegrees: number; longitudeDegrees: number } => {
   const direction = getSunDirectionECEF(date)
   return {
     latitudeDegrees: Math.asin(direction.z) / RADIANS_PER_DEGREE,
@@ -97,11 +97,11 @@ const EARTH_RADIUS_FOR_PARALLAX_KILOMETERS = 6378.14
 /** Mean radius of the Moon, in kilometres. */
 export const MOON_RADIUS_KILOMETERS = 1737.4
 
-function sinDegrees(degrees: number): number {
+const sinDegrees = (degrees: number): number => {
   return Math.sin(degrees * RADIANS_PER_DEGREE)
 }
 
-function cosDegrees(degrees: number): number {
+const cosDegrees = (degrees: number): number => {
   return Math.cos(degrees * RADIANS_PER_DEGREE)
 }
 
@@ -113,10 +113,10 @@ export interface MoonEclipticCoordinates {
 }
 
 /** The Moon's geocentric ecliptic coordinates for a date. Writes into `target` (allocation-free when one is passed). */
-export function getMoonEclipticCoordinates(
+export const getMoonEclipticCoordinates = (
   date: Date,
   target: MoonEclipticCoordinates = { eclipticLongitudeRadians: 0, eclipticLatitudeRadians: 0, distanceKilometers: 0 },
-): MoonEclipticCoordinates {
+): MoonEclipticCoordinates => {
   const centuries = getDaysSinceJ2000(date) / DAYS_PER_JULIAN_CENTURY
   const longitudeDegrees =
     218.32 +
@@ -151,7 +151,7 @@ const moonScratch: MoonEclipticCoordinates = { eclipticLongitudeRadians: 0, ecli
  * kilometres. Seen from the ground it shifts by up to 1° from this direction (parallax): subtract the observer's
  * position for the direction they see.
  */
-export function getMoonPositionECI(date: Date, target = new Vector3()): Vector3 {
+export const getMoonPositionECI = (date: Date, target = new Vector3()): Vector3 => {
   const { eclipticLongitudeRadians: longitude, eclipticLatitudeRadians: latitude, distanceKilometers } = getMoonEclipticCoordinates(date, moonScratch)
   const obliquity = (23.439 - 4e-7 * getDaysSinceJ2000(date)) * RADIANS_PER_DEGREE
   // The direction in ecliptic axes, then turned about the equinox by the obliquity into equatorial axes.
@@ -168,7 +168,7 @@ export function getMoonPositionECI(date: Date, target = new Vector3()): Vector3 
 }
 
 /** The Moon's position relative to the Earth's centre in Earth-centred, Earth-fixed (ECEF) axes, in kilometres. */
-export function getMoonPositionECEF(date: Date, target = new Vector3()): Vector3 {
+export const getMoonPositionECEF = (date: Date, target = new Vector3()): Vector3 => {
   return rotateECIToECEF(getMoonPositionECI(date, target), date)
 }
 
@@ -179,7 +179,7 @@ const moonDirectionScratch = /*#__PURE__*/ new Vector3()
  * Fraction of the Moon's disk lit by the sun, seen from the Earth's centre: 0 at new moon, 1 at full moon. From the
  * sun's and the Moon's directions (the sun taken as infinitely far).
  */
-export function getMoonIlluminatedFraction(date: Date): number {
+export const getMoonIlluminatedFraction = (date: Date): number => {
   getSunDirectionECI(date, sunScratch)
   getMoonPositionECI(date, moonDirectionScratch).normalize()
   // The phase angle (sun, Moon, Earth) is the supplement of the Moon-Earth-sun elongation.

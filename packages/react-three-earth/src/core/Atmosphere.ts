@@ -105,21 +105,21 @@ export interface AtmosphereReloadOptions {
 
 let sharedCache: AtmosphereTextureCache | null = null
 
-function resolveCache(cache: boolean | AtmosphereTextureCache): AtmosphereTextureCache | null {
+const resolveCache = (cache: boolean | AtmosphereTextureCache): AtmosphereTextureCache | null => {
   return cache === false ? null : cache === true ? (sharedCache ??= new AtmosphereTextureCache()) : cache
 }
 
 let warnedAboutStandInSky = false
 
 /** A deep copy of a field of `AtmosphereParameters`: vectors cloned, plain objects (`textureSizesTexels`) copied. */
-function copyField(value: unknown): unknown {
+const copyField = (value: unknown): unknown => {
   if (value === null || typeof value !== 'object') return value
   if ('clone' in value && typeof value.clone === 'function') return (value.clone as () => unknown).call(value)
   return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, copyField(field)]))
 }
 
 /** A copy of the parameters, of the same class, that the atmosphere owns: `setParameters` changes it, never the app's. */
-function copyParameters<Parameters extends AtmosphereParameters>(parameters: Parameters): Parameters {
+const copyParameters = <Parameters extends AtmosphereParameters>(parameters: Parameters): Parameters => {
   const copy = Object.create(Object.getPrototypeOf(parameters) as object) as Record<string, unknown>
   for (const [key, value] of Object.entries(parameters)) copy[key] = copyField(value)
   return copy as unknown as Parameters
@@ -129,18 +129,18 @@ function copyParameters<Parameters extends AtmosphereParameters>(parameters: Par
 /** The haze's fields of some parameters, copied. */
 type Haze = Pick<AtmosphereParameters, (typeof HAZE_PARAMETERS)[number]>
 
-function copyHaze(from: Haze, to: Haze): void {
+const copyHaze = (from: Haze, to: Haze): void => {
   to.mieScatteringPerMeter = from.mieScatteringPerMeter.clone()
   to.mieExtinctionPerMeter = from.mieExtinctionPerMeter.clone()
   to.mieScaleHeightMeters = from.mieScaleHeightMeters
   to.miePhaseAsymmetry = from.miePhaseAsymmetry
 }
 
-function sameHaze(a: Haze, b: Haze): boolean {
+const sameHaze = (a: Haze, b: Haze): boolean => {
   return HAZE_PARAMETERS.every(key => JSON.stringify(a[key]) === JSON.stringify(b[key]))
 }
 
-function fieldsBeyondHaze(current: AtmosphereParameters, parameters: AtmosphereParameters): string[] {
+const fieldsBeyondHaze = (current: AtmosphereParameters, parameters: AtmosphereParameters): string[] => {
   const haze: readonly string[] = HAZE_PARAMETERS
   const keys = new Set([...Object.keys(current), ...Object.keys(parameters)])
   const fields: string[] = []

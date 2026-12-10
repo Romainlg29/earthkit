@@ -29,7 +29,7 @@ export interface StyleDocument {
 }
 
 /** A copy whose `layers` array, layers and `sources` map can be edited without touching the original. */
-export function copyStyleDocument(style: unknown): StyleDocument {
+export const copyStyleDocument = (style: unknown): StyleDocument => {
   const document = style as Partial<StyleDocument> | null
   if (typeof document !== 'object' || document === null || !Array.isArray(document.layers)) {
     throw new Error('MapStyleSource: the style must be a MapLibre style document (version 8) with a `layers` array.')
@@ -37,7 +37,7 @@ export function copyStyleDocument(style: unknown): StyleDocument {
   return { ...document, layers: document.layers.map(layer => ({ ...layer })), sources: { ...document.sources } } as StyleDocument
 }
 
-function findLayer(document: StyleDocument, layerId: string, command: string): number {
+const findLayer = (document: StyleDocument, layerId: string, command: string): number => {
   const position = document.layers.findIndex(layer => layer.id === layerId)
   if (position === -1) {
     throw new Error(`MapStyleSource.${command}: there is no layer "${layerId}". Add it first with addLayer, or check the id against getLayerIds().`)
@@ -46,7 +46,7 @@ function findLayer(document: StyleDocument, layerId: string, command: string): n
 }
 
 /** Sets or (for `undefined`) deletes a key, on a copy. */
-function withValue<T extends object>(object: T | undefined, name: string, value: unknown): T {
+const withValue = <T extends object>(object: T | undefined, name: string, value: unknown): T => {
   const copy = { ...object } as Record<string, unknown>
   if (value === undefined) delete copy[name]
   else copy[name] = value
@@ -59,7 +59,7 @@ function withValue<T extends object>(object: T | undefined, name: string, value:
  * Expressions are not checked here: the worker compiles them, and reports those that fail.
  * Runtime `global-state` values (`setGlobalStateProperty`) are not part of the document: nothing changes.
  */
-export function applyStyleCommand(document: StyleDocument, command: StyleCommand): void {
+export const applyStyleCommand = (document: StyleDocument, command: StyleCommand): void => {
   const layers = document.layers
   switch (command.command) {
     case 'setPaintProperty':
@@ -176,7 +176,7 @@ export function applyStyleCommand(document: StyleDocument, command: StyleCommand
   }
 }
 
-function findGeoJsonSource(document: StyleDocument, sourceId: string, method: string): StyleDocument['sources'][string] {
+const findGeoJsonSource = (document: StyleDocument, sourceId: string, method: string): StyleDocument['sources'][string] => {
   const source = document.sources[sourceId]
   if (source === undefined) throw new Error(`MapStyleSource.${method}: there is no source "${sourceId}"; add it first (addSource or a GeoJsonSource).`)
   if (source.type !== 'geojson') throw new Error(`MapStyleSource.${method}: source "${sourceId}" is a ${source.type} source; only geojson sources take data.`)

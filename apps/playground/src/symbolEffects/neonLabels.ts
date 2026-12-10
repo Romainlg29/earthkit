@@ -11,7 +11,7 @@ export interface NeonLabelsOptions {
   outlineColor?: string
 }
 
-export function neonLabels({ coreColor = '#39ff14', outlineColor = '#ff2bd6' }: NeonLabelsOptions = {}): EarthPlugin & { coreColor: { value: Color }; outlineColor: { value: Color } } {
+export const neonLabels = ({ coreColor = '#39ff14', outlineColor = '#ff2bd6' }: NeonLabelsOptions = {}): EarthPlugin & { coreColor: { value: Color }; outlineColor: { value: Color } } => {
   // Uniforms: changing a colour needs no new pipeline. Color converts the sRGB string to linear, as the inputs are.
   const core = uniform(new Color(coreColor))
   const outline = uniform(new Color(outlineColor))

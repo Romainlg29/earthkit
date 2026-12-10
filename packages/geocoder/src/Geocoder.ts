@@ -110,11 +110,11 @@ const IDLE_REVERSE: GeocoderReverseState = { status: 'idle', position: null, res
 const NO_RESULTS: readonly GeocoderResult[] = []
 const DEFAULT_FIT: GeocoderFlyToOptions = { paddingPixels: 48, maximumZoom: 17 }
 
-function isAbortError(error: unknown): boolean {
+const isAbortError = (error: unknown): boolean => {
   return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError'
 }
 
-function toError(error: unknown): Error {
+const toError = (error: unknown): Error => {
   return error instanceof Error ? error : new Error(String(error))
 }
 

@@ -166,7 +166,7 @@ export interface EarthInspection {
   skyLayers: string[]
 }
 
-function inspectImagery(terrain: Terrain) {
+const inspectImagery = (terrain: Terrain) => {
   const { lastFrame, total } = terrain.overlays.statistics
   return {
     imageryTilesComposited: lastFrame.tilesComposited,

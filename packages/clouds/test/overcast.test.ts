@@ -15,11 +15,11 @@ interface Registrations {
   skyLayers: string[]
 }
 
-function install(
+const install = (
   clouds: Clouds,
   atmosphere: FakeAtmosphere,
   { earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }, camera = groundCamera(), registrations = { passes: new Map(), skyLayers: [] } as Registrations } = {},
-): { update: () => void; dispose: () => void } {
+): { update: () => void; dispose: () => void } => {
   let update = (): void => {}
   let dispose = (): void => {}
   const context = {
@@ -44,7 +44,7 @@ function install(
 }
 
 /** On the ground at the equator, under the clouds. */
-function groundCamera(): PerspectiveCamera {
+const groundCamera = (): PerspectiveCamera => {
   const camera = new PerspectiveCamera()
   camera.position.set(6_378_237, 0, 0)
   return camera

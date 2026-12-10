@@ -20,7 +20,7 @@ export interface FeatureTransfer {
 type DataMapper = (data: unknown) => unknown
 
 /** A GeoJSON `data` value with a large `features` array, as a transferred stand-in; anything else as it is. */
-function standIn(data: unknown, transfers: FeatureTransfer[], nextTransfer: () => number): unknown {
+const standIn = (data: unknown, transfers: FeatureTransfer[], nextTransfer: () => number): unknown => {
   if (typeof data !== 'object' || data === null) return data
   const features = (data as { features?: unknown }).features
   if (!Array.isArray(features) || features.length <= FEATURES_PER_PIECE) return data
@@ -30,7 +30,7 @@ function standIn(data: unknown, transfers: FeatureTransfer[], nextTransfer: () =
 }
 
 /** The commands with every GeoJSON `data` mapped (a copy where one changed; the caller's objects stay as they are). */
-export function mapCommandGeoJsonData(commands: readonly StyleCommand[], map: DataMapper): StyleCommand[] {
+export const mapCommandGeoJsonData = (commands: readonly StyleCommand[], map: DataMapper): StyleCommand[] => {
   return commands.map(command => {
     switch (command.command) {
       case 'setGeoJSONSourceData': {
@@ -49,7 +49,7 @@ export function mapCommandGeoJsonData(commands: readonly StyleCommand[], map: Da
 }
 
 /** The style document with every GeoJSON source's `data` mapped (a copy where one changed). */
-export function mapStyleGeoJsonData(style: unknown, map: DataMapper): unknown {
+export const mapStyleGeoJsonData = (style: unknown, map: DataMapper): unknown => {
   const sources = (style as { sources?: Record<string, unknown> } | null)?.sources
   if (typeof sources !== 'object' || sources === null) return style
   let mapped: Record<string, unknown> | null = null
@@ -62,7 +62,7 @@ export function mapStyleGeoJsonData(style: unknown, map: DataMapper): unknown {
   return mapped === null ? style : { ...(style as object), sources: mapped }
 }
 
-function mapSourceData(source: unknown, map: DataMapper): unknown {
+const mapSourceData = (source: unknown, map: DataMapper): unknown => {
   if (typeof source !== 'object' || source === null || (source as { type?: unknown }).type !== 'geojson') return source
   const data = (source as { data?: unknown }).data
   const next = map(data)
@@ -70,14 +70,14 @@ function mapSourceData(source: unknown, map: DataMapper): unknown {
 }
 
 /** Main thread: the commands with their large collections as stand-ins, and the features to send first. */
-export function splitLargeCollections<T>(value: T, mapValue: (value: T, map: DataMapper) => T, nextTransfer: () => number): { value: T; transfers: FeatureTransfer[] } {
+export const splitLargeCollections = <T>(value: T, mapValue: (value: T, map: DataMapper) => T, nextTransfer: () => number): { value: T; transfers: FeatureTransfer[] } => {
   const transfers: FeatureTransfer[] = []
   const mapped = mapValue(value, data => standIn(data, transfers, nextTransfer))
   return { value: transfers.length === 0 ? value : mapped, transfers }
 }
 
 /** Worker: puts the received features back into a stand-in (and forgets them); anything else as it is. */
-export function restoreTransferredFeatures(data: unknown, received: Map<number, unknown[][]>): unknown {
+export const restoreTransferredFeatures = (data: unknown, received: Map<number, unknown[][]>): unknown => {
   if (typeof data !== 'object' || data === null || typeof (data as Record<string, unknown>)[TRANSFERRED_FEATURES_KEY] !== 'number') return data
   const { [TRANSFERRED_FEATURES_KEY]: transfer, ...collection } = data as Record<string, unknown>
   const pieces = received.get(transfer as number) ?? []

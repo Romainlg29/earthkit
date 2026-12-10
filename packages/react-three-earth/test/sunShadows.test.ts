@@ -17,7 +17,7 @@ const inputs: SunShadowInputs = {
 }
 
 /** An atmosphere stand-in: its context's shadow map records what the earth draws. */
-function fakeAtmosphere() {
+const fakeAtmosphere = () => {
   const update = vi.fn()
   const context = {
     sunShadowMap: { update },

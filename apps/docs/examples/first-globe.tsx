@@ -15,7 +15,7 @@ const PLACES: { name: string; view: MapViewChange }[] = [
 ]
 
 /** Buttons over the map. `<Controls>` renders HTML from inside `<Earth>`, so they can use the camera's hooks. */
-function Places() {
+const Places = () => {
   const camera = useEarthCamera()
   return (
     <Controls className="example-panel">

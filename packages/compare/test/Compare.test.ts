@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { Compare, type CompareState } from '../src/index.js'
 
-function layer(): Imagery {
+const layer = (): Imagery => {
   return new Imagery({ sources: [new RasterTileSource({ url: 'https://tiles.test/{z}/{x}/{y}.png' })] })
 }
 
-function installed(compare: Compare): Earth {
+const installed = (compare: Compare): Earth => {
   const earth = new Earth()
   earth.camera.setViewportSize(800, 600)
   earth.addPlugin(compare)
@@ -92,7 +92,7 @@ describe('Compare', () => {
 })
 
 describe('Compare.attachHandle', () => {
-  function pointer(type: string, init: { clientX?: number; clientY?: number; pointerId?: number }) {
+  const pointer = (type: string, init: { clientX?: number; clientY?: number; pointerId?: number }) => {
     return new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', ...init })
   }
 

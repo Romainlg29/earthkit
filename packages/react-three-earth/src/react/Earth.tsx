@@ -32,7 +32,7 @@ export interface EarthProps {
  *   </Canvas>
  * </EarthProvider>
  */
-export function Earth({ renderPipeline = true, children }: EarthProps) {
+export const Earth = ({ renderPipeline = true, children }: EarthProps) => {
   const earth = use(EarthContext)
   if (earth === null) throw new Error('<Earth> must sit inside <EarthProvider>, outside <Canvas>: wrap the canvas in <EarthProvider>.')
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer

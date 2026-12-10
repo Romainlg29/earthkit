@@ -35,7 +35,7 @@ export interface GroundTintUniforms {
   fadeEnd: Node<'float'> & { value: number }
 }
 
-export function createGroundTintUniforms(): GroundTintUniforms {
+export const createGroundTintUniforms = (): GroundTintUniforms => {
   return {
     color: uniform(new Color()) as unknown as GroundTintUniforms['color'],
     opacity: uniform(0) as GroundTintUniforms['opacity'],
@@ -59,7 +59,7 @@ const multiply = (value: Node<'uint'>, constant: number): Node<'uint'> => value.
  * `hashIntegers` (`placement.ts`) in TSL, on the integers' bits, for a constant `d`: its product is folded on the CPU,
  * so no shader multiplies two constants (an overflowing constant expression some WGSL compilers reject).
  */
-function hashIntegersNode(a: Node<'uint'>, b: Node<'uint'>, c: Node<'uint'>, d: number): Node<'uint'> {
+const hashIntegersNode = (a: Node<'uint'>, b: Node<'uint'>, c: Node<'uint'>, d: number): Node<'uint'> => {
   let hash = multiply(a, 0x9e3779b1).bitXor(multiply(b, 0x85ebca77)).bitXor(multiply(c, 0xc2b2ae3d)).bitXor(uint(Math.imul(d | 0, 0x27d4eb2f) >>> 0)) as Node<'uint'>
   hash = hash.bitXor(hash.shiftRight(uint(16))) as Node<'uint'>
   hash = multiply(hash, 0x85ebca6b)
@@ -69,7 +69,7 @@ function hashIntegersNode(a: Node<'uint'>, b: Node<'uint'>, c: Node<'uint'>, d: 
 }
 
 /** `cellRandom` (`placement.ts`) in TSL, for the salt of the patches' noise (11). */
-function cellRandomNode(column: Node<'int'>, row: Node<'int'>, seed: Node<'uint'>, salt: number): Node<'float'> {
+const cellRandomNode = (column: Node<'int'>, row: Node<'int'>, seed: Node<'uint'>, salt: number): Node<'float'> => {
   const seedPart = seed.add(uint(Math.imul(salt, 0x632be5ab) >>> 0)) as Node<'uint'>
   return float(hashIntegersNode(uint(column), uint(row), seedPart, salt ^ 0x5bd1e995)).div(4_294_967_296) as Node<'float'>
 }
@@ -93,7 +93,7 @@ const valueNoiseNode = Fn(([x, y, seed]: [Node<'float'>, Node<'float'>, Node<'ui
  * `patchWeight` (`placement.ts`) in TSL, at a point given in radians: 1 inside a patch, 0 outside, the same patches
  * the scatter places its objects in.
  */
-function patchWeightNode(longitude: Node<'float'>, latitude: Node<'float'>, uniforms: GroundTintUniforms): Node<'float'> {
+const patchWeightNode = (longitude: Node<'float'>, latitude: Node<'float'>, uniforms: GroundTintUniforms): Node<'float'> => {
   const x = longitude.mul(cos(latitude)).mul(EARTH_MEAN_RADIUS_METERS).div(uniforms.noiseCellMeters)
   const y = latitude.mul(EARTH_MEAN_RADIUS_METERS).div(uniforms.noiseCellMeters)
   const seed = uniforms.patchSeed
@@ -111,7 +111,7 @@ function patchWeightNode(longitude: Node<'float'>, latitude: Node<'float'>, unif
  * the procedural patches, the slope and elevation limits and the density, faded in from `fadeStart` to `fadeEnd`, so
  * woods still read as woods to the horizon. Off on the flat map (the patches are measured on the globe).
  */
-export function createGroundTintShading(name: string, uniforms: GroundTintUniforms): TerrainShadingDefinition {
+export const createGroundTintShading = (name: string, uniforms: GroundTintUniforms): TerrainShadingDefinition => {
   return {
     name,
     shade: ({ color }) => {

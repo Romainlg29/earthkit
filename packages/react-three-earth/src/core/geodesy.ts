@@ -22,7 +22,7 @@ export interface GeodeticRadians {
  * Great-circle distance between two positions (longitudes and latitudes in degrees), in metres, on a sphere of
  * `EARTH_MEAN_RADIUS_METERS` by the haversine formula: within about 0.5 % of the WGS84 geodesic. Allocates nothing.
  */
-export function greatCircleDistanceMeters(fromLongitudeDegrees: number, fromLatitudeDegrees: number, toLongitudeDegrees: number, toLatitudeDegrees: number): number {
+export const greatCircleDistanceMeters = (fromLongitudeDegrees: number, fromLatitudeDegrees: number, toLongitudeDegrees: number, toLatitudeDegrees: number): number => {
   const fromLatitude = fromLatitudeDegrees * RADIANS_PER_DEGREE
   const toLatitude = toLatitudeDegrees * RADIANS_PER_DEGREE
   const sinLatitude = Math.sin((toLatitude - fromLatitude) / 2)
@@ -36,7 +36,7 @@ export function greatCircleDistanceMeters(fromLongitudeDegrees: number, fromLati
  * earth-fixed (ECEF) metres, written at `offset`, `offset + 1` and `offset + 2` in `target`. Allocates nothing: give it
  * the same kind of array on every call in a hot loop.
  */
-export function geodeticToEarthCentered(longitudeRadians: number, latitudeRadians: number, heightMeters: number, target: Float64Array | number[], offset = 0): void {
+export const geodeticToEarthCentered = (longitudeRadians: number, latitudeRadians: number, heightMeters: number, target: Float64Array | number[], offset = 0): void => {
   const sinLatitude = Math.sin(latitudeRadians)
   const cosLatitude = Math.cos(latitudeRadians)
   const primeVerticalRadius = WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
@@ -50,7 +50,7 @@ export function geodeticToEarthCentered(longitudeRadians: number, latitudeRadian
  * (one iteration): within 0.1 mm up to 100 km of height, 1.5 mm at 400 km and 25 cm at 20,000 km, and several times
  * faster than an iterative solver, which matters when every vertex of every terrain tile is converted.
  */
-export function earthCenteredToGeodetic(x: number, y: number, z: number, target: GeodeticRadians): GeodeticRadians {
+export const earthCenteredToGeodetic = (x: number, y: number, z: number, target: GeodeticRadians): GeodeticRadians => {
   const a = WGS84_SEMI_MAJOR_AXIS_METERS
   const b = WGS84_SEMI_MINOR_AXIS_METERS
   const p = Math.hypot(x, y)
@@ -86,7 +86,7 @@ export function earthCenteredToGeodetic(x: number, y: number, z: number, target:
  * The WGS84 ellipsoid's radius of curvature along a meridian at a geodetic latitude (radians), in metres: metres per
  * radian of latitude there.
  */
-export function meridianRadiusOfCurvatureMeters(latitudeRadians: number): number {
+export const meridianRadiusOfCurvatureMeters = (latitudeRadians: number): number => {
   const sinLatitude = Math.sin(latitudeRadians)
   const denominator = 1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude
   return (WGS84_SEMI_MAJOR_AXIS_METERS * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED)) / denominator ** 1.5
@@ -96,7 +96,7 @@ export function meridianRadiusOfCurvatureMeters(latitudeRadians: number): number
  * The WGS84 ellipsoid's radius of curvature in the prime vertical (east-west) at a geodetic latitude (radians), in
  * metres. Times the latitude's cosine, it gives metres per radian of longitude there.
  */
-export function primeVerticalRadiusOfCurvatureMeters(latitudeRadians: number): number {
+export const primeVerticalRadiusOfCurvatureMeters = (latitudeRadians: number): number => {
   const sinLatitude = Math.sin(latitudeRadians)
   return WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
 }

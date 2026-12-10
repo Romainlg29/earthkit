@@ -172,12 +172,12 @@ export class CloudTemporalNode extends Node {
 }
 
 /** Steps of the low-resolution rays' offset within their pixel, from -0.5 to 0.5: Halton (2, 3), eight frames long. */
-export function cloudFrameOffset(frame: number, target = new Vector2()): Vector2 {
+export const cloudFrameOffset = (frame: number, target = new Vector2()): Vector2 => {
   const index = (frame % 8) + 1
   return target.set(halton(index, 2) - 0.5, halton(index, 3) - 0.5)
 }
 
-function halton(index: number, base: number): number {
+const halton = (index: number, base: number): number => {
   let result = 0
   let fraction = 1
   let rest = index

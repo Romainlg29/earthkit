@@ -14,12 +14,12 @@ export interface FeatureIdentifier {
 const SEPARATOR = '\u001f'
 
 /** One string per feature. Ids compare as strings, as in MapLibre (`1` and `'1'` are the same feature). */
-export function featureKey(source: string, sourceLayer: string | undefined, id: string | number): string {
+export const featureKey = (source: string, sourceLayer: string | undefined, id: string | number): string => {
   return `${source}${SEPARATOR}${sourceLayer ?? ''}${SEPARATOR}${String(id)}`
 }
 
 /** The source and source layer of a key made by `featureKey`. */
-export function parseFeatureKey(key: string): { source: string; sourceLayer: string; id: string } {
+export const parseFeatureKey = (key: string): { source: string; sourceLayer: string; id: string } => {
   const [source = '', sourceLayer = '', ...id] = key.split(SEPARATOR)
   return { source, sourceLayer, id: id.join(SEPARATOR) }
 }

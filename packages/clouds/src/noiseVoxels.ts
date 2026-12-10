@@ -10,7 +10,7 @@ export type CloudNoiseVoxels = Uint8Array<ArrayBuffer>
 export type CloudNoiseResponse = { shape: CloudNoiseVoxels; detail: CloudNoiseVoxels } | { error: string }
 
 /** Fills both noise textures' texels, stretched: about a second of work on a desktop CPU. */
-export function fillCloudNoise(shape: CloudNoiseVoxels, detail: CloudNoiseVoxels): void {
+export const fillCloudNoise = (shape: CloudNoiseVoxels, detail: CloudNoiseVoxels): void => {
   for (const slice of cloudNoiseSlices(shape, CLOUD_SHAPE_NOISE_SIZE, shapeNoise)) slice()
   for (const slice of cloudNoiseSlices(detail, CLOUD_DETAIL_NOISE_SIZE, detailNoise)) slice()
   stretchVoxels(shape)
@@ -18,7 +18,7 @@ export function fillCloudNoise(shape: CloudNoiseVoxels, detail: CloudNoiseVoxels
 }
 
 /** One function per z slice of `voxels`, each filling it from `noise` over the unit cube. */
-export function cloudNoiseSlices(voxels: CloudNoiseVoxels, size: number, noise: (x: number, y: number, z: number) => number): (() => void)[] {
+export const cloudNoiseSlices = (voxels: CloudNoiseVoxels, size: number, noise: (x: number, y: number, z: number) => number): (() => void)[] => {
   const slices: (() => void)[] = []
   for (let z = 0; z < size; z++) {
     slices.push(() => {
@@ -37,7 +37,7 @@ export function cloudNoiseSlices(voxels: CloudNoiseVoxels, size: number, noise: 
  * Stretches the texels' values so that the darkest and the brightest percent span 0 to 255: the noises bunch up
  * in a narrow band, which the shader's thresholds would otherwise have to be tuned to.
  */
-export function stretchVoxels(voxels: CloudNoiseVoxels): void {
+export const stretchVoxels = (voxels: CloudNoiseVoxels): void => {
   const histogram = new Uint32Array(256)
   for (const value of voxels) histogram[value]!++
   const percentile = (share: number): number => {
@@ -58,7 +58,7 @@ export function stretchVoxels(voxels: CloudNoiseVoxels): void {
  * lifted by Worley noise of the same scale into billows, then carved by finer Worley octaves; about 0.7 to 0.95 before
  * `stretchVoxels`.
  */
-export function shapeNoise(x: number, y: number, z: number): number {
+export const shapeNoise = (x: number, y: number, z: number): number => {
   const perlin = (periodicPerlin(x, y, z, 4) * 1 + periodicPerlin(x, y, z, 8) * 0.5 + periodicPerlin(x, y, z, 16) * 0.25) / 1.75
   const worley4 = periodicWorley(x, y, z, 4)
   const worley8 = periodicWorley(x, y, z, 8)
@@ -71,17 +71,17 @@ export function shapeNoise(x: number, y: number, z: number): number {
 }
 
 /** The detail noise at a point of the unit cube, 0 to 1: Worley noise 4, 8 and 16 cells across. */
-export function detailNoise(x: number, y: number, z: number): number {
+export const detailNoise = (x: number, y: number, z: number): number => {
   return worleyOctaves(x, y, z, 4)
 }
 
 /** Three octaves of inverted Worley noise (1 at the cells' feature points), from `cells` across by doubles. */
-function worleyOctaves(x: number, y: number, z: number, cells: number): number {
+const worleyOctaves = (x: number, y: number, z: number, cells: number): number => {
   return periodicWorley(x, y, z, cells) * 0.625 + periodicWorley(x, y, z, cells * 2) * 0.25 + periodicWorley(x, y, z, cells * 4) * 0.125
 }
 
 /** Inverted Worley noise over the unit cube, `cells` cells across, repeating at its sides: 1 at a feature point, 0 a cell away. */
-export function periodicWorley(x: number, y: number, z: number, cells: number): number {
+export const periodicWorley = (x: number, y: number, z: number, cells: number): number => {
   const px = x * cells
   const py = y * cells
   const pz = z * cells
@@ -111,7 +111,7 @@ export function periodicWorley(x: number, y: number, z: number, cells: number): 
 }
 
 /** Perlin gradient noise over the unit cube, `period` lattice cells across, repeating at its sides: about -1 to 1. */
-export function periodicPerlin(x: number, y: number, z: number, period: number): number {
+export const periodicPerlin = (x: number, y: number, z: number, period: number): number => {
   const px = x * period
   const py = y * period
   const pz = z * period
@@ -150,7 +150,7 @@ const GRADIENTS: readonly (readonly [number, number, number])[] = [
 ]
 
 /** A deterministic value in [0, 1) for a lattice cell, a lattice size and a channel. */
-function hash(x: number, y: number, z: number, size: number, channel: number): number {
+const hash = (x: number, y: number, z: number, size: number, channel: number): number => {
   let h = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(z, 0xcb1ab31f) ^ Math.imul(size, 0x165667b1) ^ Math.imul(channel + 1, 0x27d4eb2d)
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d)
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39)
@@ -158,23 +158,23 @@ function hash(x: number, y: number, z: number, size: number, channel: number): n
   return (h >>> 0) / 4294967296
 }
 
-function modulo(value: number, period: number): number {
+const modulo = (value: number, period: number): number => {
   return ((value % period) + period) % period
 }
 
-function fade(t: number): number {
+const fade = (t: number): number => {
   return t * t * t * (t * (t * 6 - 15) + 10)
 }
 
-function lerp(a: number, b: number, t: number): number {
+const lerp = (a: number, b: number, t: number): number => {
   return a + (b - a) * t
 }
 
-function saturate(value: number): number {
+const saturate = (value: number): number => {
   return Math.min(Math.max(value, 0), 1)
 }
 
 /** Maps `value` from [low, high] to [newLow, newHigh], unclamped. */
-function remap(value: number, low: number, high: number, newLow: number, newHigh: number): number {
+const remap = (value: number, low: number, high: number, newLow: number, newHigh: number): number => {
   return newLow + ((value - low) / (high - low)) * (newHigh - newLow)
 }

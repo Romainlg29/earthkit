@@ -26,7 +26,7 @@ export interface ImageryProps {
 }
 
 /** A raster layer draped on the terrain. Several `<Imagery>` stack in the order they mount. */
-export function Imagery({ opacity = 1, screenClip = null, ref, children }: ImageryProps) {
+export const Imagery = ({ opacity = 1, screenClip = null, ref, children }: ImageryProps) => {
   const earth = useEarth()
   const [sources, setSources] = useState<ImagerySource[]>([])
   const registry = useSourceRegistry(setSources)

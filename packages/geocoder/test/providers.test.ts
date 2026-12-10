@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { GeocoderError, MapTilerProvider, NominatimProvider, PeliasProvider, PhotonProvider, buildUrl, type FetchFunction } from '../src/index.js'
 
 /** A fetch that records the URLs and answers `body` (or a status). */
-function fakeFetch(body: unknown, status = 200): FetchFunction & { urls: string[] } {
+const fakeFetch = (body: unknown, status = 200): FetchFunction & { urls: string[] } => {
   const urls: string[] = []
   const fetch = async (url: string) => {
     urls.push(url)

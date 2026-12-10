@@ -9,7 +9,7 @@ export const geometry = new BoxGeometry(2, 8, 2).translate(0, 4, 0)
 const EQUATORIAL_RADIUS = 6_378_137
 const ECCENTRICITY_SQUARED = 0.00669437999014
 
-export function ecef(longitude: number, latitude: number, height: number, target = new Vector3()): Vector3 {
+export const ecef = (longitude: number, latitude: number, height: number, target = new Vector3()): Vector3 => {
   const sine = Math.sin(latitude)
   const radius = EQUATORIAL_RADIUS / Math.sqrt(1 - ECCENTRICITY_SQUARED * sine * sine)
   return target.set(
@@ -19,12 +19,12 @@ export function ecef(longitude: number, latitude: number, height: number, target
   )
 }
 
-export function up(longitude: number, latitude: number): Vector3 {
+export const up = (longitude: number, latitude: number): Vector3 => {
   return new Vector3(Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude))
 }
 
 /** A terrain tile about 2 km wide at a height, as the terrain builds it: positions about its centre, with its attributes. */
-export function createTile(heightMeters: number, slopeDegrees: number) {
+export const createTile = (heightMeters: number, slopeDegrees: number) => {
   const west = 0.1
   const south = 0.7
   const size = 2000 / 6_371_000
@@ -67,7 +67,7 @@ export function createTile(heightMeters: number, slopeDegrees: number) {
   return { tile: { boundingVolume: { region }, engineData: { scene } }, center, mesh }
 }
 
-export function createHarness(tiles: ReturnType<typeof createTile>[], options: { renderer?: unknown } = {}) {
+export const createHarness = (tiles: ReturnType<typeof createTile>[], options: { renderer?: unknown } = {}) => {
   const listeners = new Map<string, (event: { tile: unknown }) => void>()
   const terrain = {
     exaggeration: 1,

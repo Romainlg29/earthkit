@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { measureWaterline, waterlineFromShape, waterlineHalfWidthAt } from '../src/waterline.js'
 
 /** A hull 40 m long, 8 m wide, 4 m deep (x starboard, y forward, z up, the keel at 0), its bow a wedge over the front 10 m. */
-function wedgeHull(): BufferGeometry {
+const wedgeHull = (): BufferGeometry => {
   // Waterline outline at every height: stern corners, shoulders, stem.
   const outline = [
     [-4, -20],

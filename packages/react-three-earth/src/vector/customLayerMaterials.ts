@@ -22,12 +22,12 @@ interface CustomLayerDrawValues {
 }
 
 /** Sets the per-draw values of a placed custom layer mesh, for a tile at `z` drawn at `zoom`. */
-export function setCustomLayerDrawValues(object: Object3D, z: number, zoom: number): void {
+export const setCustomLayerDrawValues = (object: Object3D, z: number, zoom: number): void => {
   const values: CustomLayerDrawValues = { pixelsPerTileUnit: (TILE_SIZE_PIXELS * 2 ** (zoom - z)) / TILE_EXTENT, zoom }
   object.userData.customLayer = values
 }
 
-function drawValues(object: Object3D | null | undefined): CustomLayerDrawValues {
+const drawValues = (object: Object3D | null | undefined): CustomLayerDrawValues => {
   return (object?.userData.customLayer as CustomLayerDrawValues | undefined) ?? { pixelsPerTileUnit: 0, zoom: 0 }
 }
 
@@ -35,7 +35,7 @@ function drawValues(object: Object3D | null | undefined): CustomLayerDrawValues 
  * Builds a layer type's material: calls the plugin's `createMaterial` with its paint and tile nodes, then sets
  * what the region pass needs (no depth, both sides, blending), and clips it to its tile unless it has reach.
  */
-export function createCustomLayerMaterial(definition: StyleLayerTypeDefinition): NodeMaterial {
+export const createCustomLayerMaterial = (definition: StyleLayerTypeDefinition): NodeMaterial => {
   const paintProperties = definition.paint ?? {}
   const require = (name: string, types: readonly string[]) => {
     const property = paintProperties[name]
@@ -92,7 +92,7 @@ export function createCustomLayerMaterial(definition: StyleLayerTypeDefinition):
 }
 
 /** Draws an offscreen layer's target into the region, at the layer's place in the order. */
-export function createCompositeMaterial(definition: StyleLayerTypeDefinition, layerTexture: ReturnType<typeof texture>): MeshBasicNodeMaterial {
+export const createCompositeMaterial = (definition: StyleLayerTypeDefinition, layerTexture: ReturnType<typeof texture>): MeshBasicNodeMaterial => {
   const material = new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false })
   // Same pixel as the layer target: the composite quad covers the region exactly as the layer drew into it.
   const layer = layerTexture.sample(screenUV) as unknown as Node<'vec4'>

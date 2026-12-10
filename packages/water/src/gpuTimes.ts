@@ -26,7 +26,7 @@ interface TimestampPools {
 }
 
 /** True when the renderer records GPU timestamps (`trackTimestamp: true` and a device that supports them). */
-export function tracksGpuTimestamps(renderer: WebGPURenderer): boolean {
+export const tracksGpuTimestamps = (renderer: WebGPURenderer): boolean => {
   return (renderer as unknown as TimestampPools).backend?.trackTimestamp === true
 }
 
@@ -35,7 +35,7 @@ export function tracksGpuTimestamps(renderer: WebGPURenderer): boolean {
  * milliseconds, from the timestamps three resolved last; summed when the group ran several times in that frame. Null
  * when none was resolved. Reads three r187's private timestamp pool, whose keys are `c:<call>:<node ids>:f<frame>`.
  */
-export function computeGroupMilliseconds(renderer: WebGPURenderer, nodes: ComputeNode | readonly ComputeNode[]): number | null {
+export const computeGroupMilliseconds = (renderer: WebGPURenderer, nodes: ComputeNode | readonly ComputeNode[]): number | null => {
   const timestamps = (renderer as unknown as TimestampPools).backend?.timestampQueryPool?.compute?.timestamps
   if (timestamps === undefined) return null
   const ids = Array.isArray(nodes) ? (nodes as readonly ComputeNode[]).map(node => node.id).join(',') : String((nodes as ComputeNode).id)

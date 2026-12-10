@@ -20,7 +20,7 @@ import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 const TILES = 'https://maps.test/{z}/{x}/{y}.pbf'
 const square = (min: number, max: number) => [[min, min], [max, min], [max, max], [min, max], [min, min]] as Array<[number, number]>
 
-function baseStyle() {
+const baseStyle = () => {
   return {
     version: 8,
     state: { highlight: { default: 'none' } },
@@ -40,7 +40,7 @@ function baseStyle() {
   } as StyleSpecification & { layers: StyleDocumentLayer[] }
 }
 
-function tileFiles() {
+const tileFiles = () => {
   const base = encodeVectorTile([
     { name: 'buildings', features: [{ type: 'Polygon', id: 7, geometry: [square(0, 1024)], properties: { ref: 'b-7' } }, { type: 'Polygon', geometry: [square(2048, 3072)] }] },
     { name: 'roads', features: [{ type: 'LineString', id: 3, geometry: [[[0, 3000], [4096, 3000]]] }] },
@@ -49,7 +49,7 @@ function tileFiles() {
   return { 'https://maps.test/0/0/0.pbf': base, 'https://other.test/0/0/0.pbf': other }
 }
 
-async function createProcessor(style: object = baseStyle(), extra: object = {}) {
+const createProcessor = async (style: object = baseStyle(), extra: object = {}) => {
   const { fetch } = createFakeFetch(tileFiles())
   const fetchSpy = vi.fn(fetch)
   const processor = await MapStyleProcessor.create(
@@ -61,7 +61,7 @@ async function createProcessor(style: object = baseStyle(), extra: object = {}) 
 }
 
 /** Distinct (r, g, b, a) colours of a bucket's shape vertices that use no slot. */
-function bakedColors(bucket: TileBucket): string[] {
+const bakedColors = (bucket: TileBucket): string[] => {
   const shapes = bucket.shapes!
   const colors = new Set<string>()
   for (let vertex = 0; vertex < shapes.colors.length / 4; vertex++) {
@@ -255,7 +255,7 @@ describe('style documents', () => {
 })
 
 /** A loaded MapStyle and the changes it hands out. */
-async function loadedStyle(style: StyleSpecification = baseStyle()) {
+const loadedStyle = async (style: StyleSpecification = baseStyle()) => {
   const mapStyle = new MapStyle({ style, baseUrl: 'https://maps.test/' })
   const changes: SequencedStyleChange[] = []
   mapStyle.subscribe(batch => changes.push(...batch))
@@ -493,7 +493,7 @@ describe('MapStyleProcessor request routing', () => {
 })
 
 /** Just enough of `WebGPURenderer` for the compositor. */
-function fakeRenderer(): WebGPURenderer {
+const fakeRenderer = (): WebGPURenderer => {
   let target: RenderTarget | null = null
   let mrt: object | null = null
   return {
@@ -573,7 +573,7 @@ const A = [0.5, 0.5, 0.625, 0.625] // tile (2, 1)
 const C = [0, 0, 0.125, 0.125] // tile (0, 3)
 
 describe('MapStyleOverlay style changes', () => {
-  async function setUp() {
+  const setUp = async () => {
     const mapStyle = new MapStyle({ style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] }, baseUrl: 'https://maps.test/' })
     await mapStyle.load()
     const overlay = new StyleTestOverlay(mapStyle)
@@ -625,7 +625,7 @@ describe('MapStyleOverlay style changes', () => {
 })
 
 describe('MapStyleOverlay feature queries', () => {
-  async function setUp() {
+  const setUp = async () => {
     const mapStyle = new MapStyle({ style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] }, baseUrl: 'https://maps.test/' })
     await mapStyle.load()
     const overlay = new StyleTestOverlay(mapStyle)

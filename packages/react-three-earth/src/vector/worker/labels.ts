@@ -65,7 +65,7 @@ export type GlyphLookup = (fontStack: string, codePoint: number) => AtlasGlyph |
 const BREAKABLE = new Set([0x20, 0x09, 0x200b])
 
 /** Lays out text in lines (wrapping at spaces), justified and aligned to an anchor. */
-export function shapeText(sections: readonly TextSection[], options: ShapingOptions, getGlyph: GlyphLookup): ShapedText | null {
+export const shapeText = (sections: readonly TextSection[], options: ShapingOptions, getGlyph: GlyphLookup): ShapedText | null => {
   interface Character {
     codePoint: number
     section: TextSection
@@ -194,11 +194,11 @@ export function shapeText(sections: readonly TextSection[], options: ShapingOpti
  * each, runs of other characters laid as horizontal text and turned 90° clockwise. The block aligns to the anchor
  * as horizontal text does, and `justify` moves short columns down their length.
  */
-function layoutColumns(
+const layoutColumns = (
   columns: ReadonlyArray<ReadonlyArray<{ codePoint: number; glyph: AtlasGlyph | null; section: TextSection; advance: number }>>,
   options: ShapingOptions,
   spacing: number,
-): ShapedText {
+): ShapedText => {
   const columnWidth = options.lineHeightEms * GLYPH_FONT_SIZE
   const lengths = columns.map(items => items.reduce((sum, item) => sum + item.advance, 0) - (items.length > 0 ? spacing : 0))
   const blockWidth = columns.length * columnWidth
@@ -269,7 +269,7 @@ const UPRIGHT_RANGES: ReadonlyArray<readonly [number, number]> = [
 const TURNED_IN_VERTICAL_TEXT = new Set([0x301c, 0x301d, 0x301e, 0x301f, 0x3030, 0xff0d, 0xff1c, 0xff1d, 0xff1e, 0xff3f, 0xff5c, 0xff5e, 0xff5f, 0xff60, 0xffe3])
 
 /** Whether a character stands upright in a vertical column; others turn 90° clockwise. */
-function isUprightInVerticalText(codePoint: number): boolean {
+const isUprightInVerticalText = (codePoint: number): boolean => {
   if (codePoint < 0x1100 || TURNED_IN_VERTICAL_TEXT.has(codePoint)) return false
   for (const [start, end] of UPRIGHT_RANGES) if (codePoint >= start && codePoint <= end) return true
   return false
@@ -307,7 +307,7 @@ const VERTICAL_FORMS = new Map<number, number>([
 ])
 
 /** Code points to load glyphs for in vertical text besides a text's own: the vertical forms of its punctuation. */
-export function verticalFormCodePoints(text: string): number[] {
+export const verticalFormCodePoints = (text: string): number[] => {
   const extra: number[] = []
   for (const character of text) {
     const verticalForm = VERTICAL_FORMS.get(character.codePointAt(0)!)
@@ -317,7 +317,7 @@ export function verticalFormCodePoints(text: string): number[] {
 }
 
 /** Resolves bidi levels paragraph by paragraph (between explicit newlines), in place. */
-function resolveParagraphLevels(characters: Array<{ codePoint: number; level: number }>): void {
+const resolveParagraphLevels = (characters: Array<{ codePoint: number; level: number }>): void => {
   let start = 0
   for (let index = 0; index <= characters.length; index++) {
     if (index < characters.length && characters[index]!.codePoint !== 0x0a) continue
@@ -333,14 +333,14 @@ function resolveParagraphLevels(characters: Array<{ codePoint: number; level: nu
  * joined across section boundaries, and each grapheme cluster of a complex script (Devanagari, Thai…) as one
  * glyph drawn by the local font. Sections with neither are returned as they are.
  */
-export function shapeSectionsForScripts(sections: readonly TextSection[], { clusters = true }: { clusters?: boolean } = {}): TextSection[] {
+export const shapeSectionsForScripts = (sections: readonly TextSection[], { clusters = true }: { clusters?: boolean } = {}): TextSection[] => {
   const joined = shapeArabicSections(sections)
   // Without a local font to draw clusters with, complex scripts keep their code points (the glyph server's, unshaped).
   if (!clusters || !joined.some(section => needsClusters(section.text))) return joined
   return joined.map(section => ({ ...section, text: substituteClusters(section.text) }))
 }
 
-function shapeArabicSections(sections: readonly TextSection[]): TextSection[] {
+const shapeArabicSections = (sections: readonly TextSection[]): TextSection[] => {
   if (!sections.some(section => needsArabicShaping(section.text))) return [...sections]
   const codePoints: number[] = []
   const owners: number[] = []
@@ -357,7 +357,7 @@ function shapeArabicSections(sections: readonly TextSection[]): TextSection[] {
 }
 
 /** Code points to load glyphs for besides a text's own: the mirrored brackets right-to-left runs draw. */
-export function mirroredCodePoints(text: string): number[] {
+export const mirroredCodePoints = (text: string): number[] => {
   const extra: number[] = []
   for (const character of text) {
     const codePoint = character.codePointAt(0)!
@@ -367,7 +367,7 @@ export function mirroredCodePoints(text: string): number[] {
   return extra
 }
 
-function trimSpaces<T extends { codePoint: number }>(items: T[]): T[] {
+const trimSpaces = <T extends { codePoint: number }>(items: T[]): T[] => {
   let start = 0
   let end = items.length
   while (start < end && BREAKABLE.has(items[start]!.codePoint)) start++
@@ -376,7 +376,7 @@ function trimSpaces<T extends { codePoint: number }>(items: T[]): T[] {
 }
 
 /** Horizontal and vertical alignment (0 to 1) of the text block relative to its anchor. */
-function anchorAlignment(anchor: TextAnchor): [number, number] {
+const anchorAlignment = (anchor: TextAnchor): [number, number] => {
   const horizontal = anchor.includes('left') ? 0 : anchor.includes('right') ? 1 : 0.5
   const vertical = anchor.startsWith('top') ? 0 : anchor.startsWith('bottom') ? 1 : 0.5
   return [horizontal, vertical]
@@ -437,11 +437,11 @@ export class CollisionGrid {
 }
 
 /** The grid key of a cell: columns and rows from -1024. */
-function cellKey(x: number, y: number): number {
+const cellKey = (x: number, y: number): number => {
   return (x + 1024) * 4096 + (y + 1024)
 }
 
-function intersects(a: Box, b: Box): boolean {
+const intersects = (a: Box, b: Box): boolean => {
   return a.minimumX < b.maximumX && b.minimumX < a.maximumX && a.minimumY < b.maximumY && b.minimumY < a.maximumY
 }
 
@@ -463,14 +463,14 @@ interface GlyphQuad {
  * Places a shaped label at a point. `pixelsToUnits` converts 24 px font pixels (times the text scale) to
  * tile units. Returns the glyph quads and collision boxes, or null for an empty label.
  */
-export function layoutPointLabel(
+export const layoutPointLabel = (
   shaped: ShapedText,
   anchor: Point,
   pixelsToUnits: number,
   offset: Point,
   rotationRadians: number,
   paddingUnits: number,
-): { quads: GlyphQuad[]; boxes: Box[] } {
+): { quads: GlyphQuad[]; boxes: Box[] } => {
   const cosine = Math.cos(rotationRadians)
   const sine = Math.sin(rotationRadians)
   const transform = (x: number, y: number): Point => {
@@ -558,7 +558,7 @@ export interface LineLabelPathOptions {
  * Where a line label goes along a line (the same anchors as `layoutLineLabels`), each with the stretch of line
  * around it: the main thread projects that stretch and lays the glyphs along it on the screen every frame.
  */
-export function lineLabelPaths(line: readonly Point[], labelLengthUnits: number, options: LineLabelPathOptions): LineLabelPath[] {
+export const lineLabelPaths = (line: readonly Point[], labelLengthUnits: number, options: LineLabelPathOptions): LineLabelPath[] => {
   const path = new Polyline(line)
   const total = path.length
   if (labelLengthUnits <= 0 || total < labelLengthUnits) return []
@@ -589,7 +589,7 @@ export function lineLabelPaths(line: readonly Point[], labelLengthUnits: number,
 }
 
 /** Candidate placements of a single-line label along a line, each a set of glyph quads and boxes. */
-export function layoutLineLabels(shaped: ShapedText, line: readonly Point[], options: LineLabelOptions): Array<{ quads: GlyphQuad[]; boxes: Box[] }> {
+export const layoutLineLabels = (shaped: ShapedText, line: readonly Point[], options: LineLabelOptions): Array<{ quads: GlyphQuad[]; boxes: Box[] }> => {
   const forward = new Polyline(line)
   const total = forward.length
   const { pixelsToUnits } = options
@@ -614,7 +614,7 @@ export function layoutLineLabels(shaped: ShapedText, line: readonly Point[], opt
   return results
 }
 
-function placeAlong(shaped: ShapedText, path: Polyline, center: number, middle: number, options: LineLabelOptions): { quads: GlyphQuad[]; boxes: Box[] } | null {
+const placeAlong = (shaped: ShapedText, path: Polyline, center: number, middle: number, options: LineLabelOptions): { quads: GlyphQuad[]; boxes: Box[] } | null => {
   const { pixelsToUnits } = options
   const quads: GlyphQuad[] = []
   const boxes: Box[] = []
@@ -645,7 +645,7 @@ function placeAlong(shaped: ShapedText, path: Polyline, center: number, middle: 
   return quads.length > 0 ? { quads, boxes } : null
 }
 
-function boundsOf(points: readonly Point[], padding: number): Box {
+const boundsOf = (points: readonly Point[], padding: number): Box => {
   let minimumX = Infinity
   let minimumY = Infinity
   let maximumX = -Infinity
@@ -709,7 +709,7 @@ export class TextBuilder {
  * on its anchor point, in the box's units: the anchor names the side of the text that touches the point ('left':
  * the text to its right), then moved by the anchor's offset. `box` is centred on the point.
  */
-export function variableAnchorShifts(box: Box, anchors: readonly TextAnchor[], offsetFor: (anchor: TextAnchor) => Point): number[] {
+export const variableAnchorShifts = (box: Box, anchors: readonly TextAnchor[], offsetFor: (anchor: TextAnchor) => Point): number[] => {
   const shifts: number[] = []
   for (const anchor of anchors) {
     const x = anchor.endsWith('left') ? -box.minimumX : anchor.endsWith('right') ? -box.maximumX : -(box.minimumX + box.maximumX) / 2
@@ -721,7 +721,7 @@ export function variableAnchorShifts(box: Box, anchors: readonly TextAnchor[], o
 }
 
 /** MapLibre's `text-radial-offset` for one anchor: the radius away from the point, split on a diagonal. */
-export function radialAnchorOffset(anchor: TextAnchor, radius: number): Point {
+export const radialAnchorOffset = (anchor: TextAnchor, radius: number): Point => {
   const diagonal = radius / Math.SQRT2
   let x = 0
   let y = 0
@@ -737,7 +737,7 @@ export function radialAnchorOffset(anchor: TextAnchor, radius: number): Point {
 }
 
 /** MapLibre's `text-offset` with variable anchors: its size, pointed away from the point along each anchor's sides. */
-export function textOffsetForAnchor(anchor: TextAnchor, offset: Point): Point {
+export const textOffsetForAnchor = (anchor: TextAnchor, offset: Point): Point => {
   const x = Math.abs(offset.x)
   const y = Math.abs(offset.y)
   return {

@@ -24,7 +24,7 @@ declare global {
 }
 
 /** Inside `<Earth>`: `usePerformanceSample` there, the sample lifted out to the sidebar. */
-function FrameStatistics({ onSample }: { onSample: (sample: PerformanceSample) => void }) {
+const FrameStatistics = ({ onSample }: { onSample: (sample: PerformanceSample) => void }) => {
   const sample = usePerformanceSample({ refreshesPerSecond: 2 })
   useEffect(() => {
     window.performanceSample = sample
@@ -38,7 +38,7 @@ const milliseconds = (value: number | null) => (value === null ? 'n/a' : `${valu
 const megabytes = (bytes: number | null) => (bytes === null ? 'n/a' : `${(bytes / 1048576).toFixed(0)} MB`)
 const thousands = (value: number) => (value >= 10_000 ? `${(value / 1000).toFixed(0)}k` : value.toLocaleString('en'))
 
-function Statistic({ label, value }: { label: string; value: string }) {
+const Statistic = ({ label, value }: { label: string; value: string }) => {
   return (
     <div className="rounded-md bg-background/60 px-2.5 py-2 ring-1 ring-border">
       <div className="text-[11.5px] text-muted-foreground">{label}</div>
@@ -48,7 +48,7 @@ function Statistic({ label, value }: { label: string; value: string }) {
 }
 
 /** The frame rate over the last samples, as a line from 0 to 60 fps (or the highest seen, above it). */
-function FrameRateChart({ history }: { history: number[] }) {
+const FrameRateChart = ({ history }: { history: number[] }) => {
   const width = 300
   const height = 56
   const top = Math.max(60, ...history)
@@ -66,7 +66,7 @@ function FrameRateChart({ history }: { history: number[] }) {
  * rate, frame times, GPU time, draw calls, memory), with a chart of the frame rate. Turn the clouds off or fly low to
  * see the numbers move. GPU time needs timestamp queries, which this example asks the renderer for.
  */
-export function PerformanceExample() {
+export const PerformanceExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [view, setView] = useState(VIEWS[0]!)
   const [clouds, setClouds] = useState(true)

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { resolveScatterSettings, Scatter, scatterAttribute, scatterAttributeName, type ScatterOptions } from '../src/index.js'
 import { createHarness, createTile, geometry, up } from './harness.js'
 
-function place(options: Partial<ScatterOptions>) {
+const place = (options: Partial<ScatterOptions>) => {
   const tile = createTile(300, 0)
   const harness = createHarness([tile])
   const scatter = new Scatter({ geometry, createWorker: null, name: 'trees', patchCoverage: 1, density: 1, spacingMeters: 20, ...options })

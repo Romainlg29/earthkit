@@ -84,7 +84,7 @@ const DITHER_STEP = {}
  * material that draws everything before it into FXAA's input (the frame's largest shader: aerial perspective, sky,
  * the passes), to compile in the background.
  */
-function createFxaaEntry(onComposite: (material: Material) => void): RegisteredRenderPass {
+const createFxaaEntry = (onComposite: (material: Material) => void): RegisteredRenderPass => {
   const definition: RenderPassDefinition = {
     name: 'fxaa',
     stage: 'display',
@@ -132,7 +132,7 @@ const COMPOSITE_COMPILATION_LIMIT_MILLISECONDS = 10_000
  * Display-referred colour plus noise of up to half an 8-bit step either way, from Jimenez's interleaved gradient
  * noise (2014): cheap, no texture, and evenly spread at every scale, so it reads as grain only under a magnifier.
  */
-function dither(color: Node): Node {
+const dither = (color: Node): Node => {
   const offset = interleavedGradientNoise().sub(0.5).div(255)
   const rgba = color as Node<'vec4'>
   return vec4(rgba.rgb.add(vec3(offset)), rgba.a) as unknown as Node
@@ -566,14 +566,14 @@ export class EarthRenderPipeline {
   }
 }
 
-function createCompiler(renderer: RenderPipeline['renderer']): { pipeline: RenderPipeline; target: RenderTarget; state: RendererState | null } {
+const createCompiler = (renderer: RenderPipeline['renderer']): { pipeline: RenderPipeline; target: RenderTarget; state: RendererState | null } => {
   const pipeline = new RenderPipeline(renderer, vec4(0) as never)
   pipeline.outputColorTransform = false
   return { pipeline, target: new RenderTarget(1, 1, { type: UnsignedByteType, depthBuffer: false }), state: null }
 }
 
 /** Calls `callback` after each `renderPipeline.render()` until the returned function is called. */
-function afterRender(renderPipeline: RenderPipeline, callback: () => void): () => void {
+const afterRender = (renderPipeline: RenderPipeline, callback: () => void): () => void => {
   const render = renderPipeline.render
   renderPipeline.render = function (this: RenderPipeline) {
     render.call(this)
@@ -584,11 +584,11 @@ function afterRender(renderPipeline: RenderPipeline, callback: () => void): () =
 
 type RendererState = RendererUtils.RendererState
 
-function sameInputs(a: EarthRenderPipelineInputs, b: EarthRenderPipelineInputs): boolean {
+const sameInputs = (a: EarthRenderPipelineInputs, b: EarthRenderPipelineInputs): boolean => {
   return a.color === b.color && a.depth === b.depth && a.camera === b.camera
 }
 
-function disposeAll(resources: readonly RenderPassResource[]): void {
+const disposeAll = (resources: readonly RenderPassResource[]): void => {
   for (const resource of resources) {
     try {
       resource.dispose()

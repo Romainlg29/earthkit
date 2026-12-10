@@ -32,7 +32,7 @@ const browser = await chromium.launch({
 // One profile for every page, so that the lookup textures are generated once and then loaded from the cache.
 const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
 
-async function measure(camera, atmosphere) {
+const measure = async (camera, atmosphere) => {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(String(error)))

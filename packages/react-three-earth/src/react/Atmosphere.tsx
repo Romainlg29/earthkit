@@ -54,7 +54,7 @@ const AtmosphereContext = createContext<AtmosphereImpl | null>(null)
  * The vanilla `Atmosphere` of the nearest `<Atmosphere>`, for children that build their own render pipeline
  * or light effects with it. Reading it never causes a React render.
  */
-export function useAtmosphere(): AtmosphereImpl {
+export const useAtmosphere = (): AtmosphereImpl => {
   const atmosphere = use(AtmosphereContext)
   if (atmosphere === null) throw new Error('useAtmosphere: call it inside <Atmosphere>.')
   return atmosphere
@@ -72,7 +72,7 @@ export function useAtmosphere(): AtmosphereImpl {
  * none, so it cannot turn on later). Create the canvas renderer with `reversedDepthBuffer: true` for clean
  * haze at long range.
  */
-export function Atmosphere({
+export const Atmosphere = ({
   exposure = 10,
   parameters,
   cache,
@@ -89,7 +89,7 @@ export function Atmosphere({
   dithering = true,
   renderPipeline = true,
   children,
-}: AtmosphereProps) {
+}: AtmosphereProps) => {
   const earth = useEarth()
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   const atmosphere = useInstance(() => new AtmosphereImpl({ parameters, cache, precomputedTextures, generationBudgetMillisecondsPerFrame, stars, aerialPerspectiveVolume, lightShafts, standInSky }), [])

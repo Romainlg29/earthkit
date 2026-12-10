@@ -30,7 +30,7 @@ export const WAVE_UNKNOWN_DEPTH_METERS = 10_000
  * a saturated sea's energy at angular frequency ω kept in water `h` deep, from `ω_h = ω √(h / g)`. `ω_h² / 2` up to 1
  * (the shallow-water limit), `1 − (2 − ω_h)² / 2` up to 2, then exactly 1 (deep water). Smooth and rising throughout.
  */
-export function kitaigorodskiiDepthFunction(depthFrequency: number): number {
+export const kitaigorodskiiDepthFunction = (depthFrequency: number): number => {
   const frequency = Math.min(Math.max(depthFrequency, 0), 2)
   return frequency <= 1 ? 0.5 * frequency * frequency : 1 - 0.5 * (2 - frequency) ** 2
 }
@@ -39,12 +39,12 @@ export function kitaigorodskiiDepthFunction(depthFrequency: number): number {
  * `ω_h = ω √(h / g)` of a gravity wave of deep-water wavenumber `deepWavenumber` (rad/m) in water `depthMeters` deep:
  * `√(k₀ h)`, as `ω² = g k₀`.
  */
-export function depthFrequency(deepWavenumber: number, depthMeters: number): number {
+export const depthFrequency = (deepWavenumber: number, depthMeters: number): number => {
   return Math.sqrt(Math.max(deepWavenumber * depthMeters, 0))
 }
 
 /** The share of a wind sea's energy at deep-water wavenumber `deepWavenumber` kept `depthMeters` deep (TMA): 1 in deep water. */
-export function windSeaDepthFactor(deepWavenumber: number, depthMeters: number): number {
+export const windSeaDepthFactor = (deepWavenumber: number, depthMeters: number): number => {
   return kitaigorodskiiDepthFunction(depthFrequency(deepWavenumber, depthMeters))
 }
 
@@ -52,7 +52,7 @@ export function windSeaDepthFactor(deepWavenumber: number, depthMeters: number):
  * How much a swell's energy at deep-water wavenumber `deepWavenumber` grows `depthMeters` deep, before it breaks:
  * Ks² (`shoalingCoefficient`), from about 0.84 at its least (kh ≈ 1.3) to well above 1 in the shallows; 1 in deep water.
  */
-export function swellDepthFactor(deepWavenumber: number, depthMeters: number): number {
+export const swellDepthFactor = (deepWavenumber: number, depthMeters: number): number => {
   const depth = Math.max(depthMeters, 0)
   const kh = shallowWavenumber(deepWavenumber, depth) * depth
   if (kh >= DEEP_WATER_KH) return 1
@@ -77,7 +77,7 @@ export interface CascadeDepthSpectrum {
  * How much a cascade's waves are scaled `depthMeters` deep, against deep water (before breaking): the root of its energy
  * kept, `√((1 − s) φ(ω_h) + s Ks²)`, s its swell's share. Exactly 1 in deep water.
  */
-export function cascadeDepthWeight(cascade: CascadeDepthSpectrum, depthMeters: number): number {
+export const cascadeDepthWeight = (cascade: CascadeDepthSpectrum, depthMeters: number): number => {
   const swell = cascade.swellShare
   return Math.sqrt((1 - swell) * windSeaDepthFactor(cascade.windMeanWavenumber, depthMeters) + swell * swellDepthFactor(cascade.swellMeanWavenumber, depthMeters))
 }
@@ -86,7 +86,7 @@ export function cascadeDepthWeight(cascade: CascadeDepthSpectrum, depthMeters: n
  * How much of the sea's height the depth leaves before breaking: `√(Σ wᵢ² vᵢ)` over the cascades' weights `weights` and
  * shares of the height variance `heightShares` (summing to 1).
  */
-export function depthShapedHeightRatio(weights: readonly number[], heightShares: readonly number[]): number {
+export const depthShapedHeightRatio = (weights: readonly number[], heightShares: readonly number[]): number => {
   let variance = 0
   weights.forEach((weight, index) => (variance += weight * weight * (heightShares[index] ?? 0)))
   return Math.sqrt(variance)
@@ -97,12 +97,12 @@ export function depthShapedHeightRatio(weights: readonly number[], heightShares:
  * in deep water times `heightRatio` once the depth shaped it, stands below `WAVE_BREAKING_DEPTH_RATIO` of the depth,
  * else as much as reaches it. On the height after the depth's weights, so the two never damp the waves twice.
  */
-export function breakingFactor(depthMeters: number, significantWaveHeightMeters: number, heightRatio = 1): number {
+export const breakingFactor = (depthMeters: number, significantWaveHeightMeters: number, heightRatio = 1): number => {
   return Math.min(Math.max((depthMeters * WAVE_BREAKING_DEPTH_RATIO) / Math.max(significantWaveHeightMeters * heightRatio, 0.05), 0), 1)
 }
 
 /** `kitaigorodskiiDepthFunction` on the GPU, from `ω_h`. */
-function kitaigorodskiiDepthFunctionNode(depthFrequency: Node<'float'>): Node<'float'> {
+const kitaigorodskiiDepthFunctionNode = (depthFrequency: Node<'float'>): Node<'float'> => {
   const frequency = depthFrequency.clamp(0, 2)
   const rest = float(2).sub(frequency)
   return select(frequency.lessThanEqual(1), frequency.mul(frequency).mul(0.5), float(1).sub(rest.mul(rest).mul(0.5))) as unknown as Node<'float'>
@@ -112,7 +112,7 @@ function kitaigorodskiiDepthFunctionNode(depthFrequency: Node<'float'>): Node<'f
  * `cascadeDepthWeight` on the GPU: `spectrum` holds the cascade's wind sea's and swell's mean wavenumbers and its swell's
  * share (x, y, z). Two square roots, a tanh and two exponentials.
  */
-export function cascadeDepthWeightNode(spectrum: Node<'vec4'>, depthMeters: Node<'float'>): Node<'float'> {
+export const cascadeDepthWeightNode = (spectrum: Node<'vec4'>, depthMeters: Node<'float'>): Node<'float'> => {
   const depth = max(depthMeters, 0) as unknown as Node<'float'>
   const wind = kitaigorodskiiDepthFunctionNode(sqrt(spectrum.x.mul(depth)) as unknown as Node<'float'>)
   const kh = shallowWavenumberNode(spectrum.y as unknown as Node<'float'>, depth).mul(depth) as unknown as Node<'float'>
@@ -123,6 +123,6 @@ export function cascadeDepthWeightNode(spectrum: Node<'vec4'>, depthMeters: Node
 }
 
 /** `breakingFactor` on the GPU. */
-export function breakingFactorNode(depthMeters: Node<'float'>, significantWaveHeightMeters: Node<'float'>): Node<'float'> {
+export const breakingFactorNode = (depthMeters: Node<'float'>, significantWaveHeightMeters: Node<'float'>): Node<'float'> => {
   return min(depthMeters.mul(WAVE_BREAKING_DEPTH_RATIO).div(max(significantWaveHeightMeters, 0.05)), 1).max(0) as unknown as Node<'float'>
 }

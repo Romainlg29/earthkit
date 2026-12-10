@@ -6,7 +6,7 @@ import { Canvas } from '@react-three/fiber'
 import { useMemo } from 'react'
 
 /** The slider. `--compare-position` is set on it by the plugin, so a drag re-renders nothing. */
-function Handle({ compare }: { compare: Compare }) {
+const Handle = ({ compare }: { compare: Compare }) => {
   const handleRef = useCompareHandle(compare, { label: 'Street map and satellite' })
   return (
     <div ref={handleRef} className="example-swipe">

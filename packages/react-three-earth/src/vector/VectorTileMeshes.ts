@@ -51,12 +51,12 @@ import { TILE_EXTENT, type AtlasUpdate, type CustomLayerMesh, type FeatureColorU
  * Colours arrive as sRGB bytes; three's materials work in linear space and the composite target encodes
  * back to sRGB, so decode here (8-bit linear would band in the darks).
  */
-function linearColor(name: string) {
+const linearColor = (name: string) => {
   const color = attribute<'vec4'>(name, 'vec4')
   return vec4(sRGBTransferEOTF(color.rgb) as unknown as Node<'vec3'>, color.a)
 }
 
-function createMaterial(): MeshBasicNodeMaterial {
+const createMaterial = (): MeshBasicNodeMaterial => {
   return new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false, side: DoubleSide })
 }
 
@@ -67,7 +67,7 @@ function createMaterial(): MeshBasicNodeMaterial {
  * With a feature colour table, vertices whose `colorSlot` is not 0 read their colour from the table instead
  * (looked up per vertex): feature-state changes only update the table.
  */
-export function createShapeMaterial(colorTable?: FeatureColorTexture, { blurred = false }: { blurred?: boolean } = {}): MeshBasicNodeMaterial {
+export const createShapeMaterial = (colorTable?: FeatureColorTexture, { blurred = false }: { blurred?: boolean } = {}): MeshBasicNodeMaterial => {
   const material = createMaterial()
   const color = shapeColor(colorTable)
   material.colorNode = Fn(() => {
@@ -81,7 +81,7 @@ export function createShapeMaterial(colorTable?: FeatureColorTexture, { blurred 
  * `line-blur` and `circle-blur`: the colour faded towards the shape's edge over the vertex's blur share (from the
  * `edge` attribute: position across the shape, and blur as a share of its half width; 0 is sharp).
  */
-function fadeEdges(color: Node<'vec4'>): Node<'vec4'> {
+const fadeEdges = (color: Node<'vec4'>): Node<'vec4'> => {
   const edge = attribute<'vec2'>('edge', 'vec2')
   const share = edge.y
   const inside = float(1).sub(edge.x.abs())
@@ -90,7 +90,7 @@ function fadeEdges(color: Node<'vec4'>): Node<'vec4'> {
 }
 
 /** The linear vertex colour of a shape, or its slot's colour in the table when it has one. */
-function shapeColor(colorTable: FeatureColorTexture | undefined): Node<'vec4'> {
+const shapeColor = (colorTable: FeatureColorTexture | undefined): Node<'vec4'> => {
   if (colorTable === undefined) return linearColor('color') as unknown as Node<'vec4'>
   const slot = attribute<'float'>('colorSlot', 'float')
   const width = float(colorTable.width)
@@ -101,7 +101,7 @@ function shapeColor(colorTable: FeatureColorTexture | undefined): Node<'vec4'> {
 }
 
 /** Drops fragments outside the tile square. Call inside `Fn`. */
-export function discardOutsideTile(): void {
+export const discardOutsideTile = (): void => {
   const local = positionGeometry
   If(local.x.lessThan(0).or(local.x.greaterThan(TILE_EXTENT)).or(local.y.lessThan(0)).or(local.y.greaterThan(TILE_EXTENT)), () => {
     Discard()
@@ -166,7 +166,7 @@ export class FeatureColorTexture {
 }
 
 /** A single-colour quad over the whole composite; set `color` (straight-alpha sRGB, 0 to 1) before drawing. */
-export function createBackgroundMaterial(): { material: MeshBasicNodeMaterial; color: Vector4 } {
+export const createBackgroundMaterial = (): { material: MeshBasicNodeMaterial; color: Vector4 } => {
   const color = new Vector4()
   const node = uniform(color)
   const material = createMaterial()
@@ -282,7 +282,7 @@ export class ImageAtlasTexture extends MirroredAtlasTexture {
  * The colour of a repeated pattern image: `rectangle` is its place in the atlas (x, y, width, height in atlas
  * pixels), `coordinates` the position in the repeated image, in image pixels. Straight alpha, linear.
  */
-function samplePattern(atlas: ImageAtlasTexture, rectangle: Node<'vec4'>, coordinates: Node<'vec2'>) {
+const samplePattern = (atlas: ImageAtlasTexture, rectangle: Node<'vec4'>, coordinates: Node<'vec2'>) => {
   const size = max(rectangle.zw, vec2(1, 1))
   const texel = rectangle.xy.add(fract(coordinates.div(size)).mul(size))
   const sample = atlas.node.sample(texel.div(atlas.size)) as unknown as Node<'vec4'>
@@ -294,7 +294,7 @@ function samplePattern(atlas: ImageAtlasTexture, rectangle: Node<'vec4'>, coordi
  * Fills, lines and circles of a tile that has patterns: like `createShapeMaterial`, and vertices with a
  * pattern rectangle take the pattern's colour, times the vertex colour's alpha (the opacity).
  */
-export function createPatternShapeMaterial(atlas: ImageAtlasTexture, colorTable?: FeatureColorTexture, { blurred = false }: { blurred?: boolean } = {}): MeshBasicNodeMaterial {
+export const createPatternShapeMaterial = (atlas: ImageAtlasTexture, colorTable?: FeatureColorTexture, { blurred = false }: { blurred?: boolean } = {}): MeshBasicNodeMaterial => {
   const material = createMaterial()
   const shape = shapeColor(colorTable)
   material.colorNode = Fn(() => {
@@ -314,7 +314,7 @@ export function createPatternShapeMaterial(atlas: ImageAtlasTexture, colorTable?
  * `origin` (image pixels at the composite's top-left corner, reduced into the image), `span` (image pixels
  * across the composite) and `opacity`.
  */
-export function createBackgroundPatternMaterial(atlas: ImageAtlasTexture) {
+export const createBackgroundPatternMaterial = (atlas: ImageAtlasTexture) => {
   const rectangle = new Vector4()
   const origin = new Vector2()
   const span = new Vector2()
@@ -333,7 +333,7 @@ export function createBackgroundPatternMaterial(atlas: ImageAtlasTexture) {
  * SDF text with a halo, in one pass: coverage of the glyph and of the halo come from the same distance
  * sample, antialiased over one screen pixel (`fwidth`), and the glyph is composited over its halo.
  */
-export function createTextMaterial(atlas: GlyphAtlasTexture): MeshBasicNodeMaterial {
+export const createTextMaterial = (atlas: GlyphAtlasTexture): MeshBasicNodeMaterial => {
   const material = createMaterial()
   material.colorNode = Fn(() => {
     const distance = (atlas.node.sample(attribute<'vec2'>('atlasUv', 'vec2').div(atlas.size)) as unknown as Node<'vec4'>).r
@@ -361,7 +361,7 @@ export interface ShapeMaterials {
   blurred?: Omit<ShapeMaterials, 'blurred'>
 }
 
-function chooseShapeMaterial(materials: ShapeMaterials, patterned: boolean, slotted: boolean, blurred = false): MeshBasicNodeMaterial {
+const chooseShapeMaterial = (materials: ShapeMaterials, patterned: boolean, slotted: boolean, blurred = false): MeshBasicNodeMaterial => {
   if (blurred && materials.blurred !== undefined) return chooseShapeMaterial(materials.blurred, patterned, slotted)
   if (patterned && slotted) return materials.slottedPatterned ?? materials.patterned ?? materials.slotted ?? materials.plain
   if (patterned) return materials.patterned ?? materials.plain
@@ -454,7 +454,7 @@ export class BucketMeshes {
 const TILE_BOUNDS_CENTER = new Vector3(TILE_EXTENT / 2, TILE_EXTENT / 2, 0)
 const TILE_BOUNDS_RADIUS = TILE_EXTENT * 2
 
-function createMesh(geometry: BufferGeometry, material: MeshBasicNodeMaterial): Mesh {
+const createMesh = (geometry: BufferGeometry, material: MeshBasicNodeMaterial): Mesh => {
   geometry.boundingSphere ??= new Sphere(TILE_BOUNDS_CENTER.clone(), TILE_BOUNDS_RADIUS)
   const mesh = new Mesh(geometry, material)
   mesh.frustumCulled = false
@@ -463,7 +463,7 @@ function createMesh(geometry: BufferGeometry, material: MeshBasicNodeMaterial): 
 }
 
 /** Pads (x, y) pairs to (x, y, 0): three's position attribute is a vec3. */
-function toVector3(pairs: ArrayLike<number>): Float32Array {
+const toVector3 = (pairs: ArrayLike<number>): Float32Array => {
   const result = new Float32Array((pairs.length / 2) * 3)
   for (let source = 0, target = 0; source < pairs.length; source += 2, target += 3) {
     result[target] = pairs[source]!
@@ -473,7 +473,7 @@ function toVector3(pairs: ArrayLike<number>): Float32Array {
 }
 
 /** The GPU geometry of one custom layer mesh from the worker. Positions are padded to vec3. */
-function createCustomLayerGeometry(mesh: CustomLayerMesh): BufferGeometry {
+const createCustomLayerGeometry = (mesh: CustomLayerMesh): BufferGeometry => {
   const geometry = new BufferGeometry()
   for (const { name, array, itemSize, normalized } of mesh.attributes) {
     if (name === 'position') {

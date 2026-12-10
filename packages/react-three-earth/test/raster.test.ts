@@ -27,7 +27,7 @@ const baseUrl = 'https://maps.test/style.json'
 const terrariumPixels = { width: 2, height: 1, data: new Uint8Array([128, 0, 0, 255, 130, 10, 128, 255]) }
 const fakeBitmap = (bytes: Uint8Array) => ({ width: 256, height: 256, bytes, close() {} }) as unknown as ImageBitmap
 
-function compile(layers: object[]): CompiledStyleLayer[] {
+const compile = (layers: object[]): CompiledStyleLayer[] => {
   return compileStyleLayers(layers as never).layers
 }
 
@@ -155,7 +155,7 @@ describe('raster layer summaries', () => {
 })
 
 describe('raster sources in the worker', () => {
-  function reliefStyle(extraLayers: object[] = []) {
+  const reliefStyle = (extraLayers: object[] = []) => {
     return {
       version: 8,
       sources: {

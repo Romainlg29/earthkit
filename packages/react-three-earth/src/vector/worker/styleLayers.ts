@@ -220,7 +220,7 @@ export class CompiledStyleLayer {
 }
 
 /** Converts a style colour (premultiplied, 0 to 1) to straight-alpha bytes, times an opacity. */
-export function toRgba(color: Color | undefined, opacity = 1): Rgba {
+export const toRgba = (color: Color | undefined, opacity = 1): Rgba => {
   if (color === undefined || color.a <= 0 || opacity <= 0) return [0, 0, 0, 0]
   const { r, g, b, a } = color
   const byte = (value: number) => Math.round(Math.min(Math.max(value, 0), 1) * 255)
@@ -231,10 +231,10 @@ export function toRgba(color: Color | undefined, opacity = 1): Rgba {
  * Compiles the style's layers that the renderer supports and numbers the groups of consecutive layers that
  * share a source (the draw order across tiles). Returns the ids of skipped layers too.
  */
-export function compileStyleLayers(
+export const compileStyleLayers = (
   layers: readonly StyleLayerSpecification[],
   globalState: Record<string, unknown> = {},
-): { layers: CompiledStyleLayer[]; skipped: string[] } {
+): { layers: CompiledStyleLayer[]; skipped: string[] } => {
   const compiled: CompiledStyleLayer[] = []
   const skipped: string[] = []
   layers.forEach((layer, index) => {
@@ -247,13 +247,13 @@ export function compileStyleLayers(
 }
 
 /** Compiles one layer; null (with a warning) when its type is not drawn yet or an expression does not compile. */
-export function compileStyleLayer(
+export const compileStyleLayer = (
   layer: StyleLayerSpecification,
   index: number,
   globalState: Record<string, unknown>,
   onError?: (message: string) => void,
   customTypes?: ReadonlyMap<string, CustomLayerSpecifications>,
-): CompiledStyleLayer | null {
+): CompiledStyleLayer | null => {
   const custom = customTypes?.get(layer.type) ?? null
   if (custom === null && !(SUPPORTED_LAYER_TYPES as readonly string[]).includes(layer.type)) return null
   try {
@@ -270,7 +270,7 @@ export function compileStyleLayer(
  * Sets each compiled layer's `index` (its position among the style's `layers`) and `group` (consecutive layers
  * sharing a source), after layers were added, removed or moved.
  */
-export function assignLayerOrder(compiled: readonly CompiledStyleLayer[], layers: readonly StyleLayerSpecification[]): void {
+export const assignLayerOrder = (compiled: readonly CompiledStyleLayer[], layers: readonly StyleLayerSpecification[]): void => {
   const positions = new Map(layers.map((layer, index) => [layer.id, index]))
   let group = -1
   let groupSource: string | undefined | null = null

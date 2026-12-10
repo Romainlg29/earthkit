@@ -37,7 +37,7 @@ export interface AtlasGlyph extends GlyphMetrics {
  * Schema: glyphs { repeated fontstack stacks = 1 } fontstack { name = 1; range = 2; repeated glyph = 3 }
  * glyph { id = 1; bitmap = 2; width = 3; height = 4; left = 5 (sint); top = 6 (sint); advance = 7 }.
  */
-export function parseGlyphRange(buffer: ArrayBuffer | Uint8Array): Glyph[] {
+export const parseGlyphRange = (buffer: ArrayBuffer | Uint8Array): Glyph[] => {
   const glyphs: Glyph[] = []
   const readGlyph = (tag: number, glyph: Glyph, pbf?: Pbf) => {
     if (pbf === undefined) return
@@ -250,12 +250,12 @@ export class GlyphProvider {
   }
 }
 
-function glyphKey(fontStack: string, codePoint: number): string {
+const glyphKey = (fontStack: string, codePoint: number): string => {
   return `${fontStack}\u0000${codePoint}`
 }
 
 /** Guesses CSS weight and style from a font name such as "Noto Sans Bold Italic". */
-export function parseFontName(fontStack: string): { fontWeight: string; fontStyle: string } {
+export const parseFontName = (fontStack: string): { fontWeight: string; fontStyle: string } => {
   const name = fontStack.split(',')[0]?.toLowerCase() ?? ''
   const fontWeight = /\b(bold|black|heavy|extrabold|semibold)\b/.test(name) ? 'bold' : /\b(light|thin)\b/.test(name) ? '300' : 'normal'
   const fontStyle = /\b(italic|oblique)\b/.test(name) ? 'italic' : 'normal'

@@ -12,7 +12,7 @@ import { useEarthLoaded } from '../src/react/index.js'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 /** An earth that loads when `finish` is called: `loaded` and the same `whenLoaded` promise as the real one. */
-function fakeEarth() {
+const fakeEarth = () => {
   let finish = (): void => {}
   const promise = new Promise<void>(resolve => (finish = resolve))
   const listeners = new Set<() => void>()
@@ -33,11 +33,11 @@ function fakeEarth() {
   return { earth: earth as unknown as Earth, load }
 }
 
-function Status() {
+const Status = () => {
   return createElement('span', null, useEarthLoaded() ? 'loaded' : 'loading')
 }
 
-function Suspended() {
+const Suspended = () => {
   useEarthLoaded({ suspend: true })
   return createElement('span', null, 'ready')
 }

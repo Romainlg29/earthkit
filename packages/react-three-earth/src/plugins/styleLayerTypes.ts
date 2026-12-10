@@ -117,7 +117,7 @@ const MAPLIBRE_LAYER_TYPES = new Set(['background', 'fill', 'line', 'symbol', 'c
 const MAXIMUM_MATERIAL_PAINT_PROPERTIES = 6
 
 /** Checks a definition, throwing an error that states the fix. */
-function validateStyleLayerType(definition: StyleLayerTypeDefinition): void {
+const validateStyleLayerType = (definition: StyleLayerTypeDefinition): void => {
   const { type } = definition
   if (typeof type !== 'string' || type.length === 0) throw new Error('registerStyleLayerType: give the layer type a non-empty `type`.')
   if (MAPLIBRE_LAYER_TYPES.has(type)) throw new Error(`registerStyleLayerType: "${type}" is a MapLibre layer type; pick another name, such as "my-${type}".`)
@@ -145,7 +145,7 @@ function validateStyleLayerType(definition: StyleLayerTypeDefinition): void {
 }
 
 /** The shader attribute name of a paint property: its index, since property names are not identifiers. */
-export function paintAttributeName(definition: Pick<StyleLayerTypeDefinition, 'paint'>, name: string): string {
+export const paintAttributeName = (definition: Pick<StyleLayerTypeDefinition, 'paint'>, name: string): string => {
   const index = Object.keys(definition.paint ?? {}).indexOf(name)
   if (index === -1) throw new Error(`Style layer type: there is no paint property "${name}"; declare it in \`paint\`.`)
   return `paint${index}`

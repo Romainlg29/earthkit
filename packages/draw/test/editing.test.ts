@@ -126,7 +126,7 @@ describe('editing helpers', () => {
 })
 
 /** A context over a real store, projecting longitude, latitude to x = longitude × 100, y = latitude × 100 pixels. */
-function createContext(features: DrawFeature[]) {
+const createContext = (features: DrawFeature[]) => {
   const store = new FeatureStore()
   store.set(features)
   const events: string[] = []
@@ -159,7 +159,7 @@ function createContext(features: DrawFeature[]) {
   return { context, store, events }
 }
 
-function pointer(x: number, y: number, pointerType = 'touch'): DrawPointerEvent {
+const pointer = (x: number, y: number, pointerType = 'touch'): DrawPointerEvent => {
   return { screen: { xPixels: x, yPixels: y }, geographic: { longitudeDegrees: x / 100, latitudeDegrees: y / 100, heightMeters: 0 }, pointerType, originalEvent: {} as MouseEvent }
 }
 
@@ -525,7 +525,7 @@ describe('select mode, edit mode', () => {
   /** A box mesh 30 km tall over 0.2° to 0.8° east and north. */
   const box = (): DrawFeature<MultiPolygon> => ({ type: 'Feature', id: 'box', properties: {}, geometry: prismMesh([[[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]], 0, 30_000) })
   /** Seen from the south and above, north up the screen: x = longitude × 100, y = -latitude × 100, heights 1 px per kilometre up. */
-  function northUp(features: DrawFeature[]) {
+  const northUp = (features: DrawFeature[]) => {
     const created = createContext(features)
     created.context.project = ([longitude, latitude]) => ({ x: longitude * 100, y: -latitude * 100 })
     created.context.projectAtHeight = ([longitude, latitude], heightMeters) => ({ x: longitude * 100, y: -latitude * 100 - heightMeters / 1000 })
@@ -718,7 +718,7 @@ describe('select mode, edit mode', () => {
   })
 
   /** Seen from the south-east and above: up goes up and right on the screen, so it never lies on north. */
-  function slanted(features: DrawFeature[]) {
+  const slanted = (features: DrawFeature[]) => {
     const created = createContext(features)
     created.context.project = ([longitude, latitude]) => ({ x: longitude * 100, y: -latitude * 100 })
     created.context.projectAtHeight = ([longitude, latitude], heightMeters) => ({ x: longitude * 100 + heightMeters / 2000, y: -latitude * 100 - heightMeters / 1000 })

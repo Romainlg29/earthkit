@@ -21,7 +21,7 @@ interface PreparedFeature {
 }
 
 /** The widest a feature reaches past its geometry, in CSS pixels at the region's zoom: half a line, a point and its ring. */
-function reachPixels(style: DrawStyle): number {
+const reachPixels = (style: DrawStyle): number => {
   return Math.max(style.lineWidthPixels / 2, style.pointRadiusPixels + style.pointOutlineWidthPixels) + 2
 }
 
@@ -114,7 +114,7 @@ export class DrapedFeatures {
   }
 }
 
-function prepare(feature: DrawFeature, style: DrawStyle): PreparedFeature {
+const prepare = (feature: DrawFeature, style: DrawStyle): PreparedFeature => {
   const geometry = feature.geometry
   const lines = geometryLines(geometry).map(line => {
     const flat = new Float64Array(line.length * 2)
@@ -140,7 +140,7 @@ function prepare(feature: DrawFeature, style: DrawStyle): PreparedFeature {
 }
 
 /** The triangles of a polygon's or multipolygon's fill, in one list; null for points and lines. */
-function triangulateFill(geometry: DrawFeature['geometry']): { vertices: number[]; indices: number[] } | null {
+const triangulateFill = (geometry: DrawFeature['geometry']): { vertices: number[]; indices: number[] } | null => {
   const polygons = geometryPolygons(geometry).filter(rings => rings.length > 0)
   if (polygons.length === 0) return null
   if (polygons.length === 1) return triangulatePolygon(polygons[0]!)
@@ -155,7 +155,7 @@ function triangulateFill(geometry: DrawFeature['geometry']): { vertices: number[
   return { vertices, indices }
 }
 
-function drawPrepared(batch: ShapeBatch, { style, lines, fill, point }: PreparedFeature, toX: (x: number) => number, toY: (y: number) => number, texelsPerPixel: number): void {
+const drawPrepared = (batch: ShapeBatch, { style, lines, fill, point }: PreparedFeature, toX: (x: number) => number, toY: (y: number) => number, texelsPerPixel: number): void => {
   if (fill !== null && style.fillOpacity > 0) {
     const color = linearColor(style.fillColor)
     const { vertices, indices } = fill

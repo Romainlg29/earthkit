@@ -11,7 +11,7 @@ import { mercatorScaleFactor } from '../src/view/webMercator.js'
 
 const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(800, 600) } as unknown as WebGPURenderer
 
-function createCamera(): PerspectiveCamera {
+const createCamera = (): PerspectiveCamera => {
   const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
   camera.position.set(0, 0, 2e7)
   camera.lookAt(0, 0, 0)
@@ -19,7 +19,7 @@ function createCamera(): PerspectiveCamera {
   return camera
 }
 
-function plugin(name: string, install: (context: PluginContext) => void | Promise<void>, extra: Partial<EarthPlugin> = {}): EarthPlugin {
+const plugin = (name: string, install: (context: PluginContext) => void | Promise<void>, extra: Partial<EarthPlugin> = {}): EarthPlugin => {
   return { name, apiVersion: PLUGIN_API_VERSION, install, ...extra }
 }
 

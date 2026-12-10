@@ -33,7 +33,7 @@ type SlotNodes = Record<TerrainMaterialSlot, Node | null>
 type ComposedCache = WeakMap<object, unknown>
 const NO_NODE = {}
 
-function cachedSlots(cache: ComposedCache, bases: SlotNodes, overlayKey: string, build: () => SlotNodes): SlotNodes {
+const cachedSlots = (cache: ComposedCache, bases: SlotNodes, overlayKey: string, build: () => SlotNodes): SlotNodes => {
   const level = chainLevel(cache, bases, true)!
   // The last level holds the blends by key, under one object.
   let byOverlay = level.get(NO_NODE) as Map<string, SlotNodes> | undefined
@@ -98,7 +98,7 @@ type TerrainMaterial = NodeMaterial & { [STATE]?: TerrainMaterialState }
 const origins: ComposedCache = new WeakMap()
 
 /** The level of a weak chain over `nodes`, one level per slot: built slots or bases, weak in every node. */
-function chainLevel(root: ComposedCache, nodes: SlotNodes, create: boolean): WeakMap<object, unknown> | undefined {
+const chainLevel = (root: ComposedCache, nodes: SlotNodes, create: boolean): WeakMap<object, unknown> | undefined => {
   let level: WeakMap<object, unknown> = root
   for (const slot of SLOTS) {
     const key = nodes[slot] ?? NO_NODE
@@ -115,15 +115,15 @@ function chainLevel(root: ComposedCache, nodes: SlotNodes, create: boolean): Wea
 /** Built slots of materials outside any set (no terrain shadings). */
 const composedWithoutSet: ComposedCache = new WeakMap()
 
-function isNodeMaterial(material: Material): material is NodeMaterial {
+const isNodeMaterial = (material: Material): material is NodeMaterial => {
   return (material as { isNodeMaterial?: boolean }).isNodeMaterial === true
 }
 
-function slotNode(material: NodeMaterial, slot: TerrainMaterialSlot): Node | null {
+const slotNode = (material: NodeMaterial, slot: TerrainMaterialSlot): Node | null => {
   return ((material as unknown as Record<string, Node | null | undefined>)[SLOT_PROPERTIES[slot]] ?? null) as Node | null
 }
 
-function ensureState(material: TerrainMaterial): TerrainMaterialState {
+const ensureState = (material: TerrainMaterial): TerrainMaterialState => {
   const existing = material[STATE]
   if (existing !== undefined) return existing
 
@@ -135,7 +135,7 @@ function ensureState(material: TerrainMaterial): TerrainMaterialState {
   return setState(material, { bases, overlay: null, overlayKey: 'none', shadings: null, key: '' })
 }
 
-function setState(material: TerrainMaterial, state: TerrainMaterialState): TerrainMaterialState {
+const setState = (material: TerrainMaterial, state: TerrainMaterialState): TerrainMaterialState => {
   material[STATE] = state
   const baseProgramCacheKey = material.customProgramCacheKey.bind(material)
   material.customProgramCacheKey = () => `${baseProgramCacheKey()}:terrain:${state.key}`
@@ -146,7 +146,7 @@ function setState(material: TerrainMaterial, state: TerrainMaterialState): Terra
  * Gives a terrain material the shadings of its terrain. `TileMaterialReplacementPlugin` calls it on each new material,
  * `ImageOverlayPlugin` on each material it wraps (clones included).
  */
-export function attachTerrainShadings(material: Material, shadings: TerrainShadingSet | null): void {
+export const attachTerrainShadings = (material: Material, shadings: TerrainShadingSet | null): void => {
   if (!isNodeMaterial(material)) return
   const state = ensureState(material)
   if (state.shadings === shadings && state.key !== '') return
@@ -155,12 +155,12 @@ export function attachTerrainShadings(material: Material, shadings: TerrainShadi
 }
 
 /** The node a layer below the shadings set in a slot (the factory's, or the library's), or null. */
-export function getTerrainMaterialBase(material: Material, slot: TerrainMaterialSlot): Node | null {
+export const getTerrainMaterialBase = (material: Material, slot: TerrainMaterialSlot): Node | null => {
   return isNodeMaterial(material) ? ensureState(material).bases[slot] : null
 }
 
 /** Sets the node under the imagery and shadings in a slot: the flat map's normal. */
-export function setTerrainMaterialBase(material: Material, slot: TerrainMaterialSlot, node: Node | null): void {
+export const setTerrainMaterialBase = (material: Material, slot: TerrainMaterialSlot, node: Node | null): void => {
   if (!isNodeMaterial(material)) return
   const state = ensureState(material)
   if (state.bases[slot] === node) return
@@ -172,7 +172,7 @@ export function setTerrainMaterialBase(material: Material, slot: TerrainMaterial
  * Sets the imagery blend over the base colour. `key` names the blend in the program cache (its layer count):
  * `blend` must give the same node for the same key and base.
  */
-export function setTerrainMaterialOverlay(material: Material, key: string, blend: (baseColor: Node | null) => Node): void {
+export const setTerrainMaterialOverlay = (material: Material, key: string, blend: (baseColor: Node | null) => Node): void => {
   if (!isNodeMaterial(material)) return
   const state = ensureState(material)
   if (state.overlay !== null && state.overlayKey === key) return
@@ -186,7 +186,7 @@ export function setTerrainMaterialOverlay(material: Material, key: string, blend
  * what `recomposeTerrainMaterial` would make of it, to compile before the swap. Its nodes and program cache key are the
  * ones the material gets once recomposed, so that build and pipeline are reused then. Null for other materials.
  */
-export function cloneRecomposedTerrainMaterial(material: Material): NodeMaterial | null {
+export const cloneRecomposedTerrainMaterial = (material: Material): NodeMaterial | null => {
   const state = (material as TerrainMaterial)[STATE]
   if (state === undefined || !isNodeMaterial(material)) return null
   const copy = material.clone() as TerrainMaterial
@@ -208,12 +208,12 @@ export function cloneRecomposedTerrainMaterial(material: Material): NodeMaterial
 }
 
 /** Rebuilds a terrain material's slots after its terrain's shadings changed. Does nothing to other materials. */
-export function recomposeTerrainMaterial(material: Material): void {
+export const recomposeTerrainMaterial = (material: Material): void => {
   const state = (material as TerrainMaterial)[STATE]
   if (state !== undefined && isNodeMaterial(material)) compose(material, state)
 }
 
-function compose(material: TerrainMaterial, state: TerrainMaterialState): void {
+const compose = (material: TerrainMaterial, state: TerrainMaterialState): void => {
   const { bases, shadings } = state
   const basesKey = SLOTS.map(slot => bases[slot]?.id ?? '-').join(',')
   const cacheKey = `${basesKey}:${state.overlayKey}`
@@ -235,7 +235,7 @@ function compose(material: TerrainMaterial, state: TerrainMaterialState): void {
   if (changed) material.needsUpdate = true
 }
 
-function buildSlots({ bases, overlay, shadings }: TerrainMaterialState): SlotNodes {
+const buildSlots = ({ bases, overlay, shadings }: TerrainMaterialState): SlotNodes => {
   const color = overlay === null ? bases.color : overlay(bases.color)
   const definitions = shadings?.definitions ?? []
   if (definitions.length === 0) return { ...bases, color }

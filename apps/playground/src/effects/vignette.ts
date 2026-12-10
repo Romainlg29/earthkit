@@ -9,7 +9,7 @@ export interface VignetteOptions {
   strength?: number
 }
 
-export function vignette({ strength = 0.6 }: VignetteOptions = {}): EarthPlugin & { strength: { value: number } } {
+export const vignette = ({ strength = 0.6 }: VignetteOptions = {}): EarthPlugin & { strength: { value: number } } => {
   // A uniform: changing it needs no rebuild of the pipeline.
   const strengthUniform = uniform(strength)
   return {

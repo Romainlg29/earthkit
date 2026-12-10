@@ -168,25 +168,25 @@ const limitEnd = new Vector3()
 const FLIGHT_ZOOM_SAMPLES = 64
 
 /** The lowest zoom change along a flight path, sampled. */
-function lowestZoomChange(flight: { length: number; zoomChange: (s: number) => number }): number {
+const lowestZoomChange = (flight: { length: number; zoomChange: (s: number) => number }): number => {
   let lowest = 0
   for (let index = 0; index <= FLIGHT_ZOOM_SAMPLES; index++) lowest = Math.min(lowest, flight.zoomChange((index / FLIGHT_ZOOM_SAMPLES) * flight.length))
   return lowest
 }
 
 /** Ends an animation: its `settled` hook first, then its promise. */
-function settleAnimation(animation: RunningAnimation, completed: boolean): void {
+const settleAnimation = (animation: RunningAnimation, completed: boolean): void => {
   animation.settled?.(completed)
   animation.resolve(completed)
 }
 
 /** True when a change gives a new centre. */
-function movesCenter(change: MapViewChange): boolean {
+const movesCenter = (change: MapViewChange): boolean => {
   return change.longitudeDegrees !== undefined || change.latitudeDegrees !== undefined
 }
 
 /** A box as given, or the box around GeoJSON or positions. */
-function toBounds(input: GeographicBounds | BoundsInput): GeographicBounds | null {
+const toBounds = (input: GeographicBounds | BoundsInput): GeographicBounds | null => {
   return isGeographicBounds(input) ? input : geographicBoundsOf(input)
 }
 

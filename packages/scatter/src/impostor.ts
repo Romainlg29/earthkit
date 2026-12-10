@@ -297,7 +297,7 @@ export class ScatterImpostor {
  * The direction (unit, y ≥ 0, in the object's frame) a view of the hemi-octahedral grid looks at the object from:
  * the grid's corners lie on the horizon, its centre straight above.
  */
-export function viewDirection(column: number, row: number, framesPerSide: number, target: Vector3): Vector3 {
+export const viewDirection = (column: number, row: number, framesPerSide: number, target: Vector3): Vector3 => {
   const u = (column / (framesPerSide - 1)) * 2 - 1
   const v = (row / (framesPerSide - 1)) * 2 - 1
   const x = (u + v) / 2
@@ -306,7 +306,7 @@ export function viewDirection(column: number, row: number, framesPerSide: number
 }
 
 /** The grid position (0 to framesPerSide - 1 on each axis) of a direction (y ≥ 0): the inverse of `viewDirection`. */
-export function gridPosition(direction: Vector3, framesPerSide: number, target: { x: number; y: number }): { x: number; y: number } {
+export const gridPosition = (direction: Vector3, framesPerSide: number, target: { x: number; y: number }): { x: number; y: number } => {
   const sum = Math.abs(direction.x) + Math.abs(Math.max(direction.y, 0)) + Math.abs(direction.z)
   const x = direction.x / sum
   const z = direction.z / sum
@@ -316,14 +316,14 @@ export function gridPosition(direction: Vector3, framesPerSide: number, target: 
 }
 
 /** The axes of a view's image: right and up, with `direction` towards the viewer. */
-export function viewBasis(direction: Vector3, right: Vector3, up: Vector3): void {
+export const viewBasis = (direction: Vector3, right: Vector3, up: Vector3): void => {
   if (direction.y > 0.9999) up.set(0, 0, -1)
   else up.set(0, 1, 0).addScaledVector(direction, -direction.y).normalize()
   right.crossVectors(up, direction).normalize()
 }
 
 /** `viewDirection` in TSL. */
-export function viewDirectionNode(cell: Node<'vec2'>, framesPerSide: number): Node<'vec3'> {
+export const viewDirectionNode = (cell: Node<'vec2'>, framesPerSide: number): Node<'vec3'> => {
   const uv = cell.div(framesPerSide - 1).mul(2).sub(1)
   const x = uv.x.add(uv.y).mul(0.5)
   const z = uv.x.sub(uv.y).mul(0.5)
@@ -331,7 +331,7 @@ export function viewDirectionNode(cell: Node<'vec2'>, framesPerSide: number): No
 }
 
 /** `gridPosition` in TSL. */
-export function gridPositionNode(direction: Node<'vec3'>, framesPerSide: number): Node<'vec2'> {
+export const gridPositionNode = (direction: Node<'vec3'>, framesPerSide: number): Node<'vec2'> => {
   const sum = max(abs(direction.x).add(max(direction.y, 0)).add(abs(direction.z)), 1e-6)
   const x = direction.x.div(sum)
   const z = direction.z.div(sum)
@@ -339,7 +339,7 @@ export function gridPositionNode(direction: Node<'vec3'>, framesPerSide: number)
 }
 
 /** `viewBasis` in TSL: [right, up]. */
-export function viewBasisNode(direction: Node<'vec3'>): [Node<'vec3'>, Node<'vec3'>] {
+export const viewBasisNode = (direction: Node<'vec3'>): [Node<'vec3'>, Node<'vec3'>] => {
   const tilted = normalize(vec3(0, 1, 0).sub(direction.mul(direction.y)))
   const up = select(direction.y.greaterThan(0.9999), vec3(0, 0, -1), tilted) as Node<'vec3'>
   const right = normalize(cross(up, direction)) as Node<'vec3'>
@@ -350,7 +350,7 @@ export function viewBasisNode(direction: Node<'vec3'>): [Node<'vec3'>, Node<'vec
  * Samples a view's atlas at `local` (0 to 1 across the view, up the image) of view `cell`. A render target's texture
  * starts at its top row on both backends (three flips WebGL 2's), so rows are read from the top.
  */
-export function sampleView(impostor: ScatterImpostor, atlas: Texture, cell: Node<'vec2'>, local: Node<'vec2'>): Node<'vec4'> {
+export const sampleView = (impostor: ScatterImpostor, atlas: Texture, cell: Node<'vec2'>, local: Node<'vec2'>): Node<'vec4'> => {
   const atlasUv = cell.add(local).div(impostor.framesPerSide)
   const uv = vec2(atlasUv.x, float(1).sub(atlasUv.y))
   // The mipmap level the footprint calls for, capped where a texel would reach past the view's margin into the next.

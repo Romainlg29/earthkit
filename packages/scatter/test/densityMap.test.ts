@@ -8,7 +8,7 @@ import { createHarness, createTile, geometry, up } from './harness.js'
 const DEGREES = 180 / Math.PI
 
 /** An image `width` × `height` from a function giving each pixel's RGBA, rows from the top. */
-function image(width: number, height: number, pixel: (x: number, y: number) => [number, number, number, number]): ScatterPixels {
+const image = (width: number, height: number, pixel: (x: number, y: number) => [number, number, number, number]): ScatterPixels => {
   const data = new Uint8ClampedArray(width * height * 4)
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data.set(pixel(x, y), (y * width + x) * 4)
   return { width, height, data }
@@ -116,7 +116,7 @@ describe('sampleGrid', () => {
 
 describe('Scatter with a density map', () => {
   /** A map over the tile: full density west of its middle longitude, none east of it. */
-  function halfMap(west: number, east: number) {
+  const halfMap = (west: number, east: number) => {
     const middle = ((west + east) / 2) * DEGREES
     return new ScatterDensityMap({ url: 'half.png', bounds: { west: middle - 1, south: 0, east: middle + 1, north: 89 } }, async () =>
       image(2, 1, x => (x === 0 ? [255, 255, 255, 255] : [0, 0, 0, 255])),

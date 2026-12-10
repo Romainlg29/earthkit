@@ -23,7 +23,7 @@ const MODES = {
 type Mode = keyof typeof MODES
 
 /** `<EarthControls>` with one of the package's controllers. Its arrows would fight the controller: the keyboard is off. */
-function CustomControls({ create }: { create: (earth: EarthInstance) => CameraController }) {
+const CustomControls = ({ create }: { create: (earth: EarthInstance) => CameraController }) => {
   const controller = useCameraController(create)
   return <EarthControls globe={controller} keyboard={false} />
 }

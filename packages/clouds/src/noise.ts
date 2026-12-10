@@ -33,7 +33,7 @@ let shared: CloudNoiseTextures | null = null
 let generating: Promise<CloudNoiseTextures> | null = null
 
 /** The page's noise textures, created empty on first use; shared by every `Clouds` (half a megabyte in all). */
-export function cloudNoiseTextures(): CloudNoiseTextures {
+export const cloudNoiseTextures = (): CloudNoiseTextures => {
   shared ??= { shape: createNoiseTexture(CLOUD_SHAPE_NOISE_SIZE), detail: createNoiseTexture(CLOUD_DETAIL_NOISE_SIZE) }
   return shared
 }
@@ -42,7 +42,7 @@ export function cloudNoiseTextures(): CloudNoiseTextures {
  * Starts the cloud noise worker shipped with the package. Bundlers that do not follow `new Worker(new URL(…,
  * import.meta.url))` pass their own factory as `CloudOptions.createNoiseWorker`.
  */
-export function createCloudNoiseWorker(): Worker {
+export const createCloudNoiseWorker = (): Worker => {
   // The build rewrites this path to the bundled worker (dist/noise-worker.js).
   return new Worker(new URL('./noiseWorker.ts', import.meta.url), { type: 'module', name: 'earthkit cloud noise' })
 }
@@ -53,7 +53,7 @@ export function createCloudNoiseWorker(): Worker {
  * `Worker`, a bundler or a policy that stops it loading), on the main thread in slices of about `budgetMilliseconds`
  * between which the page keeps running. Only the first call generates: later ones share its promise, whatever factory they pass.
  */
-export function generateCloudNoise(budgetMilliseconds = 6, createWorker: (() => Worker) | null = createCloudNoiseWorker): Promise<CloudNoiseTextures> {
+export const generateCloudNoise = (budgetMilliseconds = 6, createWorker: (() => Worker) | null = createCloudNoiseWorker): Promise<CloudNoiseTextures> => {
   generating ??= (async () => {
     const textures = cloudNoiseTextures()
     const shape = textures.shape.image.data as CloudNoiseVoxels
@@ -77,7 +77,7 @@ export function generateCloudNoise(budgetMilliseconds = 6, createWorker: (() => 
 }
 
 /** The texels from a worker, or null if it could not start or failed (a console warning says why). */
-function generateInWorker(createWorker: () => Worker): Promise<{ shape: CloudNoiseVoxels; detail: CloudNoiseVoxels } | null> {
+const generateInWorker = (createWorker: () => Worker): Promise<{ shape: CloudNoiseVoxels; detail: CloudNoiseVoxels } | null> => {
   return new Promise(resolve => {
     let worker: Worker
     try {
@@ -114,7 +114,7 @@ function generateInWorker(createWorker: () => Worker): Promise<{ shape: CloudNoi
 }
 
 /** Fills the texels on the main thread, a row at a time between which the page runs every `budgetMilliseconds`. */
-async function generateOnMainThread(shape: CloudNoiseVoxels, detail: CloudNoiseVoxels, budgetMilliseconds: number): Promise<void> {
+const generateOnMainThread = async (shape: CloudNoiseVoxels, detail: CloudNoiseVoxels, budgetMilliseconds: number): Promise<void> => {
   const rows = [...cloudNoiseRows(shape, CLOUD_SHAPE_NOISE_SIZE, shapeNoise), ...cloudNoiseRows(detail, CLOUD_DETAIL_NOISE_SIZE, detailNoise)]
   let start = performance.now()
   for (const row of rows) {
@@ -129,7 +129,7 @@ async function generateOnMainThread(shape: CloudNoiseVoxels, detail: CloudNoiseV
 }
 
 /** One function per row (a y and a z) of `voxels`: a slice is too long a task while the code is not yet optimised. */
-function cloudNoiseRows(voxels: CloudNoiseVoxels, size: number, noise: (x: number, y: number, z: number) => number): (() => void)[] {
+const cloudNoiseRows = (voxels: CloudNoiseVoxels, size: number, noise: (x: number, y: number, z: number) => number): (() => void)[] => {
   const rows: (() => void)[] = []
   for (let z = 0; z < size; z++) {
     for (let y = 0; y < size; y++) {
@@ -144,7 +144,7 @@ function cloudNoiseRows(voxels: CloudNoiseVoxels, size: number, noise: (x: numbe
   return rows
 }
 
-function createNoiseTexture(size: number): Data3DTexture {
+const createNoiseTexture = (size: number): Data3DTexture => {
   const texture = new Data3DTexture(new Uint8Array(size * size * size), size, size, size)
   texture.format = RedFormat
   texture.type = UnsignedByteType

@@ -221,7 +221,7 @@ const RANGES: ReadonlyArray<readonly [number, number, BidiClass]> = [
 ]
 
 /** The bidi class of a code point (Unicode DerivedBidiClass.txt, the ranges labels meet). */
-export function bidiClassOf(codePoint: number): BidiClass {
+export const bidiClassOf = (codePoint: number): BidiClass => {
   let low = 0
   let high = RANGES.length - 1
   while (low <= high) {
@@ -235,7 +235,7 @@ export function bidiClassOf(codePoint: number): BidiClass {
 }
 
 /** Whether any code point of the text is right-to-left: other labels skip the algorithm. */
-export function hasRightToLeft(codePoints: readonly number[]): boolean {
+export const hasRightToLeft = (codePoints: readonly number[]): boolean => {
   for (const codePoint of codePoints) {
     if (codePoint < 0x0590) continue
     const bidiClass = bidiClassOf(codePoint)
@@ -245,7 +245,7 @@ export function hasRightToLeft(codePoints: readonly number[]): boolean {
 }
 
 /** The paragraph's direction from its first strong character (P2, P3): 0 left to right, 1 right to left. */
-function paragraphLevel(classes: readonly BidiClass[]): 0 | 1 {
+const paragraphLevel = (classes: readonly BidiClass[]): 0 | 1 => {
   for (const bidiClass of classes) {
     if (bidiClass === 'L') return 0
     if (bidiClass === 'R' || bidiClass === 'AL') return 1
@@ -259,7 +259,7 @@ const isNeutral = (bidiClass: BidiClass) => bidiClass === 'B' || bidiClass === '
  * The resolved embedding level of each code point of one paragraph (no line breaks inside), at `level` (from
  * `paragraphLevel` when omitted). Even levels run left to right, odd ones right to left.
  */
-export function resolveLevels(codePoints: readonly number[], level?: 0 | 1): Uint8Array {
+export const resolveLevels = (codePoints: readonly number[], level?: 0 | 1): Uint8Array => {
   const classes = codePoints.map(bidiClassOf)
   const base = level ?? paragraphLevel(classes)
   const types = [...classes]
@@ -335,7 +335,7 @@ export function resolveLevels(codePoints: readonly number[], level?: 0 | 1): Uin
  * The visual order of a line (L2): indices into `levels`, left to right on the screen. From the highest level
  * down to the lowest odd one, every run at that level or higher is reversed.
  */
-export function visualOrder(levels: ArrayLike<number>): number[] {
+export const visualOrder = (levels: ArrayLike<number>): number[] => {
   const order = Array.from({ length: levels.length }, (_, index) => index)
   let highest = 0
   let lowestOdd = Infinity
@@ -382,6 +382,6 @@ for (const [opening, closing] of [
 }
 
 /** L4: the mirrored glyph of a bracket or similar on a right-to-left level, or the code point itself. */
-export function mirrorCodePoint(codePoint: number): number {
+export const mirrorCodePoint = (codePoint: number): number => {
   return MIRRORED.get(codePoint) ?? codePoint
 }

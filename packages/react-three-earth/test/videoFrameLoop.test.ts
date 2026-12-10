@@ -20,7 +20,7 @@ class FrameLoopProbe extends VideoSource {
   }
 }
 
-function fakeVideo(withVideoFrames: boolean) {
+const fakeVideo = (withVideoFrames: boolean) => {
   const video = { currentTime: 0 } as Record<string, unknown>
   if (withVideoFrames) {
     video.requestVideoFrameCallback = vi.fn(() => 7)

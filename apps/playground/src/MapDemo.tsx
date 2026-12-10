@@ -206,7 +206,7 @@ const date = Number.isNaN(requestedDate.getTime()) ? defaultDate : requestedDate
  * `?camera=longitude,latitude,height,distance,heading,pitch` (degrees and meters), e.g. from space:
  * `?camera=138.7,35.4,0,8000000,0,-20`.
  */
-function readCameraView(): CameraView {
+const readCameraView = (): CameraView => {
   const defaults = [138.7274, 35.3606, 2000, 60_000, -40, -25] as const
   const given = params.get('camera')?.split(',') ?? []
   // Empty or non-numeric fields keep their default
@@ -236,7 +236,7 @@ declare global {
   }
 }
 
-function InitialView() {
+const InitialView = () => {
   const camera = useThree(state => state.camera)
   const renderer = useThree(state => state.renderer) as unknown as import('three/webgpu').WebGPURenderer
   const earth = useEarth()
@@ -254,7 +254,7 @@ function InitialView() {
  * Markers for `?markers`. With fixtures: a pin with a popup on the highest hill (3900 m at -90°, 0°), a label
  * buried under it (height 0, so the hill hides it), and a draggable pin. Otherwise the same around Fuji.
  */
-function Markers() {
+const Markers = () => {
   const peak = useFixtures ? { longitudeDegrees: -90, latitudeDegrees: 0, name: 'Fixture peak', heightMeters: 3900 } : { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, name: 'Mount Fuji', heightMeters: 3776 }
   const [dragged, setDragged] = useState<GeographicPosition>({ longitudeDegrees: peak.longitudeDegrees + 0.05, latitudeDegrees: peak.latitudeDegrees - 0.05 })
   const markers = (window.markers ??= {})
@@ -300,7 +300,7 @@ function Markers() {
 }
 
 /** The `?glow` layers: custom style layer types from the example plugins, at their place in the fixture style. */
-function StyleLayerTypeExamples() {
+const StyleLayerTypeExamples = () => {
   return (
     <>
       <StyleLayer<'striped-fill'> id="lake-stripes" type="striped-fill" source="fixture" sourceLayer="water" paint={{ 'striped-fill-color': '#2f7fd8', 'striped-fill-stripe-color': '#9fd0ff', 'striped-fill-stripe-width-pixels': 5 }} beforeId="road-casing" />
@@ -318,7 +318,7 @@ function StyleLayerTypeExamples() {
 }
 
 /** The `?hover` layer: lakes turn pink under the pointer (feature-state set by `useHoverFeatureState`). */
-function HoverLayer() {
+const HoverLayer = () => {
   return (
     <StyleLayer
       id="water-hover"
@@ -332,7 +332,7 @@ function HoverLayer() {
 }
 
 /** The `?hover` interactions: hover state on lakes, a pointer over lakes and roads, clicks logged. */
-function FeatureInteractions() {
+const FeatureInteractions = () => {
   useHoverFeatureState(['water'])
   useLayerCursor(['water', 'road'])
   useEarthEvent('click', event => (window.layerClicks ??= []).push(event.features), { layers: ['water', 'road', 'road-label', 'place-label'] })
@@ -345,13 +345,13 @@ function FeatureInteractions() {
  * The `?sdf` scene: a beacon on the peak (3900 m at -90°, 0° with fixtures, Fuji otherwise), its lower half in
  * the mountain, and a ring above it.
  */
-function SdfShapes() {
+const SdfShapes = () => {
   const peak = useFixtures ? { longitudeDegrees: -90, latitudeDegrees: 0, heightMeters: 3900 } : { longitudeDegrees: 138.7274, latitudeDegrees: 35.3606, heightMeters: 3776 }
   return <SdfShape plugin={sdfShapesPlugin} position={peak} halfSizeMeters={[480, 480, 1000]} distanceFunction={beacon} color="#ff5a1f" />
 }
 
 /** Plain lights for the atmosphere-off check, faded out on the flat map like the atmosphere's sun. */
-function PlainLights() {
+const PlainLights = () => {
   const [lights] = useState(() => ({ ambient: { current: null as { intensity: number } | null }, sun: { current: null as { intensity: number } | null } }))
   useEarthFrame(earth => {
     const lit = 1 - earth.view.morph
@@ -367,7 +367,7 @@ function PlainLights() {
 }
 
 /** How the atmosphere's lookup textures were made, for reading timings off a phone. */
-function AtmosphereStatus() {
+const AtmosphereStatus = () => {
   const [text, setText] = useState('')
   useEffect(() => {
     const startMilliseconds = performance.now()
@@ -384,7 +384,7 @@ function AtmosphereStatus() {
   return text === '' ? null : <div style={{ position: 'absolute', bottom: 8, left: 8, opacity: 0.8 }}>{text}</div>
 }
 
-export function MapDemo() {
+export const MapDemo = () => {
   const [view, setView] = useState<ViewMode>(initialView)
   window.setView = setView // tests switch the view like the button does
   const [exaggeration, setExaggeration] = useState(initialExaggeration)

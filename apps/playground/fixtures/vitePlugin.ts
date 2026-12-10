@@ -27,7 +27,7 @@ import { fixtureBuildingStyle, fixtureLabelStyle, fixturePatternStyle, fixtureRe
  * `/fixtures/style.json?live` reads /fixtures/vector-live/ instead, whose lakes take the colour set with
  * `/fixtures/vector-live/water-color?value=%23e0457b` (empty: the style's blue), for the invalidate check.
  */
-export function fixtureTiles(): Plugin {
+export const fixtureTiles = (): Plugin => {
   let liveWaterColor: string | undefined
   return {
     name: 'react-three-earth-fixture-tiles',

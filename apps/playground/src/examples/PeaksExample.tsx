@@ -20,7 +20,7 @@ const ELEVATION_COLOR: ExpressionSpecification = ['interpolate', ['linear'], ['g
  * The clicks: a cluster flies in to where it splits (`getClusterExpansionZoom`), a peak opens its popup.
  * Inside `<Earth>`: layer events come from the earth.
  */
-function PeakInteractions({ source, onSelect }: { source: RefObject<GeoJsonSourceImpl | null>; onSelect: (peak: SelectedPeak) => void }) {
+const PeakInteractions = ({ source, onSelect }: { source: RefObject<GeoJsonSourceImpl | null>; onSelect: (peak: SelectedPeak) => void }) => {
   useHoverFeatureState(['peak-points'])
   useLayerCursor(['peak-points', 'peak-clusters'])
   useEarthEvent(
@@ -44,7 +44,7 @@ function PeakInteractions({ source, onSelect }: { source: RefObject<GeoJsonSourc
  * `?example=geojson`: the world's notable summits from app data (`<GeoJsonSource cluster>`) over OpenStreetMap.
  * Clusters count their peaks and keep the highest; hovering a peak highlights it through feature-state.
  */
-export function PeaksExample() {
+export const PeaksExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [selected, setSelected] = useState<SelectedPeak | null>(null)
   const source = useRef<GeoJsonSourceImpl | null>(null)

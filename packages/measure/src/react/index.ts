@@ -46,7 +46,7 @@ export function useMeasureState<T>(measure: Measure, selector?: (state: MeasureS
  * if (profile !== null) chart(profile.samples.map(sample => [sample.distanceMeters, sample.heightMeters]))
  * ```
  */
-export function useElevationProfile(measure: Measure, id: string | null | undefined, { sampleCount }: ElevationProfileOptions = {}): ElevationProfile | null {
+export const useElevationProfile = (measure: Measure, id: string | null | undefined, { sampleCount }: ElevationProfileOptions = {}): ElevationProfile | null => {
   // The measurement itself: a new object whenever it changes, so the profile follows edits.
   const select = useCallback((state: MeasureState): Measurement | null => (id === null || id === undefined ? null : id === state.live?.id ? state.live : (state.measurements.find(each => each.id === id) ?? null)), [id])
   const measurement = useMeasureState(measure, select)

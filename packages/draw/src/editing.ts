@@ -37,7 +37,7 @@ const MINIMUM_RING_VERTICES = 3
  * The rings of a feature as open vertex lists: a polygon's rings without their closing position, a line, a point. None
  * for multipolygons (meshes): their vertices are shared between faces, which these helpers do not edit.
  */
-function openRings(feature: DrawFeature): Position[][] {
+const openRings = (feature: DrawFeature): Position[][] => {
   const geometry = feature.geometry
   if (geometry.type === 'Point') return [[geometry.coordinates]]
   if (geometry.type === 'LineString') return [geometry.coordinates]
@@ -45,12 +45,12 @@ function openRings(feature: DrawFeature): Position[][] {
   return geometry.coordinates.map(ring => (ring.length > 1 && samePosition(ring[0]!, ring.at(-1)!) ? ring.slice(0, -1) : ring))
 }
 
-function samePosition(a: Position, b: Position): boolean {
+const samePosition = (a: Position, b: Position): boolean => {
   return a[0] === b[0] && a[1] === b[1]
 }
 
 /** A feature with new open rings: closes polygon rings again. Keeps the id and properties. */
-function withRings(feature: DrawFeature, rings: Position[][]): DrawFeature {
+const withRings = (feature: DrawFeature, rings: Position[][]): DrawFeature => {
   const geometry = feature.geometry
   if (geometry.type === 'Point') return { ...feature, geometry: { type: 'Point', coordinates: rings[0]![0]! } }
   if (geometry.type === 'LineString') return { ...feature, geometry: { type: 'LineString', coordinates: rings[0]! } }
@@ -62,20 +62,20 @@ function withRings(feature: DrawFeature, rings: Position[][]): DrawFeature {
  * A position moved to `to`, keeping its altitude (third coordinate) when it has one. The longitude is unwrapped near the
  * original's, so a feature over the antimeridian keeps continuous longitudes (taps come wrapped to ±180°).
  */
-function moved(original: Position, to: LongitudeLatitude): Position {
+const moved = (original: Position, to: LongitudeLatitude): Position => {
   const longitude = unwrapLongitudeNear(to[0], original[0]!)
   return original.length > 2 ? [longitude, to[1], original[2]!] : [longitude, to[1]]
 }
 
 /** The vertices of a feature, in order, without the closing positions of polygon rings. None for multipolygons (meshes). */
-export function featureVertices(feature: DrawFeature): FeatureVertex[] {
+export const featureVertices = (feature: DrawFeature): FeatureVertex[] => {
   const vertices: FeatureVertex[] = []
   openRings(feature).forEach((ring, ringIndex) => ring.forEach((position, index) => vertices.push({ path: { ring: ringIndex, index }, position })))
   return vertices
 }
 
 /** The middles of a line string's or polygon's edges (none for points and multipolygons). */
-export function featureMidpoints(feature: DrawFeature): FeatureMidpoint[] {
+export const featureMidpoints = (feature: DrawFeature): FeatureMidpoint[] => {
   if (feature.geometry.type === 'Point' || feature.geometry.type === 'MultiPolygon') return []
   const closed = feature.geometry.type === 'Polygon'
   const midpoints: FeatureMidpoint[] = []
@@ -94,7 +94,7 @@ export function featureMidpoints(feature: DrawFeature): FeatureMidpoint[] {
 }
 
 /** The feature with the vertex at `path` moved to `position` (its altitude kept). Multipolygons are returned unchanged. */
-export function moveVertex(feature: DrawFeature, path: VertexPath, position: LongitudeLatitude): DrawFeature {
+export const moveVertex = (feature: DrawFeature, path: VertexPath, position: LongitudeLatitude): DrawFeature => {
   const rings = openRings(feature).map(ring => [...ring])
   const ring = rings[path.ring]
   const original = ring?.[path.index]
@@ -108,7 +108,7 @@ export function moveVertex(feature: DrawFeature, path: VertexPath, position: Lon
  * bearing from the pointer, and its altitude), as dragging an edge moves both its ends. Multipolygons are returned
  * unchanged (`moveMeshVertices` moves a mesh's).
  */
-export function moveVertices(feature: DrawFeature, paths: readonly VertexPath[], from: LongitudeLatitude, to: LongitudeLatitude): DrawFeature {
+export const moveVertices = (feature: DrawFeature, paths: readonly VertexPath[], from: LongitudeLatitude, to: LongitudeLatitude): DrawFeature => {
   const rings = openRings(feature).map(ring => [...ring])
   const distance = distanceMeters(from, to)
   if (distance === 0) return feature
@@ -130,7 +130,7 @@ export function moveVertices(feature: DrawFeature, paths: readonly VertexPath[],
  * it (`groundHeightMeters`) where it had none, so raising one vertex of a draped polygon tilts it rather than lifting it
  * whole (with any altitude already, those without one stand at the lowest, as drawn). Multipolygons are returned unchanged (`moveMeshVertices` moves a mesh's).
  */
-export function offsetVertices(feature: DrawFeature, paths: readonly VertexPath[], offset: readonly [number, number, number], frame: LocalFrame, groundHeightMeters: number | GroundHeight = 0): DrawFeature {
+export const offsetVertices = (feature: DrawFeature, paths: readonly VertexPath[], offset: readonly [number, number, number], frame: LocalFrame, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   if (!offset.every(Number.isFinite)) throw new Error(`offsetVertices: the offset is ${offset.join(', ')}; give finite metres east, north and up.`)
   const [east, north, up] = offset
   if (paths.length === 0 || (east === 0 && north === 0 && up === 0)) return feature
@@ -156,7 +156,7 @@ export function offsetVertices(feature: DrawFeature, paths: readonly VertexPath[
 }
 
 /** The feature with a vertex inserted at `path` (pushing the others along). Its altitude is its neighbours' average. */
-export function insertVertex(feature: DrawFeature, path: VertexPath, position: LongitudeLatitude): DrawFeature {
+export const insertVertex = (feature: DrawFeature, path: VertexPath, position: LongitudeLatitude): DrawFeature => {
   if (feature.geometry.type === 'Point' || feature.geometry.type === 'MultiPolygon') return feature
   const rings = openRings(feature).map(ring => [...ring])
   const ring = rings[path.ring]
@@ -173,7 +173,7 @@ export function insertVertex(feature: DrawFeature, path: VertexPath, position: L
  * The feature without the vertex at `path`, or null when that would leave too few (a line needs 2 vertices, a polygon
  * ring 3; points cannot lose theirs).
  */
-export function removeVertex(feature: DrawFeature, path: VertexPath): DrawFeature | null {
+export const removeVertex = (feature: DrawFeature, path: VertexPath): DrawFeature | null => {
   if (feature.geometry.type === 'Point' || feature.geometry.type === 'MultiPolygon') return null
   const rings = openRings(feature).map(ring => [...ring])
   const ring = rings[path.ring]
@@ -187,7 +187,7 @@ export function removeVertex(feature: DrawFeature, path: VertexPath): DrawFeatur
  * The feature moved as a whole from `from` to `to`: every position keeps its distance and bearing from the pointer, so
  * shapes keep their size in metres wherever they go. Altitudes are kept.
  */
-export function translateFeature(feature: DrawFeature, from: LongitudeLatitude, to: LongitudeLatitude): DrawFeature {
+export const translateFeature = (feature: DrawFeature, from: LongitudeLatitude, to: LongitudeLatitude): DrawFeature => {
   return { ...feature, geometry: mapGeometryPositions(feature.geometry, position => moved(position, destination(to, distanceMeters(from, position), bearingDegrees(from, position)))) }
 }
 
@@ -209,7 +209,7 @@ export interface HitTestInput {
 type ScreenPoint = { x: number; y: number }
 
 /** Whether a screen point lies inside a screen polygon (even-odd). */
-function insideScreenRing(point: ScreenPoint, ring: readonly ScreenPoint[]): boolean {
+const insideScreenRing = (point: ScreenPoint, ring: readonly ScreenPoint[]): boolean => {
   let inside = false
   for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
     const a = ring[index]!
@@ -223,7 +223,7 @@ function insideScreenRing(point: ScreenPoint, ring: readonly ScreenPoint[]): boo
  * Whether a tap is inside a face (its rings drawn at their altitudes, or on the terrain where they have none): inside
  * its exterior and outside its holes. False when part of it is hidden.
  */
-function insideFace(rings: readonly Position[][], input: HitTestInput): boolean {
+const insideFace = (rings: readonly Position[][], input: HitTestInput): boolean => {
   for (const [ringIndex, ring] of rings.entries()) {
     const screen: ScreenPoint[] = []
     for (const position of ring) {
@@ -247,7 +247,7 @@ const groundBoxes = new WeakMap<DrawFeature, GroundBox | null>()
  * The box around a draped feature's positions, or null for a feature with altitudes (it stands where its altitudes put
  * it, so the ground under a tap says nothing). Computed once per feature version.
  */
-export function groundBox(feature: DrawFeature): GroundBox | null {
+export const groundBox = (feature: DrawFeature): GroundBox | null => {
   const cached = groundBoxes.get(feature)
   if (cached !== undefined) return cached
   let west = Infinity
@@ -271,7 +271,7 @@ export function groundBox(feature: DrawFeature): GroundBox | null {
 }
 
 /** Whether ground within `reachLongitudeDegrees` and `reachLatitudeDegrees` of `ground` meets a box, across the antimeridian too. */
-export function groundBoxWithinReach(box: GroundBox, ground: LongitudeLatitude, reachLongitudeDegrees: number, reachLatitudeDegrees: number): boolean {
+export const groundBoxWithinReach = (box: GroundBox, ground: LongitudeLatitude, reachLongitudeDegrees: number, reachLatitudeDegrees: number): boolean => {
   const [longitude, latitude] = ground
   if (latitude < box[1] - reachLatitudeDegrees || latitude > box[3] + reachLatitudeDegrees) return false
   for (const shifted of [longitude, longitude + 360, longitude - 360]) if (shifted >= box[0] - reachLongitudeDegrees && shifted <= box[2] + reachLongitudeDegrees) return true
@@ -283,7 +283,7 @@ export function groundBoxWithinReach(box: GroundBox, ground: LongitudeLatitude, 
  * draped polygon's outline on the ground, inside a face of a mesh or of a polygon at an altitude (on the screen, at the
  * altitudes of its vertices), or within the tolerance of their edges. Returns the distance in pixels (0 inside), or null.
  */
-export function hitFeature(feature: DrawFeature, input: HitTestInput): number | null {
+export const hitFeature = (feature: DrawFeature, input: HitTestInput): number | null => {
   const geometry = feature.geometry
   if (geometry.type === 'Point') {
     const screen = input.project(geometry.coordinates)

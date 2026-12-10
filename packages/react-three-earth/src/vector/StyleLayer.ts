@@ -58,7 +58,7 @@ export interface StyleLayerHost {
   getMapStyle(): MapStyle
 }
 
-function same(a: unknown, b: unknown): boolean {
+const same = (a: unknown, b: unknown): boolean => {
   return a === b || JSON.stringify(a) === JSON.stringify(b)
 }
 

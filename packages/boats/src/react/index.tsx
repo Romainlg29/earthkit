@@ -29,7 +29,7 @@ export interface BoatProps extends Omit<BoatOptions, 'water'> {
  * </Boat>
  * ```
  */
-export function Boat({ water, ref, children, ...options }: BoatProps) {
+export const Boat = ({ water, ref, children, ...options }: BoatProps) => {
   if (water === null) return null
   return (
     <InstalledBoat water={water} ref={ref} {...options}>
@@ -38,7 +38,7 @@ export function Boat({ water, ref, children, ...options }: BoatProps) {
   )
 }
 
-function InstalledBoat({ water, ref, children, ...options }: BoatProps & { water: Water }) {
+const InstalledBoat = ({ water, ref, children, ...options }: BoatProps & { water: Water }) => {
   const { longitudeDegrees, latitudeDegrees, headingDegrees, speedMetersPerSecond, rateOfTurnDegreesPerSecond, lengthMeters, beamMeters, draftMeters, blockCoefficient, responseSeconds, wake, spray } = options
   // Options are read here once; the effects below follow their changes.
   const boat = useInstance(() => new BoatImpl({ water, ...options }), [water])

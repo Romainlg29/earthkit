@@ -139,7 +139,7 @@ export class AttributionControl extends MapControl<AttributionControlState> {
   protected entriesKey: string | null = null
 }
 
-function toList(customAttribution: string | readonly string[] | undefined): readonly string[] {
+const toList = (customAttribution: string | readonly string[] | undefined): readonly string[] => {
   return typeof customAttribution === 'string' ? [customAttribution] : [...(customAttribution ?? [])]
 }
 
@@ -147,7 +147,7 @@ function toList(customAttribution: string | readonly string[] | undefined): read
  * Replaces the children of `element` with the credits: text nodes, `<a target="_blank" rel="noopener noreferrer">`
  * links, and `separator` between entries. Never uses `innerHTML`.
  */
-export function appendAttribution(element: HTMLElement, entries: AttributionControlState['entries'], separator = ' | '): void {
+export const appendAttribution = (element: HTMLElement, entries: AttributionControlState['entries'], separator = ' | '): void => {
   const document = element.ownerDocument
   element.replaceChildren()
   entries.forEach((entry, index) => {

@@ -9,7 +9,7 @@ import { geographicBoundsOf } from '../src/core/geographicBounds.js'
 const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
 
-function createEarth(view: '2d' | '3d' = '3d') {
+const createEarth = (view: '2d' | '3d' = '3d') => {
   const earth = new Earth()
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
   earth.camera.setCamera(camera)
@@ -24,7 +24,7 @@ function createEarth(view: '2d' | '3d' = '3d') {
 }
 
 /** Runs the flight to the target, then lets the follow or orbit lock on (a promise settles). */
-async function arrive(earth: Earth): Promise<void> {
+const arrive = async (earth: Earth): Promise<void> => {
   let frames = 0
   while (earth.camera.animating) {
     earth.camera.advanceAnimation(1 / 60)
@@ -34,7 +34,7 @@ async function arrive(earth: Earth): Promise<void> {
   await Promise.resolve()
 }
 
-function frames(earth: Earth, count: number): void {
+const frames = (earth: Earth, count: number): void => {
   for (let frame = 0; frame < count; frame++) earth.camera.advanceAnimation(1 / 60)
 }
 

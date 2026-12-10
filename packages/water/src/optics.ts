@@ -19,7 +19,7 @@ const PURE_WATER_SCATTERING_500 = 0.00222
 const SEAWATER_SCATTERING_SALINITY = 35
 
 /** Phytoplankton absorption at 440 nm per chlorophyll, per metre: `0.06 × C^0.65` (Prieur & Sathyendranath 1981). */
-function phytoplanktonAbsorption440(chlorophyll: number): number {
+const phytoplanktonAbsorption440 = (chlorophyll: number): number => {
   return 0.06 * chlorophyll ** 0.65
 }
 
@@ -27,7 +27,7 @@ function phytoplanktonAbsorption440(chlorophyll: number): number {
  * The shape of phytoplankton absorption, 1 at 440 nm: the chlorophyll peaks in the blue and at 675 nm. A fit of this
  * library's (sum of Gaussians), close to measured mean spectra: about 0.4 at 675 nm and 0.1 at 550 nm.
  */
-function phytoplanktonShape(wavelength: number): number {
+const phytoplanktonShape = (wavelength: number): number => {
   const shape = (nanometres: number) =>
     Math.exp(-(((nanometres - 440) / 40) ** 2)) + 0.35 * Math.exp(-(((nanometres - 495) / 55) ** 2)) + 0.45 * Math.exp(-(((nanometres - 675) / 15) ** 2))
   return shape(wavelength) / shape(440)
@@ -64,10 +64,10 @@ const BANDS = [
 ] as const
 
 /** The optical properties at one wavelength: absorption and backscattering, per metre. */
-export function inherentOpticalProperties(
+export const inherentOpticalProperties = (
   wavelength: number,
   { chlorophyllMilligramsPerCubicMeter: chlorophyll, salinityPartsPerThousand: salinity }: WaterOpticsOptions,
-): { absorptionPerMeter: number; backscatteringPerMeter: number; scatteringPerMeter: number } {
+): { absorptionPerMeter: number; backscatteringPerMeter: number; scatteringPerMeter: number } => {
   const index = Math.round((wavelength - 400) / 10)
   const water = PURE_WATER_ABSORPTION[Math.min(Math.max(index, 0), PURE_WATER_ABSORPTION.length - 1)]!
   const phytoplankton440 = chlorophyll > 0 ? phytoplanktonAbsorption440(chlorophyll) : 0
@@ -95,7 +95,7 @@ export function inherentOpticalProperties(
 }
 
 /** The colour and clarity of a water body (see the module comment for the model). */
-export function computeWaterOptics(options: WaterOpticsOptions): WaterOptics {
+export const computeWaterOptics = (options: WaterOpticsOptions): WaterOptics => {
   const deepAlbedo: [number, number, number] = [0, 0, 0]
   const diffuseAttenuationPerMeter: [number, number, number] = [0, 0, 0]
   const crestTransmittance: [number, number, number] = [0, 0, 0]
@@ -130,12 +130,12 @@ export function computeWaterOptics(options: WaterOpticsOptions): WaterOptics {
  * from Cox & Munk's (1954) mean square slope `0.003 + 0.00512 U`, as the GGX distribution's width (roughness² = alpha
  * ≈ the Beckmann width). 0.23 in still air, 0.41 at 5 m/s, 0.48 at 10 m/s, 0.57 at 20 m/s.
  */
-export function surfaceRoughness(windSpeedMetersPerSecond: number): number {
+export const surfaceRoughness = (windSpeedMetersPerSecond: number): number => {
   return surfaceMeanSquareSlope(windSpeedMetersPerSecond) ** 0.25
 }
 
 /** The sea surface's mean square slope (both directions) from the wind, after Cox & Munk (1954): `0.003 + 0.00512 U`. */
-export function surfaceMeanSquareSlope(windSpeedMetersPerSecond: number): number {
+export const surfaceMeanSquareSlope = (windSpeedMetersPerSecond: number): number => {
   return 0.003 + 0.00512 * Math.max(windSpeedMetersPerSecond, 0)
 }
 
@@ -143,7 +143,7 @@ export function surfaceMeanSquareSlope(windSpeedMetersPerSecond: number): number
  * The share of the sea covered by whitecaps: `3.84e-6 × U^3.41` (Monahan & O'Muircheartaigh 1980), none in light
  * winds. About 0.1 % at 6 m/s, 1 % at 10 m/s, 10 % at 20 m/s.
  */
-export function whitecapCoverage(windSpeedMetersPerSecond: number): number {
+export const whitecapCoverage = (windSpeedMetersPerSecond: number): number => {
   if (windSpeedMetersPerSecond < 3) return 0
   return Math.min(3.84e-6 * windSpeedMetersPerSecond ** 3.41, 1)
 }
@@ -161,6 +161,6 @@ export const WATER_BUBBLE_CLOUD_ALBEDO = 0.3
  * light dimmed by the water on the way down and back, `exp(-2 K d)` per band, so the red fades first and a breaking crest
  * glows turquoise under its foam.
  */
-export function bubbleCloudAlbedo(diffuseAttenuationPerMeter: readonly [number, number, number], depthMeters = WATER_BUBBLE_CLOUD_DEPTH_METERS): [number, number, number] {
+export const bubbleCloudAlbedo = (diffuseAttenuationPerMeter: readonly [number, number, number], depthMeters = WATER_BUBBLE_CLOUD_DEPTH_METERS): [number, number, number] => {
   return diffuseAttenuationPerMeter.map(attenuation => WATER_BUBBLE_CLOUD_ALBEDO * Math.exp(-2 * attenuation * depthMeters)) as [number, number, number]
 }

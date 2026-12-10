@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { computeGroupMilliseconds, tracksGpuTimestamps, WATER_GPU_TIME_RESOLVE_FRAMES } from '../src/gpuTimes.js'
 import { Water } from '../src/Water.js'
 
-function rendererWith(timestamps: Map<string, number> | null, trackTimestamp = true): WebGPURenderer {
+const rendererWith = (timestamps: Map<string, number> | null, trackTimestamp = true): WebGPURenderer => {
   return { backend: { trackTimestamp, timestampQueryPool: { compute: timestamps === null ? null : { timestamps } } } } as unknown as WebGPURenderer
 }
 

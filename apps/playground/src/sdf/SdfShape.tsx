@@ -11,7 +11,7 @@ export interface SdfShapeProps extends SdfShapeOptions {
  * A raymarched signed-distance shape at a geographic position, drawn by the `sdfShapes()` plugin. Wraps the
  * vanilla `SdfShape`; changing any prop builds a new one.
  */
-export function SdfShape({ plugin, position, headingDegrees, halfSizeMeters, distanceFunction, color, maximumMarchSteps }: SdfShapeProps) {
+export const SdfShape = ({ plugin, position, headingDegrees, halfSizeMeters, distanceFunction, color, maximumMarchSteps }: SdfShapeProps) => {
   const { longitudeDegrees, latitudeDegrees, heightMeters } = position
   const [x, y, z] = halfSizeMeters
   useLayoutEffect(() => {

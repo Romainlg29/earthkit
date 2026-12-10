@@ -14,7 +14,7 @@ export interface ControlsOptions {
   container: HTMLElement
 }
 
-function stop(event: Event): void {
+const stop = (event: Event): void => {
   event.stopPropagation()
 }
 
@@ -129,7 +129,7 @@ export abstract class MapControl<State extends object> {
   protected abstract detach(): void
 }
 
-function shallowEqual(a: object, b: object): boolean {
+const shallowEqual = (a: object, b: object): boolean => {
   const aKeys = Object.keys(a)
   if (aKeys.length !== Object.keys(b).length) return false
   for (const key of aKeys) if (!Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false

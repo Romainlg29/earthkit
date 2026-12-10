@@ -24,7 +24,7 @@ const sameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || JSON.s
  *   return null
  * }
  */
-export function useWarnWhenInitialPropChanges(componentName: string, propName: string, value: unknown): void {
+export const useWarnWhenInitialPropChanges = (componentName: string, propName: string, value: unknown): void => {
   const mounted = useRef(value)
   const warned = useRef(false)
   useEffect(() => {

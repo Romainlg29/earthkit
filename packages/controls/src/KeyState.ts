@@ -70,7 +70,7 @@ export class KeyState {
 }
 
 /** True for a text field or an editable element: typing there is not a move. */
-function isEditable(target: EventTarget | null): boolean {
+const isEditable = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false
   return target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
 }

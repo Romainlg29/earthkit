@@ -332,7 +332,7 @@ export class Measure extends EventDispatcher<MeasureEventMap> implements EarthPl
 }
 
 /** A line string's distance or a polygon's area; null for other geometries (points, meshes). */
-export function measureFeature(feature: DrawFeature): Measurement | null {
+export const measureFeature = (feature: DrawFeature): Measurement | null => {
   const geometry = feature.geometry
   if (geometry.type === 'LineString') return measurePath(feature.id, geometry.coordinates.map(([longitude, latitude]) => [longitude!, latitude!] as LongitudeLatitude))
   if (geometry.type === 'Polygon' && geometry.coordinates[0] !== undefined) {
@@ -342,13 +342,13 @@ export function measureFeature(feature: DrawFeature): Measurement | null {
   return null
 }
 
-function measurePath(id: string, positions: LongitudeLatitude[]): DistanceMeasurement {
+const measurePath = (id: string, positions: LongitudeLatitude[]): DistanceMeasurement => {
   const segmentLengths = segmentLengthsMeters(positions)
   const last = positions.at(-1) ?? [0, 0]
   return { kind: 'distance', id, positions, segmentLengthsMeters: segmentLengths, lengthMeters: segmentLengths.reduce((sum, length) => sum + length, 0), labelPosition: [wrapLongitude(last[0]), last[1]] }
 }
 
-function measureRing(id: string, positions: LongitudeLatitude[], rings: LongitudeLatitude[][]): AreaMeasurement {
+const measureRing = (id: string, positions: LongitudeLatitude[], rings: LongitudeLatitude[][]): AreaMeasurement => {
   // Below three vertices (a ring being drawn), the open path: no closing side back over the same segment.
   const closed = positions.length > 2 ? [...positions, positions[0]!] : positions
   const segmentLengths = segmentLengthsMeters(closed)
@@ -363,11 +363,11 @@ function measureRing(id: string, positions: LongitudeLatitude[], rings: Longitud
   }
 }
 
-function samePositions(a: readonly LongitudeLatitude[], b: readonly LongitudeLatitude[]): boolean {
+const samePositions = (a: readonly LongitudeLatitude[], b: readonly LongitudeLatitude[]): boolean => {
   return a.length === b.length && a.every((position, index) => position[0] === b[index]![0] && position[1] === b[index]![1])
 }
 
-function shallowEqual(a: object, b: object): boolean {
+const shallowEqual = (a: object, b: object): boolean => {
   const aKeys = Object.keys(a)
   if (aKeys.length !== Object.keys(b).length) return false
   for (const key of aKeys) if (!Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false

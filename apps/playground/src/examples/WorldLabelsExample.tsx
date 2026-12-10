@@ -28,7 +28,7 @@ const CITIES: City[] = placesFor<City>(
 )
 
 /** A quiet map whose place and road names are read in one language; `vertical` stands CJK names in columns. */
-function labelStyle(language: string, vertical: boolean): StyleSpecification {
+const labelStyle = (language: string, vertical: boolean): StyleSpecification => {
   const { source, water, roads, roadNames, majorRoadClasses, places } = vectorSchema
   const name: ExpressionSpecification = ['coalesce', ['get', `name:${language}`], ['get', 'name']]
   return {
@@ -77,7 +77,7 @@ function labelStyle(language: string, vertical: boolean): StyleSpecification {
  * `?example=labels`: place and road names in Arabic, Hebrew, Hindi, Thai and Japanese, shaped by the library itself
  * (bidi, Arabic joining, grapheme clusters, vertical columns) and drawn with the device's own fonts.
  */
-export function WorldLabelsExample() {
+export const WorldLabelsExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [city, setCity] = useState<City>(CITIES[0]!)
   const [vertical, setVertical] = useState(false)

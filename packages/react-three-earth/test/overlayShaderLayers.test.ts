@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { ImageOverlayPlugin, padLayerAttributes, unpackLayerAttributes } from '../src/tiles/ImageOverlayPlugin.js'
 import { wrapOverlaysNodeMaterial } from '../src/tiles/wrapOverlaysNodeMaterial.js'
 
-function tileMesh(plugin: ImageOverlayPlugin): Mesh<BufferGeometry, MeshStandardNodeMaterial> {
+const tileMesh = (plugin: ImageOverlayPlugin): Mesh<BufferGeometry, MeshStandardNodeMaterial> => {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(4 * 3), 3))
   const mesh = new Mesh(geometry, new MeshStandardNodeMaterial())
@@ -13,7 +13,7 @@ function tileMesh(plugin: ImageOverlayPlugin): Mesh<BufferGeometry, MeshStandard
   return mesh
 }
 
-function setLayerCount(mesh: Mesh<BufferGeometry, MeshStandardNodeMaterial>, count: number): void {
+const setLayerCount = (mesh: Mesh<BufferGeometry, MeshStandardNodeMaterial>, count: number): void => {
   ;(mesh.material.defines as Record<string, number>).LAYER_COUNT = count
 }
 

@@ -24,7 +24,7 @@ export interface TerrainProps extends Omit<TerrainOptions, 'sources' | 'material
  * other prop (`errorTargetPixels`, `memoryBudgetBytes`, `fade`, `imageryCompositionBudgetMilliseconds`) rebuilds the
  * terrain and reloads its tiles. `material` is read for each tile that loads: a new function reloads nothing.
  */
-export function Terrain({ children, errorTargetPixels, memoryBudgetBytes, fade, material, imageryCompositionBudgetMilliseconds, exaggeration = 1 }: TerrainProps) {
+export const Terrain = ({ children, errorTargetPixels, memoryBudgetBytes, fade, material, imageryCompositionBudgetMilliseconds, exaggeration = 1 }: TerrainProps) => {
   const earth = useEarth()
   const [sources, setSources] = useState<TerrainSource[]>([])
   const registry = useSourceRegistry(setSources)

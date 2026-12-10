@@ -13,7 +13,7 @@ import { useInstance } from './useInstance.js'
 const PIN_MARKUP = { __html: PIN_SVG }
 
 /** The vanilla `Marker` of the nearest `<Marker>`, or null outside one. Works in a marker's content too. */
-export function useMarker(): MarkerImpl | null {
+export const useMarker = (): MarkerImpl | null => {
   return use(MarkerContext)
 }
 
@@ -71,7 +71,7 @@ export interface MarkerProps {
  * </Marker>
  * ```
  */
-export function Marker(props: MarkerProps) {
+export const Marker = (props: MarkerProps) => {
   return (
     <FiberProvider>
       <MarkerContent {...props} />
@@ -79,7 +79,7 @@ export function Marker(props: MarkerProps) {
   )
 }
 
-function MarkerContent({
+const MarkerContent = ({
   longitudeDegrees,
   latitudeDegrees,
   heightMeters = 'terrain',
@@ -100,7 +100,7 @@ function MarkerContent({
   container,
   children,
   ref,
-}: MarkerProps) {
+}: MarkerProps) => {
   const earth = useEarth()
   const parent = useControlsContainer(container)
 
@@ -169,7 +169,7 @@ function MarkerContent({
  * The default pin, shown by CSS only while it is the marker's sole element. It watches the marker's children so
  * the default anchor follows: 'bottom' on the pin, 'center' on content of your own.
  */
-function FallbackPin({ marker, anchor }: { marker: MarkerImpl; anchor: ScreenAnchor | undefined }) {
+const FallbackPin = ({ marker, anchor }: { marker: MarkerImpl; anchor: ScreenAnchor | undefined }) => {
   const element = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     const host = element.current?.parentElement

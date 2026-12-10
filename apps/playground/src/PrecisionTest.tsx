@@ -26,7 +26,7 @@ declare global {
   }
 }
 
-function Scene() {
+const Scene = () => {
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
   const camera = useThree(state => state.camera)
   const scene = useThree(state => state.scene)
@@ -89,7 +89,7 @@ function Scene() {
   )
 }
 
-export function PrecisionTest() {
+export const PrecisionTest = () => {
   return (
     <Canvas renderer camera={{ fov: 50, near: 0.001, far: 10 }} dpr={1}>
       <Scene />

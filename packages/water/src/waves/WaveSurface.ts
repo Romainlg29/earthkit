@@ -39,7 +39,7 @@ export const WAVE_MINIMUM_CPU_GRID_SIZE = 32
  * Texels a side of the CPU's simulation for a GPU size: a quarter of it, from `WAVE_MINIMUM_CPU_GRID_SIZE`, so a lower
  * quality level costs less on WebGL2 too (64 at 256, 32 at 128 and below).
  */
-export function cpuGridSizeFor(computeGridSize: number): number {
+export const cpuGridSizeFor = (computeGridSize: number): number => {
   return Math.max(WAVE_MINIMUM_CPU_GRID_SIZE, computeGridSize / 4)
 }
 
@@ -1000,27 +1000,27 @@ const FOAM_CELL_METERS = 0.6
 /** One tile of the foam texture, metres. */
 const FOAM_TILE_METERS = FOAM_CELL_METERS * FOAM_TEXTURE_CELLS
 
-function checkComputeGridSize(computeGridSize: number): void {
+const checkComputeGridSize = (computeGridSize: number): void => {
   if (!Number.isInteger(Math.log2(computeGridSize)) || computeGridSize < 16 || computeGridSize > 512) {
     throw new Error(`WaveSurface: computeGridSize must be a power of two from 16 to 512, got ${computeGridSize}.`)
   }
 }
 
-function checkFramesPerSimulationStep(framesPerSimulationStep: number): void {
+const checkFramesPerSimulationStep = (framesPerSimulationStep: number): void => {
   if (!Number.isInteger(framesPerSimulationStep) || framesPerSimulationStep < 1 || framesPerSimulationStep > 8) {
     throw new Error(`WaveSurface: framesPerSimulationStep must be a whole number from 1 to 8, got ${framesPerSimulationStep}.`)
   }
 }
 
-function isWebGPUBackend(renderer: WebGPURenderer): boolean {
+const isWebGPUBackend = (renderer: WebGPURenderer): boolean => {
   return (renderer.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend === true
 }
 
 /** The local east and north directions at a point given in ECEF metres, from the ellipsoid's normal there. */
-export function eastNorthAt(
+export const eastNorthAt = (
   point: Vector3,
   target: { east: Vector3; north: Vector3; up: Vector3 } = { east: new Vector3(), north: new Vector3(), up: new Vector3() },
-): { east: Vector3; north: Vector3; up: Vector3 } {
+): { east: Vector3; north: Vector3; up: Vector3 } => {
   const { east, north, up } = target
   up.set(point.x / EQUATORIAL_RADIUS_METERS ** 2, point.y / EQUATORIAL_RADIUS_METERS ** 2, point.z / POLAR_RADIUS_METERS ** 2).normalize()
   east.set(-point.y, point.x, 0)
@@ -1039,7 +1039,7 @@ const scratchOffset = new Vector3()
 const scratchMatrix = new Matrix4()
 const scratchForward = new Vector3()
 
-function horizontalDistance(point: Vector3, anchor: Vector3, up: Vector3): number {
+const horizontalDistance = (point: Vector3, anchor: Vector3, up: Vector3): number => {
   const offset = scratchOffset.copy(point).sub(anchor)
   const vertical = offset.dot(up)
   return Math.sqrt(Math.max(offset.lengthSq() - vertical * vertical, 0))
@@ -1049,19 +1049,19 @@ const scratchEarthCentered = new Float64Array(3)
 const scratchGeodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
 
 /** A geographic position (WGS84 degrees, metres above the ellipsoid) in ECEF metres, into `target`. */
-export function earthCenteredFromGeographic(longitudeDegrees: number, latitudeDegrees: number, heightMeters: number, target: Vector3): Vector3 {
+export const earthCenteredFromGeographic = (longitudeDegrees: number, latitudeDegrees: number, heightMeters: number, target: Vector3): Vector3 => {
   geodeticToEarthCentered((longitudeDegrees * Math.PI) / 180, (latitudeDegrees * Math.PI) / 180, heightMeters, scratchEarthCentered)
   return target.set(scratchEarthCentered[0]!, scratchEarthCentered[1]!, scratchEarthCentered[2]!)
 }
 
 /** Geodetic latitude (radians) and height above the WGS84 ellipsoid (metres) of an ECEF point, to the millimetre (Bowring). */
-export function geodeticLatitudeAndHeight(point: Vector3): { latitude: number; height: number } {
+export const geodeticLatitudeAndHeight = (point: Vector3): { latitude: number; height: number } => {
   const { latitude, heightMeters } = earthCenteredToGeodetic(point.x, point.y, point.z, scratchGeodetic)
   return { latitude, height: heightMeters }
 }
 
 /** Whether two sea states draw the same waves. */
-function sameSeaState(a: SeaStateOptions, b: SeaStateOptions): boolean {
+const sameSeaState = (a: SeaStateOptions, b: SeaStateOptions): boolean => {
   if (
     a.windSpeedMetersPerSecond !== b.windSpeedMetersPerSecond ||
     a.windDirectionDegrees !== b.windDirectionDegrees ||

@@ -36,7 +36,7 @@ export interface SkyLayerDefinition {
 }
 
 /** Checks a definition, throwing an error that states the fix. */
-function validateSkyLayer(definition: SkyLayerDefinition): void {
+const validateSkyLayer = (definition: SkyLayerDefinition): void => {
   const { name } = definition
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerSkyLayer: give the sky layer a non-empty `name`.')
   if (typeof definition.radiance !== 'function') {
@@ -136,6 +136,6 @@ export class SkyLayerRegistry {
 }
 
 /** `behind` seen through `front`: both premultiplied light and transmittance. */
-function composeBehind(front: Node<'vec4'>, behind: Node<'vec4'>): Node<'vec4'> {
+const composeBehind = (front: Node<'vec4'>, behind: Node<'vec4'>): Node<'vec4'> => {
   return vec4(front.xyz.add(behind.xyz.mul(front.w)), front.w.mul(behind.w)) as unknown as Node<'vec4'>
 }

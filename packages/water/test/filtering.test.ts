@@ -10,7 +10,7 @@ import { WAVE_MAXIMUM_CAMERA_HEIGHT_METERS, WaveSurface } from '../src/waves/Wav
 const openOcean: SeaStateOptions = { windSpeedMetersPerSecond: 10, windDirectionDegrees: 270, fetchKilometers: 300, temperatureCelsius: 15, salinityPartsPerThousand: 35 }
 
 /** One level down, as `WaveComputeField`'s mip kernels build it: each texel the mean of the 2 × 2 above it. */
-function downsample(level: Float64Array, size: number, channels: number): Float64Array {
+const downsample = (level: Float64Array, size: number, channels: number): Float64Array => {
   const half = size / 2
   const next = new Float64Array(half * half * channels)
   for (let row = 0; row < half; row++) {

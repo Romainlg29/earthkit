@@ -16,25 +16,25 @@ export const WEB_MERCATOR_MAX_LATITUDE_RADIANS = 2 * Math.atan(Math.exp(Math.PI)
 /** Half the width of the Web Mercator square: about 20,037 km. */
 export const WEB_MERCATOR_HALF_EXTENT_METERS = Math.PI * WEB_MERCATOR_RADIUS_METERS
 
-export function clampLatitudeToWebMercator(latitudeRadians: number): number {
+export const clampLatitudeToWebMercator = (latitudeRadians: number): number => {
   return Math.min(Math.max(latitudeRadians, -WEB_MERCATOR_MAX_LATITUDE_RADIANS), WEB_MERCATOR_MAX_LATITUDE_RADIANS)
 }
 
 /** Web Mercator y in metres. Latitudes beyond about ±85.05° are clamped to the edge of the square. */
-export function latitudeToMercatorY(latitudeRadians: number): number {
+export const latitudeToMercatorY = (latitudeRadians: number): number => {
   const latitude = clampLatitudeToWebMercator(latitudeRadians)
   return WEB_MERCATOR_RADIUS_METERS * Math.log(Math.tan(Math.PI / 4 + latitude / 2))
 }
 
-export function mercatorYToLatitude(yMeters: number): number {
+export const mercatorYToLatitude = (yMeters: number): number => {
   return 2 * Math.atan(Math.exp(yMeters / WEB_MERCATOR_RADIUS_METERS)) - Math.PI / 2
 }
 
-export function longitudeToMercatorX(longitudeRadians: number): number {
+export const longitudeToMercatorX = (longitudeRadians: number): number => {
   return WEB_MERCATOR_RADIUS_METERS * longitudeRadians
 }
 
-export function mercatorXToLongitude(xMeters: number): number {
+export const mercatorXToLongitude = (xMeters: number): number => {
   return xMeters / WEB_MERCATOR_RADIUS_METERS
 }
 
@@ -42,12 +42,12 @@ export function mercatorXToLongitude(xMeters: number): number {
  * How much Web Mercator enlarges lengths at a latitude: `1 / cos(latitude)`, clamped at the edge of the
  * square.
  */
-export function mercatorScaleFactor(latitudeRadians: number): number {
+export const mercatorScaleFactor = (latitudeRadians: number): number => {
   return 1 / Math.cos(clampLatitudeToWebMercator(latitudeRadians))
 }
 
 /** Brings a longitude within half a turn of a reference longitude, so a tile never straddles ±180° on the map. */
-export function unwrapLongitude(longitudeRadians: number, referenceRadians: number): number {
+export const unwrapLongitude = (longitudeRadians: number, referenceRadians: number): number => {
   let longitude = longitudeRadians
   while (longitude - referenceRadians > Math.PI) longitude -= 2 * Math.PI
   while (longitude - referenceRadians < -Math.PI) longitude += 2 * Math.PI
@@ -57,6 +57,6 @@ export function unwrapLongitude(longitudeRadians: number, referenceRadians: numb
 const WEB_MERCATOR_WORLD_WIDTH_METERS = 2 * WEB_MERCATOR_HALF_EXTENT_METERS
 
 /** Shifts a Web Mercator x by whole world widths to within half a world of a reference x. */
-export function wrapMercatorXNear(xMeters: number, referenceXMeters: number): number {
+export const wrapMercatorXNear = (xMeters: number, referenceXMeters: number): number => {
   return xMeters - Math.round((xMeters - referenceXMeters) / WEB_MERCATOR_WORLD_WIDTH_METERS) * WEB_MERCATOR_WORLD_WIDTH_METERS
 }

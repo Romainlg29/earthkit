@@ -26,7 +26,7 @@ const ENTRIES: Record<string, Record<string, string>> = {
  * @example
  * export default defineConfig({ resolve: { alias: earthkitAliases() } })
  */
-export function earthkitAliases(): { find: RegExp; replacement: string }[] {
+export const earthkitAliases = (): { find: RegExp; replacement: string }[] => {
   return Object.entries(ENTRIES).flatMap(([folder, entries]) =>
     Object.entries(entries).map(([importPath, file]) => ({
       find: new RegExp(`^${importPath.replaceAll(/[/@-]/g, '\\$&')}$`),

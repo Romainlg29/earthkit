@@ -14,7 +14,7 @@ import { createFakeFetch, encodeGlyphRange, encodePMTiles } from './helpers/enco
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 
 /** Area covered by a shape mesh's triangles (in tile units squared), counting overlaps twice. */
-function triangleArea(positions: Float32Array, indices: Uint32Array, start = 0, count = indices.length): number {
+const triangleArea = (positions: Float32Array, indices: Uint32Array, start = 0, count = indices.length): number => {
   let area = 0
   for (let index = start; index < start + count; index += 3) {
     const [a, b, c] = [indices[index]!, indices[index + 1]!, indices[index + 2]!]
@@ -37,7 +37,7 @@ const drawLocalGlyph = (_fontStack: string, codePoint: number): Glyph => ({
 
 const square = (min: number, max: number) => [[min, min], [max, min], [max, max], [min, max], [min, min]] as Array<[number, number]>
 
-function testStyle(source: object) {
+const testStyle = (source: object) => {
   return {
     version: 8,
     sources: { base: source, unused: { type: 'raster', tiles: ['https://example.com/{z}/{x}/{y}.png'] } },
@@ -51,7 +51,7 @@ function testStyle(source: object) {
   }
 }
 
-function testTile() {
+const testTile = () => {
   return encodeVectorTile([
     { name: 'water', features: [{ type: 'Polygon', geometry: [square(0, 2048)] }] },
     {
@@ -452,7 +452,7 @@ describe('RefCountedCache', () => {
 })
 
 describe('MapStyleOverlay', () => {
-  function overlayWithSource(maximumZoom: number) {
+  const overlayWithSource = (maximumZoom: number) => {
     const overlay = new MapStyleOverlay({ style: { version: 8, sources: {}, layers: [] }, baseUrl: 'https://maps.test/', createWorker: null })
     overlay.summary = { sources: [{ id: 'base', minimumZoom: 0, maximumZoom }], backgroundByZoom: [], skippedLayers: [], attributions: [], backgroundPatternByZoom: [], missingBackgroundImages: [], spriteImageIds: [], customLayerTypes: [], missingLayerTypes: [] }
     return overlay as unknown as { calculateLevel(range: number[]): number; getRegionTiles(range: number[], level: number): Array<{ key: string; textOnly: boolean; column: number }> }

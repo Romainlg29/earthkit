@@ -29,7 +29,7 @@ const openOcean: SeaStateOptions = { windSpeedMetersPerSecond: 10, windDirection
 const webgpu = (extra: object = {}) => ({ backend: { isWebGPUBackend: true }, compute: vi.fn(), ...extra }) as unknown as WebGPURenderer
 
 /** A surface laid under a camera `heightMeters` over the sea at longitude 0, latitude 0, on the GPU path. */
-function laidSurface(heightMeters: number, renderer: WebGPURenderer = webgpu()): WaveSurface {
+const laidSurface = (heightMeters: number, renderer: WebGPURenderer = webgpu()): WaveSurface => {
   const surface = new WaveSurface()
   surface.setSeaState(openOcean)
   const earth = new Group()
@@ -166,7 +166,7 @@ describe('WaveMesh', () => {
 
 describe('wave mesh culling', () => {
   /** A mesh laid 30 m over the sea at longitude 0, latitude 0, updated for a camera looking towards `east`, `north` and `up`. */
-  function culledFor(east: number, north: number, up: number, heightMeters = 30) {
+  const culledFor = (east: number, north: number, up: number, heightMeters = 30) => {
     const renderer = webgpu()
     const surface = new WaveSurface()
     surface.setSeaState(openOcean)
@@ -189,7 +189,7 @@ describe('wave mesh culling', () => {
   }
 
   /** How far north of the plane's anchor a block reaches, metres, as its ring snaps. */
-  function northEdge(mesh: WaveMesh, block: WaveMeshBlock): number {
+  const northEdge = (mesh: WaveMesh, block: WaveMeshBlock): number => {
     const cell = (mesh as unknown as { cellSize: { value: number } }).cellSize.value * 2 ** block.level
     return Math.floor(mesh.centre.value.y / (2 * cell)) * 2 * cell + block.maximumY * cell
   }
@@ -505,7 +505,7 @@ describe('WaveProbe', () => {
 
 describe('WaveDepthCache', () => {
   /** A terrain stand-in that records its draws and says where its ground is. */
-  function fakeTerrain(groundMeters: number | null = 0) {
+  const fakeTerrain = (groundMeters: number | null = 0) => {
     return {
       visibleTilesVersion: 0,
       renderTiles: vi.fn(() => true),
@@ -594,7 +594,7 @@ describe('WaveDepthCache', () => {
     const texelMeters = 16
 
     /** A cache over a terrain that records each draw: the strip's size in the target and what its camera covers. */
-    function scrollingCache(bathymetry = false) {
+    const scrollingCache = (bathymetry = false) => {
       const renderer = webgpu()
       const surface = laidSurface(30, renderer)
       const ground = new WaveMesh(surface, shade).ground

@@ -24,7 +24,7 @@ export interface Store<State extends object> {
  * store.subscribe(state => console.log(state.mode))
  * store.getState().setMode('line')
  */
-export function createStore<State extends object>(initialState: State): Store<State> {
+export const createStore = <State extends object>(initialState: State): Store<State> => {
   let state = initialState
   const listeners = new Set<StoreListener<State>>()
   return {
@@ -62,7 +62,7 @@ export function createStore<State extends object>(initialState: State): Store<St
  * when `mode` or `setMode` changed.
  * @example shallowEqual([1, 'a'], [1, 'a']) // true
  */
-export function shallowEqual<Value>(left: Value, right: Value): boolean {
+export const shallowEqual = <Value>(left: Value, right: Value): boolean => {
   if (Object.is(left, right)) return true
   if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) return false
   if (Array.isArray(left) || Array.isArray(right)) {

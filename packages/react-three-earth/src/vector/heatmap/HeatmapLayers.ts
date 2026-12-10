@@ -18,7 +18,7 @@ interface HeatmapDrawValues {
   opacity: number
 }
 
-function drawValues(object: Object3D | null | undefined): HeatmapDrawValues {
+const drawValues = (object: Object3D | null | undefined): HeatmapDrawValues => {
   return (object?.userData.heatmap as HeatmapDrawValues | undefined) ?? { intensity: 1, rampRow: 0, opacity: 1 }
 }
 
@@ -115,7 +115,7 @@ export class HeatmapLayers {
   }
 }
 
-function sameColorRamps(a: readonly HeatmapLayerSummary[], b: readonly HeatmapLayerSummary[]): boolean {
+const sameColorRamps = (a: readonly HeatmapLayerSummary[], b: readonly HeatmapLayerSummary[]): boolean => {
   if (a.length !== b.length) return false
   return a.every((layer, index) => {
     const other = b[index]!
@@ -125,11 +125,11 @@ function sameColorRamps(a: readonly HeatmapLayerSummary[], b: readonly HeatmapLa
   })
 }
 
-function atZoom(values: readonly number[], zoom: number, fallback: number): number {
+const atZoom = (values: readonly number[], zoom: number, fallback: number): number => {
   return values[Math.min(Math.max(Math.round(zoom), 0), values.length - 1)] ?? fallback
 }
 
-function createRampAtlas(rows: number): DataTexture {
+const createRampAtlas = (rows: number): DataTexture => {
   const atlas = new DataTexture(new Uint8Array(HEATMAP_COLOR_RAMP_SIZE * rows * 4), HEATMAP_COLOR_RAMP_SIZE, rows, RGBAFormat, UnsignedByteType)
   atlas.minFilter = LinearFilter
   atlas.magFilter = LinearFilter

@@ -8,7 +8,7 @@ import { Scatter } from '../src/index.js'
 import { createHarness, createTile, geometry, up } from './harness.js'
 
 /** A WebGPU renderer as the culling sees it: initialised, with indirect draws from an offset, recording compute calls. */
-function fakeRenderer(features = true) {
+const fakeRenderer = (features = true) => {
   const calls: ComputeNode[][] = []
   return {
     calls,

@@ -25,7 +25,7 @@ const closestPoint = new Vector3()
  * taken into account. From Cesium's ellipsoidal occluder: in a frame where the ellipsoid is the unit sphere,
  * a point is hidden when it is behind the horizon plane and inside the cone that the sphere casts.
  */
-export function isOccludedByEllipsoid(cameraPosition: Vector3, point: Vector3): boolean {
+export const isOccludedByEllipsoid = (cameraPosition: Vector3, point: Vector3): boolean => {
   const radius = WGS84_ELLIPSOID.radius
   scaledCamera.copy(cameraPosition).divide(radius)
   scaledPoint.copy(point).divide(radius)
@@ -41,7 +41,7 @@ export function isOccludedByEllipsoid(cameraPosition: Vector3, point: Vector3): 
  * the ray's closest approach to the Earth: about where the ray grazes the horizon. Returns null only when
  * the ray points away from the Earth.
  */
-export function intersectEllipsoidOrHorizon(ray: Ray, target: Vector3): { point: Vector3; hit: boolean } | null {
+export const intersectEllipsoidOrHorizon = (ray: Ray, target: Vector3): { point: Vector3; hit: boolean } | null => {
   if (WGS84_ELLIPSOID.intersectRay(ray, target) !== null) return { point: target, hit: true }
   const along = -ray.origin.dot(ray.direction)
   if (along <= 0) return null
@@ -59,7 +59,7 @@ const horizonAxisV = new Vector3()
  * at `angleRadians` around it. Null when the camera is inside the ellipsoid. Exact: tangency survives the
  * scaling that turns the ellipsoid into the unit sphere, where the outline is a circle.
  */
-export function ellipsoidHorizonPoint(cameraPosition: Vector3, angleRadians: number, target: Vector3): Vector3 | null {
+export const ellipsoidHorizonPoint = (cameraPosition: Vector3, angleRadians: number, target: Vector3): Vector3 | null => {
   const radius = WGS84_ELLIPSOID.radius
   scaledCamera.copy(cameraPosition).divide(radius)
   const distanceSquared = scaledCamera.lengthSq()
@@ -83,13 +83,13 @@ export function ellipsoidHorizonPoint(cameraPosition: Vector3, angleRadians: num
  * radians, in a local frame. Looking steeply down or up, the heading comes from screen-up, so it stays
  * defined when looking straight down.
  */
-export function headingAndPitch(
+export const headingAndPitch = (
   forward: Vector3,
   cameraUp: Vector3,
   east: Vector3,
   north: Vector3,
   up: Vector3,
-): { headingRadians: number; pitchRadians: number } {
+): { headingRadians: number; pitchRadians: number } => {
   const pitchRadians = Math.asin(Math.min(1, Math.max(-1, forward.dot(up))))
   // Screen-up leans along the heading when looking down, against it when looking up.
   const steep = Math.abs(pitchRadians) > Math.PI / 4

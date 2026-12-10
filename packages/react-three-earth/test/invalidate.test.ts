@@ -15,7 +15,7 @@ import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile } from './helpers/encodeVectorTile.js'
 
 /** Just enough of `WebGPURenderer` for the compositor. */
-function fakeRenderer(): WebGPURenderer {
+const fakeRenderer = (): WebGPURenderer => {
   let target: RenderTarget | null = null
   let mrt: object | null = null
   return {
@@ -34,11 +34,11 @@ function fakeRenderer(): WebGPURenderer {
 }
 
 /** Normalised Web Mercator x, y (y up) to degrees. */
-function toDegrees(x: number, y: number): { longitudeDegrees: number; latitudeDegrees: number } {
+const toDegrees = (x: number, y: number): { longitudeDegrees: number; latitudeDegrees: number } => {
   return { longitudeDegrees: x * 360 - 180, latitudeDegrees: (Math.atan(Math.sinh(Math.PI * (2 * y - 1))) * 180) / Math.PI }
 }
 
-function boundsAround(minimumX: number, minimumY: number, maximumX: number, maximumY: number): GeographicBounds {
+const boundsAround = (minimumX: number, minimumY: number, maximumX: number, maximumY: number): GeographicBounds => {
   const southWest = toDegrees(minimumX, minimumY)
   const northEast = toDegrees(maximumX, maximumY)
   return { westDegrees: southWest.longitudeDegrees, southDegrees: southWest.latitudeDegrees, eastDegrees: northEast.longitudeDegrees, northDegrees: northEast.latitudeDegrees }
@@ -401,7 +401,7 @@ describe('MapStyleProcessor.invalidate', () => {
 })
 
 describe('MapStyleOverlay.setImage', () => {
-  async function loadedOverlay() {
+  const loadedOverlay = async () => {
     const overlay = new TestOverlay()
     overlay.tileImages.set(tile21, ['stripes'])
     for (const range of [A, B, C, D]) {

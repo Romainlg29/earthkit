@@ -40,12 +40,12 @@ export interface TiledRegionImageSourceLike {
 const BOUNDS_EPSILON = 1e-10
 
 /** Calls back with every source tile covering the range at the level (clamped to the tiling's levels). */
-function forEachTileInBounds(
+const forEachTileInBounds = (
   range: NormalizedRange,
   level: number,
   tiling: TilingSchemeLike,
   callback: (x: number, y: number, level: number) => void,
-): void {
+): void => {
   // Pull the bounds in a little so a range that matches a tile exactly does not touch its neighbours.
   const [minimumX, minimumY, maximumX, maximumY] = range
   const epsilonX = (maximumX - minimumX) * 1e-4
@@ -65,7 +65,7 @@ function forEachTileInBounds(
 }
 
 /** Maps each covering tile's bounds into the range's own 0 to 1 space, in 64-bit on the CPU. */
-export function getCompositeDraws(range: NormalizedRange, level: number, source: TiledImageSourceLike): CompositeDraw[] {
+export const getCompositeDraws = (range: NormalizedRange, level: number, source: TiledImageSourceLike): CompositeDraw[] => {
   const [minimumX, minimumY, maximumX, maximumY] = range
   const width = maximumX - minimumX
   const height = maximumY - minimumY
@@ -86,7 +86,7 @@ export function getCompositeDraws(range: NormalizedRange, level: number, source:
 }
 
 /** The single tile whose bounds are exactly the range, if there is one. */
-function findExactTile(range: NormalizedRange, level: number, tiling: TilingSchemeLike): [number, number, number] | null {
+const findExactTile = (range: NormalizedRange, level: number, tiling: TilingSchemeLike): [number, number, number] | null => {
   let exact: [number, number, number] | null = null
   forEachTileInBounds(range, level, tiling, (x, y, tileLevel) => {
     const bounds = tiling.getTileBounds(x, y, tileLevel, true, false)
@@ -115,10 +115,10 @@ export interface GpuRegionComposition {
  * when the entry is dropped between our promise resolving and the cache storing the result (the cache then
  * calls `disposeItem(null)`). `disposeItem` only unlocks the source tiles.
  */
-export function composeRegionsOnGpu(
+export const composeRegionsOnGpu = (
   regionSource: TiledRegionImageSourceLike,
   getCompositor: () => ImageryCompositor | null,
-): GpuRegionComposition {
+): GpuRegionComposition => {
   const upstreamFetchItem = regionSource.fetchItem.bind(regionSource)
   const upstreamDisposeItem = regionSource.disposeItem.bind(regionSource)
   // Items this patch produced: the cache must not dispose them (targets are freed on abort, source tiles

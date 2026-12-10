@@ -25,7 +25,7 @@ const WATER_MASK_STATE = Symbol('WATER_MASK_STATE')
 type WaterMaskMesh = Object3D & { [WATER_MASK_STATE]?: TerrainWaterMaskState }
 
 /** The state the node reads for `object`, if a water mask plugin set one. For tests and plugins. */
-export function getTerrainWaterMaskState(object: Object3D): TerrainWaterMaskState | undefined {
+export const getTerrainWaterMaskState = (object: Object3D): TerrainWaterMaskState | undefined => {
   return (object as WaterMaskMesh)[WATER_MASK_STATE]
 }
 
@@ -180,18 +180,18 @@ export class TerrainWaterMaskPlugin {
   }
 }
 
-function tileUri(tile: Tile): string | undefined {
+const tileUri = (tile: Tile): string | undefined => {
   return (tile as unknown as { content?: { uri?: string } | null }).content?.uri
 }
 
-function isVirtualChild(tile: Tile): boolean {
+const isVirtualChild = (tile: Tile): boolean => {
   const parent = tile.parent as unknown as { children: Tile[]; internal?: { virtualChildCount?: number } } | null
   if (parent === null) return false
   const virtualCount = parent.internal?.virtualChildCount ?? 0
   return parent.children.indexOf(tile) >= parent.children.length - virtualCount
 }
 
-function findLoaderMask(scene: Object3D): NonNullable<ClassicMaterialWithMask['roughnessMap']> | null {
+const findLoaderMask = (scene: Object3D): NonNullable<ClassicMaterialWithMask['roughnessMap']> | null => {
   let found: NonNullable<ClassicMaterialWithMask['roughnessMap']> | null = null
   scene.traverse(object => {
     if (found !== null || !(object instanceof Mesh) || Array.isArray(object.material)) return
@@ -205,7 +205,7 @@ function findLoaderMask(scene: Object3D): NonNullable<ClassicMaterialWithMask['r
  * The loader's mask (two channels, 0 water and 255 land, rows from the north) as a one-channel texture of water (255),
  * rows from the north, with no flip: both backends upload the first row at v = 0.
  */
-export function toMaskTexture(map: { image: { data: Uint8Array; width: number } }): DataTexture {
+export const toMaskTexture = (map: { image: { data: Uint8Array; width: number } }): DataTexture => {
   const { data, width } = map.image
   const water = new Uint8Array(width * width)
   for (let index = 0; index < water.length; index++) water[index] = 255 - data[index * 2]!

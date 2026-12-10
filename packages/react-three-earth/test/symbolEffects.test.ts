@@ -71,7 +71,7 @@ describe('splitSymbolDrawRuns', () => {
 })
 
 describe('symbol effects on labels facing the viewer', () => {
-  function createSymbols(layerIds: string[]): SymbolMesh {
+  const createSymbols = (layerIds: string[]): SymbolMesh => {
     const labelIndices = new Float32Array(layerIds.length * 4)
     const indices = new Uint16Array(layerIds.length * 6)
     layerIds.forEach((_, label) => {
@@ -81,7 +81,7 @@ describe('symbol effects on labels facing the viewer', () => {
     return { keys: layerIds.map(id => `${id}\u0000text`), labelIndices, indices } as unknown as SymbolMesh
   }
 
-  function createScreenSymbols(metadata: Record<string, string>) {
+  const createScreenSymbols = (metadata: Record<string, string>) => {
     const host: ScreenSymbolsHost = {
       summary: null,
       glyphAtlas: new GlyphAtlasTexture(),
@@ -98,7 +98,7 @@ describe('symbol effects on labels facing the viewer', () => {
     return { symbols, apply }
   }
 
-  function createMesh() {
+  const createMesh = () => {
     const mesh = new Mesh(new BufferGeometry())
     mesh.geometry.setAttribute('position', new BufferAttribute(new Float32Array(12), 3))
     return mesh

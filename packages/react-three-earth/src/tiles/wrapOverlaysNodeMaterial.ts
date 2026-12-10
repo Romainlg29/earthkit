@@ -42,7 +42,7 @@ const unclippedPlane = screenClipPlane(null)
  * Gives a copy of a wrapped material layer parameters of its own, empty (its layers then sample the placeholder, as the
  * shader is the same): a copy kept apart from its tile must not hold the tile's imagery textures, freed when it unloads.
  */
-export function detachOverlayTextures(material: NodeMaterial): void {
+export const detachOverlayTextures = (material: NodeMaterial): void => {
   const overlay = material as OverlayNodeMaterial
   if (overlay[OVERLAY_PARAMS] != null) overlay[OVERLAY_PARAMS] = { layerMaps: { value: [] }, layerInfo: { value: [] } }
 }
@@ -140,7 +140,7 @@ const layerUV = Array.from({ length: MAX_LAYER_COUNT }, (_, index) =>
 const colorNodeCache = new WeakMap<object, Map<number, Node>>()
 const MATERIAL_COLOR_KEY = {}
 
-function getColorNode(layerCount: number, baseColorNode: Node | null): Node {
+const getColorNode = (layerCount: number, baseColorNode: Node | null): Node => {
   const key = baseColorNode ?? MATERIAL_COLOR_KEY
   let byLayerCount = colorNodeCache.get(key)
   if (byLayerCount === undefined) {
@@ -227,23 +227,23 @@ export interface OverlayShaderLayers {
 }
 
 /** Builds a copy's imagery blend for `layerCount` layers (a stand-in compiled before the tiles take that count). */
-export function setOverlayShaderLayers(material: NodeMaterial, layerCount: number): void {
+export const setOverlayShaderLayers = (material: NodeMaterial, layerCount: number): void => {
   if ((material as OverlayNodeMaterial)[OVERLAY_PARAMS] == null) return
   setTerrainMaterialOverlay(material, `overlayLayers${layerCount}`, baseColorNode => getColorNode(layerCount, baseColorNode))
 }
 
 /** Builds the material's imagery blend again for the count its terrain's shaders take now (`OverlayShaderLayers`). */
-export function refreshOverlayShaderLayers(material: NodeMaterial): void {
+export const refreshOverlayShaderLayers = (material: NodeMaterial): void => {
   const overlay = material as OverlayNodeMaterial
   // Assigning it to itself runs the defines' setter, which marks the material for recompilation
   // oxlint-disable-next-line no-self-assign
   if (overlay[OVERLAY_PARAMS] != null) overlay.defines.LAYER_COUNT = overlay.defines.LAYER_COUNT
 }
 
-export function wrapOverlaysNodeMaterial(
+export const wrapOverlaysNodeMaterial = (
   material: NodeMaterial,
   shaderLayers: OverlayShaderLayers | null = null
-): OverlayParams {
+): OverlayParams => {
   reinterpretType<OverlayNodeMaterial>(material)
 
   if (material[OVERLAY_PARAMS] != null) {

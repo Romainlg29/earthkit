@@ -11,7 +11,7 @@ export interface SdfGlowOptions {
   workerModuleUrl?: URL | string
 }
 
-export function sdfGlow({ workerModuleUrl = new URL('./sdfGlowWorker.js', import.meta.url) }: SdfGlowOptions = {}): EarthPlugin {
+export const sdfGlow = ({ workerModuleUrl = new URL('./sdfGlowWorker.js', import.meta.url) }: SdfGlowOptions = {}): EarthPlugin => {
   return {
     name: 'sdf-glow',
     apiVersion: PLUGIN_API_VERSION,

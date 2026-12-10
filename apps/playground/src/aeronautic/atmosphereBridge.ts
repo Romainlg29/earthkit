@@ -47,7 +47,7 @@ const up = new Vector3()
  * smoke only through its brightness. Until the atmosphere is ready the skylight is 0 (see
  * `Atmosphere.getSunAndSkyIlluminance`).
  */
-export function getAfterburnerLighting(atmosphere: Atmosphere, positionMeters: Vector3, target: Partial<AfterburnerLighting> = {}): AfterburnerLighting {
+export const getAfterburnerLighting = (atmosphere: Atmosphere, positionMeters: Vector3, target: Partial<AfterburnerLighting> = {}): AfterburnerLighting => {
   const parameters = atmosphere.parameters
   const sceneUnitsPerRadianceUnit = AERONAUTIC_RADIANCE_UNIT_CANDELAS_PER_SQUARE_METER * parameters.getLuminanceScale()
   const { sun, sky } = atmosphere.getSunAndSkyIlluminance(positionMeters, scratch)
@@ -71,7 +71,7 @@ export function getAfterburnerLighting(atmosphere: Atmosphere, positionMeters: V
 }
 
 /** Height above the ellipsoid along the radial direction: within centimetres of the geodetic height near the ground. */
-function getHeightAboveEllipsoid(positionMeters: Vector3, radii: Vector3): number {
+const getHeightAboveEllipsoid = (positionMeters: Vector3, radii: Vector3): number => {
   const radius = positionMeters.length()
   const x = positionMeters.x / radius
   const y = positionMeters.y / radius
@@ -85,7 +85,7 @@ function getHeightAboveEllipsoid(positionMeters: Vector3, radii: Vector3): numbe
  * air in front of it adds its own light where the plume covers what is behind (premultiplied).
  * Assumes the plume's frame is in metres (an unscaled nozzle, @aeronautic's convention).
  */
-export function createAerialPerspectiveHook(atmosphere: Atmosphere): NonNullable<AfterburnerHooks['radiance']> {
+export const createAerialPerspectiveHook = (atmosphere: Atmosphere): NonNullable<AfterburnerHooks['radiance']> => {
   const alongRay = atmosphere.createAerialPerspectiveAlongRay()
   return (rgb, pixel) => {
     const distanceMeters = max(pixel.span.x.add(pixel.span.y).mul(0.5), 0)

@@ -10,19 +10,19 @@ const HOURS_PER_DAY = 24
 const DEGREES_PER_HOUR = 360 / HOURS_PER_DAY
 
 /** The local solar time, in hours from 0 to 24, at a longitude: noon is when the sun crosses that meridian. */
-export function localSolarHours(date: Date, longitudeDegrees: number): number {
+export const localSolarHours = (date: Date, longitudeDegrees: number): number => {
   const utcHours = date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600
   return wrapHours(utcHours + longitudeDegrees / DEGREES_PER_HOUR)
 }
 
 /** The instant, on `day`'s UTC date (the sun barely differs a day either side), when the local solar time at a longitude reads `hours`. */
-export function dateAtLocalSolarHours(hours: number, longitudeDegrees: number, day: Date = new Date()): Date {
+export const dateAtLocalSolarHours = (hours: number, longitudeDegrees: number, day: Date = new Date()): Date => {
   const utcMinutes = Math.round(wrapHours(hours - longitudeDegrees / DEGREES_PER_HOUR) * 60)
   return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 0, utcMinutes))
 }
 
 /** `HH:MM` (or `H:MM`) as hours, or null when it is not a time of day. */
-export function parseTimeOfDay(text: string | null): number | null {
+export const parseTimeOfDay = (text: string | null): number | null => {
   const match = text?.match(/^(\d{1,2}):(\d{2})$/)
   if (!match) return null
   const hours = Number(match[1])
@@ -32,12 +32,12 @@ export function parseTimeOfDay(text: string | null): number | null {
 }
 
 /** Hours as `HH:MM`. */
-export function formatTimeOfDay(hours: number): string {
+export const formatTimeOfDay = (hours: number): string => {
   const totalMinutes = Math.round(hours * 60) % (HOURS_PER_DAY * 60)
   return `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`
 }
 
-function wrapHours(hours: number): number {
+const wrapHours = (hours: number): number => {
   return ((hours % HOURS_PER_DAY) + HOURS_PER_DAY) % HOURS_PER_DAY
 }
 
@@ -55,7 +55,7 @@ export interface TimeOfDayProps {
  * The time-of-day slider every example shares: local solar time where the camera looks, so 12:00 puts the sun
  * overhead on the map's meridian and 21:00 shows the night side, wherever the example is.
  */
-export function TimeOfDay({ date, onChange, longitudeDegrees, variant = 'bar' }: TimeOfDayProps) {
+export const TimeOfDay = ({ date, onChange, longitudeDegrees, variant = 'bar' }: TimeOfDayProps) => {
   const hours = localSolarHours(date, longitudeDegrees)
   const text = formatTimeOfDay(hours)
   return (
@@ -90,6 +90,6 @@ export function TimeOfDay({ date, onChange, longitudeDegrees, variant = 'bar' }:
 }
 
 /** The longitude the camera looks at, or `fallbackDegrees` before the first frame. */
-export function cameraLongitude(earth: EarthImpl | null, fallbackDegrees: number): number {
+export const cameraLongitude = (earth: EarthImpl | null, fallbackDegrees: number): number => {
   return earth?.camera.ready ? earth.camera.getView().longitudeDegrees : fallbackDegrees
 }

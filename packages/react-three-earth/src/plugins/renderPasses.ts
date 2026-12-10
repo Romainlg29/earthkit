@@ -104,7 +104,7 @@ export interface RegisteredRenderPass {
 }
 
 /** Checks a definition, throwing an error that states the fix. */
-function validateRenderPass(definition: RenderPassDefinition): void {
+const validateRenderPass = (definition: RenderPassDefinition): void => {
   const name = definition?.name
   if (typeof name !== 'string' || name.length === 0) throw new Error('registerRenderPass: give the pass a non-empty `name`.')
   if (!RENDER_PASS_STAGES.includes(definition.stage)) {
@@ -117,7 +117,7 @@ function validateRenderPass(definition: RenderPassDefinition): void {
 }
 
 /** Sorts passes by `order`, then registration sequence (stages filter the result). */
-export function sortRenderPasses<T extends RegisteredRenderPass>(passes: Iterable<T>): T[] {
+export const sortRenderPasses = <T extends RegisteredRenderPass>(passes: Iterable<T>): T[] => {
   return [...passes].sort((a, b) => a.order - b.order || a.sequence - b.sequence)
 }
 

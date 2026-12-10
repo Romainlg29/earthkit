@@ -211,7 +211,7 @@ export class WaveProbe {
   }
 }
 
-function setFlat(sample: WaveProbeSample, seaLevelMeters: number): void {
+const setFlat = (sample: WaveProbeSample, seaLevelMeters: number): void => {
   sample.heightMeters = seaLevelMeters
   sample.waveHeightMeters = 0
   sample.onWater = true

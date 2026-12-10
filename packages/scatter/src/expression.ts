@@ -83,7 +83,7 @@ class ScatterExpressionError extends Error {
 }
 
 /** Where `x` lies between two interpolation stops, as MapLibre computes it. */
-function interpolationFactor(x: number, low: number, high: number, exponentialBase: number): number {
+const interpolationFactor = (x: number, low: number, high: number, exponentialBase: number): number => {
   const difference = high - low
   if (difference === 0) return 0
   // Clamped first (the factor is monotonic), so metres of input cannot overflow the powers.
@@ -102,7 +102,7 @@ function interpolationFactor(x: number, low: number, high: number, exponentialBa
  * Compiles a setting's expression, throwing an error that names the setting, the place in the expression and the fix.
  * `randomKey` is the salt `['random']` (and a `[minimum, maximum]` range) reads for this setting.
  */
-export function compileScatterExpression(expression: ScatterExpression, setting: string, randomKey: number): CompiledScatterExpression {
+export const compileScatterExpression = (expression: ScatterExpression, setting: string, randomKey: number): CompiledScatterExpression => {
   const fail = (message: string, path: string): never => {
     throw new ScatterExpressionError(setting, message, path)
   }
@@ -301,20 +301,20 @@ export function compileScatterExpression(expression: ScatterExpression, setting:
   }
 }
 
-function sameType(nodes: readonly Compiled[], path: string, operator: string, fail: (message: string, path: string) => never): ValueType {
+const sameType = (nodes: readonly Compiled[], path: string, operator: string, fail: (message: string, path: string) => never): ValueType => {
   const type = nodes[0]!.type
   for (const node of nodes) if (node.type !== type) fail(`the outputs of "${operator}" must all be ${type}s, got a ${node.type} too`, path)
   return type
 }
 
-function parseStops(
+const parseStops = (
   operands: readonly ScatterExpression[],
   start: number,
   path: string,
   operator: string,
   fail: (message: string, path: string) => never,
   compile: (value: ScatterExpression, path: string) => Compiled,
-): [number, Compiled][] {
+): [number, Compiled][] => {
   const stops: [number, Compiled][] = []
   for (let index = start; index < operands.length; index += 2) {
     const stop = operands[index]

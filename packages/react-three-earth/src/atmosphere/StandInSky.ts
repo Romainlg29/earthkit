@@ -36,7 +36,7 @@ const REFILL_SUN_COSINE = 0.005
 
 const upScratch = /*#__PURE__*/ new Vector3()
 
-function createTexture(texels: Uint16Array, name: string): DataTexture {
+const createTexture = (texels: Uint16Array, name: string): DataTexture => {
   const texture = new DataTexture(texels, AZIMUTH_TEXELS, ZENITH_TEXELS, RGBAFormat, HalfFloatType)
   texture.name = name
   texture.minFilter = LinearFilter
@@ -48,7 +48,7 @@ function createTexture(texels: Uint16Array, name: string): DataTexture {
   return texture
 }
 
-function smoothstepNumber(edge0: number, edge1: number, value: number): number {
+const smoothstepNumber = (edge0: number, edge1: number, value: number): number => {
   const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
   return t * t * (3 - 2 * t)
 }

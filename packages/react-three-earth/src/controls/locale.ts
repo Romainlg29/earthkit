@@ -75,6 +75,6 @@ export const DEFAULT_CONTROLS_LOCALE: ControlsLocale = {
 }
 
 /** The defaults with `locale` laid over them. */
-export function resolveLocale(locale: Partial<ControlsLocale> | undefined): ControlsLocale {
+export const resolveLocale = (locale: Partial<ControlsLocale> | undefined): ControlsLocale => {
   return locale === undefined ? DEFAULT_CONTROLS_LOCALE : { ...DEFAULT_CONTROLS_LOCALE, ...locale }
 }

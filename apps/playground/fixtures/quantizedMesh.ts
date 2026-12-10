@@ -10,7 +10,7 @@ const MAX = 32767
 const FIXTURE_MAX_LEVEL = 14
 
 /** A deterministic landscape: ridges up to about 4 km, sea level floor. */
-export function fixtureHeightMeters(longitudeDegrees: number, latitudeDegrees: number): number {
+export const fixtureHeightMeters = (longitudeDegrees: number, latitudeDegrees: number): number => {
   const lon = (longitudeDegrees * Math.PI) / 180
   const lat = (latitudeDegrees * Math.PI) / 180
   const ridges = Math.sin(lon * 7) * Math.cos(lat * 9) + 0.5 * Math.sin(lon * 31 + lat * 17)
@@ -21,7 +21,7 @@ export function fixtureHeightMeters(longitudeDegrees: number, latitudeDegrees: n
  * The water fixture: the same ridges with the sea left in, down to about −3900 m. Water is wherever it is below 0 m
  * (the tiles' water mask says so too).
  */
-export function fixtureWaterHeightMeters(longitudeDegrees: number, latitudeDegrees: number): number {
+export const fixtureWaterHeightMeters = (longitudeDegrees: number, latitudeDegrees: number): number => {
   const lon = (longitudeDegrees * Math.PI) / 180
   const lat = (latitudeDegrees * Math.PI) / 180
   return (Math.sin(lon * 7) * Math.cos(lat * 9) + 0.5 * Math.sin(lon * 31 + lat * 17)) * 2600
@@ -33,7 +33,7 @@ const WATER_MASK_SIZE = 256
  * The quantized-mesh `watermask` extension of a tile: 255 water, 0 land, sampled at pixel centres, rows from the north
  * and columns from the west; one byte when the tile is all one or the other.
  */
-function waterMaskExtension(west: number, south: number, span: number): Uint8Array {
+const waterMaskExtension = (west: number, south: number, span: number): Uint8Array => {
   const mask = new Uint8Array(WATER_MASK_SIZE * WATER_MASK_SIZE)
   for (let row = 0; row < WATER_MASK_SIZE; row++) {
     const latitude = south + span - ((row + 0.5) / WATER_MASK_SIZE) * span
@@ -52,7 +52,7 @@ function waterMaskExtension(west: number, south: number, span: number): Uint8Arr
   return extension
 }
 
-function toECEF(lonDeg: number, latDeg: number, h: number): [number, number, number] {
+const toECEF = (lonDeg: number, latDeg: number, h: number): [number, number, number] => {
   const lon = (lonDeg * Math.PI) / 180
   const lat = (latDeg * Math.PI) / 180
   const n = WGS84_A / Math.sqrt(1 - WGS84_E2 * Math.sin(lat) ** 2)
@@ -62,7 +62,7 @@ function toECEF(lonDeg: number, latDeg: number, h: number): [number, number, num
 const zigZag = (v: number) => ((v << 1) ^ (v >> 31)) & 0xffff
 
 /** A tile of the fixture terrain; `water`: of the water fixture, with its water mask. */
-export function encodeQuantizedMeshTile(level: number, x: number, y: number, { water = false }: { water?: boolean } = {}): Uint8Array {
+export const encodeQuantizedMeshTile = (level: number, x: number, y: number, { water = false }: { water?: boolean } = {}): Uint8Array => {
   const heightMeters = water ? fixtureWaterHeightMeters : fixtureHeightMeters
   const span = 180 / 2 ** level
   const west = -180 + x * span
@@ -159,7 +159,7 @@ export function encodeQuantizedMeshTile(level: number, x: number, y: number, { w
   return withMask
 }
 
-export function layerJson({ water = false }: { water?: boolean } = {}): object {
+export const layerJson = ({ water = false }: { water?: boolean } = {}): object => {
   const available = Array.from({ length: FIXTURE_MAX_LEVEL + 1 }, (_, level) => [
     { startX: 0, startY: 0, endX: 2 ** (level + 1) - 1, endY: 2 ** level - 1 },
   ])

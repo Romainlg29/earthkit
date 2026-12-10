@@ -6,7 +6,7 @@ const holders = new WeakMap<HTMLElement, number>()
  * absolutely. Counted: the container gets its position back when the last holder lets go with
  * `releaseContainerPosition`. A container positioned by the app is left as it is.
  */
-export function holdContainerPosition(container: HTMLElement): void {
+export const holdContainerPosition = (container: HTMLElement): void => {
   const count = holders.get(container) ?? 0
   const position = count === 0 ? container.ownerDocument.defaultView?.getComputedStyle(container).position : undefined
   // A detached container computes '' in browsers: its style is unknown, so it is left alone. Some DOM
@@ -19,7 +19,7 @@ export function holdContainerPosition(container: HTMLElement): void {
 }
 
 /** Lets go of a position held with `holdContainerPosition`. */
-export function releaseContainerPosition(container: HTMLElement): void {
+export const releaseContainerPosition = (container: HTMLElement): void => {
   const count = (holders.get(container) ?? 1) - 1
   if (count > 0) {
     holders.set(container, count)

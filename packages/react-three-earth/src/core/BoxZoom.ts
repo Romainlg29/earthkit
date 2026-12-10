@@ -11,7 +11,7 @@ const MINIMUM_BOX_PIXELS = 3
  * screen). Longitudes are unwrapped around the first point, so a box over the antimeridian comes back with
  * `westDegrees` greater than `eastDegrees`. Null with fewer than two points (the box was mostly sky).
  */
-export function boundsAroundPositions(positions: readonly GeographicPosition[]): GeographicBounds | null {
+export const boundsAroundPositions = (positions: readonly GeographicPosition[]): GeographicBounds | null => {
   if (positions.length < 2) return null
   const reference = positions[0]!.longitudeDegrees
   let west = Infinity
@@ -33,19 +33,19 @@ export function boundsAroundPositions(positions: readonly GeographicPosition[]):
  * True when a pointer event landed on the map itself (its element or the canvas), not on a marker, popup or control
  * inside it, which keep their own handling.
  */
-function isMapSurface(target: EventTarget | null, domElement: HTMLElement): boolean {
+const isMapSurface = (target: EventTarget | null, domElement: HTMLElement): boolean => {
   return target === domElement || (typeof HTMLCanvasElement !== 'undefined' && target instanceof HTMLCanvasElement)
 }
 
 /** Zoom levels that make a screen box fill a viewport, as MapLibre's `fitScreenCoordinates`. */
-export function boxZoomLevels(start: ScreenPosition, end: ScreenPosition, viewportWidthPixels: number, viewportHeightPixels: number): number {
+export const boxZoomLevels = (start: ScreenPosition, end: ScreenPosition, viewportWidthPixels: number, viewportHeightPixels: number): number => {
   const width = Math.max(Math.abs(end.xPixels - start.xPixels), 1)
   const height = Math.max(Math.abs(end.yPixels - start.yPixels), 1)
   return Math.log2(Math.min(viewportWidthPixels / width, viewportHeightPixels / height))
 }
 
 /** Nine points of a screen box: corners, edge middles and centre, in CSS pixels. */
-export function boxSamplePoints(start: ScreenPosition, end: ScreenPosition): ScreenPosition[] {
+export const boxSamplePoints = (start: ScreenPosition, end: ScreenPosition): ScreenPosition[] => {
   const xs = [start.xPixels, (start.xPixels + end.xPixels) / 2, end.xPixels]
   const ys = [start.yPixels, (start.yPixels + end.yPixels) / 2, end.yPixels]
   // The centre first: it is the most likely to be on the ground, and longitudes unwrap around it.

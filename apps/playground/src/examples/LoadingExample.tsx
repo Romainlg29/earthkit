@@ -17,7 +17,7 @@ interface AtmosphereStatus {
   source: 'generated' | 'the cache' | 'the baked file' | 'the default baked file'
 }
 
-function readStatus(earth: EarthImpl | null, fromDefaultFile: boolean): AtmosphereStatus | null {
+const readStatus = (earth: EarthImpl | null, fromDefaultFile: boolean): AtmosphereStatus | null => {
   const atmosphere = earth?.atmosphere
   if (atmosphere == null) return null
   const file = fromDefaultFile ? 'the default baked file' : 'the baked file'
@@ -26,7 +26,7 @@ function readStatus(earth: EarthImpl | null, fromDefaultFile: boolean): Atmosphe
 }
 
 /** `useEarthLoaded()` inside `<Earth>`: true once the first view has loaded (tiles, imagery, shaders and the sky). */
-function MapLoaded({ onLoaded }: { onLoaded: (milliseconds: number) => void }) {
+const MapLoaded = ({ onLoaded }: { onLoaded: (milliseconds: number) => void }) => {
   const loaded = useEarthLoaded()
   useEffect(() => {
     if (loaded) onLoaded(performance.now())
@@ -39,7 +39,7 @@ function MapLoaded({ onLoaded }: { onLoaded: (milliseconds: number) => void }) {
  * the lookup textures generate; the textures can be exported once and given back as a baked file, which skips
  * generation; the cache keeps them between visits. Restart replays the load with the chosen options.
  */
-export function LoadingExample() {
+export const LoadingExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [standInSky, setStandInSky] = useState(true)
   // Off by default here, so that each restart shows a load rather than a cache hit.

@@ -203,7 +203,7 @@ export const CLOUD_MAXIMUM_OPTICAL_DEPTH = 32
  * `Atmosphere.sunOcclusion`: their cover, less the light the thin ones let through (their mean optical depth is about half
  * the thickest's).
  */
-export function cloudSunOcclusion(coverage: number, densityScale: number): number {
+export const cloudSunOcclusion = (coverage: number, densityScale: number): number => {
   const opacity = 1 - Math.exp(-0.5 * CLOUD_MAXIMUM_OPTICAL_DEPTH * Math.max(densityScale, 0))
   return Math.min(Math.max(coverage, 0), 1) * opacity
 }
@@ -215,13 +215,13 @@ export function cloudSunOcclusion(coverage: number, densityScale: number): numbe
  * moves them at the wind's speed, and the same date draws the same sky. Otherwise (`dateChangeSeconds` null) by
  * `deltaSeconds` when it is a usable frame time (over 0 and under a second: not a pause).
  */
-export function cloudDriftMeters(windMetersPerSecond: number, deltaSeconds: number, dateChangeSeconds: number | null, freeDriftMeters: number): number {
+export const cloudDriftMeters = (windMetersPerSecond: number, deltaSeconds: number, dateChangeSeconds: number | null, freeDriftMeters: number): number => {
   if (dateChangeSeconds !== null) return windMetersPerSecond * dateChangeSeconds - freeDriftMeters
   return deltaSeconds > 0 && deltaSeconds < 1 ? windMetersPerSecond * deltaSeconds : 0
 }
 
 /** `densityScale` as the optical depth it gives `cloudType`'s clouds: cirrus' a share of the others'. */
-function typeDensityScale(densityScale: number, cloudType: CloudType | 'varied'): number {
+const typeDensityScale = (densityScale: number, cloudType: CloudType | 'varied'): number => {
   return cloudType === 'cirrus' ? densityScale * CIRRUS_OPTICAL_DEPTH_SHARE : densityScale
 }
 
@@ -275,7 +275,7 @@ const DEFAULTS: CloudState = {
  * `'low'` on a touch screen (a coarse pointer, as phones and tablets have), `'ultra'` otherwise, `'high'` without a window.
  * With `quality: 'auto'`, the clouds drop from ultra to high if it proves too slow (`CLOUD_SLOWEST_FRAME_SECONDS`).
  */
-export function detectCloudQuality(): CloudQuality {
+export const detectCloudQuality = (): CloudQuality => {
   const query = (globalThis as { matchMedia?: (query: string) => { matches: boolean } }).matchMedia
   if (typeof query !== 'function') return 'high'
   return query('(pointer: coarse)').matches ? 'low' : 'ultra'
@@ -295,14 +295,14 @@ const MEASURED_FRAME_LONGEST_SECONDS = 2
  * Whether `samples` frame times (seconds) say the volumetric clouds are too slow: their median is over
  * `CLOUD_SLOWEST_FRAME_SECONDS`. A median, so shader compiles and the odd hitch do not count.
  */
-export function framesTooSlow(samples: readonly number[]): boolean {
+export const framesTooSlow = (samples: readonly number[]): boolean => {
   if (samples.length === 0) return false
   const sorted = [...samples].sort((a, b) => a - b)
   return sorted[Math.floor(sorted.length / 2)]! > CLOUD_SLOWEST_FRAME_SECONDS
 }
 
 /** Fills in the defaults and checks the settings, throwing an error that states the fix. */
-export function resolveCloudState(settings: CloudSettings): CloudState {
+export const resolveCloudState = (settings: CloudSettings): CloudState => {
   const state: Record<keyof CloudState, unknown> = { ...DEFAULTS }
   for (const key of Object.keys(DEFAULTS) as (keyof CloudState)[]) {
     const value = settings[key]
@@ -312,7 +312,7 @@ export function resolveCloudState(settings: CloudSettings): CloudState {
 }
 
 /** Checks resolved settings, throwing an error that states the fix. */
-function checkCloudState(state: CloudState): CloudState {
+const checkCloudState = (state: CloudState): CloudState => {
   const { altitudeMeters, coverage, densityScale, windMetersPerSecond, weatherSizeMeters, cloudSizeMeters, seed } = state
   if (!Number.isFinite(state.thicknessMeters) || state.thicknessMeters < 0 || state.thicknessMeters > 10_000) {
     throw new Error(`Clouds: thicknessMeters must be between 0 (a flat sheet) and 10000, got ${String(state.thicknessMeters)}.`)
@@ -1809,7 +1809,7 @@ export class Clouds implements EarthPlugin {
 }
 
 /** Sets `target` to one over the radii (`power` 1) or their squares (2) of the ellipsoid lifted by `altitudeKilometers`. */
-function setInverseRadii(target: Vector3, altitudeKilometers: number, power: number): void {
+const setInverseRadii = (target: Vector3, altitudeKilometers: number, power: number): void => {
   const equatorial = WGS84_EQUATORIAL_RADIUS_METERS / 1000 + altitudeKilometers
   const polar = WGS84_POLAR_RADIUS_METERS / 1000 + altitudeKilometers
   target.set(1 / equatorial ** power, 1 / equatorial ** power, 1 / polar ** power)
@@ -1838,7 +1838,7 @@ const GROUND_INVERSE_RADII = vec3(1000 / WGS84_EQUATORIAL_RADIUS_METERS, 1000 / 
  * The share of a light from `cosine` (against the vertical) that a cloud's top catches: its flat share, plus what its
  * lumps facing the light catch at a low angle (`LUMP_LIGHT_SHARE`).
  */
-function lightOnTop(cosine: Node<'float'>): Node<'float'> {
+const lightOnTop = (cosine: Node<'float'>): Node<'float'> => {
   return max(cosine, 0).mul(1 - LUMP_LIGHT_SHARE).add(smoothstep(-0.05, 0.15, cosine).mul(LUMP_LIGHT_SHARE)) as unknown as Node<'float'>
 }
 
@@ -1903,7 +1903,7 @@ const VOLUME_POWDER_DENSITY_SCALE = 4.3
  * full cover, over the shape noise (0.78 at 0.5, 0.67 at 1, 0.54 at 2), within 3 %. Its thin, wispy top weighs more than
  * its saturated core.
  */
-function cloudPowderMean(densityScale: number): number {
+const cloudPowderMean = (densityScale: number): number => {
   return 0.67 * Math.max(densityScale, 0.05) ** -0.26
 }
 /**
@@ -1924,11 +1924,11 @@ const VOLUME_COVERAGE_GAIN = 1
  * The share of the thickness the clouds' tops reach at a heaping (0 stratus, 0.5 stratocumulus, 1 cumulus): a fifth for
  * stratus, about two fifths for stratocumulus, all of it for cumulus.
  */
-function heapedTop(heaping: Node<'float'>): Node<'float'> {
+const heapedTop = (heaping: Node<'float'>): Node<'float'> => {
   return heaping.mul(heaping).mul(1 - STRATUS_TOP_SHARE).add(STRATUS_TOP_SHARE) as unknown as Node<'float'>
 }
 /** `heapedTop` on the CPU. */
-function heapedTopShare(heaping: number): number {
+const heapedTopShare = (heaping: number): number => {
   return STRATUS_TOP_SHARE + (1 - STRATUS_TOP_SHARE) * heaping * heaping
 }
 const STRATUS_TOP_SHARE = 0.2
@@ -1959,7 +1959,7 @@ const VOLUME_LOWEST_LIGHT_COSINE = 0.05
  * A loop's iteration count as a uniform rather than a constant, so that shader compilers do not unroll the loop (and
  * copy its body, inlined noise calls included, once per iteration). The loops end on their own conditions.
  */
-function loopBound(count: number): UniformNode<'int', number> {
+const loopBound = (count: number): UniformNode<'int', number> => {
   return uniform(count, 'int') as unknown as UniformNode<'int', number>
 }
 
@@ -2000,14 +2000,8 @@ const BACKWARD_LOBE_ASYMMETRY = -0.25
 const FORWARD_LOBE_SHARE = 0.7
 /** How much of the optical depth dims the light scattered past the octaves: it reaches deeper than the last octave, not as deep as light through clear air, so cores shade themselves. */
 const REMAINING_SCATTERING_DEPTH_SCALE = 1 / 8
-/**
- * The share of that light, isotropic: what the octaves leave out of a thick cloud's reflection. Set so that a thick cloud
- * seen from straight above under an overhead sun reflects as the far layer does (a white diffuser, `CLOUD_ALBEDO / π`
- * of the irradiance): the four octaves alone give under a third of that, and the volume drew grey against the layer.
- */
-const REMAINING_SCATTERING_SHARE = remainingScatteringShare()
 
-function remainingScatteringShare(): number {
+const remainingScatteringShare = (): number => {
   const phase = (cosine: number, asymmetry: number): number => (1 - asymmetry * asymmetry) / (4 * Math.PI * (1 + asymmetry * asymmetry - 2 * asymmetry * cosine) ** 1.5)
   // Straight down, against an overhead sun: the view and the light cross the same optical depth t, so each octave adds
   // its share and phase times the integral of e^-t e^(-depthScale t), 1 / (1 + depthScale).
@@ -2018,8 +2012,15 @@ function remainingScatteringShare(): number {
   return Math.max(1 / Math.PI - octaves, 0) * (1 + REMAINING_SCATTERING_DEPTH_SCALE) * 4 * Math.PI
 }
 
+/**
+ * The share of that light, isotropic: what the octaves leave out of a thick cloud's reflection. Set so that a thick cloud
+ * seen from straight above under an overhead sun reflects as the far layer does (a white diffuser, `CLOUD_ALBEDO / π`
+ * of the irradiance): the four octaves alone give under a third of that, and the volume drew grey against the layer.
+ */
+const REMAINING_SCATTERING_SHARE = remainingScatteringShare()
+
 /** The droplets' phase function as two Henyey-Greenstein lobes, their asymmetries scaled by `asymmetryScale`. */
-function dualLobePhase(cosine: Node<'float'>, asymmetryScale: number): Node<'float'> {
+const dualLobePhase = (cosine: Node<'float'>, asymmetryScale: number): Node<'float'> => {
   return mix(henyeyGreenstein(cosine, BACKWARD_LOBE_ASYMMETRY * asymmetryScale), henyeyGreenstein(cosine, FORWARD_LOBE_ASYMMETRY * asymmetryScale), FORWARD_LOBE_SHARE) as unknown as Node<'float'>
 }
 
@@ -2038,7 +2039,7 @@ const MARCH_SEARCH_DENSITY_FLOOR = 0.5
 const MARCH_SMALLEST_DENSITY = 0.01
 
 /** What a cloud passes of the light along an optical depth, diffusely (two-stream, after the cloud's phase asymmetry). */
-function diffuseTransmittance(opticalDepth: Node<'float'>): Node<'float'> {
+const diffuseTransmittance = (opticalDepth: Node<'float'>): Node<'float'> => {
   return float(1).div(opticalDepth.mul(0.75 * (1 - CLOUD_ASYMMETRY)).add(1)) as unknown as Node<'float'>
 }
 
@@ -2046,7 +2047,7 @@ function diffuseTransmittance(opticalDepth: Node<'float'>): Node<'float'> {
  * What a cloud hides of what is behind it, from its optical depth along the view: light through it diffusely (two-stream)
  * counts as hidden only in part, so thin cloud veils the ground instead of darkening it; thick cloud hides it all.
  */
-function cloudOpacity(viewOpticalDepth: Node<'float'>): Node<'float'> {
+const cloudOpacity = (viewOpticalDepth: Node<'float'>): Node<'float'> => {
   const transmitted = diffuseTransmittance(viewOpticalDepth)
   return float(1).sub(pow(transmitted, 3)) as unknown as Node<'float'>
 }
@@ -2055,7 +2056,7 @@ function cloudOpacity(viewOpticalDepth: Node<'float'>): Node<'float'> {
  * A ray from a camera against a shell scaled to a unit sphere (`scaledCamera`, `scaledOffset` from the CPU in double
  * precision; `scaledDirection` the direction over the shell's radii): whether it meets it and both roots, near and far.
  */
-function shellCrossing(scaledCamera: Node<'vec3'>, scaledOffset: Node<'float'>, scaledDirection: Node<'vec3'>): { hits: Node<'bool'>; near: Node<'float'>; far: Node<'float'> } {
+const shellCrossing = (scaledCamera: Node<'vec3'>, scaledOffset: Node<'float'>, scaledDirection: Node<'vec3'>): { hits: Node<'bool'>; near: Node<'float'>; far: Node<'float'> } => {
   const a = dot(scaledDirection, scaledDirection).toConst()
   const b = dot(scaledCamera, scaledDirection).toConst()
   const discriminant = b.mul(b).sub(a.mul(scaledOffset)).toConst()
@@ -2067,7 +2068,7 @@ function shellCrossing(scaledCamera: Node<'vec3'>, scaledOffset: Node<'float'>, 
   }
 }
 
-function fractional(value: number): number {
+const fractional = (value: number): number => {
   return value - Math.floor(value)
 }
 
@@ -2077,14 +2078,14 @@ const CLOUD_PASS_ORDER = -100
 /** The cloud layers installed on each earth. */
 const layersByEarth = new WeakMap<Earth, Set<Clouds>>()
 
-function layersOf(earth: Earth): Set<Clouds> {
+const layersOf = (earth: Earth): Set<Clouds> => {
   let layers = layersByEarth.get(earth)
   if (layers === undefined) layersByEarth.set(earth, (layers = new Set()))
   return layers
 }
 
 /** Whether two resolved states are the same in every setting. */
-function sameCloudState(a: CloudState, b: CloudState): boolean {
+const sameCloudState = (a: CloudState, b: CloudState): boolean => {
   for (const key of Object.keys(a) as (keyof CloudState)[]) if (a[key] !== b[key]) return false
   return true
 }
@@ -2093,7 +2094,7 @@ function sameCloudState(a: CloudState, b: CloudState): boolean {
  * Registers the earth's cloud layers' sky layers lowest first: a reflecting sea sees them from below, so the low layer
  * is in front (`SkyLayerRegistry` composes the first in front). Re-registers only when the order changed.
  */
-function orderSkyLayers(earth: Earth): void {
+const orderSkyLayers = (earth: Earth): void => {
   const layers = [...layersOf(earth)].filter(layer => layer.isInstalled).sort((a, b) => a.state.altitudeMeters - b.state.altitudeMeters || (a.name < b.name ? -1 : 1))
   const wanted = layers.map(layer => layer.name)
   const registered = skyLayerOrderByEarth.get(earth) ?? []
@@ -2121,7 +2122,7 @@ const overcastByAtmosphere = new WeakMap<Atmosphere, OvercastEntry>()
  * Sets an atmosphere's overcast from every cloud layer over it: the light they let through together (each layer's share
  * multiplied), up to the highest top of those that shade the camera.
  */
-function joinOvercast(atmosphere: Atmosphere, layer: Clouds, sunOcclusion: number, topMeters: number, cameraHeightMeters: number): void {
+const joinOvercast = (atmosphere: Atmosphere, layer: Clouds, sunOcclusion: number, topMeters: number, cameraHeightMeters: number): void => {
   let entry = overcastByAtmosphere.get(atmosphere)
   if (entry === undefined) {
     entry = { before: { sunOcclusion: atmosphere.sunOcclusion, overcastTopMeters: atmosphere.overcastTopMeters }, layers: new Map(), cameraHeightMeters }
@@ -2139,7 +2140,7 @@ function joinOvercast(atmosphere: Atmosphere, layer: Clouds, sunOcclusion: numbe
 }
 
 /** Takes a layer out of an atmosphere's overcast; the last one out puts back the values from before. */
-function leaveOvercast(atmosphere: Atmosphere, layer: Clouds): void {
+const leaveOvercast = (atmosphere: Atmosphere, layer: Clouds): void => {
   const entry = overcastByAtmosphere.get(atmosphere)
   if (entry === undefined || !entry.layers.delete(layer)) return
   if (entry.layers.size > 0) {
@@ -2155,7 +2156,7 @@ function leaveOvercast(atmosphere: Atmosphere, layer: Clouds): void {
  * Under at least one layer's top, only the layers over the camera shade its sky (one between two decks sees the upper
  * one's grey, not the lower one's); above them all, every layer does, fading out towards space.
  */
-function applyOvercast(atmosphere: Atmosphere, { layers, cameraHeightMeters }: OvercastEntry): void {
+const applyOvercast = (atmosphere: Atmosphere, { layers, cameraHeightMeters }: OvercastEntry): void => {
   let under = false
   for (const { topMeters } of layers.values()) if (topMeters > cameraHeightMeters) under = true
   let through = 1

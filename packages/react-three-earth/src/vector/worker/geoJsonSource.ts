@@ -65,7 +65,7 @@ interface ResolvedOptions {
   filter: unknown
 }
 
-function resolveOptions(source: GeoJsonSourceSpecification): ResolvedOptions {
+const resolveOptions = (source: GeoJsonSourceSpecification): ResolvedOptions => {
   const maximumZoom = Math.min(Math.max(source.maxzoom ?? 18, 0), 24)
   return {
     maximumZoom,
@@ -452,7 +452,7 @@ export const createGeoJsonTileProvider: VectorTileProviderFactory = (source, con
   GeoJsonTileSource.create(sourceId, source as GeoJsonSourceSpecification, context)
 
 /** The points supercluster indexes: a Point, or each point of a MultiPoint (with the feature's id and properties). */
-function clusterablePoints(feature: Feature): Feature[] {
+const clusterablePoints = (feature: Feature): Feature[] => {
   const geometry = feature.geometry
   if (geometry?.type === 'Point') return [feature]
   if (geometry?.type !== 'MultiPoint') return []
@@ -460,12 +460,12 @@ function clusterablePoints(feature: Feature): Feature[] {
 }
 
 /** One rectangle (two across the antimeridian) around all the features; none when they have no coordinates. */
-function boxOf(features: readonly Feature[]): MercatorRectangle[] {
+const boxOf = (features: readonly Feature[]): MercatorRectangle[] => {
   const bounds = geoJsonBounds(features)
   return bounds === null ? [] : boundsRectangles(bounds)
 }
 
-function compileFilter(filter: unknown, sourceId: string): FeatureFilter {
+const compileFilter = (filter: unknown, sourceId: string): FeatureFilter => {
   try {
     return featureFilter(filter as never, `sources.${sourceId}.filter`)
   } catch (error) {
@@ -478,7 +478,7 @@ function compileFilter(filter: unknown, sourceId: string): FeatureFilter {
  * where the operator is an expression name (`'+'`, `'max'`…) applied to `['accumulated']` and `['get', name]`,
  * or a whole reduce expression.
  */
-function compileClusterProperties(clusterProperties: Record<string, [unknown, unknown]>, sourceId: string) {
+const compileClusterProperties = (clusterProperties: Record<string, [unknown, unknown]>, sourceId: string) => {
   const names = Object.keys(clusterProperties)
   const mapExpressions = new Map<string, StyleExpression>()
   const reduceExpressions = new Map<string, StyleExpression>()
@@ -533,7 +533,7 @@ class GeoJsonTile implements VectorTileLike {
   }
 }
 
-function toTileFeature(feature: LegacyFeature, id: unknown): VectorTileFeatureLike {
+const toTileFeature = (feature: LegacyFeature, id: unknown): VectorTileFeatureLike => {
   const properties = (feature.tags ?? {}) as Record<string, number | string | boolean>
   const loadGeometry = (): Point[][] =>
     feature.type === 1 ? feature.geometry.map(([x, y]) => [{ x, y }]) : feature.geometry.map(ring => ring.map(([x, y]) => ({ x, y })))

@@ -14,7 +14,7 @@ const ROOF_METERS = 320
  * The app's own mesh, with no terrain attributes: ground 1 km wide at 300 m with a flat roof 20 m above its middle third
  * (a building with no walls), in one geometry, positions about its centre.
  */
-function createModel(): { surface: Group; mesh: Mesh; center: Vector3 } {
+const createModel = (): { surface: Group; mesh: Mesh; center: Vector3 } => {
   const center = ecef(WEST + SIZE / 2, SOUTH + SIZE / 2, GROUND_METERS)
   const positions: number[] = []
   const indices: number[] = []
@@ -45,7 +45,7 @@ function createModel(): { surface: Group; mesh: Mesh; center: Vector3 } {
 }
 
 /** Each placed object's height above the ellipsoid, about: along up from the model's centre, plus the ground's height. */
-function heights(meshes: ReturnType<ReturnType<typeof createHarness>['meshes']>, center: Vector3): number[] {
+const heights = (meshes: ReturnType<ReturnType<typeof createHarness>['meshes']>, center: Vector3): number[] => {
   const normal = up(WEST + SIZE / 2, SOUTH + SIZE / 2)
   const result: number[] = []
   const instance = new Matrix4()

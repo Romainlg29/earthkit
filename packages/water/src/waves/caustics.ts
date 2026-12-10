@@ -37,7 +37,7 @@ export const REFRACTION_MAXIMUM_OFFSET_METERS = 10
  * A unit `direction` from the air refracted into the water through a surface of unit `normal` (pointing up, out of the
  * water), into `target`: Snell's law with water's index of refraction, as GLSL's `refract`.
  */
-export function refractIntoWater(direction: PlaneVector, normal: PlaneVector, target: PlaneVector = { x: 0, y: 0, z: 0 }): PlaneVector {
+export const refractIntoWater = (direction: PlaneVector, normal: PlaneVector, target: PlaneVector = { x: 0, y: 0, z: 0 }): PlaneVector => {
   const ratio = 1 / WATER_INDEX_OF_REFRACTION
   const cosine = -(direction.x * normal.x + direction.y * normal.y + direction.z * normal.z)
   const transmitted = Math.sqrt(Math.max(1 - ratio * ratio * (1 - cosine * cosine), 0))
@@ -54,7 +54,7 @@ export function refractIntoWater(direction: PlaneVector, normal: PlaneVector, ta
  * single step on a flat seafloor (as Crest's and Unreal's single layer water): depth × tan of the refracted ray's angle,
  * along its way, at most `REFRACTION_MAXIMUM_TANGENT` and `REFRACTION_MAXIMUM_OFFSET_METERS`.
  */
-export function refractedSeafloorOffset(toCamera: PlaneVector, normal: PlaneVector, depthMeters: number): { x: number; y: number } {
+export const refractedSeafloorOffset = (toCamera: PlaneVector, normal: PlaneVector, depthMeters: number): { x: number; y: number } => {
   const refracted = refractIntoWater({ x: -toCamera.x, y: -toCamera.y, z: -toCamera.z }, normal)
   const down = Math.max(-refracted.z, 1e-3)
   const tangent = Math.hypot(refracted.x, refracted.y) / down
@@ -68,7 +68,7 @@ export function refractedSeafloorOffset(toCamera: PlaneVector, normal: PlaneVect
  * Towards the sun from under a flat sea, unit, in the plane's frame: `sunInPlane` (towards the sun above the water, unit)
  * refracted by Snell's law, so steeper; its z is the cosine of the refracted angle. Into `target`.
  */
-export function refractedSunDirection(sunInPlane: PlaneVector, target: PlaneVector = { x: 0, y: 0, z: 0 }): PlaneVector {
+export const refractedSunDirection = (sunInPlane: PlaneVector, target: PlaneVector = { x: 0, y: 0, z: 0 }): PlaneVector => {
   const ratio = 1 / WATER_INDEX_OF_REFRACTION
   target.x = sunInPlane.x * ratio
   target.y = sunInPlane.y * ratio
@@ -85,7 +85,7 @@ export function refractedSunDirection(sunInPlane: PlaneVector, target: PlaneVect
  * focusing differs along and across its azimuth (by `1 / cos θt` and not at all), and `(cos θt − cos θi / n) / cos² θt`
  * sits about at their mean, as it multiplies the isotropic ∇²h. 0 with the sun under the horizon.
  */
-export function causticFocusingPerMeter(sunInPlane: PlaneVector): number {
+export const causticFocusingPerMeter = (sunInPlane: PlaneVector): number => {
   if (!(sunInPlane.z > 0)) return 0
   const incidentCosine = Math.min(sunInPlane.z, 1)
   const refractedCosine = refractedSunDirection(sunInPlane, scratchRefracted).z
@@ -98,7 +98,7 @@ export function causticFocusingPerMeter(sunInPlane: PlaneVector): number {
  * down, focuses like a lens; a trough spreads). At most `CAUSTIC_MAXIMUM_GAIN`, where the rays meet. `laplacianPerMeter`
  * is the surface's ∇²h where the sun's ray to this point of the seafloor crossed it.
  */
-export function causticIntensity(laplacianPerMeter: number, depthMeters: number, focusingPerMeter: number): number {
+export const causticIntensity = (laplacianPerMeter: number, depthMeters: number, focusingPerMeter: number): number => {
   const jacobian = 1 + focusingPerMeter * Math.max(depthMeters, 0) * laplacianPerMeter
   return Math.min(1 / Math.max(Math.abs(jacobian), 1e-6), CAUSTIC_MAXIMUM_GAIN)
 }
@@ -110,13 +110,13 @@ export function causticIntensity(laplacianPerMeter: number, depthMeters: number,
  * bright foci, gathered from wide stretches of the surface, are drawn narrow, and the seafloor's mean stays that of a
  * flat sea.
  */
-export function causticSourceOffset(slope: { x: number; y: number }, depthMeters: number, focusingPerMeter: number): { x: number; y: number } {
+export const causticSourceOffset = (slope: { x: number; y: number }, depthMeters: number, focusingPerMeter: number): { x: number; y: number } => {
   const reach = focusingPerMeter * Math.max(depthMeters, 0)
   return { x: -reach * slope.x, y: -reach * slope.y }
 }
 
 /** `refractedSeafloorOffset` on the GPU. */
-export function refractedSeafloorOffsetNode(toCamera: Node<'vec3'>, normal: Node<'vec3'>, depthMeters: Node<'float'>): Node<'vec2'> {
+export const refractedSeafloorOffsetNode = (toCamera: Node<'vec3'>, normal: Node<'vec3'>, depthMeters: Node<'float'>): Node<'vec2'> => {
   const ratio = 1 / WATER_INDEX_OF_REFRACTION
   const direction = toCamera.negate()
   const cosine = dot(direction, normal).negate()
@@ -129,7 +129,7 @@ export function refractedSeafloorOffsetNode(toCamera: Node<'vec3'>, normal: Node
 }
 
 /** `causticIntensity` on the GPU. */
-export function causticIntensityNode(laplacianPerMeter: Node<'float'>, depthMeters: Node<'float'>, focusingPerMeter: Node<'float'>): Node<'float'> {
+export const causticIntensityNode = (laplacianPerMeter: Node<'float'>, depthMeters: Node<'float'>, focusingPerMeter: Node<'float'>): Node<'float'> => {
   const jacobian = float(1).add(focusingPerMeter.mul(max(depthMeters, 0)).mul(laplacianPerMeter))
   return min(float(1).div(max(abs(jacobian), 1e-6)), CAUSTIC_MAXIMUM_GAIN) as unknown as Node<'float'>
 }

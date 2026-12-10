@@ -27,7 +27,7 @@ type Look = 'relief' | 'map' | 'stylized'
  * OpenStreetMap with a softer hillshade on top. The stylised look has no style: the terrain material colours the
  * ground by elevation and slope (`@earthkit/terrain-style`: a preset, or an expression of your own).
  */
-function terrainStyle(look: Look): StyleSpecification | null {
+const terrainStyle = (look: Look): StyleSpecification | null => {
   if (look === 'stylized') return null
   const demSource: RasterDEMSourceSpecification = { type: 'raster-dem', tiles: [elevationTilesUrl], tileSize: 256, maxzoom: useFixtures ? 12 : 15, encoding: 'terrarium', attribution: elevationAttribution }
   const hillshade = (exaggeration: number): LayerSpecification => ({ id: 'hillshade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': exaggeration, 'hillshade-shadow-color': '#2b2140' } })
@@ -73,7 +73,7 @@ function terrainStyle(look: Look): StyleSpecification | null {
  * hillshade from the same tiles, or stylised with no imagery at all (`useTerrainStyle` from `@earthkit/terrain-style`, its
  * presets one click apart), with an exaggeration slider (`<Terrain exaggeration>`).
  */
-export function TerrainExample() {
+export const TerrainExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [mountain, setMountain] = useState<Place>(MOUNTAINS[0]!)
   const [look, setLook] = useState<Look>('relief')

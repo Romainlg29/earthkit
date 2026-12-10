@@ -57,7 +57,7 @@ export interface SunAndSkyIrradiance {
 
 const PI = Math.PI
 
-function toVec3(vector: { x: number; y: number; z: number }, scale = 1): Vec3Node {
+const toVec3 = (vector: { x: number; y: number; z: number }, scale = 1): Vec3Node => {
   return vec3(vector.x * scale, vector.y * scale, vector.z * scale)
 }
 

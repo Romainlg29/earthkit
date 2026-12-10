@@ -39,7 +39,7 @@ const rectangle = (): DrawFeature => ({ ...createRectangle(CENTER, 1000, 2000, {
  * A rectangle measured from its vertices (a flat polygon's ring, or a box mesh's top face): width (first edge), length
  * (second edge), turn (the bearing of the second edge, folded to -90°…90°) and center.
  */
-function measure(feature: DrawFeature): { widthMeters: number; lengthMeters: number; rotationDegrees: number; center: [number, number] } {
+const measure = (feature: DrawFeature): { widthMeters: number; lengthMeters: number; rotationDegrees: number; center: [number, number] } => {
   const geometry = feature.geometry
   const ring = geometry.type === 'MultiPolygon' ? geometry.coordinates[0]![0]! : (geometry as Polygon).coordinates[0]!
   const rotation = ((bearingDegrees(ring[1]!, ring[2]!) % 180) + 270) % 180 - 90
@@ -47,14 +47,14 @@ function measure(feature: DrawFeature): { widthMeters: number; lengthMeters: num
 }
 
 /** Altitudes of every position of a feature. */
-function altitudes(feature: DrawFeature): number[] {
+const altitudes = (feature: DrawFeature): number[] => {
   const geometry = feature.geometry
   const positions: Position[] = geometry.type === 'MultiPolygon' ? geometry.coordinates.flat(2) : geometry.type === 'Polygon' ? geometry.coordinates.flat() : geometry.type === 'LineString' ? geometry.coordinates : [geometry.coordinates]
   return positions.map(position => position[2]!)
 }
 
 /** Expects a mesh still closed and wound outwards, with its six faces. */
-function expectBox(feature: DrawFeature): void {
+const expectBox = (feature: DrawFeature): void => {
   const geometry = feature.geometry as MultiPolygon
   expect(geometry.coordinates).toHaveLength(6)
   const mesh = indexMesh(geometry)
@@ -225,7 +225,7 @@ describe('stretching and lifting', () => {
  * A context projecting longitude, latitude to x = (longitude - 6.6) × 10 000, y = (46.45 - latitude) × 10 000 pixels
  * (north up), heights 1 px per 10 m up the screen.
  */
-function createContext(features: DrawFeature[], { oblique = false }: { oblique?: boolean } = {}) {
+const createContext = (features: DrawFeature[], { oblique = false }: { oblique?: boolean } = {}) => {
   const store = new FeatureStore()
   store.set(features)
   const updates: DrawFeature[][] = []
@@ -256,7 +256,7 @@ function createContext(features: DrawFeature[], { oblique = false }: { oblique?:
 }
 
 /** A pointer event at screen pixels of the fake context, its ground under it at 0 m. */
-function screenEvent(x: number, y: number, options: { shiftKey?: boolean; pointerType?: string } = {}): DrawPointerEvent {
+const screenEvent = (x: number, y: number, options: { shiftKey?: boolean; pointerType?: string } = {}): DrawPointerEvent => {
   return {
     screen: { xPixels: x, yPixels: y },
     geographic: { longitudeDegrees: CENTER[0] + x / 10_000, latitudeDegrees: CENTER[1] - y / 10_000, heightMeters: 0 },
@@ -266,14 +266,14 @@ function screenEvent(x: number, y: number, options: { shiftKey?: boolean; pointe
 }
 
 /** Where a gizmo handle is drawn (the first piece of that handle). */
-function handleOnScreen(mode: SelectMode, handle: GizmoHandle): { x: number; y: number } {
+const handleOnScreen = (mode: SelectMode, handle: GizmoHandle): { x: number; y: number } => {
   const found = mode.gizmoHandles().find(each => each.handle === handle)
   if (found === undefined) throw new Error(`no ${handle} handle among ${mode.gizmoHandles().map(each => each.handle).join(', ')}`)
   return found
 }
 
 /** Presses at a screen point, drags through `path` (offsets from the press) and releases at the last one. */
-function dragOnScreen(mode: SelectMode, from: { x: number; y: number }, path: Array<[number, number]>, options: { shiftKey?: boolean } = {}): boolean {
+const dragOnScreen = (mode: SelectMode, from: { x: number; y: number }, path: Array<[number, number]>, options: { shiftKey?: boolean } = {}): boolean => {
   const taken = mode.pointerDown(screenEvent(from.x, from.y))
   for (const [dx, dy] of path) mode.pointerMove(screenEvent(from.x + dx, from.y + dy, options))
   const [dx, dy] = path.at(-1)!
@@ -281,7 +281,7 @@ function dragOnScreen(mode: SelectMode, from: { x: number; y: number }, path: Ar
   return taken
 }
 
-function selectIn(features: DrawFeature[], options: ConstructorParameters<typeof SelectMode>[0] = {}, oblique = false) {
+const selectIn = (features: DrawFeature[], options: ConstructorParameters<typeof SelectMode>[0] = {}, oblique = false) => {
   const setup = createContext(features, { oblique })
   const mode = new SelectMode(options)
   mode.enter(setup.context)
@@ -290,7 +290,7 @@ function selectIn(features: DrawFeature[], options: ConstructorParameters<typeof
 }
 
 /** Distances between every pair of a mesh's vertices, in metres, in one east-north-up frame. */
-function vertexDistances(feature: DrawFeature): number[] {
+const vertexDistances = (feature: DrawFeature): number[] => {
   const { vertices } = indexMesh(feature.geometry as MultiPolygon)
   const frame = new LocalFrame(CENTER[0], CENTER[1], 0)
   const local = vertices.map(position => frame.toLocal(position[0]!, position[1]!, position[2]!))
@@ -818,16 +818,16 @@ describe('free-form pivots', () => {
   })
 })
 
-function key(name: string): KeyboardEvent {
+const key = (name: string): KeyboardEvent => {
   return { key: name } as KeyboardEvent
 }
 
-function dot(a: readonly number[], b: readonly number[]): number {
+const dot = (a: readonly number[], b: readonly number[]): number => {
   return a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!
 }
 
 /** A vector turned around a unit axis, counter-clockwise seen from the axis's tip (Rodrigues). */
-function rotateVector(vector: [number, number, number], axis: [number, number, number], degrees: number): [number, number, number] {
+const rotateVector = (vector: [number, number, number], axis: [number, number, number], degrees: number): [number, number, number] => {
   const radians = (degrees * Math.PI) / 180
   const cosine = Math.cos(radians)
   const sine = Math.sin(radians)

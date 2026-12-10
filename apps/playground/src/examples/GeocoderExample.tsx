@@ -24,7 +24,7 @@ const FIXTURE_PLACES: FeatureCollection = {
   ],
 }
 
-export function createProviders(): GeocoderProvider[] {
+export const createProviders = (): GeocoderProvider[] => {
   if (useFixtures) return [new GeoJSONProvider({ features: FIXTURE_PLACES, description: 'region' })]
   return [
     // The app's own places first, searched in memory…
@@ -35,7 +35,7 @@ export function createProviders(): GeocoderProvider[] {
 }
 
 /** The search box: an input and a list, from `useGeocoder`'s combobox props. The library ships none of this, nor any CSS. */
-export function SearchBox({ geocoder }: { geocoder: Geocoder }) {
+export const SearchBox = ({ geocoder }: { geocoder: Geocoder }) => {
   const { inputProps, listboxProps, getOptionProps, results, status, query, resultsQuery } = useGeocoder(geocoder)
   const empty = status === 'success' && results.length === 0 && resultsQuery === query
   return (
@@ -60,7 +60,7 @@ export function SearchBox({ geocoder }: { geocoder: Geocoder }) {
 }
 
 /** What a click on the map found: the reverse search's best place. */
-function ReverseStatus({ geocoder }: { geocoder: Geocoder }) {
+const ReverseStatus = ({ geocoder }: { geocoder: Geocoder }) => {
   const reverse = useGeocoderState(geocoder, state => state.reverse)
   const best = reverse.results[0]
   return (
@@ -83,7 +83,7 @@ function ReverseStatus({ geocoder }: { geocoder: Geocoder }) {
  * summits in memory and OpenStreetMap through Photon; the arrow keys and Enter pick a place, the camera flies there and
  * a marker drops on it. A click on the map reverse geocodes it.
  */
-export function GeocoderExample() {
+export const GeocoderExample = () => {
   const geocoder = useMemo(() => {
     const created = new Geocoder({ provider: createProviders(), marker: true, reverseOnClick: true })
     // `window.geocoder` lets the browser checks drive it.

@@ -44,7 +44,7 @@ const forward = new Vector3()
 const target = new Vector3()
 
 /** Places the camera at the start, over a longitude, looking east and down so the limb sits near the top of the screen. */
-function placeCamera(camera: { position: Vector3; up: Vector3; lookAt: (target: Vector3) => void; updateMatrixWorld: () => void }, longitudeDegrees: number) {
+const placeCamera = (camera: { position: Vector3; up: Vector3; lookAt: (target: Vector3) => void; updateMatrixWorld: () => void }, longitudeDegrees: number) => {
   toCartesian({ longitudeDegrees, latitudeDegrees: LATITUDE_DEGREES, heightMeters: HEIGHT_METERS }, camera.position)
   // Local up and east from neighbouring points, whatever the scene's axes
   toCartesian({ longitudeDegrees, latitudeDegrees: LATITUDE_DEGREES, heightMeters: HEIGHT_METERS + 1000 }, up).sub(camera.position).normalize()
@@ -60,7 +60,7 @@ function placeCamera(camera: { position: Vector3; up: Vector3; lookAt: (target: 
  * Runs the sun's clock fast from dawn, and starts over behind a fade to black. Still for readers who asked for less
  * motion.
  */
-function TimeLapse({ running }: { running: boolean }) {
+const TimeLapse = ({ running }: { running: boolean }) => {
   const earth = useEarth()
   const canvas = useThree(state => state.renderer.domElement)
   const elapsedMilliseconds = useRef(0)
@@ -84,7 +84,7 @@ const SETTLE_FRAMES = 12
  * Brings the scene up in stages so no single frame does all the work: the atmosphere's lookup textures first (a few
  * milliseconds of GPU per frame, or a read from IndexedDB on later visits), then the clouds, then a fade in once their shaders have compiled.
  */
-function Stages({ onReady }: { onReady: () => void }) {
+const Stages = ({ onReady }: { onReady: () => void }) => {
   const atmosphere = useAtmosphere()
   const [stage, setStage] = useState<'atmosphere' | 'clouds' | 'ready'>('atmosphere')
   const framesSinceClouds = useRef(0)

@@ -27,7 +27,7 @@ const drawLocalGlyph = (_fontStack: string, codePoint: number): Glyph => ({
 
 const baseUrl = 'https://maps.test/style.json'
 
-function labelStyle() {
+const labelStyle = () => {
   return {
     version: 8,
     sources: { base: { type: 'vector', tiles: ['https://maps.test/tiles/{z}/{x}/{y}.pbf'], maxzoom: 14 } },
@@ -60,7 +60,7 @@ function labelStyle() {
   }
 }
 
-function labelTile() {
+const labelTile = () => {
   return encodeVectorTile([
     { name: 'roads', features: [{ type: 'LineString', geometry: [[[0, 3000], [4096, 3000]]], properties: { name: 'Long Road Name' } }] },
     {
@@ -188,7 +188,7 @@ describe('labels facing the viewer, in the worker', () => {
   })
 })
 
-function candidate(key: string, x: number, y: number, options: Partial<PlacementCandidate> = {}): PlacementCandidate {
+const candidate = (key: string, x: number, y: number, options: Partial<PlacementCandidate> = {}): PlacementCandidate => {
   return {
     key,
     xPixels: x,
@@ -478,7 +478,7 @@ describe('icons', () => {
   const pin = { width: 16, height: 16, data: new Uint8Array(16 * 16 * 4).fill(255), pixelRatio: 2, sdf: false }
   const peak = { ...pin, sdf: true }
 
-  async function iconSymbols(layers: object[]) {
+  const iconSymbols = async (layers: object[]) => {
     const style = { ...labelStyle(), layers }
     const { fetch } = createFakeFetch({ 'https://maps.test/tiles/10/1/2.pbf': labelTile() })
     const processor = await MapStyleProcessor.create(

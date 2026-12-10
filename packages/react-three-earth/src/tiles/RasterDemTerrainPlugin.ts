@@ -389,7 +389,7 @@ export class RasterDemTerrainPlugin {
   }
 }
 
-function createMesh({ positions, normals, uvs, indices, center, elevations }: TerrainSurface): Mesh {
+const createMesh = ({ positions, normals, uvs, indices, center, elevations }: TerrainSurface): Mesh => {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new BufferAttribute(normals, 3))
@@ -405,11 +405,11 @@ function createMesh({ positions, normals, uvs, indices, center, elevations }: Te
   return mesh
 }
 
-function pageUrl(): string {
+const pageUrl = (): string => {
   return typeof location === 'undefined' ? 'http://localhost/' : location.href
 }
 
 /** Resolves a URL or template against a base, keeping `{z}`-style placeholders (`new URL` would percent-encode them). */
-function absolute(url: string, base: string): string {
+const absolute = (url: string, base: string): string => {
   return new URL(url.replaceAll('{', '__open__').replaceAll('}', '__close__'), base).href.replaceAll('__open__', '{').replaceAll('__close__', '}')
 }

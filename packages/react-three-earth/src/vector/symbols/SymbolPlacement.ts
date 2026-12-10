@@ -298,7 +298,7 @@ export class SymbolPlacement {
 }
 
 /** Shifts a candidate's box from its current anchor to `anchor`. */
-export function moveToAnchor(candidate: PlacementCandidate, anchor: number): void {
+export const moveToAnchor = (candidate: PlacementCandidate, anchor: number): void => {
   const shifts = candidate.anchorShifts!
   const from = candidate.anchorIndex
   if (anchor === from) return
@@ -323,7 +323,7 @@ export function moveToAnchor(candidate: PlacementCandidate, anchor: number): voi
 }
 
 /** Sets a candidate's box to the bounds of its `boxes`. */
-export function boundBoxes(candidate: PlacementCandidate): void {
+export const boundBoxes = (candidate: PlacementCandidate): void => {
   const boxes = candidate.boxes!
   let minimumX = Infinity
   let minimumY = Infinity
@@ -341,6 +341,6 @@ export function boundBoxes(candidate: PlacementCandidate): void {
   candidate.maximumYPixels = maximumY
 }
 
-function visibleRank(fade: SymbolFade | null): number {
+const visibleRank = (fade: SymbolFade | null): number => {
   return fade !== null && fade.opacity > 0 ? 1 : 0
 }

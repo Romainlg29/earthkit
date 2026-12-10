@@ -9,7 +9,7 @@ const codePoints = (text: string) => Array.from(text, character => character.cod
 const hex = (text: string) => codePoints(text).map(codePoint => codePoint.toString(16))
 
 /** Visual order of a string, as text: what a reader sees left to right. */
-function visual(text: string): string {
+const visual = (text: string): string => {
   const points = codePoints(text)
   return String.fromCodePoint(...visualOrder(resolveLevels(points)).map(index => points[index]!))
 }

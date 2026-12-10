@@ -23,7 +23,7 @@ export const AEROSOL_SINGLE_SCATTERING_ALBEDO = 0.9
 export const AEROSOL_PHASE_ASYMMETRY = 0.7
 
 /** Relative density of air molecules at an altitude (CPU mirror of `AtmosphereModel.rayleighDensity`). */
-export function getRayleighDensity(parameters: AtmosphereParameters, altitudeMeters: number): number {
+export const getRayleighDensity = (parameters: AtmosphereParameters, altitudeMeters: number): number => {
   if (parameters.rayleighDensityProfile === 'exponential') {
     return Math.min(Math.max(Math.exp(-altitudeMeters / parameters.rayleighScaleHeightMeters), 0), 1)
   }
@@ -31,12 +31,12 @@ export function getRayleighDensity(parameters: AtmosphereParameters, altitudeMet
 }
 
 /** Relative aerosol density at an altitude (CPU mirror of `AtmosphereModel.mieDensity`). */
-export function getMieDensity(parameters: AtmosphereParameters, altitudeMeters: number): number {
+export const getMieDensity = (parameters: AtmosphereParameters, altitudeMeters: number): number => {
   return Math.min(Math.max(Math.exp(-altitudeMeters / parameters.mieScaleHeightMeters), 0), 1)
 }
 
 /** Relative ozone density at an altitude (CPU mirror of `AtmosphereModel.ozoneDensity`). */
-export function getOzoneDensity(parameters: AtmosphereParameters, altitudeMeters: number): number {
+export const getOzoneDensity = (parameters: AtmosphereParameters, altitudeMeters: number): number => {
   return Math.max(1 - Math.abs(altitudeMeters - parameters.ozoneCenterAltitudeMeters) / parameters.ozoneHalfWidthMeters, 0)
 }
 
@@ -55,7 +55,7 @@ export interface AirExtinction {
 }
 
 /** The extinction of the air at an altitude, from the atmosphere's own profiles. */
-export function getAirExtinction(parameters: AtmosphereParameters, altitudeMeters: number, target?: AirExtinction): AirExtinction {
+export const getAirExtinction = (parameters: AtmosphereParameters, altitudeMeters: number, target?: AirExtinction): AirExtinction => {
   const result = target ?? { rayleigh: [0, 0, 0], aerosol: [0, 0, 0], ozone: [0, 0, 0] }
   const rayleighDensity = getRayleighDensity(parameters, altitudeMeters)
   const mieDensity = getMieDensity(parameters, altitudeMeters)
@@ -77,7 +77,7 @@ export function getAirExtinction(parameters: AtmosphereParameters, altitudeMeter
  * Horizontal visibility (meteorological optical range) at an altitude: Koschmieder's constant over the
  * extinction in the green channel, whose wavelength is the visibility's 550 nm by default.
  */
-export function getVisibilityMeters(parameters: AtmosphereParameters, altitudeMeters = 0): number {
+export const getVisibilityMeters = (parameters: AtmosphereParameters, altitudeMeters = 0): number => {
   const air = getAirExtinction(parameters, altitudeMeters)
   return KOSCHMIEDER_CONSTANT / Math.max(air.rayleigh[1] + air.aerosol[1] + air.ozone[1], 1e-12)
 }
@@ -105,7 +105,7 @@ export interface Haze {
  * @param visibilityMeters Meteorological optical range at the ground.
  * @param parameters For the wavelengths and the air molecules' scattering at the ground.
  */
-export function getHazeForVisibility(visibilityMeters: number, parameters: AtmosphereParameters, options: HazeOptions = {}): Haze {
+export const getHazeForVisibility = (visibilityMeters: number, parameters: AtmosphereParameters, options: HazeOptions = {}): Haze => {
   const { angstromExponent = ANGSTROM_EXPONENT, singleScatteringAlbedo = AEROSOL_SINGLE_SCATTERING_ALBEDO } = options
   const wavelengths = parameters.wavelengthsNanometers
   // The green channel stands for the visibility's wavelength (550 nm by default), as in @aeronautic/core.
@@ -156,7 +156,7 @@ export const AEROSOL_TYPES: Readonly<Record<AerosolType, Readonly<AerosolPropert
 }
 
 /** Mean scattering cosine of the Cornette-Shanks phase function with parameter g: 3g(4 + g²) / (5(2 + g²)). */
-export function getCornetteShanksMeanCosine(asymmetry: number): number {
+export const getCornetteShanksMeanCosine = (asymmetry: number): number => {
   const squared = asymmetry * asymmetry
   return (3 * asymmetry * (4 + squared)) / (5 * (2 + squared))
 }
@@ -166,7 +166,7 @@ export function getCornetteShanksMeanCosine(asymmetry: number): number {
  * Cornette-Shanks scatters more forwards than Henyey-Greenstein with the same g, so a measured asymmetry of 0.71
  * needs g of about 0.65. Mean cosines outside [0, 1) are clamped.
  */
-export function getCornetteShanksAsymmetry(meanScatteringCosine: number): number {
+export const getCornetteShanksAsymmetry = (meanScatteringCosine: number): number => {
   const target = Math.min(Math.max(meanScatteringCosine, 0), 0.999)
   let asymmetry = target
   // Newton's method on a smooth increasing function: four steps reach double precision from g = mean cosine.

@@ -210,7 +210,7 @@ describe('Draw editing a GeoJSON source in place', () => {
 })
 
 /** A mode context whose projection puts longitude, latitude at x = longitude × 100, y = latitude × 100 pixels. */
-function createContext() {
+const createContext = () => {
   const created: DrawFeature[] = []
   let ids = 0
   const context: DrawModeContext = {
@@ -232,7 +232,7 @@ function createContext() {
   return { context, created }
 }
 
-function tap(longitude: number, latitude: number, pointerType = 'mouse'): DrawPointerEvent {
+const tap = (longitude: number, latitude: number, pointerType = 'mouse'): DrawPointerEvent => {
   return { screen: { xPixels: longitude * 100, yPixels: latitude * 100 }, geographic: { longitudeDegrees: longitude, latitudeDegrees: latitude, heightMeters: 0 }, pointerType, originalEvent: {} as MouseEvent }
 }
 
@@ -299,6 +299,6 @@ describe('placement modes', () => {
   })
 })
 
-function key(name: string): KeyboardEvent {
+const key = (name: string): KeyboardEvent => {
   return { key: name } as KeyboardEvent
 }

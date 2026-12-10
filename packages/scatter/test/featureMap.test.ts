@@ -8,7 +8,7 @@ import { createHarness, createTile, geometry, up } from './harness.js'
 const RADIANS = Math.PI / 180
 
 /** A square polygon feature over [west, east] × [south, north] degrees. */
-function square(west: number, south: number, east: number, north: number, properties: Record<string, unknown>, hole?: number[][]): ScatterFeature {
+const square = (west: number, south: number, east: number, north: number, properties: Record<string, unknown>, hole?: number[][]): ScatterFeature => {
   const ring = [
     [west, south],
     [east, south],
@@ -20,7 +20,7 @@ function square(west: number, south: number, east: number, north: number, proper
 }
 
 /** The grid as rows of digits, north first, for readable expectations. */
-function picture(grid: Float32Array, size: number): string[] {
+const picture = (grid: Float32Array, size: number): string[] => {
   const rows: string[] = []
   for (let row = size - 1; row >= 0; row--) rows.push([...grid.subarray(row * size, row * size + size)].map(value => String(Math.round(value * 9))).join(''))
   return rows

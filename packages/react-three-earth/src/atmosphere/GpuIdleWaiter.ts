@@ -16,7 +16,7 @@ interface WebGLBackendLike {
 }
 
 /** Resolves on the next macrotask without the 4 ms clamp nested `setTimeout` calls get. */
-export function nextTask(): Promise<void> {
+export const nextTask = (): Promise<void> => {
   if (typeof MessageChannel !== 'function') return new Promise(resolve => setTimeout(resolve, 0))
   return new Promise(resolve => {
     const channel = new MessageChannel()
@@ -72,7 +72,7 @@ class WebGLIdleWaiter implements GpuIdleWaiter {
 }
 
 /** The waiter for this renderer's backend, or null where neither applies (then work cannot be timed). */
-export function createGpuIdleWaiter(renderer: Renderer): GpuIdleWaiter | null {
+export const createGpuIdleWaiter = (renderer: Renderer): GpuIdleWaiter | null => {
   const backend = renderer.backend as unknown as WebGPUBackendLike & WebGLBackendLike
   if (backend.isWebGPUBackend === true && backend.device !== undefined) return new WebGPUIdleWaiter(backend.device.queue)
   if (backend.isWebGLBackend === true && backend.gl !== undefined) return new WebGLIdleWaiter(backend.gl)

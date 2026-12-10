@@ -15,7 +15,7 @@ export type FeatureStoreListener = (change: FeatureStoreChange) => void
 let fallbackCounter = 0
 
 /** A new feature id: a random UUID where the browser has one, a counter otherwise. */
-export function createFeatureId(): string {
+export const createFeatureId = (): string => {
   const crypto = globalThis.crypto as Crypto | undefined
   if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID()
   return `feature-${Date.now().toString(36)}-${(fallbackCounter++).toString(36)}`
@@ -109,7 +109,7 @@ export class FeatureStore {
 const GEOMETRY_TYPES = new Set(['Point', 'LineString', 'Polygon', 'MultiPolygon'])
 
 /** Whether a `Draw` can hold a feature (`validateFeature` would not throw). */
-export function isDrawableFeature(feature: DrawFeature): boolean {
+export const isDrawableFeature = (feature: DrawFeature): boolean => {
   try {
     validateFeature(feature)
     return true
@@ -119,7 +119,7 @@ export function isDrawableFeature(feature: DrawFeature): boolean {
 }
 
 /** Throws, stating the fix, for a feature a `Draw` cannot hold. */
-export function validateFeature(feature: DrawFeature): void {
+export const validateFeature = (feature: DrawFeature): void => {
   if (feature?.type !== 'Feature') throw new Error('Draw: features must be GeoJSON features ({ type: "Feature", geometry, properties }).')
   if (typeof feature.id !== 'string' || feature.id.length === 0) throw new Error('Draw: give every feature a string `id` (createFeatureId() makes one).')
   if (!GEOMETRY_TYPES.has(feature.geometry?.type)) {
@@ -129,7 +129,7 @@ export function validateFeature(feature: DrawFeature): void {
 }
 
 /** Throws, stating the fix, for coordinates not shaped as the geometry's type requires. */
-function validateCoordinates(id: string, geometry: DrawGeometry): void {
+const validateCoordinates = (id: string, geometry: DrawGeometry): void => {
   const fail = (path: string, problem: string, fix: string) => {
     throw new Error(`Draw: feature "${id}" (${geometry.type}) has ${problem} at coordinates${path}; ${fix}.`)
   }

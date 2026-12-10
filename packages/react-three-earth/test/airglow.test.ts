@@ -7,7 +7,7 @@ import { Atmosphere } from '../src/core/Atmosphere.js'
 const radius = 6360
 const ground = new Vector3(0, 0, radius + 0.1)
 
-function towards(zenithDegrees: number): Vector3 {
+const towards = (zenithDegrees: number): Vector3 => {
   const angle = (zenithDegrees * Math.PI) / 180
   return new Vector3(Math.sin(angle), 0, Math.cos(angle))
 }

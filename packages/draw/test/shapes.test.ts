@@ -19,14 +19,14 @@ import type { DrawFeature, DrawPointerEvent } from '../src/types.js'
 const CENTER: [number, number] = [6.6, 46.45]
 
 /** Twice the signed area in degrees: positive for counter-clockwise rings. */
-function signedArea(ring: number[][]): number {
+const signedArea = (ring: number[][]): number => {
   let area = 0
   for (let index = 0; index + 1 < ring.length; index++) area += ring[index]![0]! * ring[index + 1]![1]! - ring[index + 1]![0]! * ring[index]![1]!
   return area
 }
 
 /** Expects a mesh closed, wound outwards (counter-clockwise seen from outside), every ring closed and every position with an altitude. */
-function expectClosedOutwards(geometry: MultiPolygon): void {
+const expectClosedOutwards = (geometry: MultiPolygon): void => {
   for (const face of geometry.coordinates) for (const ring of face) {
     expect(ring[0]).toEqual(ring.at(-1))
     for (const position of ring) expect(position).toHaveLength(3)
@@ -403,7 +403,7 @@ describe('solids', () => {
 })
 
 /** A mode context whose projection puts longitude, latitude at x = longitude × 1000, y = latitude × 1000 pixels. */
-function createContext() {
+const createContext = () => {
   const created: DrawFeature[] = []
   let ids = 0
   const context: DrawModeContext = {
@@ -425,7 +425,7 @@ function createContext() {
   return { context, created }
 }
 
-function tap(longitude: number, latitude: number): DrawPointerEvent {
+const tap = (longitude: number, latitude: number): DrawPointerEvent => {
   return { screen: { xPixels: longitude * 1000, yPixels: latitude * 1000 }, geographic: { longitudeDegrees: longitude, latitudeDegrees: latitude, heightMeters: 0 }, pointerType: 'mouse', originalEvent: {} as MouseEvent }
 }
 
@@ -559,7 +559,7 @@ describe('shape modes', () => {
   })
 })
 
-function square2D(): Position[] {
+const square2D = (): Position[] => {
   return [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]
 }
 

@@ -81,7 +81,7 @@ export interface WeatherProps {
  * </Earth>
  * ```
  */
-export function useWeather(settings: WeatherSettings = {}, { cloudShadows = true, cloudLayer = true, atmosphereOverrides }: UseWeatherOptions = {}): WeatherProps {
+export const useWeather = (settings: WeatherSettings = {}, { cloudShadows = true, cloudLayer = true, atmosphereOverrides }: UseWeatherOptions = {}): WeatherProps => {
   const settingsKey = JSON.stringify(settings)
   // Keyed on the settings' content, not their identity
   const state = useMemo(() => resolveWeatherState(settings), [settingsKey])

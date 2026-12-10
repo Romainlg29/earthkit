@@ -1,5 +1,5 @@
 /** Adds a listener to a plugin registry's set and returns the function that removes it. Internal. */
-export function addListener<Listener extends () => void>(listeners: Set<Listener>, listener: Listener): () => void {
+export const addListener = <Listener extends () => void>(listeners: Set<Listener>, listener: Listener): () => void => {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
@@ -7,7 +7,7 @@ export function addListener<Listener extends () => void>(listeners: Set<Listener
 }
 
 /** Calls a copy of the listeners, so one may unsubscribe during the call. A throw is logged as `<label>: a listener threw.` and does not stop the others. Internal. */
-export function notifyListeners(listeners: Set<() => void>, label: string): void {
+export const notifyListeners = (listeners: Set<() => void>, label: string): void => {
   for (const listener of [...listeners]) {
     try {
       listener()

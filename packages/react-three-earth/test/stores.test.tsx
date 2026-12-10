@@ -25,7 +25,7 @@ afterEach(() => {
   root = null
 })
 
-function mount(element: ReactNode): void {
+const mount = (element: ReactNode): void => {
   root = createRoot(document.createElement('div'))
   act(() => root!.render(element))
 }
@@ -60,7 +60,7 @@ describe('useStore render counts', () => {
     const store = createStore({ count: 0, label: 'a' })
     let renders = 0
     let shown = 0
-    function Count() {
+    const Count = () => {
       renders++
       shown = useStore(store, state => state.count)
       return null
@@ -78,7 +78,7 @@ describe('useStore render counts', () => {
     const store = createStore({ mode: 'point', setMode: (_mode: string) => {}, other: 0 })
     let renders = 0
     let seen = ''
-    function Mode() {
+    const Mode = () => {
       renders++
       const [mode] = useStore(store, state => [state.mode, state.setMode] as const)
       const { mode: sameMode } = useStore(store, state => ({ mode: state.mode }))
@@ -97,21 +97,21 @@ describe('useStore render counts', () => {
 })
 
 describe('useEarth and useEarthView', () => {
-  function setup() {
+  const setup = () => {
     const earth = new TestEarth()
     const counts = { state: 0, zoom: 0, instance: 0 }
     let instance: Earth | null = null
-    function Probe() {
+    const Probe = () => {
       counts.state++
       useEarth(state => state.loaded)
       return null
     }
-    function Zoom() {
+    const Zoom = () => {
       counts.zoom++
       useEarthView(view => view.zoom)
       return null
     }
-    function Instance() {
+    const Instance = () => {
       counts.instance++
       instance = useEarth()
       return null
@@ -158,7 +158,7 @@ describe('useEarth and useEarthView', () => {
 })
 
 describe('the view store on a placed camera', () => {
-  function placed() {
+  const placed = () => {
     const earth = new TestEarth()
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
     earth.camera.setCamera(camera)
@@ -166,7 +166,7 @@ describe('the view store on a placed camera', () => {
     earth.camera.jumpTo({ longitudeDegrees: 10, latitudeDegrees: 45, zoom: 8, headingDegrees: 0, pitchDegrees: -90 })
     camera.updateMatrixWorld()
     let renders = 0
-    function Zoom() {
+    const Zoom = () => {
       renders++
       useEarthView(view => Math.round(view.zoom))
       return null

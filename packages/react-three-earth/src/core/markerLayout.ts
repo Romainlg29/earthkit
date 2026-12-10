@@ -34,7 +34,7 @@ export interface ScreenBox {
 }
 
 /** Where the anchor sits inside an element's box: 0 is the left (top) edge, 1 the right (bottom) one. */
-export function anchorFraction(anchor: ScreenAnchor): { x: number; y: number } {
+export const anchorFraction = (anchor: ScreenAnchor): { x: number; y: number } => {
   const x = anchor === 'left' || anchor.endsWith('-left') ? 0 : anchor === 'right' || anchor.endsWith('-right') ? 1 : 0.5
   const y = anchor.startsWith('top') ? 0 : anchor.startsWith('bottom') ? 1 : 0.5
   return { x, y }
@@ -44,7 +44,7 @@ export function anchorFraction(anchor: ScreenAnchor): { x: number; y: number } {
  * The box of an element whose `anchor` sits on `point`, shifted by `offset`. Pixel-rounded, as the DOM
  * places it, so text stays sharp.
  */
-export function anchoredBox(point: ScreenPosition, widthPixels: number, heightPixels: number, anchor: ScreenAnchor, offset: ScreenOffset = ZERO_OFFSET): ScreenBox {
+export const anchoredBox = (point: ScreenPosition, widthPixels: number, heightPixels: number, anchor: ScreenAnchor, offset: ScreenOffset = ZERO_OFFSET): ScreenBox => {
   const { x, y } = anchorFraction(anchor)
   return {
     leftPixels: Math.round(point.xPixels - x * widthPixels + offset.xPixels),
@@ -60,7 +60,7 @@ const ZERO_OFFSET: ScreenOffset = { xPixels: 0, yPixels: 0 }
  * A popup's offset for an anchor. A number moves the popup that far away from its point, on the side its
  * anchor puts it (up for `'bottom'`, diagonally for corners); an object is used as given.
  */
-export function popupOffset(anchor: ScreenAnchor, offsetPixels: number | ScreenOffset): ScreenOffset {
+export const popupOffset = (anchor: ScreenAnchor, offsetPixels: number | ScreenOffset): ScreenOffset => {
   if (typeof offsetPixels !== 'number') return offsetPixels
   const { x, y } = anchorFraction(anchor)
   const directionX = 1 - 2 * x // left edge on the point: the popup goes right
@@ -73,14 +73,14 @@ export function popupOffset(anchor: ScreenAnchor, offsetPixels: number | ScreenO
  * The anchor of a popup set to `'auto'`: above its point (`'bottom'`) unless it would leave the container at
  * the top, then below (`'top'`); to the side where it would leave it at the left or right, as MapLibre does.
  */
-export function resolvePopupAnchor(
+export const resolvePopupAnchor = (
   point: ScreenPosition,
   popupWidthPixels: number,
   popupHeightPixels: number,
   containerWidthPixels: number,
   containerHeightPixels: number,
   offsetPixels: number | ScreenOffset = 0,
-): ScreenAnchor {
+): ScreenAnchor => {
   // The offset of the default anchor tells how much room the popup needs above its point.
   const above = popupOffset('bottom', offsetPixels)
   let vertical: 'top' | 'bottom' | '' = ''
@@ -100,7 +100,7 @@ export function resolvePopupAnchor(
  * it: above the box for `'bottom'`, below it for `'top'`, at the opposite corner for a corner, at its centre for
  * `'center'`.
  */
-export function popupPointOnBox(box: ScreenBox, popupAnchor: ScreenAnchor): ScreenPosition {
+export const popupPointOnBox = (box: ScreenBox, popupAnchor: ScreenAnchor): ScreenPosition => {
   const { x, y } = anchorFraction(popupAnchor)
   return { xPixels: box.leftPixels + (1 - x) * box.widthPixels, yPixels: box.topPixels + (1 - y) * box.heightPixels }
 }
@@ -111,13 +111,13 @@ export function popupPointOnBox(box: ScreenBox, popupAnchor: ScreenAnchor): Scre
  * the anchor (set `transform-origin` with `anchorTransformOrigin`). The element sits at the top-left corner of
  * its container.
  */
-export function anchoredTransform(
+export const anchoredTransform = (
   point: ScreenPosition,
   anchor: ScreenAnchor,
   offset: ScreenOffset = ZERO_OFFSET,
   rotationDegrees = 0,
   tiltDegrees = 0,
-): string {
+): string => {
   const { x, y } = anchorFraction(anchor)
   const left = Math.round(point.xPixels + offset.xPixels)
   const top = Math.round(point.yPixels + offset.yPixels)
@@ -128,7 +128,7 @@ export function anchoredTransform(
 }
 
 /** The CSS `transform-origin` at an anchor, so rotations turn around the point on the map. */
-export function anchorTransformOrigin(anchor: ScreenAnchor): string {
+export const anchorTransformOrigin = (anchor: ScreenAnchor): string => {
   const { x, y } = anchorFraction(anchor)
   return `${x * 100}% ${y * 100}%`
 }
@@ -138,13 +138,13 @@ export function anchorTransformOrigin(anchor: ScreenAnchor): string {
  * the marker. With `'map'` rotation it turns against the heading so it keeps pointing the same way on the
  * ground; with `'map'` pitch it tilts by the camera's angle from straight down, lying on the ground.
  */
-export function markerRotation(
+export const markerRotation = (
   rotationDegrees: number,
   rotationAlignment: MarkerAlignment,
   pitchAlignment: MarkerAlignment,
   headingDegrees: number,
   pitchDegrees: number,
-): { rotationDegrees: number; tiltDegrees: number } {
+): { rotationDegrees: number; tiltDegrees: number } => {
   const rotationOnMap = rotationAlignment === 'map'
   const pitchOnMap = pitchAlignment === 'map' || (pitchAlignment === 'auto' && rotationOnMap)
   return {
@@ -154,6 +154,6 @@ export function markerRotation(
   }
 }
 
-function round(degrees: number): number {
+const round = (degrees: number): number => {
   return Math.round(degrees * 100) / 100
 }

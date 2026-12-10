@@ -9,7 +9,7 @@ const figure = (measurement: Measurement) =>
   measurement.kind === 'distance' ? formatLength(measurement.lengthMeters) : formatArea(measurement.areaSquareMeters)
 
 /** A label at each measurement, the one being drawn included. */
-function Labels({ measure }: { measure: Measure }) {
+const Labels = ({ measure }: { measure: Measure }) => {
   const { measurements, live } = useMeasureState(measure)
   return (live === null ? measurements : [...measurements, live]).map(measurement => (
     <Marker
@@ -26,7 +26,7 @@ function Labels({ measure }: { measure: Measure }) {
   ))
 }
 
-function Toolbar({ measure }: { measure: Measure }) {
+const Toolbar = ({ measure }: { measure: Measure }) => {
   const { mode, canFinish, measurements } = useMeasureState(measure)
   return (
     <Controls className="example-panel">

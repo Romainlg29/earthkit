@@ -40,7 +40,7 @@ const ROAD_TRIP: ComponentProps<typeof GeoJsonSource>['data'] = {
  * `?example=earth`, the playground's first page: the globe with terrain, the atmosphere, a cloud layer and a few
  * features from app data, with as little code as it takes.
  */
-export function EarthExample() {
+export const EarthExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const [view, setView] = useState(VIEWS[0]!)
   const [clouds, setClouds] = useState(true)

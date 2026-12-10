@@ -32,7 +32,7 @@ const HEIGHTS = [
  * Solids to start with, as meshes standing on the terrain under each vertex (`ground`): a cylinder, a turned box, a
  * hexagonal tower, a slab floating at 2.5 km, a sphere and a wall.
  */
-function startingShapes(ground: GroundHeight) {
+const startingShapes = (ground: GroundHeight) => {
   const at = (distanceMeters: number, bearingDegrees: number) => destination(CENTER, distanceMeters, bearingDegrees)
   const wall = wallMesh([at(8000, 220), at(8000, 180), at(8000, 140)], position => ground(position[0]!, position[1]!), 400)
   return [
@@ -46,7 +46,7 @@ function startingShapes(ground: GroundHeight) {
 }
 
 /** Adds the starting shapes once the first view has loaded, so the terrain under them is known. */
-function useStartingShapes(earth: EarthImpl | null, draw: Draw): void {
+const useStartingShapes = (earth: EarthImpl | null, draw: Draw): void => {
   useEffect(() => {
     if (earth === null) return
     const add = () => {
@@ -63,7 +63,7 @@ function useStartingShapes(earth: EarthImpl | null, draw: Draw): void {
   }, [earth, draw])
 }
 
-function ShapesToolbar({ draw, setSolidHeight }: { draw: Draw; setSolidHeight: (meters: number) => void }) {
+const ShapesToolbar = ({ draw, setSolidHeight }: { draw: Draw; setSolidHeight: (meters: number) => void }) => {
   const state = useDrawState(draw)
   const [height, setHeight] = useState(600)
   const pick = (meters: number) => {
@@ -114,7 +114,7 @@ function ShapesToolbar({ draw, setSolidHeight }: { draw: Draw; setSolidHeight: (
  * center or a corner, a second tap sets the size. With a height, shapes become meshes (cylinders, boxes, prisms, walls)
  * standing on the terrain: GeoJSON multipolygons of faces whose positions carry their altitude.
  */
-export function ShapesExample() {
+export const ShapesExample = () => {
   const [earth, setEarth] = useState<EarthImpl | null>(null)
   const { draw, setSolidHeight } = useMemo(() => {
     const solidModes = [new CircleMode(), new RectangleMode(), new PolygonMode(), new LineStringMode()]

@@ -40,7 +40,7 @@ export interface GeoJsonSourceDiff {
 export type GeoJsonBounds = [number, number, number, number]
 
 /** GeoJSON as a list of features: a geometry becomes a feature with no properties. */
-export function toFeatures(data: GeoJSON | null | undefined): Feature[] {
+export const toFeatures = (data: GeoJSON | null | undefined): Feature[] => {
   if (data === null || data === undefined || typeof data !== 'object') return []
   if (data.type === 'FeatureCollection') return Array.isArray(data.features) ? data.features : []
   if (data.type === 'Feature') return [data]
@@ -48,7 +48,7 @@ export function toFeatures(data: GeoJSON | null | undefined): Feature[] {
 }
 
 /** The id `updateData` matches a feature by: its `id`, or the `promoteId` property. */
-export function geoJsonFeatureId(feature: Feature, promoteId: string | undefined): GeoJsonFeatureId | undefined {
+export const geoJsonFeatureId = (feature: Feature, promoteId: string | undefined): GeoJsonFeatureId | undefined => {
   const id = promoteId === undefined ? feature.id : (feature.properties?.[promoteId] as unknown)
   return typeof id === 'string' || typeof id === 'number' ? id : undefined
 }
@@ -72,7 +72,7 @@ const featureIndexes = new WeakMap<readonly Feature[], { promoteId: string | und
  * Applies a diff to a list of features, without changing it (or its features). Throws an error that states the fix
  * when a feature has no id or an update names no feature.
  */
-export function applyGeoJsonDiff(features: readonly Feature[], diff: GeoJsonSourceDiff, promoteId: string | undefined, sourceId: string): AppliedGeoJsonDiff {
+export const applyGeoJsonDiff = (features: readonly Feature[], diff: GeoJsonSourceDiff, promoteId: string | undefined, sourceId: string): AppliedGeoJsonDiff => {
   const missingId = `updateGeoJsonSourceData: source "${sourceId}" has a feature without an id; give every feature an \`id\` (or set \`promoteId\`) to update it by id, or call setData instead.`
   const before: Feature[] = []
   const after: Feature[] = []
@@ -130,7 +130,7 @@ export function applyGeoJsonDiff(features: readonly Feature[], diff: GeoJsonSour
 }
 
 /** The box around the features' coordinates, or null when they have none. Longitudes are not wrapped. */
-export function geoJsonBounds(features: readonly Feature[]): GeoJsonBounds | null {
+export const geoJsonBounds = (features: readonly Feature[]): GeoJsonBounds | null => {
   const bounds: GeoJsonBounds = [Infinity, Infinity, -Infinity, -Infinity]
   const visit = (coordinates: unknown): void => {
     if (!Array.isArray(coordinates)) return
@@ -161,7 +161,7 @@ const MAXIMUM_RECTANGLES = 32
  * The Web Mercator rectangles that features cover, one or two per feature (two across the antimeridian), merged
  * into one box when there are many. Empty when the features have no coordinates.
  */
-export function featureRectangles(features: readonly Feature[]): MercatorRectangle[] {
+export const featureRectangles = (features: readonly Feature[]): MercatorRectangle[] => {
   const rectangles: MercatorRectangle[] = []
   for (const feature of features) {
     const bounds = geoJsonBounds([feature])
@@ -173,7 +173,7 @@ export function featureRectangles(features: readonly Feature[]): MercatorRectang
 }
 
 /** Rectangles of a longitude-latitude box; latitudes past the poles are clamped. */
-export function boundsRectangles([west, south, east, north]: GeoJsonBounds): MercatorRectangle[] {
+export const boundsRectangles = ([west, south, east, north]: GeoJsonBounds): MercatorRectangle[] => {
   const clampedSouth = Math.max(-90, Math.min(90, south))
   const clampedNorth = Math.max(-90, Math.min(90, north))
   // A box wider than the world spans every longitude; otherwise the span runs east from `west`.

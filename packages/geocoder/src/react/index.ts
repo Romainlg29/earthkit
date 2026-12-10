@@ -32,7 +32,7 @@ export function useGeocoderState<T>(geocoder: Geocoder, selector?: (state: Geoco
 }
 
 /** Listens to a `Geocoder` event (`results`, `select`, `clear`, `error`, `reverse`) while mounted. The latest handler is called. */
-export function useGeocoderEvent<T extends keyof GeocoderEventMap>(geocoder: Geocoder, type: T, handler: (event: GeocoderEventMap[T] & { type: T; target: Geocoder }) => void): void {
+export const useGeocoderEvent = <T extends keyof GeocoderEventMap>(geocoder: Geocoder, type: T, handler: (event: GeocoderEventMap[T] & { type: T; target: Geocoder }) => void): void => {
   const onEvent = useEffectEvent(handler)
   useEffect(() => {
     const listener = (event: GeocoderEventMap[T] & { type: T; target: Geocoder }) => onEvent(event)
@@ -102,7 +102,7 @@ export interface UseGeocoderResult extends GeocoderState {
  * )
  * ```
  */
-export function useGeocoder(geocoder: Geocoder): UseGeocoderResult {
+export const useGeocoder = (geocoder: Geocoder): UseGeocoderResult => {
   const state = useGeocoderState(geocoder)
   const baseId = useId()
   const inputId = `${baseId}-input`

@@ -11,7 +11,7 @@ import { EarthViewControls } from '../src/core/EarthViewControls.js'
 import { levelCamera } from '../src/core/globe/globeMotion.js'
 import { applyTwoFingerTilt, applyTwoFingerTransformOnGlobe, applyTwoFingerTransformOnPlane, getScreenRay, getTiltRadians, type TwoFingerFrame } from '../src/core/TouchGestures.js'
 
-function frame(previous: [number, number, number, number], current: [number, number, number, number], mode: TwoFingerFrame['mode'] = 'transform'): TwoFingerFrame {
+const frame = (previous: [number, number, number, number], current: [number, number, number, number], mode: TwoFingerFrame['mode'] = 'transform'): TwoFingerFrame => {
   return {
     mode,
     previous: [new Vector2(previous[0], previous[1]), new Vector2(previous[2], previous[3])],
@@ -20,13 +20,13 @@ function frame(previous: [number, number, number, number], current: [number, num
   }
 }
 
-function groundOnPlane(camera: PerspectiveCamera, plane: Plane, x: number, y: number): Vector3 {
+const groundOnPlane = (camera: PerspectiveCamera, plane: Plane, x: number, y: number): Vector3 => {
   return getScreenRay(camera, new Vector2(x, y)).intersectPlane(plane, new Vector3())!
 }
 
 describe('two-finger gestures on the map', () => {
   const plane = new Plane(new Vector3(0, 0, 1), 0)
-  function topDown(): PerspectiveCamera {
+  const topDown = (): PerspectiveCamera => {
     const camera = new PerspectiveCamera(60, 0.6, 1, 1e8)
     camera.position.set(0, 0, 10_000)
     camera.lookAt(0, 0, 0)
@@ -66,7 +66,7 @@ describe('two-finger gestures on the map', () => {
 })
 
 describe('two-finger gestures on the globe', () => {
-  function groundOnGlobe(camera: PerspectiveCamera, x: number, y: number): Vector3 {
+  const groundOnGlobe = (camera: PerspectiveCamera, x: number, y: number): Vector3 => {
     return WGS84_ELLIPSOID.intersectRay(getScreenRay(camera, new Vector2(x, y)), new Vector3())!
   }
 
@@ -120,7 +120,7 @@ describe('wheel zoom on the globe', () => {
   // A tilted regional view, as the gallery's Alps
   const ALPS: MapViewChange = { longitudeDegrees: 7.1, latitudeDegrees: 45.35, zoom: 7, pitchDegrees: -30, headingDegrees: 15 }
 
-  function heightMeters(position: Vector3): number {
+  const heightMeters = (position: Vector3): number => {
     const cartographic = { lat: 0, lon: 0, height: 0 }
     WGS84_ELLIPSOID.getPositionToCartographic(position, cartographic)
     return cartographic.height
@@ -130,7 +130,7 @@ describe('wheel zoom on the globe', () => {
    * Wheel steps of `pixels` (one a frame, positive out) with the pointer at `cursor`. With `hillRadiusMeters`, the
    * point under the pointer is on a round hill that wide, centred on the view's centre, before the ellipsoid.
    */
-  function wheel(pixels: number, steps: number, cursor: [number, number], view: MapViewChange = ALPS, hillRadiusMeters?: number) {
+  const wheel = (pixels: number, steps: number, cursor: [number, number], view: MapViewChange = ALPS, hillRadiusMeters?: number) => {
     const earth = new Earth()
     const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
     earth.camera.setCamera(camera)
@@ -201,7 +201,7 @@ describe('wheel zoom on the globe', () => {
 })
 
 describe('EarthViewControls with an app\'s own controller', () => {
-  function createController() {
+  const createController = () => {
     const calls = { updates: 0, attached: 0, detached: 0, disposed: 0, stopped: 0 }
     const controller: CameraController = {
       enabled: false,
@@ -253,7 +253,7 @@ describe('the default globe controller\'s pointer input', () => {
     handlePointerUp(event: object): void
   }
 
-  function createGlobe() {
+  const createGlobe = () => {
     const earth = new Earth()
     const camera = new PerspectiveCamera(60, widthPixels / heightPixels, 1, 1e8)
     earth.camera.setCamera(camera)

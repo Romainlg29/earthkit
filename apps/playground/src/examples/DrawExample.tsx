@@ -18,7 +18,7 @@ const TOOLS = [
 ] as const
 
 /** The toolbar: plain buttons on the draw's state. The library ships none of this, nor any CSS. */
-export function DrawToolbar({ draw }: { draw: Draw }) {
+export const DrawToolbar = ({ draw }: { draw: Draw }) => {
   const state = useDrawState(draw)
   return (
     <>
@@ -62,7 +62,7 @@ export function DrawToolbar({ draw }: { draw: Draw }) {
  * `?example=draw`: drawing points, lines and polygons with `@earthkit/draw`, a headless plugin. Taps place
  * vertices while one finger still pans and two fingers pinch; finished features are draped on the terrain, as GeoJSON.
  */
-export function DrawExample() {
+export const DrawExample = () => {
   const [, setEarth] = useState<EarthImpl | null>(null)
   const draw = useMemo(() => {
     const created = new Draw({

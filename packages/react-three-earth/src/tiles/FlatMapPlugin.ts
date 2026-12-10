@@ -50,7 +50,7 @@ interface FlatMeshState {
 
 type FlatMesh = Mesh & { [FLAT_STATE]?: FlatMeshState }
 
-function getState(object: Object3D): FlatMeshState | undefined {
+const getState = (object: Object3D): FlatMeshState | undefined => {
   return (object as FlatMesh)[FLAT_STATE]
 }
 
@@ -97,7 +97,7 @@ const crestLift = vec3(0, 0, unrollCrest.mul(unrollCrest).mul(distanceFromAnchor
  * `flatMapPosition` in Web Mercator metres from the mesh's flat centre. For meshes set up with `enableFlatMorph`
  * (their `positionFlat` attribute decides where the unroll front reaches them).
  */
-export function morphPosition(globePosition: Node<'vec3'>, flatMapPosition: Node<'vec3'>): Node<'vec3'> {
+export const morphPosition = (globePosition: Node<'vec3'>, flatMapPosition: Node<'vec3'>): Node<'vec3'> => {
   return mix(globeToFlatUniform.mul(vec4(globePosition, 1)).xyz, flatMapPosition.add(worldCopyOffset), localMorph).add(crestLift) as unknown as Node<'vec3'>
 }
 /**
@@ -263,7 +263,7 @@ export interface FlatMorphHost {
  * centred on `center` (Web Mercator metres). The geometry must hold `positionFlat` relative to `center`, and its
  * material must place vertices with `morphPosition`. Its parent's world matrix must place it in ECEF.
  */
-export function enableFlatMorph(mesh: Mesh, center: readonly [number, number, number], host: FlatMorphHost): void {
+export const enableFlatMorph = (mesh: Mesh, center: readonly [number, number, number], host: FlatMorphHost): void => {
   const flatMesh = mesh as FlatMesh
   mesh.geometry = toInstancedGeometry(mesh.geometry)
   flatMesh[FLAT_STATE] = {
@@ -294,7 +294,7 @@ export function enableFlatMorph(mesh: Mesh, center: readonly [number, number, nu
 }
 
 /** Puts a mesh in its globe or flat frame for this draw. */
-function applyMorph(mesh: FlatMesh, host: FlatMorphHost): void {
+const applyMorph = (mesh: FlatMesh, host: FlatMorphHost): void => {
   const state = mesh[FLAT_STATE]
   if (state === undefined) return
   const view = host.view
@@ -329,7 +329,7 @@ const raycastProxy = new Mesh()
 const exaggeratedGeometries = new WeakMap<BufferGeometry, { exaggeration: number; geometry: BufferGeometry }>()
 
 /** The geometry with every position moved along its height offset, scaled: the ground as drawn. Null without offsets. */
-function exaggeratedGeometry(source: BufferGeometry, exaggeration: number): BufferGeometry | null {
+const exaggeratedGeometry = (source: BufferGeometry, exaggeration: number): BufferGeometry | null => {
   const cached = exaggeratedGeometries.get(source)
   if (cached?.exaggeration === exaggeration) return cached.geometry
   const offsets = source.getAttribute(HEIGHT_OFFSET_ATTRIBUTE)
@@ -351,7 +351,7 @@ function exaggeratedGeometry(source: BufferGeometry, exaggeration: number): Buff
   return geometry
 }
 
-function restoreGlobeMatrix(mesh: FlatMesh): void {
+const restoreGlobeMatrix = (mesh: FlatMesh): void => {
   const state = mesh[FLAT_STATE]
   if (state === undefined || !state.flattened) return
   ;(mesh.geometry as InstancedBufferGeometry).instanceCount = 1
@@ -360,7 +360,7 @@ function restoreGlobeMatrix(mesh: FlatMesh): void {
   state.flattened = false
 }
 
-function wrapMaterial(material: Material, hasNormals: boolean): void {
+const wrapMaterial = (material: Material, hasNormals: boolean): void => {
   const nodeMaterial = material as WrappableMaterial
   if ((material as { isNodeMaterial?: boolean }).isNodeMaterial !== true || nodeMaterial[WRAPPED] === true) return
   nodeMaterial[WRAPPED] = true
@@ -376,7 +376,7 @@ function wrapMaterial(material: Material, hasNormals: boolean): void {
  * are drawn by its `instanceCount`. Instancing through `mesh.count` instead would give every tile mesh its
  * own render cache key in three r187, and so its own node build: a hitch per tile loaded on the map.
  */
-export function toInstancedGeometry(geometry: BufferGeometry): InstancedBufferGeometry {
+export const toInstancedGeometry = (geometry: BufferGeometry): InstancedBufferGeometry => {
   if ((geometry as InstancedBufferGeometry).isInstancedBufferGeometry) return geometry as InstancedBufferGeometry
   const instanced = new InstancedBufferGeometry()
   instanced.name = geometry.name
@@ -400,7 +400,7 @@ export function toInstancedGeometry(geometry: BufferGeometry): InstancedBufferGe
  * ellipsoid normal, in the mesh's frame, and `terrainSurface` (see `TERRAIN_SURFACE_ATTRIBUTE`): each vertex's
  * elevation and its normal in east-north-up. Returns the flat centre.
  */
-export function computeFlatPositions(geometry: BufferGeometry, meshToEarth: Matrix4, referenceLongitude: number | null): [number, number, number] {
+export const computeFlatPositions = (geometry: BufferGeometry, meshToEarth: Matrix4, referenceLongitude: number | null): [number, number, number] => {
   const position = geometry.getAttribute('position')
   const count = position.count
   const flat = new Float64Array(count * 3)

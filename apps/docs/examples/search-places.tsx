@@ -6,7 +6,7 @@ import { Canvas } from '@react-three/fiber'
 import { useMemo } from 'react'
 
 /** A combobox: `useGeocoder` wires the keyboard, the list and the ARIA roles; the markup and styles are yours. */
-function SearchBox({ geocoder }: { geocoder: Geocoder }) {
+const SearchBox = ({ geocoder }: { geocoder: Geocoder }) => {
   const { inputProps, listboxProps, getOptionProps, results, status } = useGeocoder(geocoder)
   return (
     <Controls className="example-panel example-search">

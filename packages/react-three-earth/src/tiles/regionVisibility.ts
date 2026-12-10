@@ -10,7 +10,7 @@ const upstreamSetRegionVisible = (XYZTilesOverlay.prototype as unknown as { setR
  * info had a range) or a range of null (an overlay added while the tile was shown, not loaded yet), and the bare `Error` it throws then stops the frame's whole update. Reads its private
  * `_visibleRegionCounts` (3d-tiles-renderer 0.5.4).
  */
-export function setRegionVisibleBalanced(overlay: XYZTilesOverlay, range: number[] | null, visible: boolean): void {
+export const setRegionVisibleBalanced = (overlay: XYZTilesOverlay, range: number[] | null, visible: boolean): void => {
   // A tile whose overlay info has no range yet (the overlay was added while the tile was on screen and is still loading):
   // upstream shows the region itself once the range is known.
   if (range === null) return

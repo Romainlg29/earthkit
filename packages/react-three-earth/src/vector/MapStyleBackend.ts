@@ -68,7 +68,7 @@ export interface MapStyleBackendHost {
  * Starts the vector tile worker shipped with the library. Bundlers that do not follow
  * `new Worker(new URL(…, import.meta.url))` can pass their own factory as `createWorker`.
  */
-export function createVectorTileWorker(): Worker {
+export const createVectorTileWorker = (): Worker => {
   // The build rewrites this path to the bundled worker (dist/vector-worker.js).
   return new Worker(new URL('./worker/vectorTileWorker.ts', import.meta.url), { type: 'module', name: 'earthkit vector tiles' })
 }
@@ -91,7 +91,7 @@ interface FeatureSending {
 }
 
 /** Resolves in a later task (a message to itself: unlike a timeout, not clamped or throttled to whole milliseconds). */
-function yieldToMainThread(): Promise<void> {
+const yieldToMainThread = (): Promise<void> => {
   return new Promise(resolve => {
     const channel = new MessageChannel()
     channel.port1.onmessage = () => {

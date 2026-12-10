@@ -144,14 +144,14 @@ export class GeoJSONProvider implements GeocoderProvider {
   }
 }
 
-function readText(feature: Feature, text: FeatureText): string | null {
+const readText = (feature: Feature, text: FeatureText): string | null => {
   const value = typeof text === 'function' ? text(feature) : feature.properties?.[text]
   if (typeof value === 'number') return String(value)
   return typeof value === 'string' && value.trim() !== '' ? value : null
 }
 
 /** Every position of a geometry, flattened. */
-function positionsOf(geometry: Geometry): Position[] {
+const positionsOf = (geometry: Geometry): Position[] => {
   switch (geometry.type) {
     case 'Point':
       return [geometry.coordinates]
@@ -169,7 +169,7 @@ function positionsOf(geometry: Geometry): Position[] {
 }
 
 /** The box around a geometry, or null for an empty one. Does not split across the antimeridian. */
-export function geometryBounds(geometry: Geometry): GeographicBounds | null {
+export const geometryBounds = (geometry: Geometry): GeographicBounds | null => {
   let westDegrees = Number.POSITIVE_INFINITY
   let southDegrees = Number.POSITIVE_INFINITY
   let eastDegrees = Number.NEGATIVE_INFINITY
@@ -184,19 +184,19 @@ export function geometryBounds(geometry: Geometry): GeographicBounds | null {
   return westDegrees === Number.POSITIVE_INFINITY ? null : { westDegrees, southDegrees, eastDegrees, northDegrees }
 }
 
-function containsPoint(bounds: GeographicBounds, { longitudeDegrees, latitudeDegrees }: GeographicPosition): boolean {
+const containsPoint = (bounds: GeographicBounds, { longitudeDegrees, latitudeDegrees }: GeographicPosition): boolean => {
   if (latitudeDegrees < bounds.southDegrees || latitudeDegrees > bounds.northDegrees) return false
   return bounds.westDegrees <= bounds.eastDegrees
     ? longitudeDegrees >= bounds.westDegrees && longitudeDegrees <= bounds.eastDegrees
     : longitudeDegrees >= bounds.westDegrees || longitudeDegrees <= bounds.eastDegrees
 }
 
-function boundsArea(bounds: GeographicBounds): number {
+const boundsArea = (bounds: GeographicBounds): number => {
   return (bounds.eastDegrees - bounds.westDegrees) * (bounds.northDegrees - bounds.southDegrees)
 }
 
 /** Whether a ring holds a position, by the even-odd rule on longitude and latitude. */
-function ringContains(ring: Position[], { longitudeDegrees: x, latitudeDegrees: y }: GeographicPosition): boolean {
+const ringContains = (ring: Position[], { longitudeDegrees: x, latitudeDegrees: y }: GeographicPosition): boolean => {
   let inside = false
   if (ring.length === 0) return false
   const last = ring.at(-1)
@@ -214,7 +214,7 @@ function ringContains(ring: Position[], { longitudeDegrees: x, latitudeDegrees: 
 }
 
 /** The polygons of a geometry, those inside a collection too. */
-function polygonsOf(geometry: Geometry): Position[][][] {
+const polygonsOf = (geometry: Geometry): Position[][][] => {
   if (geometry.type === 'Polygon') return [geometry.coordinates]
   if (geometry.type === 'MultiPolygon') return geometry.coordinates
   if (geometry.type === 'GeometryCollection') return geometry.geometries.flatMap(polygonsOf)
@@ -222,17 +222,17 @@ function polygonsOf(geometry: Geometry): Position[][][] {
 }
 
 /** Whether polygons (outer ring, then holes) hold a position. */
-function polygonContains(polygons: Position[][][], position: GeographicPosition): boolean {
+const polygonContains = (polygons: Position[][][], position: GeographicPosition): boolean => {
   return polygons.some(([outer, ...holes]) => outer !== undefined && ringContains(outer, position) && !holes.some(hole => ringContains(hole, position)))
 }
 
 /** Great-circle distance in metres, by the haversine formula (the globe's `greatCircleDistanceMeters`). */
-export function distanceMeters(a: GeographicPosition, b: GeographicPosition): number {
+export const distanceMeters = (a: GeographicPosition, b: GeographicPosition): number => {
   return greatCircleDistanceMeters(a.longitudeDegrees, a.latitudeDegrees, b.longitudeDegrees, b.latitudeDegrees)
 }
 
 /** Distance from a position to a point, line or their multi forms, on a local flat projection (fine within kilometres). */
-function geometryDistanceMeters(geometry: Geometry, position: GeographicPosition): number {
+const geometryDistanceMeters = (geometry: Geometry, position: GeographicPosition): number => {
   const longitudeScale = RADIANS * EARTH_MEAN_RADIUS_METERS * Math.cos(position.latitudeDegrees * RADIANS)
   const latitudeScale = RADIANS * EARTH_MEAN_RADIUS_METERS
   const lines: Position[][] =

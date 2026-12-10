@@ -101,7 +101,7 @@ describe('Atmosphere', () => {
 })
 
 /** Elevation (radians) where `isBelowHorizon` flips, by bisection over [-0.3, 0.01]. */
-function findHorizonElevation(isBelowHorizon: (elevation: number) => boolean): number {
+const findHorizonElevation = (isBelowHorizon: (elevation: number) => boolean): number => {
   let low = -0.3
   let high = 0.01
   for (let iteration = 0; iteration < 60; iteration++) {

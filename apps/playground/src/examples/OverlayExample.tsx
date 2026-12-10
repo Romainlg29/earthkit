@@ -15,7 +15,7 @@ const FRAME_COUNT = 12
 const FRAME_SIZE_PIXELS = 160
 
 /** A deterministic pseudo-random sequence, so every visit shows the same storm. */
-function sequence(seed: number): () => number {
+const sequence = (seed: number): () => number => {
   let state = seed
   return () => {
     state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296
@@ -35,7 +35,7 @@ const RADAR_STOPS: Array<[number, [number, number, number]]> = [
 const DRY_INTENSITY = RADAR_STOPS[0]![0]
 
 /** The colour of a rain intensity, transparent where dry; opacity grows with the rain. */
-function radarColor(intensity: number): [number, number, number, number] {
+const radarColor = (intensity: number): [number, number, number, number] => {
   if (intensity < DRY_INTENSITY) return [0, 0, 0, 0]
   const alpha = 150 + (70 * (intensity - DRY_INTENSITY)) / (1 - DRY_INTENSITY)
   const upper = Math.max(1, RADAR_STOPS.findIndex(([at]) => at >= intensity))
@@ -46,7 +46,7 @@ function radarColor(intensity: number): [number, number, number, number] {
 }
 
 /** Deterministic rain cells: they drift east, swell and fade. */
-function createRainCells() {
+const createRainCells = () => {
   const random = sequence(42)
   return Array.from({ length: 34 }, () => ({
     x: random() * 1.2 - 0.3,
@@ -61,7 +61,7 @@ function createRainCells() {
  * One frame of a rain radar loop, drawn here rather than downloaded, as a PNG data URL. A real app would point
  * `url` at its radar service's frames.
  */
-function drawRadarFrame(cells: ReturnType<typeof createRainCells>, frame: number, context: CanvasRenderingContext2D): string {
+const drawRadarFrame = (cells: ReturnType<typeof createRainCells>, frame: number, context: CanvasRenderingContext2D): string => {
   const time = frame / FRAME_COUNT
   const image = context.createImageData(FRAME_SIZE_PIXELS, FRAME_SIZE_PIXELS)
   const moved = cells.map(cell => ({
@@ -91,7 +91,7 @@ function drawRadarFrame(cells: ReturnType<typeof createRainCells>, frame: number
  * The loop's frames, drawn one per task after mount so the map never waits for them: null until the first, then a
  * growing list. (Drawn during the first render, the picture also stayed undrawn when the terrain loaded fast.)
  */
-function useRadarFrames(): string[] | null {
+const useRadarFrames = (): string[] | null => {
   const [frames, setFrames] = useState<string[] | null>(null)
   useEffect(() => {
     const canvas = document.createElement('canvas')
@@ -115,7 +115,7 @@ function useRadarFrames(): string[] | null {
  * `?example=overlay`: a georeferenced picture (`<ImageSource>`) over OpenStreetMap, its `url` stepped through the
  * frames of a radar loop, in a layer of its own whose opacity the slider sets.
  */
-export function OverlayExample() {
+export const OverlayExample = () => {
   const frames = useRadarFrames()
   const [frame, setFrame] = useState(0)
   const [playing, setPlaying] = useState(!useFixtures)

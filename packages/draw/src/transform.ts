@@ -10,7 +10,7 @@ import type { DrawFeature, GroundHeight, LongitudeLatitude } from './types.js'
 export type { GroundHeight } from './types.js'
 
 /** The feature with every position's longitude and latitude mapped, altitudes kept (closing positions included). */
-function mapPositions(feature: DrawFeature, map: (position: Position) => LongitudeLatitude): DrawFeature {
+const mapPositions = (feature: DrawFeature, map: (position: Position) => LongitudeLatitude): DrawFeature => {
   return {
     ...feature,
     geometry: mapGeometryPositions(feature.geometry, position => {
@@ -24,7 +24,7 @@ function mapPositions(feature: DrawFeature, map: (position: Position) => Longitu
  * Each vertex of a feature once, as longitude and latitude: a polygon's exterior ring without its closing position,
  * a mesh's positions with equal longitude and latitude counted once (a prism's top corner stands over its bottom one).
  */
-function footprintVertices(feature: DrawFeature): Position[] {
+const footprintVertices = (feature: DrawFeature): Position[] => {
   const geometry = feature.geometry
   if (geometry.type === 'Point') return [geometry.coordinates]
   if (geometry.type === 'LineString') return geometry.coordinates
@@ -47,7 +47,7 @@ function footprintVertices(feature: DrawFeature): Position[] {
  * longitudes unwrapped, so it holds over the antimeridian). Turning or scaling a feature around it leaves it in place,
  * so repeated turns keep the same pivot.
  */
-export function featureCenter(feature: DrawFeature): LongitudeLatitude {
+export const featureCenter = (feature: DrawFeature): LongitudeLatitude => {
   const positions = footprintVertices(feature)
   if (positions.length === 0) return [0, 0]
   const reference = positions[0]![0]!
@@ -68,7 +68,7 @@ const NORTH_PREFERENCE = 3e-3
  * rectangle around its footprint, so a turned box gets a box turned with it. Shapes nearly as tight facing north (a
  * circle) face north. 0 for points.
  */
-export function featureRotationDegrees(feature: DrawFeature): number {
+export const featureRotationDegrees = (feature: DrawFeature): number => {
   if (feature.geometry.type === 'Point') return 0
   const center = featureCenter(feature)
   const turn = tightestRectangleTurn(footprintVertices(feature).map(position => positionInFrame(center, position, 0)))
@@ -80,7 +80,7 @@ export function featureRotationDegrees(feature: DrawFeature): number {
  * The turn, in degrees counter-clockwise between -45° and 45°, of the smallest rectangle around 2D points: its first
  * axis makes this angle with the points' x axis. Rectangles nearly as tight unturned (a circle) give 0.
  */
-function tightestRectangleTurn(points: Array<[number, number]>): number {
+const tightestRectangleTurn = (points: Array<[number, number]>): number => {
   const hull = convexHull(points)
   if (hull.length < 2) return 0
   const areaAt = (turnDegrees: number) => {
@@ -119,13 +119,13 @@ function tightestRectangleTurn(points: Array<[number, number]>): number {
 }
 
 /** An angle in degrees, brought to -45° to 45° by quarter turns. */
-function normalizeQuarterTurn(degrees: number): number {
+const normalizeQuarterTurn = (degrees: number): number => {
   const turned = ((degrees % 90) + 90) % 90
   return turned > 45 ? turned - 90 : turned
 }
 
 /** The convex hull of points (Andrew's monotone chain), counter-clockwise. */
-function convexHull(points: Array<[number, number]>): Array<[number, number]> {
+const convexHull = (points: Array<[number, number]>): Array<[number, number]> => {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
   if (sorted.length < 3) return sorted
   const cross = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
@@ -147,7 +147,7 @@ function convexHull(points: Array<[number, number]>): Array<[number, number]> {
  * The feature turned by `angleDegrees` clockwise around the vertical through `center`: every position keeps its
  * distance in metres from the center and its altitude, so shapes and meshes keep their size.
  */
-export function rotateFeature(feature: DrawFeature, center: LongitudeLatitude, angleDegrees: number): DrawFeature {
+export const rotateFeature = (feature: DrawFeature, center: LongitudeLatitude, angleDegrees: number): DrawFeature => {
   if (angleDegrees % 360 === 0) return feature
   return mapPositions(feature, position => {
     const distance = distanceMeters(center, position)
@@ -161,7 +161,7 @@ export function rotateFeature(feature: DrawFeature, center: LongitudeLatitude, a
  * altitude) under the center: its altitudes above the base are multiplied too, so a sphere stays round and resting where
  * it was, and a tilted polygon keeps its slope. Positions without an altitude stay on the terrain.
  */
-export function scaleFeature(feature: DrawFeature, center: LongitudeLatitude, factor: number): DrawFeature {
+export const scaleFeature = (feature: DrawFeature, center: LongitudeLatitude, factor: number): DrawFeature => {
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error(`scaleFeature: factor is ${factor}; give a positive number.`)
   if (factor === 1) return feature
   const geometry = feature.geometry
@@ -185,7 +185,7 @@ export function scaleFeature(feature: DrawFeature, center: LongitudeLatitude, fa
  * height, or a function). Holes become inner walls. Other features (points, meshes) are returned unchanged. Properties
  * and id are kept.
  */
-export function extrudeFeature(feature: DrawFeature, heightMeters: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature {
+export const extrudeFeature = (feature: DrawFeature, heightMeters: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   const geometry = feature.geometry
   if (geometry.type === 'Point' || isMeshGeometry(geometry)) return feature
   const ground: GroundHeight = typeof groundHeightMeters === 'number' ? () => groundHeightMeters : groundHeightMeters
@@ -203,7 +203,7 @@ export function extrudeFeature(feature: DrawFeature, heightMeters: number, groun
  * The top of a mesh with a level top face (a prism, a box): the top's altitude, and the highest altitude under it (the
  * base of its shortest wall). Null for other features and for meshes without one (a sphere, a wall).
  */
-export function meshTopOf(feature: DrawFeature): { topMeters: number; belowMeters: number } | null {
+export const meshTopOf = (feature: DrawFeature): { topMeters: number; belowMeters: number } | null => {
   return isMeshGeometry(feature.geometry) ? meshTop(feature.geometry) : null
 }
 
@@ -214,7 +214,7 @@ const MINIMUM_TOP_GAP_METERS = 1
  * The mesh with its top face (the vertices at its highest altitude) moved up by `deltaMeters` (down when negative),
  * never closer than 1 m above its other vertices. Features without a level top face (`meshTopOf`) are returned unchanged.
  */
-export function moveMeshTop(feature: DrawFeature, deltaMeters: number): DrawFeature {
+export const moveMeshTop = (feature: DrawFeature, deltaMeters: number): DrawFeature => {
   if (!Number.isFinite(deltaMeters)) throw new Error(`moveMeshTop: deltaMeters is ${deltaMeters}; give a finite number of metres.`)
   const top = meshTopOf(feature)
   if (top === null || !isMeshGeometry(feature.geometry)) return feature
@@ -257,13 +257,13 @@ export interface TransformFrame {
 }
 
 /** Turns an east, north offset (metres) into the frame turned `rotationDegrees` clockwise: x across, y along. */
-function toFrame(east: number, north: number, rotationDegrees: number): [number, number] {
+const toFrame = (east: number, north: number, rotationDegrees: number): [number, number] => {
   const angle = (rotationDegrees * Math.PI) / 180
   return [east * Math.cos(angle) - north * Math.sin(angle), east * Math.sin(angle) + north * Math.cos(angle)]
 }
 
 /** A position `x` across and `y` along the frame from `center`. */
-function fromFrame(center: LongitudeLatitude, x: number, y: number, rotationDegrees: number): LongitudeLatitude {
+const fromFrame = (center: LongitudeLatitude, x: number, y: number, rotationDegrees: number): LongitudeLatitude => {
   const angle = (rotationDegrees * Math.PI) / 180
   const east = x * Math.cos(angle) + y * Math.sin(angle)
   const north = -x * Math.sin(angle) + y * Math.cos(angle)
@@ -272,7 +272,7 @@ function fromFrame(center: LongitudeLatitude, x: number, y: number, rotationDegr
 }
 
 /** A position in the frame turned `rotationDegrees` around `center`: metres across and along. */
-function positionInFrame(center: LongitudeLatitude, position: Position, rotationDegrees: number): [number, number] {
+const positionInFrame = (center: LongitudeLatitude, position: Position, rotationDegrees: number): [number, number] => {
   const distance = distanceMeters(center, position)
   if (distance === 0) return [0, 0]
   const bearing = (bearingDegrees(center, position) * Math.PI) / 180
@@ -290,7 +290,7 @@ const MINIMUM_EXTENT_FRACTION = 1e-3
  * handle at each corner, a stretch handle in the middle of each edge, and a rotation knob a quarter of its length beyond
  * the top edge. A mesh's box is drawn at its base, its lowest altitude.
  */
-export function transformFrame(feature: DrawFeature): TransformFrame {
+export const transformFrame = (feature: DrawFeature): TransformFrame => {
   const center = featureCenter(feature)
   const rotationDegrees = featureRotationDegrees(feature)
   const altitudes = altitudeRangeOf(feature)
@@ -339,7 +339,7 @@ export function transformFrame(feature: DrawFeature): TransformFrame {
  * distance from that line, in metres, is multiplied. Dragging one side of the gizmo's box this way keeps the opposite
  * side fixed. Altitudes are kept; points are returned unchanged.
  */
-export function stretchFeature(feature: DrawFeature, frame: Pick<TransformFrame, 'center' | 'rotationDegrees'>, axis: TransformAxis, fixedMeters: number, factor: number): DrawFeature {
+export const stretchFeature = (feature: DrawFeature, frame: Pick<TransformFrame, 'center' | 'rotationDegrees'>, axis: TransformAxis, fixedMeters: number, factor: number): DrawFeature => {
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error(`stretchFeature: factor is ${factor}; give a positive number.`)
   if (factor === 1 || feature.geometry.type === 'Point') return feature
   const { center, rotationDegrees } = frame
@@ -355,7 +355,7 @@ export function stretchFeature(feature: DrawFeature, frame: Pick<TransformFrame,
  * `deltaMeters`; positions on the terrain start from the terrain's height under them (`groundHeightMeters`: one height,
  * or the height under each position, so a lifted shape keeps the relief's offsets).
  */
-export function liftFeature(feature: DrawFeature, deltaMeters: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature {
+export const liftFeature = (feature: DrawFeature, deltaMeters: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   if (!Number.isFinite(deltaMeters)) throw new Error(`liftFeature: deltaMeters is ${deltaMeters}; give a finite number of metres.`)
   const ground: GroundHeight = typeof groundHeightMeters === 'number' ? () => groundHeightMeters : groundHeightMeters
   return {
@@ -372,13 +372,13 @@ export function liftFeature(feature: DrawFeature, deltaMeters: number, groundHei
  * The feature without altitudes (third coordinates): back on the terrain, where it drapes. Meshes are returned
  * unchanged: a solid needs its altitudes (lift it down with `liftFeature` instead).
  */
-export function placeOnTerrain(feature: DrawFeature): DrawFeature {
+export const placeOnTerrain = (feature: DrawFeature): DrawFeature => {
   if (isMeshGeometry(feature.geometry)) return feature
   return { ...feature, geometry: mapGeometryPositions(feature.geometry, position => (position.length > 2 ? [position[0]!, position[1]!] : position)) }
 }
 
 /** The lowest and highest altitudes among a feature's positions (third coordinates), or null when none has one. */
-export function altitudeRangeOf(feature: DrawFeature): { minimumMeters: number; maximumMeters: number } | null {
+export const altitudeRangeOf = (feature: DrawFeature): { minimumMeters: number; maximumMeters: number } | null => {
   let minimumMeters = Infinity
   let maximumMeters = -Infinity
   for (const position of storedPositions(feature.geometry)) {
@@ -393,7 +393,7 @@ export function altitudeRangeOf(feature: DrawFeature): { minimumMeters: number; 
  * The altitude of a feature's base: the lowest third coordinate among its positions (a mesh's bottom), or null for a
  * feature on the terrain. A feature with any altitude stands at it, as `isSolidFeature` says.
  */
-export function baseAltitudeOf(feature: DrawFeature): number | null {
+export const baseAltitudeOf = (feature: DrawFeature): number | null => {
   return altitudeRangeOf(feature)?.minimumMeters ?? null
 }
 
@@ -407,16 +407,16 @@ export const WORLD_AXES: readonly [LocalPoint, LocalPoint, LocalPoint] = Object.
 ]) as readonly [LocalPoint, LocalPoint, LocalPoint]
 
 /** A vector of unit length, or null for a zero vector. */
-function unitVector(vector: readonly number[]): LocalPoint | null {
+const unitVector = (vector: readonly number[]): LocalPoint | null => {
   const length = Math.hypot(vector[0]!, vector[1]!, vector[2]!)
   return length > 0 && Number.isFinite(length) ? [vector[0]! / length, vector[1]! / length, vector[2]! / length] : null
 }
 
-function cross(a: LocalPoint, b: LocalPoint): LocalPoint {
+const cross = (a: LocalPoint, b: LocalPoint): LocalPoint => {
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
-function dot(a: readonly number[], b: readonly number[]): number {
+const dot = (a: readonly number[], b: readonly number[]): number => {
   return a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!
 }
 
@@ -424,7 +424,7 @@ function dot(a: readonly number[], b: readonly number[]): number {
 const AXIS_EPSILON = 1e-9
 
 /** The terrain heights as a function. */
-function groundFunction(groundHeightMeters: number | GroundHeight): GroundHeight {
+const groundFunction = (groundHeightMeters: number | GroundHeight): GroundHeight => {
   return typeof groundHeightMeters === 'number' ? () => groundHeightMeters : groundHeightMeters
 }
 
@@ -434,7 +434,7 @@ function groundFunction(groundHeightMeters: number | GroundHeight): GroundHeight
  * horizontal part keeps each position's distance and bearing from the feature's center (`translateFeature`), and
  * altitudes.
  */
-export function offsetFeature(feature: DrawFeature, [east, north, up]: readonly [number, number, number], groundHeightMeters: number | GroundHeight = 0): DrawFeature {
+export const offsetFeature = (feature: DrawFeature, [east, north, up]: readonly [number, number, number], groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   if (!Number.isFinite(east) || !Number.isFinite(north) || !Number.isFinite(up)) throw new Error(`offsetFeature: the offset is ${east}, ${north}, ${up}; give finite metres.`)
   // Lifted first, so the terrain is read under the positions as they were (a drag samples it once, at the press).
   const result = up === 0 ? feature : liftFeature(feature, up, groundHeightMeters)
@@ -455,7 +455,7 @@ export function offsetFeature(feature: DrawFeature, [east, north, up]: readonly 
  * distances and flat faces are kept; every position gets an altitude, those on the terrain starting from its height
  * under them (`groundHeightMeters`: one height, or a function).
  */
-export function rotateFeatureAroundAxis(feature: DrawFeature, center: readonly number[], axis: readonly [number, number, number], angleDegrees: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature {
+export const rotateFeatureAroundAxis = (feature: DrawFeature, center: readonly number[], axis: readonly [number, number, number], angleDegrees: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   if (!Number.isFinite(angleDegrees)) throw new Error(`rotateFeatureAroundAxis: angleDegrees is ${angleDegrees}; give a finite number of degrees.`)
   const unit = unitVector(axis)
   if (unit === null) throw new Error(`rotateFeatureAroundAxis: the axis ${axis.join(', ')} has no length; give an east, north, up direction such as [0, 0, 1].`)
@@ -498,7 +498,7 @@ export function rotateFeatureAroundAxis(feature: DrawFeature, center: readonly n
  * positions move in the center's east-north-up frame. Both give every position an altitude, those on the terrain
  * starting from its height under them (`groundHeightMeters`).
  */
-export function scaleFeatureAlongAxis(feature: DrawFeature, center: readonly number[], axis: readonly [number, number, number], factor: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature {
+export const scaleFeatureAlongAxis = (feature: DrawFeature, center: readonly number[], axis: readonly [number, number, number], factor: number, groundHeightMeters: number | GroundHeight = 0): DrawFeature => {
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error(`scaleFeatureAlongAxis: factor is ${factor}; give a positive number.`)
   const unit = unitVector(axis)
   if (unit === null) throw new Error(`scaleFeatureAlongAxis: the axis ${axis.join(', ')} has no length; give an east, north, up direction such as [1, 0, 0].`)
@@ -550,7 +550,7 @@ const MINIMUM_FIRST_DIRECTION_SHARE = 0.1
  * - x and y: the edges of the smallest rectangle around the vertices seen along z (as `featureRotationDegrees` finds on
  *   the ground), x the one closest to east; east and north when nearly as tight (a circle).
  */
-export function featureAxes(feature: DrawFeature): [LocalPoint, LocalPoint, LocalPoint] {
+export const featureAxes = (feature: DrawFeature): [LocalPoint, LocalPoint, LocalPoint] => {
   const geometry = feature.geometry
   if (geometry.type === 'Point') return [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
   const center = featureCenter(feature)
@@ -602,7 +602,7 @@ export function featureAxes(feature: DrawFeature): [LocalPoint, LocalPoint, Loca
 }
 
 /** The area-weighted sum of the upward-facing normals, of unit length; straight up when none faces up. */
-function upwardNormal(faces: ReadonlyArray<{ normal: LocalPoint; area: number }>): LocalPoint {
+const upwardNormal = (faces: ReadonlyArray<{ normal: LocalPoint; area: number }>): LocalPoint => {
   const sum: LocalPoint = [0, 0, 0]
   for (const { normal, area } of faces) {
     if (normal[2] <= 1e-9) continue

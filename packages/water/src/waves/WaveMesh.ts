@@ -777,7 +777,7 @@ export class WaveMesh {
  * How much of the shallows only the mesh knows shows with the camera this high over the sea, metres: all of them up to
  * `WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS`, none from `WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS`, smoothly between.
  */
-export function shallowsWeightAt(heightMeters: number): number {
+export const shallowsWeightAt = (heightMeters: number): number => {
   const t = Math.min(Math.max((heightMeters - WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS) / (WAVE_MESH_MAXIMUM_CAMERA_HEIGHT_METERS - WAVE_MESH_SHALLOWS_FULL_HEIGHT_METERS), 0), 1)
   return 1 - t * t * (3 - 2 * t)
 }
@@ -788,7 +788,7 @@ export function shallowsWeightAt(heightMeters: number): number {
  * the camera when it looks straight down (or up). `forward` is the view's direction in the plane's frame (x east, y
  * north, z up).
  */
-export function lookAhead(camera: Vector2, forward: Vector3, heightMeters: number, target: Vector2): Vector2 {
+export const lookAhead = (camera: Vector2, forward: Vector3, heightMeters: number, target: Vector2): Vector2 => {
   target.copy(camera)
   const along = Math.hypot(forward.x, forward.y)
   if (along < 1e-6 || !(heightMeters > 0)) return target
@@ -804,11 +804,11 @@ export function lookAhead(camera: Vector2, forward: Vector3, heightMeters: numbe
  * apart), all of it before the next ring overlaps this one (up to 4 cells inside this ring's edge), so where both are
  * drawn they have the same shape.
  */
-function morphAt(cells: Node<'float'>, resolution: Node<'float'>): Node<'float'> {
+const morphAt = (cells: Node<'float'>, resolution: Node<'float'>): Node<'float'> => {
   return smoothstep(resolution.mul(0.55), resolution.sub(6), cells) as unknown as Node<'float'>
 }
 
-function checkResolution(resolution: number): void {
+const checkResolution = (resolution: number): void => {
   if (!Number.isInteger(resolution) || resolution < 24 || resolution % 4 !== 0) {
     throw new Error(`WaveMesh: resolution must be a multiple of 4 of at least 24 (cells from the centre to a ring's edge), got ${resolution}.`)
   }
@@ -821,7 +821,7 @@ function checkResolution(resolution: number): void {
  * block, a ring's grid split into `WAVE_MESH_BLOCKS_PER_SIDE` blocks a side, listed in `geometry.userData.blocks`
  * (`WaveMeshBlock`, empty blocks left out), so a camera can draw only the blocks in its view; one group draws them all.
  */
-export function createRings(resolution: number, levels: number): BufferGeometry {
+export const createRings = (resolution: number, levels: number): BufferGeometry => {
   const side = 2 * resolution + 1
   const hole = resolution / 2 - 1
   const blockCells = (2 * resolution) / WAVE_MESH_BLOCKS_PER_SIDE
@@ -870,7 +870,7 @@ export function createRings(resolution: number, levels: number): BufferGeometry 
  * Whether a box of the plane, its corners carried into the world by `matrix`, can meet `frustum`: false only when all
  * eight corners lie outside one of its planes.
  */
-function boxInFrustum(minimumX: number, maximumX: number, minimumY: number, maximumY: number, minimumZ: number, maximumZ: number, matrix: Matrix4, frustum: Frustum): boolean {
+const boxInFrustum = (minimumX: number, maximumX: number, minimumY: number, maximumY: number, minimumZ: number, maximumZ: number, matrix: Matrix4, frustum: Frustum): boolean => {
   for (let corner = 0; corner < 8; corner++) {
     scratchCorners[corner]!.set(corner & 1 ? maximumX : minimumX, corner & 2 ? maximumY : minimumY, corner & 4 ? maximumZ : minimumZ).applyMatrix4(matrix)
   }
@@ -884,7 +884,7 @@ function boxInFrustum(minimumX: number, maximumX: number, minimumY: number, maxi
 }
 
 /** The way a wave from `fromDegrees` (clockwise from north, where it comes from) runs: radians from east towards north. */
-function directionTowards(fromDegrees: number): number {
+const directionTowards = (fromDegrees: number): number => {
   return Math.PI / 2 - ((fromDegrees + 180) * Math.PI) / 180
 }
 

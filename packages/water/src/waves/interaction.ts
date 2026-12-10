@@ -63,7 +63,7 @@ export interface InteractionArithmetic<T> {
  * The step's coefficients at wavenumber `k` (rad/m, above 0) over `deltaSeconds`: cos(ωΔt), (k / ω) sin(ωΔt), what
  * φ adds to h, and (g / ω) sin(ωΔt), what h takes from φ.
  */
-export function interactionStepCoefficients<T>(wavenumber: T, deltaSeconds: T, arithmetic: InteractionArithmetic<T>): { cosine: T; heightFromPotential: T; potentialFromHeight: T } {
+export const interactionStepCoefficients = <T>(wavenumber: T, deltaSeconds: T, arithmetic: InteractionArithmetic<T>): { cosine: T; heightFromPotential: T; potentialFromHeight: T } => {
   const { constant, multiply, divide, squareRoot, sine, cosine, maximum } = arithmetic
   const k = maximum(wavenumber, constant(1e-9))
   const frequency = squareRoot(multiply(constant(WAVE_INTERACTION_GRAVITY), k))
@@ -80,7 +80,7 @@ export function interactionStepCoefficients<T>(wavenumber: T, deltaSeconds: T, a
  * What a step of `deltaSeconds` keeps of a wave at `wavenumber` on a grid whose Nyquist wavenumber (π / texel) is
  * `nyquistWavenumber`: exp(-rate Δt (k / k_N)⁸), `WAVE_INTERACTION_SHORT_WAVE_DAMPING_PER_SECOND` the rate.
  */
-export function shortWaveKept<T>(wavenumber: T, nyquistWavenumber: number, deltaSeconds: T, arithmetic: InteractionArithmetic<T>): T {
+export const shortWaveKept = <T>(wavenumber: T, nyquistWavenumber: number, deltaSeconds: T, arithmetic: InteractionArithmetic<T>): T => {
   const { constant, multiply } = arithmetic
   const relative = multiply(wavenumber, constant(1 / nyquistWavenumber))
   const squared = multiply(relative, relative)
@@ -92,7 +92,7 @@ export function shortWaveKept<T>(wavenumber: T, nyquistWavenumber: number, delta
  * The weight of a pressure patch at a point `along` (metres ahead) and `across` (metres to starboard) of its centre, 0 to 1:
  * (1 - r²)² over the ellipse of its half length and half width, smooth to its edge so it radiates no grid-scale ripples.
  */
-export function pressureWeight<T>(along: T, across: T, halfLengthMeters: T, halfWidthMeters: T, arithmetic: InteractionArithmetic<T>): T {
+export const pressureWeight = <T>(along: T, across: T, halfLengthMeters: T, halfWidthMeters: T, arithmetic: InteractionArithmetic<T>): T => {
   const { constant, add, subtract, multiply, divide, maximum } = arithmetic
   const u = divide(along, halfLengthMeters)
   const v = divide(across, halfWidthMeters)
@@ -104,7 +104,7 @@ export function pressureWeight<T>(along: T, across: T, halfLengthMeters: T, half
  * What the sponge keeps of the waves over a step at `distanceTexels` from the nearest edge of a square `size` texels a side:
  * exp(-rate Δt s²), s the depth into the sponge (1 at the edge, 0 past `WAVE_INTERACTION_SPONGE_SHARE` of the side).
  */
-export function spongeKept<T>(distanceTexels: T, size: number, deltaSeconds: T, arithmetic: InteractionArithmetic<T>): T {
+export const spongeKept = <T>(distanceTexels: T, size: number, deltaSeconds: T, arithmetic: InteractionArithmetic<T>): T => {
   const { constant, subtract, multiply, divide, maximum, minimum } = arithmetic
   const width = size * WAVE_INTERACTION_SPONGE_SHARE
   const depth = minimum(maximum(divide(subtract(constant(width), distanceTexels), constant(width)), constant(0)), constant(1))
@@ -113,7 +113,7 @@ export function spongeKept<T>(distanceTexels: T, size: number, deltaSeconds: T, 
 }
 
 /** The signed wavenumber of index `index` of `size` along a square `lengthMeters` a side, rad/m (negative past the middle). */
-export function interactionWavenumber(index: number, size: number, lengthMeters: number): number {
+export const interactionWavenumber = (index: number, size: number, lengthMeters: number): number => {
   return ((2 * Math.PI) / lengthMeters) * (index < size / 2 ? index : index - size)
 }
 
@@ -151,7 +151,7 @@ export interface InteractionGrid {
   potential: Float64Array
 }
 
-export function createInteractionGrid(size: number, lengthMeters = WAVE_INTERACTION_LENGTH_METERS): InteractionGrid {
+export const createInteractionGrid = (size: number, lengthMeters = WAVE_INTERACTION_LENGTH_METERS): InteractionGrid => {
   return { size, lengthMeters, height: new Float64Array(size * size), potential: new Float64Array(size * size) }
 }
 
@@ -159,7 +159,7 @@ export function createInteractionGrid(size: number, lengthMeters = WAVE_INTERACT
  * Steps `grid` by `deltaSeconds` as the GPU does: the pressures lower the potential, the sponge absorbs at the edges, then
  * one forward FFT of h + iφ, the exact step per wavenumber (the shortest waves damped, `shortWaveKept`), and one inverse FFT.
  */
-export function stepInteractionGrid(grid: InteractionGrid, deltaSeconds: number, pressures: ReadonlyArray<InteractionPressure>): void {
+export const stepInteractionGrid = (grid: InteractionGrid, deltaSeconds: number, pressures: ReadonlyArray<InteractionPressure>): void => {
   const { size, lengthMeters, height, potential } = grid
   const arithmetic = numberInteractionArithmetic
   const texel = lengthMeters / size

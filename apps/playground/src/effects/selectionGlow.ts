@@ -21,7 +21,7 @@ export interface SelectionGlowPlugin extends EarthPlugin {
 
 const METERS_PER_DEGREE_OF_LATITUDE = 111_320
 
-export function selectionGlow({ color = '#ff2bd6', radiusMeters = 3000 }: SelectionGlowOptions = {}): SelectionGlowPlugin {
+export const selectionGlow = ({ color = '#ff2bd6', radiusMeters = 3000 }: SelectionGlowOptions = {}): SelectionGlowPlugin => {
   let selected: GeographicPosition | null = null
   let handle: DrapedLayerHandle | null = null
   const boundsAround = ({ longitudeDegrees, latitudeDegrees }: GeographicPosition): GeographicBounds => {

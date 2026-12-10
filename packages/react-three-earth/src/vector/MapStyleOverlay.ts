@@ -1591,27 +1591,27 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
 }
 
 /** `@2x` sprites on high-density screens, as MapLibre does. */
-function defaultSpritePixelRatio(): number {
+const defaultSpritePixelRatio = (): number => {
   return typeof devicePixelRatio === 'number' && devicePixelRatio > 1 ? 2 : 1
 }
 
-function regionKey(range: readonly number[], level: number): string {
+const regionKey = (range: readonly number[], level: number): string => {
   return `${range.join('_')}_${level}`
 }
 
-function parseRegionKey(key: string): { range: number[]; level: number } {
+const parseRegionKey = (key: string): { range: number[]; level: number } => {
   const values = key.split('_').map(Number)
   return { range: values.slice(0, 4), level: values[4] ?? 0 }
 }
 
-export function bucketKey(request: TileRequest): string {
+export const bucketKey = (request: TileRequest): string => {
   const { sourceId, x, y, z, zoom } = request
   if (request.symbols === true) return symbolTileKey(request)
   if (request.extrusions === true) return extrusionTileKey(request)
   return `${zoom}/${z}/${x}/${y}/${sourceId}`
 }
 
-function parseBucketKey(key: string): TileRequest {
+const parseBucketKey = (key: string): TileRequest => {
   const symbols = key.startsWith('s:')
   const extrusions = key.startsWith('e:')
   const [zoom, z, x, y, ...source] = (symbols || extrusions ? key.slice(2) : key).split('/')
@@ -1619,7 +1619,7 @@ function parseBucketKey(key: string): TileRequest {
 }
 
 /** Rejects with the signal's reason as soon as it aborts, without waiting for the promise. */
-function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+const abortable = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> => {
   if (signal.aborted) return Promise.reject(signal.reason)
   return new Promise((resolve, reject) => {
     const onAbort = () => reject(signal.reason)
@@ -1632,7 +1632,7 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
  * The tiles over bounds at a zoom (default: the source's maximum), clamped to the source's range once it is known:
  * checks the arguments now, so a wrong query throws before waiting for the style.
  */
-export function sourceQueryTiles(bounds: GeographicBounds, zoom: number | undefined): (minimumZoom: number, maximumZoom: number) => Array<{ x: number; y: number; z: number }> {
+export const sourceQueryTiles = (bounds: GeographicBounds, zoom: number | undefined): (minimumZoom: number, maximumZoom: number) => Array<{ x: number; y: number; z: number }> => {
   for (const [name, value] of Object.entries(bounds)) {
     if (!Number.isFinite(value)) throw new Error(`MapStyleSource.querySourceFeatures: \`bounds.${name}\` is ${String(value)}; pass finite degrees.`)
   }

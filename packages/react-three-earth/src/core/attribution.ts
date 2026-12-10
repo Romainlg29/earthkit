@@ -19,7 +19,7 @@ export interface AttributionSegment {
 const MAXIMUM_ATTRIBUTION_LENGTH = 2048
 
 /** Trims, caps at `MAXIMUM_ATTRIBUTION_LENGTH`, drops empty strings and de-duplicates (whitespace-insensitively), keeping the first of each. */
-export function normalizeAttributions(input: AttributionInput | readonly AttributionInput[]): string[] {
+export const normalizeAttributions = (input: AttributionInput | readonly AttributionInput[]): string[] => {
   const strings = typeof input === 'string' ? [input] : input === undefined ? [] : input.flatMap(entry => (entry === undefined ? [] : typeof entry === 'string' ? [entry] : [...entry]))
   const seen = new Set<string>()
   const result: string[] = []
@@ -34,7 +34,7 @@ export function normalizeAttributions(input: AttributionInput | readonly Attribu
 }
 
 /** The de-duplicated attributions of `providers`, in the order given. */
-export function collectAttributions(providers: Iterable<AttributionProvider>): string[] {
+export const collectAttributions = (providers: Iterable<AttributionProvider>): string[] => {
   const all: string[] = []
   for (const provider of providers) all.push(...provider.getAttributions())
   return normalizeAttributions(all)
@@ -101,7 +101,7 @@ const NAMED_ENTITIES: Record<string, string> = {
 }
 
 /** Decodes the common named and numeric character references. Unknown ones stay as written. */
-function decodeEntities(text: string): string {
+const decodeEntities = (text: string): string => {
   return text.replaceAll(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]+));/g, (match, decimal?: string, hexadecimal?: string, name?: string) => {
     if (name !== undefined) return NAMED_ENTITIES[name] ?? match
     const codePoint = decimal !== undefined ? Number(decimal) : Number.parseInt(hexadecimal!, 16)
@@ -115,7 +115,7 @@ const ATTRIBUTE_PATTERN = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"
 const OPAQUE_ELEMENTS = new Set(['script', 'style', 'template', 'noscript', 'iframe', 'object', 'embed', 'svg', 'math', 'textarea'])
 
 /** The `href` of an `<a>` tag's attribute text if it is an absolute http(s) URL, else undefined. */
-function readSafeHref(attributes: string): string | undefined {
+const readSafeHref = (attributes: string): string | undefined => {
   for (const match of attributes.matchAll(ATTRIBUTE_PATTERN)) {
     if (match[1]!.toLowerCase() !== 'href') continue
     // Browsers ignore tabs, newlines and other control characters inside a URL: strip them before checking the scheme.
@@ -138,7 +138,7 @@ function readSafeHref(attributes: string): string | undefined {
  * stays, except the content of `<script>`, `<style>` and similar, which goes too. Entities are decoded into plain
  * text. The result is for `textContent` and `<a>` elements, never `innerHTML`, and needs no DOM to compute.
  */
-export function parseAttribution(html: string): AttributionSegment[] {
+export const parseAttribution = (html: string): AttributionSegment[] => {
   const segments: AttributionSegment[] = []
   let href: string | undefined
   let skipping: string | null = null
@@ -201,7 +201,7 @@ export function parseAttribution(html: string): AttributionSegment[] {
 }
 
 /** Plain text of an attribution, as a screen reader or a log would read it. */
-export function attributionText(html: string): string {
+export const attributionText = (html: string): string => {
   return parseAttribution(html)
     .map(segment => segment.text)
     .join('')
@@ -211,6 +211,6 @@ export function attributionText(html: string): string {
  * Whether the control is compact: `compact` when set, otherwise when the container is narrower than
  * `automaticCompactBelowPixels` (640).
  */
-export function resolveCompact(compact: boolean | undefined, containerWidthPixels: number, automaticCompactBelowPixels = 640): boolean {
+export const resolveCompact = (compact: boolean | undefined, containerWidthPixels: number, automaticCompactBelowPixels = 640): boolean => {
   return compact ?? containerWidthPixels < automaticCompactBelowPixels
 }

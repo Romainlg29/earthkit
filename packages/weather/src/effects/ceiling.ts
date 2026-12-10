@@ -8,11 +8,11 @@ export const PRECIPITATION_MAXIMUM_HEIGHT_METERS = 10_000
 export const CEILING_FADE_METERS = 30
 
 /** A ceiling as the effects use it: never above `PRECIPITATION_MAXIMUM_HEIGHT_METERS`. */
-export function effectiveCeilingMeters(ceilingMeters: number): number {
+export const effectiveCeilingMeters = (ceilingMeters: number): number => {
   return Math.min(ceilingMeters, PRECIPITATION_MAXIMUM_HEIGHT_METERS)
 }
 
 /** How much of the rain reaches a camera at a height, 0 to 1: all below the ceiling, none from `CEILING_FADE_METERS` above it. */
-export function shareBelowCeiling(heightMeters: number, ceilingMeters: number): number {
+export const shareBelowCeiling = (heightMeters: number, ceilingMeters: number): number => {
   return Math.min(Math.max((effectiveCeilingMeters(ceilingMeters) + CEILING_FADE_METERS - heightMeters) / CEILING_FADE_METERS, 0), 1)
 }

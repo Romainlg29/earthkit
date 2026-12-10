@@ -20,7 +20,7 @@ export const WGS84_POLAR_RADIUS_METERS = 6_356_752.314245
  * @param direction The ray's direction, unit.
  * @param radii The shell's semi-axes (x, y, z), in the units of `origin`.
  */
-export function intersectCloudShell(origin: Vector3, direction: Vector3, radii: Vector3): { distance: number; outside: boolean } | null {
+export const intersectCloudShell = (origin: Vector3, direction: Vector3, radii: Vector3): { distance: number; outside: boolean } | null => {
   const ox = origin.x / radii.x
   const oy = origin.y / radii.y
   const oz = origin.z / radii.z
@@ -44,7 +44,7 @@ export function intersectCloudShell(origin: Vector3, direction: Vector3, radii: 
  * distributed around 0.5 with a spread of `COVERAGE_NOISE_SPREAD`, so the share of it above the threshold
  * follows the coverage. 0 coverage puts the threshold above every value, 1 below every value.
  */
-export function coverageThreshold(coverage: number): number {
+export const coverageThreshold = (coverage: number): number => {
   return 0.5 + (0.5 - coverage) * 2 * COVERAGE_NOISE_SPREAD
 }
 
@@ -59,7 +59,7 @@ export const WEATHER_COVERAGE_DEVIATION = 0.34
  * coverage either way and it is clamped to 0 to 1, so with the mean as given clear skies came out cloudier (0.1 covered
  * about a fifth) and overcast ones clearer: the mean is solved for so that the clamped coverage averages `coverage`.
  */
-export function weatherCoverageMean(coverage: number): number {
+export const weatherCoverageMean = (coverage: number): number => {
   const target = Math.min(Math.max(coverage, 0), 1)
   let low = -1
   let high = 2
@@ -72,7 +72,7 @@ export function weatherCoverageMean(coverage: number): number {
 }
 
 /** The mean of the local coverage clamped to 0 to 1, for a mean before clamping: the integral of P(coverage > t) over t. */
-export function meanClampedCoverage(mean: number): number {
+export const meanClampedCoverage = (mean: number): number => {
   const steps = 64
   let sum = 0
   for (let step = 0; step < steps; step++) sum += normalDistribution((mean - (step + 0.5) / steps) / WEATHER_COVERAGE_DEVIATION)
@@ -80,7 +80,7 @@ export function meanClampedCoverage(mean: number): number {
 }
 
 /** The standard normal distribution function (Abramowitz and Stegun 7.1.26, within 1.5e-7). */
-function normalDistribution(x: number): number {
+const normalDistribution = (x: number): number => {
   const z = Math.abs(x) / Math.SQRT2
   const t = 1 / (1 + 0.3275911 * z)
   const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z)
@@ -95,7 +95,7 @@ export const COVERAGE_NOISE_SPREAD = 0.32
  * approximation for conservative scattering: `1 / (1 + 3/4 (1 - g) τ)`, with the asymmetry `g` of cloud
  * droplets (about 0.85). The rest is reflected: a thick cloud is bright from above and grey from below.
  */
-export function cloudDiffuseTransmittance(opticalDepth: number): number {
+export const cloudDiffuseTransmittance = (opticalDepth: number): number => {
   return 1 / (1 + 0.75 * (1 - CLOUD_ASYMMETRY) * opticalDepth)
 }
 
@@ -107,7 +107,7 @@ export const CLOUD_ASYMMETRY = 0.85
  * clouds read as a sheet within a kilometre or so, so they fade out from `CLOUD_FADE_END_METERS` above or below the
  * layer to `CLOUD_FADE_START_METERS`.
  */
-export function cloudNearFade(metersFromShell: number): number {
+export const cloudNearFade = (metersFromShell: number): number => {
   const t = Math.min(Math.max((Math.abs(metersFromShell) - CLOUD_FADE_START_METERS) / (CLOUD_FADE_END_METERS - CLOUD_FADE_START_METERS), 0), 1)
   return t * t * (3 - 2 * t)
 }
@@ -122,7 +122,7 @@ export const CLOUD_FADE_END_METERS = 1500
  * the polar axis (eastward when positive): the point turned back by that angle. The shader does the same in
  * `Clouds.density`, so that a cloud drawn at longitude λ shows at λ + angle after the turn.
  */
-export function noisePointForWind(point: Vector3, angleRadians: number, target: Vector3): Vector3 {
+export const noisePointForWind = (point: Vector3, angleRadians: number, target: Vector3): Vector3 => {
   const cosine = Math.cos(angleRadians)
   const sine = Math.sin(angleRadians)
   return target.set(point.x * cosine + point.y * sine, point.y * cosine - point.x * sine, point.z)

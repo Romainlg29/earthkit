@@ -65,12 +65,12 @@ const MERCATOR_LATITUDE_LIMIT_RADIANS = (85.0511287798 * Math.PI) / 180
 const RETRY_MILLISECONDS = 30_000
 
 /** `tiles.minimumZoom`, or 4 levels below `tiles.zoom`. */
-function defaultMinimumZoom(tiles: ScatterDensityTiles): number {
+const defaultMinimumZoom = (tiles: ScatterDensityTiles): number => {
   return tiles.minimumZoom ?? Math.max(0, tiles.zoom - 4)
 }
 
 /** Checks the options, throwing an error that states the fix. */
-export function validateScatterDensityMapOptions(options: ScatterDensityMapOptions): void {
+export const validateScatterDensityMapOptions = (options: ScatterDensityMapOptions): void => {
   const { url, tiles, bounds, channel = 'luminance', lowValue = 0, highValue = 1, colors, colorTolerance = 8, outsideWeight = 0 } = options
   if ((url === undefined) === (tiles === undefined)) throw new Error('ScatterDensityMap: pass either `url` (one image over `bounds`) or `tiles` (a URL template and a zoom), not both or neither.')
   if (url !== undefined && (typeof url !== 'string' || url.length === 0)) throw new Error('ScatterDensityMap: `url` must be a non-empty URL of a plate carrée image.')
@@ -104,7 +104,7 @@ export function validateScatterDensityMapOptions(options: ScatterDensityMapOptio
 }
 
 /** A '#rgb' or '#rrggbb' colour as [red, green, blue] out of 255, or null. */
-export function parseColor(color: string): [number, number, number] | null {
+export const parseColor = (color: string): [number, number, number] | null => {
   const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())
   if (match === null) return null
   const hex = match[1]!.length === 3 ? [...match[1]!].map(digit => digit + digit).join('') : match[1]!
@@ -112,7 +112,7 @@ export function parseColor(color: string): [number, number, number] | null {
 }
 
 /** The Web Mercator x and y, 0 to 1 from the west and the top, of a longitude and latitude in radians. */
-export function mercatorFromGeographic(longitudeRadians: number, latitudeRadians: number): [number, number] {
+export const mercatorFromGeographic = (longitudeRadians: number, latitudeRadians: number): [number, number] => {
   const latitude = Math.max(-MERCATOR_LATITUDE_LIMIT_RADIANS, Math.min(MERCATOR_LATITUDE_LIMIT_RADIANS, latitudeRadians))
   return [longitudeRadians / (2 * Math.PI) + 0.5, 0.5 - Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / (2 * Math.PI)]
 }
@@ -121,7 +121,7 @@ export function mercatorFromGeographic(longitudeRadians: number, latitudeRadians
  * The zoom to read a region (radians) at: `zoom`, or coarser until it covers at most `SCATTER_DENSITY_TILES_PER_REGION`
  * tiles, not below `minimumZoom`.
  */
-export function zoomForRegion(west: number, south: number, east: number, north: number, zoom: number, minimumZoom: number): number {
+export const zoomForRegion = (west: number, south: number, east: number, north: number, zoom: number, minimumZoom: number): number => {
   const [left, bottom] = mercatorFromGeographic(west, south)
   const [right, top] = mercatorFromGeographic(east, north)
   for (let level = zoom; level > minimumZoom; level--) {
@@ -299,7 +299,7 @@ export class ScatterDensityMap {
 }
 
 /** Fetches an image and decodes its pixels with the browser. */
-export async function fetchPixels(url: string, signal: AbortSignal): Promise<ScatterPixels> {
+export const fetchPixels = async (url: string, signal: AbortSignal): Promise<ScatterPixels> => {
   const response = await fetch(url, { signal }).catch((error: unknown) => {
     throw new Error(`ScatterDensityMap: could not fetch ${url} (${String(error)}); check the URL and that the server sends CORS headers.`)
   })

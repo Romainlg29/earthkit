@@ -4,7 +4,7 @@ import { PLUGIN_API_VERSION, type EarthPlugin } from '@earthkit/globe/plugin'
 import { fract, mix, step } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
-export function stripedFill(): EarthPlugin {
+export const stripedFill = (): EarthPlugin => {
   return {
     name: 'striped-fill',
     apiVersion: PLUGIN_API_VERSION,

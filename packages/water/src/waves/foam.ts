@@ -26,7 +26,7 @@ export const WAVE_CHOPPINESS = 1
  * crests sharpen and its troughs flatten beyond what a sum of sines draws (the second-order, Stokes-like part).
  * Bounded below where the surface would fold over itself.
  */
-export function choppinessForWind(windSpeedMetersPerSecond: number): number {
+export const choppinessForWind = (windSpeedMetersPerSecond: number): number => {
   return WAVE_CHOPPINESS + 0.3 * Math.min(Math.max((windSpeedMetersPerSecond - 8) / 12, 0), 1)
 }
 
@@ -34,7 +34,7 @@ export function choppinessForWind(windSpeedMetersPerSecond: number): number {
  * The standard score whose lower tail holds `coverage` of a normal distribution (Φ⁻¹), to about 1e-9 (Acklam's rational
  * approximation). -8 for no coverage at all, so nothing passes it.
  */
-export function inverseStandardNormal(coverage: number): number {
+export const inverseStandardNormal = (coverage: number): number => {
   if (!(coverage > 0)) return -8
   if (coverage >= 1) return 8
   const a = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.38357751867269e2, -3.066479806614716e1, 2.506628277459239]
@@ -81,7 +81,7 @@ export const WAVE_BUBBLE_SPREAD_SHARE = 0.015
  * clock jumps back (the foam then is not this sea's), and at most a second (a tab hidden for a minute fades and moves
  * its foam by a second's worth, not all at once).
  */
-export function foamStepSeconds(deltaSeconds: number | null): number {
+export const foamStepSeconds = (deltaSeconds: number | null): number => {
   if (deltaSeconds === null || !(deltaSeconds >= 0)) return 0
   return Math.min(deltaSeconds, 1)
 }
@@ -93,7 +93,7 @@ export function foamStepSeconds(deltaSeconds: number | null): number {
  * still has no negative weight and, after the bilinear resampling, damps every wavelength: reached for steps of
  * lifetime / spread² seconds and longer (0.61 s for the foam and 0.20 s for the bubbles at 256 texels).
  */
-export function foamDiffusionWeight(spreadTexels: number, lifetimeSeconds: number, stepSeconds: number): number {
+export const foamDiffusionWeight = (spreadTexels: number, lifetimeSeconds: number, stepSeconds: number): number => {
   return Math.min((spreadTexels * spreadTexels * stepSeconds) / (2 * lifetimeSeconds), 0.5)
 }
 
@@ -101,7 +101,7 @@ export function foamDiffusionWeight(spreadTexels: number, lifetimeSeconds: numbe
  * Where a cascade's back-trace lands between texels along one axis, 0 to 1: the drift is the same everywhere in a cascade,
  * so every texel traces back to the same fraction past a texel, `-offsetTexels` past a whole number.
  */
-export function foamTraceFraction(offsetTexels: number): number {
+export const foamTraceFraction = (offsetTexels: number): number => {
   return -offsetTexels - Math.floor(-offsetTexels)
 }
 
@@ -113,7 +113,7 @@ export function foamTraceFraction(offsetTexels: number): number {
  * as for the finer cascades' foam at 10 m/s), no blur is added and the foam spreads by the resampling alone, a little
  * more than the target, by an amount that depends on the frame rate.
  */
-export function foamResampledDiffusionWeight(targetWeight: number, fraction: number): number {
+export const foamResampledDiffusionWeight = (targetWeight: number, fraction: number): number => {
   return Math.max(targetWeight - (fraction * (1 - fraction)) / 2, 0)
 }
 
@@ -128,7 +128,7 @@ export interface FoamArithmetic<T> {
  * interpolation at `fraction` (0 to 1) past the texel, blurred by the diffusion's [w, 1 - 2w, w] (`foamDiffusionWeight`).
  * They sum to 1, so the foam keeps its amount, and their mean lies at `fraction`, so it moves by exactly the back-trace.
  */
-export function foamGatherWeights<T>(fraction: T, weight: T, arithmetic: FoamArithmetic<T>): [T, T, T, T] {
+export const foamGatherWeights = <T>(fraction: T, weight: T, arithmetic: FoamArithmetic<T>): [T, T, T, T] => {
   const { add, multiply } = arithmetic
   const rest = add(multiply(fraction, -1), 1)
   const centre = add(multiply(weight, -2), 1)

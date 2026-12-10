@@ -10,6 +10,6 @@ export interface ExampleNavigation {
 export const ExampleNavigationContext = createContext<ExampleNavigation | null>(null)
 
 /** The in-place navigation, or null outside the gallery (an example embedded in a page loads links instead). */
-export function useExampleNavigation(): ExampleNavigation | null {
+export const useExampleNavigation = (): ExampleNavigation | null => {
   return useContext(ExampleNavigationContext)
 }
