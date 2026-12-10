@@ -25,7 +25,6 @@ const box = (): IndexedMesh => {
 
   return indexMesh(prismMesh([[corner(0, 0), corner(100, 0), corner(100, 50), corner(0, 50)]], 400, 30))
 }
-
 /** Every face of a mesh within `tolerance` metres of planar. */
 const planar = (mesh: IndexedMesh, tolerance = 0.02): boolean => {
   const frame = meshElementFrame(mesh, [0])
@@ -39,7 +38,7 @@ const planar = (mesh: IndexedMesh, tolerance = 0.02): boolean => {
   })
 }
 
-describe('mesh element editing (1 of 5)', () => {
+describe('mesh element editing, pulling faces', () => {
   it("finds a face's vertices, outward normal, area and triangles", () => {
     const mesh = box()
 
@@ -93,7 +92,7 @@ describe('mesh element editing (1 of 5)', () => {
   })
 })
 
-describe('mesh element editing (2 of 5)', () => {
+describe('mesh element editing, shared vertices', () => {
   it('never turns a push in into a pull, even when the face is already within the gap', () => {
     // A box 5 mm tall, under the 1 cm gap: pushed in, the top stays; pulled out, it goes the whole way.
     const frame = new LocalFrame(6.6, 46.45, 0)
@@ -131,7 +130,7 @@ describe('mesh element editing (2 of 5)', () => {
   })
 })
 
-describe('mesh element editing (3 of 5)', () => {
+describe('mesh element editing, extruding faces', () => {
   it('extrudes a face: new walls wound outwards, the face keeping its index, the solid closed', () => {
     const mesh = box()
     const extruded = extrudeMeshFace(mesh, 0, 15)
@@ -182,7 +181,7 @@ describe('mesh element editing (3 of 5)', () => {
   })
 })
 
-describe('mesh element editing (4 of 5)', () => {
+describe('mesh element editing, extruding edges', () => {
   it("extrudes edges into new faces: a wall's top edges up continue the wall", () => {
     const frame = new LocalFrame(6.6, 46.45, 0)
     const at = (east: number) => frame.toGeographic(east, 0, 0).slice(0, 2)
@@ -207,7 +206,7 @@ describe('mesh element editing (4 of 5)', () => {
   })
 })
 
-describe('mesh element editing (5 of 5)', () => {
+describe('mesh element editing, moving several vertices', () => {
   it('moves several vertices of a line or polygon by one step, keeping altitudes', () => {
     const square: DrawFeature<Polygon> = {
       type: 'Feature',

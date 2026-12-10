@@ -7,7 +7,6 @@ import type { LayerPointerEvent } from '../src/core/LayerEvents.js'
 
 /** A feature as `earth.queryRenderedFeatures` gives it. */
 type SetFeatureState = (feature: { source: string; sourceLayer: string; id: number }, state: { hover: boolean }) => void
-
 const renderedFeature = (layer: string, id: number, setFeatureState: SetFeatureState = vi.fn()): RenderedFeature => {
   return {
     type: 'Feature',
@@ -21,17 +20,15 @@ const renderedFeature = (layer: string, id: number, setFeatureState: SetFeatureS
     mapStyleSource: { setFeatureState } as unknown as RenderedFeature['mapStyleSource'],
   }
 }
-
 const pointerEvent = (type: string, xPixels = 10): EarthPointerEvent & { type: string } => {
   return { type, screen: { xPixels, yPixels: 10 }, geographic: null, originalEvent: {} as MouseEvent }
 }
-
 const flush = () =>
   new Promise<void>(resolve => {
     setTimeout(resolve, 0)
   })
 
-describe('layer events (1 of 2)', () => {
+describe('layer events, listeners and hover events', () => {
   it('calls listeners only over features of their layers, with those features', async () => {
     const earth = new Earth()
     const features = [renderedFeature('roads', 1), renderedFeature('water', 2)]
@@ -79,7 +76,7 @@ describe('layer events (1 of 2)', () => {
   })
 })
 
-describe('layer events (2 of 2)', () => {
+describe('layer events, the move query in flight', () => {
   it('keeps one move query in flight and queries the latest move next', async () => {
     const earth = new Earth()
     const resolvers: Array<(features: RenderedFeature[]) => void> = []

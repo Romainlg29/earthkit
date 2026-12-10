@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { ATMOSPHERE_PRECOMPUTE_VERSION, createAtmosphereCacheKey, hashString, type AtmosphereTextureData } from '../src/atmosphere/AtmosphereTextureCache.js'
-import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
-import { isPlausible } from '../src/atmosphere/AtmosphereTextures.js'
 import modelSource from '../src/atmosphere/AtmosphereModel.ts?raw'
-import precomputeSource from '../src/atmosphere/precompute.ts?raw'
+import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
+import { ATMOSPHERE_PRECOMPUTE_VERSION, createAtmosphereCacheKey, hashString, type AtmosphereTextureData } from '../src/atmosphere/AtmosphereTextureCache.js'
+import { isPlausible } from '../src/atmosphere/AtmosphereTextures.js'
 import texturesSource from '../src/atmosphere/AtmosphereTextures.ts?raw'
 import { GenerationPacer } from '../src/atmosphere/GenerationPacer.js'
+import precomputeSource from '../src/atmosphere/precompute.ts?raw'
 
-describe('GenerationPacer (1 of 2)', () => {
+describe('GenerationPacer, fitting batches to the budget', () => {
   it('runs one unit until it has measured one', () => {
     expect(new GenerationPacer(4).plan([1, 1, 1], 0)).toBe(1)
   })
@@ -67,7 +67,7 @@ describe('GenerationPacer (1 of 2)', () => {
   })
 })
 
-describe('GenerationPacer (2 of 2)', () => {
+describe('GenerationPacer, the remaining GPU time', () => {
   it('estimates the remaining GPU time once a batch is measured', () => {
     const pacer = new GenerationPacer(4)
 

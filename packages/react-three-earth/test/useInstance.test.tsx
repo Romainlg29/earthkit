@@ -20,7 +20,6 @@ const flushMicrotasks = () =>
   act(() => {
     return Promise.resolve()
   })
-
 const render = (element: ReactNode) => {
   const root = createRoot(document.createElement('div'))
 
@@ -29,7 +28,6 @@ const render = (element: ReactNode) => {
 
   return root
 }
-
 const setup = () => {
   const created: Thing[] = []
   const seen: Thing[] = []
@@ -56,7 +54,7 @@ afterEach(() => {
   roots.clear()
 })
 
-describe('useInstance (1 of 2)', () => {
+describe('useInstance, making and disposing instances', () => {
   it('makes one instance, available in the first render, and keeps it across renders', () => {
     const { created, seen, Probe } = setup()
     const root = render(createElement(Probe))
@@ -104,7 +102,7 @@ describe('useInstance (1 of 2)', () => {
   })
 })
 
-describe('useInstance (2 of 2)', () => {
+describe('useInstance, child cleanups, hidden subtrees and custom dispose', () => {
   it('lets a child effect cleanup still use the instance when the parent unmounts', async () => {
     const calls: number[] = []
     const Child = ({ thing }: { thing: Thing }) => {

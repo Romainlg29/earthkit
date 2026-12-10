@@ -10,7 +10,6 @@ import { EarthViewControls } from '../src/core/EarthViewControls.js'
 const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
 const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(WIDTH_PIXELS, HEIGHT_PIXELS) } as unknown as WebGPURenderer
-
 const createEarth = (options: ConstructorParameters<typeof Earth>[0] = {}) => {
   const earth = new Earth(options)
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
@@ -20,7 +19,6 @@ const createEarth = (options: ConstructorParameters<typeof Earth>[0] = {}) => {
 
   return { earth, camera }
 }
-
 const runAnimation = (earth: Earth, camera: PerspectiveCamera): void => {
   for (let frame = 0; frame < 600 && earth.update(camera, renderer, 1 / 60); frame++);
 }
@@ -77,7 +75,7 @@ describe('camera limits, pure', () => {
   })
 })
 
-describe('camera limits on EarthCamera (1 of 3)', () => {
+describe('camera limits on EarthCamera, jumpTo and updates', () => {
   it('holds jumpTo inside the limits at once', () => {
     const { earth } = createEarth({ cameraLimits: { minimumZoom: 4, maximumZoom: 14, maximumTiltDegrees: 50 } })
 
@@ -129,7 +127,7 @@ describe('camera limits on EarthCamera (1 of 3)', () => {
   })
 })
 
-describe('camera limits on EarthCamera (2 of 3)', () => {
+describe('camera limits on EarthCamera, animations and zooms', () => {
   it('ends animations inside the limits, and holds a flight above the minimum zoom on the way', () => {
     const { earth, camera } = createEarth({ cameraLimits: { minimumZoom: 5, maximumZoom: 13 } })
 
@@ -186,7 +184,7 @@ describe('camera limits on EarthCamera (2 of 3)', () => {
   })
 })
 
-describe('camera limits on EarthCamera (3 of 3)', () => {
+describe('camera limits on EarthCamera, fresh cameras and the controls', () => {
   it("leaves a fresh camera alone until something places it, so a style's start view still applies", () => {
     const { earth, camera } = createEarth({ cameraLimits: { minimumZoom: 4 } })
 

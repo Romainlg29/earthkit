@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
 import { DataUtils } from 'three'
+import { describe, expect, it } from 'vitest'
 
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
 import type { AtmosphereTextureData } from '../src/atmosphere/AtmosphereTextureCache.js'
@@ -21,7 +21,7 @@ const sampleData = (halfFloat: boolean): AtmosphereTextureData => {
   return { transmittance, irradiance, scattering, scatteringHalfFloat: halfFloat }
 }
 
-describe('atmosphere texture files (1 of 4)', () => {
+describe('atmosphere texture files, round trips and refused files', () => {
   it('round-trips the textures, with the scattering in half floats', () => {
     const parameters = new AtmosphereParameters()
 
@@ -51,8 +51,9 @@ describe('atmosphere texture files (1 of 4)', () => {
   })
 })
 
-describe('atmosphere texture files (2 of 4)', () => {
-  it('stores a full-size scattering texture losslessly, and gzips it to well under half', async () => {
+describe('atmosphere texture files, full-size textures', () => {
+  // Gzips a full-size texture: about 5 s on CI, over vitest's default 5 s timeout.
+  it('stores a full-size scattering texture losslessly, and gzips it to well under half', { timeout: 20_000 }, async () => {
     const parameters = new AtmosphereParameters()
     const size = parameters.getScatteringTextureSizeTexels()
     const count = size.x * size.y * size.z * 4
@@ -92,7 +93,7 @@ describe('atmosphere texture files (2 of 4)', () => {
   })
 })
 
-describe('atmosphere texture files (3 of 4)', () => {
+describe('atmosphere texture files, version 1 files and half floats', () => {
   it('still reads version 1 files, and refuses a broken gzip stream', async () => {
     const parameters = new AtmosphereParameters()
     const file = encodeAtmosphereTextures(sampleData(true), parameters)
@@ -138,7 +139,7 @@ describe('atmosphere texture files (3 of 4)', () => {
   })
 })
 
-describe('atmosphere texture files (4 of 4)', () => {
+describe('atmosphere texture files, bad headers and missing decompression', () => {
   it('refuses version 2 headers with a bad row length', () => {
     const parameters = new AtmosphereParameters()
     const file = encodeAtmosphereTextures(sampleData(true), parameters)

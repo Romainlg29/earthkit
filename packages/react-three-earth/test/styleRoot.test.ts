@@ -1,4 +1,3 @@
-import type { StyleSpecification } from '../src/vector/styleTypes.js'
 import { PerspectiveCamera } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -7,9 +6,9 @@ import { Imagery } from '../src/core/Imagery.js'
 import { MapStyleSource, QuantizedMeshSource, RasterDemSource } from '../src/core/sources.js'
 import { Terrain } from '../src/core/Terrain.js'
 import { readStyleRoot } from '../src/vector/styleRoot.js'
+import type { StyleSpecification } from '../src/vector/styleTypes.js'
 
 const BASE_URL = 'https://maps.test/styles/style.json'
-
 const style = (root: Record<string, unknown> = {}): StyleSpecification => {
   return {
     version: 8,
@@ -21,8 +20,15 @@ const style = (root: Record<string, unknown> = {}): StyleSpecification => {
     ...root,
   } as StyleSpecification
 }
+const styleSource = (root: Record<string, unknown>) => {
+  return new MapStyleSource({ style: style(root), baseUrl: BASE_URL, createWorker: null })
+}
+const loaded = async (source: MapStyleSource): Promise<void> => {
+  await vi.waitFor(() => expect(source.getStyle()).not.toBeNull())
+  await Promise.resolve()
+}
 
-describe('readStyleRoot (1 of 3)', () => {
+describe('readStyleRoot, views, projection and terrain options', () => {
   it('reads nothing from a style without root properties', () => {
     expect(readStyleRoot(style(), BASE_URL)).toEqual({ initialView: null, view: null, terrain: null, warnings: [] })
   })
@@ -64,7 +70,7 @@ describe('readStyleRoot (1 of 3)', () => {
   })
 })
 
-describe('readStyleRoot (2 of 3)', () => {
+describe('readStyleRoot, TileJSON, TMS and custom factors', () => {
   it('reads a TileJSON url, TMS rows and custom factors', () => {
     const tileJson = style({ terrain: { source: 'dem' } })
 
@@ -98,7 +104,7 @@ describe('readStyleRoot (2 of 3)', () => {
   })
 })
 
-describe('readStyleRoot (3 of 3)', () => {
+describe('readStyleRoot, terrain that cannot load', () => {
   it('ignores a terrain it cannot load, with a warning that states the fix', () => {
     const cases: Array<[Record<string, unknown>, RegExp]> = [
       [{ terrain: {} }, /needs a `source`/],
@@ -134,19 +140,10 @@ describe('readStyleRoot (3 of 3)', () => {
   })
 })
 
-const styleSource = (root: Record<string, unknown>) => {
-  return new MapStyleSource({ style: style(root), baseUrl: BASE_URL, createWorker: null })
-}
-
-const loaded = async (source: MapStyleSource): Promise<void> => {
-  await vi.waitFor(() => expect(source.getStyle()).not.toBeNull())
-  await Promise.resolve()
-}
-
-const earthFollowingAStyleRootAfterEach = () => vi.restoreAllMocks()
-
-describe('Earth following a style root (1 of 2)', () => {
-  afterEach(earthFollowingAStyleRootAfterEach)
+describe('Earth following a style root, terrain and exaggeration', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
 
   it("builds terrain from the style's terrain when the app sets none, and gives way to the app's", async () => {
     const earth = new Earth()
@@ -194,8 +191,10 @@ describe('Earth following a style root (1 of 2)', () => {
   })
 })
 
-describe('Earth following a style root (2 of 2)', () => {
-  afterEach(earthFollowingAStyleRootAfterEach)
+describe('Earth following a style root, the camera', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
 
   it("takes the style's projection and view unless the app chose them", async () => {
     const earth = new Earth()

@@ -7,7 +7,7 @@ import { vi } from 'vitest'
 import type { Atmosphere } from '../../src/core/Atmosphere.js'
 import { type RenderPassDefinition } from '../../src/plugins/renderPasses.js'
 
-export const camera = new PerspectiveCamera()
+export const createCamera = () => new PerspectiveCamera()
 
 /** A pass's own output, through the pipeline's `select(present, output, input)` that skips it once removed. */
 export const passOutput = (node: Node): Node => {

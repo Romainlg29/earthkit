@@ -5,7 +5,7 @@ import { Atmosphere } from '../src/core/Atmosphere.js'
 import { Earth } from '../src/core/Earth.js'
 import { EarthRenderPipeline } from '../src/core/EarthRenderPipeline.js'
 
-describe('Atmosphere.store (1 of 2)', () => {
+describe('Atmosphere.store, features and readiness', () => {
   it('mirrors the features, so a part that turns one on is read by whoever watches the store', () => {
     const atmosphere = new Atmosphere({ cache: false, standInSky: true })
     const listener = vi.fn()
@@ -50,7 +50,7 @@ describe('Atmosphere.store (1 of 2)', () => {
   })
 })
 
-describe('Atmosphere.store (2 of 2)', () => {
+describe('Atmosphere.store, render pipeline rebuilds', () => {
   it('makes a render pipeline rebuild when the volume or the light shafts change, and no other feature', () => {
     const earth = new Earth()
     const atmosphere = new Atmosphere({ cache: false })

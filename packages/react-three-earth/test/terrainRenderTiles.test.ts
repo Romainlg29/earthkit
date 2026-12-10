@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { QuantizedMeshSource } from '../src/core/sources.js'
 import { Terrain, TERRAIN_LAYER } from '../src/core/Terrain.js'
 
-describe('Terrain.renderTiles (1 of 2)', () => {
+describe('Terrain.renderTiles, drawing tiles alone', () => {
   it('draws the tiles alone with the material given, without walking or changing the app scene, then puts the renderer back', () => {
     const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://t.test/' })] })
     const camera = new OrthographicCamera()
@@ -62,7 +62,7 @@ describe('Terrain.renderTiles (1 of 2)', () => {
   })
 })
 
-describe('Terrain.renderTiles (2 of 2)', () => {
+describe('Terrain.renderTiles, the terrain layer', () => {
   it('puts every tile mesh on the terrain layer as it loads', () => {
     const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://t.test/' })] })
     const tile = new Mesh()

@@ -21,7 +21,6 @@ const loaderMask = (water: (column: number, row: number) => boolean, size = 4): 
 
   return new DataTexture(data, size, size, RGFormat, UnsignedByteType)
 }
-
 const tileScene = (roughnessMap: DataTexture | null = null): Group => {
   const scene = new Group()
 
@@ -29,13 +28,11 @@ const tileScene = (roughnessMap: DataTexture | null = null): Group => {
 
   return scene
 }
-
 const meshOf = (scene: Group): Mesh => {
   return scene.children[0] as Mesh
 }
 
 type FakeTile = { parent: FakeTile | null; children: FakeTile[]; content: { uri: string } | null; internal: { virtualChildCount: number } }
-
 const tile = (uri: string | null, parent: FakeTile | null = null, virtual = false): FakeTile => {
   const result: FakeTile = { parent, children: [], content: uri === null ? null : { uri }, internal: { virtualChildCount: 0 } }
 
@@ -47,7 +44,7 @@ const tile = (uri: string | null, parent: FakeTile | null = null, virtual = fals
   return result
 }
 
-describe('terrain water mask (1 of 3)', () => {
+describe('terrain water mask, loader masks and tile masks', () => {
   it('turns the loader mask into one channel of water, rows from the north as stored', () => {
     // The north-west quarter is water: the first rows of the mask are the tile's north edge.
     const texture = toMaskTexture(loaderMask((column, row) => column < 2 && row < 2) as never)
@@ -87,7 +84,7 @@ describe('terrain water mask (1 of 3)', () => {
   })
 })
 
-describe('terrain water mask (2 of 3)', () => {
+describe('terrain water mask, split tiles and disposal', () => {
   it('gives tiles split past the data the quadrant of their parent mask, at any depth', () => {
     const plugin = new TerrainWaterMaskPlugin({ tileMasks: true })
     const root = tile('5/10/10.terrain')
@@ -136,7 +133,7 @@ describe('terrain water mask (2 of 3)', () => {
   })
 })
 
-describe('terrain water mask (3 of 3)', () => {
+describe('terrain water mask, imagery splits, sea level and plugins', () => {
   it("gives tiles the imagery split off the same mask, their uv being the parent tile's", () => {
     const plugin = new TerrainWaterMaskPlugin({ tileMasks: true })
     const root = tile('3/1/1.terrain')

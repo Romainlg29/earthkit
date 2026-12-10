@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { attributionText, AttributionTracker, collectAttributions, normalizeAttributions, parseAttribution, resolveCompact } from '../src/core/attribution.js'
 import { Earth } from '../src/core/Earth.js'
 import { Imagery } from '../src/core/Imagery.js'
-import { Terrain } from '../src/core/Terrain.js'
 import { MapStyleSource, QuantizedMeshSource, RasterTileSource, type ImagerySource } from '../src/core/sources.js'
+import { Terrain } from '../src/core/Terrain.js'
 
 const OSM = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 
@@ -12,7 +12,9 @@ describe('collecting attribution', () => {
   it('trims, drops empties and de-duplicates, keeping first-seen order', () => {
     expect(normalizeAttributions(['  B ', 'A', '', '   ', 'B', 'A  \n'])).toEqual(['B', 'A'])
     expect(normalizeAttributions('one')).toEqual(['one'])
-    expect(normalizeAttributions(void 0)).toEqual([])
+    const options: { credits?: string } = {}
+
+    expect(normalizeAttributions(options.credits)).toEqual([])
     expect(normalizeAttributions('a   b')).toEqual(['a   b'])
     expect(normalizeAttributions(['a b', 'a   b'])).toEqual(['a b'])
   })
@@ -55,7 +57,7 @@ describe('collecting attribution', () => {
   })
 })
 
-describe('attributionchange (1 of 2)', () => {
+describe('attributionchange, events and the tracker', () => {
   it('fires when terrain or imagery is added or removed', () => {
     const earth = new Earth()
     let count = 0
@@ -110,9 +112,6 @@ describe('attributionchange (1 of 2)', () => {
     expect(count).toBe(1)
     expect(earth.getAttributions()).toEqual(['Mine', '© Style'])
   })
-})
-
-describe('attributionchange (2 of 2)', () => {
   it('AttributionTracker keeps provided and loaded credits apart', () => {
     const tracker = new AttributionTracker('A')
 
@@ -120,7 +119,7 @@ describe('attributionchange (2 of 2)', () => {
   })
 })
 
-describe('parseAttribution (1 of 2)', () => {
+describe('parseAttribution, text, links and safe hrefs', () => {
   it('keeps plain text', () => {
     expect(parseAttribution('© Someone')).toEqual([{ text: '© Someone' }])
     expect(parseAttribution('')).toEqual([])
@@ -183,7 +182,7 @@ describe('parseAttribution (1 of 2)', () => {
   })
 })
 
-describe('parseAttribution (2 of 2)', () => {
+describe('parseAttribution, entities, quotes and nesting', () => {
   it('does not nest links: a new <a> ends the previous one', () => {
     expect(parseAttribution('<a href="https://a.test/">a<a href="https://b.test/">b</a>c</a>d')).toEqual([
       { text: 'a', href: 'https://a.test/' },

@@ -40,7 +40,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('VideoSource frame loop (1 of 2)', () => {
+describe('VideoSource frame loop, cancelling video and animation frames', () => {
   it('cancels only the video frame callback it scheduled', () => {
     const requestAnimationFrame = vi.fn(() => 7)
     const cancelAnimationFrame = vi.fn()
@@ -74,7 +74,7 @@ describe('VideoSource frame loop (1 of 2)', () => {
   })
 })
 
-describe('VideoSource frame loop (2 of 2)', () => {
+describe('VideoSource frame loop, retries', () => {
   it('cancels the animation frame of a retry, not a video frame callback', () => {
     let nextAnimationFrame: (() => void) | null = null
 

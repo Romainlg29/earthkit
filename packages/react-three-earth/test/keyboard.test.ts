@@ -4,11 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setCameraView } from '../src/core/camera.js'
 import type { Earth } from '../src/core/Earth.js'
-import { EarthViewControls } from '../src/core/EarthViewControls.js'
 import type { EarthCamera, MapView, MapViewChange } from '../src/core/EarthCamera.js'
+import { EarthViewControls } from '../src/core/EarthViewControls.js'
+import { DEFAULT_KEYBOARD_OPTIONS, isEditableTarget, keyboardAction, KeyboardControls, type KeyPress } from '../src/core/KeyboardControls.js'
 import { PointerInteractions } from '../src/core/PointerInteractions.js'
 import { createStore } from '../src/core/store.js'
-import { DEFAULT_KEYBOARD_OPTIONS, isEditableTarget, keyboardAction, KeyboardControls, type KeyPress } from '../src/core/KeyboardControls.js'
 import { ViewMorph } from '../src/view/ViewMorph.js'
 
 const press = (key: string, modifiers: Partial<KeyPress> = {}): KeyPress => ({
@@ -19,6 +19,80 @@ const press = (key: string, modifiers: Partial<KeyPress> = {}): KeyPress => ({
   altKey: false,
   ...modifiers,
 })
+/** An Earth whose camera records what it is asked to do; an ease ends when `finish` is called. */
+const createFakeEarth = () => {
+  let view: MapView = { center: [10, 20, 0], zoom: 5, headingDegrees: 0, pitchDegrees: -60, distanceMeters: 1e5 }
+  const eases: MapViewChange[] = []
+  const pans: { xPixels: number; yPixels: number }[] = []
+  let pending: ((completed: boolean) => void) | null = null
+  const camera = {
+    ready: true,
+    animating: false,
+    getView: () => view,
+    easeTo: (change: MapViewChange) => {
+      pending?.(false)
+      eases.push(change)
+      camera.animating = true
+
+      return new Promise<boolean>(resolve => {
+        pending = resolve
+      })
+    },
+    panBy: (offset: { xPixels: number; yPixels: number }) => {
+      pans.push(offset)
+
+      return Promise.resolve(true)
+    },
+    stop: () => {},
+    getLimits: () => ({}),
+    viewportHeightPixels: 600,
+  }
+  const earth = {
+    camera,
+    view: { transitioning: false },
+    requestFrame: vi.fn(),
+    controlsStore: createStore({ instance: null, keyboard: false, boxZoom: false, doubleClickZoom: false, cooperativeGestures: false }),
+    interactions: new PointerInteractions(camera as unknown as EarthCamera),
+  }
+
+  return {
+    earth: earth as unknown as Earth,
+    raw: earth,
+    eases,
+    pans,
+    /** Ends the running ease at its target. */
+    async finish() {
+      view = { ...view, ...eases.at(-1) } as MapView
+      camera.animating = false
+      pending?.(true)
+      pending = null
+      await Promise.resolve()
+    },
+  }
+}
+const keyDown = (target: EventTarget, key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+
+  target.dispatchEvent(event)
+
+  return event
+}
+const setUp = () => {
+  const fake = createFakeEarth()
+  const element = document.createElement('div')
+
+  document.body.append(element)
+  const keyboard = new KeyboardControls(fake.earth)
+
+  keyboard.attach(element)
+
+  return { ...fake, element, keyboard }
+}
+const createControls = () => {
+  const fake = createFakeEarth()
+
+  return new EarthViewControls(fake.earth)
+}
 
 describe('keyboardAction', () => {
   const steps = DEFAULT_KEYBOARD_OPTIONS
@@ -76,84 +150,10 @@ describe('isEditableTarget', () => {
   })
 })
 
-/** An Earth whose camera records what it is asked to do; an ease ends when `finish` is called. */
-const createFakeEarth = () => {
-  let view: MapView = { center: [10, 20, 0], zoom: 5, headingDegrees: 0, pitchDegrees: -60, distanceMeters: 1e5 }
-  const eases: MapViewChange[] = []
-  const pans: { xPixels: number; yPixels: number }[] = []
-  let pending: ((completed: boolean) => void) | null = null
-  const camera = {
-    ready: true,
-    animating: false,
-    getView: () => view,
-    easeTo: (change: MapViewChange) => {
-      pending?.(false)
-      eases.push(change)
-      camera.animating = true
-
-      return new Promise<boolean>(resolve => {
-        pending = resolve
-      })
-    },
-    panBy: (offset: { xPixels: number; yPixels: number }) => {
-      pans.push(offset)
-
-      return Promise.resolve(true)
-    },
-    stop: () => {},
-    getLimits: () => ({}),
-    viewportHeightPixels: 600,
-  }
-  const earth = {
-    camera,
-    view: { transitioning: false },
-    requestFrame: vi.fn(),
-    controlsStore: createStore({ instance: null, keyboard: false, boxZoom: false, doubleClickZoom: false, cooperativeGestures: false }),
-    interactions: new PointerInteractions(camera as unknown as EarthCamera),
-  }
-
-  return {
-    earth: earth as unknown as Earth,
-    raw: earth,
-    eases,
-    pans,
-    /** Ends the running ease at its target. */
-    async finish() {
-      view = { ...view, ...eases.at(-1) } as MapView
-      camera.animating = false
-      pending?.(true)
-      pending = null
-      await Promise.resolve()
-    },
-  }
-}
-
-const keyDown = (target: EventTarget, key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
-  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
-
-  target.dispatchEvent(event)
-
-  return event
-}
-
-const setUp = () => {
-  const fake = createFakeEarth()
-  const element = document.createElement('div')
-
-  document.body.append(element)
-  const keyboard = new KeyboardControls(fake.earth)
-
-  keyboard.attach(element)
-
-  return { ...fake, element, keyboard }
-}
-
-const keyboardcontrolsAfterEach = () => {
-  document.body.replaceChildren()
-}
-
-describe('KeyboardControls (1 of 2)', () => {
-  afterEach(keyboardcontrolsAfterEach)
+describe('KeyboardControls, panning, easing and morphs', () => {
+  afterEach(() => {
+    document.body.replaceChildren()
+  })
 
   it('pans by the step and takes the key from the page', () => {
     const { element, pans, raw } = setUp()
@@ -214,8 +214,10 @@ describe('KeyboardControls (1 of 2)', () => {
   })
 })
 
-describe('KeyboardControls (2 of 2)', () => {
-  afterEach(keyboardcontrolsAfterEach)
+describe('KeyboardControls, detaching and onStart', () => {
+  afterEach(() => {
+    document.body.replaceChildren()
+  })
 
   it('stops listening on detach', () => {
     const { element, pans, keyboard } = setUp()
@@ -235,13 +237,7 @@ describe('KeyboardControls (2 of 2)', () => {
   })
 })
 
-const createControls = () => {
-  const fake = createFakeEarth()
-
-  return new EarthViewControls(fake.earth)
-}
-
-describe('EarthViewControls accessibility (1 of 2)', () => {
+describe('EarthViewControls accessibility, the labelled region', () => {
   it('makes the element a labelled region in the tab order, and puts the old attributes back on detach', () => {
     const controls = createControls()
     const element = document.createElement('div')
@@ -293,7 +289,7 @@ describe('EarthViewControls accessibility (1 of 2)', () => {
   })
 })
 
-describe('EarthViewControls accessibility (2 of 2)', () => {
+describe('EarthViewControls accessibility, double-click zoom held by a tool', () => {
   it('turns double-click zoom off while a tool holds it, and back on when released', () => {
     const controls = createControls()
     const earth = (controls as unknown as { earth: Earth }).earth

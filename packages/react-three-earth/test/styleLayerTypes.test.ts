@@ -17,7 +17,6 @@ const square = (min: number, max: number) =>
     [min, max],
     [min, min],
   ] as Array<[number, number]>
-
 const stripes: StyleLayerTypeDefinition = {
   type: 'stripes',
   geometry: 'fill',
@@ -27,7 +26,6 @@ const stripes: StyleLayerTypeDefinition = {
   },
   createMaterial: () => new MeshBasicNodeMaterial(),
 }
-
 const glowModuleHref = new URL('../../../apps/playground/src/styleLayers/sdfGlowWorker.js', import.meta.url).href
 const glow: StyleLayerTypeDefinition = {
   type: 'sdf-glow',
@@ -40,7 +38,6 @@ const glow: StyleLayerTypeDefinition = {
   maximumReachPixels: 64,
   createMaterial: () => new MeshBasicNodeMaterial(),
 }
-
 const describeTypes = (...definitions: StyleLayerTypeDefinition[]): WorkerLayerTypeDescriptor[] => {
   const registry = new StyleLayerTypeRegistry()
 
@@ -48,7 +45,6 @@ const describeTypes = (...definitions: StyleLayerTypeDefinition[]): WorkerLayerT
 
   return registry.describe('https://app.test/')
 }
-
 const style = (layers: object[]) => {
   return {
     version: 8,
@@ -60,7 +56,6 @@ const style = (layers: object[]) => {
     ],
   }
 }
-
 const createProcessor = async (layers: object[], layerTypes: WorkerLayerTypeDescriptor[] = []) => {
   const tile = encodeVectorTile([
     {
@@ -98,7 +93,6 @@ const createProcessor = async (layers: object[], layerTypes: WorkerLayerTypeDesc
 
   return { processor, process, fetchSpy }
 }
-
 const attribute = (mesh: CustomLayerMesh, name: string) => {
   return mesh.attributes.find(entry => entry.name === name)
 }
@@ -156,7 +150,7 @@ describe('StyleLayerTypeRegistry', () => {
   })
 })
 
-describe('custom style layer types in the worker (1 of 3)', () => {
+describe('custom style layer types in the worker, the material and geometry tiers', () => {
   it('material tier: tessellates with the built-in fill, paint values per vertex, in its own draw group', async () => {
     const { process } = await createProcessor(
       [{ id: 'striped', type: 'stripes', source: 'base', 'source-layer': 'buildings', paint: { 'stripes-color': ['to-color', ['get', 'tone'], '#ff0000'] } }],
@@ -210,7 +204,7 @@ describe('custom style layer types in the worker (1 of 3)', () => {
   })
 })
 
-describe('custom style layer types in the worker (2 of 3)', () => {
+describe('custom style layer types in the worker, missing providers and ordering', () => {
   it('skips layers of a type nobody provides, and draws them once it is registered, without fetching again', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { processor, process, fetchSpy } = await createProcessor([{ id: 'striped', type: 'stripes', source: 'base', 'source-layer': 'buildings' }])
@@ -261,7 +255,7 @@ describe('custom style layer types in the worker (2 of 3)', () => {
   })
 })
 
-describe('custom style layer types in the worker (3 of 3)', () => {
+describe('custom style layer types in the worker, draw groups and module copies', () => {
   it('rebuilds the other sources whose draw groups a custom layer renumbers', async () => {
     const tile = encodeVectorTile([{ name: 'buildings', features: [{ type: 'Polygon', id: 1, geometry: [square(0, 1024)], properties: {} }] }])
     const { fetch } = createFakeFetch({ 'https://a.test/0/0/0.pbf': tile, 'https://b.test/0/0/0.pbf': tile })

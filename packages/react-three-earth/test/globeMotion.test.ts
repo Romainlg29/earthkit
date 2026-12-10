@@ -22,6 +22,7 @@ import {
   zoomTowardsOnGlobe,
 } from '../src/core/globe/globeMotion.js'
 import { getScreenRay } from '../src/core/TouchGestures.js'
+import { createCartographicTarget } from './helpers/cartographicTarget.js'
 
 const cameraAt = (view: Parameters<typeof setCameraView>[1]): PerspectiveCamera => {
   const camera = new PerspectiveCamera(60, 1.5, 1, 1e9)
@@ -30,7 +31,6 @@ const cameraAt = (view: Parameters<typeof setCameraView>[1]): PerspectiveCamera 
 
   return camera
 }
-
 /** Where the camera looks, against the ground's normal under it: 0 straight down, 90 at the horizon, in degrees. */
 const pitchFromDownDegrees = (camera: PerspectiveCamera): number => {
   const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld)
@@ -38,11 +38,10 @@ const pitchFromDownDegrees = (camera: PerspectiveCamera): number => {
 
   return (Math.acos(-forward.dot(up)) * 180) / Math.PI
 }
-
 /** Where the camera faces on the ground, clockwise from north, in degrees. */
 const headingDegrees = (camera: PerspectiveCamera): number => {
   const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld)
-  const cartographic = { ['lat']: 0, lon: 0, height: 0 }
+  const cartographic = createCartographicTarget()
 
   WGS84_ELLIPSOID.getPositionToCartographic(camera.position, cartographic)
   const east = new Vector3()
@@ -53,18 +52,16 @@ const headingDegrees = (camera: PerspectiveCamera): number => {
 
   return (Math.atan2(forward.dot(east), forward.dot(north)) * 180) / Math.PI
 }
-
 const rollDegrees = (camera: PerspectiveCamera): number => {
   const right = new Vector3(1, 0, 0).transformDirection(camera.matrixWorld)
   const up = WGS84_ELLIPSOID.getPositionToNormal(camera.position, new Vector3())
 
   return (Math.asin(right.dot(up)) * 180) / Math.PI
 }
-
 /** Where the top of the screen points on the ground, clockwise from north, in degrees: the heading looking straight down. */
 const screenUpHeadingDegrees = (camera: PerspectiveCamera): number => {
   const screenUp = new Vector3(0, 1, 0).transformDirection(camera.matrixWorld)
-  const cartographic = { ['lat']: 0, lon: 0, height: 0 }
+  const cartographic = createCartographicTarget()
 
   WGS84_ELLIPSOID.getPositionToCartographic(camera.position, cartographic)
   const east = new Vector3()
@@ -75,7 +72,6 @@ const screenUpHeadingDegrees = (camera: PerspectiveCamera): number => {
 
   return (Math.atan2(screenUp.dot(east), screenUp.dot(north)) * 180) / Math.PI
 }
-
 const screenPointOf = (camera: PerspectiveCamera, point: Vector3): Vector2 => {
   const projected = point.clone().project(camera)
 
@@ -84,8 +80,7 @@ const screenPointOf = (camera: PerspectiveCamera, point: Vector3): Vector2 => {
 
 // Regression: from far out, the camera came down along the line to the point keeping its direction in space, so it
 // reached the ground tilted sideways and levelling it spun the view (a north-up view ended 139° round).
-
-describe('globe camera moves (1 of 6)', () => {
+describe('globe camera moves, the sphere and drags', () => {
   it('meets the sphere, or its horizon beside it', () => {
     const camera = cameraAt({ center: [0, 0], distanceMeters: 2e7, pitchDegrees: -90 })
     const onGlobe = intersectSphereOrHorizon(getScreenRay(camera, new Vector2(0, 0)), EARTH_RADIUS_METERS, new Vector3())
@@ -128,7 +123,7 @@ describe('globe camera moves (1 of 6)', () => {
   })
 })
 
-describe('globe camera moves (2 of 6)', () => {
+describe('globe camera moves, zooming in on the globe and slopes', () => {
   it('zooms in on the globe keeping heading, pitch and the point under the pointer', () => {
     const camera = cameraAt({ center: [10, 45], distanceMeters: 100_000, pitchDegrees: -50, headingDegrees: 70 })
     const pitch = pitchFromDownDegrees(camera)
@@ -175,7 +170,7 @@ describe('globe camera moves (2 of 6)', () => {
   })
 })
 
-describe('globe camera moves (3 of 6)', () => {
+describe('globe camera moves, zooming from far out and in', () => {
   it('zooms in from far out without turning or tilting the view', () => {
     const camera = cameraAt({ center: [0, 0], distanceMeters: 2.5e7, pitchDegrees: -90 })
     const pointer = new Vector2(0.15, 0.1)
@@ -234,7 +229,7 @@ describe('globe camera moves (3 of 6)', () => {
   })
 })
 
-describe('globe camera moves (4 of 6)', () => {
+describe('globe camera moves, levelling, planes and horizon rays', () => {
   it('levels the camera and keeps it above the ground', () => {
     const camera = cameraAt({ center: [0, 0], distanceMeters: 2000, pitchDegrees: -30 })
 
@@ -293,7 +288,7 @@ describe('globe camera moves (4 of 6)', () => {
   })
 })
 
-describe('globe camera moves (5 of 6)', () => {
+describe('globe camera moves, turning and tilting about a pivot', () => {
   it('turns and tilts about the pivot, within the tilt range', () => {
     const camera = cameraAt({ center: [6.86, 45.83, 1000], distanceMeters: 8000, pitchDegrees: -60, headingDegrees: 10 })
     const pivot = toCartesian([6.86, 45.83, 1000])
@@ -330,7 +325,7 @@ describe('globe camera moves (5 of 6)', () => {
   })
 })
 
-describe('globe camera moves (6 of 6)', () => {
+describe('globe camera moves, flings', () => {
   it('measures a drag turn as an angular velocity, and a fling goes on along it', () => {
     const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 0.01)
     const velocity = angularVelocityOf(turn, 1 / 60, new Vector3())

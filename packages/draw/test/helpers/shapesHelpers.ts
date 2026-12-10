@@ -94,7 +94,6 @@ export const square2D = (): Position[] => {
   ]
 }
 
-export const store = new FeatureStore()
 export const meshFeature = (geometry: DrawFeature['geometry']): DrawFeature => ({ type: 'Feature', id: 'f', properties: {}, geometry })
 export const flatPair = (): DrawFeature => ({
   type: 'Feature',

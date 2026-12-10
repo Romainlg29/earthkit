@@ -13,6 +13,7 @@ import { type StyleDocumentLayer } from '../../src/vector/worker/styleDocument.j
 import type { FeatureStateChange, StyleCommand, TileBucket, TileRequest } from '../../src/vector/worker/types.js'
 import { createFakeFetch } from './encodeArchives.js'
 import { encodeVectorTile } from './encodeVectorTile.js'
+import { farAway, fakeRenderer, tileCenter } from './overlayFixtures.js'
 
 export const TILES = 'https://maps.test/{z}/{x}/{y}.pbf'
 export const square = (min: number, max: number) =>
@@ -129,26 +130,6 @@ export const microtask = () =>
     queueMicrotask(resolve)
   })
 
-/** Just enough of `WebGPURenderer` for the compositor. */
-export const fakeRenderer = (): WebGPURenderer => {
-  let target: RenderTarget | null = null
-  let mrt: object | null = null
-
-  return {
-    autoClear: false,
-    getRenderTarget: () => target,
-    setRenderTarget: (next: RenderTarget | null) => void (target = next),
-    getActiveCubeFace: () => 0,
-    getActiveMipmapLevel: () => 0,
-    getMRT: () => mrt,
-    setMRT: (next: object | null) => void (mrt = next),
-    getClearAlpha: () => 1,
-    getClearColor: <Value>(color: Value) => color,
-    setClearColor: () => {},
-    render: () => {},
-  } as unknown as WebGPURenderer
-}
-
 /**
  * A `MapStyleOverlay` on a fake backend: tile (2, 1) at zoom 2 of source "base" draws feature "hot" with a slot,
  * tile (0, 3) bakes feature "wide". Records processed tiles, drawn regions and messages sent.
@@ -236,11 +217,7 @@ export class StyleTestOverlay extends MapStyleOverlay {
   }
 }
 
-// Regions of 1/8 × 1/8 are textured at zoom 2 (tiles of 1/4).
-export const tileCenter = [0.5, 0.5, 0.625, 0.625] // tile (2, 1)
-export const farAway = [0, 0, 0.125, 0.125] // tile (0, 3)
-
-export const setUp = async () => {
+const loadSettledOverlay = async () => {
   const mapStyle = new MapStyle({
     style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] },
     baseUrl: 'https://maps.test/',
@@ -252,24 +229,21 @@ export const setUp = async () => {
   void overlay.lockTexture(tileCenter)
   void overlay.lockTexture(farAway)
   await overlay.settle()
+
+  return { mapStyle, overlay }
+}
+
+export const createSettledOverlay = async () => {
+  const { mapStyle, overlay } = await loadSettledOverlay()
+
   overlay.processed.length = 0
   overlay.drawnRegions.length = 0
 
   return { mapStyle, overlay }
 }
 
-export const setUpOfMapstyleoverlayFeatureQueries = async () => {
-  const mapStyle = new MapStyle({
-    style: { version: 8, sources: { base: { type: 'vector', tiles: [TILES] }, other: { type: 'vector', tiles: [TILES] } }, layers: [] },
-    baseUrl: 'https://maps.test/',
-  })
-
-  await mapStyle.load()
-  const overlay = new StyleTestOverlay(mapStyle)
-
-  void overlay.lockTexture(tileCenter)
-  void overlay.lockTexture(farAway)
-  await overlay.settle()
+export const createFeatureQueryOverlay = async () => {
+  const { overlay } = await loadSettledOverlay()
   const backend = (overlay as unknown as { backend: MapStyleBackend }).backend
   const rendered = vi.spyOn(backend, 'queryRenderedFeatures')
   const source = vi.spyOn(backend, 'querySourceFeatures')

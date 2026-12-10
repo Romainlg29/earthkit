@@ -22,13 +22,31 @@ import { mercatorBoundingBox, quadkey, XYZFetcher } from '../src/vector/worker/t
 import { createFakeFetch, encodePMTiles } from './helpers/encodeArchives.js'
 
 const baseUrl = 'https://maps.test/style.json'
-
 /** Two pixels: Terrarium 0 m and 522.5 m. */
 const terrariumPixels = { width: 2, height: 1, data: new Uint8Array([128, 0, 0, 255, 130, 10, 128, 255]) }
 const fakeBitmap = (bytes: Uint8Array) => ({ width: 256, height: 256, bytes, close() {} }) as unknown as ImageBitmap
-
 const compile = (layers: object[]): CompiledStyleLayer[] => {
   return compileStyleLayers(layers as never).layers
+}
+const sources = { satellite: { type: 'raster' }, dem: { type: 'raster-dem' }, base: { type: 'vector' } }
+const reliefStyle = (extraLayers: object[] = []) => {
+  return {
+    version: 8,
+    sources: {
+      satellite: { type: 'raster', tiles: ['https://maps.test/sat/{z}/{x}/{-y}.png'], tileSize: 256, bounds: [5, 40, 10, 45] },
+      dem: { type: 'raster-dem', url: '/dem.json' },
+    },
+    layers: [{ id: 'satellite', type: 'raster', source: 'satellite' }, { id: 'hillshade', type: 'hillshade', source: 'dem' }, ...extraLayers],
+  }
+}
+const files = {
+  'https://maps.test/dem.json': { tiles: ['dem/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 12, bounds: [0, 0, 20, 50] },
+  'https://maps.test/sat/1/1/0.png': new Uint8Array([7]),
+  'https://maps.test/dem/2/1/1.png': new Uint8Array([8]),
+}
+const hooks = {
+  decodeRasterImage: vi.fn((bytes: Uint8Array) => Promise.resolve(fakeBitmap(bytes))),
+  decodeImage: vi.fn(() => Promise.resolve(terrariumPixels)),
 }
 
 describe('raster-dem decoding', () => {
@@ -105,9 +123,7 @@ describe('colour relief ramps', () => {
   })
 })
 
-const sources = { satellite: { type: 'raster' }, dem: { type: 'raster-dem' }, base: { type: 'vector' } }
-
-describe('raster layer summaries (1 of 2)', () => {
+describe('raster layer summaries, paint and hillshade lights', () => {
   it('evaluates raster paint per zoom and leaves out zooms where the layer draws nothing', () => {
     const layers = compile([
       {
@@ -156,7 +172,7 @@ describe('raster layer summaries (1 of 2)', () => {
   })
 })
 
-describe('raster layer summaries (2 of 2)', () => {
+describe('raster layer summaries, colour relief and draw groups', () => {
   it('draws a colour relief only with a colour ramp', () => {
     const layers = compile([
       { id: 'no ramp', type: 'color-relief', source: 'dem' },
@@ -187,27 +203,7 @@ describe('raster layer summaries (2 of 2)', () => {
   })
 })
 
-const reliefStyle = (extraLayers: object[] = []) => {
-  return {
-    version: 8,
-    sources: {
-      satellite: { type: 'raster', tiles: ['https://maps.test/sat/{z}/{x}/{-y}.png'], tileSize: 256, bounds: [5, 40, 10, 45] },
-      dem: { type: 'raster-dem', url: '/dem.json' },
-    },
-    layers: [{ id: 'satellite', type: 'raster', source: 'satellite' }, { id: 'hillshade', type: 'hillshade', source: 'dem' }, ...extraLayers],
-  }
-}
-const files = {
-  'https://maps.test/dem.json': { tiles: ['dem/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 12, bounds: [0, 0, 20, 50] },
-  'https://maps.test/sat/1/1/0.png': new Uint8Array([7]),
-  'https://maps.test/dem/2/1/1.png': new Uint8Array([8]),
-}
-const hooks = {
-  decodeRasterImage: vi.fn((bytes: Uint8Array) => Promise.resolve(fakeBitmap(bytes))),
-  decodeImage: vi.fn(() => Promise.resolve(terrariumPixels)),
-}
-
-describe('raster sources in the worker (1 of 3)', () => {
+describe('raster sources in the worker, summaries and decoding', () => {
   it('summarizes raster sources with their tile size, bounds and TileJSON metadata', async () => {
     const { fetch } = createFakeFetch(files)
     const processor = await MapStyleProcessor.create({ style: reliefStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, ...hooks })
@@ -240,7 +236,7 @@ describe('raster sources in the worker (1 of 3)', () => {
   })
 })
 
-describe('raster sources in the worker (2 of 3)', () => {
+describe('raster sources in the worker, compressed tiles and PMTiles', () => {
   it('keeps compressed tiles in the worker, refetching after invalidate, and skips tiles that are not images', async () => {
     const { fetch, requests } = createFakeFetch(files)
     const processor = await MapStyleProcessor.create({ style: reliefStyle(), baseUrl, requestHeaders: {}, localFontFamily: 'x' }, { fetch, ...hooks })
@@ -295,7 +291,7 @@ describe('raster sources in the worker (2 of 3)', () => {
   })
 })
 
-describe('raster sources in the worker (3 of 3)', () => {
+describe('raster sources in the worker, sources of the wrong kind', () => {
   it('skips a layer reading a source of the wrong kind without loading the source', async () => {
     const { fetch, requests } = createFakeFetch(files)
     const style = {

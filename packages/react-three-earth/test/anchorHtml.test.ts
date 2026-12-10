@@ -3,21 +3,19 @@ import { Group, PerspectiveCamera } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { AnchorHtml, type AnchorHtmlOptions } from '../src/core/AnchorHtml.js'
+import { anchoredTransform, anchorFraction, anchorRotation } from '../src/core/anchorLayout.js'
 import { setCameraView } from '../src/core/camera.js'
 import { Earth } from '../src/core/Earth.js'
-import { AnchorHtml, type AnchorHtmlOptions } from '../src/core/AnchorHtml.js'
 import type { GroundedTuple } from '../src/core/geographicTuple.js'
-import { anchoredTransform, anchorFraction, anchorRotation } from '../src/core/anchorLayout.js'
 import { ScreenOverlay } from '../src/core/ScreenOverlay.js'
 
 const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
 const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(WIDTH_PIXELS, HEIGHT_PIXELS) } as unknown as WebGPURenderer
-
 /** An anchored `div` at a position. */
 const anchorHtml = (position: GroundedTuple, options: Partial<AnchorHtmlOptions> = {}) =>
   new AnchorHtml({ element: document.createElement('div'), position, ...options })
-
 const createMap = () => {
   const earth = new Earth()
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
@@ -35,12 +33,10 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
-
 /** A terrain with no tiles: raycasts find nothing, but elements following it still spend their budget. */
 const withEmptyTerrain = (earth: Earth): void => {
   ;(earth as unknown as { terrain: object }).terrain = { object: new Group(), loading: false, sampleElevation: () => null, update() {}, dispose() {} }
 }
-
 /** Runs earth.update with the clock moved on by a 60 fps frame each time. */
 const frames = (earth: Earth, camera: PerspectiveCamera, count: number, move: (frame: number) => void = () => {}) => {
   let now = performance.now()
@@ -80,7 +76,7 @@ describe('anchors and offsets', () => {
   })
 })
 
-describe('AnchorHtml (1 of 2)', () => {
+describe('AnchorHtml, following the camera and hiding', () => {
   it('lands on the point earth.camera.project gives, and follows the camera in the same update', () => {
     const { earth, camera, container } = createMap()
     const anchored = anchorHtml([2, 1, 0], { anchor: 'bottom' }).addTo(earth, container)
@@ -136,7 +132,7 @@ describe('AnchorHtml (1 of 2)', () => {
   })
 })
 
-describe('AnchorHtml (2 of 2)', () => {
+describe('AnchorHtml, attributes, styles and setPosition', () => {
   it('only places: an attribute to find it by, inline styles, and no stylesheet', () => {
     const { earth, container } = createMap()
     const placed = anchorHtml([0, 0]).addTo(earth, container)

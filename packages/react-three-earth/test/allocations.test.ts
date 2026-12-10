@@ -15,6 +15,18 @@ import { expectNoAllocations } from './helpers/expectNoAllocations.js'
 const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
 const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(WIDTH_PIXELS, HEIGHT_PIXELS) } as unknown as WebGPURenderer
+const restingCamera = () => {
+  const earth = new Earth({ view: '3d' })
+  const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
+
+  earth.camera.setCamera(camera)
+  earth.camera.setViewportSize(WIDTH_PIXELS, HEIGHT_PIXELS)
+  setCameraView(camera, { center: [8, 47], distanceMeters: 50_000, headingDegrees: 30, pitchDegrees: -45 })
+  earth.camera.setLimits({ minimumZoom: 2, maximumZoom: 18 })
+  earth.update(camera, renderer, 1 / 60)
+
+  return { earth, camera }
+}
 
 describe('expectNoAllocations', () => {
   it('passes for a function that allocates nothing', () => {
@@ -38,24 +50,10 @@ describe('expectNoAllocations', () => {
   })
 })
 
-const restingCamera = () => {
-  const earth = new Earth({ view: '3d' })
-  const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
-
-  earth.camera.setCamera(camera)
-  earth.camera.setViewportSize(WIDTH_PIXELS, HEIGHT_PIXELS)
-  setCameraView(camera, { center: [8, 47], distanceMeters: 50_000, headingDegrees: 30, pitchDegrees: -45 })
-  earth.camera.setLimits({ minimumZoom: 2, maximumZoom: 18 })
-  earth.update(camera, renderer, 1 / 60)
-
-  return { earth, camera }
-}
-
 // Known gap: a whole `Earth.update` still allocates about 50 bytes a frame at rest: boxed doubles (`performance.now()` and
 // the timestamps and deltas kept in fields), found with V8's sampling heap profiler. Change this test to `expectNoAllocations`
 // alone once it does not: it then fails to say so. https://github.com/romainlg29/earthkit/issues/346
-
-describe('allocation-free hot paths (1 of 2)', () => {
+describe('allocation-free hot paths, the camera, culling and imagery', () => {
   it('the camera: the steps of a frame with the camera at rest', () => {
     const { earth, camera } = restingCamera()
     const motion = new CameraMotionDetector()
@@ -106,7 +104,7 @@ describe('allocation-free hot paths (1 of 2)', () => {
   })
 })
 
-describe('allocation-free hot paths (2 of 2)', () => {
+describe('allocation-free hot paths, label collision', () => {
   it('label collision: placing and fading a screen of labels', () => {
     const placement = new SymbolPlacement()
     const candidates = Array.from({ length: 200 }, (_value, index): PlacementCandidate => {

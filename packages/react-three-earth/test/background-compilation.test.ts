@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Scene, type Material } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
+import { describe, expect, it, vi } from 'vitest'
 import {
   BackgroundCompilationGroup,
   backgroundCompilationsPending,
@@ -11,14 +11,13 @@ import {
   holdBackgroundCompilation,
   onBackgroundCompilationSettled,
   releaseUnusedPipelines,
-  waitingForFirstDraw,
   retainedPipelineCount,
+  waitingForFirstDraw,
 } from '../src/core/backgroundCompilation.js'
 
 interface FakeRenderObject {
   material: Material | null
 }
-
 /** A stand-in for three's pipelines: the first request of a material creates its pipeline, asynchronously when given promises. */
 const fakeRenderer = () => {
   const calls: (unknown[] | null)[] = []
@@ -59,8 +58,31 @@ const fakeRenderer = () => {
 
   return { renderer, pipelines, backend, calls, destroyed, pipelineOf }
 }
+/** Three's release calls, as r187's `Pipelines` makes them once nothing draws with a pipeline. */
+const renderer = () => {
+  const released: object[] = []
+  const pipelines = {
+    getForRender: () => ({}),
+    isReady: () => true,
+    get: () => ({}),
+    _releasePipeline: (pipeline: object) => void released.push(pipeline),
+    _releaseProgram: (program: object) => void released.push(program),
+    dispose: () => {},
+  }
+  const created = { _pipelines: pipelines, backend: { destroyPipeline: () => {} } } as unknown as WebGPURenderer
 
-describe('background compilation (1 of 5)', () => {
+  enableBackgroundCompilation(created)
+  const release = (pipeline: { usedTimes: number; vertexProgram: { usedTimes: number }; fragmentProgram: { usedTimes: number } }) => {
+    ;(pipelines as unknown as { _releasePipeline(pipeline: object): void })._releasePipeline(pipeline)
+    ;(pipelines as unknown as { _releaseProgram(program: object): void })._releaseProgram(pipeline.vertexProgram)
+    ;(pipelines as unknown as { _releaseProgram(program: object): void })._releaseProgram(pipeline.fragmentProgram)
+  }
+
+  return { renderer: created, released, release }
+}
+const unused = () => ({ usedTimes: 0, vertexProgram: { usedTimes: 0 }, fragmentProgram: { usedTimes: 0 } })
+
+describe('background compilation, creating pipelines', () => {
   it('waits for the renderer to be initialised', () => {
     expect(enableBackgroundCompilation({} as WebGPURenderer)).toBe(false)
   })
@@ -112,7 +134,7 @@ describe('background compilation (1 of 5)', () => {
   })
 })
 
-describe('background compilation (2 of 5)', () => {
+describe('background compilation, skipped draws', () => {
   it('counts the draws skipped while a pipeline compiles, and only those', async () => {
     const { renderer, pipelines, pipelineOf } = fakeRenderer()
 
@@ -161,7 +183,7 @@ describe('background compilation (2 of 5)', () => {
   })
 })
 
-describe('background compilation (3 of 5)', () => {
+describe('background compilation, onReady and pending compiles', () => {
   it('calls onReady at the first draw when the pipeline was already compiled', () => {
     const { renderer, pipelines } = fakeRenderer()
 
@@ -221,7 +243,7 @@ describe('background compilation (3 of 5)', () => {
   })
 })
 
-describe('background compilation (4 of 5)', () => {
+describe('background compilation, compiling at the first draw', () => {
   it('compiles at once after the first draw with onlyBeforeFirstDraw', async () => {
     const { renderer, pipelines, pipelineOf, calls } = fakeRenderer()
 
@@ -269,7 +291,7 @@ describe('background compilation (4 of 5)', () => {
   })
 })
 
-describe('background compilation (5 of 5)', () => {
+describe('background compilation, failures and holds', () => {
   it('settles the count when a compile fails', async () => {
     const pipelines = {
       getForRender(_renderObject: unknown, promises: Promise<void>[] | null = null): object {
@@ -306,32 +328,7 @@ describe('background compilation (5 of 5)', () => {
   })
 })
 
-/** Three's release calls, as r187's `Pipelines` makes them once nothing draws with a pipeline. */
-const renderer = () => {
-  const released: object[] = []
-  const pipelines = {
-    getForRender: () => ({}),
-    isReady: () => true,
-    get: () => ({}),
-    _releasePipeline: (pipeline: object) => void released.push(pipeline),
-    _releaseProgram: (program: object) => void released.push(program),
-    dispose: () => {},
-  }
-  const created = { _pipelines: pipelines, backend: { destroyPipeline: () => {} } } as unknown as WebGPURenderer
-
-  enableBackgroundCompilation(created)
-  const release = (pipeline: { usedTimes: number; vertexProgram: { usedTimes: number }; fragmentProgram: { usedTimes: number } }) => {
-    ;(pipelines as unknown as { _releasePipeline(pipeline: object): void })._releasePipeline(pipeline)
-    ;(pipelines as unknown as { _releaseProgram(program: object): void })._releaseProgram(pipeline.vertexProgram)
-    ;(pipelines as unknown as { _releaseProgram(program: object): void })._releaseProgram(pipeline.fragmentProgram)
-  }
-
-  return { renderer: created, released, release }
-}
-
-const unused = () => ({ usedTimes: 0, vertexProgram: { usedTimes: 0 }, fragmentProgram: { usedTimes: 0 } })
-
-describe('released pipelines (1 of 2)', () => {
+describe('released pipelines, keeping and releasing', () => {
   it('are kept for a while, then released with their stages', () => {
     const { renderer: kept, released, release } = renderer()
     const pipeline = unused()
@@ -383,7 +380,7 @@ describe('released pipelines (1 of 2)', () => {
   })
 })
 
-describe('released pipelines (2 of 2)', () => {
+describe('released pipelines, shared stages and bounds', () => {
   it('keep a stage a kept pipeline holds, even when another pipeline using it went', () => {
     const { renderer: kept, released, release } = renderer()
     const shared = { usedTimes: 0 }

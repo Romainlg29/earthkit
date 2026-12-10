@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFlightPath, cubicBezier, flightDurationSeconds, mercatorDistancePixels } from '../src/core/cameraAnimation.js'
 import { Earth } from '../src/core/Earth.js'
 import { EarthViewControls } from '../src/core/EarthViewControls.js'
-import { WIDTH_PIXELS, HEIGHT_PIXELS, renderer, createEarth, runAnimation, angleDifference, TOKYO, PARIS } from './helpers/cameraAnimationHelpers.js'
+import { angleDifference, createEarth, HEIGHT_PIXELS, PARIS, renderer, runAnimation, TOKYO, WIDTH_PIXELS } from './helpers/cameraAnimationHelpers.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -54,7 +54,7 @@ describe('easing and the flight path', () => {
   })
 })
 
-describe('flyTo and easeTo (1 of 3)', () => {
+describe('flyTo and easeTo, ending at the requested view', () => {
   for (const view of ['3d', '2d'] as const) {
     it(`flies Tokyo to Paris and ends at the requested view (${view})`, async () => {
       const { earth } = createEarth(view)
@@ -84,7 +84,7 @@ describe('flyTo and easeTo (1 of 3)', () => {
   }
 })
 
-describe('flyTo and easeTo (2 of 3)', () => {
+describe('flyTo and easeTo, duration, speed and reduced motion', () => {
   it('takes durationSeconds when given, and follows speed otherwise', () => {
     const { earth } = createEarth()
 
@@ -137,7 +137,7 @@ describe('flyTo and easeTo (2 of 3)', () => {
   })
 })
 
-describe('flyTo and easeTo (3 of 3)', () => {
+describe('flyTo and easeTo, zoomTo, rotateTo and panBy', () => {
   it('zoomTo, rotateTo, resetNorth, resetNorthPitch and panBy', () => {
     const { earth } = createEarth()
 

@@ -20,7 +20,7 @@ const fakeRenderer = ({ trackTimestamp = true } = {}) => {
   return Object.assign(renderer as never, { calls }) as never as typeof renderer & { calls: typeof calls }
 }
 
-describe('PerformanceMonitor (1 of 2)', () => {
+describe('PerformanceMonitor, CPU time and frame rate', () => {
   it('splits the CPU time into update and render when the render start is marked', () => {
     const monitor = new PerformanceMonitor(fakeRenderer() as never)
 
@@ -71,7 +71,7 @@ describe('PerformanceMonitor (1 of 2)', () => {
   })
 })
 
-describe('PerformanceMonitor (2 of 2)', () => {
+describe('PerformanceMonitor, GPU time', () => {
   it('picks up the GPU time three resolves from timestamp queries', async () => {
     const monitor = new PerformanceMonitor(fakeRenderer() as never)
 

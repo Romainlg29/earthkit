@@ -17,6 +17,7 @@ import {
   getTiltRadians,
   type TwoFingerFrame,
 } from '../src/core/TouchGestures.js'
+import { createCartographicTarget } from './helpers/cartographicTarget.js'
 
 const frame = (
   previous: [number, number, number, number],
@@ -146,7 +147,7 @@ const renderer = { getSize: (target: { set(x: number, y: number): void }) => tar
 const ALPS: MapViewChange = { center: [7.1, 45.35], zoom: 7, pitchDegrees: -30, headingDegrees: 15 }
 
 const heightMeters = (position: Vector3): number => {
-  const cartographic = { ['lat']: 0, lon: 0, height: 0 }
+  const cartographic = createCartographicTarget()
 
   WGS84_ELLIPSOID.getPositionToCartographic(position, cartographic)
 

@@ -5,15 +5,14 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { setCameraView } from '../src/core/camera.js'
 import { Earth } from '../src/core/Earth.js'
-import type { Terrain } from '../src/core/Terrain.js'
 import type { EarthEventType } from '../src/core/events.js'
 import { EarthEventTracker } from '../src/core/events.js'
+import type { Terrain } from '../src/core/Terrain.js'
 import { groundMetersPerPixelToZoom, mercatorMetersPerPixelToZoom, zoomToGroundMetersPerPixel, zoomToMercatorMetersPerPixel } from '../src/core/zoom.js'
 
 const WIDTH_PIXELS = 800
 const HEIGHT_PIXELS = 600
 const renderer = { getSize: (target: { set(x: number, y: number): void }) => target.set(WIDTH_PIXELS, HEIGHT_PIXELS) } as unknown as WebGPURenderer
-
 const createEarth = (view: '2d' | '3d' = '3d') => {
   const earth = new Earth({ view })
   const camera = new PerspectiveCamera(60, WIDTH_PIXELS / HEIGHT_PIXELS, 1, 1e8)
@@ -23,9 +22,30 @@ const createEarth = (view: '2d' | '3d' = '3d') => {
 
   return { earth, camera }
 }
-
 /** Angle difference in degrees, wrapped to [-180, 180). */
 const angleDifference = (firstAngle: number, secondAngle: number) => ((((firstAngle - secondAngle + 180) % 360) + 360) % 360) - 180
+/**
+ * A terrain that counts its raycasts: a ray down to the ellipsoid hits there (a flat ground at height 0), and the
+ * mesh's heights read `heightMeters`.
+ */
+const attachCountingTerrain = (earth: Earth, heightMeters = 0) => {
+  const ground = new Mesh()
+  const raycast = vi.fn((raycaster: Raycaster, intersects: Intersection[]) => {
+    const point = new Vector3()
+
+    if (WGS84_ELLIPSOID.intersectRay(raycaster.ray, point) === null) return
+
+    intersects.push({ distance: raycaster.ray.origin.distanceTo(point), point, object: ground } as Intersection)
+  })
+
+  ground.raycast = raycast
+  const sampleElevation = vi.fn((_longitudeRadians: number, _latitudeRadians: number) => heightMeters)
+  const terrain = { object: ground, visibleTilesVersion: 0, activeTilesVersion: 0, sampleElevation }
+
+  earth.terrain = terrain as unknown as Terrain
+
+  return { terrain, raycast, sampleElevation }
+}
 
 describe('zoom', () => {
   it('matches MapLibre: zoom 0 is one 512-pixel tile for the whole world', () => {
@@ -45,7 +65,7 @@ describe('zoom', () => {
   })
 })
 
-describe('EarthCamera on the globe (1 of 2)', () => {
+describe('EarthCamera on the globe, reading back the view', () => {
   it('reads back the view setCameraView placed, looking straight down too', () => {
     const { earth, camera } = createEarth()
 
@@ -97,7 +117,7 @@ describe('EarthCamera on the globe (1 of 2)', () => {
   })
 })
 
-describe('EarthCamera on the globe (2 of 2)', () => {
+describe('EarthCamera on the globe, projection and bounds', () => {
   it('projects the centre to the middle of the screen, and round-trips project / unproject within a pixel', () => {
     const { earth } = createEarth()
 
@@ -200,7 +220,7 @@ describe('EarthCamera bounds and edge cases', () => {
   })
 })
 
-describe('EarthCamera on the flat map (1 of 2)', () => {
+describe('EarthCamera on the flat map, the morph and round trips', () => {
   it('keeps centre, zoom and heading through the morph to 2D', () => {
     const { earth, camera } = createEarth()
 
@@ -252,7 +272,7 @@ describe('EarthCamera on the flat map (1 of 2)', () => {
   })
 })
 
-describe('EarthCamera on the flat map (2 of 2)', () => {
+describe('EarthCamera on the flat map, world copies and bounds', () => {
   it('jumps across the antimeridian onto the world copy next to the anchor', () => {
     const { earth, camera } = createEarth()
 
@@ -301,30 +321,7 @@ describe('EarthCamera on the flat map (2 of 2)', () => {
   })
 })
 
-/**
- * A terrain that counts its raycasts: a ray down to the ellipsoid hits there (a flat ground at height 0), and the
- * mesh's heights read `heightMeters`.
- */
-const attachCountingTerrain = (earth: Earth, heightMeters = 0) => {
-  const ground = new Mesh()
-  const raycast = vi.fn((raycaster: Raycaster, intersects: Intersection[]) => {
-    const point = new Vector3()
-
-    if (WGS84_ELLIPSOID.intersectRay(raycaster.ray, point) === null) return
-
-    intersects.push({ distance: raycaster.ray.origin.distanceTo(point), point, object: ground } as Intersection)
-  })
-
-  ground.raycast = raycast
-  const sampleElevation = vi.fn((_longitudeRadians: number, _latitudeRadians: number) => heightMeters)
-  const terrain = { object: ground, visibleTilesVersion: 0, activeTilesVersion: 0, sampleElevation }
-
-  earth.terrain = terrain as unknown as Terrain
-
-  return { terrain, raycast, sampleElevation }
-}
-
-describe('EarthCamera terrain reads (1 of 2)', () => {
+describe('EarthCamera terrain reads, repeated reads and the flat map', () => {
   it('raycasts the terrain once for repeated reads of a still camera, again once it or the tiles change', () => {
     const { earth, camera } = createEarth()
     const { terrain, raycast } = attachCountingTerrain(earth)
@@ -369,7 +366,7 @@ describe('EarthCamera terrain reads (1 of 2)', () => {
   })
 })
 
-describe('EarthCamera terrain reads (2 of 2)', () => {
+describe('EarthCamera terrain reads, other copies of the world', () => {
   it('reads the relief of another copy of the world at its longitude within ±180°', () => {
     const { earth, camera } = createEarth()
 

@@ -16,11 +16,63 @@ const solid = (width: number, height: number, [red, green, blue, alpha]: [number
 
   return { width, height, data, pixelRatio, sdf: false }
 }
-
 /** RGBA of one pixel of a padded atlas entry. */
 const pixel = (data: Uint8Array, width: number, x: number, y: number): number[] => {
   return [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)]
 }
+const baseUrl = 'https://maps.test/style.json'
+const tiles = ['https://maps.test/tiles/{z}/{x}/{y}.pbf']
+// A 16 × 8 sheet: "dots" on the left half, "stripes" on the right half (pixel ratio 2).
+const sheet: DecodedImage = { width: 16, height: 8, data: new Uint8Array(16 * 8 * 4).fill(255) }
+const spriteIndex = { dots: { x: 0, y: 0, width: 8, height: 8, pixelRatio: 2 }, stripes: { x: 8, y: 0, width: 8, height: 4, pixelRatio: 2 } }
+const tile = encodeVectorTile([
+  {
+    name: 'land',
+    features: [
+      {
+        type: 'Polygon',
+        geometry: [
+          [
+            [0, 0],
+            [4096, 0],
+            [4096, 4096],
+            [0, 4096],
+            [0, 0],
+          ],
+        ],
+        properties: { pattern: 'dots' },
+      },
+    ],
+  },
+  {
+    name: 'roads',
+    features: [
+      {
+        type: 'LineString',
+        geometry: [
+          [
+            [0, 2000],
+            [4096, 2000],
+          ],
+        ],
+        properties: {},
+      },
+    ],
+  },
+])
+const style = (sprite: unknown, fillPattern: unknown = ['get', 'pattern']) => {
+  return {
+    version: 8,
+    sprite,
+    sources: { base: { type: 'vector', tiles, maxzoom: 14 } },
+    layers: [
+      { id: 'paper', type: 'background', paint: { 'background-pattern': 'stripes', 'background-opacity': 0.5 } },
+      { id: 'land', type: 'fill', source: 'base', 'source-layer': 'land', paint: { 'fill-pattern': fillPattern, 'fill-opacity': 0.8 } },
+      { id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-pattern': 'arrows', 'line-width': 4 } },
+    ],
+  }
+}
+const decodeImage = vi.fn(() => Promise.resolve(sheet))
 
 describe('sprite URLs and index', () => {
   it('puts @2x before the extension and any query string, and names array sprites', () => {
@@ -34,7 +86,9 @@ describe('sprite URLs and index', () => {
     })
     expect(normalizeSprites('https://host/sprite')).toEqual([{ id: 'default', url: 'https://host/sprite' }])
     expect(normalizeSprites([{ id: 'roads', url: 'a' }, { id: 3 }])).toEqual([{ id: 'roads', url: 'a' }])
-    expect(normalizeSprites(void 0)).toEqual([])
+    const style: { sprite?: string } = {}
+
+    expect(normalizeSprites(style.sprite)).toEqual([])
   })
 
   it('reads sprite JSON metadata and skips entries without a valid box', () => {
@@ -105,7 +159,7 @@ describe('ImageAtlas', () => {
   })
 })
 
-describe('ShapeBuilder patterns (1 of 2)', () => {
+describe('ShapeBuilder patterns, planes and line lengths', () => {
   it('maps fills onto the plane and lines along their length, leaving earlier vertices coloured', () => {
     const builder = new ShapeBuilder()
 
@@ -151,7 +205,7 @@ describe('ShapeBuilder patterns (1 of 2)', () => {
   })
 })
 
-describe('ShapeBuilder patterns (2 of 2)', () => {
+describe('ShapeBuilder patterns, mitred corners', () => {
   it('keeps the across coordinate within the line at mitred corners', () => {
     const builder = new ShapeBuilder()
 
@@ -184,61 +238,7 @@ describe('fill pattern mapping', () => {
   })
 })
 
-const baseUrl = 'https://maps.test/style.json'
-const tiles = ['https://maps.test/tiles/{z}/{x}/{y}.pbf']
-// A 16 × 8 sheet: "dots" on the left half, "stripes" on the right half (pixel ratio 2).
-const sheet: DecodedImage = { width: 16, height: 8, data: new Uint8Array(16 * 8 * 4).fill(255) }
-const spriteIndex = { dots: { x: 0, y: 0, width: 8, height: 8, pixelRatio: 2 }, stripes: { x: 8, y: 0, width: 8, height: 4, pixelRatio: 2 } }
-const tile = encodeVectorTile([
-  {
-    name: 'land',
-    features: [
-      {
-        type: 'Polygon',
-        geometry: [
-          [
-            [0, 0],
-            [4096, 0],
-            [4096, 4096],
-            [0, 4096],
-            [0, 0],
-          ],
-        ],
-        properties: { pattern: 'dots' },
-      },
-    ],
-  },
-  {
-    name: 'roads',
-    features: [
-      {
-        type: 'LineString',
-        geometry: [
-          [
-            [0, 2000],
-            [4096, 2000],
-          ],
-        ],
-        properties: {},
-      },
-    ],
-  },
-])
-const style = (sprite: unknown, fillPattern: unknown = ['get', 'pattern']) => {
-  return {
-    version: 8,
-    sprite,
-    sources: { base: { type: 'vector', tiles, maxzoom: 14 } },
-    layers: [
-      { id: 'paper', type: 'background', paint: { 'background-pattern': 'stripes', 'background-opacity': 0.5 } },
-      { id: 'land', type: 'fill', source: 'base', 'source-layer': 'land', paint: { 'fill-pattern': fillPattern, 'fill-opacity': 0.8 } },
-      { id: 'roads', type: 'line', source: 'base', 'source-layer': 'roads', paint: { 'line-pattern': 'arrows', 'line-width': 4 } },
-    ],
-  }
-}
-const decodeImage = vi.fn(() => Promise.resolve(sheet))
-
-describe('MapStyleProcessor sprites and patterns (1 of 3)', () => {
+describe('MapStyleProcessor sprites and patterns, the @2x sprite', () => {
   it('loads the @2x sprite, draws fill patterns and the background pattern, and reports missing images', async () => {
     const { fetch, requests } = createFakeFetch({
       'https://maps.test/sprite@2x.json': spriteIndex,
@@ -274,7 +274,7 @@ describe('MapStyleProcessor sprites and patterns (1 of 3)', () => {
   })
 })
 
-describe('MapStyleProcessor sprites and patterns (2 of 3)', () => {
+describe('MapStyleProcessor sprites and patterns, array sprites and fallbacks', () => {
   it('names array sprites, falls back to the 1x sheet, and applies runtime images', async () => {
     const { fetch } = createFakeFetch({
       'https://maps.test/roads.json': spriteIndex,
@@ -317,7 +317,7 @@ describe('MapStyleProcessor sprites and patterns (2 of 3)', () => {
   })
 })
 
-describe('MapStyleProcessor sprites and patterns (3 of 3)', () => {
+describe('MapStyleProcessor sprites and patterns, background patterns and failed sprites', () => {
   it('draws a background pattern over the colour below it, and lists a missing background image', async () => {
     const { fetch } = createFakeFetch({ 'https://maps.test/sprite.json': spriteIndex, 'https://maps.test/sprite.png': new Uint8Array([1]) })
     const layers = (pattern: string) => [

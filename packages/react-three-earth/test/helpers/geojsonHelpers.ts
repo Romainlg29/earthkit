@@ -88,7 +88,7 @@ export const colors = (bucket: TileBucket): Set<string> => {
   return result
 }
 
-export const setUp = async () => {
+export const loadRouteSource = async () => {
   const source = new MapStyleSource({
     style: { version: 8, sources: { route: { type: 'geojson', data: collection() } }, layers: [{ id: 'route-line', type: 'line', source: 'route' }] },
     baseUrl: 'https://maps.test/',

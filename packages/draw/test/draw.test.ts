@@ -4,89 +4,26 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { Draw } from '../src/Draw.js'
 import { FeatureStore } from '../src/FeatureStore.js'
-import {
-  closeRing,
-  distanceMeters,
-  fromMercator,
-  geometryBounds,
-  pointInPolygon,
-  toMercator,
-  triangulatePolygon,
-  unwrapPositions,
-  wrapLongitude,
-} from '../src/geometry/positions.js'
-import { DrawMode, StaticMode, type DrawModeContext } from '../src/modes/DrawMode.js'
-import { LineStringMode, PointMode, PolygonMode } from '../src/modes/PathModes.js'
-import type { OverlayContent } from '../src/render/LiveOverlay.js'
-import { DEFAULT_DRAW_STYLE } from '../src/style.js'
-import type { DrawFeature, DrawPointerEvent } from '../src/types.js'
-
-describe('geometry (1 of 2)', () => {
-  it('converts to Web Mercator and back', () => {
-    const { x, y } = toMercator([2.35, 48.85])
-    const [longitude, latitude] = fromMercator({ x, y })
-
-    expect(longitude).toBeCloseTo(2.35, 9)
-    expect(latitude).toBeCloseTo(48.85, 9)
-    expect(toMercator([-180, 0])).toEqual({ x: 0, y: 0.5 })
-  })
-  it('keeps lines over the antimeridian continuous', () => {
-    expect(
-      unwrapPositions([
-        [179, 0],
-        [-179, 1],
-        [-178, 2],
-      ]),
-    ).toEqual([
-      [179, 0],
-      [181, 1],
-      [182, 2],
-    ])
-    expect(wrapLongitude(181)).toBe(-179)
-    expect(wrapLongitude(180)).toBe(180)
-  })
-  it('measures great-circle distances', () => {
-    // One degree of longitude on the equator.
-    expect(distanceMeters([0, 0], [1, 0])).toBeCloseTo(111_195, -1)
-  })
-  it('triangulates polygons with holes, and tests points inside them', () => {
-    const outer = closeRing([
-      [0, 0],
-      [10, 0],
-      [10, 10],
-      [0, 10],
-    ])
-    const hole = closeRing([
-      [4, 4],
-      [6, 4],
-      [6, 6],
-      [4, 6],
-    ])
-    const { vertices, indices } = triangulatePolygon([outer, hole])
-
-    expect(vertices.length).toBe(16) // 8 positions, the closing ones dropped
-    expect(indices.length).toBe(8 * 3) // 8 triangles around the hole
-    expect(pointInPolygon([2, 2], [outer, hole])).toBe(true)
-    expect(pointInPolygon([5, 5], [outer, hole])).toBe(false)
-    expect(pointInPolygon([12, 5], [outer, hole])).toBe(false)
-  })
-})
-
-describe('geometry (2 of 2)', () => {
-  it('bounds geometries', () => {
-    expect(
-      geometryBounds({
-        type: 'LineString',
-        coordinates: [
-          [1, 2],
-          [3, -4],
-        ],
-      }),
-    ).toEqual({ westDegrees: 1, southDegrees: -4, eastDegrees: 3, northDegrees: 2 })
-  })
-})
+import { DrawMode, StaticMode } from '../src/modes/DrawMode.js'
+import type { DrawFeature } from '../src/types.js'
 
 const point = (id: string, longitude = 0): DrawFeature => ({ type: 'Feature', id, properties: {}, geometry: { type: 'Point', coordinates: [longitude, 0] } })
+const pointFeature = (id: string | number | undefined, longitude: number, properties: Record<string, unknown> | null = {}): Feature => ({
+  type: 'Feature',
+  ...(id === undefined ? {} : { id }),
+  properties,
+  geometry: { type: 'Point', coordinates: [longitude, 0] },
+})
+const features = (source: GeoJsonSource) => (source.data as FeatureCollection).features
+
+/** A mode that shows some features live (as the select mode does with the selection). */
+class LiveMode extends DrawMode {
+  readonly name = 'live'
+  live: string[] = []
+  override liveFeatureIds(): readonly string[] {
+    return this.live
+  }
+}
 
 describe('FeatureStore', () => {
   it('reports added, updated and removed features, and replaces its collection on each change', () => {
@@ -147,24 +84,7 @@ describe('Draw', () => {
   })
 })
 
-const pointFeature = (id: string | number | undefined, longitude: number, properties: Record<string, unknown> | null = {}): Feature => ({
-  type: 'Feature',
-  ...(id === undefined ? {} : { id }),
-  properties,
-  geometry: { type: 'Point', coordinates: [longitude, 0] },
-})
-const features = (source: GeoJsonSource) => (source.data as FeatureCollection).features
-
-/** A mode that shows some features live (as the select mode does with the selection). */
-class LiveMode extends DrawMode {
-  readonly name = 'live'
-  live: string[] = []
-  override liveFeatureIds(): readonly string[] {
-    return this.live
-  }
-}
-
-describe('Draw editing a GeoJSON source in place (1 of 3)', () => {
+describe('Draw editing a GeoJSON source, write-back by id', () => {
   it('holds the source’s own feature objects, and writes each change back by id', () => {
     const first = pointFeature('a', 1)
     const lines: Feature = {
@@ -216,7 +136,7 @@ describe('Draw editing a GeoJSON source in place (1 of 3)', () => {
   })
 })
 
-describe('Draw editing a GeoJSON source in place (2 of 3)', () => {
+describe('Draw editing a GeoJSON source, promoted ids and live hiding', () => {
   it('finds features by the promoted property, and gives new ones that property', () => {
     const source = new GeoJsonSource({ id: 'places', promoteId: 'code', data: { type: 'FeatureCollection', features: [pointFeature('x', 1, { code: 12 })] } })
     const draw = new Draw({ source })
@@ -271,7 +191,7 @@ describe('Draw editing a GeoJSON source in place (2 of 3)', () => {
   })
 })
 
-describe('Draw editing a GeoJSON source in place (3 of 3)', () => {
+describe('Draw editing a GeoJSON source, reloads and id errors', () => {
   it('reloads the same source after a change made elsewhere, and drops the selection when the source changes', () => {
     const source = new GeoJsonSource({ id: 'places', data: { type: 'FeatureCollection', features: [pointFeature('a', 1)] } })
     const other = new GeoJsonSource({ id: 'other', data: { type: 'FeatureCollection', features: [pointFeature('a', 9)] } })
@@ -293,150 +213,3 @@ describe('Draw editing a GeoJSON source in place (3 of 3)', () => {
     expect(() => new Draw({ source: new GeoJsonSource({ id: 'remote', data: 'places.geojson' }) })).toThrow(/fetch the GeoJSON in the app/)
   })
 })
-
-/** A mode context whose projection puts longitude, latitude at x = longitude × 100, y = latitude × 100 pixels. */
-const createContext = () => {
-  const created: DrawFeature[] = []
-  let ids = 0
-  const context: DrawModeContext = {
-    earth: null as never,
-    store: new FeatureStore(),
-    heights: { remember: vi.fn(), heightAt: () => 0 } as never,
-    style: () => DEFAULT_DRAW_STYLE,
-    createId: () => `feature-${++ids}`,
-    project: ([longitude, latitude]) => ({ x: longitude * 100, y: latitude * 100 }),
-    changed: vi.fn(),
-    create: features => void created.push(...features),
-    update: vi.fn(),
-    projectAtHeight: ([longitude, latitude]) => ({ x: longitude * 100, y: latitude * 100 }),
-    remove: vi.fn(),
-    setCursor: vi.fn(),
-    holdDoubleClickZoom: vi.fn(),
-    releaseDoubleClickZoom: vi.fn(),
-  }
-
-  return { context, created }
-}
-
-const tap = (longitude: number, latitude: number, pointerType = 'mouse'): DrawPointerEvent => {
-  return { screen: { xPixels: longitude * 100, yPixels: latitude * 100 }, geographic: [longitude, latitude, 0], pointerType, originalEvent: {} as MouseEvent }
-}
-
-describe('placement modes (1 of 3)', () => {
-  it('places a point per tap, holding double-click zoom off', () => {
-    const { context, created } = createContext()
-    const mode = new PointMode({ properties: { kind: 'pin' } })
-
-    mode.enter(context)
-    mode.click(tap(1, 2))
-    expect(context.holdDoubleClickZoom).toHaveBeenCalled()
-    expect(created).toEqual([{ type: 'Feature', id: 'feature-1', properties: { kind: 'pin' }, geometry: { type: 'Point', coordinates: [1, 2] } }])
-  })
-  it('draws a line string, finishing on a tap on its last vertex', () => {
-    const { context, created } = createContext()
-    const mode = new LineStringMode()
-
-    mode.enter(context)
-    mode.click(tap(0, 0))
-    // A second tap on the only vertex is a double tap: nothing to finish yet, and nothing placed.
-    mode.click(tap(0.01, 0))
-    expect(mode.status()).toEqual({ drawing: true, vertexCount: 1, canFinish: false, canUndo: true })
-    mode.click(tap(1, 1))
-    mode.click(tap(1.05, 1)) // 5 pixels from the last vertex
-    expect(created).toHaveLength(1)
-    expect(created[0]!.geometry).toEqual({
-      type: 'LineString',
-      coordinates: [
-        [0, 0],
-        [1, 1],
-      ],
-    })
-    expect(mode.status().drawing).toBe(false)
-  })
-})
-
-describe('placement modes (2 of 3)', () => {
-  it('closes a polygon on a tap on its first vertex, with wider tolerance for fingers', () => {
-    const { context, created } = createContext()
-    const mode = new PolygonMode()
-
-    mode.enter(context)
-    for (const [longitude, latitude] of [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-    ] as const) {
-      mode.click(tap(longitude, latitude, 'touch'))
-    }
-
-    mode.click(tap(0.15, 0.1, 'touch')) // 18 pixels away: a finger's tap still hits
-    expect(created[0]!.geometry).toEqual({
-      type: 'Polygon',
-      coordinates: [
-        [
-          [0, 0],
-          [1, 0],
-          [1, 1],
-          [0, 0],
-        ],
-      ],
-    })
-  })
-  it('undoes, cancels and finishes from the keyboard', () => {
-    const { context, created } = createContext()
-    const mode = new PolygonMode()
-
-    mode.enter(context)
-    for (const [longitude, latitude] of [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 1],
-    ] as const) {
-      mode.click(tap(longitude, latitude))
-    }
-
-    expect(mode.keyDown(key('Backspace'))).toBe(true)
-    expect(mode.status().vertexCount).toBe(3)
-    expect(mode.keyDown(key('Enter'))).toBe(true)
-    expect(created).toHaveLength(1)
-    mode.click(tap(5, 5))
-    expect(mode.keyDown(key('Escape'))).toBe(true)
-    expect(mode.status().drawing).toBe(false)
-    expect(created).toHaveLength(1)
-  })
-})
-
-describe('placement modes (3 of 3)', () => {
-  it('draws the feature in progress through the mouse, with its vertices as handles', () => {
-    const { context } = createContext()
-    const mode = new PolygonMode()
-
-    mode.enter(context)
-    mode.click(tap(0, 0))
-    mode.click(tap(1, 0))
-    mode.hover(tap(1, 1))
-    const content: OverlayContent = { features: [], lines: [], handles: [] }
-
-    mode.overlay(content)
-    expect(content.features[0]!.feature.geometry).toEqual({
-      type: 'Polygon',
-      coordinates: [
-        [
-          [0, 0],
-          [1, 0],
-          [1, 1],
-          [0, 0],
-        ],
-      ],
-    })
-    expect(content.handles.map(handle => handle.position)).toEqual([
-      [0, 0],
-      [1, 0],
-    ])
-  })
-})
-
-const key = (name: string): KeyboardEvent => {
-  return { key: name } as KeyboardEvent
-}

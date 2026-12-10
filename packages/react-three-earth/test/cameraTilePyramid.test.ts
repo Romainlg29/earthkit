@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { setCameraView } from '../src/core/camera.js'
 import { computeCameraTilePyramid, computeViewTilePyramid, horizonCap, type PyramidTile } from '../src/vector/CameraTilePyramid.js'
 import { ViewMorph } from '../src/view/ViewMorph.js'
+import { createCartographicTarget } from './helpers/cartographicTarget.js'
 
 const WIDTH = 1000
 const HEIGHT = 650
@@ -23,7 +24,7 @@ const pyramidFor = (view: { center: [number, number]; distanceMeters: number; he
     heightPixels: HEIGHT,
     toScenePosition: (longitude, latitude, target) => WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, 0, target) as Vector3,
     visibleCap: horizonCap(cameraPosition),
-    cameraHeightMeters: (WGS84_ELLIPSOID.getPositionToCartographic(cameraPosition, { ['lat']: 0, lon: 0, height: 0 }) as { height: number }).height,
+    cameraHeightMeters: (WGS84_ELLIPSOID.getPositionToCartographic(cameraPosition, createCartographicTarget()) as { height: number }).height,
     maximumZoom: 22,
   })
 }

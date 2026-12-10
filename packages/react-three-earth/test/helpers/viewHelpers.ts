@@ -19,6 +19,7 @@ import type { FlatMapPlugin } from '../../src/tiles/FlatMapPlugin.js'
 import { computeFlatPositions } from '../../src/tiles/FlatMapPlugin.js'
 import { TERRAIN_SURFACE_ATTRIBUTE } from '../../src/tiles/terrainSurface.js'
 import { ViewMorph } from '../../src/view/ViewMorph.js'
+import { createCartographicTarget } from './cartographicTarget.js'
 
 export const degrees = MathUtils.degToRad
 export const FUJI = { longitude: degrees(138.7274), latitude: degrees(35.3606) }
@@ -95,7 +96,7 @@ export const hitHeight = (plugin: FlatMapPlugin, scene: Group): number | null =>
 
   if (hits.length === 0) return null
 
-  const cartographic = { ['lat']: 0, lon: 0, height: 0 }
+  const cartographic = createCartographicTarget()
 
   WGS84_ELLIPSOID.getPositionToCartographic(hits[0]!.point, cartographic)
 

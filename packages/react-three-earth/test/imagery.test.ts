@@ -35,7 +35,6 @@ const quadTiling: TilingSchemeLike = {
     return [x * size, y * size, (x + 1) * size, (y + 1) * size]
   },
 }
-
 const tileSource = (tiling = quadTiling): TiledImageSourceLike & { textures: Map<string, Texture> } => {
   const textures = new Map<string, Texture>()
 
@@ -51,7 +50,6 @@ const tileSource = (tiling = quadTiling): TiledImageSourceLike & { textures: Map
     },
   }
 }
-
 /** Just enough of `WebGPURenderer` for the compositor. */
 const fakeRenderer = (renderMilliseconds = 0) => {
   let target: RenderTarget | null = null
@@ -78,6 +76,23 @@ const fakeRenderer = (renderMilliseconds = 0) => {
 
   return { renderer: renderer as unknown as WebGPURenderer, rendered, fake: renderer }
 }
+const regionSource = (source = tileSource()) => {
+  const upstreamDispose = vi.fn()
+  const region: TiledRegionImageSourceLike = {
+    tiledImageSource: source,
+    resolution: 256,
+    fetchItem: vi.fn(() => Promise.resolve(null)),
+    disposeItem: upstreamDispose,
+    _markImages: () => null,
+  }
+
+  return { region, upstreamDispose, source }
+}
+/** Lets `fetchItem` get past its awaits up to queueing the composition. */
+const settle = () =>
+  new Promise(resolve => {
+    setTimeout(resolve)
+  })
 
 describe('getCompositeDraws', () => {
   it('places each covering tile in the range’s own 0 to 1 space', () => {
@@ -195,26 +210,7 @@ describe('ImageryCompositor', () => {
   })
 })
 
-const regionSource = (source = tileSource()) => {
-  const upstreamDispose = vi.fn()
-  const region: TiledRegionImageSourceLike = {
-    tiledImageSource: source,
-    resolution: 256,
-    fetchItem: vi.fn(() => Promise.resolve(null)),
-    disposeItem: upstreamDispose,
-    _markImages: () => null,
-  }
-
-  return { region, upstreamDispose, source }
-}
-
-/** Lets `fetchItem` get past its awaits up to queueing the composition. */
-const settle = () =>
-  new Promise(resolve => {
-    setTimeout(resolve)
-  })
-
-describe('composeRegionsOnGpu (1 of 3)', () => {
+describe('composeRegionsOnGpu, composing ranges and freeing targets', () => {
   it('composes a range covered by several tiles on the GPU and frees the target when the cache drops it', async () => {
     const compositor = new ImageryCompositor()
     const { region, upstreamDispose } = regionSource()
@@ -267,7 +263,7 @@ describe('composeRegionsOnGpu (1 of 3)', () => {
   })
 })
 
-describe('composeRegionsOnGpu (2 of 3)', () => {
+describe('composeRegionsOnGpu, exact covers and preloads', () => {
   it('shows the source tile itself when it covers the range exactly, without disposing it', async () => {
     const compositor = new ImageryCompositor()
     const { region, source, upstreamDispose } = regionSource()
@@ -316,7 +312,7 @@ describe('composeRegionsOnGpu (2 of 3)', () => {
   })
 })
 
-describe('composeRegionsOnGpu (3 of 3)', () => {
+describe('composeRegionsOnGpu, waited-for regions and the canvas fallback', () => {
   it('queues a region as waited for when it is waited for before its source tiles arrive', async () => {
     const compositor = new ImageryCompositor()
     const enqueue = vi.spyOn(compositor, 'enqueue')
